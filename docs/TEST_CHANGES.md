@@ -84,3 +84,8 @@ any such line exists.
   SETs `role` or `session_authorization` as definer-equivalent (stricter: such a function runs as
   that role). New self-tests prove that, and that `keepalive(text)` / `app.keepalive()` are not
   covered by the allow-list. Plan count 20 → 26.
+- 2026-12-14 · `scripts/checks/tokens-contrast.test.ts` (PR `claude/p2-orbit`): the two selectors it
+  reads change from `:root {` / `:root[data-theme='dark']` to `[data-theme='light'] {` /
+  `[data-theme='dark'] {`, because `tokens.css` now scopes each theme to a `data-theme` attribute so
+  `/styleguide` can show both side by side. The same tokens are read and every assertion is
+  unchanged.
