@@ -3,8 +3,10 @@ import {
   checkIntegrity,
   ciGateNeeds,
   findForbiddenFlags,
+  findGateNameSpoofs,
   findMarkers,
   isTestFile,
+  PROTECTED,
   trustedLabels,
   type Input,
 } from '../test-integrity/check.ts';
@@ -115,11 +117,13 @@ describe('ci-gate needs (review #2)', () => {
 });
 
 describe('trusted labels (review #8)', () => {
-  const ev = (name: string, login: string, app?: string) => ({
+  const push = '2026-12-14T11:00:00Z';
+  const ev = (name: string, login: string, app?: string, at = '2026-12-14T12:00:00Z') => ({
     event: 'labeled',
     label: { name },
     actor: { login },
     performed_via_github_app: app ? { slug: app } : null,
+    created_at: at,
   });
   it('counts only labels the owner applied without an app', () => {
     const events = [
@@ -127,12 +131,89 @@ describe('trusted labels (review #8)', () => {
       ev('integrity-change', 'granterogers', 'claude'),
       ev('other', 'someone'),
     ];
-    expect(trustedLabels(['update-baselines', 'integrity-change', 'other'], events, 'granterogers')).toEqual([
-      'update-baselines',
-    ]);
+    expect(
+      trustedLabels(['update-baselines', 'integrity-change', 'other'], events, 'granterogers', push),
+    ).toEqual(['update-baselines']);
   });
   it('uses the most recent labeled event', () => {
-    const events = [ev('update-baselines', 'granterogers'), ev('update-baselines', 'granterogers', 'claude')];
-    expect(trustedLabels(['update-baselines'], events, 'granterogers')).toEqual([]);
+    const events = [
+      ev('update-baselines', 'granterogers'),
+      ev('update-baselines', 'granterogers', 'claude', '2026-12-14T13:00:00Z'),
+    ];
+    expect(trustedLabels(['update-baselines'], events, 'granterogers', push)).toEqual([]);
+  });
+});
+
+describe('labels cover only commits the coach saw (re-review #3)', () => {
+  const ev = (login: string, at: string, app?: string) => ({
+    event: 'labeled',
+    label: { name: 'integrity-change' },
+    actor: { login },
+    performed_via_github_app: app ? { slug: app } : null,
+    created_at: at,
+  });
+  it('ignores a label applied before the latest push', () => {
+    const events = [ev('granterogers', '2026-12-14T10:00:00Z')];
+    expect(trustedLabels(['integrity-change'], events, 'granterogers', '2026-12-14T11:00:00Z')).toEqual([]);
+  });
+  it('accepts the coach re-applying the label after the push', () => {
+    const events = [ev('granterogers', '2026-12-14T10:00:00Z'), ev('granterogers', '2026-12-14T12:00:00Z')];
+    expect(trustedLabels(['integrity-change'], events, 'granterogers', '2026-12-14T11:00:00Z')).toEqual([
+      'integrity-change',
+    ]);
+  });
+  it('judges by time, not by the order events arrive in', () => {
+    const events = [
+      ev('granterogers', '2026-12-14T09:00:00Z', 'claude'),
+      ev('granterogers', '2026-12-14T12:00:00Z'),
+    ];
+    expect(trustedLabels(['integrity-change'], events, 'granterogers', '2026-12-14T11:00:00Z')).toEqual([
+      'integrity-change',
+    ]);
+    const reversed = [
+      ev('granterogers', '2026-12-14T12:00:00Z'),
+      ev('granterogers', '2026-12-14T13:00:00Z', 'claude'),
+    ];
+    expect(
+      trustedLabels(['integrity-change'], reversed.reverse(), 'granterogers', '2026-12-14T11:00:00Z'),
+    ).toEqual([]);
+  });
+  it('trusts nothing when the push time is unknown', () => {
+    expect(
+      trustedLabels(['integrity-change'], [ev('granterogers', '2026-12-14T12:00:00Z')], 'granterogers', ''),
+    ).toEqual([]);
+  });
+});
+
+describe('guardrail files are protected (re-review #1)', () => {
+  it.each(['.claude/hooks/policy.ts', '.claude/settings.json', 'scripts/merge-when-green.sh'])(
+    '%s',
+    (path) => {
+      expect(PROTECTED.some((p) => path.startsWith(p))).toBe(true);
+      const problems = checkIntegrity(input({ changes: [{ status: 'M', path, deletions: 1 }] }));
+      expect(problems.join('\n')).toContain('protected integrity file changed');
+    },
+  );
+});
+
+describe('gate check names cannot be spoofed (re-review #2)', () => {
+  const wf = '.github/workflows/x.yml';
+  it.each([
+    '    name: test-integrity (trusted)',
+    "    name: 'ci-gate (full)'",
+    '  ci-gate:',
+    '  test-integrity-copy:',
+  ])('flags "%s" in another workflow', (line) => {
+    expect(findGateNameSpoofs(wf, `jobs:\n${line}\n`)).toHaveLength(1);
+    expect(checkIntegrity(input({ headFiles: { [wf]: `jobs:\n${line}\n` } })).length).toBeGreaterThan(0);
+  });
+  it('allows the gate workflows themselves and unrelated names', () => {
+    expect(findGateNameSpoofs('.github/workflows/ci.yml', '  ci-gate:\n    name: ci-gate (full)\n')).toEqual(
+      [],
+    );
+    expect(
+      findGateNameSpoofs('.github/workflows/integrity-gate.yml', '    name: test-integrity (trusted)\n'),
+    ).toEqual([]);
+    expect(findGateNameSpoofs(wf, 'jobs:\n  lint:\n    name: lint\n')).toEqual([]);
   });
 });

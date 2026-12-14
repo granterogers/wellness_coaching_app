@@ -22,3 +22,18 @@ any such line exists.
     closed, the hook fails closed on error, and patch application / index rewriting is now blocked
     (the route used for this one-time bypass).
   - New tests: `scripts/checks/integrity-hardening.test.ts`. No existing assertion was removed.
+- 2026-12-14 · **Re-review fixes to protected files** (PR `claude/p1-integrity-fixes`; the plan was
+  approved in chat by Grant, the repo owner: "merge PR #1, then one fix PR"; the protected changes
+  need his one-time approval and the coach-applied `integrity-change` label):
+  - `scripts/test-integrity/check.ts`: `.claude/hooks/`, `.claude/settings.json` and
+    `scripts/merge-when-green.sh` are now protected in CI too; only `ci.yml` / `integrity-gate.yml`
+    may name a job `ci-gate*` / `test-integrity*`; a label counts only if applied after the PR's
+    latest push, and every page of label events is read; git paths read with `-z`, so unusual file
+    names can't hide a test; label lookups fail closed without crashing the check.
+  - `.claude/hooks/pre-tool-use.ts`: `policy.ts` is loaded inside the `try`, so a broken policy
+    denies the call instead of letting it through.
+  - `scripts/merge-when-green.sh`: checks are matched by workflow file and event, never by name
+    alone.
+  - `scripts/checks/integrity-hardening.test.ts`: the two existing trusted-label tests now pass the
+    push time and give events a timestamp (required by the new `trustedLabels` signature); their
+    assertions are unchanged. New tests cover each fix.
