@@ -1,7 +1,8 @@
-// PreToolUse hook: applies .claude/hooks/policy.ts. Fails CLOSED: any error denies the call.
+// PreToolUse hook: applies .claude/hooks/policy.ts. Fails CLOSED: any error denies the call,
+// including a policy.ts that fails to load (it is imported inside the try for that reason).
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { decide, isTestPath, type HookInput } from './policy.ts';
+import type { HookInput } from './policy.ts';
 
 function deny(reason: string): void {
   console.log(
@@ -15,7 +16,7 @@ function deny(reason: string): void {
   );
 }
 
-function testFilesUnder(root: string, rel: string): string[] {
+function testFilesUnder(root: string, rel: string, isTestPath: (p: string) => boolean): string[] {
   const out: string[] = [];
   const walk = (r: string) => {
     const abs = join(root, r);
@@ -32,14 +33,17 @@ function testFilesUnder(root: string, rel: string): string[] {
 }
 
 try {
-  const input = JSON.parse(readFileSync(0, 'utf8')) as HookInput & { cwd?: string };
+  const { decide, isTestPath } = await import('./policy.ts');
+  const input = JSON.parse(readFileSync(0, 'utf8')) as HookInput & {
+    cwd?: string;
+  };
   const root = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
   const cwd = input.cwd ?? root;
   const tc = join(root, 'docs/TEST_CHANGES.md');
   const decision = decide(input, cwd, {
     root,
     testChanges: existsSync(tc) ? readFileSync(tc, 'utf8') : '',
-    testFilesUnder: (rel) => testFilesUnder(root, rel),
+    testFilesUnder: (rel) => testFilesUnder(root, rel, isTestPath),
   });
   if (!decision.allow) deny(decision.reason);
 } catch (e) {

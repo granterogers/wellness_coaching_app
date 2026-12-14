@@ -23,8 +23,9 @@ any such line exists.
     (the route used for this one-time bypass).
   - New tests: `scripts/checks/integrity-hardening.test.ts`. No existing assertion was removed.
 - 2026-12-14 · **Re-review fixes to protected files** (PR `claude/p1-integrity-fixes`; the plan was
-  approved in chat by Grant, the repo owner: "merge PR #1, then one fix PR"; the protected changes
-  need his one-time approval and the coach-applied `integrity-change` label):
+  approved in chat by Grant, the repo owner: "merge PR #1, then one fix PR"; on 2026-12-14 he
+  approved in chat applying the two protected files below with a one-time guardrail bypass; the PR
+  also needs his `integrity-change` label):
   - `scripts/test-integrity/check.ts`: `.claude/hooks/`, `.claude/settings.json` and
     `scripts/merge-when-green.sh` are now protected in CI too; only `ci.yml` / `integrity-gate.yml`
     may name a job `ci-gate*` / `test-integrity*`; a label counts only if applied after the PR's
@@ -32,6 +33,7 @@ any such line exists.
     names can't hide a test; label lookups fail closed without crashing the check.
   - `.claude/hooks/pre-tool-use.ts`: `policy.ts` is loaded inside the `try`, so a broken policy
     denies the call instead of letting it through.
+  - Both files were then run through the repo's Prettier config (formatting only: quotes and line wrapping).
   - `scripts/merge-when-green.sh`: checks are matched by workflow file and event, never by name
     alone.
   - `scripts/checks/integrity-hardening.test.ts`: the two existing trusted-label tests now pass the
