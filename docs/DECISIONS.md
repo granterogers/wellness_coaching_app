@@ -47,6 +47,16 @@ Platform facts were re-checked on 2026-12-14; sources are in
 - **main pushes run the fast lane only** (coach decision 2026-12-14); release commits run full +
   heavy before deploying.
 
+## CI artifacts
+
+- **Artifact storage is the account's 500 MB** (shared by every private repo on the Free plan, and
+  GitHub recalculates it only every few hours). It ran out on 2026-12-14 with this repo holding
+  12 MB, which failed every job that uploads. So CI no longer needs artifacts to pass: the build
+  goes from `static` to the e2e jobs through the Actions cache (a separate 10 GB per repository,
+  keyed by run), and test reports and coverage are uploaded only when a job fails (3 days).
+- The `baselines` workflow does need artifacts (the before/after report). If storage is full, it
+  fails before writing anything; the coach can see usage under Settings → Billing → Usage.
+
 ## Approved cost exceptions
 
 The app itself stays at £0/month. Exceptions below were approved by the coach in writing; nothing
