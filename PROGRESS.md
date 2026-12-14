@@ -36,7 +36,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] design-critic loop: blocker (orbit dash maths) and majors fixed; nothing above minor
 - [ ] Flagged for the coach: heather tint-7, deeper light honey, dark sage
 - [ ] Visual baselines (need a CI-generated first set; `e2e/__baselines__/` is protected)
-- [ ] Lighthouse + styleguide preview deploy (needs Cloudflare, task 1.7)
+- [x] Lighthouse CI in the full lane against `vite preview` (thresholds from `quality/thresholds.json`; local: /today 100/100/100, /styleguide 96/100/100) (branch `claude/p2-quality`)
+- [x] axe on `/styleguide` in EN and ES and `/today` in light and dark; fixed `<html lang>` not following the first language
+- [ ] Styleguide preview deploy (needs Cloudflare, task 1.7)
 
 ## Phase 3–7
 

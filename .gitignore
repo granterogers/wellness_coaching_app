@@ -12,3 +12,5 @@ artifacts
 supabase/.temp
 supabase/.branches
 .DS_Store
+lighthouse-report
+.lighthouseci
