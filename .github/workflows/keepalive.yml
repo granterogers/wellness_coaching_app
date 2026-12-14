@@ -1,0 +1,41 @@
+# Keeps the free Supabase projects from pausing after 7 days idle (coach approved, 2026-12-14).
+# Prod is also touched by the nightly backup from Phase 7; staging only by this job.
+# Skips quietly until the project secrets exist (docs/SETUP.md).
+name: keepalive
+
+on:
+  schedule:
+    - cron: '23 5 */2 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [staging, prod]
+    steps:
+      - name: Ping ${{ matrix.target }}
+        env:
+          URL: ${{ matrix.target == 'staging' && secrets.STAGING_SUPABASE_URL || secrets.PROD_SUPABASE_URL }}
+          KEY: ${{ matrix.target == 'staging' && secrets.STAGING_SUPABASE_PUBLISHABLE_KEY || secrets.PROD_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then
+            echo "::notice::${{ matrix.target }} secrets not set yet; skipping."
+            exit 0
+          fi
+          # A real database round trip (PostgREST), which counts as activity.
+          code=$(curl -s --max-time 20 -o /dev/null -w '%{http_code}' "$URL/rest/v1/rpc/keepalive" -X POST \
+            -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}')
+          echo "HTTP $code"
+          # Only a 200 proves the database answered (000 = no connection, 401 = bad key, 404 = no function).
+          [ "$code" = 200 ]

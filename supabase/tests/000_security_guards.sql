@@ -3,10 +3,15 @@
 -- query in a pg_temp function; the real assertion and the self-test share it. The file rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(20);
+select plan(26);
 
--- Allow-lists (each entry needs a docs/TEST_CHANGES.md line saying why).
-create function pg_temp.anon_callable_allowed() returns text[] language sql as $$ select '{}'::text[] $$;
+-- Allow-lists (each entry needs a docs/TEST_CHANGES.md line saying why). Entries are
+-- schema.name(identity arguments), argument names included, so renaming an argument fails closed.
+-- A function that SETs role or session_authorization counts as SECURITY DEFINER in every guard.
+-- public.keepalive(): returns only now(), called by the keep-alive workflow with the anon key.
+create function pg_temp.anon_callable_allowed() returns text[] language sql as $$
+  select '{public.keepalive()}'::text[]
+$$;
 
 create function pg_temp.g_tables_without_rls() returns bigint language sql as $$
   select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -24,7 +29,7 @@ create function pg_temp.g_permissive_policies() returns bigint language sql as $
 $$;
 create function pg_temp.g_definer_without_search_path() returns bigint language sql as $$
   select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-   where p.prosecdef
+   where (p.prosecdef or exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c ~* '^(role|session_authorization)='))
      and n.nspname not in ('pg_catalog', 'information_schema')
      and p.proowner = 'postgres'::regrole
      and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
@@ -46,11 +51,12 @@ create function pg_temp.g_anon_callable() returns bigint language sql as $$
    where n.nspname in ('public', 'app')
      and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
      and has_function_privilege('anon', p.oid, 'execute')
-     and p.oid::regprocedure::text <> all (pg_temp.anon_callable_allowed())
+     and format('%s.%s(%s)', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid))
+         <> all (pg_temp.anon_callable_allowed())
 $$;
 create function pg_temp.g_authenticated_definer_not_listed() returns bigint language sql as $$
   select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-   where n.nspname in ('public', 'app') and p.prosecdef
+   where n.nspname in ('public', 'app') and (p.prosecdef or exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c ~* '^(role|session_authorization)='))
      and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
      and has_function_privilege('authenticated', p.oid, 'execute')
      and coalesce(obj_description(p.oid, 'pg_proc'), '') not like 'rpc:%'
@@ -67,6 +73,15 @@ select is(pg_temp.g_anon_callable(), 0::bigint, 'anon cannot execute any public/
 select is(pg_temp.g_authenticated_definer_not_listed(), 0::bigint,
   'every authenticated-callable SECURITY DEFINER function is allow-listed (comment rpc:...)');
 
+select ok(public.keepalive() is not null, 'keepalive (anon allow-list) returns the current time');
+select ok(not (select prosecdef from pg_proc where oid = 'public.keepalive()'::regprocedure),
+  'keepalive (anon allow-list) is not SECURITY DEFINER');
+select is((select proconfig from pg_proc where oid = 'public.keepalive()'::regprocedure),
+  array['search_path=""'], 'keepalive (anon allow-list) sets nothing but search_path');
+set local role anon;
+select ok(public.keepalive() is not null, 'keepalive can be called as anon (the keep-alive workflow path)');
+reset role;
+
 -- 2. New functions get no EXECUTE by default (baseline default privileges).
 create function public.zz_canary() returns int language sql as 'select 1';
 select ok(not has_function_privilege('anon', 'public.zz_canary()', 'execute'), 'new function: not executable by anon by default');
@@ -77,6 +92,14 @@ select ok(not has_function_privilege('authenticated', 'public.zz_canary()', 'exe
 drop function public.zz_canary();
 
 -- 3. Self-test: each guard detects a planted violation.
+-- Runs first, while every guard is at 0, so only the SET role clause can trip it.
+create function public.zz_setrole() returns text language sql set search_path = '' set role = 'service_role'
+  as 'select current_user::text';
+grant execute on function public.zz_setrole() to authenticated;
+select is(pg_temp.g_authenticated_definer_not_listed(), 1::bigint,
+  'self-test: function that SETs role (definer-equivalent) is caught');
+drop function public.zz_setrole();
+
 create table public.zz_no_rls (id int);
 select ok(pg_temp.g_tables_without_rls() > 0, 'self-test: table without RLS is caught');
 select ok(pg_temp.g_tables_without_policy() > 0, 'self-test: table without a policy is caught');
@@ -93,6 +116,15 @@ grant execute on function public.zz_definer() to authenticated;
 select ok(pg_temp.g_authenticated_definer_not_listed() > 0, 'self-test: unlisted authenticated SECURITY DEFINER is caught');
 grant execute on function public.zz_definer() to anon;
 select ok(pg_temp.g_anon_callable() > 0, 'self-test: anon-executable function is caught');
+
+create function public.keepalive(t text) returns text language sql as 'select t';
+grant execute on function public.keepalive(text) to anon;
+create function app.keepalive() returns int language sql as 'select 1';
+grant execute on function app.keepalive() to anon;
+select is(pg_temp.g_anon_callable(), 3::bigint,
+  'self-test: keepalive(text) and app.keepalive() are not covered by the allow-list (plus zz_definer)');
+drop function public.keepalive(text);
+drop function app.keepalive();
 
 create view public.zz_view as select 1 as x;
 select ok(pg_temp.g_views_without_invoker() > 0, 'self-test: view without security_invoker is caught');

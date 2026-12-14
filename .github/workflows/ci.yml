@@ -15,6 +15,9 @@ on:
       release:
         type: boolean
         default: false
+    secrets:
+      BILLING_TOKEN:
+        required: false
 
 permissions:
   contents: read
@@ -29,7 +32,9 @@ concurrency:
 
 env:
   CI: true
-  FULL_LANE: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft) || github.event_name == 'workflow_dispatch' || inputs.release == true }}
+  # Dependabot's own pushes run the fast lane (its runs can't read the minutes token either); its PRs
+  # get the full lane once Claude marks them ready (a Claude-app event).
+  FULL_LANE: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.actor != 'dependabot[bot]') || github.event_name == 'workflow_dispatch' || inputs.release == true }}
 
 jobs:
   static:
@@ -40,6 +45,16 @@ jobs:
       full: ${{ steps.lane.outputs.full }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Full history, so a PR's secret scan covers every commit, not just its final files.
+          fetch-depth: 0
+      # Before the install, so node_modules isn't scanned. A PR scans each of its commits (a secret
+      # pushed and removed again stays readable on GitHub); other events scan the files at HEAD.
+      - name: Secret scan
+        uses: ./.github/actions/gitleaks
+        with:
+          mode: ${{ github.event_name == 'pull_request' && 'git' || 'dir' }}
+          log-opts: ${{ github.event_name == 'pull_request' && format('{0}..{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || '' }}
       - uses: ./.github/actions/setup
       - name: Minutes this month
         id: minutes

@@ -1,0 +1,24 @@
+# npm only. Actions are bumped by hand in each phase's protected batch PR: their bumps touch the
+# protected workflows, which need the coach's label (docs/DECISIONS.md, "Security scanning").
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    # Monthly, grouped and at most two PRs: each one runs the full lane once before merging.
+    schedule: { interval: monthly }
+    open-pull-requests-limit: 2
+    rebase-strategy: disabled
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Majors that need a migration are done by hand in their own PR.
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+      - dependency-name: eslint
+        update-types: [version-update:semver-major]
+      - dependency-name: '@eslint/*'
+        update-types: [version-update:semver-major]
+      - dependency-name: typescript-eslint
+        update-types: [version-update:semver-major]
+    commit-message: { prefix: 'chore(deps)' }

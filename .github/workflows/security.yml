@@ -1,0 +1,42 @@
+# Secret scanning (gitleaks; CodeQL/push protection aren't free on private repos) and the dependency
+# audit. Pull requests get a gitleaks scan of their files inside ci.yml's static job (no extra billed
+# job); here the whole history is scanned on main and weekly, and the audit runs on the same
+# schedule so a new advisory can't block unrelated PRs (handling: docs/DECISIONS.md, "Security").
+name: security
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/gitleaks
+        with:
+          mode: git
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Dependency audit (high and above, production dependencies)
+        run: pnpm audit --audit-level=high --prod

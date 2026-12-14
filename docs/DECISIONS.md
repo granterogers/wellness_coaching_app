@@ -58,6 +58,29 @@ Platform facts were re-checked on 2026-12-14; sources are in
   its before/after report; if storage is full it fails before writing anything. The coach can see
   usage under Settings → Billing → Usage.
 
+## Security scanning
+
+- **gitleaks** (pinned version, SHA-256 checked, download retried) runs in `ci.yml`'s static job,
+  so it costs no extra billed job. On a PR it scans every commit in `base..head`: a secret pushed
+  and removed again is still readable on GitHub through the PR's refs, so it fails the PR and must
+  be rotated. `security.yml` also scans `main`'s whole history on each push and weekly.
+- **`pnpm audit --audit-level=high --prod`** runs on `main` and weekly, not on PRs, so a new
+  advisory in an untouched dependency can't block unrelated work. A failure gets a fix PR (update
+  or override). If no fixed version exists and the code path isn't reachable from the app:
+  `pnpm audit --ignore <CVE>` records the CVE in `package.json` under `pnpm.auditConfig.ignoreCves`;
+  an advisory without a CVE goes by hand into `pnpm.auditConfig.ignoreGhsas`. Either way, add an
+  entry here naming it, why it's unreachable, and a review date. Never ignore a whole package.
+- **Dependabot** covers npm only: monthly, at most two grouped PRs, no automatic rebases.
+  Dependabot's own pushes run the fast lane; Claude marks a PR ready for its one full-lane run
+  before merging. TypeScript and ESLint majors are done by hand.
+- **GitHub Actions versions** are bumped by hand in each phase's protected batch PR, because the
+  same action appears in the protected workflows and any bump there needs the coach's label.
+  Actions that get a write token pin a commit SHA (release-please); the others use major tags.
+- **Release PR**: release-please opens and updates it with GITHUB_TOKEN, so its frequent updates
+  start no workflows. Before merging, Claude converts it to draft and back to ready (Claude-app
+  events), which runs the full lane and the trusted gate once on its final head. The release job is
+  off until the coach enables it in Phase 7 (`RELEASE_ENABLED`, docs/SETUP.md step 8).
+
 ## Approved cost exceptions
 
 The app itself stays at £0/month. Exceptions below were approved by the coach in writing; nothing

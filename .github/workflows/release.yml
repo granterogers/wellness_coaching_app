@@ -1,0 +1,60 @@
+# release-please maintains the release PR on main. When that PR is merged, THIS run re-runs the
+# full suite (and, from Phase 7, the heavy lane) on the release commit, then deploys (brief §20.2).
+# Releases created with GITHUB_TOKEN do not trigger other workflows, so everything happens here.
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  release-please:
+    # Off until Phase 7: GitHub refuses Actions-created PRs until the coach ticks the repository
+    # setting (docs/SETUP.md, step 8), and every push to main would go red until then.
+    if: vars.RELEASE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      # release-please creates and applies the `autorelease: pending/tagged` labels.
+      issues: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
+        # Opened and updated with GITHUB_TOKEN, so release-PR updates start no workflows (no minutes
+        # spent per merge). Before merging, Claude converts it to draft and back to ready: those are
+        # Claude-app events, which run the full lane and the trusted gate once (docs/DECISIONS.md).
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  verify:
+    name: full lane on the release commit
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      release: true
+    secrets:
+      BILLING_TOKEN: ${{ secrets.BILLING_TOKEN }}
+
+  # deploy-staging → smoke → deploy-prod → smoke/rollback land in Phase 7. They will `needs: verify`
+  # (which includes test-integrity) and run in the `production` environment only.
