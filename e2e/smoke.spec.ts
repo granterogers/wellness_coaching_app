@@ -1,7 +1,13 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { signIn } from './session';
 
 test.describe('app shell @core', () => {
+  // Client screens need a session; signed-out visitors go to /join (e2e/join-auth.spec.ts).
+  test.beforeEach(async ({ page }) => {
+    await signIn(page);
+  });
+
   test('root redirects to /today and renders', async ({ page }) => {
     await page.goto('/');
     await expect(page).toHaveURL(/\/today$/);
@@ -36,6 +42,10 @@ test.describe('app shell @core', () => {
 });
 
 test.describe('installability @core', () => {
+  test.beforeEach(async ({ page }) => {
+    await signIn(page);
+  });
+
   test('manifest has the required fields', async ({ request }) => {
     const res = await request.get('/manifest.webmanifest');
     expect(res.ok()).toBe(true);

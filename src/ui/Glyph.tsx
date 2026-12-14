@@ -114,3 +114,29 @@ export function PracticeGlyph({ type, ...props }: Props & { type: PracticeType }
 export function MoodGlyph({ mood, ...props }: Props & { mood: Mood }) {
   return <Svg {...props}>{moodGlyph(mood)}</Svg>;
 }
+
+/** UI glyphs for instructions (same line style). */
+const UI = {
+  // iOS Share: a tray with an arrow leaving it upwards.
+  share: <path d="M12 3.5v10M8.5 7 12 3.5 15.5 7M8 10.5H6.5v9h11v-9H16" />,
+  // Add to Home Screen: a rounded square with a plus.
+  add: (
+    <>
+      <rect x="4.5" y="4.5" width="15" height="15" rx="3.5" />
+      <path d="M12 8.5v7M8.5 12h7" />
+    </>
+  ),
+  // Home Screen: a phone outline with an app tile.
+  home: (
+    <>
+      <rect x="6.5" y="2.5" width="11" height="19" rx="2.5" />
+      <rect x="9.5" y="7.5" width="5" height="5" rx="1.25" />
+    </>
+  ),
+} satisfies Record<string, ReactNode>;
+
+export type UiGlyphName = keyof typeof UI;
+
+export function UiGlyph({ name, ...props }: Props & { name: UiGlyphName }) {
+  return <Svg {...props}>{UI[name]}</Svg>;
+}

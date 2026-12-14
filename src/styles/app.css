@@ -198,6 +198,7 @@
 
   /* Text fields */
   .field {
+    position: relative;
     display: grid;
     gap: var(--space-2);
   }
@@ -226,13 +227,186 @@
   }
   .field-hint,
   .field-error {
-    font-size: var(--text-caption);
-    line-height: var(--leading-caption);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
     color: var(--color-muted);
   }
   .field-error {
     color: var(--color-ink);
     font-weight: 600;
+  }
+  /* The alert region is always present (so it is announced when text arrives); empty, it leaves
+     the grid, so it adds no gap and nothing below moves when an error appears. */
+  .field-error:empty {
+    position: absolute;
+  }
+
+  /* Join */
+  .screen {
+    min-block-size: 100dvh;
+    padding: max(var(--space-12), env(safe-area-inset-top)) var(--gutter-mobile)
+      max(var(--space-8), env(safe-area-inset-bottom));
+  }
+  .join {
+    display: grid;
+    align-content: start;
+    gap: var(--space-8);
+  }
+  /* Desktop: media queries cannot read custom properties; 64rem = 1024 px at the default size. */
+  @media (min-width: 64rem) {
+    .join {
+      padding-block-start: var(--join-top-desktop);
+    }
+  }
+  .join > * {
+    inline-size: 100%;
+    max-inline-size: var(--measure);
+    margin-inline: auto;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: var(--tap-min);
+  }
+  .brand-mark {
+    inline-size: var(--brand-mark);
+    block-size: var(--brand-mark);
+    color: var(--color-accent);
+  }
+  .brand-wordmark {
+    font-family: var(--font-display);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    font-weight: 500;
+    letter-spacing: var(--tracking-display);
+  }
+  .join-step {
+    display: grid;
+    gap: var(--space-6);
+    justify-items: start;
+    animation: step-in var(--dur-quick) var(--ease-standard) both;
+  }
+  .join-step > .field {
+    justify-self: stretch;
+  }
+  /* Quiet buttons line up with the text column; the tap target keeps its padding. */
+  .join-step > .btn-quiet,
+  .join-actions {
+    margin-inline-start: calc(-1 * var(--space-3));
+  }
+  .join-countdown,
+  .join-status {
+    padding-inline: var(--space-3);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    color: var(--color-muted);
+    min-block-size: var(--control-h);
+    display: inline-flex;
+    align-items: center;
+  }
+  /* "New code sent." and "Another in 58 s" read as one line. */
+  .join-status {
+    padding-inline-end: 0;
+  }
+  .join-status:not(:empty) + .join-countdown {
+    padding-inline-start: 0;
+    margin-inline-start: calc(var(--space-1) - var(--space-2));
+  }
+  /* Empty, the live region stays in the page but takes no room in the row. */
+  .join-status:empty {
+    position: absolute;
+  }
+  .join-email {
+    display: inline-block;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+    font-weight: 600;
+  }
+  @keyframes step-in {
+    from {
+      opacity: 0;
+      translate: 0 var(--rise);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    @keyframes step-in {
+      from {
+        opacity: 0;
+      }
+    }
+  }
+  .join-steps {
+    display: grid;
+    gap: var(--space-4);
+  }
+  .join-steps-item {
+    display: grid;
+    grid-template-columns: var(--glyph) 1fr;
+    gap: var(--space-3);
+    align-items: center;
+  }
+  .join-steps-glyph {
+    inline-size: var(--glyph);
+    block-size: var(--glyph);
+    color: var(--color-accent);
+  }
+  .join-actions {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  /* 6-digit code: one transparent input over six drawn boxes */
+  .code {
+    position: relative;
+    inline-size: fit-content;
+  }
+  .code-input {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    font-size: var(--text-input-min);
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    caret-color: transparent;
+    background: transparent;
+    letter-spacing: var(--code-gap);
+    outline: none;
+  }
+  .code-input::selection {
+    background: transparent;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+  }
+  .code-boxes {
+    display: grid;
+    grid-template-columns: repeat(6, var(--code-box));
+    gap: var(--space-2);
+    pointer-events: none;
+  }
+  .code-box {
+    display: grid;
+    place-items: center;
+    block-size: var(--control-h);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
+    font-size: var(--text-title);
+    font-variant-numeric: tabular-nums;
+    color: var(--color-ink);
+  }
+  .code-box[data-active] {
+    outline: var(--focus-ring) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+  .code[data-invalid] .code-box {
+    box-shadow: inset 0 0 0 var(--focus-ring) var(--color-ink);
+  }
+  .code:has(.code-input[aria-busy='true']) .code-boxes {
+    opacity: var(--disabled-opacity);
   }
 
   /* Practice card */

@@ -47,8 +47,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 
 - [x] Schema: profiles, coach links (explicit `withdrawn` status, dates constrained by status,
       row-locked status changes), settings, consents (`client_generated_id`), versioned screenings (append-only, stale edits refused, `current_screenings`, coach-only `coach_health_reviews`); lifecycle trigger for every role, one open link per client; RLS,
-      column grants and RPCs; 233 pgTAP tests incl. lifecycle, screening versions, time zones and negatives (PR #12)
-- [ ] `/join` (PR #13)
+      column grants and RPCs; 257 pgTAP tests incl. lifecycle, screening versions, time zones and negatives (PR #12)
+- [x] `/join`: iOS install-first path (iOS 26 wording), email, 6-digit code, resend timer with a
+      visible "New code sent.", neutral wording, offline message; client screens need a local
+      session and `/join` sends a signed-in client on; activation retried on every app start;
+      sign-out adapter clears local data and reloads; routed-Supabase e2e (PR #13)
 - [ ] `invite-client` Edge Function (re-invite moves the same row back to `invited`)
 - [ ] Coach TOTP / AAL2 gate; make-coach for the coach's account
 - [ ] configure-auth live run (needs credentials)
@@ -58,6 +61,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 
 Not started. Carried in from Phase 3 decisions:
 
+- [ ] Me: sign-out button + e2e that seeds IndexedDB, Cache Storage and localStorage and asserts
+      all empty
 - [ ] Me: "Update my health information" (new screening version, same consent rules)
 - [ ] Coach client detail: current screening plus earlier versions
 - [ ] Roster flag "Health info updated": latest version is not the first and its id is above

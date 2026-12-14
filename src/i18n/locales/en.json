@@ -8,7 +8,31 @@
     "empty": "No practices today. Rest is practice too."
   },
   "join": {
-    "title": "Welcome"
+    "title": "Welcome",
+    "installTitle": "First, add the app to your Home Screen",
+    "installWhy": "On iPhone and iPad the Home Screen app keeps its own sign-in, so you’ll sign in once it’s installed.",
+    "installStep1": "In Safari, tap Share (on newer iPhones, tap ••• first).",
+    "installStep2": "Choose “Add to Home Screen”.",
+    "installStep3": "Open GR Wellness from your Home Screen and sign in there.",
+    "installSkip": "Continue in the browser instead",
+    "emailTitle": "Sign in with a code",
+    "emailLabel": "Email",
+    "emailHint": "We’ll email you a 6-digit code.",
+    "emailInvalid": "That email address looks incomplete.",
+    "send": "Send me a code",
+    "sent": "Not arrived after a few minutes? Check your spam, or contact Grant.",
+    "codeTitle": "Enter your code",
+    "codeLabel": "6-digit code",
+    "verify": "Sign in",
+    "codeInvalid": "That code didn’t work. Check it, or send a new one below.",
+    "resend": "Send a new code",
+    "resendIn": "New code in {{s}} s",
+    "changeEmail": "Use a different email",
+    "sentTo": "If you’ve been invited, a code is on its way to <email>{{email}}</email>.",
+    "codeIncomplete": "Enter all 6 digits.",
+    "resent": "New code sent.",
+    "offline": "We couldn’t connect. Check your connection and try again.",
+    "anotherIn": "Another in {{s}} s"
   },
   "coach": {
     "title": "Coach"

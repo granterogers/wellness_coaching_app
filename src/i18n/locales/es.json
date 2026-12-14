@@ -8,7 +8,31 @@
     "empty": "Hoy no hay prácticas. Descansar también es practicar."
   },
   "join": {
-    "title": "Bienvenida"
+    "title": "Te damos la bienvenida",
+    "installTitle": "Primero, añade la app a tu pantalla de inicio",
+    "installWhy": "En iPhone y iPad la app de la pantalla de inicio guarda su propio inicio de sesión, así que entrarás cuando esté instalada.",
+    "installStep1": "En Safari, toca Compartir (en los iPhone más recientes, toca ••• primero).",
+    "installStep2": "Elige «Añadir a pantalla de inicio».",
+    "installStep3": "Abre GR Wellness desde tu pantalla de inicio y entra allí.",
+    "installSkip": "Seguir en el navegador",
+    "emailTitle": "Entra con un código",
+    "emailLabel": "Correo electrónico",
+    "emailHint": "Te enviaremos un código de 6 dígitos.",
+    "emailInvalid": "Parece que falta algo en el correo.",
+    "send": "Envíame un código",
+    "sent": "¿No ha llegado en unos minutos? Mira en la carpeta de spam o escribe a Grant.",
+    "codeTitle": "Escribe tu código",
+    "codeLabel": "Código de 6 dígitos",
+    "verify": "Entrar",
+    "codeInvalid": "Ese código no ha funcionado. Revísalo o pide uno nuevo abajo.",
+    "resend": "Enviar un código nuevo",
+    "resendIn": "Nuevo código en {{s}} s",
+    "changeEmail": "Usar otro correo",
+    "sentTo": "Si te han invitado, tu código va de camino a <email>{{email}}</email>.",
+    "codeIncomplete": "Escribe los 6 dígitos.",
+    "resent": "Nuevo código enviado.",
+    "offline": "No hemos podido conectar. Revisa tu conexión e inténtalo de nuevo.",
+    "anotherIn": "Otro en {{s}} s"
   },
   "coach": {
     "title": "Coach"

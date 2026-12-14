@@ -56,5 +56,7 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
 ## Local
 
 - `pnpm test:fast` before every commit (the Stop hook runs it too).
-- E2E locally on Chromium: `pnpm build && pnpm test:e2e --project=desktop-chromium`.
+- E2E locally on Chromium: `pnpm build:e2e && pnpm test:e2e --project=desktop-chromium`. `build:e2e`
+  points the app at a placeholder back end (`http://127.0.0.1:54321`, the same as CI's build step);
+  tests route the Supabase calls they expect and abort the rest (`e2e/session.ts`).
 - Database: `pnpm db:start && pnpm db:reset && pnpm db:test`.

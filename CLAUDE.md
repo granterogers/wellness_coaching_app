@@ -12,7 +12,7 @@ Status: `PROGRESS.md` (read first after /clear). Plan: `docs/PLAN.md`.
 | Fast lane (static + unit, what the Stop hook runs) | `pnpm test:fast`                                                          |
 | Unit tests / coverage                              | `pnpm test:unit` / `pnpm test:coverage`                                   |
 | Build + bundle budget                              | `pnpm build && pnpm check:bundle`                                         |
-| E2E (needs a build)                                | `pnpm test:e2e` (`--project=desktop-chromium` locally; WebKit runs in CI) |
+| E2E (needs `pnpm build:e2e`)                       | `pnpm test:e2e` (`--project=desktop-chromium` locally; WebKit runs in CI) |
 | Local Supabase                                     | `pnpm db:start` (Docker; start `dockerd` first in cloud sessions)         |
 | Reset DB + seed                                    | `pnpm db:reset`                                                           |
 | pgTAP                                              | `pnpm db:test`                                                            |

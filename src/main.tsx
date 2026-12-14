@@ -6,6 +6,7 @@ import './i18n';
 import './styles/app.css';
 import { router } from '@/app/routes';
 import { registerServiceWorker } from '@/app/sw-register';
+import { activateMembership, hasLocalSession } from '@/adapters/auth';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
@@ -23,3 +24,6 @@ createRoot(root).render(
 );
 
 registerServiceWorker();
+
+// A client whose first activation failed (offline, a slow network) is activated on a later start.
+if (hasLocalSession()) void activateMembership();

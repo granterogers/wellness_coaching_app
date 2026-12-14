@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
+import { signIn } from './session';
 
 // What the shell delivers: icons at their declared sizes, preloaded fonts that exist, every font
 // loading, and no request leaving our own origin (CLAUDE.md: no third-party requests).
@@ -20,6 +21,7 @@ test('manifest icons and the apple-touch icon exist at their declared sizes @cor
   page,
   request,
 }) => {
+  await signIn(page);
   await page.goto('/today');
   const manifestHref = await page.locator('link[rel="manifest"]').getAttribute('href');
   const manifest = (await (await request.get(manifestHref ?? '/manifest.webmanifest')).json()) as {
@@ -70,6 +72,7 @@ for (const path of ['/today', '/styleguide']) {
       const url = new URL(req.url());
       if (!['data:', 'blob:'].includes(url.protocol) && url.origin !== origin) foreign.push(req.url());
     });
+    await signIn(page);
     await page.goto(path);
     await page.waitForLoadState('networkidle');
     expect(foreign).toEqual([]);

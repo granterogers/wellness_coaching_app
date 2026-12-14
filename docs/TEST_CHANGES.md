@@ -96,3 +96,10 @@ any such line exists.
   of through `fractionDone`; its assertions are unchanged. Their replacements are stronger: exact
   chord spacing for ring points, halo-aware week layouts with day-count validation, and `arcStroke`
   property tests pinning the SVG rotation, dash lengths and the unlit offset (= the dash length).
+- 2026-12-14 · `lighthouserc.cjs` (PR `claude/p3-join`, reviewer findings): the audited URLs change
+  from `/today` + `/styleguide` to `/join` + `/styleguide`. `/today` now sends a signed-out visitor
+  to `/join`, and Lighthouse runs signed out, so it would only have measured the redirect. Thresholds
+  are unchanged (`quality/thresholds.json`). Existing e2e specs that visit `/today` gain a
+  `signIn(page)` line (`e2e/session.ts`) and lose nothing; `e2e/join.spec.ts` gains a `beforeEach`
+  that aborts back-end calls and refuses codes, so its assertions hold now that the tested build has
+  a (placeholder) back end.
