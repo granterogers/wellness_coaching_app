@@ -46,8 +46,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 ## Phase 3: auth and onboarding
 
 - [x] Schema: profiles, coach links (explicit `withdrawn` status, dates constrained by status,
-      row-locked status changes), settings, consents (`client_generated_id`), screenings; RLS,
-      column grants and RPCs; 167 pgTAP tests incl. lifecycle, time zones and negatives (PR #12)
+      row-locked status changes), settings, consents (`client_generated_id`), versioned screenings (append-only, `current_screenings`, coach `mark_health_seen`); RLS,
+      column grants and RPCs; 195 pgTAP tests incl. lifecycle, screening versions, time zones and negatives (PR #12)
 - [ ] `/join` (PR #13)
 - [ ] `invite-client` Edge Function (re-invite moves the same row back to `invited`)
 - [ ] Coach TOTP / AAL2 gate; make-coach for the coach's account
@@ -56,7 +56,13 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 
 ## Phase 4–7
 
-Not started.
+Not started. Carried in from Phase 3 decisions:
+
+- [ ] Me: "Update my health information" (new screening version, same consent rules)
+- [ ] Coach client detail: current screening plus earlier versions
+- [ ] Roster flag "Health info updated": latest version is not the first and is newer than
+      `health_seen_at`; opening the health section calls `mark_health_seen`
+- [ ] Prompt the client to review their screening when a new programme starts
 
 ## CI notes
 

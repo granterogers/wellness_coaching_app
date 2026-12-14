@@ -127,13 +127,19 @@ else may cost money without asking first.
   clear.
 - 2026-12-14 · Consent changes are online-only (never queued offline), so the server's event order
   is the order the person acted in; `consents.client_generated_id` (unique) turns a retried insert
-  after a lost response into a duplicate-key no-op. A screening replay that hits the primary key
-  (23505) counts as success in the client's write queue (Phase 4).
+  after a lost response into a duplicate-key no-op. Screenings carry a `client_generated_id` too, so a
+  replayed version (23505) counts as success in the client's write queue (Phase 4).
 - 2026-12-14 · The RPCs call `now()` directly. When the 90-day simulation (brief §19.1) adds
   `app.now_override()`, every `now()` in `supabase/migrations` moves behind one `app.now()` helper.
-- 2026-12-14 · Screenings are one row per client and cannot be updated (brief §6). Re-granting
-  consent shows the coach the original screening again. Whether a client can update a screening
-  (for example after becoming pregnant) is a question for the coach before Phase 4's onboarding.
+- 2026-12-14 · Health screenings are versioned (coach, in chat with Claude, 2026-12-14, replacing
+  brief §6's one row per client): clients update theirs at any time from Me ("Update my health
+  information"). Append-only: each update is a new timestamped version; versions are never changed
+  (a trigger blocks updates for every role) or deleted except through account deletion and
+  retention. The coach sees the latest (`current_screenings`) with earlier versions in client
+  detail. Any update raises a "Health info updated" roster flag until the coach opens it
+  (`coach_clients.health_seen_at`, moved only by `mark_health_seen`). The client is prompted to
+  review their screening when a new programme starts. Same consent and privacy rules as the
+  original screening.
 
 ## Brand
 

@@ -73,6 +73,8 @@ create table public.coach_clients (
   invited_at timestamptz not null default now(),
   started_on date,
   ends_on date,
+  -- When the coach last opened this client's health information ("Health info updated" flag).
+  health_seen_at timestamptz,
   primary key (coach_id, client_id),
   check (coach_id <> client_id),
   check (ends_on is null or started_on is null or ends_on >= started_on),
@@ -141,8 +143,14 @@ $$;
 create trigger consents_stamp before insert on public.consents
   for each row execute function app.consents_stamp();
 
+-- Health screening, versioned (coach decision 2026-12-14): every update is a new row; earlier
+-- versions are never changed or deleted except through account deletion and retention. The
+-- current version is public.current_screenings.
 create table public.screenings (
-  client_id uuid primary key references public.profiles (id) on delete cascade,
+  id bigint generated always as identity primary key,
+  client_id uuid not null references public.profiles (id) on delete cascade,
+  -- A replayed offline write is a duplicate-key no-op instead of a second version.
+  client_generated_id uuid not null unique default gen_random_uuid(),
   has_injury boolean not null,
   has_condition boolean not null,
   is_pregnant boolean not null,
@@ -150,6 +158,28 @@ create table public.screenings (
   policy_version text not null check (char_length(policy_version) between 1 and 40),
   created_at timestamptz not null default now()
 );
+create index screenings_client_idx on public.screenings (client_id, id desc);
+comment on table public.screenings is
+  'Append-only screening versions. Current version: public.current_screenings.';
+
+-- Versions are immutable for everyone, the service role included; deletion only removes them.
+create function app.screenings_immutable() returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  raise exception 'screening versions cannot be changed; record a new version' using errcode = '42501';
+end
+$$;
+create trigger screenings_immutable before update on public.screenings
+  for each row execute function app.screenings_immutable();
+
+-- The latest version per client (security_invoker: RLS on screenings applies).
+create view public.current_screenings with (security_invoker = true) as
+  select distinct on (client_id) id, client_id, has_injury, has_condition, is_pregnant, details,
+         policy_version, created_at
+    from public.screenings
+   order by client_id, id desc;
 
 -- Current consent per user and kind (latest event wins). security_invoker: callers see only the
 -- consent rows RLS lets them see.
@@ -225,22 +255,22 @@ grant execute on function app.has_health_consent(uuid) to service_role;
 -- ---------------------------------------------------------------------------------------------
 
 revoke all on public.profiles, public.coach_clients, public.client_settings, public.consents,
-  public.screenings, public.current_consents from anon, authenticated;
+  public.screenings, public.current_consents, public.current_screenings from anon, authenticated;
 
 grant select on public.profiles, public.coach_clients, public.client_settings, public.consents,
-  public.screenings, public.current_consents to authenticated;
+  public.screenings, public.current_consents, public.current_screenings to authenticated;
 grant update (full_name, locale, timezone, reminder_time, avatar_path) on public.profiles to authenticated;
 grant update (reminders_enabled, theme) on public.client_settings to authenticated;
 grant insert (user_id, client_generated_id, kind, granted, policy_version) on public.consents to authenticated;
-grant insert (client_id, has_injury, has_condition, is_pregnant, details, policy_version)
+grant insert (client_id, client_generated_id, has_injury, has_condition, is_pregnant, details, policy_version)
   on public.screenings to authenticated;
 
 -- Identity inserts need no sequence grant; setval() by a caller would break every later insert.
-revoke all on sequence public.consents_id_seq from anon, authenticated;
+revoke all on sequence public.consents_id_seq, public.screenings_id_seq from anon, authenticated;
 
 grant all on public.profiles, public.coach_clients, public.client_settings, public.consents,
   public.screenings to service_role;
-grant select on public.current_consents to service_role;
+grant select on public.current_consents, public.current_screenings to service_role;
 
 -- ---------------------------------------------------------------------------------------------
 -- RLS
@@ -287,8 +317,9 @@ create policy consents_insert_self on public.consents for insert to authenticate
 create policy consents_select_coach on public.consents for select to authenticated
   using ((select app.is_coach()) and app.coach_link_status(user_id) in ('active', 'paused', 'ended'));
 
--- screenings: the client reads their own and records one only with current health-data consent
--- (withdrawal pauses logging, brief §6); the coach reads with health consent.
+-- screenings: the client reads their own versions and records a new one only with current
+-- health-data consent (withdrawal pauses logging, brief §6); the coach reads every version with
+-- health consent. No update or delete policy: versions are append-only.
 create policy screenings_select_self on public.screenings for select to authenticated
   using (client_id = (select auth.uid()));
 create policy screenings_insert_self on public.screenings for insert to authenticated
@@ -378,3 +409,20 @@ end
 $$;
 comment on function public.set_rest_allowance(uuid, smallint) is 'rpc: coach sets the weekly rest-day allowance';
 grant execute on function public.set_rest_allowance(uuid, smallint) to authenticated;
+
+-- The coach (AAL2) opened a client's health information: clears the "Health info updated" flag.
+-- Only where the coach may read it, so the marker never moves for a hidden client.
+create function public.mark_health_seen(client uuid) returns void
+language plpgsql volatile security definer
+set search_path = ''
+as $$
+begin
+  if not app.coach_reads_health(client) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  update public.coach_clients set health_seen_at = now()
+   where coach_id = (select auth.uid()) and client_id = client;
+end
+$$;
+comment on function public.mark_health_seen(uuid) is 'rpc: coach opened a client''s health information';
+grant execute on function public.mark_health_seen(uuid) to authenticated;
