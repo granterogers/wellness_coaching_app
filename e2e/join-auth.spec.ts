@@ -10,6 +10,12 @@ const IPHONE_SAFARI =
 const ANDROID_CHROME =
   'Mozilla/5.0 (Linux; Android 15; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
 
+// Every test here relies on routed answers. Once a page has registered the service worker, a
+// reloaded or second page is controlled by it, and page.route() cannot see requests a service
+// worker handles (WebKit), so routed answers would be missed. These tests are about sign-in, not
+// the service worker (delivery.spec.ts covers that).
+test.use({ serviceWorkers: 'block' });
+
 const json = (status: number, body: object) => (route: Route) =>
   route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
