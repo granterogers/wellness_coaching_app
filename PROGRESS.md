@@ -27,7 +27,18 @@ Living checklist. Update after every task. Plan: `docs/PLAN.md`.
 
 Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 
-## Phase 2–7
+## Phase 2: Design system
+
+- [x] Tokens from the website + app tokens; every text/UI pair contrast-tested (branch `claude/p2-design-tokens`)
+- [x] Self-hosted fonts with metric-matched fallbacks; logo icons; `docs/design-direction.md`
+- [x] Orbit (per-practice arcs, property-tested geometry), practice + mood glyphs (branch `claude/p2-orbit`)
+- [x] `/styleguide` state matrix, light/dark side by side, EN/ES
+- [x] design-critic loop: blocker (orbit dash maths) and majors fixed; nothing above minor
+- [ ] Flagged for the coach: heather tint-7, deeper light honey, dark sage
+- [ ] Visual baselines (need a CI-generated first set; `e2e/__baselines__/` is protected)
+- [ ] Lighthouse + styleguide preview deploy (needs Cloudflare, task 1.7)
+
+## Phase 3–7
 
 Not started.
 
