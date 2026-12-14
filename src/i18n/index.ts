@@ -14,6 +14,12 @@ export function pickLocale(candidates: readonly string[]): Locale {
   return 'en';
 }
 
+// Registered before init so the first language (not only later switches) reaches <html lang>,
+// which screen readers use to pick a voice.
+i18n.on('languageChanged', (lng) => {
+  if (typeof document !== 'undefined') document.documentElement.lang = lng;
+});
+
 void i18n.use(initReactI18next).init({
   resources: { en: { translation: en }, es: { translation: es } },
   // ?lang=es (style guide, screenshots) wins over the device languages.
@@ -25,12 +31,5 @@ void i18n.use(initReactI18next).init({
   interpolation: { escapeValue: false },
   returnNull: false,
 });
-
-const setDocumentLang = (lng: string) => {
-  if (typeof document !== 'undefined') document.documentElement.lang = lng;
-};
-i18n.on('languageChanged', setDocumentLang);
-// The bundled resources make init() finish synchronously, before the listener above exists.
-setDocumentLang(i18n.resolvedLanguage ?? i18n.language);
 
 export default i18n;
