@@ -66,15 +66,21 @@ create trigger profiles_check_timezone before insert or update of timezone on pu
 create table public.coach_clients (
   coach_id uuid not null references public.profiles (id) on delete cascade,
   client_id uuid not null references public.profiles (id) on delete cascade,
-  status text not null default 'invited' check (status in ('invited', 'active', 'paused', 'ended')),
+  -- withdrawn: the coach took back an invite the client never accepted. It is its own status, not
+  -- inferred from dates, so access never depends on how a row's dates happen to be set.
+  status text not null default 'invited'
+    check (status in ('invited', 'withdrawn', 'active', 'paused', 'ended')),
   invited_at timestamptz not null default now(),
   started_on date,
   ends_on date,
   primary key (coach_id, client_id),
   check (coach_id <> client_id),
   check (ends_on is null or started_on is null or ends_on >= started_on),
-  -- An accepted link always has a start date, so ended + no start date means a withdrawn invite.
-  check (status not in ('active', 'paused') or started_on is not null)
+  -- An invite (open or withdrawn) has no dates, so re-inviting must clear them; an accepted link
+  -- always has a start date; only an ended link has an end date.
+  check (status not in ('invited', 'withdrawn') or (started_on is null and ends_on is null)),
+  check (status not in ('active', 'paused', 'ended') or started_on is not null),
+  check ((status = 'ended') = (ends_on is not null))
 );
 create index coach_clients_client_id_idx on public.coach_clients (client_id);
 comment on table public.coach_clients is 'Coach ↔ client link. Status changes via activate_my_membership / set_client_status.';
@@ -106,6 +112,8 @@ create table public.client_settings (
 create table public.consents (
   id bigint generated always as identity primary key,
   user_id uuid not null references public.profiles (id) on delete cascade,
+  -- Makes a retried insert (lost response) a duplicate-key no-op instead of a second event.
+  client_generated_id uuid not null unique default gen_random_uuid(),
   kind text not null check (kind in ('health_data', 'voice_notes', 'reminders')),
   granted boolean not null,
   policy_version text not null check (char_length(policy_version) between 1 and 40),
@@ -116,7 +124,8 @@ create table public.consents (
 );
 create index consents_user_kind_idx on public.consents (user_id, kind, id desc);
 comment on table public.consents is
-  'Append-only consent events: a withdrawal is a new row. Current state: public.current_consents.';
+  'Append-only consent events: a withdrawal is a new row. Current state: public.current_consents. '
+  'Consent changes are online-only (never queued offline), so the server''s event order is the order the person acted in.';
 
 -- Event times come from the server, never from the client.
 create function app.consents_stamp() returns trigger
@@ -164,14 +173,13 @@ as $$
 $$;
 comment on function app.is_coach() is 'rpc: policy helper (caller is a coach at AAL2)';
 
--- Link status between the calling coach (AAL2) and a client, or null. An invite the coach withdrew
--- (ended, never started) reads as 'withdrawn': profile + status only, like an open invite, so
--- withdrawing an invite never unlocks a stranger's data.
+-- Link status between the calling coach (AAL2) and a client, or null. Open and withdrawn invites
+-- show profile + status only, so withdrawing an invite never unlocks a stranger's data.
 create function app.coach_link_status(client uuid) returns text
 language sql stable security definer
 set search_path = ''
 as $$
-  select case when cc.status = 'ended' and cc.started_on is null then 'withdrawn' else cc.status end
+  select cc.status
     from public.coach_clients cc
    where cc.coach_id = (select auth.uid()) and cc.client_id = client and app.is_coach()
 $$;
@@ -223,7 +231,7 @@ grant select on public.profiles, public.coach_clients, public.client_settings, p
   public.screenings, public.current_consents to authenticated;
 grant update (full_name, locale, timezone, reminder_time, avatar_path) on public.profiles to authenticated;
 grant update (reminders_enabled, theme) on public.client_settings to authenticated;
-grant insert (user_id, kind, granted, policy_version) on public.consents to authenticated;
+grant insert (user_id, client_generated_id, kind, granted, policy_version) on public.consents to authenticated;
 grant insert (client_id, has_injury, has_condition, is_pregnant, details, policy_version)
   on public.screenings to authenticated;
 
@@ -249,7 +257,7 @@ alter table public.screenings enable row level security;
 create policy profiles_select_self on public.profiles for select to authenticated
   using (id = (select auth.uid()));
 create policy profiles_select_coach on public.profiles for select to authenticated
-  using (app.coach_link_status(id) is not null);
+  using ((select app.is_coach()) and app.coach_link_status(id) is not null);
 create policy profiles_select_my_coach on public.profiles for select to authenticated
   using (exists (select 1 from public.coach_clients cc
                   where cc.client_id = (select auth.uid()) and cc.coach_id = profiles.id));
@@ -260,7 +268,7 @@ create policy profiles_update_self on public.profiles for update to authenticate
 create policy coach_clients_select_client on public.coach_clients for select to authenticated
   using (client_id = (select auth.uid()));
 create policy coach_clients_select_coach on public.coach_clients for select to authenticated
-  using (coach_id = (select auth.uid()) and app.is_coach());
+  using (coach_id = (select auth.uid()) and (select app.is_coach()));
 
 -- client_settings: the client reads and updates their own; the coach reads past the invite.
 create policy client_settings_select_self on public.client_settings for select to authenticated
@@ -268,7 +276,7 @@ create policy client_settings_select_self on public.client_settings for select t
 create policy client_settings_update_self on public.client_settings for update to authenticated
   using (client_id = (select auth.uid())) with check (client_id = (select auth.uid()));
 create policy client_settings_select_coach on public.client_settings for select to authenticated
-  using (app.coach_link_status(client_id) in ('active', 'paused', 'ended'));
+  using ((select app.is_coach()) and app.coach_link_status(client_id) in ('active', 'paused', 'ended'));
 
 -- consents: the user appends and reads their own; the coach reads them past the invite (a
 -- withdrawal is itself something the coach must see, brief §7; an invite shows profile + status only).
@@ -277,7 +285,7 @@ create policy consents_select_self on public.consents for select to authenticate
 create policy consents_insert_self on public.consents for insert to authenticated
   with check (user_id = (select auth.uid()));
 create policy consents_select_coach on public.consents for select to authenticated
-  using (app.coach_link_status(user_id) in ('active', 'paused', 'ended'));
+  using ((select app.is_coach()) and app.coach_link_status(user_id) in ('active', 'paused', 'ended'));
 
 -- screenings: the client reads their own and records one only with current health-data consent
 -- (withdrawal pauses logging, brief §6); the coach reads with health consent.
@@ -286,53 +294,66 @@ create policy screenings_select_self on public.screenings for select to authenti
 create policy screenings_insert_self on public.screenings for insert to authenticated
   with check (client_id = (select auth.uid()) and (select app.i_have_health_consent()));
 create policy screenings_select_coach on public.screenings for select to authenticated
-  using (app.coach_reads_health(client_id));
+  using ((select app.is_coach()) and app.coach_reads_health(client_id));
 
 -- ---------------------------------------------------------------------------------------------
 -- RPCs
 -- ---------------------------------------------------------------------------------------------
 
--- First sign-in: the calling client's invited links become active (brief §5 step 6). Idempotent.
+-- First sign-in: the calling client's invited links become active (brief §5 step 6). Idempotent:
+-- the app calls it on every start with a session. started_on is the client's local date.
 create function public.activate_my_membership() returns void
 language sql volatile security definer
 set search_path = ''
 as $$
   update public.coach_clients
-     set status = 'active', started_on = coalesce(started_on, (now() at time zone (
-           select p.timezone from public.profiles p where p.id = (select auth.uid())))::date)
+     set status = 'active', ends_on = null, started_on = (now() at time zone (
+           select p.timezone from public.profiles p where p.id = (select auth.uid())))::date
    where client_id = (select auth.uid()) and status = 'invited'
 $$;
 comment on function public.activate_my_membership() is 'rpc: client marks their invite accepted';
 grant execute on function public.activate_my_membership() to authenticated;
 
--- The coach (AAL2) pauses, resumes or ends a linked client, or withdraws an invite (invited →
--- ended). An invite becomes active only when the client signs in, and an ended link stays ended
--- (read-only until retention). ends_on is the client's local date.
+-- The coach (AAL2) withdraws an open invite (invited → withdrawn), or pauses, resumes or ends a
+-- client who accepted (active ⇄ paused → ended). Withdrawing and ending are separate requests, so
+-- a withdrawal that loses the race with the client's first sign-in fails instead of ending a
+-- programme on its first day. An invite becomes active only when the client signs in, and ended
+-- and withdrawn links stay as they are (read-only until retention).
+--
+-- The link row is locked before its status is read, so two concurrent changes run one after the
+-- other and the second sees the first's result.
 create function public.set_client_status(client uuid, new_status text) returns void
 language plpgsql volatile security definer
 set search_path = ''
 as $$
 declare
-  current text := app.coach_link_status(client);
+  link public.coach_clients%rowtype;
+  today date;
 begin
-  if current is null then
+  if not app.is_coach() then
     raise exception 'not allowed' using errcode = '42501';
   end if;
-  if new_status is null
-     or new_status not in ('active', 'paused', 'ended')
-     or current in ('ended', 'withdrawn')
-     or (current = 'invited' and new_status <> 'ended')
-     or current = new_status then
-    raise exception 'invalid status change: % -> %', current, new_status using errcode = '22023';
+  select * into link from public.coach_clients
+   where coach_id = (select auth.uid()) and client_id = client
+     for update;
+  if not found then
+    raise exception 'not allowed' using errcode = '42501';
   end if;
+  if new_status is null or not (
+       (link.status = 'invited' and new_status = 'withdrawn')
+    or (link.status = 'active' and new_status in ('paused', 'ended'))
+    or (link.status = 'paused' and new_status in ('active', 'ended'))) then
+    raise exception 'invalid status change: % -> %', link.status, new_status using errcode = '22023';
+  end if;
+  -- The client's local date, never before the start date (the client may have moved west since).
+  select (now() at time zone p.timezone)::date into today from public.profiles p where p.id = client;
   update public.coach_clients
      set status = new_status,
-         ends_on = case when new_status = 'ended' then coalesce(ends_on, (now() at time zone (
-           select p.timezone from public.profiles p where p.id = client))::date) else ends_on end
-   where coach_id = (select auth.uid()) and client_id = client;
+         ends_on = case when new_status = 'ended' then greatest(today, link.started_on) end
+   where coach_id = link.coach_id and client_id = link.client_id;
 end
 $$;
-comment on function public.set_client_status(uuid, text) is 'rpc: coach pauses, resumes or ends a client';
+comment on function public.set_client_status(uuid, text) is 'rpc: coach withdraws an invite, or pauses, resumes or ends a client';
 grant execute on function public.set_client_status(uuid, text) to authenticated;
 
 -- The coach (AAL2) sets a client's weekly rest-day allowance.
@@ -341,7 +362,11 @@ language plpgsql volatile security definer
 set search_path = ''
 as $$
 begin
-  if coalesce(app.coach_link_status(client) in ('active', 'paused'), false) is not true then
+  -- Lock the link (shared) so it cannot be ended while the allowance is being written.
+  if not app.is_coach() or not exists (
+       select 1 from public.coach_clients
+        where coach_id = (select auth.uid()) and client_id = client and status in ('active', 'paused')
+          for share) then
     raise exception 'not allowed' using errcode = '42501';
   end if;
   if days is null or days not between 0 and 7 then

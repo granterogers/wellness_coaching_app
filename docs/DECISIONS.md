@@ -117,6 +117,24 @@ else may cost money without asking first.
   `https://[*.]host.domain[/path][/**]` for staging; `--project` must equal the target's own
   `SUPABASE_PROJECT_REF_STAGING` / `SUPABASE_PROJECT_REF_PRODUCTION`.
 
+## Auth schema (Phase 3)
+
+- 2026-12-14 · A withdrawn invite is its own link status (`withdrawn`), not "ended with no start
+  date": access must never depend on inferring state from dates. Withdrawing (`invited → withdrawn`)
+  and ending (`active/paused → ended`) are separate requests, so a withdrawal that loses the race
+  with the client's first sign-in fails instead of ending a programme on day one. A re-invite
+  (`invite-client`, service role) moves the same row back to `invited`; constraints force its dates
+  clear.
+- 2026-12-14 · Consent changes are online-only (never queued offline), so the server's event order
+  is the order the person acted in; `consents.client_generated_id` (unique) turns a retried insert
+  after a lost response into a duplicate-key no-op. A screening replay that hits the primary key
+  (23505) counts as success in the client's write queue (Phase 4).
+- 2026-12-14 · The RPCs call `now()` directly. When the 90-day simulation (brief §19.1) adds
+  `app.now_override()`, every `now()` in `supabase/migrations` moves behind one `app.now()` helper.
+- 2026-12-14 · Screenings are one row per client and cannot be updated (brief §6). Re-granting
+  consent shows the coach the original screening again. Whether a client can update a screening
+  (for example after becoming pregnant) is a question for the coach before Phase 4's onboarding.
+
 ## Brand
 
 - 2026-12-14 · Practice tints approved by the coach (in chat with Claude, 2026-12-14: "Tints:

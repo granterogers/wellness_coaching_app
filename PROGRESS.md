@@ -43,7 +43,18 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] axe on `/styleguide` in EN and ES and `/today` in light and dark; fixed `<html lang>` not following the first language
 - [ ] Styleguide preview deploy (needs Cloudflare, task 1.7)
 
-## Phase 3–7
+## Phase 3: auth and onboarding
+
+- [x] Schema: profiles, coach links (explicit `withdrawn` status, dates constrained by status,
+      row-locked status changes), settings, consents (`client_generated_id`), screenings; RLS,
+      column grants and RPCs; 167 pgTAP tests incl. lifecycle, time zones and negatives (PR #12)
+- [ ] `/join` (PR #13)
+- [ ] `invite-client` Edge Function (re-invite moves the same row back to `invited`)
+- [ ] Coach TOTP / AAL2 gate; make-coach for the coach's account
+- [ ] configure-auth live run (needs credentials)
+- [ ] e2e: invite → code → onboarding
+
+## Phase 4–7
 
 Not started.
 

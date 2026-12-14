@@ -3,7 +3,7 @@
 -- invite, a second unlinked coach, ended links, and write/delete/anon negatives. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(62);
+select plan(63);
 
 insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-0000000000c0', 'coach@audit.example.test'),
@@ -19,10 +19,10 @@ insert into public.profiles (id, role, full_name) values
   ('00000000-0000-4000-8000-0000000000b2', 'client', 'Ben'),
   ('00000000-0000-4000-8000-0000000000f6', 'client', 'Fin'),
   ('00000000-0000-4000-8000-0000000000e5', 'client', 'Uma');
-insert into public.coach_clients (coach_id, client_id, status, started_on) values
-  ('00000000-0000-4000-8000-0000000000c0', '00000000-0000-4000-8000-0000000000a1', 'active', '2026-11-02'),
-  ('00000000-0000-4000-8000-0000000000c0', '00000000-0000-4000-8000-0000000000b2', 'invited', null),
-  ('00000000-0000-4000-8000-0000000000c0', '00000000-0000-4000-8000-0000000000f6', 'ended', '2026-01-05');
+insert into public.coach_clients (coach_id, client_id, status, started_on, ends_on) values
+  ('00000000-0000-4000-8000-0000000000c0', '00000000-0000-4000-8000-0000000000a1', 'active', '2026-11-02', null),
+  ('00000000-0000-4000-8000-0000000000c0', '00000000-0000-4000-8000-0000000000b2', 'invited', null, null),
+  ('00000000-0000-4000-8000-0000000000c0', '00000000-0000-4000-8000-0000000000f6', 'ended', '2026-01-05', '2026-06-30');
 insert into public.client_settings (client_id) values
   ('00000000-0000-4000-8000-0000000000a1'), ('00000000-0000-4000-8000-0000000000b2'),
   ('00000000-0000-4000-8000-0000000000f6');
@@ -152,7 +152,9 @@ select throws_ok($$ select public.set_client_status('00000000-0000-4000-8000-000
   'an ended link stays ended');
 select throws_ok($$ select public.set_rest_allowance('00000000-0000-4000-8000-0000000000b2', 3::smallint) $$, '42501', null,
   'an invited client''s allowance cannot be set');
-select lives_ok($$ select public.set_client_status('00000000-0000-4000-8000-0000000000b2', 'ended') $$,
+select throws_ok($$ select public.set_client_status('00000000-0000-4000-8000-0000000000b2', 'ended') $$, '22023', null,
+  'an invite is withdrawn, never ended');
+select lives_ok($$ select public.set_client_status('00000000-0000-4000-8000-0000000000b2', 'withdrawn') $$,
   'coach can withdraw an invite');
 select is((select count(*) from public.screenings where client_id = '00000000-0000-4000-8000-0000000000b2'), 0::bigint,
   'withdrawing an invite does not reveal the invitee''s screening');
@@ -170,10 +172,10 @@ reset role;
 select pg_temp.login('00000000-0000-4000-8000-0000000000b2');
 select public.activate_my_membership();
 reset role;
-select is((select status from public.coach_clients where client_id = '00000000-0000-4000-8000-0000000000b2'), 'ended',
+select is((select status from public.coach_clients where client_id = '00000000-0000-4000-8000-0000000000b2'), 'withdrawn',
   'signing in does not revive a withdrawn invite');
-select ok((select ends_on is not null and started_on is null from public.coach_clients
-  where client_id = '00000000-0000-4000-8000-0000000000b2'), 'a withdrawn invite has an end date and no start date');
+select ok((select ends_on is null and started_on is null from public.coach_clients
+  where client_id = '00000000-0000-4000-8000-0000000000b2'), 'a withdrawn invite has no dates');
 delete from public.client_settings where client_id = '00000000-0000-4000-8000-0000000000a1';
 select pg_temp.login('00000000-0000-4000-8000-0000000000c0', 'aal2');
 select lives_ok($$ select public.set_rest_allowance('00000000-0000-4000-8000-0000000000a1', 4::smallint) $$,
