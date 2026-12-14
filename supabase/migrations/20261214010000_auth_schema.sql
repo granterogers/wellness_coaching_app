@@ -72,7 +72,9 @@ create table public.coach_clients (
   ends_on date,
   primary key (coach_id, client_id),
   check (coach_id <> client_id),
-  check (ends_on is null or started_on is null or ends_on >= started_on)
+  check (ends_on is null or started_on is null or ends_on >= started_on),
+  -- An accepted link always has a start date, so ended + no start date means a withdrawn invite.
+  check (status not in ('active', 'paused') or started_on is not null)
 );
 create index coach_clients_client_id_idx on public.coach_clients (client_id);
 comment on table public.coach_clients is 'Coach ↔ client link. Status changes via activate_my_membership / set_client_status.';
@@ -162,12 +164,15 @@ as $$
 $$;
 comment on function app.is_coach() is 'rpc: policy helper (caller is a coach at AAL2)';
 
--- Link status between the calling coach (AAL2) and a client, or null.
+-- Link status between the calling coach (AAL2) and a client, or null. An invite the coach withdrew
+-- (ended, never started) reads as 'withdrawn': profile + status only, like an open invite, so
+-- withdrawing an invite never unlocks a stranger's data.
 create function app.coach_link_status(client uuid) returns text
 language sql stable security definer
 set search_path = ''
 as $$
-  select cc.status from public.coach_clients cc
+  select case when cc.status = 'ended' and cc.started_on is null then 'withdrawn' else cc.status end
+    from public.coach_clients cc
    where cc.coach_id = (select auth.uid()) and cc.client_id = client and app.is_coach()
 $$;
 comment on function app.coach_link_status(uuid) is 'rpc: policy helper (calling coach''s link to a client)';
@@ -315,7 +320,7 @@ begin
   end if;
   if new_status is null
      or new_status not in ('active', 'paused', 'ended')
-     or current = 'ended'
+     or current in ('ended', 'withdrawn')
      or (current = 'invited' and new_status <> 'ended')
      or current = new_status then
     raise exception 'invalid status change: % -> %', current, new_status using errcode = '22023';
@@ -342,10 +347,8 @@ begin
   if days is null or days not between 0 and 7 then
     raise exception 'rest days must be 0 to 7' using errcode = '22023';
   end if;
-  update public.client_settings set rest_days_per_week = days where client_id = client;
-  if not found then
-    insert into public.client_settings (client_id, rest_days_per_week) values (client, days);
-  end if;
+  insert into public.client_settings (client_id, rest_days_per_week) values (client, days)
+  on conflict (client_id) do update set rest_days_per_week = excluded.rest_days_per_week;
 end
 $$;
 comment on function public.set_rest_allowance(uuid, smallint) is 'rpc: coach sets the weekly rest-day allowance';
