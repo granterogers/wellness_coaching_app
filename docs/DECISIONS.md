@@ -58,6 +58,21 @@ Platform facts were re-checked on 2026-12-14; sources are in
   its before/after report; if storage is full it fails before writing anything. The coach can see
   usage under Settings → Billing → Usage.
 
+## Security scanning
+
+- **gitleaks** (pinned version, SHA-256 checked) scans a PR's files inside `ci.yml`'s static job,
+  so it costs no extra billed job, and the whole history on `main` and weekly (`security.yml`).
+  Squash-merging means `main` only ever receives a PR's final tree.
+- **`pnpm audit --audit-level=high --prod`** runs on `main` and weekly, not on PRs, so a new
+  advisory in an untouched dependency can't block unrelated work. A failure gets a fix PR (update
+  or override). If no fixed version exists and the code path isn't reachable from the app, add
+  its CVE with `pnpm audit --ignore <CVE>` (pnpm 10 records it in `auditConfig.ignoreCves`), with
+  an entry here naming it, why it's unreachable, and a review date. Never ignore a whole package.
+- **Dependabot** runs monthly with at most two npm PRs and one Actions PR, grouped, without
+  automatic rebases (each rebase is a CI run). TypeScript and ESLint majors are done by hand.
+- **Actions pinning**: actions that get a write token pin a commit SHA (release-please); the
+  `actions/*` and `pnpm/*` actions use major tags and are updated by Dependabot.
+
 ## Approved cost exceptions
 
 The app itself stays at £0/month. Exceptions below were approved by the coach in writing; nothing

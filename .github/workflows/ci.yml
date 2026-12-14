@@ -15,6 +15,9 @@ on:
       release:
         type: boolean
         default: false
+    secrets:
+      BILLING_TOKEN:
+        required: false
 
 permissions:
   contents: read
@@ -40,6 +43,11 @@ jobs:
       full: ${{ steps.lane.outputs.full }}
     steps:
       - uses: actions/checkout@v7
+      # Before the install, so node_modules isn't scanned.
+      - name: Secret scan (files at HEAD; history is scanned on main by security.yml)
+        uses: ./.github/actions/gitleaks
+        with:
+          mode: dir
       - uses: ./.github/actions/setup
       - name: Minutes this month
         id: minutes

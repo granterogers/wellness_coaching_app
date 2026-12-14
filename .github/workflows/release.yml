@@ -7,9 +7,7 @@ on:
   push:
     branches: [main]
 
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
 
 concurrency:
   group: release
@@ -23,13 +21,20 @@ jobs:
   release-please:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
       - id: release
-        uses: googleapis/release-please-action@v5
+        uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
         with:
+          # A PR opened with GITHUB_TOKEN starts no workflows, so the release PR would never get its
+          # checks. RELEASE_PLEASE_TOKEN (docs/SETUP.md) opens it as the coach; until it exists the
+          # release PR is opened but cannot be merged (merge-when-green needs ci-gate).
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
@@ -37,10 +42,15 @@ jobs:
     name: full lane on the release commit
     needs: release-please
     if: needs.release-please.outputs.release_created == 'true'
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
     uses: ./.github/workflows/ci.yml
     with:
       release: true
-    secrets: inherit
+    secrets:
+      BILLING_TOKEN: ${{ secrets.BILLING_TOKEN }}
 
   # deploy-staging → smoke → deploy-prod → smoke/rollback land in Phase 7. They will `needs: verify`
   # (which includes test-integrity) and run in the `production` environment only.

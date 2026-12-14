@@ -1,0 +1,22 @@
+name: gitleaks
+description: Downloads a pinned, checksum-verified gitleaks and scans the checkout.
+inputs:
+  mode:
+    description: '`dir` scans the files at HEAD (pull requests); `git` scans the whole history.'
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        VERSION: 8.30.1
+        SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        MODE: ${{ inputs.mode }}
+      run: |
+        [[ "$MODE" == dir || "$MODE" == git ]] || { echo "::error::mode must be dir or git"; exit 1; }
+        tarball="$RUNNER_TEMP/gitleaks.tar.gz"
+        curl -sSfL -o "$tarball" \
+          "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+        echo "$SHA256  $tarball" | sha256sum -c --quiet
+        tar xzf "$tarball" -C "$RUNNER_TEMP" gitleaks
+        "$RUNNER_TEMP/gitleaks" "$MODE" --config .gitleaks.toml --redact --no-banner --exit-code 1 .

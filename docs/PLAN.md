@@ -92,16 +92,19 @@ _Exit:_ §21 definition of done.
 ## Actions minutes budget (private repo, 2,000 free/month; target < 1,500)
 
 GitHub bills each job rounded **up** to the whole minute, so small checks are folded into
-few jobs.
+few jobs. The estimate sits just above the 1,500 target, inside the 1,600 brake below.
 
 | Workload                                                                                                                            | Per run | Runs/month (build period)        | Minutes    |
 | ----------------------------------------------------------------------------------------------------------------------------------- | ------- | -------------------------------- | ---------- |
 | Fast lane (static + unit, one job)                                                                                                  | ~3      | ~100 pushes (cancel-in-progress) | 300        |
 | Full lane (5 jobs: static+unit, db+functions, e2e WebKit ×2 shards, e2e Chromium core + a11y + installability, visual + Lighthouse) | ~45     | ~20 ready PRs/re-runs            | 900        |
 | Heavy lane (load, 90-day sim, Stryker, security)                                                                                    | ~40     | 4 weekly + releases              | 160        |
-| Nightly backup (also keeps prod awake) + staging keep-alive in the same job                                                         | ~2      | 30                               | 60         |
+| Nightly backup (Phase 7; also keeps prod awake)                                                                                     | ~2      | 30                               | 60         |
+| Keep-alive (staging + prod, every 2 days, 2 one-minute jobs)                                                                        | 2       | 15                               | 30         |
+| Security (gitleaks history + audit; `main` pushes and weekly; PR scans ride in the static job)                                      | 1       | ~25                              | 25         |
+| Dependabot PRs (monthly, ≤3, fast lane each)                                                                                        | ~3      | 3                                | 10         |
 | Weekly voice-note sync, monthly restore drill, release-please                                                                       | ~2–6    | ~10                              | 30         |
-| **Total**                                                                                                                           |         |                                  | **~1,450** |
+| **Total**                                                                                                                           |         |                                  | **~1,515** |
 
 Controls: `concurrency: cancel-in-progress` per branch; path filters (docs-only changes
 skip e2e); every job summary prints minutes used this month; above 1,600 the full lane runs
