@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -85,7 +85,13 @@ function harness(
   const lines: string[] = [];
   let stored: Record<string, unknown> = opts.actual ?? {};
   const deps: RunDeps = {
-    env: { SUPABASE_ACCESS_TOKEN: TOKEN, RESEND_API_KEY: KEY, ...opts.env },
+    env: {
+      SUPABASE_ACCESS_TOKEN: TOKEN,
+      RESEND_API_KEY: KEY,
+      SUPABASE_PROJECT_REF_STAGING: REF,
+      SUPABASE_PROJECT_REF_PRODUCTION: REF,
+      ...opts.env,
+    },
     templateDir: '/nonexistent-templates',
     log: (l) => lines.push(l),
     fetch: (url, init) => {
@@ -157,20 +163,52 @@ describe('configure-auth run()', () => {
     [['--target', 'production', '--project', '--site-url', SITE], '--project needs a value'],
     [['--target', 'production', '--project', REF, '--site-url'], '--site-url needs a value'],
     [['--project', REF, '--site-url', SITE], '--target staging|production is required'],
-    [['--target', 'production', '--project', 'abc/../x', '--site-url', SITE], '20-letter project ref'],
+    [['--target', 'production', '--project', 'abc/../x', '--site-url', SITE], 'does not match'],
+    [args('--site-url', SITE), 'given more than once'],
     [['--target', 'production', '--project', REF, '--site-url', 'not a url'], 'not a URL'],
     [['--target', 'production', '--project', REF, '--site-url', 'http://app.example.com'], 'must be https'],
     [['--target', 'production', '--project', REF, '--site-url', 'http://localhost:5173'], 'must be https'],
     [args('--redirects', 'https://*.wellness.pages.dev/**'), 'refused for production'],
     [
       ['--target', 'staging', '--project', REF, '--site-url', SITE, '--redirects', 'javascript:alert(1)'],
-      'not an https URL',
+      '--redirects entry must be https://',
     ],
   ])('refuses bad arguments before any request: %j', async (argv, message) => {
     const h = harness();
     expect(await run(argv, h.deps)).toBe(2);
     expect(h.calls).toEqual([]);
     expect(h.out()).toContain(message);
+  });
+
+  it('ties --project to the target\u2019s own ref variable', async () => {
+    const prod = 'zyxwvutsrqponmlkjihg';
+    const mixed = harness({ env: { SUPABASE_PROJECT_REF_PRODUCTION: prod } });
+    const toProd = ['--target', 'staging', '--project', prod, '--site-url', SITE, '--apply'];
+    expect(await run(toProd, mixed.deps)).toBe(2);
+    expect(mixed.calls).toEqual([]);
+    expect(mixed.out()).toContain('does not match SUPABASE_PROJECT_REF_STAGING');
+
+    const unset = harness({ env: { SUPABASE_PROJECT_REF_PRODUCTION: undefined } });
+    expect(await run(args(), unset.deps)).toBe(2);
+    expect(unset.out()).toContain('SUPABASE_PROJECT_REF_PRODUCTION must be set');
+
+    const bad = harness({ env: { SUPABASE_PROJECT_REF_PRODUCTION: 'abc/../x' } });
+    const argv = ['--target', 'production', '--project', 'abc/../x', '--site-url', SITE];
+    expect(await run(argv, bad.deps)).toBe(2);
+    expect(bad.out()).toContain('20-letter project ref');
+  });
+
+  it.each([
+    'https://**',
+    'https://*',
+    'https://*.dev/**',
+    'https://a.*.example.com',
+    'https://x.example.com/**/y',
+  ])('refuses an over-broad staging redirect: %s', async (redirect) => {
+    const h = harness();
+    const argv = ['--target', 'staging', '--project', REF, '--site-url', SITE, '--redirects', redirect];
+    expect(await run(argv, h.deps)).toBe(2);
+    expect(h.calls).toEqual([]);
   });
 
   it('allows preview redirects and localhost for staging only', async () => {
@@ -249,6 +287,9 @@ describe('configure-auth run()', () => {
     expect(() => loadTemplates(dir)).toThrow('{{ .Token }}');
     writeFileSync(join(dir, 'magic_link.html'), '<title>Your code</title><p>{{ .Token }}</p>');
     expect(loadTemplates(dir).magic_link?.subject).toBe('Your code');
+    writeFileSync(join(dir, 'magic_link.html'), '<title>Your code</title><p>{{.Token}}</p>');
+    expect(loadTemplates(dir).magic_link?.content).toContain('{{.Token}}');
+    rmSync(dir, { recursive: true, force: true });
     expect(TEMPLATE_DIR.endsWith('/supabase/templates/')).toBe(true);
   });
 });

@@ -8,9 +8,9 @@
  * Then: supabase secrets set --env-file <file>; delete the file.
  */
 import { webcrypto } from 'node:crypto';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export async function generateVapid(): Promise<{
@@ -29,12 +29,13 @@ export async function generateVapid(): Promise<{
   };
 }
 
-const REPO_ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
+const REPO_ROOT = realpathSync(resolve(fileURLToPath(import.meta.url), '..', '..'));
 
 /** Writes the private JWK pair to `<dir>/vapid.env` (mode 0600) and returns what is safe to print. */
 export async function saveVapid(dir: string): Promise<{ publicLine: string; file: string }> {
-  const abs = resolve(dir);
-  if (abs === REPO_ROOT || abs.startsWith(REPO_ROOT + '/')) {
+  const abs = realpathSync(resolve(dir));
+  const rel = relative(REPO_ROOT, abs);
+  if (rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))) {
     throw new Error('Refusing to write the private key inside the repository');
   }
   const k = await generateVapid();

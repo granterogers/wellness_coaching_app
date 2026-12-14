@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { webcrypto } from 'node:crypto';
-import { mkdtempSync, readFileSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { generateVapid, saveVapid } from './gen-vapid.ts';
@@ -40,9 +40,18 @@ describe('saveVapid', () => {
     expect(jwk.privateKey.d).toBeTruthy();
     expect(publicLine).not.toContain(jwk.privateKey.d);
     await expect(saveVapid(dir)).rejects.toThrow(); // never overwrites an existing key file
+    rmSync(dir, { recursive: true, force: true });
   });
 
   it('refuses to write inside the repository', async () => {
     await expect(saveVapid(join(process.cwd(), 'scripts'))).rejects.toThrow('inside the repository');
+  });
+
+  it('refuses a symlink that points into the repository', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vapid-link-'));
+    const link = join(dir, 'repo');
+    symlinkSync(process.cwd(), link);
+    await expect(saveVapid(link)).rejects.toThrow('inside the repository');
+    rmSync(dir, { recursive: true, force: true });
   });
 });

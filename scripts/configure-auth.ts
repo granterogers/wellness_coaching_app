@@ -9,6 +9,9 @@
  * --redirects <url,url> adds extra redirect URLs (e.g. preview deploys) and is refused for
  * production, so PR preview builds can never receive production auth redirects.
  *
+ * --project must equal SUPABASE_PROJECT_REF_STAGING or SUPABASE_PROJECT_REF_PRODUCTION (per --target),
+ * so a copied ref can't apply staging settings to production.
+ *
  * Env: SUPABASE_ACCESS_TOKEN (required for --check/--apply), RESEND_API_KEY (SMTP password,
  * --apply only), SMTP_SENDER (default noreply@mail.grantrogerswellness.com).
  * Templates are read from supabase/templates/*.html (resolved from this file, not the cwd); the
@@ -107,12 +110,21 @@ export class UsageError extends Error {}
 export function flagValue(argv: string[], name: string): string | undefined {
   const i = argv.indexOf(`--${name}`);
   if (i === -1) return undefined;
+  if (argv.lastIndexOf(`--${name}`) !== i) throw new UsageError(`--${name} given more than once`);
   const v = argv[i + 1];
   if (v === undefined || v.startsWith('--')) throw new UsageError(`--${name} needs a value`);
   return v;
 }
 
 const PROJECT_REF = /^[a-z]{20}$/;
+/** A wildcard only as one leading `*.` label on a fixed domain, and `/**` only at the end. */
+const REDIRECT =
+  /^(https:\/\/(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+|http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?)(\/[A-Za-z0-9._~-]+)*(\/\*\*)?$/;
+/** Each target's project ref must come from its own env variable, so a ref and a target can't be mixed up. */
+export const REF_ENV: Record<Target, string> = {
+  staging: 'SUPABASE_PROJECT_REF_STAGING',
+  production: 'SUPABASE_PROJECT_REF_PRODUCTION',
+};
 
 function isLocalhost(u: URL): boolean {
   return u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1');
@@ -138,11 +150,10 @@ export function checkRedirects(list: string[], target: Target): string[] {
     );
   }
   for (const r of list) {
-    try {
-      const u = new URL(r.replace(/\*+/g, 'x'));
-      if (u.protocol !== 'https:' && !isLocalhost(u)) throw new Error('scheme');
-    } catch {
-      throw new UsageError(`--redirects entry is not an https URL: ${r}`);
+    if (!REDIRECT.test(r)) {
+      throw new UsageError(
+        `--redirects entry must be https://[*.]host.domain[/path][/**] (or http://localhost): ${r}`,
+      );
     }
   }
   return list;
@@ -157,7 +168,7 @@ export function loadTemplates(dir: string): NonNullable<AuthOptions['templates']
     const file = `${dir.replace(/\/$/, '')}/${kind}.html`;
     if (!existsSync(file)) continue;
     const content = readFileSync(file, 'utf8');
-    if (kind === 'magic_link' && !content.includes('{{ .Token }}')) {
+    if (kind === 'magic_link' && !/\{\{\s*\.Token\s*\}\}/.test(content)) {
       throw new Error(
         'supabase/templates/magic_link.html must contain {{ .Token }} (clients sign in with the code)',
       );
@@ -191,7 +202,12 @@ export async function run(argv: string[], deps: RunDeps): Promise<number> {
     if (target !== 'staging' && target !== 'production') {
       throw new UsageError('--target staging|production is required');
     }
-    const project = flagValue(argv, 'project') ?? env.SUPABASE_PROJECT_REF;
+    const project = flagValue(argv, 'project');
+    const expected = env[REF_ENV[target]];
+    if (!expected) throw new UsageError(`${REF_ENV[target]} must be set (the ${target} project ref)`);
+    if (project && project !== expected) {
+      throw new UsageError(`--project does not match ${REF_ENV[target]}: refusing to mix up targets`);
+    }
     const siteUrl = flagValue(argv, 'site-url');
     if (!project || !siteUrl)
       throw new UsageError('Usage: --target <t> --project <ref> --site-url <url> [--check|--apply]');

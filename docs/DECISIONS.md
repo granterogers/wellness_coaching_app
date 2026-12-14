@@ -79,7 +79,9 @@ else may cost money without asking first.
   even though local config skips confirmations: with sign-ups off it has no effect, because
   `invite-client` creates users already confirmed. Field names follow the Management API
   `config/auth` schema; the first `--check` against staging confirms them (and whether the API
-  normalises `site_url` or `uri_allow_list`). `--redirects` is refused for production.
+  normalises `site_url` or `uri_allow_list`). `--redirects` is refused for production and limited to
+  `https://[*.]host.domain[/path][/**]` for staging; `--project` must equal the target's own
+  `SUPABASE_PROJECT_REF_STAGING` / `SUPABASE_PROJECT_REF_PRODUCTION`.
 
 ## Spikes
 
