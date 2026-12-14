@@ -132,12 +132,14 @@ any such line exists.
       you described"): a PR that adds `- REDESIGN: <screen>, …` may also change app code and assets
       (`src/`, `public/`, `index.html`), docs and new specs (an allow list), but only those screens'
       baselines; it still needs the label, the entry and the report.
-    - The run must also be in the default branch's history (a tag named `main` doesn't count), its
-      manifest may list each image once, and the baselines workflow must have a
-      `Commit the reviewed images` job that runs no PR code.
+    - The run must also be in the default branch's history (checked against `refs/heads/<default>`,
+      so a tag named `main` doesn't count) and have run the same `baselines.yml` the default branch
+      has now; its manifest may list each image once; and the baselines workflow must have exactly
+      one `Commit the reviewed images` job, which runs no PR code.
     - These now need the label as well as an entry (stricter): changing an existing spec that calls
       `toHaveScreenshot`/`toMatchSnapshot`/`toMatchAriaSnapshot`, `playwright.config.ts`'s
-      screenshot settings, adding or deleting a Playwright config, any `tsconfig*.json`, `.npmrc`,
+      screenshot settings, adding or deleting a Playwright config, any `tsconfig*.json` or
+      `jsconfig*.json`, `.npmrc`,
       `pnpm-workspace.yaml`, and existing non-spec files under `e2e/`.
     - The fallback PR lookup (when `PR_NUMBER` is unset) only accepts a PR whose head or merge
       commit is the checked commit.

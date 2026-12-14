@@ -138,11 +138,24 @@ export function latestBaselineRun(
 }
 /**
  * A run counts only if its commit is in the default branch's history (GitHub's compare of
- * `<run sha>...<default branch>` is `ahead` or `identical`), so a tag or branch merely named like
- * the default branch, carrying an edited workflow, can't produce a report.
+ * `<run sha>...<branch tip sha>` is `ahead` or `identical`; the tip is looked up as
+ * `refs/heads/<default>`, never by bare name, which a tag could shadow) and it ran the same
+ * baselines workflow the default branch has now (so an older, since-fixed version can't be
+ * replayed). A tag or branch merely named like the default branch can't produce a report.
  */
 export const onDefaultBranchHistory = (compareStatus: string): boolean =>
   compareStatus === 'ahead' || compareStatus === 'identical';
+export function verifiedRunCounts(v: {
+  compareStatus: string;
+  workflowBlobAtRun: string;
+  workflowBlobAtTip: string;
+}): boolean {
+  return (
+    onDefaultBranchHistory(v.compareStatus) &&
+    /^[0-9a-f]{40}$/.test(v.workflowBlobAtTip) &&
+    v.workflowBlobAtRun === v.workflowBlobAtTip
+  );
+}
 /**
  * The manifest the commit job prints, one `baseline-report: <path> <blob sha|deleted>` line per
  * image, read from the job's log (which nobody can edit). Only output lines count: each log line is
@@ -161,7 +174,7 @@ export function parseBaselineManifest(log: string): string[] {
  * label.
  */
 export const guardsHowTestsRun = (c: { status: string; path: string }): boolean =>
-  /(?:^|\/)tsconfig[\w.-]*\.json$/.test(c.path) ||
+  /(?:^|\/)(?:ts|js)config[\w.-]*\.json$/.test(c.path) ||
   c.path === '.npmrc' ||
   c.path === 'pnpm-workspace.yaml' ||
   (/^playwright\.config\.[cm]?[jt]s$/.test(c.path) &&
@@ -294,15 +307,19 @@ export function checkBaselinesWorkflow(source: string): string[] {
   const triggers = [...(on?.[1] ?? '').matchAll(/^ {2}([\w-]+):/gm)].map((t) => t[1]);
   if (!(triggers.length === 1 && triggers[0] === 'workflow_dispatch'))
     problems.push(`${BASELINES_WORKFLOW}: its only trigger must be workflow_dispatch`);
-  // The job whose log check.ts trusts runs no PR code and prints nothing the PR controls.
-  const job = [...src.matchAll(/^ {2}[\w-]+:\n((?: {4}.*\n|\s*\n)+)/gm)].find((m) =>
+  // The job whose log check.ts trusts runs no PR code and prints nothing the PR controls. A
+  // backstop: the workflow itself is protected and reviewed.
+  const jobs = [...src.matchAll(/^ {2}[\w-]+:\n((?: {4}.*\n|\s*\n)+)/gm)].filter((m) =>
     new RegExp(`^ {4}name: ['"]?${BASELINES_MANIFEST_JOB}['"]?\\s*$`, 'm').test(m[1] ?? ''),
   );
-  if (!job) {
-    problems.push(`${BASELINES_WORKFLOW}: needs a job named '${BASELINES_MANIFEST_JOB}'`);
-  } else {
-    const banned = /\b(?:pnpm|npm|npx|yarn|node|deno|bun)\b|\bplaywright\s|git\s+(?:log|show)\b|uses:\s*\.\//;
+  if (jobs.length !== 1) {
+    problems.push(`${BASELINES_WORKFLOW}: needs exactly one job named '${BASELINES_MANIFEST_JOB}'`);
+  }
+  const banned =
+    /\b(?:pnpm|npm|npx|yarn|node|deno|bun|python3?|make|cat|bash|sh|source)\b|\bplaywright\s|\bgit\s+(?:--no-pager\s+)?(?:log|show|cat-file)\b|uses:\s*\.\/|run:\s*\.\//;
+  for (const job of jobs) {
     for (const line of (job[1] ?? '').split('\n')) {
+      if (/^\s*shell:\s*bash\s*$/.test(line)) continue;
       if (banned.test(line.replace(/#.*$/, '')))
         problems.push(
           `${BASELINES_WORKFLOW}: '${BASELINES_MANIFEST_JOB}' may not run PR code or print PR text: ${line.trim()}`,
@@ -683,14 +700,24 @@ async function resolveReportedBaselines(head: string): Promise<string[]> {
     );
     const run = latestBaselineRun(runs, pr, repo.default_branch);
     if (!run) return [];
-    const cmp = await github<{ status: string }>(
-      `/compare/${run.head_sha}...${encodeURIComponent(repo.default_branch)}`,
+    // The tip by its full ref, so a tag named like the branch can't stand in for it.
+    const tip = await github<{ object: { sha: string } }>(
+      `/git/ref/heads/${encodeURIComponent(repo.default_branch)}`,
     );
-    if (!onDefaultBranchHistory(cmp.status)) return [];
+    const cmp = await github<{ status: string }>(`/compare/${run.head_sha}...${tip.object.sha}`);
+    const blobAt = async (ref: string) =>
+      (await github<{ sha: string }>(`/contents/${BASELINES_WORKFLOW}?ref=${ref}`)).sha;
+    const counts = verifiedRunCounts({
+      compareStatus: cmp.status,
+      workflowBlobAtRun: await blobAt(run.head_sha),
+      workflowBlobAtTip: await blobAt(tip.object.sha),
+    });
+    if (!counts) return [];
     const { jobs } = await github<{ jobs: { id: number; name: string; conclusion: string | null }[] }>(
       `/actions/runs/${run.id}/jobs?per_page=100`,
     );
-    const job = jobs.find((j) => j.name === BASELINES_MANIFEST_JOB && j.conclusion === 'success');
+    const named = jobs.filter((j) => j.name === BASELINES_MANIFEST_JOB);
+    const job = named.length === 1 && named[0]?.conclusion === 'success' ? named[0] : undefined;
     if (!job) return [];
     return parseBaselineManifest(await githubText(`/actions/jobs/${job.id}/logs`));
   } catch (e) {

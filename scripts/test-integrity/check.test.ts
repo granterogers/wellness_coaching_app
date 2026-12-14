@@ -10,6 +10,7 @@ import {
   guardsHowTestsRun,
   latestBaselineRun,
   onDefaultBranchHistory,
+  verifiedRunCounts,
   parseBaselineManifest,
   redesignedScreens,
   type WorkflowRun,
@@ -356,6 +357,18 @@ describe('baselines (coach decision 2026-12-14)', () => {
       expect(onDefaultBranchHistory('')).toBe(false);
     });
 
+    it('counts a run only if it ran the workflow the default branch has now', () => {
+      const w = 'd'.repeat(40);
+      const v = (compareStatus: string, workflowBlobAtRun: string, workflowBlobAtTip: string) =>
+        verifiedRunCounts({ compareStatus, workflowBlobAtRun, workflowBlobAtTip });
+      expect(v('ahead', w, w)).toBe(true);
+      // An older, since-fixed workflow from main's history:
+      expect(v('ahead', 'e'.repeat(40), w)).toBe(false);
+      // A tag named main with its own commit is not in the branch's history:
+      expect(v('diverged', w, w)).toBe(false);
+      expect(v('identical', '', '')).toBe(false);
+    });
+
     it('counts no report when the newest run did not succeed', () => {
       const failed = run({ id: 2, created_at: '2026-12-14T11:00:00Z', conclusion: 'failure' });
       expect(latestBaselineRun([run(), failed], '6', 'main')).toBeUndefined();
@@ -391,6 +404,7 @@ describe('baselines (coach decision 2026-12-14)', () => {
 
   it.each([
     ['A', 'e2e/tsconfig.json'],
+    ['A', 'e2e/jsconfig.json'],
     ['M', 'tsconfig.json'],
     ['M', 'tsconfig.node.json'],
     ['A', '.npmrc'],
@@ -717,15 +731,23 @@ describe('baselines (coach decision 2026-12-14)', () => {
 
   it('the job whose log is trusted must exist and run no PR code', () => {
     const on = 'on:\n  workflow_dispatch:\n';
-    expect(checkBaselinesWorkflow(`${on}jobs:\n  x:\n    name: Other\n`)).toEqual([
-      `${BASELINES_WORKFLOW}: needs a job named '${BASELINES_MANIFEST_JOB}'`,
-    ]);
+    const needsOne = `${BASELINES_WORKFLOW}: needs exactly one job named '${BASELINES_MANIFEST_JOB}'`;
+    expect(checkBaselinesWorkflow(`${on}jobs:\n  x:\n    name: Other\n`)).toEqual([needsOne]);
+    const twice = `${on}${commitJob('true')}${commitJob('true').replace('jobs:\n  commit:', '  commit2:')}`;
+    expect(checkBaselinesWorkflow(twice)).toEqual([needsOne]);
     for (const bad of [
       'pnpm install',
       'npx something',
       'node scripts/x.js',
       'pnpm exec playwright test',
       'git log -1 --format=%s',
+      'git --no-pager log -1',
+      'git cat-file -p HEAD',
+      'cat package.json',
+      'bash ./scripts/x.sh',
+      'python3 x.py',
+      'make all',
+      './scripts/x.sh',
     ]) {
       expect(checkBaselinesWorkflow(`${on}${commitJob(bad)}`), bad).toHaveLength(1);
     }
