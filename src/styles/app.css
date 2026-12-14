@@ -1,32 +1,117 @@
 @import 'tailwindcss';
+@import './fonts.css';
 @import './tokens.css';
 
-/* Remove Tailwind's default palette so only token colours exist (no bg-red-500 escape hatch). */
+/* Remove Tailwind's default palette and fonts so only tokens exist (no bg-red-500 escape hatch). */
 @theme {
   --color-*: initial;
+  --font-*: initial;
 }
 
 @theme inline {
   --color-bg: var(--color-bg);
   --color-bg-alt: var(--color-bg-alt);
+  --color-surface: var(--color-surface);
+  --color-surface-raised: var(--color-surface-raised);
   --color-ink: var(--color-ink);
   --color-muted: var(--color-muted);
   --color-rule: var(--color-rule);
+  --color-rule-strong: var(--color-rule-strong);
   --color-accent: var(--color-accent);
+  --color-accent-fill: var(--color-accent-fill);
   --color-on-accent: var(--color-on-accent);
+  --color-warm: var(--color-warm);
+  --color-on-warm: var(--color-on-warm);
+  --color-night: var(--color-night);
+  --color-night-ink: var(--color-night-ink);
+  --color-night-muted: var(--color-night-muted);
+  --color-tint-1: var(--tint-1);
+  --color-tint-2: var(--tint-2);
+  --color-tint-3: var(--tint-3);
+  --color-tint-4: var(--tint-4);
+  --color-tint-5: var(--tint-5);
+  --color-tint-6: var(--tint-6);
+  --color-tint-7: var(--tint-7);
+  --font-display: var(--font-display);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --text-display: var(--text-display);
+  --text-display--line-height: var(--leading-display);
+  --text-display--letter-spacing: var(--tracking-display);
+  --text-title: var(--text-title);
+  --text-title--line-height: var(--leading-title);
+  --text-title--letter-spacing: var(--tracking-display);
+  --text-prompt: var(--text-prompt);
+  --text-prompt--line-height: var(--leading-prompt);
+  --text-prompt--letter-spacing: var(--tracking-display);
+  --text-body: var(--text-body);
+  --text-body--line-height: var(--leading-body);
+  --text-secondary: var(--text-secondary);
+  --text-secondary--line-height: var(--leading-secondary);
+  --text-caption: var(--text-caption);
+  --text-caption--line-height: var(--leading-caption);
+  --text-label: var(--text-label);
+  --text-label--line-height: var(--leading-label);
+  --text-label--letter-spacing: var(--tracking-label);
   --radius-card: var(--radius-card);
   --radius-control: var(--radius-control);
+  --radius-sheet: var(--radius-sheet);
+  --shadow-sheet: var(--shadow-sheet);
+  --ease-standard: var(--ease-standard);
 }
 
-html,
-body {
-  background: var(--color-bg);
-  color: var(--color-ink);
-  overscroll-behavior: none;
-  -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
+@layer base {
+  html,
+  body {
+    background: var(--color-bg);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    touch-action: manipulation;
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+  }
+
+  #root {
+    min-height: 100dvh;
+  }
+
+  input,
+  textarea,
+  select {
+    font-size: max(var(--text-input-min), 1em);
+  }
+
+  :focus-visible {
+    outline: var(--focus-ring) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+
+  img {
+    filter: brightness(calc(100% - var(--image-dim)));
+  }
+
+  ::selection {
+    background: var(--color-warm);
+    color: var(--color-on-warm);
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
 }
 
-#root {
-  min-height: 100dvh;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-property: opacity !important;
+    scroll-behavior: auto !important;
+  }
 }

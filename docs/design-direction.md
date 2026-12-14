@@ -1,9 +1,167 @@
 # Design direction
 
-Phase 2 replaces this stub with the full specification (brief §14), built from the website's
-`src/styles/tokens.css`, `design/CHOSEN.md` and `knowledge/design-system.md`.
+**"Lab notebook × meditation room."** Warm, not clinical; precise, not noisy. The client app is a
+quiet daily companion that feels like the website (grantrogerswellness.com) in your hand. The coach
+area is the same system, set denser and desktop-first.
 
-Summary until then: "lab notebook × meditation room". Light "Sage & Saffron", dark "Moss & Honey".
-Newsreader (display), Hanken Grotesk (UI/body), IBM Plex Mono (data). Orbit rings replace
-progress bars. Tokens only, 4 px grid, one accent per screen, no red for missed practices,
-no confetti, badges, streaks, emoji, gradients or glass.
+Sources: brief §14; the website repo `granterogers/wellness_coaching` (`src/styles/tokens.css`,
+`design/CHOSEN.md`, `knowledge/design-system.md`). Tokens live only in `src/styles/tokens.css`;
+contrast is tested in `scripts/checks/tokens-contrast.test.ts`.
+
+## Principles
+
+1. **85–90% neutral surfaces.** Colour is earned: one accent per screen, tints only to tell practice
+   types apart, warm saffron/honey only for marks and fills.
+2. **No noise.** No grid textures, figure captions, section eyebrows, decorative diagrams, or mono
+   labels as ornament. Mono is for data only.
+3. **One signature: the orbit.** Taken from the atom logo; replaces every progress bar.
+4. **Motion follows breath.** Slow, soft, never bouncy; off under reduced motion (opacity only).
+5. **Anti-default test.** If you could swap the logo and ship it for another coach, it fails.
+
+## Colour
+
+Light follows the device by default; Me has a Light / Dark / Device switch (`data-theme` on `<html>`).
+
+| Token                    | Light: Sage & Saffron | Dark: Moss & Honey | Use                                        |
+| ------------------------ | --------------------- | ------------------ | ------------------------------------------ |
+| `--color-bg`             | `#ECEDE4`             | `#1D2420`          | Page                                       |
+| `--color-bg-alt`         | `#E1E5D6`             | `#252E29`          | Alternate bands, grouped lists             |
+| `--color-surface`        | `#F4F2EA`             | `#252E29`          | Cards                                      |
+| `--color-surface-raised` | `#F4F2EA` + shadow    | `#2E3732`          | Sheets (dark: lighter, not shadowed)       |
+| `--color-ink`            | `#1F2A24`             | `#EFE8D8`          | Text                                       |
+| `--color-muted`          | `#56615A`             | `#AEB3A6`          | Secondary text                             |
+| `--color-rule`           | `#CDD2C2`             | `#34403A`          | Hairlines: decoration only                 |
+| `--color-rule-strong`    | `#79837A`             | `#76827A`          | Control outlines (≥ 3:1)                   |
+| `--color-accent`         | Forest `#3F5F4A`      | Honey `#E2B65C`    | Links, primary button, focus               |
+| `--color-accent-fill`    | `#3F5F4A`             | `#E0B762`          | Large fills (dark: honey desaturated 5%)   |
+| `--color-on-accent`      | `#F4F2EA`             | `#1D2420`          | Text on accent                             |
+| `--color-warm`           | Saffron `#E3A63E`     | Honey `#E2B65C`    | Orbit points, marks, selection; never text |
+| `--color-night`          | `#22302A`             | `#141916`          | Restorative moments (rest day, wind-down)  |
+| `--color-night-ink`      | `#EFEDE4`             | `#EFE8D8`          | Text on night                              |
+
+**App adjustments to the website palette.** `--color-rule-strong` moves from `#7D877E` → `#79837A`
+(light) and `#6A766E` → `#76827A` (dark): the website values fall just under 3:1 on the alternate
+and raised surfaces the app uses for controls. `--color-surface*` and `--color-accent-fill` are new.
+
+### Practice tints
+
+Seven practice types, so seven tints. Text on a tint is always `--color-ink` (≥ 9.7:1); muted text
+is never set on a tint (it falls to 4.2:1 on moss).
+
+| Tint | Light                 | Dark          |
+| ---- | --------------------- | ------------- |
+| 1    | sage `#D7DFCB`        | `#2C3830`     |
+| 2    | saffron `#F1DDAF`     | `#3D3A28`     |
+| 3    | oat `#E9E0CC`         | `#2E3637`     |
+| 4    | mist `#D6E0DD`        | `#3B3226`     |
+| 5    | honey `#EED6A2`       | `#28382F`     |
+| 6    | moss `#CBD5BE`        | `#33303A`     |
+| 7    | **heather `#E1D6E6`** | **`#3D3037`** |
+
+**Seventh tint: proposal, flagged for the coach.** In OKLCH the six light tints sit at L 0.86–0.91 and
+C 0.01–0.07, with hues clustered at ~86° (saffron, oat, honey), ~125° (sage, moss) and 176° (mist).
+The cool-violet arc is empty, and the dark set already has a dusk at 299° with no light partner.
+Heather fills that gap at the same lightness and low chroma: light `oklch(0.89 0.024 315)`, dark
+`oklch(0.325 0.022 345)`. Ink on heather 10.6:1 (light) / 10.3:1 (dark). It is shown in `/styleguide`
+next to the others; swap it in one line of `tokens.css` if the coach prefers another.
+
+### Contrast rules (tested)
+
+- Text pairs ≥ 4.5:1 and UI pairs (control outlines, focus ring) ≥ 3:1, in both themes, on bg,
+  bg-alt, surface and raised surface.
+- Never pure black or white. Hairlines (~1.4:1) are decoration; anything interactive also has a
+  rule-strong outline, an underline or a fill.
+- Saffron is never text on light. Missed practices are never red: they are simply not lit.
+
+## Type
+
+| Role      | Font           | Size / line | Notes                                       |
+| --------- | -------------- | ----------- | ------------------------------------------- |
+| Display   | Newsreader     | 34 / 40     | Greetings ("Good morning, Ana"); −0.01em    |
+| Title     | Newsreader     | 26 / 32     | Screen titles; −0.01em                      |
+| Prompt    | Newsreader     | 20 / 28     | Reflection prompts, sheet titles; −0.01em   |
+| Body      | Hanken Grotesk | 17 / 26     | UI and body; inputs never below 16 px       |
+| Secondary | Hanken Grotesk | 15 / 22     | Supporting lines                            |
+| Caption   | Hanken Grotesk | 13 / 18     | Timestamps, helper text                     |
+| Label     | IBM Plex Mono  | 12 / 16     | Data only, uppercase, +0.06em, tabular nums |
+
+At most three sizes per screen. Hanken and Newsreader are preloaded; each font has a metric-matched
+fallback (`size-adjust` / `ascent-override` computed from the files against Arial, Times New Roman
+and Courier New), so the swap causes no layout shift. Fonts are self-hosted (OFL 1.1).
+
+## Space, shape, elevation
+
+- 4 px grid: 4 / 8 / 12 / 16 / 24 / 32 / 48 / 64. Mobile gutters 20. Reading measure 640.
+- Radius: cards 20, controls 14, sheets 28. 1 px hairlines.
+- One elevation token, `--shadow-sheet`, for sheets in light only. Cards are flat surfaces on hairlines.
+- Tap targets ≥ 44 × 44. Tab bar 49 + `env(safe-area-inset-bottom)`.
+
+## Glyphs
+
+Practice icons, mood glyphs and empty-state illustrations reuse the website's breath-pacer and
+body-scan line style: hand-built SVG on a 24 px grid, 1.25 px stroke, round caps and joins,
+`currentColor`, no fills except the orbit's lit points. No icon library, no emoji.
+
+## The orbit (signature motif)
+
+From the atom logo. A **day** is a ring; each **practice** is an electron on it, unlit (hairline
+outline) until completed, then lit (warm fill). A **week** is seven concentric rings, Monday inside.
+Rest days are a dashed ring in night tones, never "missed". The orbit replaces progress bars
+everywhere: no percentages, no streak counts. Accessible name gives the plain fact ("2 of 3
+practices done today"). Hand-built SVG, `--orbit-stroke` 1.25 px.
+
+## Motion
+
+| Token     | Value                                    | Use                                 |
+| --------- | ---------------------------------------- | ----------------------------------- |
+| instant   | 90 ms, scale 0.97                        | Press feedback                      |
+| quick     | 180 ms                                   | Fades, toasts                       |
+| standard  | 320 ms `cubic-bezier(0.2, 0, 0, 1)`      | Route changes                       |
+| gentle    | 600 ms; spring stiffness 120, damping 20 | Orbit fill                          |
+| breathing | 5.5 s (in 2.2 / out 3.3), scale 1 → 1.03 | Idle breathing on the next practice |
+
+Route changes use View Transitions where supported, otherwise a cross-fade with an 8 px rise.
+Choreography on completing a practice: the orbit point lights → the ring fills → the reflection sheet
+rises 150 ms after the fill begins. Reduced motion: opacity only. An optional completion bell, off by
+default, with a slot for the coach's own recording.
+
+## iOS and native polish (each item has a test)
+
+- `viewport-fit=cover`, `env(safe-area-inset-*)`, `100dvh`; `overscroll-behavior: none` on the root
+  and inner scrollers; no tap highlight; `touch-action: manipulation`.
+- `theme-color` per scheme; status-bar style matched to the theme; startup images.
+- No hover-only affordances; `:active` within one frame.
+- Sheets track `visualViewport`, so the keyboard causes no layout jump.
+
+## Dark mode craft
+
+Never pure black; elevation is a lighter surface; honey desaturated 5% for large fills; images dimmed
+8% (`--image-dim`); every pair tested as above.
+
+## Component state matrix (`/styleguide`)
+
+Every component shows: default, hover (desktop), pressed, focus-visible, disabled, loading
+(brand-tone skeleton, 1.6 s shimmer), empty (real copy + a line illustration), error (calm copy +
+retry) and offline (queued indicator), in both themes and both languages. Spanish runs ~20% longer:
+nothing truncates.
+
+## Copy
+
+Warm, short, never guilt-inducing, never gamified; the coach's voice; British English and neutral
+Spanish with tú. Real empty states: "No practices today. Rest is practice too." /
+"Hoy no hay prácticas. Descansar también es práctica."
+
+## Bans
+
+Default shadcn look; Inter; purple or blue gradients; glassmorphism; 3D blobs; stock illustrations or
+photos; confetti; badges; streak flames or counts; emoji in the UI; red for a missed practice;
+card-grid dashboards on client screens; more than one accent per screen; cream + terracotta. Photo
+slots are placeholders sized for the coach's own photography.
+
+## Review loop
+
+After each UI task the `design-critic` subagent screenshots the page at 390×844, 412×915 and
+1440×900, in both themes and both languages, into `artifacts/design-review/`, scores it against this
+document (type, rhythm, alignment, contrast, motion, copy, bans), compares it with
+grantrogerswellness.com for brand fit, and lists issues worst-first. Fix and repeat until nothing
+above "minor" remains.
