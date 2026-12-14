@@ -41,9 +41,10 @@ select id, kind, true, '2026-12'
 from public.profiles, unnest(array['health_data', 'voice_notes', 'reminders']) as kind
 where role = 'client' and id <> '11111111-1111-4111-8111-000000000103';
 
-insert into public.screenings (client_id, has_injury, has_condition, is_pregnant, details, policy_version)
+insert into public.screenings (client_id, has_injury, has_condition, is_pregnant, details, policy_version, created_at)
 select id, id = '11111111-1111-4111-8111-000000000104', false, false,
-       case when id = '11111111-1111-4111-8111-000000000104' then 'Old knee injury, fine for gentle work.' end, '2026-12'
+       case when id = '11111111-1111-4111-8111-000000000104' then 'Old knee injury, fine for gentle work.' end, '2026-12',
+       now() - interval '6 weeks'
 from public.profiles where role = 'client' and id <> '11111111-1111-4111-8111-000000000103';
 
 -- Priya updated her screening later (a second version), so the "Health info updated" roster flag
