@@ -41,6 +41,18 @@ quarantined test. Changing the protected files themselves needs the coach (label
 the repository owner applied them outside the Claude GitHub App (verified via the API); see
 `docs/SETUP.md` for the coach's steps.
 
+## Concurrency checks (manual)
+
+pgTAP runs in one session, so races are checked by hand with two `psql` sessions against local
+Supabase whenever the functions below change (last run 2026-12-14, all as expected):
+
+- `set_client_status` vs `set_client_status`: the second waits for the row lock, then sees the
+  first's status (ended → paused refused).
+- coach withdraws vs client's first sign-in: whichever commits first wins; the other updates nothing
+  (sign-in) or fails with 22023 (withdrawal).
+- `set_rest_allowance` vs ending the link: the ending waits for the allowance write.
+- two screening versions based on the same version: one lands, the other fails with PT409.
+
 ## Local
 
 - `pnpm test:fast` before every commit (the Stop hook runs it too).

@@ -43,9 +43,27 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] axe on `/styleguide` in EN and ES and `/today` in light and dark; fixed `<html lang>` not following the first language
 - [ ] Styleguide preview deploy (needs Cloudflare, task 1.7)
 
-## Phase 3–7
+## Phase 3: auth and onboarding
 
-Not started.
+- [x] Schema: profiles, coach links (explicit `withdrawn` status, dates constrained by status,
+      row-locked status changes), settings, consents (`client_generated_id`), versioned screenings (append-only, stale edits refused, `current_screenings`, coach-only `coach_health_reviews`); lifecycle trigger for every role, one open link per client; RLS,
+      column grants and RPCs; 233 pgTAP tests incl. lifecycle, screening versions, time zones and negatives (PR #12)
+- [ ] `/join` (PR #13)
+- [ ] `invite-client` Edge Function (re-invite moves the same row back to `invited`)
+- [ ] Coach TOTP / AAL2 gate; make-coach for the coach's account
+- [ ] configure-auth live run (needs credentials)
+- [ ] e2e: invite → code → onboarding
+
+## Phase 4–7
+
+Not started. Carried in from Phase 3 decisions:
+
+- [ ] Me: "Update my health information" (new screening version, same consent rules)
+- [ ] Coach client detail: current screening plus earlier versions
+- [ ] Roster flag "Health info updated": latest version is not the first and its id is above
+      `coach_health_reviews.seen_screening_id`; opening the health section calls
+      `mark_health_seen(client, <id shown>)`
+- [ ] Prompt the client to review their screening when a new programme starts
 
 ## CI notes
 
