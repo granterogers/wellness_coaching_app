@@ -92,19 +92,21 @@ _Exit:_ §21 definition of done.
 ## Actions minutes budget (private repo, 2,000 free/month; target < 1,500)
 
 GitHub bills each job rounded **up** to the whole minute, so small checks are folded into
-few jobs. The estimate sits just above the 1,500 target, inside the 1,600 brake below.
+few jobs. The estimate sits above the 1,500 target and just over the 1,600 brake below, so the
+brake may pause non-release full lanes late in a busy month; local-first iteration is the lever.
 
 | Workload                                                                                                                            | Per run | Runs/month (build period)        | Minutes    |
 | ----------------------------------------------------------------------------------------------------------------------------------- | ------- | -------------------------------- | ---------- |
 | Fast lane (static + unit, one job)                                                                                                  | ~3      | ~100 pushes (cancel-in-progress) | 300        |
 | Full lane (5 jobs: static+unit, db+functions, e2e WebKit ×2 shards, e2e Chromium core + a11y + installability, visual + Lighthouse) | ~45     | ~20 ready PRs/re-runs            | 900        |
-| Heavy lane (load, 90-day sim, Stryker, security)                                                                                    | ~40     | 4 weekly + releases              | 160        |
+| Heavy lane (load, 90-day sim, Stryker, scans)                                                                                       | ~40     | 4 weekly + releases              | 160        |
 | Nightly backup (Phase 7; also keeps prod awake)                                                                                     | ~2      | 30                               | 60         |
 | Keep-alive (staging + prod, every 2 days, 2 one-minute jobs)                                                                        | 2       | 15                               | 30         |
 | Security (gitleaks history + audit; `main` pushes and weekly; PR scans ride in the static job)                                      | 1       | ~25                              | 25         |
-| Dependabot PRs (monthly, ≤3, fast lane each)                                                                                        | ~3      | 3                                | 10         |
-| Weekly voice-note sync, monthly restore drill, release-please                                                                       | ~2–6    | ~10                              | 30         |
-| **Total**                                                                                                                           |         |                                  | **~1,515** |
+| Dependabot PRs (npm, monthly, ≤2; fast lane per push, one full lane before merging)                                                 | ~48     | 2                                | 95         |
+| Weekly voice-note sync, monthly restore drill                                                                                       | ~2–6    | ~5                               | 20         |
+| release-please (every push to `main`, from Phase 7; its PR runs the full lane once, counted above)                                  | 1       | ~25                              | 25         |
+| **Total**                                                                                                                           |         |                                  | **~1,615** |
 
 Controls: `concurrency: cancel-in-progress` per branch; path filters (docs-only changes
 skip e2e); every job summary prints minutes used this month; above 1,600 the full lane runs
@@ -122,7 +124,7 @@ all three projects runs on release commits.
 | Minutes budget overrun                                  | Budget above, minutes reporter, local-first iteration, fast-lane fallback                                                         |
 | Calendly webhooks not on Free                           | Confirm with a real subscription in Phase 6; fallback polling every 15 min (coach approved)                                       |
 | `@negrel/webpush` fails in Edge Runtime                 | Phase 1 spike; fallback `npm:web-push`                                                                                            |
-| Free projects pause after 7 days                        | Nightly backup touches prod; keep-alive job touches staging                                                                       |
+| Free projects pause after 7 days                        | Keep-alive job touches staging and prod every 2 days; nightly backup also touches prod from Phase 7                               |
 | No automatic backups                                    | Nightly encrypted dump + weekly storage sync + monthly restore drill                                                              |
 | Branch protection not enforced (private Free)           | `ci-gate` + `test-integrity` + merge script that refuses non-green heads; production credentials only in `production` environment |
 | Visual-regression flakiness                             | Fonts ready, animations off, fixed clock/seed, Linux-only baselines, no retries                                                   |

@@ -19,22 +19,26 @@ defaults:
 
 jobs:
   release-please:
+    # Off until Phase 7: GitHub refuses Actions-created PRs until the coach ticks the repository
+    # setting (docs/SETUP.md, step 8), and every push to main would go red until then.
+    if: vars.RELEASE_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
       pull-requests: write
+      # release-please creates and applies the `autorelease: pending/tagged` labels.
+      issues: write
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
       - id: release
         uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
+        # Opened and updated with GITHUB_TOKEN, so release-PR updates start no workflows (no minutes
+        # spent per merge). Before merging, Claude converts it to draft and back to ready: those are
+        # Claude-app events, which run the full lane and the trusted gate once (docs/DECISIONS.md).
         with:
-          # A PR opened with GITHUB_TOKEN starts no workflows, so the release PR would never get its
-          # checks. RELEASE_PLEASE_TOKEN (docs/SETUP.md) opens it as the coach; until it exists the
-          # release PR is opened but cannot be merged (merge-when-green needs ci-gate).
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 

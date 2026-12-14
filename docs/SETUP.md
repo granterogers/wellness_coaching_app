@@ -17,13 +17,13 @@ _Status: steps are written out in full as each phase reaches them._
    `STAGING_SUPABASE_PUBLISHABLE_KEY`, `PROD_SUPABASE_URL`, `PROD_SUPABASE_PUBLISHABLE_KEY`. Only
    the public URL and the publishable (anon) key; never the secret or service-role key. Until they
    exist the `keepalive` workflow skips with a notice.
-8. **Release PR token** (Phase 7, before the first release): GitHub doesn't start workflows for a
-   PR that GitHub Actions opened with its own token, so the release PR would never get its checks.
+8. **Turn on releases** (Phase 7, before the first release):
    - Settings → Actions → General → Workflow permissions: tick **Allow GitHub Actions to create
-     and approve pull requests**.
-   - Create a fine-grained personal access token (free): only this repository; Contents read and
-     write, Pull requests read and write; 1-year expiry. Save it as the GitHub secret
-     `RELEASE_PLEASE_TOKEN`. The release PR is then opened as you, so its checks run.
+     and approve pull requests**. (Workflows could then approve PRs too; nothing here relies on
+     approvals, since merges go through `scripts/merge-when-green.sh`.)
+   - Settings → Secrets and variables → Actions → Variables: add `RELEASE_ENABLED` = `true`. Until
+     then the release job is skipped, so pushes to main don't fail on the setting above.
+   - No token needed: Claude runs the release PR's checks by converting it to draft and back.
 
 ## When Claude asks you to apply a protective label
 
