@@ -44,7 +44,8 @@
     "dark": "Dark",
     "primary": "Primary",
     "secondary": "Secondary",
-    "quiet": "Quiet"
+    "quiet": "Quiet",
+    "mood": "Mood"
   },
   "notFound": {
     "title": "This page has wandered off.",
@@ -72,7 +73,7 @@
   },
   "ui": {
     "done": "Done",
-    "queued": "Saved on this phone",
+    "queued": "Saved on this device",
     "offline": "You’re offline. Ticks are saved and will sync.",
     "loading": "Loading your practices",
     "retry": "Try again",
@@ -80,8 +81,10 @@
     "errorBody": "Your practices are safe. Check your connection and try again.",
     "minutes_one": "{{count}} minute",
     "minutes_other": "{{count}} minutes",
-    "orbitDay": "{{done}} of {{total}} practices done today",
-    "orbitWeek": "This week: {{done}} of {{total}} practices done",
+    "orbitDay_one": "{{done}} of {{count}} practice done today",
+    "orbitDay_other": "{{done}} of {{count}} practices done today",
+    "orbitWeek_one": "This week: {{done}} of {{count}} practice done",
+    "orbitWeek_other": "This week: {{done}} of {{count}} practices done",
     "restDay": "Rest day",
     "theme": "Appearance",
     "themeLight": "Light",

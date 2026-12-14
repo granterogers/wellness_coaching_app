@@ -1,14 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import {
-  circumference,
-  dashOffset,
-  fractionDone,
-  polar,
-  practiceArcs,
-  ringPoints,
-  weekLayout,
-} from './orbit';
+import { arcStroke, circumference, polar, practiceArcs, ringPoints, weekLayout } from './orbit';
 
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 const coord = fc.double({ min: -1000, max: 1000, noNaN: true });
@@ -53,41 +45,6 @@ describe('ringPoints', () => {
   it('rejects impossible counts', () => {
     expect(() => ringPoints(-1, 0, 0, 1)).toThrow(RangeError);
     expect(() => ringPoints(1.5, 0, 0, 1)).toThrow(RangeError);
-  });
-});
-
-describe('fractionDone and dashOffset', () => {
-  it('fraction is always within [0, 1]', () => {
-    fc.assert(
-      fc.property(fc.integer({ min: -5, max: 50 }), fc.integer({ min: -5, max: 50 }), (d, t) => {
-        const f = fractionDone(d, t);
-        expect(f).toBeGreaterThanOrEqual(0);
-        expect(f).toBeLessThanOrEqual(1);
-      }),
-    );
-  });
-
-  it('an empty day is complete; none done is empty; all done is full', () => {
-    expect(fractionDone(0, 0)).toBe(1);
-    expect(fractionDone(0, 3)).toBe(0);
-    expect(fractionDone(3, 3)).toBe(1);
-    expect(fractionDone(1, 4)).toBe(0.25);
-  });
-
-  it('dash offset runs from the full circumference (empty) to 0 (full), monotonically', () => {
-    fc.assert(
-      fc.property(
-        radius,
-        fc.double({ min: -1, max: 2, noNaN: true }),
-        fc.double({ min: -1, max: 2, noNaN: true }),
-        (r, a, b) => {
-          const [lo, hi] = a < b ? [a, b] : [b, a];
-          expect(dashOffset(r, lo)).toBeGreaterThanOrEqual(dashOffset(r, hi) - 1e-9);
-          expect(dashOffset(r, 0)).toBeCloseTo(circumference(r));
-          expect(dashOffset(r, 1)).toBeCloseTo(0);
-        },
-      ),
-    );
   });
 });
 
@@ -152,7 +109,7 @@ describe('practiceArcs', () => {
               6,
             );
           const lit = arcs.filter((_, i) => done[i]).reduce((s, a) => s + a.sweep, 0);
-          expect(lit / 360).toBeCloseTo(fractionDone(done.filter(Boolean).length, done.length), 6);
+          expect(lit / 360).toBeCloseTo(done.filter(Boolean).length / done.length, 6);
         },
       ),
     );
@@ -161,5 +118,97 @@ describe('practiceArcs', () => {
   it('no practices means no arcs', () => {
     expect(practiceArcs(0)).toEqual([]);
     expect(() => practiceArcs(-1)).toThrow(RangeError);
+  });
+});
+
+describe('ringPoints spacing', () => {
+  it('neighbours are exactly one chord of 360/n apart (2r·sin(π/n))', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 2, max: 24 }), radius, coord, (n, r, off) => {
+        const pts = ringPoints(n, 0, 0, r, off);
+        const chord = 2 * r * Math.sin(Math.PI / n);
+        pts.forEach((p, i) => {
+          expect(dist(p, pts[(i + 1) % n] ?? p)).toBeCloseTo(chord, 6);
+        });
+      }),
+    );
+  });
+});
+
+describe('weekLayout with halos', () => {
+  it('neighbouring halos never touch and the extent contains the outermost halo', () => {
+    fc.assert(
+      fc.property(
+        fc.double({ min: 1, max: 100, noNaN: true }),
+        fc.double({ min: 0.5, max: 5, noNaN: true }),
+        fc.double({ min: 0.5, max: 8, noNaN: true }),
+        fc.double({ min: 0.01, max: 20, noNaN: true }),
+        fc.integer({ min: 1, max: 7 }),
+        (inner, pointR, haloR, extra, days) => {
+          const reach = Math.max(pointR, haloR);
+          const { radii, extent } = weekLayout(inner, 2 * reach + extra, pointR, haloR, days);
+          expect(radii).toHaveLength(days);
+          for (let i = 1; i < radii.length; i++)
+            expect((radii[i] ?? 0) - reach - ((radii[i - 1] ?? 0) + reach)).toBeGreaterThan(0);
+          expect(extent).toBeGreaterThanOrEqual((radii.at(-1) ?? 0) + haloR - 1e-9);
+          expect(extent).toBeGreaterThanOrEqual((radii.at(-1) ?? 0) + pointR - 1e-9);
+        },
+      ),
+    );
+  });
+
+  it('refuses halos that would collide and impossible day counts', () => {
+    expect(() => weekLayout(10, 6, 2, 3)).toThrow(RangeError);
+    expect(() => weekLayout(10, 6, 2, 2.9)).not.toThrow();
+    for (const days of [0, 8, 2.5]) expect(() => weekLayout(10, 6, 2, 2, days)).toThrow(RangeError);
+  });
+});
+
+describe('arcStroke (how an arc becomes SVG)', () => {
+  const arcArb = fc.record({
+    n: fc.integer({ min: 1, max: 24 }),
+    off: fc.double({ min: -720, max: 720, noNaN: true }),
+    r: fc.double({ min: 1, max: 100, noNaN: true }),
+  });
+
+  it('the rotation moves the stroke start (3 o’clock) onto the arc’s start', () => {
+    fc.assert(
+      fc.property(arcArb, ({ n, off, r }) => {
+        for (const arc of practiceArcs(n, off)) {
+          const { rotate } = arcStroke(r, arc, true);
+          // SVG rotate() is clockwise on screen, the same direction as `polar` angles.
+          const start = polar(0, 0, r, 90 + rotate);
+          const want = polar(0, 0, r, arc.start);
+          expect(start.x).toBeCloseTo(want.x, 6);
+          expect(start.y).toBeCloseTo(want.y, 6);
+        }
+      }),
+    );
+    expect(arcStroke(10, { start: 0, sweep: 90 }, true).rotate).toBe(-90);
+  });
+
+  it('dash lengths are the arc’s share of the circle and add up to the whole ring', () => {
+    fc.assert(
+      fc.property(arcArb, ({ n, off, r }) => {
+        const strokes = practiceArcs(n, off).map((a) => arcStroke(r, a, true));
+        for (const s of strokes) {
+          expect(s.dash).toBeCloseTo(circumference(r) / n, 6);
+          expect(s.gap).toBeCloseTo(circumference(r), 6);
+        }
+        expect(strokes.reduce((t, s) => t + s.dash, 0)).toBeCloseTo(circumference(r), 6);
+      }),
+    );
+  });
+
+  it('a lit arc shows its whole dash; an unlit one hides exactly all of it', () => {
+    fc.assert(
+      fc.property(arcArb, ({ n, off, r }) => {
+        for (const arc of practiceArcs(n, off)) {
+          expect(arcStroke(r, arc, true).offset).toBe(0);
+          const unlit = arcStroke(r, arc, false);
+          expect(unlit.offset).toBe(unlit.dash);
+        }
+      }),
+    );
   });
 });

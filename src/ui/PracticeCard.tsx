@@ -4,6 +4,7 @@ import { PracticeGlyph } from './Glyph';
 /**
  * One practice on Today. Tapping the card marks it done (logging is the last breath of the
  * practice). The tint names the type; the lit point shows completion; text is always ink.
+ * `aria-pressed` carries the done state, so the accessible name never changes when it is ticked.
  */
 export function PracticeCard({
   type,
@@ -12,7 +13,6 @@ export function PracticeCard({
   done,
   queued = false,
   queuedLabel,
-  doneLabel,
   disabled,
   force,
   onToggle,
@@ -23,7 +23,6 @@ export function PracticeCard({
   done: boolean;
   queued?: boolean;
   queuedLabel?: string;
-  doneLabel: string;
   disabled?: boolean;
   force?: 'hover' | 'pressed' | 'focus';
   onToggle?: () => void;
@@ -47,7 +46,6 @@ export function PracticeCard({
         </span>
       </span>
       <span className="practice-point" data-done={done} aria-hidden="true" />
-      <span className="sr-only">{done ? doneLabel : ''}</span>
     </button>
   );
 }

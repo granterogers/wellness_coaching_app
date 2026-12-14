@@ -89,3 +89,10 @@ any such line exists.
   `[data-theme='dark'] {`, because `tokens.css` now scopes each theme to a `data-theme` attribute so
   `/styleguide` can show both side by side. The same tokens are read and every assertion is
   unchanged.
+- 2026-12-14 · `src/shared/orbit.test.ts` (PR `claude/p2-orbit`, reviewer findings): the three
+  `fractionDone and dashOffset` tests are removed with the two functions, which the orbit stopped
+  using when it moved to one arc per practice (and `fractionDone(0, 0) = 1` contradicted the empty
+  ring the UI draws). The tiling test now computes the lit share as `done / total` directly instead
+  of through `fractionDone`; its assertions are unchanged. Their replacements are stronger: exact
+  chord spacing for ring points, halo-aware week layouts with day-count validation, and `arcStroke`
+  property tests pinning the SVG rotation, dash lengths and the unlit offset (= the dash length).

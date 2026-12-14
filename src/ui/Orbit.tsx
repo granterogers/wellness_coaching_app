@@ -1,4 +1,4 @@
-import { circumference, practiceArcs, ringPoints, weekLayout } from '@/shared/orbit';
+import { arcStroke, practiceArcs, ringPoints, weekLayout } from '@/shared/orbit';
 
 /**
  * The orbit (docs/design-direction.md): replaces every progress bar. A day is a ring; each practice
@@ -19,21 +19,28 @@ export interface OrbitDayData {
 
 const VIEW = 100;
 const C = VIEW / 2;
-const POINT_R = 4.5;
-const HALO_R = 8;
+
+/** Ring radius, point and halo per size, in viewBox units. Everything stays inside the viewBox. */
+export const GEOMETRY = {
+  day: { r: 40, pointR: 4.5, haloR: 8 },
+  mini: { r: 36, pointR: 7, haloR: 12 },
+  week: { inner: 11, gap: 6, pointR: 2.4, haloR: 2.9 },
+} as const;
 
 function Ring({
   r,
   day,
   today = false,
   offset = 0,
-  pointR = POINT_R,
+  pointR,
+  haloR,
 }: {
   r: number;
   day: OrbitDayData;
   today?: boolean;
   offset?: number;
-  pointR?: number;
+  pointR: number;
+  haloR: number;
 }) {
   if (day.rest) {
     return <circle className="orbit-rest" cx={C} cy={C} r={r} data-testid="orbit-rest" />;
@@ -45,7 +52,7 @@ function Ring({
       <circle className="orbit-track" cx={C} cy={C} r={r} />
       {practiceArcs(total, offset).map((arc, k) => {
         const practice = day.practices[k];
-        const len = (circumference(r) * arc.sweep) / 360;
+        const stroke = arcStroke(r, arc, practice?.done ?? false);
         return (
           <circle
             key={practice?.id ?? k}
@@ -53,9 +60,9 @@ function Ring({
             cx={C}
             cy={C}
             r={r}
-            transform={`rotate(${arc.start - 90} ${C} ${C})`}
-            strokeDasharray={`${len} ${circumference(r)}`}
-            strokeDashoffset={practice?.done ? 0 : len}
+            transform={`rotate(${stroke.rotate} ${C} ${C})`}
+            strokeDasharray={`${stroke.dash} ${stroke.gap}`}
+            strokeDashoffset={stroke.offset}
             data-done={practice?.done ?? false}
             data-testid="orbit-fill"
           />
@@ -66,13 +73,7 @@ function Ring({
         if (!practice) return null;
         return (
           <g key={practice.id}>
-            <circle
-              className="orbit-halo"
-              cx={pt.x}
-              cy={pt.y}
-              r={HALO_R * (pointR / POINT_R)}
-              data-done={practice.done}
-            />
+            <circle className="orbit-halo" cx={pt.x} cy={pt.y} r={haloR} data-done={practice.done} />
             <circle
               className="orbit-point"
               cx={pt.x}
@@ -103,7 +104,7 @@ export function OrbitDay({
       viewBox={`0 0 ${VIEW} ${VIEW}`}
       {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
     >
-      <Ring r={size === 'mini' ? 38 : 40} day={day} today pointR={size === 'mini' ? 7 : POINT_R} />
+      <Ring day={day} today {...GEOMETRY[size]} />
     </svg>
   );
 }
@@ -118,12 +119,20 @@ export function OrbitWeek({
   todayIndex: number;
   label: string;
 }) {
-  const point = 2.6;
-  const { radii } = weekLayout(14, 6, point, days.length);
+  const { inner, gap, pointR, haloR } = GEOMETRY.week;
+  const { radii } = weekLayout(inner, gap, pointR, haloR, days.length);
   return (
     <svg className="orbit orbit-week" viewBox={`0 0 ${VIEW} ${VIEW}`} role="img" aria-label={label}>
       {days.map((day, i) => (
-        <Ring key={i} r={radii[i] ?? 0} day={day} today={i === todayIndex} offset={i * 23} pointR={point} />
+        <Ring
+          key={i}
+          r={radii[i] ?? 0}
+          day={day}
+          today={i === todayIndex}
+          offset={i * 23}
+          pointR={pointR}
+          haloR={haloR}
+        />
       ))}
     </svg>
   );

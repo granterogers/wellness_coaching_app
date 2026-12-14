@@ -116,10 +116,13 @@ Built in `src/ui/Orbit.tsx` on the geometry in `src/shared/orbit.ts`.
 - **Lit** (done): filled `--color-accent-fill` with a soft `--color-warm` halo. The shape change
   (hollow → filled) carries the state, not colour alone: saffron by itself is only ~1.9:1 on the
   light background, so it is the halo, never the signal.
-- **The ring fills** clockwise from 12 o'clock in `--color-accent` as practices are done: point
-  lights (180 ms), then the fill follows on the orbit spring (600 ms, `--ease-spring`, a CSS
-  `linear()` curve sampled from stiffness 120 / damping 20 / mass 1, so no animation library loads).
-- **Rest day**: a dashed `--color-muted` ring with no points, never "missed". A day with no
+- **The ring fills** in `--color-accent`, one arc per practice: each practice owns the slice of the
+  ring that leads clockwise up to its point (with three practices, the first owns 8 to 12 o'clock),
+  so the fill always matches the lit points, whatever order they're done in. The point lights
+  (`--dur-quick`, 180 ms); its arc starts after `--dur-instant` (90 ms) and fills on the orbit
+  spring (600 ms, `--ease-spring`, a CSS `linear()` curve sampled from stiffness 120 / damping 20 /
+  mass 1, so no animation library loads).
+- **Rest day**: a dashed `--color-rule-strong` ring with no points, never "missed". A day with no
   practices is an empty ring.
 - **Today** in the week view has a `--color-rule-strong` track.
 - No percentages, no streak counts. One image per orbit with the plain fact as its accessible name

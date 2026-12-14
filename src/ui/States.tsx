@@ -5,10 +5,12 @@ import { OrbitDay } from './Orbit';
 /** Brand-tone loading placeholder (1.6 s shimmer; static under reduced motion). */
 export function Skeleton({ lines = 2, label }: { lines?: number; label: string }) {
   return (
-    <div className="skeleton" role="status" aria-label={label}>
-      <span className="skeleton-block skeleton-tall" />
+    <div className="skeleton" role="status">
+      {/* Live regions announce their content, not an aria-label. */}
+      <span className="sr-only">{label}</span>
+      <span className="skeleton-block skeleton-tall" aria-hidden="true" />
       {Array.from({ length: lines }, (_, i) => (
-        <span key={i} className="skeleton-block" />
+        <span key={i} className="skeleton-block" aria-hidden="true" />
       ))}
     </div>
   );
@@ -26,7 +28,7 @@ export function EmptyState({ title, body, action }: { title: string; body?: stri
   );
 }
 
-/** Calm copy and a retry; never alarming, never red. */
+/** Calm copy and a retry; never alarming, never red. The retry is required: no dead buttons. */
 export function ErrorState({
   title,
   body,
@@ -36,7 +38,7 @@ export function ErrorState({
   title: string;
   body: string;
   retryLabel: string;
-  onRetry?: () => void;
+  onRetry: () => void;
 }) {
   return (
     <div className="state" role="alert">

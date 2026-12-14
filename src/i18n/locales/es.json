@@ -44,7 +44,8 @@
     "dark": "Oscuro",
     "primary": "Principal",
     "secondary": "Secundario",
-    "quiet": "Discreto"
+    "quiet": "Discreto",
+    "mood": "Ánimo"
   },
   "notFound": {
     "title": "Esta página se ha perdido.",
@@ -66,13 +67,13 @@
   "mood": {
     "1": "Pesadez",
     "2": "Cansancio",
-    "3": "Estable",
-    "4": "Bien",
-    "5": "Radiante"
+    "3": "Equilibrio",
+    "4": "Bienestar",
+    "5": "Vitalidad"
   },
   "ui": {
     "done": "Hecha",
-    "queued": "Guardado en este teléfono",
+    "queued": "Guardado en este dispositivo",
     "offline": "Estás sin conexión. Lo que marques se guarda y se sincronizará.",
     "loading": "Cargando tus prácticas",
     "retry": "Intentar de nuevo",
@@ -80,8 +81,10 @@
     "errorBody": "Tus prácticas están a salvo. Revisa tu conexión e inténtalo de nuevo.",
     "minutes_one": "{{count}} minuto",
     "minutes_other": "{{count}} minutos",
-    "orbitDay": "{{done}} de {{total}} prácticas hechas hoy",
-    "orbitWeek": "Esta semana: {{done}} de {{total}} prácticas hechas",
+    "orbitDay_one": "{{done}} de {{count}} práctica hecha hoy",
+    "orbitDay_other": "{{done}} de {{count}} prácticas hechas hoy",
+    "orbitWeek_one": "Esta semana: {{done}} de {{count}} práctica hecha",
+    "orbitWeek_other": "Esta semana: {{done}} de {{count}} prácticas hechas",
     "restDay": "Día de descanso",
     "theme": "Apariencia",
     "themeLight": "Claro",

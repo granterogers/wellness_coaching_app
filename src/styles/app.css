@@ -148,7 +148,7 @@
     color: var(--color-muted);
   }
   .btn[aria-busy='true'] {
-    opacity: 0.8;
+    opacity: var(--busy-opacity);
   }
   .btn-primary {
     background: var(--color-accent-fill);
@@ -172,7 +172,7 @@
       background: var(--color-bg-alt);
     }
     .btn-primary:hover:not(:disabled) {
-      filter: brightness(1.06);
+      filter: brightness(var(--hover-brightness));
     }
   }
   .btn-secondary[data-force='hover'],
@@ -180,7 +180,7 @@
     background: var(--color-bg-alt);
   }
   .btn-primary[data-force='hover'] {
-    filter: brightness(1.06);
+    filter: brightness(var(--hover-brightness));
   }
   .btn-spinner {
     inline-size: var(--spinner);
@@ -292,6 +292,7 @@
 
   /* Segmented control */
   .segmented {
+    min-inline-size: 0;
     display: inline-flex;
     justify-self: start;
     inline-size: fit-content;
@@ -302,6 +303,11 @@
     background: var(--color-bg-alt);
   }
   .segment {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
     min-block-size: var(--tap-min);
     padding-inline: var(--space-4);
     border-radius: calc(var(--radius-control) - var(--space-1));
@@ -309,7 +315,19 @@
     line-height: var(--leading-secondary);
     color: var(--color-muted);
   }
-  .segment[aria-checked='true'] {
+  /* The native radio stays focusable and in the accessibility tree; the label is what you see. */
+  .segment-input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .segment:has(> .segment-input:focus-visible) {
+    outline: var(--focus-ring) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+  .segment:has(> .segment-input:checked) {
     background: var(--color-surface);
     color: var(--color-ink);
     font-weight: 600;
@@ -380,12 +398,12 @@
   }
 
   /* Orbit (src/ui/Orbit.tsx). Strokes stay 1.25 CSS px at any size. */
-  /* Strokes are in viewBox units (100 wide), sized so they render at 1.25 px: 1.25 × 100 / size.
+  /* Strokes are in viewBox units (100 wide), sized in tokens.css so they render at --orbit-stroke.
      Not vector-effect: non-scaling-stroke, which makes Chromium measure dashes in screen pixels. */
   .orbit {
     display: block;
     overflow: visible;
-    --orbit-sw: calc(1.25 * 100 / 168);
+    --orbit-sw: var(--orbit-sw-day);
   }
   .orbit-day {
     inline-size: var(--orbit-day);
@@ -394,12 +412,12 @@
   .orbit-week {
     inline-size: var(--orbit-week);
     block-size: var(--orbit-week);
-    --orbit-sw: calc(1.25 * 100 / 288);
+    --orbit-sw: var(--orbit-sw-week);
   }
   .orbit-mini {
     inline-size: var(--orbit-mini);
     block-size: var(--orbit-mini);
-    --orbit-sw: calc(1.25 * 100 / 40);
+    --orbit-sw: var(--orbit-sw-mini);
   }
   .orbit-track {
     fill: none;
@@ -441,7 +459,7 @@
     transition: opacity var(--dur-quick) var(--ease-standard);
   }
   .orbit-halo[data-done='true'] {
-    opacity: 0.35;
+    opacity: var(--halo-opacity);
   }
 }
 
@@ -455,7 +473,7 @@
     opacity: 1;
   }
   to {
-    opacity: 0.45;
+    opacity: var(--breath-dim-opacity);
   }
 }
 

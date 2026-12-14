@@ -22,7 +22,8 @@ export function Button({
       type="button"
       {...rest}
       className={`btn btn-${variant} ${className ?? ''}`.trim()}
-      disabled={disabled ?? loading}
+      // Loading always disables, even if the caller passes disabled={false} (no double submits).
+      disabled={Boolean(disabled) || loading}
       aria-busy={loading || undefined}
       data-force={force}
     >

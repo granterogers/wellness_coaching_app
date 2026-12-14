@@ -61,3 +61,54 @@ describe('OrbitWeek', () => {
     expect(screen.getAllByTestId('orbit-fill')).toHaveLength(6);
   });
 });
+
+const C = 50;
+/** Every point and halo, as rendered, stays inside the 100 × 100 viewBox. */
+function expectInsideViewBox(container: HTMLElement) {
+  const circles = [...container.querySelectorAll('.orbit-point, .orbit-halo')];
+  expect(circles.length).toBeGreaterThan(0);
+  for (const c of circles) {
+    const [cx, cy, r] = ['cx', 'cy', 'r'].map((a) => Number(c.getAttribute(a)));
+    expect(Math.hypot((cx ?? 0) - C, (cy ?? 0) - C) + (r ?? 0)).toBeLessThanOrEqual(C);
+  }
+}
+
+describe('orbit geometry as rendered', () => {
+  it('a full week, every ring with points, fits its viewBox (halos included)', () => {
+    const week = Array.from({ length: 7 }, () => day(true, false, true));
+    const { container } = render(<OrbitWeek days={week} todayIndex={6} label="w" />);
+    expectInsideViewBox(container);
+  });
+
+  it('day and mini orbits fit their viewBox', () => {
+    for (const size of ['day', 'mini'] as const) {
+      const { container, unmount } = render(<OrbitDay day={day(true, true)} label="d" size={size} />);
+      expectInsideViewBox(container);
+      unmount();
+    }
+  });
+
+  it('an unfinished arc is hidden by exactly its own dash length; a finished one shows it all', () => {
+    render(<OrbitDay day={day(true, false, false, true)} label="x" />);
+    const fills = screen.getAllByTestId('orbit-fill');
+    const r = Number(fills[0]?.getAttribute('r'));
+    const quarter = (2 * Math.PI * r) / 4;
+    for (const f of fills) {
+      const [dash, gap] = (f.getAttribute('stroke-dasharray') ?? '').split(' ').map(Number);
+      expect(dash).toBeCloseTo(quarter, 6);
+      expect(gap).toBeCloseTo(2 * Math.PI * r, 6);
+      const offset = Number(f.getAttribute('stroke-dashoffset'));
+      expect(offset).toBeCloseTo(f.getAttribute('data-done') === 'true' ? 0 : quarter, 6);
+    }
+  });
+
+  it('the first arc of four ends at 12 o’clock: it is rotated to start at 9 o’clock', () => {
+    render(<OrbitDay day={day(true, false, false, false)} label="x" />);
+    expect(screen.getAllByTestId('orbit-fill')[0]?.getAttribute('transform')).toBe('rotate(-180 50 50)');
+  });
+
+  it('refuses a week of more than seven days', () => {
+    const eight = Array.from({ length: 8 }, () => day(true));
+    expect(() => render(<OrbitWeek days={eight} todayIndex={0} label="w" />)).toThrow(RangeError);
+  });
+});

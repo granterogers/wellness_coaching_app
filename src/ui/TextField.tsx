@@ -5,6 +5,7 @@ export function TextField({
   hint,
   error,
   force,
+  id: idProp,
   ...rest
 }: InputHTMLAttributes<HTMLInputElement> & {
   label: string;
@@ -12,24 +13,26 @@ export function TextField({
   error?: string;
   force?: 'focus';
 }) {
-  const id = useId();
-  const hintId = `${id}-hint`;
+  const generated = useId();
+  const id = idProp ?? generated;
+  const message = error || hint;
+  const messageId = `${id}-message`;
   return (
     <div className="field">
       <label htmlFor={id} className="field-label">
         {label}
       </label>
       <input
+        {...rest}
         id={id}
         className="field-input"
         aria-invalid={error ? true : undefined}
-        aria-describedby={hint || error ? hintId : undefined}
+        aria-describedby={message ? messageId : undefined}
         data-force={force}
-        {...rest}
       />
-      {(error ?? hint) && (
-        <p id={hintId} className={error ? 'field-error' : 'field-hint'}>
-          {error ?? hint}
+      {message && (
+        <p id={messageId} className={error ? 'field-error' : 'field-hint'}>
+          {message}
         </p>
       )}
     </div>

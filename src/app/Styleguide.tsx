@@ -120,36 +120,33 @@ function Matrix() {
             <PracticeGlyph key={type} type={type} label={t(`practice.${type}`)} />
           ))}
         </div>
-        <div
-          role="radiogroup"
-          aria-label={t('styleguide.glyphs')}
+        <Segmented
+          label={t('styleguide.mood')}
+          value={String(mood)}
+          onChange={(v) => {
+            setMood(Number(v) as (typeof MOODS)[number]);
+          }}
           className="grid max-w-md grid-cols-5 gap-1"
-        >
-          {MOODS.map((m) => (
-            <button
-              key={m}
-              type="button"
-              role="radio"
-              aria-checked={mood === m}
-              className="segment grid content-start justify-items-center gap-1 px-1 py-2"
-              onClick={() => {
-                setMood(m);
-              }}
-            >
-              <MoodGlyph mood={m} />
-              <span className="text-caption">{t(`mood.${String(m)}`)}</span>
-            </button>
-          ))}
-        </div>
+          segmentClassName="segment grid content-start justify-items-center gap-1 px-1 py-2"
+          options={MOODS.map((m) => ({
+            value: String(m),
+            label: (
+              <>
+                <MoodGlyph mood={m} />
+                <span className="text-caption">{t(`mood.${String(m)}`)}</span>
+              </>
+            ),
+          }))}
+        />
       </Section>
 
       <Section title={t('styleguide.orbit')}>
         <div className="flex flex-wrap items-center gap-6">
-          <OrbitDay day={p(true, false, false)} label={t('ui.orbitDay', { done: 1, total: 3 })} />
-          <OrbitDay day={p(true, true, true)} label={t('ui.orbitDay', { done: 3, total: 3 })} />
+          <OrbitDay day={p(true, false, false)} label={t('ui.orbitDay', { done: 1, count: 3 })} />
+          <OrbitDay day={p(true, true, true)} label={t('ui.orbitDay', { done: 3, count: 3 })} />
           <OrbitDay day={{ practices: [], rest: true }} label={t('ui.restDay')} />
         </div>
-        <OrbitWeek days={WEEK} todayIndex={3} label={t('ui.orbitWeek', { done: 8, total: 12 })} />
+        <OrbitWeek days={WEEK} todayIndex={3} label={t('ui.orbitWeek', { done: 8, count: 12 })} />
       </Section>
 
       <Section title={t('styleguide.buttons')}>
@@ -203,24 +200,16 @@ function Matrix() {
           title={t('practice.breathwork')}
           detail={t('ui.minutes', { count: 5 })}
           done={done}
-          doneLabel={t('ui.done')}
           onToggle={() => {
             setDone((d) => !d);
           }}
         />
-        <PracticeCard
-          type="yoga"
-          title={t('practice.yoga')}
-          detail={t('ui.minutes', { count: 20 })}
-          done
-          doneLabel={t('ui.done')}
-        />
+        <PracticeCard type="yoga" title={t('practice.yoga')} detail={t('ui.minutes', { count: 20 })} done />
         <PracticeCard
           type="mantra"
           title={t('practice.mantra')}
           detail={t('ui.minutes', { count: 10 })}
           done={false}
-          doneLabel={t('ui.done')}
           force="hover"
         />
         <PracticeCard
@@ -228,7 +217,6 @@ function Matrix() {
           title={t('practice.mobility')}
           detail={t('ui.minutes', { count: 8 })}
           done={false}
-          doneLabel={t('ui.done')}
           force="pressed"
         />
         <PracticeCard
@@ -236,7 +224,6 @@ function Matrix() {
           title={t('practice.meditation')}
           detail={t('ui.minutes', { count: 15 })}
           done={false}
-          doneLabel={t('ui.done')}
           force="focus"
         />
         <PracticeCard
@@ -244,7 +231,6 @@ function Matrix() {
           title={t('practice.stretching')}
           detail={t('ui.minutes', { count: 1 })}
           done
-          doneLabel={t('ui.done')}
           queued
           queuedLabel={t('ui.queued')}
         />
@@ -253,7 +239,6 @@ function Matrix() {
           title={t('practice.strength')}
           detail={t('ui.minutes', { count: 30 })}
           done={false}
-          doneLabel={t('ui.done')}
           disabled
         />
       </Section>
@@ -261,7 +246,14 @@ function Matrix() {
       <Section title={t('styleguide.states')}>
         <Skeleton label={t('ui.loading')} />
         <EmptyState title={t('today.empty')} body={t('ui.emptyBody')} />
-        <ErrorState title={t('ui.errorTitle')} body={t('ui.errorBody')} retryLabel={t('ui.retry')} />
+        <ErrorState
+          title={t('ui.errorTitle')}
+          body={t('ui.errorBody')}
+          retryLabel={t('ui.retry')}
+          onRetry={() => {
+            // Styleguide only: the real screens pass their query's refetch.
+          }}
+        />
         <OfflineBadge label={t('ui.offline')} />
       </Section>
     </div>

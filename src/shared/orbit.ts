@@ -23,34 +23,28 @@ export function ringPoints(count: number, cx: number, cy: number, r: number, off
   return Array.from({ length: count }, (_, i) => polar(cx, cy, r, offset + (360 * i) / count));
 }
 
-/** Fraction of a ring that is complete, clamped to [0, 1]; an empty day counts as complete. */
-export function fractionDone(done: number, total: number): number {
-  if (total <= 0) return 1;
-  return Math.min(1, Math.max(0, done / total));
-}
-
 /** Circumference, for stroke-dasharray based fills. */
 export function circumference(r: number): number {
   return 2 * Math.PI * r;
 }
 
-/** Stroke-dashoffset that reveals `fraction` of a ring drawn from 12 o'clock clockwise. */
-export function dashOffset(r: number, fraction: number): number {
-  return circumference(r) * (1 - Math.min(1, Math.max(0, fraction)));
-}
-
 export interface WeekLayout {
   /** Radius per day, Monday (index 0) innermost. */
   radii: number[];
-  /** Outer edge including the point radius: the viewBox half-size needed. */
+  /** Outer edge including the outermost point's halo: the viewBox half-size needed. */
   extent: number;
 }
 
-/** Seven concentric rings from `inner` outwards, `gap` apart, with room for points of `pointR`. */
-export function weekLayout(inner: number, gap: number, pointR: number, days = 7): WeekLayout {
-  if (inner <= 0 || gap <= 2 * pointR) throw new RangeError('rings would overlap their points');
+/**
+ * `days` concentric rings (1–7) from `inner` outwards, `gap` apart. Points of radius `pointR` wear a
+ * halo of `haloR` when lit; neighbouring rings' halos never touch.
+ */
+export function weekLayout(inner: number, gap: number, pointR: number, haloR = pointR, days = 7): WeekLayout {
+  if (!Number.isInteger(days) || days < 1 || days > 7) throw new RangeError(`days must be 1–7: ${days}`);
+  const reach = Math.max(pointR, haloR);
+  if (inner <= 0 || gap <= 2 * reach) throw new RangeError('rings would overlap their points');
   const radii = Array.from({ length: days }, (_, i) => inner + i * gap);
-  return { radii, extent: (radii.at(-1) ?? inner) + pointR };
+  return { radii, extent: (radii.at(-1) ?? inner) + reach };
 }
 
 export interface Arc {
@@ -68,4 +62,20 @@ export function practiceArcs(count: number, offset = 0): Arc[] {
   if (!Number.isInteger(count) || count < 0) throw new RangeError(`count must be a whole number: ${count}`);
   const sweep = count === 0 ? 0 : 360 / count;
   return Array.from({ length: count }, (_, i) => ({ start: offset + sweep * (i - 1), sweep }));
+}
+
+export interface ArcStroke {
+  /** Degrees for SVG `rotate()` about the centre. An SVG circle's stroke starts at 3 o'clock. */
+  rotate: number;
+  /** Length of the visible dash; the gap is the whole circumference so it never repeats. */
+  dash: number;
+  gap: number;
+  /** 0 shows the dash; `dash` hides it entirely (the fill animates between the two). */
+  offset: number;
+}
+
+/** How to draw `arc` on a circle of radius `r` with stroke-dasharray, lit or not. */
+export function arcStroke(r: number, arc: Arc, lit: boolean): ArcStroke {
+  const dash = (circumference(r) * arc.sweep) / 360;
+  return { rotate: arc.start - 90, dash, gap: circumference(r), offset: lit ? 0 : dash };
 }

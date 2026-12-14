@@ -93,6 +93,10 @@
   --dot: 8px;
   --halo: 3px;
   --disabled-opacity: 0.45;
+  --busy-opacity: 0.8;
+  --halo-opacity: 0.35;
+  --breath-dim-opacity: 0.45;
+  --hover-brightness: 1.06;
 
   /* Line glyphs (pacer / body-scan style): 1.25 px stroke at 24 px, round caps and joins */
   --glyph: 24px;
@@ -102,6 +106,11 @@
   --orbit-day: 168px;
   --orbit-week: 288px;
   --orbit-mini: 40px;
+  /* Orbit stroke in viewBox units (100 wide) so it renders at --orbit-stroke (1.25) at each size
+     above: 1.25 × 100 / size. Change a size and its stroke here together (brand-consistency test). */
+  --orbit-sw-day: calc(1.25 * 100 / 168);
+  --orbit-sw-week: calc(1.25 * 100 / 288);
+  --orbit-sw-mini: calc(1.25 * 100 / 40);
 
   /* Motion */
   --dur-instant: 90ms;
