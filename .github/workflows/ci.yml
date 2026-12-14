@@ -75,18 +75,28 @@ jobs:
             const t = require("./coverage/coverage-summary.json").total;
             console.log(`**Coverage (src/shared):** lines ${t.lines.pct}% · branches ${t.branches.pct}% · functions ${t.functions.pct}%`);
           ' >> "$GITHUB_STEP_SUMMARY" || true
-      - uses: actions/upload-artifact@v7
+      # The build reaches the e2e jobs through the Actions cache (its own 10 GB per repo), not an
+      # artifact: artifact storage is the account's 500 MB and ran out once (docs/DECISIONS.md).
+      - uses: actions/cache/save@v6
         if: steps.lane.outputs.full == 'true'
         with:
-          name: dist
           path: dist
-          retention-days: 1
+          key: dist-${{ github.run_id }}
+      # cache/save only warns when it can't save; fail here instead, so "re-run failed jobs" rebuilds.
+      - name: Check the build was cached
+        if: steps.lane.outputs.full == 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: dist
+          key: dist-${{ github.run_id }}
+          lookup-only: true
+          fail-on-cache-miss: true
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: failure()
         with:
           name: coverage
           path: coverage
-          retention-days: 7
+          retention-days: 3
 
   integrity:
     name: test-integrity
@@ -164,23 +174,25 @@ jobs:
         shard: ['1/1']
     steps:
       - uses: actions/checkout@v7
+      # First, so a miss fails before minutes go on browser installs.
+      - uses: actions/cache/restore@v6
+        with:
+          path: dist
+          key: dist-${{ github.run_id }}
+          fail-on-cache-miss: true
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/playwright
         with:
           browsers: webkit
-      - uses: actions/download-artifact@v8
-        with:
-          name: dist
-          path: dist
       - run: pnpm exec playwright test --project=iphone-15-webkit --shard=${{ matrix.shard }}
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: failure()
         with:
           name: playwright-webkit-${{ strategy.job-index }}
           path: |
             playwright-report
             test-results
-          retention-days: 7
+          retention-days: 3
           if-no-files-found: ignore
 
   e2e-chromium:
@@ -194,23 +206,25 @@ jobs:
       E2E_CHROMIUM_SCOPE: ${{ github.event_name == 'pull_request' && 'core' || 'all' }}
     steps:
       - uses: actions/checkout@v7
+      # First, so a miss fails before minutes go on browser installs.
+      - uses: actions/cache/restore@v6
+        with:
+          path: dist
+          key: dist-${{ github.run_id }}
+          fail-on-cache-miss: true
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/playwright
         with:
           browsers: chromium
-      - uses: actions/download-artifact@v8
-        with:
-          name: dist
-          path: dist
       - run: pnpm exec playwright test --project=pixel-7-chromium --project=desktop-chromium
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: failure()
         with:
           name: playwright-chromium
           path: |
             playwright-report
             test-results
-          retention-days: 7
+          retention-days: 3
           if-no-files-found: ignore
 
   ci-gate:
