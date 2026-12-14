@@ -3,14 +3,17 @@ import { IDBFactory } from 'fake-indexeddb';
 import { set as setKeyval } from 'idb-keyval';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const linkRead = vi.fn();
 const sb = {
-  auth: { signOut: vi.fn(), verifyOtp: vi.fn() },
+  auth: { signOut: vi.fn(), verifyOtp: vi.fn(), signInWithOtp: vi.fn() },
   rpc: vi.fn(),
+  from: vi.fn(() => ({ select: () => ({ eq: linkRead }) })),
 };
 const supabaseMock = vi.fn(() => Promise.resolve(sb));
 vi.mock('./supabase', () => ({ AUTH_STORAGE_KEY: 'grw-auth', supabase: () => supabaseMock() }));
 
-const { activateMembership, clearLocalData, hasLocalSession, signOut, verifyCode } = await import('./auth');
+const { activateMembership, clearLocalData, hasLocalSession, sendCode, signOut, verifyCode } =
+  await import('./auth');
 
 function openDb(name: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -127,19 +130,44 @@ describe('signOut', () => {
 });
 
 describe('activateMembership', () => {
-  it('calls the RPC until it succeeds once for this user, then stops', async () => {
+  it('keeps calling the RPC until the client’s own link reads as accepted, then stops', async () => {
     localStorage.setItem('grw-auth', storedSession('u1'));
     sb.rpc.mockResolvedValueOnce({ error: { message: 'boom' } });
     await activateMembership();
     expect(localStorage.getItem('grw-activated:u1')).toBeNull();
+    expect(linkRead).not.toHaveBeenCalled();
+
+    // The RPC answered but changed nothing (the invite was withdrawn): keep trying.
+    sb.rpc.mockResolvedValueOnce({ error: null });
+    linkRead.mockResolvedValueOnce({ data: [{ status: 'withdrawn' }], error: null });
+    await activateMembership();
+    expect(localStorage.getItem('grw-activated:u1')).toBeNull();
+
+    // The link can't be read: keep trying.
+    sb.rpc.mockResolvedValueOnce({ error: null });
+    linkRead.mockResolvedValueOnce({ data: null, error: { message: 'boom' } });
+    await activateMembership();
+    expect(localStorage.getItem('grw-activated:u1')).toBeNull();
 
     sb.rpc.mockResolvedValueOnce({ error: null });
+    linkRead.mockResolvedValueOnce({ data: [{ status: 'active' }], error: null });
     await activateMembership();
     expect(localStorage.getItem('grw-activated:u1')).toBe('1');
+    expect(sb.from).toHaveBeenCalledWith('coach_clients');
+    expect(linkRead).toHaveBeenLastCalledWith('client_id', 'u1');
 
     await activateMembership();
-    expect(sb.rpc).toHaveBeenCalledTimes(2);
+    expect(sb.rpc).toHaveBeenCalledTimes(4);
     expect(sb.rpc).toHaveBeenCalledWith('activate_my_membership');
+  });
+
+  it('runs once at a time: triggers that fire together share one attempt', async () => {
+    localStorage.setItem('grw-auth', storedSession('u4'));
+    sb.rpc.mockResolvedValue({ error: null });
+    linkRead.mockResolvedValue({ data: [{ status: 'paused' }], error: null });
+    await Promise.all([activateMembership(), activateMembership(), activateMembership()]);
+    expect(sb.rpc).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem('grw-activated:u4')).toBe('1');
   });
 
   it('does nothing without a signed-in user and never throws', async () => {
@@ -151,16 +179,30 @@ describe('activateMembership', () => {
 });
 
 describe('verifyCode', () => {
-  it('signs in and activates the membership', async () => {
+  it('signs in without waiting for activation, and activates the membership', async () => {
     sb.auth.verifyOtp.mockResolvedValue({ data: { session: { user: { id: 'u3' } } }, error: null });
-    sb.rpc.mockResolvedValue({ error: null });
+    // An activation that hasn't answered must not hold up getting in.
+    let answer: (value: { error: null }) => void = () => undefined;
+    sb.rpc.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    linkRead.mockResolvedValueOnce({ data: [{ status: 'active' }], error: null });
     await expect(verifyCode('ana@example.com', '123456')).resolves.toBe('ok');
     expect(sb.auth.verifyOtp).toHaveBeenCalledWith({
       email: 'ana@example.com',
       token: '123456',
       type: 'email',
     });
-    expect(sb.rpc).toHaveBeenCalledWith('activate_my_membership');
+    await vi.waitFor(() => {
+      expect(sb.rpc).toHaveBeenCalledWith('activate_my_membership');
+    });
+    expect(localStorage.getItem('grw-activated:u3')).toBeNull();
+    answer({ error: null });
+    await vi.waitFor(() => {
+      expect(localStorage.getItem('grw-activated:u3')).toBe('1');
+    });
   });
 
   it('a refused code is invalid; an unreachable server is offline', async () => {
@@ -188,5 +230,29 @@ describe('verifyCode', () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     sb.auth.verifyOtp.mockResolvedValueOnce({ data: { session: null }, error: new Error('anything') });
     await expect(verifyCode('a@b.co', '000000')).resolves.toBe('offline');
+  });
+});
+
+describe('sendCode', () => {
+  it('reports every server answer as sent, and only an unreachable server as offline', async () => {
+    sb.auth.signInWithOtp.mockResolvedValueOnce({ data: {}, error: null });
+    await expect(sendCode('ana@example.com')).resolves.toBe('sent');
+    expect(sb.auth.signInWithOtp).toHaveBeenCalledWith({
+      email: 'ana@example.com',
+      options: { shouldCreateUser: false },
+    });
+
+    sb.auth.signInWithOtp.mockResolvedValueOnce({
+      data: {},
+      error: new Error('Signups not allowed for otp'),
+    });
+    await expect(sendCode('who@example.com')).resolves.toBe('sent');
+
+    const retryable = Object.assign(new Error('Failed to fetch'), { name: 'AuthRetryableFetchError' });
+    sb.auth.signInWithOtp.mockResolvedValueOnce({ data: {}, error: retryable });
+    await expect(sendCode('ana@example.com')).resolves.toBe('offline');
+
+    supabaseMock.mockImplementationOnce(() => Promise.reject(new TypeError('Failed to fetch')));
+    await expect(sendCode('ana@example.com')).resolves.toBe('offline');
   });
 });

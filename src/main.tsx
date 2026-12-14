@@ -25,5 +25,14 @@ createRoot(root).render(
 
 registerServiceWorker();
 
-// A client whose first activation failed (offline, a slow network) is activated on a later start.
-if (hasLocalSession()) void activateMembership();
+// A client whose activation hasn't gone through yet (offline, a slow network, an invite re-sent
+// after a withdrawal) is activated on a later start, when back online, or back in the foreground.
+// Once their link is accepted these are no-ops that make no request.
+function retryActivation() {
+  if (hasLocalSession()) void activateMembership();
+}
+retryActivation();
+addEventListener('online', retryActivation);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') retryActivation();
+});

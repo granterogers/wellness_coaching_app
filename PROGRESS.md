@@ -62,7 +62,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 Not started. Carried in from Phase 3 decisions:
 
 - [ ] Me: sign-out button + e2e that seeds IndexedDB, Cache Storage and localStorage and asserts
-      all empty
+      all empty; warn first when queued writes haven't synced (sign-out clears them)
+- [ ] Data screens: listen for `onAuthStateChange('SIGNED_OUT')` / a failed refresh and send the
+      client to `/join` (the local-session guard alone never notices a revoked session)
+- [ ] With coach sign-in: `/join` opened while someone else is signed in (shared device) should
+      not silently drop the invite's `#email`
 - [ ] Me: "Update my health information" (new screening version, same consent rules)
 - [ ] Coach client detail: current screening plus earlier versions
 - [ ] Roster flag "Health info updated": latest version is not the first and its id is above

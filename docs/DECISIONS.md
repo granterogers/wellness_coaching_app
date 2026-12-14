@@ -166,7 +166,8 @@ else may cost money without asking first.
 - 2026-12-14 · **Home Screen steps on iPhone (iOS 26).** In iOS 26 Safari's default Compact tab
   bar, Share sits behind the "•••" button, so the path is ••• → Share → Add to Home Screen; the
   Bottom and Top layouts still show Share directly. Since iOS 26 every site added to the Home Screen
-  opens as a web app. The install step says "In Safari, tap Share (on newer iPhones, tap ••• first)."
+  opens as a web app. The install step says "Tap Share (in Safari on newer iPhones, it’s under •••).", which
+  also reads right in Chrome on iOS (Add to Home Screen sits in its Share menu too).
   Checked by web search on 2026-12-14 (not yet on a device; recheck on an iPhone before release):
   https://community.glideapps.com/t/ios-26-add-to-home-screen-workflow-change/84599 ,
   https://www.macrumors.com/guide/ios-26-safari-features/ ,

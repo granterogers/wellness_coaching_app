@@ -6,10 +6,21 @@ import { AUTH_STORAGE_KEY, supabase } from './supabase';
  * false` makes the request fail for unknown emails, and the caller shows the same wording either
  * way so nobody can find out who is a client.
  */
-export async function sendCode(email: string): Promise<void> {
-  const sb = await supabase();
-  const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
-  if (error) throw error;
+export type SendResult = 'sent' | 'offline';
+
+/**
+ * `sent` for every answer the server gives (a code was sent, the email is unknown, a rate limit),
+ * so the screen is the same either way; `offline` only when the request never reached the server,
+ * which says nothing about who is a client.
+ */
+export async function sendCode(email: string): Promise<SendResult> {
+  try {
+    const sb = await supabase();
+    const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+    return error && isNetworkFailure(error) ? 'offline' : 'sent';
+  } catch (error) {
+    return isNetworkFailure(error) ? 'offline' : 'sent';
+  }
 }
 
 /** `offline`: the request never reached the server, so the code may well be right. */
@@ -27,7 +38,8 @@ export async function verifyCode(email: string, token: string): Promise<VerifyRe
     const { data, error } = await sb.auth.verifyOtp({ email, token, type: 'email' });
     if (error) return isNetworkFailure(error) ? 'offline' : 'invalid';
     if (!data.session) return 'invalid';
-    await activateMembership(data.session.user.id);
+    // Never waited for: a slow or failed activation must not keep anyone from getting in.
+    void activateMembership(data.session.user.id);
     return 'ok';
   } catch (error) {
     return isNetworkFailure(error) ? 'offline' : 'invalid';
@@ -62,23 +74,38 @@ export function hasLocalSession(): boolean {
 }
 
 const activatedKey = (userId: string) => `grw-activated:${userId}`;
+/** Link statuses that mean the client has accepted; nothing is left for them to activate. */
+const ACCEPTED = new Set(['active', 'paused', 'ended']);
+let inFlight: Promise<void> | null = null;
 
 /**
- * The first sign-in turns the invite into an active membership. The RPC is idempotent; it runs
- * after every sign-in and on every app start until it has succeeded once for this user on this
- * device, so a failure (offline, a slow network) never leaves a client stuck as invited. A failure
- * never blocks getting in.
+ * The first sign-in turns the invite into an active membership. The RPC is idempotent and its
+ * answer is the same whether or not it changed anything, so afterwards the client reads its own
+ * link: only an accepted link ends the retries. Until then it runs after sign-in, on app start,
+ * when the device comes back online and when the app returns to the foreground, so a failure, or
+ * an invite that was withdrawn and later re-sent, never leaves a client stuck as invited. Never
+ * blocks getting in, and never throws.
  */
-export async function activateMembership(userId?: string): Promise<void> {
+export function activateMembership(userId?: string): Promise<void> {
+  inFlight ??= activate(userId).finally(() => {
+    inFlight = null;
+  });
+  return inFlight;
+}
+
+async function activate(userId?: string): Promise<void> {
   const id = userId ?? storedSession()?.user?.id;
   if (typeof id !== 'string' || id === '') return;
   try {
     if (localStorage.getItem(activatedKey(id)) === '1') return;
     const sb = await supabase();
     const { error } = await sb.rpc('activate_my_membership');
-    if (!error) localStorage.setItem(activatedKey(id), '1');
+    if (error) return;
+    const { data, error: readError } = await sb.from('coach_clients').select('status').eq('client_id', id);
+    const links = (data ?? []) as { status: string }[];
+    if (!readError && links.some((l) => ACCEPTED.has(l.status))) localStorage.setItem(activatedKey(id), '1');
   } catch {
-    // Retried on the next sign-in or app start.
+    // Retried on the next trigger.
   }
 }
 

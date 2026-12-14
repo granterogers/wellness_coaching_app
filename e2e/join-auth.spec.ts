@@ -43,20 +43,35 @@ test.describe('signed-out and signed-in routing @core', () => {
     expect(attempted).toEqual([]);
   });
 
-  test('an app start retries an activation that never got through, once', async ({ page }) => {
+  test('an app start retries activation until the link is accepted, then stops', async ({ page }) => {
     const attempted = await blockBackend(page);
     const rpcCalls: string[] = [];
+    let linkStatus = 'invited';
     await page.route(`${BACKEND}/rest/v1/rpc/activate_my_membership`, async (route) => {
       rpcCalls.push(route.request().headers().authorization ?? '');
       await route.fulfill({ status: 204 });
     });
+    await page.route(`${BACKEND}/rest/v1/coach_clients*`, (route) =>
+      json(200, [{ status: linkStatus }])(route),
+    );
     await signIn(page, { activated: false });
+    const flag = () => page.evaluate((id) => localStorage.getItem(`grw-activated:${id}`), TEST_USER_ID);
+
+    // The invite was withdrawn when the client signed in: the RPC changes nothing, so keep trying.
     await page.goto('/today');
     await expect.poll(() => rpcCalls.length).toBe(1);
     expect(rpcCalls[0]).toMatch(/^Bearer \S+\.\S+\.\S+$/);
-    await expect
-      .poll(() => page.evaluate((id) => localStorage.getItem(`grw-activated:${id}`), TEST_USER_ID))
-      .toBe('1');
+    await page.waitForTimeout(200);
+    expect(await flag()).toBeNull();
+
+    // Re-invited and accepted on the next start: retries stop.
+    linkStatus = 'active';
+    await page.reload();
+    await expect.poll(() => rpcCalls.length).toBe(2);
+    await expect.poll(flag).toBe('1');
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    expect(rpcCalls).toHaveLength(2);
     expect(attempted).toEqual([]);
   });
 });
@@ -80,6 +95,17 @@ test.describe('sending a code reveals nothing @core', () => {
       },
     },
   ];
+
+  test('a send that never left the device says so and stays on the email step', async ({ page }) => {
+    await blockBackend(page);
+    await page.goto('/join#email=ana%40example.com');
+    await page.getByRole('button', { name: 'Send me a code' }).click();
+    await expect(page.getByRole('alert')).toHaveText(
+      'We couldn’t connect. Check your connection and try again.',
+    );
+    await expect(page.getByRole('textbox', { name: 'Email' })).toBeFocused();
+    await expect(page.getByRole('textbox', { name: '6-digit code' })).toHaveCount(0);
+  });
 
   test('every answer from the server gives the same screen', async ({ context }) => {
     const screens: string[] = [];
@@ -144,6 +170,7 @@ test.describe('checking the code @core', () => {
       rpcCalls.push(route.request().method());
       await route.fulfill({ status: 204 });
     });
+    await page.route(`${BACKEND}/rest/v1/coach_clients*`, json(200, [{ status: 'active' }]));
     await sendCodeTo(page, 'ana@example.com');
     await page.getByRole('textbox', { name: '6-digit code' }).fill('123 456');
     await expect(page).toHaveURL(/\/today$/);
@@ -151,7 +178,7 @@ test.describe('checking the code @core', () => {
     expect(verify).toEqual([
       expect.objectContaining({ email: 'ana@example.com', token: '123456', type: 'email' }),
     ]);
-    expect(rpcCalls).toEqual(['POST']);
+    await expect.poll(() => rpcCalls).toEqual(['POST']);
   });
 
   test('a new code moves focus back to the code and is announced', async ({ page }) => {

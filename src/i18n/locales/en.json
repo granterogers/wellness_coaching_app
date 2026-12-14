@@ -11,7 +11,7 @@
     "title": "Welcome",
     "installTitle": "First, add the app to your Home Screen",
     "installWhy": "On iPhone and iPad the Home Screen app keeps its own sign-in, so you’ll sign in once it’s installed.",
-    "installStep1": "In Safari, tap Share (on newer iPhones, tap ••• first).",
+    "installStep1": "Tap Share (in Safari on newer iPhones, it’s under •••).",
     "installStep2": "Choose “Add to Home Screen”.",
     "installStep3": "Open GR Wellness from your Home Screen and sign in there.",
     "installSkip": "Continue in the browser instead",

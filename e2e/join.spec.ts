@@ -8,11 +8,14 @@ import { BACKEND, blockBackend } from './session';
 
 const IPHONE_SAFARI =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1';
-// The placeholder back end never sends a code and refuses every code it is given, so these runs
+// The routed back end accepts every send and refuses every code it is given, so these runs
 // are the same on a laptop with local Supabase running as in CI. More routed answers (an
 // unreachable server, a good code) live in join-auth.spec.ts.
 test.beforeEach(async ({ page }) => {
   await blockBackend(page);
+  await page.route(`${BACKEND}/auth/v1/otp*`, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }),
+  );
   await page.route(`${BACKEND}/auth/v1/verify*`, (route) =>
     route.fulfill({
       status: 403,

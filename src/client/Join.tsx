@@ -102,9 +102,15 @@ export function Join() {
     setSending(true);
     // Empty the live region first, so a second "New code sent." is a change and gets announced.
     setResent(false);
-    // Same outcome whatever the server says, so nobody can find out who is a client (brief §5).
-    await sendCode(address).catch(() => undefined);
+    // Same outcome whatever the server says, so nobody can find out who is a client (brief §5);
+    // only a request that never left the device is reported, and nothing is pretended sent.
+    const result = await sendCode(address);
     setSending(false);
+    if (result === 'offline') {
+      if (resend) setCodeError(t('join.offline'));
+      else setEmailError(t('join.offline'));
+      return;
+    }
     setSentAt(Date.now());
     setSentFor(address);
     setCode('');
