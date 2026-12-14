@@ -1,10 +1,11 @@
 -- Versioned health screenings (coach decision 2026-12-14): updates are new versions, nothing is
 -- changed or deleted, the coach reads every version under the same consent rules, and the
--- coach's "seen" marker for the "Health info updated" flag moves only through mark_health_seen.
+-- coach's "seen" marker for the "Health info updated" flag lives in a coach-only table and moves
+-- only through mark_health_seen, up to the version the coach actually saw.
 -- Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(28);
+select plan(43);
 
 -- Coach C, second coach C2. Clients: A active and consented; I invited and consented; W active,
 -- consent withdrawn.
@@ -45,17 +46,32 @@ select pg_temp.login('00000000-0000-4000-8000-0000000000a1');
 select lives_ok($$ insert into public.screenings (client_id, client_generated_id, has_injury, has_condition, is_pregnant, policy_version)
   values ('00000000-0000-4000-8000-0000000000a1', '33333333-3333-4333-8333-000000000001', false, false, false, '2026-12') $$,
   'client records their first screening');
-select lives_ok($$ insert into public.screenings (client_id, client_generated_id, has_injury, has_condition, is_pregnant, details, policy_version)
-  values ('00000000-0000-4000-8000-0000000000a1', '33333333-3333-4333-8333-000000000002', false, false, true, 'Pregnant, 12 weeks', '2026-12') $$,
+select throws_ok($$ insert into public.screenings (client_id, client_generated_id, has_injury, has_condition, is_pregnant, policy_version)
+  values ('00000000-0000-4000-8000-0000000000a1', '33333333-3333-4333-8333-000000000009', false, false, true, '2026-12') $$,
+  '40001', null, 'an update must name the version it replaces');
+select lives_ok($$ insert into public.screenings (client_id, client_generated_id, based_on_id, has_injury, has_condition, is_pregnant, details, policy_version)
+  values ('00000000-0000-4000-8000-0000000000a1', '33333333-3333-4333-8333-000000000002',
+          (select max(id) from public.screenings where client_id = '00000000-0000-4000-8000-0000000000a1'),
+          false, false, true, 'Pregnant, 12 weeks', '2026-12') $$,
   'client updates their screening (a new version)');
 select is((select count(*) from public.screenings where client_id = '00000000-0000-4000-8000-0000000000a1'), 2::bigint,
   'both versions are kept');
 select results_eq($$ select is_pregnant, details from public.current_screenings
   where client_id = '00000000-0000-4000-8000-0000000000a1' $$, $$ values (true, 'Pregnant, 12 weeks') $$,
   'current_screenings shows the latest version');
-select throws_ok($$ insert into public.screenings (client_id, client_generated_id, has_injury, has_condition, is_pregnant, policy_version)
-  values ('00000000-0000-4000-8000-0000000000a1', '33333333-3333-4333-8333-000000000002', true, true, true, '2026-12') $$,
-  '23505', null, 'a replayed write is a duplicate, not a third version');
+select throws_ok($$ insert into public.screenings (client_id, client_generated_id, based_on_id, has_injury, has_condition, is_pregnant, details, policy_version)
+  values ('00000000-0000-4000-8000-0000000000a1', '33333333-3333-4333-8333-000000000002',
+          (select min(id) from public.screenings where client_id = '00000000-0000-4000-8000-0000000000a1'),
+          false, false, true, 'Pregnant, 12 weeks', '2026-12') $$,
+  '23505', null, 'a retried write is reported as already saved, not as a conflict or a third version');
+select throws_ok($$ insert into public.screenings (client_id, client_generated_id, based_on_id, has_injury, has_condition, is_pregnant, policy_version)
+  values ('00000000-0000-4000-8000-0000000000a1', '33333333-3333-4333-8333-000000000003',
+          (select min(id) from public.screenings where client_id = '00000000-0000-4000-8000-0000000000a1'),
+          false, false, false, '2026-12') $$,
+  '40001', null, 'a stale edit from another device is refused');
+select results_eq($$ select is_pregnant from public.current_screenings
+  where client_id = '00000000-0000-4000-8000-0000000000a1' $$, $$ values (true) $$,
+  'after the refused stale edit the latest version is still current');
 select throws_ok($$ update public.screenings set details = 'changed' $$, '42501', null,
   'a client cannot change a version');
 select throws_ok($$ delete from public.screenings $$, '42501', null, 'a client cannot delete a version');
@@ -65,11 +81,15 @@ select throws_ok($$ insert into public.screenings (client_id, has_injury, has_co
 select throws_ok($$ insert into public.screenings (client_id, has_injury, has_condition, is_pregnant, policy_version)
   values ('00000000-0000-4000-8000-0000000000b2', false, false, false, '2026-12') $$, '42501', null,
   'a client cannot add a version to someone else''s screening');
+select throws_ok($$ insert into public.screenings (client_id, has_injury, has_condition, is_pregnant, policy_version)
+  values ('00000000-0000-4000-8000-0000000000c9', false, false, false, '2026-12') $$, '42501', null,
+  'writing for someone without any screening is refused the same way (no existence oracle)');
 select is((select count(*) from public.current_screenings), 1::bigint,
   'a client sees only their own current screening');
-select throws_ok($$ select public.mark_health_seen('00000000-0000-4000-8000-0000000000a1') $$, '42501', null,
-  'a client cannot move the coach''s seen marker');
-select throws_ok($$ update public.coach_clients set health_seen_at = now() $$, '42501', null,
+select throws_ok($$ select public.mark_health_seen('00000000-0000-4000-8000-0000000000a1',
+  (select max(id) from public.screenings)) $$, '42501', null, 'a client cannot move the coach''s seen marker');
+select throws_ok($$ insert into public.coach_health_reviews (coach_id, client_id, seen_screening_id)
+  values ('00000000-0000-4000-8000-0000000000c0', '00000000-0000-4000-8000-0000000000a1', 1) $$, '42501', null,
   'a client cannot write the seen marker directly');
 
 -- ---------------------------------------------------------------- even the service role cannot change a version
@@ -90,15 +110,28 @@ select is((select count(*) from public.current_screenings where client_id = '000
 select is((select count(*) from public.current_screenings where client_id = '00000000-0000-4000-8000-0000000000d4')
   + (select count(*) from public.screenings where client_id = '00000000-0000-4000-8000-0000000000d4'), 0::bigint,
   'coach sees no version once consent is withdrawn');
-select is((select health_seen_at from public.coach_clients where client_id = '00000000-0000-4000-8000-0000000000a1'),
-  null::timestamptz, 'nothing has been seen yet');
-select lives_ok($$ select public.mark_health_seen('00000000-0000-4000-8000-0000000000a1') $$,
-  'coach marks a client''s health information as seen');
-select ok((select health_seen_at > now() - interval '1 minute' from public.coach_clients
-  where client_id = '00000000-0000-4000-8000-0000000000a1'), 'the seen marker is set');
-select throws_ok($$ select public.mark_health_seen('00000000-0000-4000-8000-0000000000b2') $$, '42501', null,
+select is((select count(*) from public.coach_health_reviews), 0::bigint, 'nothing has been seen yet');
+select lives_ok($$ select public.mark_health_seen('00000000-0000-4000-8000-0000000000a1',
+  (select min(id) from public.screenings where client_id = '00000000-0000-4000-8000-0000000000a1')) $$,
+  'coach marks the first version as seen');
+select ok((select (select max(id) from public.screenings where client_id = '00000000-0000-4000-8000-0000000000a1')
+  > seen_screening_id from public.coach_health_reviews where client_id = '00000000-0000-4000-8000-0000000000a1'),
+  'a version newer than the one seen still raises the flag');
+select lives_ok($$ select public.mark_health_seen('00000000-0000-4000-8000-0000000000a1',
+  (select max(id) from public.screenings where client_id = '00000000-0000-4000-8000-0000000000a1')) $$,
+  'coach marks the latest version as seen');
+select lives_ok($$ select public.mark_health_seen('00000000-0000-4000-8000-0000000000a1',
+  (select min(id) from public.screenings where client_id = '00000000-0000-4000-8000-0000000000a1')) $$,
+  'an older open tab marking an earlier version');
+select is((select seen_screening_id from public.coach_health_reviews where client_id = '00000000-0000-4000-8000-0000000000a1'),
+  (select max(id) from public.screenings where client_id = '00000000-0000-4000-8000-0000000000a1'),
+  'the seen marker never moves backwards');
+select throws_ok($$ select public.mark_health_seen('00000000-0000-4000-8000-0000000000a1',
+  (select max(id) from public.screenings where client_id = '00000000-0000-4000-8000-0000000000b2')) $$, '42501', null,
+  'a version of another client cannot be marked seen');
+select throws_ok($$ select public.mark_health_seen('00000000-0000-4000-8000-0000000000b2', 1) $$, '42501', null,
   'an invited client''s health information cannot be marked seen');
-select throws_ok($$ select public.mark_health_seen('00000000-0000-4000-8000-0000000000d4') $$, '42501', null,
+select throws_ok($$ select public.mark_health_seen('00000000-0000-4000-8000-0000000000d4', 1) $$, '42501', null,
   'a client who withdrew consent cannot be marked seen');
 select throws_ok($$ insert into public.screenings (client_id, has_injury, has_condition, is_pregnant, policy_version)
   values ('00000000-0000-4000-8000-0000000000a1', false, false, false, '2026-12') $$, '42501', null,
@@ -106,14 +139,40 @@ select throws_ok($$ insert into public.screenings (client_id, has_injury, has_co
 
 reset role;
 select pg_temp.login('00000000-0000-4000-8000-0000000000c0', 'aal1');
-select throws_ok($$ select public.mark_health_seen('00000000-0000-4000-8000-0000000000a1') $$, '42501', null,
+select throws_ok($$ select public.mark_health_seen('00000000-0000-4000-8000-0000000000a1', 1) $$, '42501', null,
   'a coach without TOTP cannot mark seen');
+select is((select count(*) from public.current_screenings) + (select count(*) from public.coach_health_reviews), 0::bigint,
+  'a coach without TOTP sees no current screening and no seen markers');
 reset role;
 select pg_temp.login('00000000-0000-4000-8000-0000000000c9', 'aal2');
-select is((select count(*) from public.screenings) + (select count(*) from public.current_screenings), 0::bigint,
-  'an unlinked coach sees no screening');
-select throws_ok($$ select public.mark_health_seen('00000000-0000-4000-8000-0000000000a1') $$, '42501', null,
+select is((select count(*) from public.screenings) + (select count(*) from public.current_screenings)
+  + (select count(*) from public.coach_health_reviews), 0::bigint,
+  'an unlinked coach sees no screening and no other coach''s seen markers');
+select throws_ok($$ select public.mark_health_seen('00000000-0000-4000-8000-0000000000a1', 1) $$, '42501', null,
   'an unlinked coach cannot mark seen');
+
+-- ---------------------------------------------------------------- client side of the marker
+reset role;
+select pg_temp.login('00000000-0000-4000-8000-0000000000a1');
+select is((select count(*) from public.coach_health_reviews), 0::bigint,
+  'a client never sees when the coach opened their health information');
+select throws_ok($$ select health_seen_at from public.coach_clients $$, '42703', null,
+  'the seen marker is not on a row the client can read');
+reset role;
+select pg_temp.login('00000000-0000-4000-8000-0000000000b2');
+select is((select count(*) from public.screenings where client_id = '00000000-0000-4000-8000-0000000000a1'), 0::bigint,
+  'a client cannot read another client''s versions');
+select lives_ok($$ insert into public.screenings (client_id, client_generated_id, based_on_id, has_injury, has_condition, is_pregnant, policy_version)
+  values ('00000000-0000-4000-8000-0000000000b2', '33333333-3333-4333-8333-000000000002',
+          (select max(id) from public.screenings where client_id = '00000000-0000-4000-8000-0000000000b2'),
+          false, false, false, '2026-12') $$,
+  'another client''s write id never collides with yours');
+reset role;
+
+-- ---------------------------------------------------------------- anon
+set local role anon;
+select throws_ok($$ select 1 from public.current_screenings $$, '42501', null, 'anon cannot read current screenings');
+select throws_ok($$ select 1 from public.coach_health_reviews $$, '42501', null, 'anon cannot read seen markers');
 reset role;
 
 -- ---------------------------------------------------------------- deletion still works

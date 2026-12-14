@@ -53,8 +53,8 @@ select throws_ok($$ update public.coach_clients set started_on = '2026-12-01'
 select throws_ok($$ update public.coach_clients set ends_on = '2026-12-01'
   where client_id = '00000000-0000-4000-8000-00000000000f' $$, '23514', null,
   'an open invite cannot carry an end date');
-select throws_ok($$ update public.coach_clients set status = 'withdrawn'
-  where client_id = '00000000-0000-4000-8000-00000000000a' $$, '23514', null,
+select throws_ok($$ update public.coach_clients set status = 'withdrawn', started_on = '2026-12-01'
+  where client_id = '00000000-0000-4000-8000-00000000000e' $$, '23514', null,
   'a withdrawn invite cannot carry a start date');
 select throws_ok($$ update public.coach_clients set status = 'ended'
   where client_id = '00000000-0000-4000-8000-00000000000a' $$, '23514', null,

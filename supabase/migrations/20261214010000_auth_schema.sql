@@ -73,8 +73,6 @@ create table public.coach_clients (
   invited_at timestamptz not null default now(),
   started_on date,
   ends_on date,
-  -- When the coach last opened this client's health information ("Health info updated" flag).
-  health_seen_at timestamptz,
   primary key (coach_id, client_id),
   check (coach_id <> client_id),
   check (ends_on is null or started_on is null or ends_on >= started_on),
@@ -85,6 +83,31 @@ create table public.coach_clients (
   check ((status = 'ended') = (ends_on is not null))
 );
 create index coach_clients_client_id_idx on public.coach_clients (client_id);
+-- A client has at most one open link, so signing in can only ever accept the invite they were sent.
+create unique index coach_clients_one_open_link on public.coach_clients (client_id)
+  where status in ('invited', 'active', 'paused');
+
+-- The link lifecycle holds for every role, the service role included: invited → active (client's
+-- first sign-in) or withdrawn (coach); withdrawn → invited (re-invite); active ⇄ paused → ended.
+-- Nothing leaves ended, so an ended client's history stays readable until retention and its dates
+-- (the retention clock) are never wiped.
+create function app.coach_clients_check_transition() returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.status is distinct from old.status and not (
+       (old.status = 'invited' and new.status in ('active', 'withdrawn'))
+    or (old.status = 'withdrawn' and new.status = 'invited')
+    or (old.status = 'active' and new.status in ('paused', 'ended'))
+    or (old.status = 'paused' and new.status in ('active', 'ended'))) then
+    raise exception 'link cannot go from % to %', old.status, new.status using errcode = '23514';
+  end if;
+  return new;
+end
+$$;
+create trigger coach_clients_check_transition before update of status on public.coach_clients
+  for each row execute function app.coach_clients_check_transition();
 comment on table public.coach_clients is 'Coach ↔ client link. Status changes via activate_my_membership / set_client_status.';
 
 -- A link always joins a coach to a client.
@@ -115,14 +138,16 @@ create table public.consents (
   id bigint generated always as identity primary key,
   user_id uuid not null references public.profiles (id) on delete cascade,
   -- Makes a retried insert (lost response) a duplicate-key no-op instead of a second event.
-  client_generated_id uuid not null unique default gen_random_uuid(),
+  -- Unique per user, so nobody else's id can ever collide with yours.
+  client_generated_id uuid not null default gen_random_uuid(),
   kind text not null check (kind in ('health_data', 'voice_notes', 'reminders')),
   granted boolean not null,
   policy_version text not null check (char_length(policy_version) between 1 and 40),
   granted_at timestamptz,
   withdrawn_at timestamptz,
   check ((granted and granted_at is not null and withdrawn_at is null)
-      or (not granted and withdrawn_at is not null and granted_at is null))
+      or (not granted and withdrawn_at is not null and granted_at is null)),
+  unique (user_id, client_generated_id)
 );
 create index consents_user_kind_idx on public.consents (user_id, kind, id desc);
 comment on table public.consents is
@@ -149,14 +174,18 @@ create trigger consents_stamp before insert on public.consents
 create table public.screenings (
   id bigint generated always as identity primary key,
   client_id uuid not null references public.profiles (id) on delete cascade,
-  -- A replayed offline write is a duplicate-key no-op instead of a second version.
-  client_generated_id uuid not null unique default gen_random_uuid(),
+  -- A retried write (lost response) is a duplicate-key no-op instead of a second version.
+  client_generated_id uuid not null default gen_random_uuid(),
+  -- The version this one replaces (null for the first). It must be the current version, so a
+  -- stale edit (another device updated in between) is refused instead of becoming current.
+  based_on_id bigint references public.screenings (id) on delete cascade,
   has_injury boolean not null,
   has_condition boolean not null,
   is_pregnant boolean not null,
   details text check (details is null or char_length(details) <= 2000),
   policy_version text not null check (char_length(policy_version) between 1 and 40),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  unique (client_id, client_generated_id)
 );
 create index screenings_client_idx on public.screenings (client_id, id desc);
 comment on table public.screenings is
@@ -174,12 +203,54 @@ $$;
 create trigger screenings_immutable before update on public.screenings
   for each row execute function app.screenings_immutable();
 
+-- A new version must name the client's current version (none for the first). Serialised per
+-- client, so two concurrent edits from the same starting point cannot both land. Runs with the
+-- caller's rights and skips writes for anyone else (RLS refuses those), so the outcome never
+-- reveals whether someone else has a screening.
+create function app.screenings_check_based_on() returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  -- Only the client (or server-side code) records versions; anyone else is refused by RLS.
+  if current_user = 'authenticated' and new.client_id is distinct from (select auth.uid()) then
+    return new;
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('screenings:' || new.client_id::text, 0));
+  -- A retry of a version that already landed falls through to the unique key (23505, "already
+  -- saved") instead of being reported as a conflict.
+  if exists (select 1 from public.screenings s
+              where s.client_id = new.client_id and s.client_generated_id = new.client_generated_id) then
+    return new;
+  end if;
+  if new.based_on_id is distinct from
+     (select max(s.id) from public.screenings s where s.client_id = new.client_id) then
+    raise exception 'this screening was updated elsewhere; reload it and try again' using errcode = '40001';
+  end if;
+  return new;
+end
+$$;
+create trigger screenings_check_based_on before insert on public.screenings
+  for each row execute function app.screenings_check_based_on();
+
 -- The latest version per client (security_invoker: RLS on screenings applies).
 create view public.current_screenings with (security_invoker = true) as
-  select distinct on (client_id) id, client_id, has_injury, has_condition, is_pregnant, details,
+  select distinct on (client_id) id, client_id, based_on_id, has_injury, has_condition, is_pregnant, details,
          policy_version, created_at
     from public.screenings
    order by client_id, id desc;
+
+-- The coach's own record of which screening version they last opened, for the "Health info
+-- updated" roster flag (latest version id > seen_screening_id). Coach-only: it never sits on a row
+-- a client can read (brief §6). Written only by mark_health_seen.
+create table public.coach_health_reviews (
+  coach_id uuid not null,
+  client_id uuid not null,
+  seen_screening_id bigint not null references public.screenings (id) on delete cascade,
+  seen_at timestamptz not null default now(),
+  primary key (coach_id, client_id),
+  foreign key (coach_id, client_id) references public.coach_clients (coach_id, client_id) on delete cascade
+);
 
 -- Current consent per user and kind (latest event wins). security_invoker: callers see only the
 -- consent rows RLS lets them see.
@@ -262,8 +333,11 @@ grant select on public.profiles, public.coach_clients, public.client_settings, p
 grant update (full_name, locale, timezone, reminder_time, avatar_path) on public.profiles to authenticated;
 grant update (reminders_enabled, theme) on public.client_settings to authenticated;
 grant insert (user_id, client_generated_id, kind, granted, policy_version) on public.consents to authenticated;
-grant insert (client_id, client_generated_id, has_injury, has_condition, is_pregnant, details, policy_version)
-  on public.screenings to authenticated;
+grant insert (client_id, client_generated_id, based_on_id, has_injury, has_condition, is_pregnant, details,
+  policy_version) on public.screenings to authenticated;
+revoke all on public.coach_health_reviews from anon, authenticated;
+grant select on public.coach_health_reviews to authenticated;
+grant all on public.coach_health_reviews to service_role;
 
 -- Identity inserts need no sequence grant; setval() by a caller would break every later insert.
 revoke all on sequence public.consents_id_seq, public.screenings_id_seq from anon, authenticated;
@@ -281,6 +355,7 @@ alter table public.coach_clients enable row level security;
 alter table public.client_settings enable row level security;
 alter table public.consents enable row level security;
 alter table public.screenings enable row level security;
+alter table public.coach_health_reviews enable row level security;
 
 -- profiles: yourself; your linked clients (coach, any status: invited shows profile + status only);
 -- your coach (client, so the app can say who they're working with).
@@ -290,7 +365,8 @@ create policy profiles_select_coach on public.profiles for select to authenticat
   using ((select app.is_coach()) and app.coach_link_status(id) is not null);
 create policy profiles_select_my_coach on public.profiles for select to authenticated
   using (exists (select 1 from public.coach_clients cc
-                  where cc.client_id = (select auth.uid()) and cc.coach_id = profiles.id));
+                  where cc.client_id = (select auth.uid()) and cc.coach_id = profiles.id
+                    and cc.status <> 'withdrawn'));
 create policy profiles_update_self on public.profiles for update to authenticated
   using (id = (select auth.uid())) with check (id = (select auth.uid()));
 
@@ -326,6 +402,10 @@ create policy screenings_insert_self on public.screenings for insert to authenti
   with check (client_id = (select auth.uid()) and (select app.i_have_health_consent()));
 create policy screenings_select_coach on public.screenings for select to authenticated
   using ((select app.is_coach()) and app.coach_reads_health(client_id));
+
+-- coach_health_reviews: the coach's own rows only; no client policy at all.
+create policy coach_health_reviews_select_coach on public.coach_health_reviews for select to authenticated
+  using (coach_id = (select auth.uid()) and (select app.is_coach()));
 
 -- ---------------------------------------------------------------------------------------------
 -- RPCs
@@ -410,19 +490,24 @@ $$;
 comment on function public.set_rest_allowance(uuid, smallint) is 'rpc: coach sets the weekly rest-day allowance';
 grant execute on function public.set_rest_allowance(uuid, smallint) to authenticated;
 
--- The coach (AAL2) opened a client's health information: clears the "Health info updated" flag.
--- Only where the coach may read it, so the marker never moves for a hidden client.
-create function public.mark_health_seen(client uuid) returns void
+-- The coach (AAL2) opened a client's health information and saw version seen_id: clears the
+-- "Health info updated" flag up to that version, never past it, so a version committed while the
+-- coach was looking still raises the flag. Never moves backwards (an older open tab).
+create function public.mark_health_seen(client uuid, seen_id bigint) returns void
 language plpgsql volatile security definer
 set search_path = ''
 as $$
 begin
-  if not app.coach_reads_health(client) then
+  if not app.coach_reads_health(client)
+     or not exists (select 1 from public.screenings s where s.id = seen_id and s.client_id = client) then
     raise exception 'not allowed' using errcode = '42501';
   end if;
-  update public.coach_clients set health_seen_at = now()
-   where coach_id = (select auth.uid()) and client_id = client;
+  insert into public.coach_health_reviews (coach_id, client_id, seen_screening_id)
+  values ((select auth.uid()), client, seen_id)
+  on conflict (coach_id, client_id) do update
+    set seen_screening_id = greatest(public.coach_health_reviews.seen_screening_id, excluded.seen_screening_id),
+        seen_at = now();
 end
 $$;
-comment on function public.mark_health_seen(uuid) is 'rpc: coach opened a client''s health information';
-grant execute on function public.mark_health_seen(uuid) to authenticated;
+comment on function public.mark_health_seen(uuid, bigint) is 'rpc: coach opened a client''s health information';
+grant execute on function public.mark_health_seen(uuid, bigint) to authenticated;

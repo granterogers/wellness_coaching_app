@@ -123,12 +123,19 @@ else may cost money without asking first.
   date": access must never depend on inferring state from dates. Withdrawing (`invited → withdrawn`)
   and ending (`active/paused → ended`) are separate requests, so a withdrawal that loses the race
   with the client's first sign-in fails instead of ending a programme on day one. A re-invite
-  (`invite-client`, service role) moves the same row back to `invited`; constraints force its dates
-  clear.
+  (`invite-client`, service role) moves a withdrawn row back to `invited`; constraints force its dates
+  clear. A trigger holds the lifecycle for every role, the service role included (invited → active
+  or withdrawn; withdrawn → invited; active ⇄ paused → ended; nothing leaves ended), and a client
+  has at most one open link, so a sign-in can only accept the invite actually sent. An ended link
+  keeps its history and retention dates; the same coach taking back a returning client needs link
+  history (a later migration, raised with the coach when it comes up).
+- 2026-12-14 · After a link ends the client keeps full access to their own data (reading, settings,
+  consents, screening versions); "read-only until retention" applies to the coach.
 - 2026-12-14 · Consent changes are online-only (never queued offline), so the server's event order
   is the order the person acted in; `consents.client_generated_id` (unique) turns a retried insert
-  after a lost response into a duplicate-key no-op. Screenings carry a `client_generated_id` too, so a
-  replayed version (23505) counts as success in the client's write queue (Phase 4).
+  after a lost response into a duplicate-key no-op. Screenings carry one too. Both are unique per user, so
+  another person's id can never collide with yours; the queue replays with PostgREST
+  `on_conflict` + `resolution=ignore-duplicates`.
 - 2026-12-14 · The RPCs call `now()` directly. When the 90-day simulation (brief §19.1) adds
   `app.now_override()`, every `now()` in `supabase/migrations` moves behind one `app.now()` helper.
 - 2026-12-14 · Health screenings are versioned (coach, in chat with Claude, 2026-12-14, replacing
@@ -136,8 +143,12 @@ else may cost money without asking first.
   information"). Append-only: each update is a new timestamped version; versions are never changed
   (a trigger blocks updates for every role) or deleted except through account deletion and
   retention. The coach sees the latest (`current_screenings`) with earlier versions in client
-  detail. Any update raises a "Health info updated" roster flag until the coach opens it
-  (`coach_clients.health_seen_at`, moved only by `mark_health_seen`). The client is prompted to
+  detail. Any update raises a "Health info updated" roster flag until the coach opens it: the
+  coach-only `coach_health_reviews` row (never on a table the client can read, brief §6) holds the
+  version id the coach actually saw, moved only by `mark_health_seen(client, seen_id)` and never
+  backwards, so a version committed while the coach was looking still raises the flag. Each new
+  version names the one it replaces (`based_on_id`); a stale edit from another device is refused
+  (40001, "updated elsewhere") instead of becoming current. The client is prompted to
   review their screening when a new programme starts. Same consent and privacy rules as the
   original screening.
 

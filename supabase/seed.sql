@@ -49,7 +49,8 @@ from public.profiles where role = 'client' and id <> '11111111-1111-4111-8111-00
 
 -- Priya updated her screening later (a second version), so the "Health info updated" roster flag
 -- has something to show.
-insert into public.screenings (client_id, has_injury, has_condition, is_pregnant, details, policy_version, created_at)
-values ('11111111-1111-4111-8111-000000000104', true, false, false,
+insert into public.screenings (client_id, based_on_id, has_injury, has_condition, is_pregnant, details, policy_version, created_at)
+values ('11111111-1111-4111-8111-000000000104',
+        (select max(id) from public.screenings where client_id = '11111111-1111-4111-8111-000000000104'), true, false, false,
         'Old knee injury, fine for gentle work. Tweaked it again running; no jumping for two weeks.',
         '2026-12', now() - interval '2 days');
