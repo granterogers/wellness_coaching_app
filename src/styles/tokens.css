@@ -4,7 +4,8 @@
  * dark = Moss & Honey) plus the app additions in docs/design-direction.md. Every text/UI pair is
  * contrast-tested in src/styles/tokens.test.ts.
  */
-:root {
+:root,
+[data-theme='light'] {
   color-scheme: light;
 
   /* Colour: Sage & Saffron (light) */
@@ -33,7 +34,7 @@
   --tint-4: #d6e0dd; /* mist */
   --tint-5: #eed6a2; /* honey */
   --tint-6: #cbd5be; /* moss */
-  --tint-7: #e1d6e6; /* heather: proposed, oklch(0.89 0.024 315) — awaiting the coach's OK */
+  --tint-7: #ddd8e5; /* heather: proposed, oklch(0.89 0.018 305) — awaiting the coach's OK */
 
   --image-dim: 0%;
   --shadow-sheet: 0 -8px 32px -12px #1f2a2433;
@@ -83,6 +84,13 @@
   --focus-offset: 2px;
   --tap-min: 44px;
   --tab-bar: 49px;
+  --control-h: 48px;
+  --practice-min: 76px;
+  --point: 14px;
+  --spinner: 16px;
+  --skeleton-line: 14px;
+  --skeleton-tall: 24px;
+  --dot: 8px;
 
   /* Line glyphs (pacer / body-scan style): 1.25 px stroke at 24 px, round caps and joins */
   --glyph: 24px;
@@ -163,19 +171,21 @@
     --color-night-ink: #efe8d8;
     --color-night-muted: #aeb3a6;
     --color-focus: #e2b65c;
-    --tint-1: #2c3830;
-    --tint-2: #3d3a28;
-    --tint-3: #2e3637;
-    --tint-4: #3b3226;
-    --tint-5: #28382f;
-    --tint-6: #33303a;
-    --tint-7: #3d3037; /* heather: oklch(0.325 0.022 345) */
+    /* Paired with the light tints by OKLCH hue, so a practice keeps its colour across themes. */
+    --tint-1: #2c3830; /* deep moss */
+    --tint-2: #3d3a28; /* olive */
+    --tint-3: #3b3226; /* umber */
+    --tint-4: #2e3637; /* slate */
+    --tint-5: #42361f; /* dark honey: oklch(0.34 0.04 82), new */
+    --tint-6: #28382f; /* pine */
+    --tint-7: #33303a; /* dusk (website) for heather */
     --image-dim: 8%;
     --shadow-sheet: none;
   }
 }
 
-:root[data-theme='dark'] {
+:root[data-theme='dark'],
+[data-theme='dark'] {
   color-scheme: dark;
   --color-bg: #1d2420;
   --color-bg-alt: #252e29;
@@ -196,11 +206,11 @@
   --color-focus: #e2b65c;
   --tint-1: #2c3830;
   --tint-2: #3d3a28;
-  --tint-3: #2e3637;
-  --tint-4: #3b3226;
-  --tint-5: #28382f;
-  --tint-6: #33303a;
-  --tint-7: #3d3037;
+  --tint-3: #3b3226;
+  --tint-4: #2e3637;
+  --tint-5: #42361f;
+  --tint-6: #28382f;
+  --tint-7: #33303a;
   --image-dim: 8%;
   --shadow-sheet: none;
 }

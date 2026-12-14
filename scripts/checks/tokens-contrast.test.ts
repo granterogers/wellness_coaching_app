@@ -27,8 +27,8 @@ function block(selector: string): Record<string, string> {
   throw new Error(`${selector} block not closed`);
 }
 
-const light = block(':root {');
-const darkAttr = block(":root[data-theme='dark']");
+const light = block("[data-theme='light'] {");
+const darkAttr = block("[data-theme='dark'] {");
 const darkMedia = block(":root:not([data-theme='light'])");
 const themes = { light, dark: { ...light, ...darkAttr } };
 
