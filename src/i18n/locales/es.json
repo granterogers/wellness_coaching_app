@@ -39,7 +39,12 @@
     "samplePrompt": "¿Qué has notado hoy en tu cuerpo?",
     "sampleBody": "Registrar es la última respiración de la práctica. Un toque, y cómo te has sentido si quieres.",
     "sampleSecondary": "Día 23 de 90",
-    "sampleLabel": "lun 14 dic"
+    "sampleLabel": "lun 14 dic",
+    "light": "Claro",
+    "dark": "Oscuro",
+    "primary": "Principal",
+    "secondary": "Secundario",
+    "quiet": "Discreto"
   },
   "notFound": {
     "title": "Esta página se ha perdido.",
@@ -59,15 +64,15 @@
     "strength": "Fuerza"
   },
   "mood": {
-    "1": "Pesado",
-    "2": "Bajo",
+    "1": "Pesadez",
+    "2": "Sin energía",
     "3": "Estable",
     "4": "Bien",
     "5": "Radiante"
   },
   "ui": {
     "done": "Hecha",
-    "queued": "Guardada en este móvil, se sincronizará",
+    "queued": "Guardado en este teléfono",
     "offline": "Estás sin conexión. Lo que marques se guarda y se sincronizará.",
     "loading": "Cargando tus prácticas",
     "retry": "Intentar de nuevo",

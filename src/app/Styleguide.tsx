@@ -26,8 +26,13 @@ const SWATCHES = [
   'rule-strong',
   'accent',
   'on-accent',
+  'accent-fill',
   'warm',
+  'on-warm',
+  'focus',
   'night',
+  'night-ink',
+  'night-muted',
 ] as const;
 
 const p = (...done: boolean[]): OrbitDayData => ({
@@ -71,7 +76,7 @@ function Matrix() {
       <Section title={t('styleguide.palette')}>
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
           {SWATCHES.map((s) => (
-            <div key={s} className="grid gap-1">
+            <div key={s} className="grid content-start gap-1">
               <span
                 className="block h-12 rounded-control border border-rule"
                 style={{ background: `var(--color-${s})` }}
@@ -115,14 +120,18 @@ function Matrix() {
             <PracticeGlyph key={type} type={type} label={t(`practice.${type}`)} />
           ))}
         </div>
-        <div role="radiogroup" aria-label={t('styleguide.glyphs')} className="flex flex-wrap gap-2">
+        <div
+          role="radiogroup"
+          aria-label={t('styleguide.glyphs')}
+          className="grid max-w-md grid-cols-5 gap-1"
+        >
           {MOODS.map((m) => (
             <button
               key={m}
               type="button"
               role="radio"
               aria-checked={mood === m}
-              className="segment grid justify-items-center gap-1 py-2"
+              className="segment grid justify-items-center gap-1 px-1 py-2"
               onClick={() => {
                 setMood(m);
               }}
@@ -145,7 +154,7 @@ function Matrix() {
 
       <Section title={t('styleguide.buttons')}>
         {(['primary', 'secondary', 'quiet'] as const).map((variant) => (
-          <Row key={variant} label={variant}>
+          <Row key={variant} label={t(`styleguide.${variant}`)}>
             <Button variant={variant}>{t('ui.start')}</Button>
             <Button variant={variant} force="hover">
               {t('styleguide.hover')}
@@ -286,7 +295,7 @@ export default function Styleguide() {
             className="bg-bg px-5 py-8 text-ink"
             data-testid={`styleguide-${theme}`}
           >
-            <p className="mb-6 font-mono text-label uppercase text-muted">{theme}</p>
+            <p className="mb-6 font-mono text-label uppercase text-muted">{t(`styleguide.${theme}`)}</p>
             <Matrix />
           </div>
         ))}
