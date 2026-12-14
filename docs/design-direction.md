@@ -45,7 +45,7 @@ and raised surfaces the app uses for controls. `--color-surface*` and `--color-a
 
 ### Practice tints
 
-Seven practice types, so seven tints. Text on a tint is always `--color-ink` (≥ 9.6:1); muted text
+Seven practice types, so seven tints. Text on a tint is always `--color-ink` (≥ 8.4:1; light ≥ 9.3:1); muted text
 is never set on a tint (it falls to 4.2:1 on moss). Dark tints are paired with the light ones by OKLCH
 hue, so a practice keeps its colour across themes (the website's dark set was ordered for its pillar
 panels; the app reorders it). Two website tints were too close to tell apart (dark sage vs pine,
