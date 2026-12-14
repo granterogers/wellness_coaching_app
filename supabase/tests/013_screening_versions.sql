@@ -5,7 +5,7 @@
 -- Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(43);
+select plan(53);
 
 -- Coach C, second coach C2. Clients: A active and consented; I invited and consented; W active,
 -- consent withdrawn.
@@ -48,7 +48,7 @@ select lives_ok($$ insert into public.screenings (client_id, client_generated_id
   'client records their first screening');
 select throws_ok($$ insert into public.screenings (client_id, client_generated_id, has_injury, has_condition, is_pregnant, policy_version)
   values ('00000000-0000-4000-8000-0000000000a1', '33333333-3333-4333-8333-000000000009', false, false, true, '2026-12') $$,
-  '40001', null, 'an update must name the version it replaces');
+  'PT409', null, 'an update must name the version it replaces');
 select lives_ok($$ insert into public.screenings (client_id, client_generated_id, based_on_id, has_injury, has_condition, is_pregnant, details, policy_version)
   values ('00000000-0000-4000-8000-0000000000a1', '33333333-3333-4333-8333-000000000002',
           (select max(id) from public.screenings where client_id = '00000000-0000-4000-8000-0000000000a1'),
@@ -68,10 +68,17 @@ select throws_ok($$ insert into public.screenings (client_id, client_generated_i
   values ('00000000-0000-4000-8000-0000000000a1', '33333333-3333-4333-8333-000000000003',
           (select min(id) from public.screenings where client_id = '00000000-0000-4000-8000-0000000000a1'),
           false, false, false, '2026-12') $$,
-  '40001', null, 'a stale edit from another device is refused');
+  'PT409', null, 'a stale edit from another device is refused');
 select results_eq($$ select is_pregnant from public.current_screenings
   where client_id = '00000000-0000-4000-8000-0000000000a1' $$, $$ values (true) $$,
   'after the refused stale edit the latest version is still current');
+select throws_ok($$ insert into public.screenings (client_id, based_on_id, has_injury, has_condition, is_pregnant, policy_version)
+  select '00000000-0000-4000-8000-0000000000a1', (select max(id) from public.screenings where client_id = '00000000-0000-4000-8000-0000000000a1'),
+         false, false, v, '2026-12' from (values (true), (false)) t(v) $$,
+  'PT409', null, 'two versions based on the same version cannot both land');
+select throws_ok($$ insert into public.screenings (client_id, based_on_id, has_injury, has_condition, is_pregnant, policy_version)
+  values ('00000000-0000-4000-8000-0000000000a1', (select max(id) + 1000 from public.screenings), false, false, false, '2026-12') $$,
+  'PT409', null, 'a version based on an id that is not your current one is refused, whoever''s it is');
 select throws_ok($$ update public.screenings set details = 'changed' $$, '42501', null,
   'a client cannot change a version');
 select throws_ok($$ delete from public.screenings $$, '42501', null, 'a client cannot delete a version');
@@ -81,6 +88,14 @@ select throws_ok($$ insert into public.screenings (client_id, has_injury, has_co
 select throws_ok($$ insert into public.screenings (client_id, has_injury, has_condition, is_pregnant, policy_version)
   values ('00000000-0000-4000-8000-0000000000b2', false, false, false, '2026-12') $$, '42501', null,
   'a client cannot add a version to someone else''s screening');
+reset role;
+-- Ivo's real latest id, read as the owner so the next write uses the correct base.
+select set_config('test.ivo_latest', (select max(id)::text from public.screenings
+  where client_id = '00000000-0000-4000-8000-0000000000b2'), true);
+select pg_temp.login('00000000-0000-4000-8000-0000000000a1');
+select throws_ok($$ insert into public.screenings (client_id, based_on_id, has_injury, has_condition, is_pregnant, policy_version)
+  values ('00000000-0000-4000-8000-0000000000b2', current_setting('test.ivo_latest')::bigint, false, false, false, '2026-12') $$,
+  '42501', null, 'even with the right base, writing for someone else is refused the same way');
 select throws_ok($$ insert into public.screenings (client_id, has_injury, has_condition, is_pregnant, policy_version)
   values ('00000000-0000-4000-8000-0000000000c9', false, false, false, '2026-12') $$, '42501', null,
   'writing for someone without any screening is refused the same way (no existence oracle)');
@@ -151,6 +166,11 @@ select is((select count(*) from public.screenings) + (select count(*) from publi
 select throws_ok($$ select public.mark_health_seen('00000000-0000-4000-8000-0000000000a1', 1) $$, '42501', null,
   'an unlinked coach cannot mark seen');
 
+select throws_ok($$ update public.coach_health_reviews set seen_screening_id = 1 $$, '42501', null,
+  'the coach cannot write the seen marker directly (update)');
+select throws_ok($$ delete from public.coach_health_reviews $$, '42501', null,
+  'the coach cannot write the seen marker directly (delete)');
+
 -- ---------------------------------------------------------------- client side of the marker
 reset role;
 select pg_temp.login('00000000-0000-4000-8000-0000000000a1');
@@ -174,6 +194,21 @@ set local role anon;
 select throws_ok($$ select 1 from public.current_screenings $$, '42501', null, 'anon cannot read current screenings');
 select throws_ok($$ select 1 from public.coach_health_reviews $$, '42501', null, 'anon cannot read seen markers');
 reset role;
+
+-- ---------------------------------------------------------------- deleting one version keeps the rest
+select lives_ok($$ delete from public.screenings
+  where id = (select min(id) from public.screenings where client_id = '00000000-0000-4000-8000-0000000000a1') $$,
+  'one version can be deleted');
+select is((select count(*) from public.screenings where client_id = '00000000-0000-4000-8000-0000000000a1'), 1::bigint,
+  'deleting the first version keeps the later ones');
+select results_eq($$ select is_pregnant from public.current_screenings
+  where client_id = '00000000-0000-4000-8000-0000000000a1' $$, $$ values (true) $$,
+  'the current version survives');
+select is((select count(*) from public.coach_health_reviews where client_id = '00000000-0000-4000-8000-0000000000a1'), 1::bigint,
+  'the coach''s seen marker survives');
+select throws_ok($$ update public.screenings set based_on_id = null, details = 'changed'
+  where client_id = '00000000-0000-4000-8000-0000000000a1' $$, '42501', null,
+  'clearing based_on_id cannot carry any other change');
 
 -- ---------------------------------------------------------------- deletion still works
 select lives_ok($$ delete from public.screenings where client_id = '00000000-0000-4000-8000-0000000000a1' $$,

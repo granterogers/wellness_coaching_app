@@ -124,8 +124,11 @@ else may cost money without asking first.
   and ending (`active/paused → ended`) are separate requests, so a withdrawal that loses the race
   with the client's first sign-in fails instead of ending a programme on day one. A re-invite
   (`invite-client`, service role) moves a withdrawn row back to `invited`; constraints force its dates
-  clear. A trigger holds the lifecycle for every role, the service role included (invited → active
-  or withdrawn; withdrawn → invited; active ⇄ paused → ended; nothing leaves ended), and a client
+  clear. A trigger holds the lifecycle for every API role, the service role included, so no
+  Edge Function can shortcut it: a link is born invited with no dates and is never re-pointed;
+  only the client accepts (invited → active); invited → withdrawn; withdrawn → invited; active ⇄
+  paused → ended; nothing about an ended link changes; API roles delete only open or withdrawn
+  invites, or ended links past retention (account deletion cascades as the table owner). A client
   has at most one open link, so a sign-in can only accept the invite actually sent. An ended link
   keeps its history and retention dates; the same coach taking back a returning client needs link
   history (a later migration, raised with the coach when it comes up).
@@ -147,8 +150,9 @@ else may cost money without asking first.
   coach-only `coach_health_reviews` row (never on a table the client can read, brief §6) holds the
   version id the coach actually saw, moved only by `mark_health_seen(client, seen_id)` and never
   backwards, so a version committed while the coach was looking still raises the flag. Each new
-  version names the one it replaces (`based_on_id`); a stale edit from another device is refused
-  (40001, "updated elsewhere") instead of becoming current. The client is prompted to
+  version names the one it replaces (`based_on_id`, cleared rather than cascaded when that version
+  is deleted, so deleting one version never removes the others); a stale edit from another device is refused
+  (PT409, HTTP 409 "updated elsewhere") instead of becoming current. The client is prompted to
   review their screening when a new programme starts. Same consent and privacy rules as the
   original screening.
 

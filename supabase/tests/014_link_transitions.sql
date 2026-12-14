@@ -3,10 +3,10 @@
 -- edges on withdrawn and ended links. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(23);
+select plan(37);
 
--- Coach C, second coach C2. Clients: A active, P paused, E ended, W withdrawn, I invited; all
--- consented, with a screening.
+-- Coach C, second coach C2. Clients: A active, P paused, E ended, W withdrawn, I invited, O with
+-- no link, R ended past retention; all consented, with a screening.
 insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-0000000000c0', 'coach@tr.example.test'),
   ('00000000-0000-4000-8000-0000000000c9', 'coach2@tr.example.test'),
@@ -14,7 +14,9 @@ insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-0000000000a2', 'p@tr.example.test'),
   ('00000000-0000-4000-8000-0000000000a3', 'e@tr.example.test'),
   ('00000000-0000-4000-8000-0000000000a4', 'w@tr.example.test'),
-  ('00000000-0000-4000-8000-0000000000a5', 'i@tr.example.test');
+  ('00000000-0000-4000-8000-0000000000a5', 'i@tr.example.test'),
+  ('00000000-0000-4000-8000-0000000000a6', 'o@tr.example.test'),
+  ('00000000-0000-4000-8000-0000000000a7', 'r@tr.example.test');
 insert into public.profiles (id, role, full_name) values
   ('00000000-0000-4000-8000-0000000000c0', 'coach', 'Coach'),
   ('00000000-0000-4000-8000-0000000000c9', 'coach', 'Coach Two'),
@@ -22,13 +24,16 @@ insert into public.profiles (id, role, full_name) values
   ('00000000-0000-4000-8000-0000000000a2', 'client', 'Pia'),
   ('00000000-0000-4000-8000-0000000000a3', 'client', 'Eli'),
   ('00000000-0000-4000-8000-0000000000a4', 'client', 'Wil'),
-  ('00000000-0000-4000-8000-0000000000a5', 'client', 'Ivy');
+  ('00000000-0000-4000-8000-0000000000a5', 'client', 'Ivy'),
+  ('00000000-0000-4000-8000-0000000000a6', 'client', 'Ola'),
+  ('00000000-0000-4000-8000-0000000000a7', 'client', 'Rae');
 insert into public.coach_clients (coach_id, client_id, status, started_on, ends_on) values
   ('00000000-0000-4000-8000-0000000000c0', '00000000-0000-4000-8000-0000000000a1', 'active', '2026-11-02', null),
   ('00000000-0000-4000-8000-0000000000c0', '00000000-0000-4000-8000-0000000000a2', 'paused', '2026-11-02', null),
   ('00000000-0000-4000-8000-0000000000c0', '00000000-0000-4000-8000-0000000000a3', 'ended', '2026-01-05', '2026-06-30'),
   ('00000000-0000-4000-8000-0000000000c0', '00000000-0000-4000-8000-0000000000a4', 'withdrawn', null, null),
-  ('00000000-0000-4000-8000-0000000000c0', '00000000-0000-4000-8000-0000000000a5', 'invited', null, null);
+  ('00000000-0000-4000-8000-0000000000c0', '00000000-0000-4000-8000-0000000000a5', 'invited', null, null),
+  ('00000000-0000-4000-8000-0000000000c0', '00000000-0000-4000-8000-0000000000a7', 'ended', '2024-01-08', '2024-06-28');
 insert into public.client_settings (client_id)
   select id from public.profiles where role = 'client' and id::text like '00000000-0000-4000-8000-0000000000a%';
 insert into public.consents (user_id, kind, granted, policy_version)
@@ -42,6 +47,11 @@ create function pg_temp.login(uid uuid, aal text default 'aal1') returns void la
   select set_config('request.jwt.claims',
     json_build_object('sub', uid, 'role', 'authenticated', 'aal', aal)::text, true);
   set local role authenticated;
+$$;
+-- Server-side code (Edge Functions) with the service-role key.
+create function pg_temp.svc() returns void language sql as $$
+  select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  set local role service_role;
 $$;
 
 -- ---------------------------------------------------------------- the lifecycle binds the service role too
@@ -116,6 +126,48 @@ select pg_temp.login('00000000-0000-4000-8000-0000000000a1');
 select is((select count(*) from public.profiles where id = '00000000-0000-4000-8000-0000000000c9'), 0::bigint,
   'a client does not see a coach they have no link with');
 reset role;
+
+-- ---------------------------------------------------------------- server code cannot shortcut the lifecycle
+select pg_temp.svc();
+select throws_ok($$ update public.coach_clients set client_id = '00000000-0000-4000-8000-0000000000a6'
+  where client_id = '00000000-0000-4000-8000-0000000000a1' $$, '23514', null,
+  'a link cannot be re-pointed to someone who was never invited');
+select throws_ok($$ update public.coach_clients set coach_id = '00000000-0000-4000-8000-0000000000c9'
+  where client_id = '00000000-0000-4000-8000-0000000000a3' $$, '23514', null,
+  'an ended link cannot be handed to another coach');
+select throws_ok($$ insert into public.coach_clients (coach_id, client_id, status, started_on, ends_on)
+  values ('00000000-0000-4000-8000-0000000000c0', '00000000-0000-4000-8000-0000000000a6', 'ended', '2026-01-01', '2026-01-02') $$,
+  '23514', null, 'a link cannot be created already ended');
+select throws_ok($$ insert into public.coach_clients (coach_id, client_id, status, started_on)
+  values ('00000000-0000-4000-8000-0000000000c0', '00000000-0000-4000-8000-0000000000a6', 'active', '2026-01-01') $$,
+  '23514', null, 'a link cannot be created already active');
+select throws_ok($$ update public.coach_clients set status = 'active', started_on = current_date
+  where client_id = '00000000-0000-4000-8000-0000000000a5' $$, '23514', null,
+  'only the client accepts an invite');
+select throws_ok($$ update public.coach_clients set started_on = '2025-01-01'
+  where client_id = '00000000-0000-4000-8000-0000000000a2' $$, '23514', null, 'a start date does not change');
+select throws_ok($$ update public.coach_clients set ends_on = '2026-12-31'
+  where client_id = '00000000-0000-4000-8000-0000000000a3' $$, '23514', null,
+  'an ended link''s dates (the retention clock) do not change');
+select throws_ok($$ delete from public.coach_clients where client_id = '00000000-0000-4000-8000-0000000000a3' $$,
+  '42501', null, 'an ended link stays until retention');
+select throws_ok($$ delete from public.coach_clients where client_id = '00000000-0000-4000-8000-0000000000a2' $$,
+  '42501', null, 'an accepted link is ended, not deleted');
+select lives_ok($$ insert into public.coach_clients (coach_id, client_id)
+  values ('00000000-0000-4000-8000-0000000000c0', '00000000-0000-4000-8000-0000000000a6') $$,
+  'server code creates an invite');
+select lives_ok($$ update public.coach_clients set status = 'invited'
+  where client_id = '00000000-0000-4000-8000-0000000000a4' $$, 'server code re-invites a withdrawn invitee');
+select lives_ok($$ delete from public.coach_clients where client_id = '00000000-0000-4000-8000-0000000000a6' $$,
+  'server code can delete an open invite');
+select lives_ok($$ delete from public.coach_clients where client_id = '00000000-0000-4000-8000-0000000000a7' $$,
+  'server code can delete an ended link past retention');
+reset role;
+select is((select count(*) from public.coach_clients
+  where client_id in ('00000000-0000-4000-8000-0000000000a1', '00000000-0000-4000-8000-0000000000a2',
+                      '00000000-0000-4000-8000-0000000000a3')
+    and coach_id = '00000000-0000-4000-8000-0000000000c0'), 3::bigint,
+  'the active, paused and ended links are all still there');
 
 -- ---------------------------------------------------------------- consent write ids are per user
 select pg_temp.login('00000000-0000-4000-8000-0000000000a1');

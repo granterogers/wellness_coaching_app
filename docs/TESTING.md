@@ -51,7 +51,7 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
 - coach withdraws vs client's first sign-in: whichever commits first wins; the other updates nothing
   (sign-in) or fails with 22023 (withdrawal).
 - `set_rest_allowance` vs ending the link: the ending waits for the allowance write.
-- two screening versions based on the same version: one lands, the other fails with 40001.
+- two screening versions based on the same version: one lands, the other fails with PT409.
 
 ## Local
 

@@ -87,17 +87,45 @@ create index coach_clients_client_id_idx on public.coach_clients (client_id);
 create unique index coach_clients_one_open_link on public.coach_clients (client_id)
   where status in ('invited', 'active', 'paused');
 
--- The link lifecycle holds for every role, the service role included: invited → active (client's
--- first sign-in) or withdrawn (coach); withdrawn → invited (re-invite); active ⇄ paused → ended.
--- Nothing leaves ended, so an ended client's history stays readable until retention and its dates
--- (the retention clock) are never wiped.
-create function app.coach_clients_check_transition() returns trigger
+-- The link lifecycle holds for every API role (authenticated, service_role), so no Edge Function
+-- can shortcut it: a link is born invited with no dates and is never re-pointed; only the client
+-- accepts an invite (activate_my_membership keeps the client's JWT); invited → active or withdrawn;
+-- withdrawn → invited (re-invite); active ⇄ paused → ended; nothing about an ended link changes,
+-- so its history and retention dates stay. API roles may delete only open or withdrawn invites, or
+-- an ended link past retention (12 months after it ended); account deletion cascades as the table
+-- owner. Migrations, seed and tests run as the owner and may set up any state the constraints allow.
+create function app.coach_clients_guard() returns trigger
 language plpgsql
 set search_path = ''
 as $$
+declare
+  api boolean := current_user in ('authenticated', 'service_role');
 begin
+  if tg_op = 'INSERT' then
+    if api and (new.status <> 'invited' or new.started_on is not null or new.ends_on is not null) then
+      raise exception 'a link starts as an invite' using errcode = '23514';
+    end if;
+    return new;
+  end if;
+  if tg_op = 'DELETE' then
+    if api and not (old.status in ('invited', 'withdrawn')
+                    or (old.status = 'ended' and old.ends_on < current_date - interval '12 months')) then
+      raise exception 'an accepted link is ended, not deleted; it stays until retention' using errcode = '42501';
+    end if;
+    return old;
+  end if;
+  if new.coach_id <> old.coach_id or new.client_id <> old.client_id then
+    raise exception 'a link cannot be re-pointed' using errcode = '23514';
+  end if;
+  if old.status = 'ended' and row(new.*) is distinct from row(old.*) then
+    raise exception 'an ended link does not change' using errcode = '23514';
+  end if;
+  if api and old.started_on is not null and new.started_on is distinct from old.started_on then
+    raise exception 'a start date does not change' using errcode = '23514';
+  end if;
   if new.status is distinct from old.status and not (
-       (old.status = 'invited' and new.status in ('active', 'withdrawn'))
+       (old.status = 'invited' and new.status = 'active' and (select auth.uid()) is not distinct from new.client_id)
+    or (old.status = 'invited' and new.status = 'withdrawn')
     or (old.status = 'withdrawn' and new.status = 'invited')
     or (old.status = 'active' and new.status in ('paused', 'ended'))
     or (old.status = 'paused' and new.status in ('active', 'ended'))) then
@@ -106,8 +134,8 @@ begin
   return new;
 end
 $$;
-create trigger coach_clients_check_transition before update of status on public.coach_clients
-  for each row execute function app.coach_clients_check_transition();
+create trigger coach_clients_guard before insert or update or delete on public.coach_clients
+  for each row execute function app.coach_clients_guard();
 comment on table public.coach_clients is 'Coach ↔ client link. Status changes via activate_my_membership / set_client_status.';
 
 -- A link always joins a coach to a client.
@@ -178,25 +206,32 @@ create table public.screenings (
   client_generated_id uuid not null default gen_random_uuid(),
   -- The version this one replaces (null for the first). It must be the current version, so a
   -- stale edit (another device updated in between) is refused instead of becoming current.
-  based_on_id bigint references public.screenings (id) on delete cascade,
+  based_on_id bigint references public.screenings (id) on delete set null,
   has_injury boolean not null,
   has_condition boolean not null,
   is_pregnant boolean not null,
   details text check (details is null or char_length(details) <= 2000),
   policy_version text not null check (char_length(policy_version) between 1 and 40),
   created_at timestamptz not null default now(),
-  unique (client_id, client_generated_id)
+  unique (client_id, client_generated_id),
+  unique (client_id, id)
 );
 create index screenings_client_idx on public.screenings (client_id, id desc);
 comment on table public.screenings is
   'Append-only screening versions. Current version: public.current_screenings.';
 
 -- Versions are immutable for everyone, the service role included; deletion only removes them.
+-- The one update allowed is the foreign key clearing based_on_id when the version it names is
+-- deleted, so deleting one version never touches the others.
 create function app.screenings_immutable() returns trigger
 language plpgsql
 set search_path = ''
 as $$
 begin
+  if new.based_on_id is null and old.based_on_id is not null
+     and (to_jsonb(new) - 'based_on_id') = (to_jsonb(old) - 'based_on_id') then
+    return new;
+  end if;
   raise exception 'screening versions cannot be changed; record a new version' using errcode = '42501';
 end
 $$;
@@ -225,7 +260,8 @@ begin
   end if;
   if new.based_on_id is distinct from
      (select max(s.id) from public.screenings s where s.client_id = new.client_id) then
-    raise exception 'this screening was updated elsewhere; reload it and try again' using errcode = '40001';
+    -- PT409: PostgREST answers 409; not 40001, which clients treat as "retry the transaction".
+    raise exception 'this screening was updated elsewhere; reload it and try again' using errcode = 'PT409';
   end if;
   return new;
 end
@@ -246,9 +282,12 @@ create view public.current_screenings with (security_invoker = true) as
 create table public.coach_health_reviews (
   coach_id uuid not null,
   client_id uuid not null,
-  seen_screening_id bigint not null references public.screenings (id) on delete cascade,
+  -- Null once the version seen is deleted (the flag then shows again). Tied to the same client.
+  seen_screening_id bigint,
   seen_at timestamptz not null default now(),
   primary key (coach_id, client_id),
+  foreign key (client_id, seen_screening_id) references public.screenings (client_id, id)
+    on delete set null (seen_screening_id),
   foreign key (coach_id, client_id) references public.coach_clients (coach_id, client_id) on delete cascade
 );
 
@@ -505,7 +544,7 @@ begin
   insert into public.coach_health_reviews (coach_id, client_id, seen_screening_id)
   values ((select auth.uid()), client, seen_id)
   on conflict (coach_id, client_id) do update
-    set seen_screening_id = greatest(public.coach_health_reviews.seen_screening_id, excluded.seen_screening_id),
+    set seen_screening_id = greatest(coalesce(public.coach_health_reviews.seen_screening_id, 0), excluded.seen_screening_id),
         seen_at = now();
 end
 $$;
