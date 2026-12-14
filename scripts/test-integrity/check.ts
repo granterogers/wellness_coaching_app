@@ -11,13 +11,14 @@
  *  6. existing tests losing lines, deleted or renamed tests, test-runner config changes, and
  *     baseline changes need a docs/TEST_CHANGES.md entry naming the file;
  *  6b. any baseline change (added, changed or deleted) also needs the coach-applied
- *     `integrity-change` label and the before/after report on the PR (a comment by the baselines
- *     workflow naming each image's exact blob), and its PR may change nothing else but docs,
- *     PROGRESS.md and brand-new e2e specs, so nothing in it can explain away a regression.
- *     One exception (coach decision 2026-12-14): a PR that adds `- REDESIGN: <screen>, …` to
- *     docs/TEST_CHANGES.md may carry its own UI change, but may change only those screens'
- *     baselines and nothing that decides how screenshots are taken or compared (existing e2e
- *     files, runner configs, package.json, the lockfile, workflows);
+ *     `integrity-change` label and the before/after report: the newest run of the protected
+ *     baselines workflow for the PR, dispatched from main, must have succeeded and its manifest
+ *     (read from the job log) must list exactly the PR's changed images by blob. Baselines are
+ *     regular files. The PR may change nothing else but docs, PROGRESS.md and brand-new e2e specs,
+ *     so nothing in it can explain away a regression. One exception (coach decision 2026-12-14): a
+ *     PR that adds `- REDESIGN: <screen>, …` to docs/TEST_CHANGES.md may also change app code and
+ *     assets (src/, public/, index.html), but only those screens' baselines. Changing an existing
+ *     visual spec, or playwright.config.ts's screenshot settings, also needs the label;
  *  6c. no test step may swallow failures or write files: no `continue-on-error` (except the
  *     baselines workflow's compare step) or `||` after a test runner, and every ci.yml job that
  *     runs tests ends with the clean-tree guard, so no update flag, however spelled, can rewrite a
@@ -57,37 +58,93 @@ export const mayAccompanyBaselines = (c: { status: string; path: string }): bool
   c.path.startsWith('docs/') ||
   c.path === 'PROGRESS.md' ||
   (c.status === 'A' && /^e2e\/[\w-]+\.spec\.ts$/.test(c.path));
+const NEW_SPEC = /^e2e\/[\w-]+\.spec\.ts$/;
 /**
- * A declared redesign (`- REDESIGN: today, week` added to docs/TEST_CHANGES.md) may change UI code
- * with its baselines, but never what takes or compares the screenshots, so a regression on any
- * screen it doesn't name still fails.
+ * What a declared redesign (`- REDESIGN: today, week` added to docs/TEST_CHANGES.md) may change
+ * besides its screens' baselines: app code and assets, docs and new specs. An allow list, so nothing
+ * that takes or compares screenshots (e2e helpers or tsconfig, configs, .npmrc, dependencies,
+ * workflows, scripts, protected files) can ride along, and a regression on any other screen fails.
  */
 export const mayAccompanyRedesign = (c: { status: string; path: string }): boolean =>
-  !(c.path.startsWith('e2e/') && c.status !== 'A') &&
-  !c.path.startsWith('.github/') &&
-  !['package.json', 'pnpm-lock.yaml', ...RUNNER_CONFIGS_LIST].includes(c.path);
-/** Screens the PR declares as redesigned: `- REDESIGN: a, b` lines it adds to TEST_CHANGES. */
+  c.path.startsWith('src/') ||
+  c.path.startsWith('public/') ||
+  c.path === 'index.html' ||
+  c.path.startsWith('docs/') ||
+  c.path === 'PROGRESS.md' ||
+  (c.status === 'A' && NEW_SPEC.test(c.path));
+/**
+ * Screens the PR declares as redesigned: `- REDESIGN: a, b` lines it adds to TEST_CHANGES. A screen
+ * is a baseline file-name prefix (`today`), optionally qualified by its spec (`visual.spec.ts/today`).
+ */
 export function redesignedScreens(testChangesDiff: string): string[] {
+  const screen = String.raw`(?:[\w.-]+/)?[a-z0-9-]+`;
   const out: string[] = [];
-  for (const m of testChangesDiff.matchAll(/^\+\s*- REDESIGN: ([a-z0-9-]+(?:, *[a-z0-9-]+)*)/gm)) {
+  for (const m of testChangesDiff.matchAll(
+    new RegExp(`^\\+\\s*- REDESIGN: (${screen}(?:, *${screen})*)`, 'gm'),
+  )) {
     out.push(...(m[1] ?? '').split(',').map((x) => x.trim()));
   }
   return out;
 }
-/** A baseline belongs to screen `s` when its file name is `s.png` or starts with `s-`. */
-export const baselineOfScreen = (path: string, screen: string): boolean => {
-  const name = path.slice(path.lastIndexOf('/') + 1);
-  return name === `${screen}.png` || name.startsWith(`${screen}-`);
-};
 /**
- * The before/after report the baselines workflow posts on the PR names each image it shows as
- * `<!-- baseline-report: <path> <blob sha|deleted> -->`, so a report covers exactly those bytes.
+ * A baseline belongs to screen `s` when its file name starts with `s-` (every name ends in
+ * `-<project>.png`), or, for `spec/s`, when its path under the baselines folder starts with `spec/s-`.
  */
-export function parseBaselineReport(body: string): string[] {
-  return [...body.matchAll(/<!-- baseline-report: (\S+) ([0-9a-f]{40}|deleted) -->/g)].map(
+export const baselineOfScreen = (path: string, screen: string): boolean => {
+  if (!path.startsWith(BASELINES)) return false;
+  const rel = path.slice(BASELINES.length);
+  return screen.includes('/')
+    ? rel.startsWith(`${screen}-`)
+    : rel.slice(rel.lastIndexOf('/') + 1).startsWith(`${screen}-`);
+};
+/** The protected baselines workflow's run title for PR `n` (its `run-name`). */
+export const baselinesRunTitle = (pr: string): string => `Baselines for PR #${pr}`;
+/** The baselines workflow's job that verifies and commits the images and prints the manifest. */
+export const BASELINES_MANIFEST_JOB = 'Commit the reviewed images';
+export interface WorkflowRun {
+  id: number;
+  path: string;
+  event: string;
+  head_branch: string | null;
+  conclusion: string | null;
+  display_title: string;
+  created_at: string;
+}
+/**
+ * The run whose report counts: the newest run of the protected baselines workflow for this PR,
+ * dispatched from the default branch (so main's copy of the workflow and its actions ran, not the
+ * PR's). If that newest run did not succeed, no report counts.
+ */
+export function latestBaselineRun(
+  runs: WorkflowRun[],
+  pr: string,
+  defaultBranch: string,
+): WorkflowRun | undefined {
+  const latest = runs
+    .filter(
+      (r) =>
+        r.path === BASELINES_WORKFLOW &&
+        r.event === 'workflow_dispatch' &&
+        r.head_branch === defaultBranch &&
+        r.display_title === baselinesRunTitle(pr),
+    )
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
+    .at(-1);
+  return latest?.conclusion === 'success' ? latest : undefined;
+}
+/**
+ * The manifest the commit job prints, one `baseline-report: <path> <blob sha|deleted>` line per
+ * image, read from the job's log (which nobody can edit). Only output lines count: each log line is
+ * a timestamp, a space, then the output, so echoed commands never match.
+ */
+export function parseBaselineManifest(log: string): string[] {
+  return [...log.matchAll(/^\S+Z baseline-report: (\S+) ([0-9a-f]{40}|deleted)\r?$/gm)].map(
     (m) => `${m[1] ?? ''} ${m[2] ?? ''}`,
   );
 }
+/** Lines of playwright.config.ts that decide how screenshots are compared or where they live. */
+export const visualSettings = (config: string): string[] =>
+  config.split('\n').filter((l) => /snapshot|screenshot|maxDiffPixel|threshold|stylePath/i.test(l));
 /** Files that decide which tests run and how; any change needs an entry. */
 export const RUNNER_CONFIGS = RUNNER_CONFIGS_LIST;
 const CI_FILE = '.github/workflows/ci.yml';
@@ -340,7 +397,9 @@ export interface Input {
   isRelease: boolean;
   /** Head blob sha of each changed baseline (absent for deleted ones). */
   baselineBlobs?: Record<string, string>;
-  /** `<path> <blob|deleted>` entries from the baselines workflow's report comments on the PR. */
+  /** Changed baselines that are not regular files at head (symlinks, submodules, executables). */
+  irregularBaselines?: string[];
+  /** `<path> <blob|deleted>` manifest of the latest verified baselines run for this PR. */
   reportedBaselines?: string[];
 }
 
@@ -408,15 +467,36 @@ export function checkIntegrity(input: Input): string[] {
     )
     .map((c) => c.path);
   const reported = new Set(input.reportedBaselines ?? []);
+  const changedBaselines = new Set(changes.filter((c) => c.path.startsWith(BASELINES)).map((c) => c.path));
+  for (const entry of reported) {
+    const path = entry.slice(0, entry.lastIndexOf(' '));
+    if (!changedBaselines.has(path)) {
+      problems.push(`${path}: the latest baselines report lists an image this PR doesn't change`);
+    }
+  }
+  const pwBase = baseFiles['playwright.config.ts'];
+  if (
+    pw !== undefined &&
+    pwBase !== undefined &&
+    JSON.stringify(visualSettings(pwBase)) !== JSON.stringify(visualSettings(pw)) &&
+    !(labels.includes('integrity-change') && mentioned('playwright.config.ts'))
+  ) {
+    problems.push(
+      'playwright.config.ts: screenshot settings changed (needs the coach-applied integrity-change label and an entry)',
+    );
+  }
   for (const c of changes) {
     if (c.path.startsWith(BASELINES)) {
+      if ((input.irregularBaselines ?? []).includes(c.path)) {
+        problems.push(`${c.path}: baselines must be regular files`);
+      }
       if (!labels.includes('integrity-change')) {
         problems.push(`${c.path}: baseline changed without the coach-applied integrity-change label`);
       }
       if (!mentioned(c.path)) problems.push(`${c.path}: baseline changed without a ${TEST_CHANGES} entry`);
       const blob = c.status === 'D' ? 'deleted' : (input.baselineBlobs?.[c.path] ?? '');
-      if (!reported.has(`${c.path} ${blob}`)) {
-        problems.push(`${c.path}: baseline changed without the before/after report on the PR for this image`);
+      if (!blob || !reported.has(`${c.path} ${blob}`)) {
+        problems.push(`${c.path}: baseline changed without the latest baselines report covering this image`);
       }
       if (screens.length && !screens.some((s) => baselineOfScreen(c.path, s))) {
         problems.push(
@@ -430,6 +510,14 @@ export function checkIntegrity(input: Input): string[] {
             : `${c.path}: a PR that changes baselines may only also change docs and new e2e specs (${others.slice(0, 3).join(', ')})`,
         );
       }
+    } else if (
+      c.status !== 'A' &&
+      /\btoHaveScreenshot\s*\(/.test(baseFiles[c.path] ?? '') &&
+      !(labels.includes('integrity-change') && mentioned(c.path))
+    ) {
+      problems.push(
+        `${c.path}: a visual spec changed (needs the coach-applied integrity-change label and an entry)`,
+      );
     } else if (isTestFile(c.path) && (c.status === 'D' || (c.status !== 'A' && c.deletions > 0))) {
       if (!mentioned(c.path))
         problems.push(`${c.path}: existing test changed without a ${TEST_CHANGES} entry`);
@@ -512,25 +600,43 @@ async function resolveTrustedLabels(head: string): Promise<string[]> {
 
 async function prNumber(head: string): Promise<string> {
   if (process.env.PR_NUMBER) return process.env.PR_NUMBER;
-  const pulls = await github<{ number: number }[]>(`/commits/${head}/pulls`);
-  return pulls[0] ? String(pulls[0].number) : '';
+  const pulls = await github<{ number: number; head: { sha: string }; merge_commit_sha: string | null }[]>(
+    `/commits/${head}/pulls`,
+  );
+  const pr = pulls.find((p) => p.head.sha === head || p.merge_commit_sha === head);
+  return pr ? String(pr.number) : '';
+}
+
+async function githubText(path: string): Promise<string> {
+  // The logs endpoint redirects to a signed URL; fetch drops the token on the cross-origin hop.
+  const res = await fetch(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY ?? ''}${path}`, {
+    headers: { Authorization: `Bearer ${process.env.GITHUB_TOKEN ?? ''}` },
+  });
+  if (!res.ok) throw new Error(`GitHub API ${path}: HTTP ${res.status}`);
+  return res.text();
 }
 
 /**
- * Report entries from comments the baselines workflow posted (as github-actions[bot]). Fails closed:
- * any API error means no report counts.
+ * The manifest of the latest verified baselines run for this PR (see latestBaselineRun), read from
+ * its commit job's log. Fails closed: any API error or missing run means no report counts.
  */
 async function resolveReportedBaselines(head: string): Promise<string[]> {
   try {
     if (!process.env.GITHUB_TOKEN || !process.env.GITHUB_REPOSITORY) return [];
     const pr = await prNumber(head);
     if (!pr) return [];
-    const comments = await githubAll<{ body?: string; user?: { login: string; type: string } | null }>(
-      `/issues/${pr}/comments`,
+    const repo = await github<{ default_branch: string }>('');
+    const { workflow_runs: runs } = await github<{ workflow_runs: WorkflowRun[] }>(
+      `/actions/workflows/baselines.yml/runs?event=workflow_dispatch&branch=${encodeURIComponent(repo.default_branch)}&per_page=100`,
     );
-    return comments
-      .filter((c) => c.user?.login === 'github-actions[bot]' && c.user.type === 'Bot')
-      .flatMap((c) => parseBaselineReport(c.body ?? ''));
+    const run = latestBaselineRun(runs, pr, repo.default_branch);
+    if (!run) return [];
+    const { jobs } = await github<{ jobs: { id: number; name: string; conclusion: string | null }[] }>(
+      `/actions/runs/${run.id}/jobs?per_page=100`,
+    );
+    const job = jobs.find((j) => j.name === BASELINES_MANIFEST_JOB && j.conclusion === 'success');
+    if (!job) return [];
+    return parseBaselineManifest(await githubText(`/actions/jobs/${job.id}/logs`));
   } catch (e) {
     console.warn(`baseline reports ignored: ${(e as Error).message}`);
     return [];
@@ -594,8 +700,14 @@ async function main(): Promise<void> {
   const labels = await resolveTrustedLabels(head);
   const changedBaselines = changes.filter((c) => c.path.startsWith(BASELINES));
   const baselineBlobs: Record<string, string> = {};
+  const irregularBaselines: string[] = [];
   for (const c of changedBaselines) {
-    if (c.status !== 'D') baselineBlobs[c.path] = git('rev-parse', `${head}:${c.path}`).trim();
+    if (c.status === 'D') continue;
+    // `<mode> <type> <sha>\t<path>`; only plain files (100644) count, never symlinks or submodules.
+    const [meta = ''] = git('ls-tree', '-z', head, '--', c.path).split('\t');
+    const [mode, , sha = ''] = meta.split(' ');
+    baselineBlobs[c.path] = sha;
+    if (mode !== '100644') irregularBaselines.push(c.path);
   }
   const reportedBaselines = changedBaselines.length ? await resolveReportedBaselines(head) : [];
 
@@ -607,6 +719,7 @@ async function main(): Promise<void> {
     labels,
     isRelease: process.env.IS_RELEASE === 'true',
     baselineBlobs,
+    irregularBaselines,
     reportedBaselines,
   });
 

@@ -63,20 +63,26 @@ them in any git checkout of this repo (not in copies without `.git`). The coach'
 (2026-12-14) are enforced by the trusted `check.ts`:
 
 - **Only through a PR that shows before/after.** Claude dispatches the protected `baselines`
-  workflow on the PR's branch (`gh workflow run baselines.yml --ref <branch> -f pr=<n>`), so the
-  PR's code runs in its own cache scope. It renders the PR's merge commit (what CI tests), uploads
-  Playwright's HTML report (`visual-diff-webkit`, `visual-diff-chromium`: expected, actual and diff
-  for each image; new images show the actual only), and commits exactly the "actual" images from
-  that report, checked byte for byte against it, to the PR's branch if head and base haven't
-  moved. It then posts the report on the PR as a comment that names each image's exact git blob
-  (`<!-- baseline-report: <path> <blob sha|deleted> -->`). `check.ts` refuses any changed baseline
-  whose exact bytes no `github-actions[bot]` report comment names. No update flag is used anywhere;
+  workflow **from `main`** (`gh workflow run baselines.yml --ref main -f pr=<n>`), so `main`'s
+  reviewed copy of the workflow and its actions runs, never the PR's; the PR's code is only checked
+  out to render, and that job saves no caches. Its run is titled `Baselines for PR #<n>`. It renders
+  the PR's merge commit (what CI tests), uploads Playwright's HTML report (`visual-diff-webkit`,
+  `visual-diff-chromium`: expected, actual and diff for each image; new images show the actual
+  only), and its `Commit the reviewed images` job commits exactly the "actual" images from that
+  report, checked byte for byte against it, to the PR's branch if head and base haven't moved. That
+  job prints a manifest line `baseline-report: <path> <blob sha|deleted>` per image and links the
+  report in a PR comment. `check.ts` reads the manifest from the job's log (which nobody can edit)
+  of the **newest** such run, which must have succeeded and must list exactly the PR's changed
+  images, by blob. Baselines must be regular files (no symlinks). No update flag is used anywhere;
   `check.ts` refuses all of them.
 - **Only with the coach's `integrity-change` label**, on any added, changed or deleted baseline,
   plus a `docs/TEST_CHANGES.md` entry naming each image.
 - **Never with anything that could explain away a regression.** A PR that changes baselines may
   only also change docs, `PROGRESS.md` and brand-new e2e specs: no code, styles, dependencies,
-  configs or existing specs.
+  configs or existing specs (one exception below).
+- **No quiet loosening.** Changing an existing spec that calls `toHaveScreenshot`, or any
+  screenshot setting in `playwright.config.ts` (lines mentioning snapshots, screenshots,
+  `maxDiffPixel*`, `threshold` or `stylePath`), also needs the label and an entry.
 - **No silent updates elsewhere.** Every `ci.yml` job that runs tests ends with a guard step that
   fails if the tests wrote any file, so no update flag, however spelled, can rewrite a snapshot and
   pass. `continue-on-error` and `||` after a test command are refused outside the baselines
@@ -84,7 +90,7 @@ them in any git checkout of this repo (not in copies without `.git`). The coach'
 
 Sequence:
 
-1. Claude opens the baseline PR and dispatches `baselines` on its branch.
+1. Claude opens the baseline PR and dispatches `baselines` from `main` for it.
 2. The bot's commit starts no workflows (GITHUB_TOKEN pushes never do), so Claude pushes the
    TEST_CHANGES entry naming the images on top. That push runs the full lane, whose integrity job
    fails until the label is on.
@@ -102,20 +108,24 @@ exception: a redesign PR may carry its own new baselines when **all four** hold:
 
 1. Its `docs/TEST_CHANGES.md` entry adds a line `- REDESIGN: <screen>, <screen> · <why>`. A
    screen is a baseline file-name prefix up to a hyphen: `today` covers `today-light-….png` and
-   `today-dark-….png`; `styleguide` covers every styleguide section.
-2. It changes baselines of those screens only; any other screen that changes still fails. It may
-   not change anything that decides how screenshots are taken or compared: existing files under
-   `e2e/`, `playwright.config.ts` and the other runner configs, `package.json`, the lockfile or any
-   workflow. New e2e specs and app code are fine.
-3. The baselines workflow's before/after report is on the PR for every changed image (checked by
-   blob, as above).
+   `today-dark-….png` in every spec; `visual.spec.ts/today` covers only that spec's; `styleguide`
+   covers every styleguide section.
+2. It changes baselines of those screens only; any other screen that changes still fails. Besides
+   them it may change only app code and assets (`src/`, `public/`, `index.html`), docs,
+   `PROGRESS.md` and brand-new `e2e/*.spec.ts` files. Everything else is refused: existing or new
+   e2e helpers and tsconfigs, any config (`playwright.config.ts`, `vite.config.ts`, `tsconfig.json`,
+   `.npmrc`, `pnpm-workspace.yaml`), `package.json`, the lockfile, workflows, scripts and protected
+   files.
+3. The baselines workflow's before/after report covers every changed image (the verified run, as
+   above).
 4. The coach applies `integrity-change` after looking at the images.
 
 Everything else in this section still applies: the images are rendered by the workflow, never by
 hand, and the label must be newer than the last push.
 
-One PR per phase carries that phase's baselines and any other protected-file change, so the coach
-applies one label per phase at most.
+A baseline PR can't carry other protected-file changes (they aren't docs), so a phase needs at most
+two labels: one for its baselines PR and one for its batch of protected-file changes, and only one
+when either is empty.
 
 ## Local
 

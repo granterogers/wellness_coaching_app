@@ -124,20 +124,30 @@ any such line exists.
     - `.github/workflows/baselines.yml` joins the protected files, and it may only be triggered
       by `workflow_dispatch`.
     - TEST_CHANGES entries must name a whole path (`a.png` is not covered by `a.png.old`).
-    - Every baseline change also needs the before/after report on the PR: a `github-actions[bot]`
-      comment from the baselines workflow naming the image's exact blob (`<!-- baseline-report:
-<path> <blob sha|deleted> -->`). Report lookups fail closed.
+    - Every baseline change also needs the before/after report: the newest run of the protected
+      baselines workflow for the PR (dispatched from `main`, titled `Baselines for PR #<n>`) must
+      have succeeded, and the manifest its commit job prints in its log must list exactly the PR's
+      changed images by blob. Lookups fail closed. Baselines must be regular files.
     - Declared redesigns (coach decision 2026-12-14, option A, "with all four conditions exactly as
-      you described"): a PR that adds `- REDESIGN: <screen>, …` may carry its own UI change, but may
-      change only those screens' baselines and nothing that decides how screenshots are taken or
-      compared (existing `e2e/` files, runner configs, `package.json`, the lockfile, workflows); it
-      still needs the label, the entry and the report.
-  - `scripts/test-integrity/check.test.ts`: the existing baseline test
-    ("requires the label, an entry and the report for baseline changes") now applies
-    `integrity-change` instead of `update-baselines` and supplies a report; without them it now
-    expects three problems instead of two, because the report is a new requirement. Nothing it
-    checked before was loosened. New tests cover the rules above, including that `update-baselines`
-    no longer counts, the report's exact-bytes match and every redesign condition.
+      you described"): a PR that adds `- REDESIGN: <screen>, …` may also change app code and assets
+      (`src/`, `public/`, `index.html`), docs and new specs (an allow list), but only those screens'
+      baselines; it still needs the label, the entry and the report.
+    - Changing an existing spec that calls `toHaveScreenshot`, or `playwright.config.ts`'s
+      screenshot settings, now needs the label as well as an entry (stricter).
+    - The fallback PR lookup (when `PR_NUMBER` is unset) only accepts a PR whose head or merge
+      commit is the checked commit.
+  - `.github/workflows/test-integrity.yml`, `.github/workflows/integrity-gate.yml`: `actions: read`,
+    so the check can read the baselines workflow's runs and job logs.
+  - `scripts/test-integrity/check.test.ts`: these existing baseline tests now apply
+    `integrity-change` instead of `update-baselines` and supply a report through the shared
+    `labelled` / `reportFor` helpers: "requires the label, an entry and the report for baseline
+    changes" (which without them now expects three problems instead of two, the report being a new
+    requirement), "new baselines need the integrity-change label and an entry too", "deleted
+    baselines need the label and an entry", "the old update-baselines label no longer counts" and
+    "an entry must name the whole path, not a longer one". None of their assertions was loosened.
+    New tests cover the rules above: the verified run (workflow, event, branch, PR, newest-run
+    success), log parsing, exact-set matching, symlinks, every redesign condition and allow-list
+    case, and the visual-spec and config rules.
   - `.claude/hooks/policy.ts`, `.claude/hooks/pre-tool-use.ts`, `.claude/hooks/policy.test.ts`: the
     hook resolved paths only against `CLAUDE_PROJECT_DIR`, so a git worktree or clone elsewhere on
     disk, or nested inside the project (e.g. `.claude/worktrees/x`), was unguarded. It now resolves

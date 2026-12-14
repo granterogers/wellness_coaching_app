@@ -5,8 +5,11 @@ import {
   baselineOfScreen,
   checkBaselinesWorkflow,
   checkIntegrity,
-  parseBaselineReport,
+  baselinesRunTitle,
+  latestBaselineRun,
+  parseBaselineManifest,
   redesignedScreens,
+  type WorkflowRun,
   findSwallowedFailures,
   findUnguardedJobs,
   compareThresholds,
@@ -200,10 +203,13 @@ describe('baselines (coach decision 2026-12-14)', () => {
   const entry = `+ ${png}`;
   const blob = 'b'.repeat(40);
   /** Every changed baseline at blob `blob`, each shown in the report (deleted ones as deleted). */
-  const reportFor = (changes: Input['changes']) => ({
-    baselineBlobs: Object.fromEntries(changes.filter((c) => c.status !== 'D').map((c) => [c.path, blob])),
-    reportedBaselines: changes.map((c) => `${c.path} ${c.status === 'D' ? 'deleted' : blob}`),
-  });
+  const reportFor = (all: Input['changes']) => {
+    const changes = all.filter((c) => c.path.startsWith('e2e/__baselines__/'));
+    return {
+      baselineBlobs: Object.fromEntries(changes.filter((c) => c.status !== 'D').map((c) => [c.path, blob])),
+      reportedBaselines: changes.map((c) => `${c.path} ${c.status === 'D' ? 'deleted' : blob}`),
+    };
+  };
   const labelled = (changes: Input['changes'], testChangesDiff = entry) =>
     checkIntegrity(base({ changes, labels: ['integrity-change'], testChangesDiff, ...reportFor(changes) }));
 
@@ -247,7 +253,7 @@ describe('baselines (coach decision 2026-12-14)', () => {
     ).toEqual([`${png}: baseline changed without a docs/TEST_CHANGES.md entry`]);
   });
 
-  it('needs the before/after report on the PR for exactly these bytes', () => {
+  it('needs the latest baselines report to cover exactly these bytes', () => {
     const changes = [{ status: 'M', path: png, deletions: 1 }];
     const labelledWith = (reportedBaselines: string[]) =>
       checkIntegrity(
@@ -259,22 +265,148 @@ describe('baselines (coach decision 2026-12-14)', () => {
           reportedBaselines,
         }),
       );
-    const missing = `${png}: baseline changed without the before/after report on the PR for this image`;
+    const missing = `${png}: baseline changed without the latest baselines report covering this image`;
     expect(labelledWith([])).toEqual([missing]);
     expect(labelledWith([`${png} ${'c'.repeat(40)}`])).toEqual([missing]);
     expect(labelledWith([`${png} deleted`])).toEqual([missing]);
     expect(labelledWith([`${png} ${blob}`])).toEqual([]);
   });
 
-  it('reads report entries from the workflow comment, and nothing else', () => {
-    const body = [
-      '### Visual changes',
-      `<!-- baseline-report: ${png} ${blob} -->`,
-      '<!-- baseline-report: e2e/__baselines__/x.png deleted -->',
-      '<!-- baseline-report: e2e/__baselines__/y.png abc -->',
-      `baseline-report: ${png} ${blob}`,
-    ].join('\n');
-    expect(parseBaselineReport(body)).toEqual([`${png} ${blob}`, 'e2e/__baselines__/x.png deleted']);
+  it('refuses a report that lists images this PR does not change (e.g. after a reset)', () => {
+    const other = 'e2e/__baselines__/visual.spec.ts/today-dark-desktop-chromium.png';
+    const changes = [{ status: 'M', path: png, deletions: 1 }];
+    expect(
+      checkIntegrity(
+        base({
+          changes,
+          labels: ['integrity-change'],
+          testChangesDiff: entry,
+          baselineBlobs: { [png]: blob },
+          reportedBaselines: [`${png} ${blob}`, `${other} ${blob}`],
+        }),
+      ),
+    ).toEqual([`${other}: the latest baselines report lists an image this PR doesn't change`]);
+  });
+
+  it('refuses baselines that are not regular files (a symlink could change later unseen)', () => {
+    const changes = [{ status: 'A', path: png, deletions: 0 }];
+    expect(
+      checkIntegrity(
+        base({
+          changes,
+          labels: ['integrity-change'],
+          testChangesDiff: entry,
+          ...reportFor(changes),
+          irregularBaselines: [png],
+        }),
+      ),
+    ).toEqual([`${png}: baselines must be regular files`]);
+  });
+
+  it('a missing blob never matches a report', () => {
+    const changes = [{ status: 'M', path: png, deletions: 1 }];
+    expect(
+      checkIntegrity(
+        base({
+          changes,
+          labels: ['integrity-change'],
+          testChangesDiff: entry,
+          baselineBlobs: {},
+          reportedBaselines: [`${png} `],
+        }),
+      ),
+    ).toContain(`${png}: baseline changed without the latest baselines report covering this image`);
+  });
+
+  describe('the verified report', () => {
+    const run = (over: Partial<WorkflowRun> = {}): WorkflowRun => ({
+      id: 1,
+      path: BASELINES_WORKFLOW,
+      event: 'workflow_dispatch',
+      head_branch: 'main',
+      conclusion: 'success',
+      display_title: baselinesRunTitle('6'),
+      created_at: '2026-12-14T10:00:00Z',
+      ...over,
+    });
+
+    it('takes the newest successful run of the protected workflow from main for this PR', () => {
+      const newer = run({ id: 2, created_at: '2026-12-14T11:00:00Z' });
+      expect(latestBaselineRun([newer, run()], '6', 'main')?.id).toBe(2);
+    });
+
+    it.each([
+      ['another workflow', { path: '.github/workflows/x.yml' }],
+      ['another event', { event: 'push' }],
+      ['dispatched from the PR branch', { head_branch: 'claude/x' }],
+      ['another PR', { display_title: baselinesRunTitle('7') }],
+    ])('ignores a run from %s', (_why, over) => {
+      expect(latestBaselineRun([run(over)], '6', 'main')).toBeUndefined();
+    });
+
+    it('counts no report when the newest run did not succeed', () => {
+      const failed = run({ id: 2, created_at: '2026-12-14T11:00:00Z', conclusion: 'failure' });
+      expect(latestBaselineRun([run(), failed], '6', 'main')).toBeUndefined();
+    });
+
+    it('reads only output lines of the job log, never echoed commands', () => {
+      const log = [
+        '2026-12-14T10:00:00.1234567Z ##[group]Run printf "baseline-report: %s %s\\n" "$p" "$b"',
+        `2026-12-14T10:00:00.1234567Z printf 'baseline-report: ${png} ${blob}'`,
+        `2026-12-14T10:00:01.0000000Z baseline-report: ${png} ${blob}`,
+        '2026-12-14T10:00:01.0000000Z baseline-report: e2e/__baselines__/x.png deleted\r',
+        '2026-12-14T10:00:01.0000000Z baseline-report: e2e/__baselines__/y.png abc',
+        `baseline-report: ${png} ${'c'.repeat(40)}`,
+      ].join('\n');
+      expect(parseBaselineManifest(log)).toEqual([`${png} ${blob}`, 'e2e/__baselines__/x.png deleted']);
+    });
+  });
+
+  it('changing an existing visual spec needs the label and an entry', () => {
+    const spec = 'e2e/visual.spec.ts';
+    const changes = [{ status: 'M', path: spec, deletions: 0 }];
+    const input = (over: Partial<Input>) => {
+      const i = base({ changes, ...over });
+      i.baseFiles[spec] = "test('a', async () => { await expect(page).toHaveScreenshot('a.png'); });";
+      i.headFiles[spec] =
+        "test('a', async () => { await expect(page).toHaveScreenshot('a.png', { maxDiffPixelRatio: 1 }); });";
+      return i;
+    };
+    const problem = `${spec}: a visual spec changed (needs the coach-applied integrity-change label and an entry)`;
+    expect(checkIntegrity(input({ testChangesDiff: `+ ${spec}` }))).toEqual([problem]);
+    expect(checkIntegrity(input({ labels: ['integrity-change'] }))).toEqual([problem]);
+    expect(checkIntegrity(input({ labels: ['integrity-change'], testChangesDiff: `+ ${spec}` }))).toEqual([]);
+  });
+
+  it("changing playwright.config.ts's screenshot settings needs the label and an entry", () => {
+    const cfg = (extra: string) => `retries: thresholds.retries.playwright,\n${extra}`;
+    const input = (extra: string, over: Partial<Input> = {}) => {
+      const i = base({
+        changes: [{ status: 'M', path: 'playwright.config.ts', deletions: 1 }],
+        testChangesDiff: '+ playwright.config.ts',
+        ...over,
+      });
+      i.baseFiles['playwright.config.ts'] = cfg(
+        '  expect: { toHaveScreenshot: { maxDiffPixels: 0 } },\n  projects: []',
+      );
+      i.headFiles['playwright.config.ts'] = cfg(extra);
+      return i;
+    };
+    const problem =
+      'playwright.config.ts: screenshot settings changed (needs the coach-applied integrity-change label and an entry)';
+    expect(
+      checkIntegrity(input('  expect: { toHaveScreenshot: { maxDiffPixels: 500 } },\n  projects: []')),
+    ).toEqual([problem]);
+    expect(
+      checkIntegrity(
+        input('  expect: { toHaveScreenshot: { maxDiffPixels: 500 } },\n  projects: []', {
+          labels: ['integrity-change'],
+        }),
+      ),
+    ).toEqual([]);
+    expect(
+      checkIntegrity(input("  expect: { toHaveScreenshot: { maxDiffPixels: 0 } },\n  projects: ['x']")),
+    ).toEqual([]);
   });
 
   it.each([
@@ -320,6 +452,10 @@ describe('baselines (coach decision 2026-12-14)', () => {
       expect(redesignedScreens('+  - REDESIGN: styleguide')).toEqual(['styleguide']);
       expect(redesignedScreens('- REDESIGN: today')).toEqual([]);
       expect(redesignedScreens('+ - redesign: today')).toEqual([]);
+      expect(redesignedScreens('+ - REDESIGN: visual.spec.ts/today, week')).toEqual([
+        'visual.spec.ts/today',
+        'week',
+      ]);
     });
 
     it('matches a screen by the file-name prefix up to a hyphen', () => {
@@ -328,6 +464,12 @@ describe('baselines (coach decision 2026-12-14)', () => {
       expect(baselineOfScreen(png, 'tod')).toBe(false);
       expect(baselineOfScreen(styleguidePng, 'orbit')).toBe(false);
       expect(baselineOfScreen('e2e/__baselines__/today/week-light.png', 'today')).toBe(false);
+      // A spec-qualified screen covers only that spec's images.
+      expect(baselineOfScreen(png, 'visual.spec.ts/today')).toBe(true);
+      expect(
+        baselineOfScreen('e2e/__baselines__/sessions.spec.ts/today-banner-x.png', 'visual.spec.ts/today'),
+      ).toBe(false);
+      expect(baselineOfScreen('src/today-light-x.png', 'today')).toBe(false);
     });
 
     it('lets the redesign carry its UI change with the new baselines of its screens', () => {
@@ -353,8 +495,44 @@ describe('baselines (coach decision 2026-12-14)', () => {
       expect(checkIntegrity(base({ changes, testChangesDiff: '+ - REDESIGN: today' }))).toEqual([
         `${png}: baseline changed without the coach-applied integrity-change label`,
         `${png}: baseline changed without a docs/TEST_CHANGES.md entry`,
-        `${png}: baseline changed without the before/after report on the PR for this image`,
+        `${png}: baseline changed without the latest baselines report covering this image`,
       ]);
+    });
+
+    it.each([
+      ['A', 'e2e/__baselines__/visual.spec.ts/week-light-desktop-chromium.png'],
+      ['D', 'e2e/__baselines__/visual.spec.ts/week-light-desktop-chromium.png'],
+    ])('refuses an %s baseline of an undeclared screen', (status, path) => {
+      const changes = [
+        { status: 'M', path: png, deletions: 1 },
+        { status, path, deletions: 1 },
+      ];
+      expect(labelled(changes, `${redesign}\n+ ${path}`)).toEqual([
+        `${path}: a redesign PR may only change baselines of the screens it declares (today)`,
+      ]);
+    });
+
+    it('a deleted baseline of a declared screen needs the report to say deleted', () => {
+      const gone = 'e2e/__baselines__/visual.spec.ts/today-dark-desktop-chromium.png';
+      expect(
+        labelled(
+          [
+            { status: 'M', path: png, deletions: 1 },
+            { status: 'D', path: gone, deletions: 1 },
+          ],
+          `${redesign}\n+ ${gone}`,
+        ),
+      ).toEqual([]);
+    });
+
+    it('a REDESIGN line being removed is no declaration', () => {
+      const changes = [
+        { status: 'M', path: png, deletions: 1 },
+        { status: 'M', path: 'src/client/Today.tsx', deletions: 1 },
+      ];
+      expect(labelled(changes, `${entry}\n- - REDESIGN: today`)).toContain(
+        `${png}: a PR that changes baselines may only also change docs and new e2e specs (src/client/Today.tsx)`,
+      );
     });
 
     it('refuses baselines of a screen it does not declare', () => {
@@ -375,11 +553,24 @@ describe('baselines (coach decision 2026-12-14)', () => {
     it.each([
       ['M', 'e2e/visual.spec.ts'],
       ['M', 'e2e/smoke.spec.ts'],
+      ['D', 'e2e/smoke.spec.ts'],
+      ['A', 'e2e/tsconfig.json'],
+      ['A', 'e2e/shim.ts'],
+      ['M', 'tsconfig.json'],
+      ['A', '.npmrc'],
+      ['M', 'pnpm-workspace.yaml'],
+      ['M', 'vite.config.ts'],
       ['M', 'playwright.config.ts'],
       ['M', 'package.json'],
       ['M', 'pnpm-lock.yaml'],
       ['M', '.github/workflows/ci.yml'],
+      ['M', '.github/actions/setup/action.yml'],
       ['M', 'vitest.config.ts'],
+      ['A', 'scripts/checks/x.ts'],
+      ['M', 'scripts/test-integrity/check.ts'],
+      ['M', '.claude/hooks/policy.ts'],
+      ['M', '.claude/settings.json'],
+      ['M', 'scripts/merge-when-green.sh'],
     ])('may not change how screenshots are taken or compared: %s %s', (status, other) => {
       expect(
         labelled(
