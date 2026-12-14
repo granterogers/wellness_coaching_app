@@ -54,8 +54,9 @@ Platform facts were re-checked on 2026-12-14; sources are in
   12 MB, which failed every job that uploads. So CI no longer needs artifacts to pass: the build
   goes from `static` to the e2e jobs through the Actions cache (a separate 10 GB per repository,
   keyed by run), and test reports and coverage are uploaded only when a job fails (3 days).
-- The `baselines` workflow does need artifacts (the before/after report). If storage is full, it
-  fails before writing anything; the coach can see usage under Settings → Billing → Usage.
+- The `baselines` workflow (pending, branch `claude/ci-baselines-workflow`) will need artifacts for
+  its before/after report; if storage is full it fails before writing anything. The coach can see
+  usage under Settings → Billing → Usage.
 
 ## Approved cost exceptions
 
