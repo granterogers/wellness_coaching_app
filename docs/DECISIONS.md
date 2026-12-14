@@ -71,6 +71,16 @@ else may cost money without asking first.
   coach account (`scripts/make-coach.sql`, TOTP enrolment) and wherever the brief needs the coach's
   address. Never sent to third-party services beyond Supabase Auth and Resend.
 
+## Auth settings script
+
+- 2026-12-14 · `scripts/configure-auth.ts` pins, besides the brief's OTP and sign-up rules,
+  `external_phone_enabled`, `external_anonymous_users_enabled` and `security_manual_linking_enabled`
+  to false (anonymous sign-ins would get round `disable_signup`). `mailer_autoconfirm` stays false
+  even though local config skips confirmations: with sign-ups off it has no effect, because
+  `invite-client` creates users already confirmed. Field names follow the Management API
+  `config/auth` schema; the first `--check` against staging confirms them (and whether the API
+  normalises `site_url` or `uri_allow_list`). `--redirects` is refused for production.
+
 ## Spikes
 
 - **Web push (`jsr:@negrel/webpush@0.5.0`)**: works in Deno 2.9. It encrypts to a local push

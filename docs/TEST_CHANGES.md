@@ -67,3 +67,8 @@ any such line exists.
   first CI run failed because the readiness probe accepted any status, including the stale
   runtime's 401, so the test raced the restart. The probe now waits for the self-test's own 400.
   Assertions unchanged.
+- 2026-12-14 · `scripts/configure-auth.test.ts`, `scripts/gen-vapid.test.ts` (PR `claude/p1-scripts`,
+  reviewer findings): only the import lines changed, to import the new `run()`, validation and
+  `saveVapid()` helpers. No assertion was removed or loosened; new tests cover argument validation,
+  dry run / check / apply against a fake API, secret scrubbing, the magic-link `{{ .Token }}` check,
+  and the 0600 VAPID key file.
