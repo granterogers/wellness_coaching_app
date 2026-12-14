@@ -39,3 +39,14 @@ any such line exists.
   - `scripts/checks/integrity-hardening.test.ts`: the two existing trusted-label tests now pass the
     push time and give events a timestamp (required by the new `trustedLabels` signature); their
     assertions are unchanged. New tests cover each fix.
+- 2026-12-14 · **Trusted gate fetch fix and one-off merge override** (approved in chat by Grant, the
+  repo owner, on 2026-12-14):
+  - `.github/workflows/integrity-gate.yml`: the gate checks out `main` without stored credentials,
+    so it could not fetch the PR's commits from this private repo and failed on every PR. The
+    read-only token is now passed to that one fetch only (never written to `.git/config`). Applied
+    with a one-time guardrail bypass.
+  - Because `pull_request_target` always runs `main`'s copy, this PR cannot get a green
+    `test-integrity (trusted)` check. The owner approved merging it with only that check red, provided
+    every other check (including `ci.yml`'s integrity job, which runs `main`'s `check.ts` and needs the
+    coach-applied `integrity-change` label) is green. The trusted gate must then pass for real on the
+    next PR before anything else merges.
