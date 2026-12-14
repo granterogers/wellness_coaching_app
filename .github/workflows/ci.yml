@@ -99,6 +99,59 @@ jobs:
     with:
       is_release: ${{ inputs.release == true }}
 
+  db:
+    name: db + functions
+    needs: static
+    if: needs.static.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+          cache: true
+          cache-hash: ${{ hashFiles('supabase/functions/deno.lock') }}
+      - name: Start local Supabase
+        run: pnpm db:start
+      - name: Migrations lint
+        run: pnpm exec supabase db lint --level warning --fail-on warning
+      - name: pgTAP
+        run: pnpm db:test
+      - name: Deno check, lint and unit tests
+        working-directory: supabase/functions
+        run: |
+          deno check $(ls -d */index.ts) tests/*.ts
+          deno lint
+          deno test --frozen --allow-net _shared/
+      - name: Serve Edge Functions
+        run: |
+          # Local development key only (from the local stack), masked anyway.
+          key=$(pnpm exec supabase status -o env | sed -n 's/^ANON_KEY="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p')
+          [ -n "$key" ] || { echo "no local ANON_KEY"; exit 1; }
+          echo "::add-mask::$key"
+          echo "SUPABASE_ANON_KEY=$key" >> "$GITHUB_ENV"
+          pnpm exec supabase functions serve --env-file supabase/functions/test.env > "$RUNNER_TEMP/functions.log" 2>&1 &
+          # Ready = the self-test answers 400 to an empty body. The runtime started by `supabase start`
+          # answers 404 (no ENABLE_SELFTEST), so a stale runtime can't pass this probe.
+          for i in $(seq 1 90); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "authorization: Bearer $key" -H "apikey: $key" \
+              -H 'content-type: application/json' -d '{}' http://127.0.0.1:54321/functions/v1/push-selftest || true)
+            [ "$code" = "400" ] && { echo "functions ready after $i tries"; exit 0; }
+            sleep 2
+          done
+          echo "functions not ready (last status $code)"; exit 1
+      - name: Edge Function integration tests
+        working-directory: supabase/functions
+        run: |
+          export PUSH_RECEIVER_HOST="$(docker network inspect "supabase_network_wellness_coaching_app" --format '{{(index .IPAM.Config 0).Gateway}}')"
+          echo "receiver host: $PUSH_RECEIVER_HOST"
+          deno test --frozen --allow-net --allow-env tests/
+      - name: Function logs
+        if: failure()
+        run: cat "$RUNNER_TEMP/functions.log" || true
+
   e2e-webkit:
     name: e2e iPhone 15 WebKit (${{ matrix.shard }})
     needs: static
@@ -164,7 +217,7 @@ jobs:
     # The lane is part of the check name so the merge script can require "ci-gate (full)".
     name: ci-gate (${{ needs.static.outputs.full == 'true' && 'full' || 'fast' }})
     if: always()
-    needs: [static, integrity, e2e-webkit, e2e-chromium]
+    needs: [static, integrity, db, e2e-webkit, e2e-chromium]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

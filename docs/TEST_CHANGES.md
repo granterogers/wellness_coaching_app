@@ -50,3 +50,20 @@ any such line exists.
     every other check (including `ci.yml`'s integrity job, which runs `main`'s `check.ts` and needs the
     coach-applied `integrity-change` label) is green. The trusted gate must then pass for real on the
     next PR before anything else merges.
+- 2026-12-14 · Supabase audit fixes (rls-auditor on PR `claude/p1-supabase`):
+  - `supabase/tests/000_security_guards.sql`: rewritten so that each guard is a shared query that
+    also runs against a planted violation (a self-test), because the old guards passed vacuously on
+    an empty schema. The five original guards are all still there, most wider: RLS and policies now
+    cover `app` as well as `public`; SECURITY DEFINER search_path covers every schema;
+    `security_invoker` is read properly; anon covers everything except an explicit allow-list. New
+    guards: permissive policies, Data-API-readable materialized views and foreign tables,
+    authenticated-callable SECURITY DEFINER functions without an `rpc:` allow-list comment, and a
+    default-privilege canary (which fails against the old baseline migration). Plan 5 → 20.
+  - `supabase/functions/_shared/webpush_test.ts`: the three existing `sendPush` calls pass
+    `LOCAL`, because `sendPush` now refuses endpoints that aren't https push services (SSRF guard)
+    and the fake push service is local http. Assertions unchanged; two tests added.
+- 2026-12-14 · `supabase/functions/tests/push_runtime_test.ts`: sends the local stack's anon key
+  (JWT verification stays on instead of `--no-verify-jwt`), and the header comment says so. The
+  first CI run failed because the readiness probe accepted any status, including the stale
+  runtime's 401, so the test raced the restart. The probe now waits for the self-test's own 400.
+  Assertions unchanged.
