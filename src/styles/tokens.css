@@ -89,6 +89,9 @@
   --glyph-stroke: 1.25px;
   --orbit-stroke: 1.25px;
   --orbit-point: 3px;
+  --orbit-day: 168px;
+  --orbit-week: 288px;
+  --orbit-mini: 40px;
 
   /* Motion */
   --dur-instant: 90ms;
@@ -102,6 +105,34 @@
   --delay-sheet: 150ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-breath: cubic-bezier(0.37, 0, 0.63, 1);
+  /* Orbit fill spring (stiffness 120, damping 20, mass 1) sampled over 600 ms */
+  --ease-spring: linear(
+    0,
+    0.032,
+    0.109,
+    0.208,
+    0.314,
+    0.419,
+    0.517,
+    0.604,
+    0.68,
+    0.745,
+    0.8,
+    0.844,
+    0.88,
+    0.909,
+    0.932,
+    0.95,
+    0.964,
+    0.974,
+    0.982,
+    0.988,
+    0.992,
+    0.995,
+    0.997,
+    0.999,
+    1
+  );
   --press-scale: 0.97;
   --breath-scale: 1.03;
   --rise: 8px;

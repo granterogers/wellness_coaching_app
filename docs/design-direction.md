@@ -104,11 +104,22 @@ body-scan line style: hand-built SVG on a 24 px grid, 1.25 px stroke, round caps
 
 ## The orbit (signature motif)
 
-From the atom logo. A **day** is a ring; each **practice** is an electron on it, unlit (hairline
-outline) until completed, then lit (warm fill). A **week** is seven concentric rings, Monday inside.
-Rest days are a dashed ring in night tones, never "missed". The orbit replaces progress bars
-everywhere: no percentages, no streak counts. Accessible name gives the plain fact ("2 of 3
-practices done today"). Hand-built SVG, `--orbit-stroke` 1.25 px.
+From the atom logo. A **day** is a ring; each **practice** is a point on it. A **week** is seven
+concentric rings, Monday innermost, with each ring's points rotated slightly so they don't line up.
+Built in `src/ui/Orbit.tsx` on the geometry in `src/shared/orbit.ts`.
+
+- **Unlit** (not yet done): a hollow point, `--color-rule-strong` outline (3:1).
+- **Lit** (done): filled `--color-accent-fill` with a soft `--color-warm` halo. The shape change
+  (hollow → filled) carries the state, not colour alone: saffron by itself is only ~1.9:1 on the
+  light background, so it is the halo, never the signal.
+- **The ring fills** clockwise from 12 o'clock in `--color-accent` as practices are done: point
+  lights (180 ms), then the fill follows on the orbit spring (600 ms, `--ease-spring`, a CSS
+  `linear()` curve sampled from stiffness 120 / damping 20 / mass 1, so no animation library loads).
+- **Rest day**: a dashed `--color-muted` ring with no points, never "missed". A day with no
+  practices is an empty ring.
+- **Today** in the week view has a `--color-rule-strong` track.
+- No percentages, no streak counts. One image per orbit with the plain fact as its accessible name
+  ("2 of 3 practices done today"), written by the screen in the user's language.
 
 ## Motion
 

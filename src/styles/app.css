@@ -105,6 +105,70 @@
   }
 }
 
+@layer components {
+  /* Orbit (src/ui/Orbit.tsx). Strokes stay 1.25 CSS px at any size. */
+  .orbit {
+    display: block;
+    overflow: visible;
+  }
+  .orbit-day {
+    inline-size: var(--orbit-day);
+    block-size: var(--orbit-day);
+  }
+  .orbit-week {
+    inline-size: var(--orbit-week);
+    block-size: var(--orbit-week);
+  }
+  .orbit-mini {
+    inline-size: var(--orbit-mini);
+    block-size: var(--orbit-mini);
+  }
+  .orbit :is(circle, path) {
+    vector-effect: non-scaling-stroke;
+  }
+  .orbit-track {
+    fill: none;
+    stroke: var(--color-rule);
+    stroke-width: var(--orbit-stroke);
+  }
+  .orbit-fill {
+    fill: none;
+    stroke: var(--color-accent);
+    stroke-width: var(--orbit-stroke);
+    stroke-linecap: round;
+    transition: stroke-dashoffset var(--dur-gentle) var(--ease-spring) var(--dur-instant);
+  }
+  .orbit-rest {
+    fill: none;
+    stroke: var(--color-muted);
+    stroke-width: var(--orbit-stroke);
+    stroke-dasharray: 2 4;
+  }
+  .orbit-today .orbit-track {
+    stroke: var(--color-rule-strong);
+  }
+  .orbit-point {
+    fill: var(--color-surface);
+    stroke: var(--color-rule-strong);
+    stroke-width: var(--orbit-stroke);
+    transition:
+      fill var(--dur-quick) var(--ease-standard),
+      stroke var(--dur-quick) var(--ease-standard);
+  }
+  .orbit-point[data-done='true'] {
+    fill: var(--color-accent-fill);
+    stroke: var(--color-accent);
+  }
+  .orbit-halo {
+    fill: var(--color-warm);
+    opacity: 0;
+    transition: opacity var(--dur-quick) var(--ease-standard);
+  }
+  .orbit-halo[data-done='true'] {
+    opacity: 0.35;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
