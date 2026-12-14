@@ -20,6 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     strategy:
+      fail-fast: false
       matrix:
         target: [staging, prod]
     steps:
@@ -33,7 +34,8 @@ jobs:
             exit 0
           fi
           # A real database round trip (PostgREST), which counts as activity.
-          code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/rest/v1/rpc/keepalive" -X POST \
+          code=$(curl -s --max-time 20 -o /dev/null -w '%{http_code}' "$URL/rest/v1/rpc/keepalive" -X POST \
             -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}')
           echo "HTTP $code"
-          [ "$code" -lt 500 ]
+          # Only a 200 proves the database answered (000 = no connection, 401 = bad key, 404 = no function).
+          [ "$code" = 200 ]

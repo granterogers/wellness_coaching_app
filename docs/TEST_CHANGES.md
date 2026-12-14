@@ -78,5 +78,9 @@ any such line exists.
   the free projects register activity (the coach approved the keep-alive). The guard still fails for
   every other anon-executable function, and its self-test still catches a planted one. The guard's
   allow-list comparison now builds the schema-qualified signature explicitly instead of relying on
-  `regprocedure::text`, which omits the schema when it is on the search path. Two assertions pin
-  `keepalive()` (returns a timestamp; not SECURITY DEFINER). Plan count 20 → 22.
+  `regprocedure::text`, which omits the schema when it is on the search path. Four assertions pin
+  `keepalive()` (returns a timestamp; not SECURITY DEFINER; sets nothing but `search_path`; callable
+  as anon). After the rls-auditor review, the two SECURITY DEFINER guards also treat a function that
+  SETs `role` or `session_authorization` as definer-equivalent (stricter: such a function runs as
+  that role). New self-tests prove that, and that `keepalive(text)` / `app.keepalive()` are not
+  covered by the allow-list. Plan count 20 → 26.
