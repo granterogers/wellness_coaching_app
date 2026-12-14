@@ -17,8 +17,11 @@
  *     regular files. The PR may change nothing else but docs, PROGRESS.md and brand-new e2e specs,
  *     so nothing in it can explain away a regression. One exception (coach decision 2026-12-14): a
  *     PR that adds `- REDESIGN: <screen>, …` to docs/TEST_CHANGES.md may also change app code and
- *     assets (src/, public/, index.html), but only those screens' baselines. Changing an existing
- *     visual spec, or playwright.config.ts's screenshot settings, also needs the label;
+ *     assets (src/, public/, index.html), but only those screens' baselines. The run must be on
+ *     the default branch's history, and its commit job may run no PR code. Changing an existing
+ *     visual spec, playwright.config.ts's screenshot settings, or anything that decides how tests
+ *     are compiled or run (tsconfigs, .npmrc, pnpm-workspace.yaml, adding or deleting a Playwright
+ *     config, existing e2e helpers) also needs the label;
  *  6c. no test step may swallow failures or write files: no `continue-on-error` (except the
  *     baselines workflow's compare step) or `||` after a test runner, and every ci.yml job that
  *     runs tests ends with the clean-tree guard, so no update flag, however spelled, can rewrite a
@@ -106,6 +109,7 @@ export interface WorkflowRun {
   path: string;
   event: string;
   head_branch: string | null;
+  head_sha: string;
   conclusion: string | null;
   display_title: string;
   created_at: string;
@@ -133,6 +137,13 @@ export function latestBaselineRun(
   return latest?.conclusion === 'success' ? latest : undefined;
 }
 /**
+ * A run counts only if its commit is in the default branch's history (GitHub's compare of
+ * `<run sha>...<default branch>` is `ahead` or `identical`), so a tag or branch merely named like
+ * the default branch, carrying an edited workflow, can't produce a report.
+ */
+export const onDefaultBranchHistory = (compareStatus: string): boolean =>
+  compareStatus === 'ahead' || compareStatus === 'identical';
+/**
  * The manifest the commit job prints, one `baseline-report: <path> <blob sha|deleted>` line per
  * image, read from the job's log (which nobody can edit). Only output lines count: each log line is
  * a timestamp, a space, then the output, so echoed commands never match.
@@ -142,6 +153,20 @@ export function parseBaselineManifest(log: string): string[] {
     (m) => `${m[1] ?? ''} ${m[2] ?? ''}`,
   );
 }
+/**
+ * Files that decide how every test is compiled or run (a new `e2e/tsconfig.json` can remap
+ * `@playwright/test`; `.npmrc` can preload code into every worker; an existing e2e helper can wrap
+ * the comparison). Any change to them needs the coach-applied label and an entry. playwright.config.ts
+ * itself is a runner config; only its screenshot settings, or adding or deleting a config, need the
+ * label.
+ */
+export const guardsHowTestsRun = (c: { status: string; path: string }): boolean =>
+  /(?:^|\/)tsconfig[\w.-]*\.json$/.test(c.path) ||
+  c.path === '.npmrc' ||
+  c.path === 'pnpm-workspace.yaml' ||
+  (/^playwright\.config\.[cm]?[jt]s$/.test(c.path) &&
+    !(c.path === 'playwright.config.ts' && c.status === 'M')) ||
+  (c.path.startsWith('e2e/') && !c.path.startsWith(BASELINES) && !isTestFile(c.path) && c.status !== 'A');
 /** Lines of playwright.config.ts that decide how screenshots are compared or where they live. */
 export const visualSettings = (config: string): string[] =>
   config.split('\n').filter((l) => /snapshot|screenshot|maxDiffPixel|threshold|stylePath/i.test(l));
@@ -263,11 +288,28 @@ export function findUnguardedJobs(ciYaml: string): string[] {
 
 /** The baselines workflow may only be started by hand (never reused as a CI job). */
 export function checkBaselinesWorkflow(source: string): string[] {
-  const on = /^on:\s*\n((?: {2}.*\n|\s*\n)+)/m.exec(source.endsWith('\n') ? source : `${source}\n`);
+  const src = source.endsWith('\n') ? source : `${source}\n`;
+  const problems: string[] = [];
+  const on = /^on:\s*\n((?: {2}.*\n|\s*\n)+)/m.exec(src);
   const triggers = [...(on?.[1] ?? '').matchAll(/^ {2}([\w-]+):/gm)].map((t) => t[1]);
-  return triggers.length === 1 && triggers[0] === 'workflow_dispatch'
-    ? []
-    : [`${BASELINES_WORKFLOW}: its only trigger must be workflow_dispatch`];
+  if (!(triggers.length === 1 && triggers[0] === 'workflow_dispatch'))
+    problems.push(`${BASELINES_WORKFLOW}: its only trigger must be workflow_dispatch`);
+  // The job whose log check.ts trusts runs no PR code and prints nothing the PR controls.
+  const job = [...src.matchAll(/^ {2}[\w-]+:\n((?: {4}.*\n|\s*\n)+)/gm)].find((m) =>
+    new RegExp(`^ {4}name: ['"]?${BASELINES_MANIFEST_JOB}['"]?\\s*$`, 'm').test(m[1] ?? ''),
+  );
+  if (!job) {
+    problems.push(`${BASELINES_WORKFLOW}: needs a job named '${BASELINES_MANIFEST_JOB}'`);
+  } else {
+    const banned = /\b(?:pnpm|npm|npx|yarn|node|deno|bun)\b|\bplaywright\s|git\s+(?:log|show)\b|uses:\s*\.\//;
+    for (const line of (job[1] ?? '').split('\n')) {
+      if (banned.test(line.replace(/#.*$/, '')))
+        problems.push(
+          `${BASELINES_WORKFLOW}: '${BASELINES_MANIFEST_JOB}' may not run PR code or print PR text: ${line.trim()}`,
+        );
+    }
+  }
+  return problems;
 }
 
 export function countTests(path: string, source: string): { layer: string; count: number } {
@@ -468,10 +510,20 @@ export function checkIntegrity(input: Input): string[] {
     .map((c) => c.path);
   const reported = new Set(input.reportedBaselines ?? []);
   const changedBaselines = new Set(changes.filter((c) => c.path.startsWith(BASELINES)).map((c) => c.path));
+  const seen = new Set<string>();
   for (const entry of reported) {
     const path = entry.slice(0, entry.lastIndexOf(' '));
     if (!changedBaselines.has(path)) {
       problems.push(`${path}: the latest baselines report lists an image this PR doesn't change`);
+    }
+    if (seen.has(path)) problems.push(`${path}: the latest baselines report lists this image twice`);
+    seen.add(path);
+  }
+  for (const c of changes) {
+    if (guardsHowTestsRun(c) && !(labels.includes('integrity-change') && mentioned(c.path))) {
+      problems.push(
+        `${c.path}: changes how tests are compiled or run (needs the coach-applied integrity-change label and an entry)`,
+      );
     }
   }
   const pwBase = baseFiles['playwright.config.ts'];
@@ -512,7 +564,7 @@ export function checkIntegrity(input: Input): string[] {
       }
     } else if (
       c.status !== 'A' &&
-      /\btoHaveScreenshot\s*\(/.test(baseFiles[c.path] ?? '') &&
+      /\b(?:toHaveScreenshot|toMatchSnapshot|toMatchAriaSnapshot)\s*\(/.test(baseFiles[c.path] ?? '') &&
       !(labels.includes('integrity-change') && mentioned(c.path))
     ) {
       problems.push(
@@ -631,6 +683,10 @@ async function resolveReportedBaselines(head: string): Promise<string[]> {
     );
     const run = latestBaselineRun(runs, pr, repo.default_branch);
     if (!run) return [];
+    const cmp = await github<{ status: string }>(
+      `/compare/${run.head_sha}...${encodeURIComponent(repo.default_branch)}`,
+    );
+    if (!onDefaultBranchHistory(cmp.status)) return [];
     const { jobs } = await github<{ jobs: { id: number; name: string; conclusion: string | null }[] }>(
       `/actions/runs/${run.id}/jobs?per_page=100`,
     );

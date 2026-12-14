@@ -5,8 +5,11 @@ import {
   baselineOfScreen,
   checkBaselinesWorkflow,
   checkIntegrity,
+  BASELINES_MANIFEST_JOB,
   baselinesRunTitle,
+  guardsHowTestsRun,
   latestBaselineRun,
+  onDefaultBranchHistory,
   parseBaselineManifest,
   redesignedScreens,
   type WorkflowRun,
@@ -324,6 +327,7 @@ describe('baselines (coach decision 2026-12-14)', () => {
       path: BASELINES_WORKFLOW,
       event: 'workflow_dispatch',
       head_branch: 'main',
+      head_sha: 'a'.repeat(40),
       conclusion: 'success',
       display_title: baselinesRunTitle('6'),
       created_at: '2026-12-14T10:00:00Z',
@@ -344,6 +348,14 @@ describe('baselines (coach decision 2026-12-14)', () => {
       expect(latestBaselineRun([run(over)], '6', 'main')).toBeUndefined();
     });
 
+    it('counts a run only if its commit is on the default branch (a tag named main is not)', () => {
+      expect(onDefaultBranchHistory('identical')).toBe(true);
+      expect(onDefaultBranchHistory('ahead')).toBe(true);
+      expect(onDefaultBranchHistory('diverged')).toBe(false);
+      expect(onDefaultBranchHistory('behind')).toBe(false);
+      expect(onDefaultBranchHistory('')).toBe(false);
+    });
+
     it('counts no report when the newest run did not succeed', () => {
       const failed = run({ id: 2, created_at: '2026-12-14T11:00:00Z', conclusion: 'failure' });
       expect(latestBaselineRun([run(), failed], '6', 'main')).toBeUndefined();
@@ -360,6 +372,51 @@ describe('baselines (coach decision 2026-12-14)', () => {
       ].join('\n');
       expect(parseBaselineManifest(log)).toEqual([`${png} ${blob}`, 'e2e/__baselines__/x.png deleted']);
     });
+  });
+
+  it('refuses a report that lists one image twice', () => {
+    const changes = [{ status: 'M', path: png, deletions: 1 }];
+    expect(
+      checkIntegrity(
+        base({
+          changes,
+          labels: ['integrity-change'],
+          testChangesDiff: entry,
+          baselineBlobs: { [png]: blob },
+          reportedBaselines: [`${png} ${blob}`, `${png} ${'c'.repeat(40)}`],
+        }),
+      ),
+    ).toEqual([`${png}: the latest baselines report lists this image twice`]);
+  });
+
+  it.each([
+    ['A', 'e2e/tsconfig.json'],
+    ['M', 'tsconfig.json'],
+    ['M', 'tsconfig.node.json'],
+    ['A', '.npmrc'],
+    ['M', 'pnpm-workspace.yaml'],
+    ['A', 'playwright.config.mjs'],
+    ['D', 'playwright.config.ts'],
+    ['M', 'e2e/helpers.ts'],
+    ['D', 'e2e/helpers.ts'],
+  ])('%s %s changes how tests run: needs the label and an entry', (status, path) => {
+    const changes = [{ status, path, deletions: 1 }];
+    expect(guardsHowTestsRun({ status, path })).toBe(true);
+    const problem = `${path}: changes how tests are compiled or run (needs the coach-applied integrity-change label and an entry)`;
+    expect(checkIntegrity(base({ changes, testChangesDiff: `+ ${path}` }))).toContain(problem);
+    expect(
+      checkIntegrity(base({ changes, labels: ['integrity-change'], testChangesDiff: `+ ${path}` })),
+    ).not.toContain(problem);
+  });
+
+  it.each([
+    ['M', 'playwright.config.ts'],
+    ['A', 'e2e/helpers.ts'],
+    ['M', 'e2e/smoke.spec.ts'],
+    ['M', 'src/app/App.tsx'],
+    ['M', 'vite.config.ts'],
+  ])('%s %s is not one of them', (status, path) => {
+    expect(guardsHowTestsRun({ status, path })).toBe(false);
   });
 
   it('changing an existing visual spec needs the label and an entry', () => {
@@ -640,10 +697,43 @@ describe('baselines (coach decision 2026-12-14)', () => {
     expect(findUnguardedJobs(job('      - run: pnpm build'))).toEqual([]);
   });
 
+  const commitJob = (...run: string[]) =>
+    [
+      'jobs:',
+      '  commit:',
+      `    name: ${BASELINES_MANIFEST_JOB}`,
+      '    runs-on: ubuntu-latest',
+      '    steps:',
+      ...run.map((r) => `      - run: ${r}`),
+      '',
+    ].join('\n');
+  const ok = commitJob('git hash-object "$f"', 'printf \'baseline-report: %s %s\\n\' "$p" "$b"', 'git push');
+
   it('the baselines workflow may only be started by hand', () => {
-    expect(checkBaselinesWorkflow('on:\n  workflow_dispatch:\n    inputs: {}\njobs: {}\n')).toEqual([]);
-    expect(checkBaselinesWorkflow('on:\n  workflow_dispatch:\n  workflow_call:\njobs: {}\n')).toHaveLength(1);
-    expect(checkBaselinesWorkflow('on:\n  pull_request:\njobs: {}\n')).toHaveLength(1);
+    expect(checkBaselinesWorkflow(`on:\n  workflow_dispatch:\n    inputs: {}\n${ok}`)).toEqual([]);
+    expect(checkBaselinesWorkflow(`on:\n  workflow_dispatch:\n  workflow_call:\n${ok}`)).toHaveLength(1);
+    expect(checkBaselinesWorkflow(`on:\n  pull_request:\n${ok}`)).toHaveLength(1);
+  });
+
+  it('the job whose log is trusted must exist and run no PR code', () => {
+    const on = 'on:\n  workflow_dispatch:\n';
+    expect(checkBaselinesWorkflow(`${on}jobs:\n  x:\n    name: Other\n`)).toEqual([
+      `${BASELINES_WORKFLOW}: needs a job named '${BASELINES_MANIFEST_JOB}'`,
+    ]);
+    for (const bad of [
+      'pnpm install',
+      'npx something',
+      'node scripts/x.js',
+      'pnpm exec playwright test',
+      'git log -1 --format=%s',
+    ]) {
+      expect(checkBaselinesWorkflow(`${on}${commitJob(bad)}`), bad).toHaveLength(1);
+    }
+    const withLocalAction = `${on}${commitJob('true')}      - uses: ./.github/actions/setup\n`;
+    expect(checkBaselinesWorkflow(withLocalAction)).toHaveLength(1);
+    expect(
+      checkBaselinesWorkflow(`${on}${commitJob('ls node_modules # node is mentioned only here')}`),
+    ).toEqual([]);
   });
 
   it('the baselines workflow is a protected file once it exists', () => {

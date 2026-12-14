@@ -64,25 +64,42 @@ them in any git checkout of this repo (not in copies without `.git`). The coach'
 
 - **Only through a PR that shows before/after.** Claude dispatches the protected `baselines`
   workflow **from `main`** (`gh workflow run baselines.yml --ref main -f pr=<n>`), so `main`'s
-  reviewed copy of the workflow and its actions runs, never the PR's; the PR's code is only checked
-  out to render, and that job saves no caches. Its run is titled `Baselines for PR #<n>`. It renders
-  the PR's merge commit (what CI tests), uploads Playwright's HTML report (`visual-diff-webkit`,
-  `visual-diff-chromium`: expected, actual and diff for each image; new images show the actual
-  only), and its `Commit the reviewed images` job commits exactly the "actual" images from that
-  report, checked byte for byte against it, to the PR's branch if head and base haven't moved. That
-  job prints a manifest line `baseline-report: <path> <blob sha|deleted>` per image and links the
-  report in a PR comment. `check.ts` reads the manifest from the job's log (which nobody can edit)
-  of the **newest** such run, which must have succeeded and must list exactly the PR's changed
-  images, by blob. Baselines must be regular files (no symlinks). No update flag is used anywhere;
-  `check.ts` refuses all of them.
+  reviewed copy of the workflow and its actions runs, never the PR's. Its run is titled
+  `Baselines for PR #<n>`. It renders the PR's merge commit (what CI tests), uploads Playwright's
+  HTML report (`visual-diff-webkit`, `visual-diff-chromium`: expected, actual and diff for each
+  image; new images show the actual only), and its `Commit the reviewed images` job commits exactly
+  the "actual" images from that report, checked byte for byte against it, to the PR's branch if
+  head and base haven't moved. That job prints a manifest line
+  `baseline-report: <path> <blob sha|deleted>` per image and links the report in a PR comment.
+  `check.ts` trusts only the **newest** such run: it must have succeeded, its commit must be in
+  `main`'s history (so a tag or branch named `main` doesn't count), and the manifest in that job's
+  log must list exactly the PR's changed images, once each, by blob. Baselines must be regular
+  files (no symlinks). No update flag is used anywhere; `check.ts` refuses all of them.
+- **What the workflow must guarantee** (its own PR designs it; `check.ts` enforces the second):
+  - The job that runs the PR's code is isolated from `main`'s cache scope. A run dispatched from
+    `main` writes caches that every later run restores, and PR code can steal the job's runtime
+    token, so "saves no caches" isn't enough: that job runs the PR in a container with no host
+    process access, has `permissions: {}`, and no JavaScript action runs after it in the same job.
+  - The `Commit the reviewed images` job runs no PR code and prints no PR-controlled text: no
+    `pnpm`/`npm`/`npx`/`node`, no Playwright, no `git log`/`git show`, no local actions. It works
+    out blobs with `git hash-object`.
 - **Only with the coach's `integrity-change` label**, on any added, changed or deleted baseline,
   plus a `docs/TEST_CHANGES.md` entry naming each image.
 - **Never with anything that could explain away a regression.** A PR that changes baselines may
   only also change docs, `PROGRESS.md` and brand-new e2e specs: no code, styles, dependencies,
   configs or existing specs (one exception below).
-- **No quiet loosening.** Changing an existing spec that calls `toHaveScreenshot`, or any
-  screenshot setting in `playwright.config.ts` (lines mentioning snapshots, screenshots,
-  `maxDiffPixel*`, `threshold` or `stylePath`), also needs the label and an entry.
+- **No quiet loosening.** These also need the label and an entry:
+  - changing an existing spec that calls `toHaveScreenshot`, `toMatchSnapshot` or
+    `toMatchAriaSnapshot`;
+  - changing a screenshot setting in `playwright.config.ts` (lines mentioning snapshots,
+    screenshots, `maxDiffPixel*`, `threshold` or `stylePath`), or adding or deleting any
+    Playwright config;
+  - anything that decides how tests are compiled or run: any `tsconfig*.json`, `.npmrc`,
+    `pnpm-workspace.yaml`, and existing non-spec files under `e2e/` (helpers).
+
+  Known limit: a brand-new spec runs in the same Playwright workers as the visual tests. Giving
+  the visual spec its own project is a follow-up.
+
 - **No silent updates elsewhere.** Every `ci.yml` job that runs tests ends with a guard step that
   fails if the tests wrote any file, so no update flag, however spelled, can rewrite a snapshot and
   pass. `continue-on-error` and `||` after a test command are refused outside the baselines
