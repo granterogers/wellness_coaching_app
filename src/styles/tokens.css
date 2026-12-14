@@ -2,7 +2,7 @@
  * Design tokens: the ONLY place raw colours and pixel values may appear (pnpm check:tokens).
  * Source of truth: granterogers/wellness_coaching src/styles/tokens.css (light = Sage & Saffron,
  * dark = Moss & Honey) plus the app additions in docs/design-direction.md. Every text/UI pair is
- * contrast-tested in src/styles/tokens.test.ts.
+ * contrast-tested in scripts/checks/tokens-contrast.test.ts and scripts/checks/brand-consistency.test.ts.
  */
 :root,
 [data-theme='light'] {
@@ -32,9 +32,9 @@
   --tint-2: #f1ddaf; /* saffron */
   --tint-3: #e9e0cc; /* oat */
   --tint-4: #d6e0dd; /* mist */
-  --tint-5: #edc78e; /* honey: deepened from the website's #eed6a2 to stand apart from saffron (proposal) */
+  --tint-5: #edc78e; /* honey: deepened from the website's #eed6a2 to stand apart from saffron (approved by the coach, 2026-12-14) */
   --tint-6: #cbd5be; /* moss */
-  --tint-7: #ddd8e5; /* heather: proposed, oklch(0.89 0.018 305) — awaiting the coach's OK */
+  --tint-7: #ddd8e5; /* heather: oklch(0.89 0.018 305), approved by the coach 2026-12-14 */
 
   --image-dim: 0%;
   --shadow-sheet: 0 -8px 32px -12px #1f2a2433;

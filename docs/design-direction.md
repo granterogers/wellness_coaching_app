@@ -45,12 +45,12 @@ and raised surfaces the app uses for controls. `--color-surface*` and `--color-a
 
 ### Practice tints
 
-Seven practice types, so seven tints. Text on a tint is always `--color-ink` (≥ 9.6:1); muted text
+Seven practice types, so seven tints. Text on a tint is always `--color-ink` (≥ 8.4:1; light ≥ 9.3:1); muted text
 is never set on a tint (it falls to 4.2:1 on moss). Dark tints are paired with the light ones by OKLCH
 hue, so a practice keeps its colour across themes (the website's dark set was ordered for its pillar
 panels; the app reorders it). Two website tints were too close to tell apart (dark sage vs pine,
-OKLab distance 0.006; saffron vs honey, 0.021), so the app proposes a deeper light honey `#EDC78E`
-and a dark sage `#3B4332` back on sage's hue, flagged for the coach with heather.
+OKLab distance 0.006; saffron vs honey, 0.021), so the app uses a deeper light honey `#EDC78E`
+and a dark sage `#3B4332` back on sage's hue (both approved by the coach on 2026-12-14).
 
 | Tint | Type       | Light                      | Dark                       |
 | ---- | ---------- | -------------------------- | -------------------------- |
@@ -62,11 +62,11 @@ and a dark sage `#3B4332` back on sage's hue, flagged for the coach with heather
 | 6    | stretching | moss `#CBD5BE`             | pine `#28382F`             |
 | 7    | meditation | **heather `#DDD8E5`**      | dusk `#33303A`             |
 
-**Seventh tint: proposal, flagged for the coach.** In OKLCH the six light tints sit at L 0.86–0.91 and
+**Seventh tint: heather (approved by the coach on 2026-12-14).** In OKLCH the six light tints sit at L 0.86–0.91 and
 C 0.01–0.07, with hues clustered at ~86° (saffron, oat, honey), ~125° (sage, moss) and 176° (mist).
 The cool-violet arc is empty, and the website's dark set already has a dusk at 299° with no light
 partner. Heather fills that gap at the same lightness and low chroma: light `oklch(0.89 0.018 305)`,
-paired with the website's dusk in dark. Ink on heather 10.6:1. It is shown in `/styleguide`; swap it in
+paired with the website's dusk in dark. Ink on heather 10.6:1. It is shown in `/styleguide`; to change it, swap it in
 one line of `tokens.css` if the coach prefers another.
 
 ### Contrast rules (tested)

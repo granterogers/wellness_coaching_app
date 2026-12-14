@@ -21,9 +21,12 @@ Living checklist. Update after every task. Plan: `docs/PLAN.md`.
 - [ ] 1.7 Pages preview deploys (needs `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`)
 - [~] 1.8 Web-push spike: Deno half green locally; Edge Runtime half runs in CI (`db + functions`)
 - [~] 1.9 configure-auth / gen-vapid (PR #4, review fixes in); make-coach.sql moves to Phase 3
-- [~] 1.10 release-please, Dependabot, gitleaks, keep-alive (branch `claude/p1-repo-hygiene`, PR next)
-- [~] Baselines workflow (branch `claude/ci-baselines-workflow`): must be on `main` before the first
-  visual-baseline PR can dispatch it.
+- [x] 1.10 release-please, Dependabot, gitleaks, keep-alive (PR #8, merged). Releases stay off until
+      the coach sets `RELEASE_ENABLED` (`docs/SETUP.md` step 8).
+- [x] CI artifacts moved to the Actions cache after the account's artifact quota ran out (PR #10)
+- [~] Baseline rules, redesign exception (coach's option A) and hook coverage for worktrees: PR #6,
+  waiting on the coach's `integrity-change` label. The `baselines` workflow follows in its own PR
+  once #6 is on `main`; the first visual-baseline PR needs it.
 
 Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 
@@ -31,16 +34,26 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 
 - [x] Tokens from the website + app tokens; every text/UI pair contrast-tested (branch `claude/p2-design-tokens`)
 - [x] Self-hosted fonts with metric-matched fallbacks; logo icons; `docs/design-direction.md`
-- [x] Orbit (per-practice arcs, property-tested geometry), practice + mood glyphs (branch `claude/p2-orbit`)
+- [x] Orbit (per-practice arcs, property-tested geometry), practice + mood glyphs (PR #9, merged)
 - [x] `/styleguide` state matrix, light/dark side by side, EN/ES
 - [x] design-critic loop: blocker (orbit dash maths) and majors fixed; nothing above minor
-- [ ] Flagged for the coach: heather tint-7, deeper light honey, dark sage
+- [x] Tints approved by the coach in chat on 2026-12-14: heather tint-7, deeper light honey, dark sage
 - [ ] Visual baselines (need a CI-generated first set; `e2e/__baselines__/` is protected)
-- [ ] Lighthouse + styleguide preview deploy (needs Cloudflare, task 1.7)
+- [x] Lighthouse CI in the full lane against `vite preview` (thresholds from `quality/thresholds.json`; local: /today 100/100/100, /styleguide 96/100/100) (PR #11)
+- [x] axe on `/styleguide` in EN and ES and `/today` in light and dark; fixed `<html lang>` not following the first language
+- [ ] Styleguide preview deploy (needs Cloudflare, task 1.7)
 
 ## Phase 3–7
 
 Not started.
+
+## CI notes
+
+- Mark a PR ready **before** pushing to it, not straight after: two runs started in the same second,
+  and the push's run (its event still said draft) cancelled the full-lane one (PR #11).
+- The WebKit job installs system libraries from the Ubuntu mirror on every run; a slow mirror once
+  pushed it past its 15-minute limit before any test ran (PR #9, passed on re-run). If it recurs, make
+  that install sturdier in its own PR.
 
 ## Diagnoses (failures after 3 attempts)
 
