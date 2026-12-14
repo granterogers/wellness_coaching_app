@@ -48,17 +48,19 @@ and raised surfaces the app uses for controls. `--color-surface*` and `--color-a
 Seven practice types, so seven tints. Text on a tint is always `--color-ink` (≥ 9.6:1); muted text
 is never set on a tint (it falls to 4.2:1 on moss). Dark tints are paired with the light ones by OKLCH
 hue, so a practice keeps its colour across themes (the website's dark set was ordered for its pillar
-panels; the app reorders it and adds one dark honey).
+panels; the app reorders it). Two website tints were too close to tell apart (dark sage vs pine,
+OKLab distance 0.006; saffron vs honey, 0.021), so the app proposes a deeper light honey `#EDC78E`
+and a dark sage `#3B4332` back on sage's hue, flagged for the coach with heather.
 
-| Tint | Type       | Light                 | Dark                       |
-| ---- | ---------- | --------------------- | -------------------------- |
-| 1    | yoga       | sage `#D7DFCB`        | deep moss `#2C3830`        |
-| 2    | mantra     | saffron `#F1DDAF`     | olive `#3D3A28`            |
-| 3    | mobility   | oat `#E9E0CC`         | umber `#3B3226`            |
-| 4    | breathwork | mist `#D6E0DD`        | slate `#2E3637`            |
-| 5    | strength   | honey `#EED6A2`       | dark honey `#42361F` (new) |
-| 6    | stretching | moss `#CBD5BE`        | pine `#28382F`             |
-| 7    | meditation | **heather `#DDD8E5`** | dusk `#33303A`             |
+| Tint | Type       | Light                      | Dark                       |
+| ---- | ---------- | -------------------------- | -------------------------- |
+| 1    | yoga       | sage `#D7DFCB`             | dark sage `#3B4332` (new)  |
+| 2    | mantra     | saffron `#F1DDAF`          | olive `#3D3A28`            |
+| 3    | mobility   | oat `#E9E0CC`              | umber `#3B3226`            |
+| 4    | breathwork | mist `#D6E0DD`             | slate `#2E3637`            |
+| 5    | strength   | honey `#EDC78E` (deepened) | dark honey `#4E381F` (new) |
+| 6    | stretching | moss `#CBD5BE`             | pine `#28382F`             |
+| 7    | meditation | **heather `#DDD8E5`**      | dusk `#33303A`             |
 
 **Seventh tint: proposal, flagged for the coach.** In OKLCH the six light tints sit at L 0.86–0.91 and
 C 0.01–0.07, with hues clustered at ~86° (saffron, oat, honey), ~125° (sage, moss) and 176° (mist).

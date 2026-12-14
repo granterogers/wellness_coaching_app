@@ -73,6 +73,7 @@
     -webkit-text-size-adjust: 100%;
     touch-action: manipulation;
     font-synthesis: none;
+    text-wrap: pretty;
     text-rendering: optimizeLegibility;
   }
 
@@ -140,7 +141,13 @@
   }
   .btn:disabled {
     cursor: not-allowed;
-    opacity: 0.45;
+    opacity: var(--disabled-opacity);
+  }
+  .btn-primary:disabled {
+    background: var(--color-surface-raised);
+    color: var(--color-muted);
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
+    opacity: 1;
   }
   .btn[aria-busy='true'] {
     opacity: 0.8;
@@ -183,7 +190,7 @@
     border-radius: var(--radius-pill);
     border: var(--focus-ring) solid currentColor;
     border-inline-end-color: transparent;
-    animation: spin 0.9s linear infinite;
+    animation: spin var(--dur-spin) linear infinite;
   }
 
   /* Text fields */
@@ -209,7 +216,7 @@
     outline-offset: var(--focus-offset);
   }
   .field-input:disabled {
-    opacity: 0.45;
+    opacity: var(--disabled-opacity);
   }
   .field-input[aria-invalid='true'] {
     box-shadow: inset 0 0 0 var(--focus-ring) var(--color-ink);
@@ -256,7 +263,7 @@
   }
   .practice:disabled {
     cursor: not-allowed;
-    opacity: 0.55;
+    opacity: var(--disabled-opacity);
   }
   .practice-text {
     display: grid;
@@ -279,12 +286,18 @@
     transition: background-color var(--dur-quick) var(--ease-standard);
   }
   .practice-point[data-done='true'] {
-    background: var(--color-ink);
+    background: var(--color-accent-fill);
+    box-shadow:
+      inset 0 0 0 var(--orbit-stroke) var(--color-accent),
+      0 0 0 var(--halo) color-mix(in oklab, var(--color-warm) 35%, transparent);
   }
 
   /* Segmented control */
   .segmented {
     display: inline-flex;
+    justify-self: start;
+    inline-size: fit-content;
+    max-inline-size: 100%;
     padding: var(--space-1);
     gap: var(--space-1);
     border-radius: var(--radius-control);
@@ -295,6 +308,7 @@
     padding-inline: var(--space-4);
     border-radius: calc(var(--radius-control) - var(--space-1));
     font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
     color: var(--color-muted);
   }
   .segment[aria-checked='true'] {
@@ -315,14 +329,8 @@
   .skeleton-block {
     block-size: var(--skeleton-line);
     border-radius: var(--radius-pill);
-    background: linear-gradient(
-      90deg,
-      var(--color-rule) 30%,
-      var(--color-surface-raised) 50%,
-      var(--color-rule) 70%
-    );
-    background-size: 300% 100%;
-    animation: shimmer var(--dur-shimmer) var(--ease-breath) infinite;
+    background: var(--color-rule);
+    animation: breathe-fade var(--dur-shimmer) var(--ease-breath) infinite alternate;
   }
   .skeleton-tall {
     block-size: var(--skeleton-tall);
@@ -337,24 +345,28 @@
     color: var(--color-ink);
   }
   .state-title {
+    text-wrap: balance;
     font-family: var(--font-display);
     font-size: var(--text-prompt);
     line-height: var(--leading-prompt);
     letter-spacing: var(--tracking-display);
   }
   .state-body {
+    text-wrap: balance;
     color: var(--color-muted);
     max-inline-size: var(--measure);
   }
   .offline {
     display: inline-flex;
-    align-items: center;
+    align-items: start;
     gap: var(--space-2);
     font-size: var(--text-caption);
     line-height: var(--leading-caption);
     color: var(--color-muted);
   }
   .offline-dot {
+    flex: none;
+    margin-block-start: calc((var(--leading-caption) - var(--dot)) / 2);
     inline-size: var(--dot);
     block-size: var(--dot);
     border-radius: var(--radius-pill);
@@ -370,9 +382,12 @@
   }
 
   /* Orbit (src/ui/Orbit.tsx). Strokes stay 1.25 CSS px at any size. */
+  /* Strokes are in viewBox units (100 wide), sized so they render at 1.25 px: 1.25 × 100 / size.
+     Not vector-effect: non-scaling-stroke, which makes Chromium measure dashes in screen pixels. */
   .orbit {
     display: block;
     overflow: visible;
+    --orbit-sw: calc(1.25 * 100 / 168);
   }
   .orbit-day {
     inline-size: var(--orbit-day);
@@ -381,31 +396,31 @@
   .orbit-week {
     inline-size: var(--orbit-week);
     block-size: var(--orbit-week);
+    --orbit-sw: calc(1.25 * 100 / 288);
   }
   .orbit-mini {
     inline-size: var(--orbit-mini);
     block-size: var(--orbit-mini);
-  }
-  .orbit :is(circle, path) {
-    vector-effect: non-scaling-stroke;
+    --orbit-sw: calc(1.25 * 100 / 40);
   }
   .orbit-track {
     fill: none;
     stroke: var(--color-rule);
-    stroke-width: var(--orbit-stroke);
+    stroke-width: var(--orbit-sw);
   }
   .orbit-fill {
     fill: none;
     stroke: var(--color-accent);
-    stroke-width: var(--orbit-stroke);
+    stroke-width: var(--orbit-sw);
     stroke-linecap: round;
     transition: stroke-dashoffset var(--dur-gentle) var(--ease-spring) var(--dur-instant);
   }
   .orbit-rest {
     fill: none;
-    stroke: var(--color-muted);
-    stroke-width: var(--orbit-stroke);
-    stroke-dasharray: 2 4;
+    stroke: var(--color-rule-strong);
+    stroke-width: var(--orbit-sw);
+    stroke-dasharray: calc(var(--orbit-sw) * 1.5) calc(var(--orbit-sw) * 3.5);
+    stroke-linecap: round;
   }
   .orbit-today .orbit-track {
     stroke: var(--color-rule-strong);
@@ -413,7 +428,7 @@
   .orbit-point {
     fill: var(--color-surface);
     stroke: var(--color-rule-strong);
-    stroke-width: var(--orbit-stroke);
+    stroke-width: var(--orbit-sw);
     transition:
       fill var(--dur-quick) var(--ease-standard),
       stroke var(--dur-quick) var(--ease-standard);
@@ -437,12 +452,12 @@
     transform: rotate(1turn);
   }
 }
-@keyframes shimmer {
+@keyframes breathe-fade {
   from {
-    background-position: 100% 0;
+    opacity: 1;
   }
   to {
-    background-position: 0 0;
+    opacity: 0.45;
   }
 }
 

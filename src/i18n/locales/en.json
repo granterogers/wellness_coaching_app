@@ -18,7 +18,7 @@
     "intro": "Every component in every state, in both themes. Switch the language to check Spanish.",
     "palette": "Palette",
     "tints": "Practice tints",
-    "heather": "Proposed seventh tint: heather. Awaiting Grant's OK.",
+    "heather": "Proposed seventh tint: heather. Awaiting Grant’s OK.",
     "type": "Type",
     "glyphs": "Glyphs",
     "orbit": "Orbit",
@@ -39,7 +39,12 @@
     "samplePrompt": "What did you notice in your body today?",
     "sampleBody": "Logging is the last breath of the practice. One tap, and how it felt if you like.",
     "sampleSecondary": "Day 23 of 90",
-    "sampleLabel": "Mon 14 Dec"
+    "sampleLabel": "Mon 14 Dec",
+    "light": "Light",
+    "dark": "Dark",
+    "primary": "Primary",
+    "secondary": "Secondary",
+    "quiet": "Quiet"
   },
   "notFound": {
     "title": "This page has wandered off.",
@@ -67,11 +72,11 @@
   },
   "ui": {
     "done": "Done",
-    "queued": "Saved on this phone, will sync",
-    "offline": "You're offline. Ticks are saved and will sync.",
+    "queued": "Saved on this phone",
+    "offline": "You’re offline. Ticks are saved and will sync.",
     "loading": "Loading your practices",
     "retry": "Try again",
-    "errorTitle": "That didn't load",
+    "errorTitle": "That didn’t load",
     "errorBody": "Your practices are safe. Check your connection and try again.",
     "minutes_one": "{{count}} minute",
     "minutes_other": "{{count}} minutes",
@@ -84,9 +89,9 @@
     "themeDevice": "Device",
     "codeLabel": "Your 6-digit code",
     "codeHint": "We sent it to your email. It works for 10 minutes.",
-    "codeError": "That code didn't match. Check the latest email and try again.",
+    "codeError": "That code didn’t match. Check the latest email and try again.",
     "start": "Start practice",
     "later": "Not now",
-    "emptyBody": "Your next practice will be here when it's time."
+    "emptyBody": "Your next practice will be here when it’s time."
   }
 }

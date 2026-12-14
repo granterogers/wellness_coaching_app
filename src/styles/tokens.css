@@ -32,7 +32,7 @@
   --tint-2: #f1ddaf; /* saffron */
   --tint-3: #e9e0cc; /* oat */
   --tint-4: #d6e0dd; /* mist */
-  --tint-5: #eed6a2; /* honey */
+  --tint-5: #edc78e; /* honey: deepened from the website's #eed6a2 to stand apart from saffron (proposal) */
   --tint-6: #cbd5be; /* moss */
   --tint-7: #ddd8e5; /* heather: proposed, oklch(0.89 0.018 305) — awaiting the coach's OK */
 
@@ -91,6 +91,8 @@
   --skeleton-line: 14px;
   --skeleton-tall: 24px;
   --dot: 8px;
+  --halo: 3px;
+  --disabled-opacity: 0.45;
 
   /* Line glyphs (pacer / body-scan style): 1.25 px stroke at 24 px, round caps and joins */
   --glyph: 24px;
@@ -110,6 +112,7 @@
   --dur-inhale: 2.2s;
   --dur-exhale: 3.3s;
   --dur-shimmer: 1.6s;
+  --dur-spin: 900ms;
   --delay-sheet: 150ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-breath: cubic-bezier(0.37, 0, 0.63, 1);
@@ -172,11 +175,11 @@
     --color-night-muted: #aeb3a6;
     --color-focus: #e2b65c;
     /* Paired with the light tints by OKLCH hue, so a practice keeps its colour across themes. */
-    --tint-1: #2c3830; /* deep moss */
+    --tint-1: #3b4332; /* dark sage: oklch(0.37 0.03 128), was the website's #2c3830 (too close to pine) */
     --tint-2: #3d3a28; /* olive */
     --tint-3: #3b3226; /* umber */
     --tint-4: #2e3637; /* slate */
-    --tint-5: #42361f; /* dark honey: oklch(0.34 0.04 82), new */
+    --tint-5: #4e381f; /* dark honey: oklch(0.36 0.05 69), new */
     --tint-6: #28382f; /* pine */
     --tint-7: #33303a; /* dusk (website) for heather */
     --image-dim: 8%;
@@ -204,11 +207,11 @@
   --color-night-ink: #efe8d8;
   --color-night-muted: #aeb3a6;
   --color-focus: #e2b65c;
-  --tint-1: #2c3830;
+  --tint-1: #3b4332;
   --tint-2: #3d3a28;
   --tint-3: #3b3226;
   --tint-4: #2e3637;
-  --tint-5: #42361f;
+  --tint-5: #4e381f;
   --tint-6: #28382f;
   --tint-7: #33303a;
   --image-dim: 8%;
