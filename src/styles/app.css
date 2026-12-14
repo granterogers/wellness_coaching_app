@@ -317,9 +317,9 @@
     border-radius: var(--radius-pill);
     background: linear-gradient(
       90deg,
-      var(--color-bg-alt) 30%,
-      var(--color-surface) 50%,
-      var(--color-bg-alt) 70%
+      var(--color-rule) 30%,
+      var(--color-surface-raised) 50%,
+      var(--color-rule) 70%
     );
     background-size: 300% 100%;
     animation: shimmer var(--dur-shimmer) var(--ease-breath) infinite;
