@@ -167,7 +167,7 @@ nothing truncates.
 
 Warm, short, never guilt-inducing, never gamified; the coach's voice; British English and neutral
 Spanish with tú. Real empty states: "No practices today. Rest is practice too." /
-"Hoy no hay prácticas. Descansar también es práctica."
+"Hoy no hay prácticas. Descansar también es practicar."
 
 ## Bans
 

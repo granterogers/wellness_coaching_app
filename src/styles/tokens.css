@@ -193,6 +193,8 @@
     --tint-7: #33303a; /* dusk (website) for heather */
     --image-dim: 8%;
     --shadow-sheet: none;
+    /* Honey on moss at the light theme's 35% reads as a muddy rim; stronger reads as a glow. */
+    --halo-opacity: 0.55;
   }
 }
 
@@ -225,6 +227,7 @@
   --tint-7: #33303a;
   --image-dim: 8%;
   --shadow-sheet: none;
+  --halo-opacity: 0.55;
 }
 
 /* Metric-matched fallbacks (size/ascent/descent from the font files vs Arial, Times, Courier). */

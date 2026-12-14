@@ -24,7 +24,7 @@ const C = VIEW / 2;
 export const GEOMETRY = {
   day: { r: 40, pointR: 4.5, haloR: 8 },
   mini: { r: 36, pointR: 7, haloR: 12 },
-  week: { inner: 11, gap: 6, pointR: 2.4, haloR: 2.9 },
+  week: { inner: 11, gap: 6, pointR: 1.8, haloR: 2.95 },
 } as const;
 
 function Ring({

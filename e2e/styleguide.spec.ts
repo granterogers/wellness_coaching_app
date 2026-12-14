@@ -45,4 +45,11 @@ test.describe('styleguide and themes @core', () => {
     const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
     expect(results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
   });
+
+  test('<html lang> follows the language the app opens in', async ({ page }) => {
+    await page.goto('/today?lang=es');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+    await page.goto('/today?lang=en');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  });
 });

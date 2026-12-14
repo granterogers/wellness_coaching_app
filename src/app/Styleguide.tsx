@@ -126,8 +126,8 @@ function Matrix() {
           onChange={(v) => {
             setMood(Number(v) as (typeof MOODS)[number]);
           }}
-          className="grid max-w-md grid-cols-5 gap-1"
-          segmentClassName="segment grid content-start justify-items-center gap-1 px-1 py-2"
+          className="mood-group"
+          segmentClassName="segment grid content-start justify-items-center gap-1 px-0 py-2"
           options={MOODS.map((m) => ({
             value: String(m),
             label: (

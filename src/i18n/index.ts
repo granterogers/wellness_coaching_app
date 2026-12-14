@@ -26,8 +26,11 @@ void i18n.use(initReactI18next).init({
   returnNull: false,
 });
 
-i18n.on('languageChanged', (lng) => {
+const setDocumentLang = (lng: string) => {
   if (typeof document !== 'undefined') document.documentElement.lang = lng;
-});
+};
+i18n.on('languageChanged', setDocumentLang);
+// The bundled resources make init() finish synchronously, before the listener above exists.
+setDocumentLang(i18n.resolvedLanguage ?? i18n.language);
 
 export default i18n;
