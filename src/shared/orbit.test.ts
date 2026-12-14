@@ -1,6 +1,14 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { circumference, dashOffset, fractionDone, polar, ringPoints, weekLayout } from './orbit';
+import {
+  circumference,
+  dashOffset,
+  fractionDone,
+  polar,
+  practiceArcs,
+  ringPoints,
+  weekLayout,
+} from './orbit';
 
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 const coord = fc.double({ min: -1000, max: 1000, noNaN: true });
@@ -105,5 +113,53 @@ describe('weekLayout', () => {
   it('refuses layouts whose points would collide', () => {
     expect(() => weekLayout(10, 4, 2)).toThrow(RangeError);
     expect(() => weekLayout(0, 10, 2)).toThrow(RangeError);
+  });
+});
+
+describe('practiceArcs', () => {
+  const norm = (deg: number) => ((deg % 360) + 360) % 360;
+
+  it('each arc ends exactly at its own practice point', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 24 }),
+        fc.double({ min: -720, max: 720, noNaN: true }),
+        (n, off) => {
+          const arcs = practiceArcs(n, off);
+          arcs.forEach((a, i) => {
+            const end = polar(0, 0, 10, a.start + a.sweep);
+            const point = ringPoints(n, 0, 0, 10, off)[i];
+            expect(end.x).toBeCloseTo(point?.x ?? NaN, 6);
+            expect(end.y).toBeCloseTo(point?.y ?? NaN, 6);
+          });
+        },
+      ),
+    );
+  });
+
+  it('arcs tile the ring without overlap, so the lit total is done/total of the circle', () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.boolean(), { minLength: 1, maxLength: 24 }),
+        fc.integer({ min: 0, max: 359 }),
+        (done, off) => {
+          const arcs = practiceArcs(done.length, off);
+          const total = arcs.reduce((s, a) => s + a.sweep, 0);
+          expect(total).toBeCloseTo(360, 6);
+          for (let i = 1; i < arcs.length; i++)
+            expect(norm((arcs[i]?.start ?? 0) - (arcs[i - 1]?.start ?? 0))).toBeCloseTo(
+              norm(arcs[0]?.sweep ?? 0),
+              6,
+            );
+          const lit = arcs.filter((_, i) => done[i]).reduce((s, a) => s + a.sweep, 0);
+          expect(lit / 360).toBeCloseTo(fractionDone(done.filter(Boolean).length, done.length), 6);
+        },
+      ),
+    );
+  });
+
+  it('no practices means no arcs', () => {
+    expect(practiceArcs(0)).toEqual([]);
+    expect(() => practiceArcs(-1)).toThrow(RangeError);
   });
 });

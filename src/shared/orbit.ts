@@ -52,3 +52,20 @@ export function weekLayout(inner: number, gap: number, pointR: number, days = 7)
   const radii = Array.from({ length: days }, (_, i) => inner + i * gap);
   return { radii, extent: (radii.at(-1) ?? inner) + pointR };
 }
+
+export interface Arc {
+  /** Degrees clockwise from 12 o'clock where the arc starts. */
+  start: number;
+  sweep: number;
+}
+
+/**
+ * One arc per practice, ending at that practice's point: practice i owns the 1/n of the ring that
+ * leads up to it. Lighting a practice fills its own arc, so the fill always matches the lit points,
+ * whatever order practices are done in (a single arc from 12 o'clock would not).
+ */
+export function practiceArcs(count: number, offset = 0): Arc[] {
+  if (!Number.isInteger(count) || count < 0) throw new RangeError(`count must be a whole number: ${count}`);
+  const sweep = count === 0 ? 0 : 360 / count;
+  return Array.from({ length: count }, (_, i) => ({ start: offset + sweep * (i - 1), sweep }));
+}

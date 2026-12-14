@@ -1,4 +1,4 @@
-import { circumference, dashOffset, fractionDone, ringPoints, weekLayout } from '@/shared/orbit';
+import { circumference, practiceArcs, ringPoints, weekLayout } from '@/shared/orbit';
 
 /**
  * The orbit (docs/design-direction.md): replaces every progress bar. A day is a ring; each practice
@@ -39,21 +39,28 @@ function Ring({
     return <circle className="orbit-rest" cx={C} cy={C} r={r} data-testid="orbit-rest" />;
   }
   const total = day.practices.length;
-  const done = day.practices.filter((p) => p.done).length;
   const points = ringPoints(total, C, C, r, offset);
   return (
     <g className={today ? 'orbit-today' : undefined}>
       <circle className="orbit-track" cx={C} cy={C} r={r} />
-      <circle
-        className="orbit-fill"
-        cx={C}
-        cy={C}
-        r={r}
-        transform={`rotate(-90 ${C} ${C})`}
-        strokeDasharray={circumference(r)}
-        strokeDashoffset={total === 0 ? circumference(r) : dashOffset(r, fractionDone(done, total))}
-        data-testid="orbit-fill"
-      />
+      {practiceArcs(total, offset).map((arc, k) => {
+        const practice = day.practices[k];
+        const len = (circumference(r) * arc.sweep) / 360;
+        return (
+          <circle
+            key={practice?.id ?? k}
+            className="orbit-fill"
+            cx={C}
+            cy={C}
+            r={r}
+            transform={`rotate(${arc.start - 90} ${C} ${C})`}
+            strokeDasharray={`${len} ${circumference(r)}`}
+            strokeDashoffset={practice?.done ? 0 : len}
+            data-done={practice?.done ?? false}
+            data-testid="orbit-fill"
+          />
+        );
+      })}
       {points.map((pt, i) => {
         const practice = day.practices[i];
         if (!practice) return null;

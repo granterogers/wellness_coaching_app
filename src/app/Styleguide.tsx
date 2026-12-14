@@ -131,7 +131,7 @@ function Matrix() {
               type="button"
               role="radio"
               aria-checked={mood === m}
-              className="segment grid justify-items-center gap-1 px-1 py-2"
+              className="segment grid content-start justify-items-center gap-1 px-1 py-2"
               onClick={() => {
                 setMood(m);
               }}

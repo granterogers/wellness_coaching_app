@@ -18,21 +18,22 @@ describe('OrbitDay', () => {
     expect(points.map((p) => p.getAttribute('data-done'))).toEqual(['true', 'false', 'true']);
   });
 
-  it('fills the ring in proportion to completed practices', () => {
-    const { rerender } = render(<OrbitDay day={day(false, false)} label="x" />);
-    const fill = () => screen.getByTestId('orbit-fill');
-    const full = Number(fill().getAttribute('stroke-dasharray'));
-    expect(Number(fill().getAttribute('stroke-dashoffset'))).toBeCloseTo(full);
-    rerender(<OrbitDay day={day(true, false)} label="x" />);
-    expect(Number(fill().getAttribute('stroke-dashoffset'))).toBeCloseTo(full / 2);
-    rerender(<OrbitDay day={day(true, true)} label="x" />);
-    expect(Number(fill().getAttribute('stroke-dashoffset'))).toBeCloseTo(0);
+  it('lights one arc per completed practice, ending at that practice, in any order', () => {
+    const lit = () =>
+      screen
+        .getAllByTestId('orbit-fill')
+        .map((f) => (Number(f.getAttribute('stroke-dashoffset')) === 0 ? 'lit' : 'dark'));
+    const { rerender } = render(<OrbitDay day={day(false, false, false)} label="x" />);
+    expect(lit()).toEqual(['dark', 'dark', 'dark']);
+    rerender(<OrbitDay day={day(true, false, true)} label="x" />);
+    expect(lit()).toEqual(['lit', 'dark', 'lit']);
+    rerender(<OrbitDay day={day(true, true, true)} label="x" />);
+    expect(lit()).toEqual(['lit', 'lit', 'lit']);
   });
 
-  it('a day with no practices shows an empty ring, not a full one', () => {
+  it('a day with no practices shows an empty ring with no arcs', () => {
     render(<OrbitDay day={day()} label="x" />);
-    const fill = screen.getByTestId('orbit-fill');
-    expect(fill.getAttribute('stroke-dashoffset')).toBe(fill.getAttribute('stroke-dasharray'));
+    expect(screen.queryAllByTestId('orbit-fill')).toHaveLength(0);
   });
 
   it('a rest day is a dashed ring with no points', () => {
