@@ -124,7 +124,7 @@ jobs:
         run: |
           deno check $(ls -d */index.ts) tests/*.ts
           deno lint
-          deno test --allow-net _shared/
+          deno test --frozen --allow-net _shared/
       - name: Serve Edge Functions
         run: |
           pnpm exec supabase functions serve --no-verify-jwt --env-file supabase/functions/test.env > "$RUNNER_TEMP/functions.log" 2>&1 &
@@ -137,7 +137,7 @@ jobs:
         run: |
           export PUSH_RECEIVER_HOST="$(docker network inspect "supabase_network_wellness_coaching_app" --format '{{(index .IPAM.Config 0).Gateway}}')"
           echo "receiver host: $PUSH_RECEIVER_HOST"
-          deno test --allow-net --allow-env tests/
+          deno test --frozen --allow-net --allow-env tests/
       - name: Function logs
         if: failure()
         run: cat "$RUNNER_TEMP/functions.log" || true

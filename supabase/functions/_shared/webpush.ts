@@ -43,6 +43,29 @@ export function buildPushPayload(c: ReminderContent): string {
   return json;
 }
 
+/** Push services browsers actually use. Anything else is refused (SSRF guard, rls-auditor #4). */
+const PUSH_SERVICE_HOSTS = [
+  /^fcm\.googleapis\.com$/,
+  /^updates\.push\.services\.mozilla\.com$/,
+  /^(?:[a-z0-9-]+\.)*push\.apple\.com$/,
+  /^(?:[a-z0-9-]+\.)*notify\.windows\.com$/,
+];
+
+export function isKnownPushService(url: URL): boolean {
+  return (
+    url.protocol === 'https:' &&
+    url.port === '' &&
+    url.username === '' &&
+    url.password === '' &&
+    PUSH_SERVICE_HOSTS.some((re) => re.test(url.hostname))
+  );
+}
+
+export interface SendOptions {
+  /** Tests and the local self-test only: which endpoints may be contacted. */
+  allowEndpoint?: (url: URL) => boolean;
+}
+
 export interface SendResult {
   ok: boolean;
   /** 404/410: the subscription is dead and must be deleted. */
@@ -55,7 +78,17 @@ export async function sendPush(
   payload: string,
   vapid: ExportedVapidKeys,
   contact: string,
+  options: SendOptions = {},
 ): Promise<SendResult> {
+  let url: URL;
+  try {
+    url = new URL(subscription.endpoint);
+  } catch {
+    throw new TypeError('Push endpoint is not a URL');
+  }
+  if (!(options.allowEndpoint ?? isKnownPushService)(url)) {
+    throw new TypeError('Push endpoint is not a known push service');
+  }
   // A fresh application-server key pair per message (RFC 8291 §3.1 recommends per-message keys).
   const server = await ApplicationServer.new({
     contactInformation: contact,
@@ -70,6 +103,8 @@ export async function sendPush(
       await e.response.body?.cancel();
       return { ok: false, gone: status === 404 || status === 410, status };
     }
-    throw e;
+    // Never rethrow the raw error: fetch errors include the endpoint URL, which is a capability for
+    // that client's device and must not reach logs (hard rule 9).
+    throw new Error(`Push send failed: ${e instanceof Error ? e.name : 'unknown error'}`);
   }
 }

@@ -83,6 +83,10 @@ _Exit:_ Calendly fixtures and one-push-per-day tests green under concurrency.
 k6 load test, 90-day simulation, Stryker mutation testing, security scans, retention
 job, nightly encrypted backup + weekly voice-note sync + restore drill, release workflow
 (staging → smoke → prod, functions, Pages), production smoke + rollback, hand-over.
+The release workflow must also (rls-auditor, Phase 1): run `supabase config push` so hosted auth
+matches `config.jsonc` (sign-ups off, 6-digit / 600 s codes, TOTP), smoke-test
+`/auth/v1/settings` on staging and prod (`disable_signup: true`, no anonymous or phone sign-in), and
+deploy Edge Functions by explicit name, never `push-selftest` (asserted in CI).
 _Exit:_ §21 definition of done.
 
 ## Actions minutes budget (private repo, 2,000 free/month; target < 1,500)
