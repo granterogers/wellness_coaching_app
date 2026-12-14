@@ -1,0 +1,14 @@
+title = "gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Well-known local-only Supabase demo values and test fixtures"
+paths = ['''pnpm-lock\.yaml''', '''supabase/functions/deno\.lock''']
+regexes = [
+  # Supabase CLI local demo JWT secret / keys (public, local Docker only)
+  '''super-secret-jwt-token-with-at-least-32-characters-long''',
+  '''sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH''',
+  '''sb_secret_N7UND0UgjKTVK-Uodkm0Hg_xSvEMPvz''',
+]

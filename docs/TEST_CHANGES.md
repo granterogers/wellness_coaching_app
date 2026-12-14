@@ -72,3 +72,11 @@ any such line exists.
   `saveVapid()` helpers. No assertion was removed or loosened; new tests cover argument validation,
   dry run / check / apply against a fake API, secret scrubbing, the magic-link `{{ .Token }}` check,
   and the 0600 VAPID key file.
+- 2026-12-14 · `supabase/tests/000_security_guards.sql` (PR `claude/p1-repo-hygiene`): the anon
+  allow-list `pg_temp.anon_callable_allowed()` gains its first entry, `public.keepalive()`, which
+  returns only `now()` (not SECURITY DEFINER). The keep-alive workflow calls it with the anon key so
+  the free projects register activity (the coach approved the keep-alive). The guard still fails for
+  every other anon-executable function, and its self-test still catches a planted one. The guard's
+  allow-list comparison now builds the schema-qualified signature explicitly instead of relying on
+  `regprocedure::text`, which omits the schema when it is on the search path. Two assertions pin
+  `keepalive()` (returns a timestamp; not SECURITY DEFINER). Plan count 20 → 22.

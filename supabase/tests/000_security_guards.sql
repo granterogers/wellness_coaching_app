@@ -3,10 +3,13 @@
 -- query in a pg_temp function; the real assertion and the self-test share it. The file rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(20);
+select plan(22);
 
 -- Allow-lists (each entry needs a docs/TEST_CHANGES.md line saying why).
-create function pg_temp.anon_callable_allowed() returns text[] language sql as $$ select '{}'::text[] $$;
+-- public.keepalive(): returns only now(), called by the keep-alive workflow with the anon key.
+create function pg_temp.anon_callable_allowed() returns text[] language sql as $$
+  select '{public.keepalive()}'::text[]
+$$;
 
 create function pg_temp.g_tables_without_rls() returns bigint language sql as $$
   select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -46,7 +49,8 @@ create function pg_temp.g_anon_callable() returns bigint language sql as $$
    where n.nspname in ('public', 'app')
      and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
      and has_function_privilege('anon', p.oid, 'execute')
-     and p.oid::regprocedure::text <> all (pg_temp.anon_callable_allowed())
+     and format('%s.%s(%s)', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid))
+         <> all (pg_temp.anon_callable_allowed())
 $$;
 create function pg_temp.g_authenticated_definer_not_listed() returns bigint language sql as $$
   select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -66,6 +70,10 @@ select is(pg_temp.g_exposed_matviews(), 0::bigint, 'no materialized view or fore
 select is(pg_temp.g_anon_callable(), 0::bigint, 'anon cannot execute any public/app function (outside the allow-list)');
 select is(pg_temp.g_authenticated_definer_not_listed(), 0::bigint,
   'every authenticated-callable SECURITY DEFINER function is allow-listed (comment rpc:...)');
+
+select ok(public.keepalive() is not null, 'keepalive (anon allow-list) returns the current time');
+select ok(not (select prosecdef from pg_proc where oid = 'public.keepalive()'::regprocedure),
+  'keepalive (anon allow-list) is not SECURITY DEFINER');
 
 -- 2. New functions get no EXECUTE by default (baseline default privileges).
 create function public.zz_canary() returns int language sql as 'select 1';
