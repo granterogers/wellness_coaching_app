@@ -1,20 +1,66 @@
 /*
- * Design tokens: the ONLY place raw colours and pixel values may appear.
- * Phase 1 placeholder built from the brief's palette; Phase 2 replaces it with the
- * website's tokens.css (granterogers/wellness_coaching) plus app-specific additions.
+ * Design tokens: the ONLY place raw colours and pixel values may appear (pnpm check:tokens).
+ * Source of truth: granterogers/wellness_coaching src/styles/tokens.css (light = Sage & Saffron,
+ * dark = Moss & Honey) plus the app additions in docs/design-direction.md. Every text/UI pair is
+ * contrast-tested in src/styles/tokens.test.ts.
  */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
+
+  /* Colour: Sage & Saffron (light) */
   --color-bg: #ecede4;
   --color-bg-alt: #e1e5d6;
+  --color-surface: #f4f2ea; /* cards on bg */
+  --color-surface-raised: #f4f2ea; /* sheets (+ the one elevation shadow in light) */
   --color-ink: #1f2a24;
   --color-muted: #56615a;
-  --color-rule: #cdd2c2;
-  --color-rule-strong: #7d877e;
+  --color-rule: #cdd2c2; /* hairlines: decoration only */
+  --color-rule-strong: #79837a; /* control outlines: >= 3:1 on bg, alt and surface (website #7d877e) */
   --color-accent: #3f5f4a;
+  --color-accent-fill: #3f5f4a;
   --color-on-accent: #f4f2ea;
-  --color-warm: #e3a63e;
+  --color-warm: #e3a63e; /* fills and marks only, never text on light */
+  --color-on-warm: #1f2a24;
   --color-night: #22302a;
+  --color-night-ink: #efede4;
+  --color-night-muted: #aeb8ae;
+  --color-focus: #3f5f4a;
+
+  /* Practice tints (ink text only on tints; muted text fails on --tint-6) */
+  --tint-1: #d7dfcb; /* sage */
+  --tint-2: #f1ddaf; /* saffron */
+  --tint-3: #e9e0cc; /* oat */
+  --tint-4: #d6e0dd; /* mist */
+  --tint-5: #eed6a2; /* honey */
+  --tint-6: #cbd5be; /* moss */
+  --tint-7: #e1d6e6; /* heather: proposed, oklch(0.89 0.024 315) — awaiting the coach's OK */
+
+  --image-dim: 0%;
+  --shadow-sheet: 0 -8px 32px -12px #1f2a2433;
+
+  /* Type */
+  --font-display: 'Newsreader', 'Newsreader Fallback', serif;
+  --font-sans: 'Hanken Grotesk', 'Hanken Grotesk Fallback', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', 'IBM Plex Mono Fallback', ui-monospace, monospace;
+  --text-display: 34px;
+  --leading-display: 40px;
+  --text-title: 26px;
+  --leading-title: 32px;
+  --text-prompt: 20px;
+  --leading-prompt: 28px;
+  --tracking-display: -0.01em;
+  --text-body: 17px;
+  --leading-body: 26px;
+  --text-secondary: 15px;
+  --leading-secondary: 22px;
+  --text-caption: 13px;
+  --leading-caption: 18px;
+  --text-label: 12px;
+  --leading-label: 16px;
+  --tracking-label: 0.06em;
+  --text-input-min: 16px; /* never smaller: iOS zooms inputs under 16 px */
+
+  /* Space (4 px grid) */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -23,32 +69,133 @@
   --space-8: 32px;
   --space-12: 48px;
   --space-16: 64px;
+  --gutter-mobile: 20px;
+  --measure: 640px;
+  --coach-max: 1360px;
+
+  /* Shape */
   --radius-card: 20px;
   --radius-control: 14px;
   --radius-sheet: 28px;
+  --radius-pill: 999px;
+  --hairline: 1px;
+  --focus-ring: 2px;
+  --focus-offset: 2px;
   --tap-min: 44px;
+  --tab-bar: 49px;
+
+  /* Line glyphs (pacer / body-scan style): 1.25 px stroke at 24 px, round caps and joins */
+  --glyph: 24px;
+  --glyph-stroke: 1.25px;
+  --orbit-stroke: 1.25px;
+  --orbit-point: 3px;
+
+  /* Motion */
+  --dur-instant: 90ms;
+  --dur-quick: 180ms;
+  --dur-standard: 320ms;
+  --dur-gentle: 600ms;
+  --dur-breath: 5.5s;
+  --dur-inhale: 2.2s;
+  --dur-exhale: 3.3s;
+  --dur-shimmer: 1.6s;
+  --delay-sheet: 150ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-breath: cubic-bezier(0.37, 0, 0.63, 1);
+  --press-scale: 0.97;
+  --breath-scale: 1.03;
+  --rise: 8px;
+  /* Orbit fill spring (Motion): stiffness 120, damping 20, mass 1 */
+  --spring-stiffness: 120;
+  --spring-damping: 20;
+  --spring-mass: 1;
 }
 
+/* Moss & Honey (dark): never pure black; elevation = lighter surface, not shadow. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
+    color-scheme: dark;
     --color-bg: #1d2420;
     --color-bg-alt: #252e29;
+    --color-surface: #252e29;
+    --color-surface-raised: #2e3732;
     --color-ink: #efe8d8;
     --color-muted: #aeb3a6;
     --color-rule: #34403a;
-    --color-rule-strong: #4a5750;
+    --color-rule-strong: #76827a; /* website #6a766e lifted to >= 3:1 on raised surfaces */
     --color-accent: #e2b65c;
+    --color-accent-fill: #e0b762; /* honey desaturated 5% for large fills */
     --color-on-accent: #1d2420;
+    --color-warm: #e2b65c;
+    --color-on-warm: #1d2420;
+    --color-night: #141916;
+    --color-night-ink: #efe8d8;
+    --color-night-muted: #aeb3a6;
+    --color-focus: #e2b65c;
+    --tint-1: #2c3830;
+    --tint-2: #3d3a28;
+    --tint-3: #2e3637;
+    --tint-4: #3b3226;
+    --tint-5: #28382f;
+    --tint-6: #33303a;
+    --tint-7: #3d3037; /* heather: oklch(0.325 0.022 345) */
+    --image-dim: 8%;
+    --shadow-sheet: none;
   }
 }
 
 :root[data-theme='dark'] {
+  color-scheme: dark;
   --color-bg: #1d2420;
   --color-bg-alt: #252e29;
+  --color-surface: #252e29;
+  --color-surface-raised: #2e3732;
   --color-ink: #efe8d8;
   --color-muted: #aeb3a6;
   --color-rule: #34403a;
-  --color-rule-strong: #4a5750;
+  --color-rule-strong: #76827a;
   --color-accent: #e2b65c;
+  --color-accent-fill: #e0b762;
   --color-on-accent: #1d2420;
+  --color-warm: #e2b65c;
+  --color-on-warm: #1d2420;
+  --color-night: #141916;
+  --color-night-ink: #efe8d8;
+  --color-night-muted: #aeb3a6;
+  --color-focus: #e2b65c;
+  --tint-1: #2c3830;
+  --tint-2: #3d3a28;
+  --tint-3: #2e3637;
+  --tint-4: #3b3226;
+  --tint-5: #28382f;
+  --tint-6: #33303a;
+  --tint-7: #3d3037;
+  --image-dim: 8%;
+  --shadow-sheet: none;
+}
+
+/* Metric-matched fallbacks (size/ascent/descent from the font files vs Arial, Times, Courier). */
+@font-face {
+  font-family: 'Hanken Grotesk Fallback';
+  src: local('Arial'), local('Liberation Sans');
+  size-adjust: 101.72%;
+  ascent-override: 98.31%;
+  descent-override: 29.79%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Newsreader Fallback';
+  src: local('Times New Roman'), local('Liberation Serif');
+  size-adjust: 100.72%;
+  ascent-override: 72.98%;
+  descent-override: 26.31%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'IBM Plex Mono Fallback';
+  src: local('Courier New'), local('Liberation Mono');
+  size-adjust: 100%;
+  ascent-override: 102.5%;
+  descent-override: 27.5%;
+  line-gap-override: 0%;
 }
