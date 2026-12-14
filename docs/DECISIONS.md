@@ -8,7 +8,7 @@ Platform facts were re-checked on 2026-12-14; sources are in
 | Topic                | Brief                            | Verified (2026-12-14)                                                                                                                          | Consequence                                                                                                                                                                                  |
 | -------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | GitHub Free Actions  | 2,000 min/month                  | Now $12/month of compute ≈ 2,000 min on 2-core Linux ($0.006/min); 500 MB storage shared by artifacts + Packages                               | Budget unchanged in minutes; only `ubuntu-latest` 2-core runners; reporter reads the billing usage API (needs a fine-grained PAT with Plan:read as `BILLING_TOKEN`, otherwise "unavailable") |
-| Supabase CLI         | config.toml                      | CLI 3.x (Dec 2026) writes `config.jsonc`; still reads `config.toml`; same key names. Local mail: Mailpit on 54324, config section `local_smtp` | Keep `supabase/config.toml` (supported); pin the CLI version in CI                                                                                                                           |
+| Supabase CLI         | config.toml                      | CLI 3.x (Dec 2026) writes `config.jsonc`; still reads `config.toml`; same key names. Local mail: Mailpit on 54324, config section `local_smtp` | Use `supabase/config.jsonc` (CLI 3 default); CLI pinned as a devDependency (`supabase@3.6.0`)                                                                                                |
 | Hosted OTP length    | may default to 8                 | Undocumented; API accepts 6–10                                                                                                                 | `configure-auth.ts` always sets `mailer_otp_length = 6` and the smoke test asserts it                                                                                                        |
 | Resend Free          | 1 domain                         | 3 domains; received mail counts toward 3,000/month; 10 req/s                                                                                   | No change                                                                                                                                                                                    |
 | Realtime Free        | 200 conn, 100 msg/s              | Also 2M messages/month                                                                                                                         | One channel for the coach roster only; clients don't subscribe                                                                                                                               |
@@ -49,4 +49,12 @@ Platform facts were re-checked on 2026-12-14; sources are in
 
 ## Spikes
 
-- Web push (`jsr:@negrel/webpush` in Supabase Edge Runtime): _pending (task 1.8)_.
+- **Web push (`jsr:@negrel/webpush@0.5.0`)**: works in Deno 2.9. It encrypts to a local push
+  service, the fake browser decrypts per RFC 8291/8188, the VAPID ES256 JWT verifies, the largest
+  allowed payload (3,993 bytes plaintext) encrypts to ≤ 4,096 bytes, and 404/410 map to "gone"
+  (`supabase/functions/_shared/webpush_test.ts`). Inside Supabase **Edge Runtime** it is proven by
+  `supabase/functions/tests/push_runtime_test.ts` against the test-only `push-selftest` function in
+  the CI `db + functions` job. The build sandbox's TLS proxy stops the local Edge Runtime container
+  from downloading JSR modules, so that half runs only in CI. A fresh application-server key pair is
+  generated per message. Fallback `npm:web-push` is not needed unless the runtime test fails.
+  _Result: recorded after the first full-lane run of the Supabase skeleton PR._
