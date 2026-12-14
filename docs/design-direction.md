@@ -45,25 +45,27 @@ and raised surfaces the app uses for controls. `--color-surface*` and `--color-a
 
 ### Practice tints
 
-Seven practice types, so seven tints. Text on a tint is always `--color-ink` (≥ 9.7:1); muted text
-is never set on a tint (it falls to 4.2:1 on moss).
+Seven practice types, so seven tints. Text on a tint is always `--color-ink` (≥ 9.6:1); muted text
+is never set on a tint (it falls to 4.2:1 on moss). Dark tints are paired with the light ones by OKLCH
+hue, so a practice keeps its colour across themes (the website's dark set was ordered for its pillar
+panels; the app reorders it and adds one dark honey).
 
-| Tint | Light                 | Dark          |
-| ---- | --------------------- | ------------- |
-| 1    | sage `#D7DFCB`        | `#2C3830`     |
-| 2    | saffron `#F1DDAF`     | `#3D3A28`     |
-| 3    | oat `#E9E0CC`         | `#2E3637`     |
-| 4    | mist `#D6E0DD`        | `#3B3226`     |
-| 5    | honey `#EED6A2`       | `#28382F`     |
-| 6    | moss `#CBD5BE`        | `#33303A`     |
-| 7    | **heather `#E1D6E6`** | **`#3D3037`** |
+| Tint | Type       | Light                 | Dark                       |
+| ---- | ---------- | --------------------- | -------------------------- |
+| 1    | yoga       | sage `#D7DFCB`        | deep moss `#2C3830`        |
+| 2    | mantra     | saffron `#F1DDAF`     | olive `#3D3A28`            |
+| 3    | mobility   | oat `#E9E0CC`         | umber `#3B3226`            |
+| 4    | breathwork | mist `#D6E0DD`        | slate `#2E3637`            |
+| 5    | strength   | honey `#EED6A2`       | dark honey `#42361F` (new) |
+| 6    | stretching | moss `#CBD5BE`        | pine `#28382F`             |
+| 7    | meditation | **heather `#DDD8E5`** | dusk `#33303A`             |
 
 **Seventh tint: proposal, flagged for the coach.** In OKLCH the six light tints sit at L 0.86–0.91 and
 C 0.01–0.07, with hues clustered at ~86° (saffron, oat, honey), ~125° (sage, moss) and 176° (mist).
-The cool-violet arc is empty, and the dark set already has a dusk at 299° with no light partner.
-Heather fills that gap at the same lightness and low chroma: light `oklch(0.89 0.024 315)`, dark
-`oklch(0.325 0.022 345)`. Ink on heather 10.6:1 (light) / 10.3:1 (dark). It is shown in `/styleguide`
-next to the others; swap it in one line of `tokens.css` if the coach prefers another.
+The cool-violet arc is empty, and the website's dark set already has a dusk at 299° with no light
+partner. Heather fills that gap at the same lightness and low chroma: light `oklch(0.89 0.018 305)`,
+paired with the website's dusk in dark. Ink on heather 10.6:1. It is shown in `/styleguide`; swap it in
+one line of `tokens.css` if the coach prefers another.
 
 ### Contrast rules (tested)
 

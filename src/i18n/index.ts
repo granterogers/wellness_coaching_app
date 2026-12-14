@@ -16,7 +16,11 @@ export function pickLocale(candidates: readonly string[]): Locale {
 
 void i18n.use(initReactI18next).init({
   resources: { en: { translation: en }, es: { translation: es } },
-  lng: pickLocale(typeof navigator === 'undefined' ? [] : navigator.languages),
+  // ?lang=es (style guide, screenshots) wins over the device languages.
+  lng: pickLocale([
+    ...(typeof location === 'undefined' ? [] : [new URLSearchParams(location.search).get('lang') ?? '']),
+    ...(typeof navigator === 'undefined' ? [] : navigator.languages),
+  ]),
   fallbackLng: 'en',
   interpolation: { escapeValue: false },
   returnNull: false,

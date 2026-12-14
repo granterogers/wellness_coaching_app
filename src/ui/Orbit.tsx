@@ -91,7 +91,11 @@ export function OrbitDay({
   size?: 'day' | 'mini';
 }) {
   return (
-    <svg className={`orbit orbit-${size}`} viewBox={`0 0 ${VIEW} ${VIEW}`} role="img" aria-label={label}>
+    <svg
+      className={`orbit orbit-${size}`}
+      viewBox={`0 0 ${VIEW} ${VIEW}`}
+      {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
+    >
       <Ring r={size === 'mini' ? 38 : 40} day={day} today pointR={size === 'mini' ? 7 : POINT_R} />
     </svg>
   );
