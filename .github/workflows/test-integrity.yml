@@ -15,6 +15,12 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
+  issues: read
+
+defaults:
+  run:
+    shell: bash # bash -eo pipefail, so `check | tee` fails when the check fails
 
 jobs:
   test-integrity:
@@ -43,8 +49,9 @@ jobs:
         env:
           BASE_SHA: ${{ steps.base.outputs.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
           IS_RELEASE: ${{ inputs.is_release }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           mkdir -p "$RUNNER_TEMP/integrity"
           if git cat-file -e "$BASE_SHA:scripts/test-integrity/check.ts" 2>/dev/null; then
@@ -54,4 +61,4 @@ jobs:
             cp scripts/test-integrity/check.ts "$RUNNER_TEMP/integrity/check.ts"
             echo "check.ts is new in this change; using the head copy"
           fi
-          node "$RUNNER_TEMP/integrity/check.ts" | tee -a "$GITHUB_STEP_SUMMARY"
+          node "$RUNNER_TEMP/integrity/check.ts" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"

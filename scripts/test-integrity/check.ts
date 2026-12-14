@@ -1,28 +1,42 @@
 /**
  * test-integrity: fails a change that weakens the test suite (brief §19.7).
  *
- * Compares BASE_SHA and HEAD_SHA using git only (no second checkout):
- *  1. protected integrity files unchanged (unless they are new);
- *  2. no focused/skipped/expected-fail markers in test files;
- *  3. retries stay at 0 and configs read them from quality/thresholds.json;
+ * Compares the merge-base of BASE_SHA/HEAD_SHA with HEAD_SHA using git only:
+ *  1. protected integrity files unchanged (unless new), unless the coach applied `integrity-change`;
+ *  2. no focused/skipped/conditional/expected-fail markers in test files;
+ *  3. retries stay at 0, configs read them from quality/thresholds.json, no retry/selection flags
+ *     in package.json or workflows;
  *  4. thresholds never loosen and keys are never removed;
  *  5. test counts never drop, per layer;
- *  6. existing tests losing lines, or baselines changing, need a docs/TEST_CHANGES.md entry
- *     naming the file (baselines also need the `update-baselines` label);
- *  7. on a release, nothing may be quarantined.
+ *  6. existing tests losing lines, deleted or renamed tests, test-runner config changes, and
+ *     baseline changes need a docs/TEST_CHANGES.md entry naming the file (baselines also need the
+ *     coach-applied `update-baselines` label);
+ *  7. ci-gate keeps every job it needed before, including `integrity`;
+ *  8. on a release, nothing may be quarantined.
  *
- * This file is protected: changing it needs the coach (see docs/TESTING.md).
+ * "Coach-applied" labels are verified through the GitHub API: the latest `labeled` event must come
+ * from the repository owner and not via the Claude GitHub App.
+ *
+ * This file is protected: in PRs the trusted workflow runs the BASE commit's copy, and changing it
+ * needs the coach (see docs/TESTING.md).
  */
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-export const PROTECTED = ['.github/workflows/test-integrity.yml', 'scripts/test-integrity/'];
+export const PROTECTED = [
+  '.github/workflows/test-integrity.yml',
+  '.github/workflows/integrity-gate.yml',
+  'scripts/test-integrity/',
+];
 export const TEST_CHANGES = 'docs/TEST_CHANGES.md';
 export const BASELINES = 'e2e/__baselines__/';
+/** Files that decide which tests run and how; any change needs an entry. */
+export const RUNNER_CONFIGS = ['vitest.config.ts', 'playwright.config.ts', 'supabase/functions/deno.json'];
+const CI_FILE = '.github/workflows/ci.yml';
 
 export function isTestFile(path: string): boolean {
   return (
-    /\.(test|spec)\.(ts|tsx|js|mjs)$/.test(path) ||
+    /\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$/.test(path) ||
     /^supabase\/tests\/.*\.sql$/.test(path) ||
     /^supabase\/functions\/.*_test\.ts$/.test(path) ||
     /^load\/.*\.(js|ts)$/.test(path)
@@ -31,24 +45,30 @@ export function isTestFile(path: string): boolean {
 
 const MARKERS: [RegExp, string][] = [
   [
-    /\b(?:describe|it|test|bench)\s*\.\s*(?:only|skip|fixme|todo|fail)\s*\(/,
-    'focused/skipped/expected-fail test',
+    /\b(?:describe|it|test|bench|suite)(?:\s*\.\s*\w+)*\s*\.\s*(?:only|skip|skipIf|runIf|fixme|todo|fail|fails)\b/,
+    'focused/skipped/conditional/expected-fail test',
   ],
   [/\b(?:xit|xdescribe|xtest|fit|fdescribe)\s*\(/, 'focused/skipped test'],
-  [/\btest\s*\.\s*describe\s*\.\s*(?:only|skip|fixme)\s*\(/, 'focused/skipped describe'],
-  [/\bDeno\.test\s*\(\s*\{[^}]*\b(?:ignore|only)\s*:\s*true/s, 'ignored/focused Deno test'],
-  [/\b(?:ignore|only)\s*:\s*true/, 'ignored/focused test option'],
+  [/\b(?:ignore|only|skip|fails|todo|fixme)\s*:\s*(?:true|!0|1)\b/, 'skip/focus option'],
+  [/\.\s*skip\s*\(\s*\)/, 'runtime skip'],
   [/\bselect\s+(?:skip|todo_start|todo)\s*\(/i, 'skipped/todo pgTAP test'],
   [/\bretries\s*:\s*[1-9]/, 'retries'],
   [/\bretry\s*:\s*[1-9]/, 'retries'],
 ];
 
 export function findMarkers(path: string, source: string): string[] {
-  const problems: string[] = [];
-  for (const [re, label] of MARKERS) {
-    if (re.test(source)) problems.push(`${path}: ${label} (${re.source})`);
-  }
-  return problems;
+  return MARKERS.filter(([re]) => re.test(source)).map(([re, label]) => `${path}: ${label} (${re.source})`);
+}
+
+/** Retry and test-selection flags that must never appear in scripts or workflows. */
+const FORBIDDEN_FLAGS =
+  /--(?:retries|retry|repeat-each|pass-with-no-tests|passWithNoTests|last-failed|only-changed|changed|grep-invert|bail|ignore-snapshots|update-snapshots|allow-only)\b/;
+
+export function findForbiddenFlags(path: string, source: string): string[] {
+  return source
+    .split('\n')
+    .filter((line) => FORBIDDEN_FLAGS.test(line) && !line.trimStart().startsWith('#'))
+    .map((line) => `${path}: forbidden test flag in "${line.trim()}"`);
 }
 
 export function countTests(path: string, source: string): { layer: string; count: number } {
@@ -98,21 +118,57 @@ export function compareThresholds(base: Json, head: Json, path = ''): string[] {
           : [`${path ? `${path}.` : ''}${k} removed`],
     );
   }
-  return base === head ? [] : [`${path} changed from ${JSON.stringify(base)} to ${JSON.stringify(head)}`];
+  return JSON.stringify(base) === JSON.stringify(head)
+    ? []
+    : [`${path} changed from ${JSON.stringify(base)} to ${JSON.stringify(head)}`];
+}
+
+/** Jobs listed in ci-gate's `needs:` (flow or block style). */
+export function ciGateNeeds(ciYaml: string): string[] | null {
+  const job = /^ {2}ci-gate:\n((?: {4}.*\n|\s*\n)+)/m.exec(ciYaml.endsWith('\n') ? ciYaml : `${ciYaml}\n`);
+  if (!job) return null;
+  const body = job[1] ?? '';
+  const flow = /^ {4}needs:\s*\[([^\]]*)\]/m.exec(body);
+  if (flow)
+    return (flow[1] ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+  const block = /^ {4}needs:\s*\n((?: {6}- .*\n)+)/m.exec(body);
+  if (block)
+    return (block[1] ?? '')
+      .split('\n')
+      .map((l) => l.replace(/^\s*-\s*/, '').trim())
+      .filter(Boolean);
+  return null;
+}
+
+export interface LabelEvent {
+  event: string;
+  label?: { name: string };
+  actor?: { login: string } | null;
+  performed_via_github_app?: { slug: string } | null;
+}
+
+/** Labels whose most recent `labeled` event came from the owner, not via any GitHub App. */
+export function trustedLabels(current: string[], events: LabelEvent[], owner: string): string[] {
+  return current.filter((name) => {
+    const last = events.filter((e) => e.event === 'labeled' && e.label?.name === name).at(-1);
+    return !!last && last.actor?.login === owner && !last.performed_via_github_app;
+  });
 }
 
 export interface Change {
-  status: string; // A, M, D, R
+  status: string; // A, M, D (renames are reported as D + A)
   path: string;
-  oldPath?: string;
   deletions: number;
 }
 
 export interface Input {
   changes: Change[];
-  baseFiles: Record<string, string>; // test files + thresholds at base
-  headFiles: Record<string, string>; // test files + thresholds + configs at head
-  testChangesDiff: string; // added lines of docs/TEST_CHANGES.md in this change
+  baseFiles: Record<string, string>;
+  headFiles: Record<string, string>;
+  testChangesDiff: string;
   labels: string[];
   isRelease: boolean;
 }
@@ -122,20 +178,18 @@ export function checkIntegrity(input: Input): string[] {
   const { changes, baseFiles, headFiles, testChangesDiff, labels } = input;
   const mentioned = (p: string) => testChangesDiff.includes(p);
 
-  // 1. Protected files.
   for (const c of changes) {
-    const isProtected = PROTECTED.some((p) => c.path.startsWith(p) || (c.oldPath ?? '').startsWith(p));
-    if (isProtected && c.status !== 'A' && !(labels.includes('integrity-change') && mentioned(c.path))) {
-      problems.push(`${c.path}: protected integrity file changed (needs the coach; see docs/TESTING.md)`);
+    if (PROTECTED.some((p) => c.path.startsWith(p)) && c.status !== 'A') {
+      if (!(labels.includes('integrity-change') && mentioned(c.path))) {
+        problems.push(`${c.path}: protected integrity file changed (needs the coach; see docs/TESTING.md)`);
+      }
     }
   }
 
-  // 2. Markers in head test files.
   for (const [path, src] of Object.entries(headFiles)) {
     if (isTestFile(path)) problems.push(...findMarkers(path, src));
   }
 
-  // 3. Retries wiring.
   const pw = headFiles['playwright.config.ts'];
   if (
     pw !== undefined &&
@@ -147,8 +201,11 @@ export function checkIntegrity(input: Input): string[] {
   if (vt !== undefined && (!vt.includes('retry: thresholds.retries.vitest') || /retry\s*:\s*\d/.test(vt))) {
     problems.push('vitest.config.ts: retry must come from quality/thresholds.json');
   }
+  for (const [path, src] of Object.entries(headFiles)) {
+    if (path === 'package.json' || path.startsWith('.github/'))
+      problems.push(...findForbiddenFlags(path, src));
+  }
 
-  // 4. Thresholds.
   const baseT = baseFiles['quality/thresholds.json'];
   const headT = headFiles['quality/thresholds.json'];
   if (baseT !== undefined) {
@@ -160,7 +217,6 @@ export function checkIntegrity(input: Input): string[] {
     for (const [k, v] of Object.entries(r)) if (v !== 0) problems.push(`retries.${k} must be 0`);
   }
 
-  // 5. Counts.
   const before = sumCounts(baseFiles);
   const after = sumCounts(headFiles);
   for (const [layer, n] of Object.entries(before)) {
@@ -168,19 +224,34 @@ export function checkIntegrity(input: Input): string[] {
       problems.push(`${layer} test count dropped from ${n} to ${after[layer] ?? 0}`);
   }
 
-  // 6. Modified/deleted tests and baselines.
   for (const c of changes) {
-    if (c.path.startsWith(BASELINES) && c.status !== 'A') {
-      if (!labels.includes('update-baselines'))
-        problems.push(`${c.path}: baseline changed without the update-baselines label`);
+    if (c.path.startsWith(BASELINES)) {
+      if (c.status === 'A') continue;
+      if (!labels.includes('update-baselines')) {
+        problems.push(`${c.path}: baseline changed without the coach-applied update-baselines label`);
+      }
       if (!mentioned(c.path)) problems.push(`${c.path}: baseline changed without a ${TEST_CHANGES} entry`);
-    } else if (isTestFile(c.oldPath ?? c.path) && c.status !== 'A' && (c.status === 'D' || c.deletions > 0)) {
-      if (!mentioned(c.oldPath ?? c.path))
+    } else if (isTestFile(c.path) && (c.status === 'D' || (c.status !== 'A' && c.deletions > 0))) {
+      if (!mentioned(c.path))
         problems.push(`${c.path}: existing test changed without a ${TEST_CHANGES} entry`);
+    } else if (RUNNER_CONFIGS.includes(c.path) && c.status !== 'A' && !mentioned(c.path)) {
+      problems.push(`${c.path}: test-runner config changed without a ${TEST_CHANGES} entry`);
     }
   }
 
-  // 7. Quarantine blocks releases.
+  const baseCi = baseFiles[CI_FILE];
+  const headCi = headFiles[CI_FILE];
+  if (headCi !== undefined) {
+    const headNeeds = ciGateNeeds(headCi);
+    if (!headNeeds) problems.push(`${CI_FILE}: ci-gate job or its needs list is missing`);
+    else {
+      if (!headNeeds.includes('integrity')) problems.push(`${CI_FILE}: ci-gate must need integrity`);
+      for (const job of (baseCi !== undefined ? ciGateNeeds(baseCi) : null) ?? []) {
+        if (!headNeeds.includes(job)) problems.push(`${CI_FILE}: ci-gate no longer needs ${job}`);
+      }
+    }
+  }
+
   const tc = headFiles[TEST_CHANGES] ?? '';
   if (input.isRelease && /^- QUARANTINED:/m.test(tc))
     problems.push('a test is quarantined: releases are blocked');
@@ -202,48 +273,75 @@ function filesAt(sha: string, wanted: (p: string) => boolean): Record<string, st
   return out;
 }
 
-function main(): void {
-  const base = process.env.BASE_SHA ?? git('merge-base', 'origin/main', 'HEAD').trim();
+async function github<T>(path: string): Promise<T> {
+  const res = await fetch(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY ?? ''}${path}`, {
+    headers: {
+      Authorization: `Bearer ${process.env.GITHUB_TOKEN ?? ''}`,
+      Accept: 'application/vnd.github+json',
+    },
+  });
+  if (!res.ok) throw new Error(`GitHub API ${path}: HTTP ${res.status}`);
+  return (await res.json()) as T;
+}
+
+async function resolveTrustedLabels(head: string): Promise<string[]> {
+  if (!process.env.GITHUB_TOKEN || !process.env.GITHUB_REPOSITORY) return [];
+  let pr = process.env.PR_NUMBER;
+  if (!pr) {
+    const pulls = await github<{ number: number }[]>(`/commits/${head}/pulls`);
+    pr = pulls[0] ? String(pulls[0].number) : '';
+  }
+  if (!pr) return [];
+  const issue = await github<{ labels: { name: string }[] }>(`/issues/${pr}`);
+  const events = await github<LabelEvent[]>(`/issues/${pr}/events?per_page=100`);
+  const [owner = ''] = process.env.GITHUB_REPOSITORY.split('/');
+  return trustedLabels(
+    issue.labels.map((l) => l.name),
+    events,
+    owner,
+  );
+}
+
+async function main(): Promise<void> {
   const head = process.env.HEAD_SHA ?? 'HEAD';
+  const base = git('merge-base', process.env.BASE_SHA ?? 'origin/main', head).trim();
   const range = `${base}...${head}`;
 
-  const numstat = new Map<string, number>();
-  for (const line of git('diff', '--numstat', '-M', range).split('\n').filter(Boolean)) {
-    const [, del, ...rest] = line.split('\t');
-    numstat.set(rest.join('\t').replace(/.*=> /, '').replace(/[{}]/g, ''), del === '-' ? 1 : Number(del));
+  const deletions = new Map<string, number>();
+  for (const line of git('diff', '--numstat', '--no-renames', range).split('\n').filter(Boolean)) {
+    const [, del, path] = line.split('\t') as [string, string, string];
+    deletions.set(path, del === '-' ? 1 : Number(del));
   }
-  const changes: Change[] = git('diff', '--name-status', '-M', range)
+  const changes: Change[] = git('diff', '--name-status', '--no-renames', range)
     .split('\n')
     .filter(Boolean)
     .map((line) => {
-      const [s, a, b] = line.split('\t') as [string, string, string | undefined];
-      const status = s.charAt(0);
-      const path = b ?? a;
-      return { status, path, ...(b ? { oldPath: a } : {}), deletions: numstat.get(path) ?? 0 };
+      const [status, path] = line.split('\t') as [string, string];
+      return { status: status.charAt(0), path, deletions: deletions.get(path) ?? 0 };
     });
 
   const watched = (p: string) =>
     isTestFile(p) ||
-    ['quality/thresholds.json', 'playwright.config.ts', 'vitest.config.ts', TEST_CHANGES].includes(p);
-  const testChangesDiff = git('diff', range, '--', TEST_CHANGES)
+    p === 'package.json' ||
+    p.startsWith('.github/') ||
+    ['quality/thresholds.json', TEST_CHANGES, ...RUNNER_CONFIGS].includes(p);
+  const testChangesDiff = git('diff', '--no-renames', range, '--', TEST_CHANGES)
     .split('\n')
     .filter((l) => l.startsWith('+') && !l.startsWith('+++'))
     .join('\n');
+  const labels = await resolveTrustedLabels(head);
 
   const problems = checkIntegrity({
     changes,
     baseFiles: filesAt(base, watched),
     headFiles: filesAt(head, watched),
     testChangesDiff,
-    labels: (process.env.PR_LABELS ?? '')
-      .split(',')
-      .map((l) => l.trim())
-      .filter(Boolean),
+    labels,
     isRelease: process.env.IS_RELEASE === 'true',
   });
 
-  const counts = sumCounts(filesAt(head, isTestFile));
-  console.log(`test counts at ${head}: ${JSON.stringify(counts)}`);
+  console.log(`merge-base ${base} · head ${head} · coach-applied labels: ${labels.join(', ') || 'none'}`);
+  console.log(`test counts at head: ${JSON.stringify(sumCounts(filesAt(head, isTestFile)))}`);
   if (problems.length) {
     console.error(`✗ test-integrity: ${problems.length} problem(s)`);
     for (const p of problems) console.error(`  - ${p}`);
@@ -252,4 +350,9 @@ function main(): void {
   console.log('✓ test-integrity');
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main().catch((e: unknown) => {
+    console.error(`✗ test-integrity crashed: ${(e as Error).stack ?? String(e)}`);
+    process.exit(1);
+  });
+}
