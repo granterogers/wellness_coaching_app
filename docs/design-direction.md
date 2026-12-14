@@ -45,25 +45,29 @@ and raised surfaces the app uses for controls. `--color-surface*` and `--color-a
 
 ### Practice tints
 
-Seven practice types, so seven tints. Text on a tint is always `--color-ink` (≥ 9.7:1); muted text
-is never set on a tint (it falls to 4.2:1 on moss).
+Seven practice types, so seven tints. Text on a tint is always `--color-ink` (≥ 9.6:1); muted text
+is never set on a tint (it falls to 4.2:1 on moss). Dark tints are paired with the light ones by OKLCH
+hue, so a practice keeps its colour across themes (the website's dark set was ordered for its pillar
+panels; the app reorders it). Two website tints were too close to tell apart (dark sage vs pine,
+OKLab distance 0.006; saffron vs honey, 0.021), so the app proposes a deeper light honey `#EDC78E`
+and a dark sage `#3B4332` back on sage's hue, flagged for the coach with heather.
 
-| Tint | Light                 | Dark          |
-| ---- | --------------------- | ------------- |
-| 1    | sage `#D7DFCB`        | `#2C3830`     |
-| 2    | saffron `#F1DDAF`     | `#3D3A28`     |
-| 3    | oat `#E9E0CC`         | `#2E3637`     |
-| 4    | mist `#D6E0DD`        | `#3B3226`     |
-| 5    | honey `#EED6A2`       | `#28382F`     |
-| 6    | moss `#CBD5BE`        | `#33303A`     |
-| 7    | **heather `#E1D6E6`** | **`#3D3037`** |
+| Tint | Type       | Light                      | Dark                       |
+| ---- | ---------- | -------------------------- | -------------------------- |
+| 1    | yoga       | sage `#D7DFCB`             | dark sage `#3B4332` (new)  |
+| 2    | mantra     | saffron `#F1DDAF`          | olive `#3D3A28`            |
+| 3    | mobility   | oat `#E9E0CC`              | umber `#3B3226`            |
+| 4    | breathwork | mist `#D6E0DD`             | slate `#2E3637`            |
+| 5    | strength   | honey `#EDC78E` (deepened) | dark honey `#4E381F` (new) |
+| 6    | stretching | moss `#CBD5BE`             | pine `#28382F`             |
+| 7    | meditation | **heather `#DDD8E5`**      | dusk `#33303A`             |
 
 **Seventh tint: proposal, flagged for the coach.** In OKLCH the six light tints sit at L 0.86–0.91 and
 C 0.01–0.07, with hues clustered at ~86° (saffron, oat, honey), ~125° (sage, moss) and 176° (mist).
-The cool-violet arc is empty, and the dark set already has a dusk at 299° with no light partner.
-Heather fills that gap at the same lightness and low chroma: light `oklch(0.89 0.024 315)`, dark
-`oklch(0.325 0.022 345)`. Ink on heather 10.6:1 (light) / 10.3:1 (dark). It is shown in `/styleguide`
-next to the others; swap it in one line of `tokens.css` if the coach prefers another.
+The cool-violet arc is empty, and the website's dark set already has a dusk at 299° with no light
+partner. Heather fills that gap at the same lightness and low chroma: light `oklch(0.89 0.018 305)`,
+paired with the website's dusk in dark. Ink on heather 10.6:1. It is shown in `/styleguide`; swap it in
+one line of `tokens.css` if the coach prefers another.
 
 ### Contrast rules (tested)
 
@@ -104,11 +108,25 @@ body-scan line style: hand-built SVG on a 24 px grid, 1.25 px stroke, round caps
 
 ## The orbit (signature motif)
 
-From the atom logo. A **day** is a ring; each **practice** is an electron on it, unlit (hairline
-outline) until completed, then lit (warm fill). A **week** is seven concentric rings, Monday inside.
-Rest days are a dashed ring in night tones, never "missed". The orbit replaces progress bars
-everywhere: no percentages, no streak counts. Accessible name gives the plain fact ("2 of 3
-practices done today"). Hand-built SVG, `--orbit-stroke` 1.25 px.
+From the atom logo. A **day** is a ring; each **practice** is a point on it. A **week** is seven
+concentric rings, Monday innermost, with each ring's points rotated slightly so they don't line up.
+Built in `src/ui/Orbit.tsx` on the geometry in `src/shared/orbit.ts`.
+
+- **Unlit** (not yet done): a hollow point, `--color-rule-strong` outline (3:1).
+- **Lit** (done): filled `--color-accent-fill` with a soft `--color-warm` halo. The shape change
+  (hollow → filled) carries the state, not colour alone: saffron by itself is only ~1.9:1 on the
+  light background, so it is the halo, never the signal.
+- **The ring fills** in `--color-accent`, one arc per practice: each practice owns the slice of the
+  ring that leads clockwise up to its point (with three practices, the first owns 8 to 12 o'clock),
+  so the fill always matches the lit points, whatever order they're done in. The point lights
+  (`--dur-quick`, 180 ms); its arc starts after `--dur-instant` (90 ms) and fills on the orbit
+  spring (600 ms, `--ease-spring`, a CSS `linear()` curve sampled from stiffness 120 / damping 20 /
+  mass 1, so no animation library loads).
+- **Rest day**: a dashed `--color-rule-strong` ring with no points, never "missed". A day with no
+  practices is an empty ring.
+- **Today** in the week view has a `--color-rule-strong` track.
+- No percentages, no streak counts. One image per orbit with the plain fact as its accessible name
+  ("2 of 3 practices done today"), written by the screen in the user's language.
 
 ## Motion
 
@@ -149,7 +167,7 @@ nothing truncates.
 
 Warm, short, never guilt-inducing, never gamified; the coach's voice; British English and neutral
 Spanish with tú. Real empty states: "No practices today. Rest is practice too." /
-"Hoy no hay prácticas. Descansar también es práctica."
+"Hoy no hay prácticas. Descansar también es practicar."
 
 ## Bans
 

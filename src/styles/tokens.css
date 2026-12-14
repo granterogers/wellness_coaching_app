@@ -4,7 +4,8 @@
  * dark = Moss & Honey) plus the app additions in docs/design-direction.md. Every text/UI pair is
  * contrast-tested in src/styles/tokens.test.ts.
  */
-:root {
+:root,
+[data-theme='light'] {
   color-scheme: light;
 
   /* Colour: Sage & Saffron (light) */
@@ -31,9 +32,9 @@
   --tint-2: #f1ddaf; /* saffron */
   --tint-3: #e9e0cc; /* oat */
   --tint-4: #d6e0dd; /* mist */
-  --tint-5: #eed6a2; /* honey */
+  --tint-5: #edc78e; /* honey: deepened from the website's #eed6a2 to stand apart from saffron (proposal) */
   --tint-6: #cbd5be; /* moss */
-  --tint-7: #e1d6e6; /* heather: proposed, oklch(0.89 0.024 315) — awaiting the coach's OK */
+  --tint-7: #ddd8e5; /* heather: proposed, oklch(0.89 0.018 305) — awaiting the coach's OK */
 
   --image-dim: 0%;
   --shadow-sheet: 0 -8px 32px -12px #1f2a2433;
@@ -83,12 +84,33 @@
   --focus-offset: 2px;
   --tap-min: 44px;
   --tab-bar: 49px;
+  --control-h: 48px;
+  --practice-min: 76px;
+  --point: 14px;
+  --spinner: 16px;
+  --skeleton-line: 14px;
+  --skeleton-tall: 24px;
+  --dot: 8px;
+  --halo: 3px;
+  --disabled-opacity: 0.45;
+  --busy-opacity: 0.8;
+  --halo-opacity: 0.35;
+  --breath-dim-opacity: 0.45;
+  --hover-brightness: 1.06;
 
   /* Line glyphs (pacer / body-scan style): 1.25 px stroke at 24 px, round caps and joins */
   --glyph: 24px;
   --glyph-stroke: 1.25px;
   --orbit-stroke: 1.25px;
   --orbit-point: 3px;
+  --orbit-day: 168px;
+  --orbit-week: 288px;
+  --orbit-mini: 40px;
+  /* Orbit stroke in viewBox units (100 wide) so it renders at --orbit-stroke (1.25) at each size
+     above: 1.25 × 100 / size. Change a size and its stroke here together (brand-consistency test). */
+  --orbit-sw-day: calc(1.25 * 100 / 168);
+  --orbit-sw-week: calc(1.25 * 100 / 288);
+  --orbit-sw-mini: calc(1.25 * 100 / 40);
 
   /* Motion */
   --dur-instant: 90ms;
@@ -99,9 +121,38 @@
   --dur-inhale: 2.2s;
   --dur-exhale: 3.3s;
   --dur-shimmer: 1.6s;
+  --dur-spin: 900ms;
   --delay-sheet: 150ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-breath: cubic-bezier(0.37, 0, 0.63, 1);
+  /* Orbit fill spring (stiffness 120, damping 20, mass 1) sampled over 600 ms */
+  --ease-spring: linear(
+    0,
+    0.032,
+    0.109,
+    0.208,
+    0.314,
+    0.419,
+    0.517,
+    0.604,
+    0.68,
+    0.745,
+    0.8,
+    0.844,
+    0.88,
+    0.909,
+    0.932,
+    0.95,
+    0.964,
+    0.974,
+    0.982,
+    0.988,
+    0.992,
+    0.995,
+    0.997,
+    0.999,
+    1
+  );
   --press-scale: 0.97;
   --breath-scale: 1.03;
   --rise: 8px;
@@ -132,19 +183,23 @@
     --color-night-ink: #efe8d8;
     --color-night-muted: #aeb3a6;
     --color-focus: #e2b65c;
-    --tint-1: #2c3830;
-    --tint-2: #3d3a28;
-    --tint-3: #2e3637;
-    --tint-4: #3b3226;
-    --tint-5: #28382f;
-    --tint-6: #33303a;
-    --tint-7: #3d3037; /* heather: oklch(0.325 0.022 345) */
+    /* Paired with the light tints by OKLCH hue, so a practice keeps its colour across themes. */
+    --tint-1: #3b4332; /* dark sage: oklch(0.37 0.03 128), was the website's #2c3830 (too close to pine) */
+    --tint-2: #3d3a28; /* olive */
+    --tint-3: #3b3226; /* umber */
+    --tint-4: #2e3637; /* slate */
+    --tint-5: #4e381f; /* dark honey: oklch(0.36 0.05 69), new */
+    --tint-6: #28382f; /* pine */
+    --tint-7: #33303a; /* dusk (website) for heather */
     --image-dim: 8%;
     --shadow-sheet: none;
+    /* Honey on moss at the light theme's 35% reads as a muddy rim; stronger reads as a glow. */
+    --halo-opacity: 0.55;
   }
 }
 
-:root[data-theme='dark'] {
+:root[data-theme='dark'],
+[data-theme='dark'] {
   color-scheme: dark;
   --color-bg: #1d2420;
   --color-bg-alt: #252e29;
@@ -163,15 +218,16 @@
   --color-night-ink: #efe8d8;
   --color-night-muted: #aeb3a6;
   --color-focus: #e2b65c;
-  --tint-1: #2c3830;
+  --tint-1: #3b4332;
   --tint-2: #3d3a28;
-  --tint-3: #2e3637;
-  --tint-4: #3b3226;
-  --tint-5: #28382f;
-  --tint-6: #33303a;
-  --tint-7: #3d3037;
+  --tint-3: #3b3226;
+  --tint-4: #2e3637;
+  --tint-5: #4e381f;
+  --tint-6: #28382f;
+  --tint-7: #33303a;
   --image-dim: 8%;
   --shadow-sheet: none;
+  --halo-opacity: 0.55;
 }
 
 /* Metric-matched fallbacks (size/ascent/descent from the font files vs Arial, Times, Courier). */

@@ -1,9 +1,99 @@
 {
-  "app": { "name": "Grant Rogers Wellness", "loading": "Un momento…" },
-  "today": { "title": "Hoy", "empty": "Hoy no hay prácticas. Descansar también es practicar." },
-  "join": { "title": "Bienvenida" },
-  "coach": { "title": "Coach" },
-  "styleguide": { "title": "Guía de estilo" },
-  "notFound": { "title": "Esta página se ha perdido.", "home": "Volver a hoy" },
-  "update": { "ready": "Hay una versión nueva lista", "reload": "Actualizar" }
+  "app": {
+    "name": "Grant Rogers Wellness",
+    "loading": "Un momento…"
+  },
+  "today": {
+    "title": "Hoy",
+    "empty": "Hoy no hay prácticas. Descansar también es practicar."
+  },
+  "join": {
+    "title": "Bienvenida"
+  },
+  "coach": {
+    "title": "Coach"
+  },
+  "styleguide": {
+    "title": "Guía de estilo",
+    "intro": "Cada componente en cada estado, en los dos temas. Cambia el idioma para revisar el español.",
+    "palette": "Paleta",
+    "tints": "Tonos de práctica",
+    "heather": "Séptimo tono propuesto: brezo. Pendiente del visto bueno de Grant.",
+    "type": "Tipografía",
+    "glyphs": "Glifos",
+    "orbit": "Órbita",
+    "buttons": "Botones",
+    "fields": "Campo de texto",
+    "practices": "Tarjeta de práctica",
+    "states": "Carga, vacío, error, sin conexión",
+    "language": "Idioma",
+    "default": "Normal",
+    "hover": "Al pasar",
+    "pressed": "Pulsado",
+    "focus": "Foco",
+    "disabled": "Desactivado",
+    "loading": "Cargando",
+    "error": "Error",
+    "greeting": "Buenos días, Ana",
+    "sampleTitle": "Tu semana",
+    "samplePrompt": "¿Qué has notado hoy en tu cuerpo?",
+    "sampleBody": "Registrar es la última respiración de la práctica. Un toque, y cómo te has sentido si quieres.",
+    "sampleSecondary": "Día 23 de 90",
+    "sampleLabel": "lun 14 dic",
+    "light": "Claro",
+    "dark": "Oscuro",
+    "primary": "Principal",
+    "secondary": "Secundario",
+    "quiet": "Discreto",
+    "mood": "Ánimo"
+  },
+  "notFound": {
+    "title": "Esta página se ha perdido.",
+    "home": "Volver a hoy"
+  },
+  "update": {
+    "ready": "Hay una versión nueva lista",
+    "reload": "Actualizar"
+  },
+  "practice": {
+    "yoga": "Yoga",
+    "meditation": "Meditación",
+    "breathwork": "Respiración",
+    "mantra": "Mantra",
+    "mobility": "Movilidad",
+    "stretching": "Estiramientos",
+    "strength": "Fuerza"
+  },
+  "mood": {
+    "1": "Pesadez",
+    "2": "Desánimo",
+    "3": "Equilibrio",
+    "4": "Bienestar",
+    "5": "Vitalidad"
+  },
+  "ui": {
+    "queued": "Guardado en este dispositivo",
+    "offline": "Estás sin conexión. Lo que marques se guarda y se sincronizará.",
+    "loading": "Cargando tus prácticas",
+    "retry": "Intentar de nuevo",
+    "errorTitle": "No se ha podido cargar",
+    "errorBody": "Tus prácticas están a salvo. Revisa tu conexión e inténtalo de nuevo.",
+    "minutes_one": "{{count}} minuto",
+    "minutes_other": "{{count}} minutos",
+    "orbitDay_one": "{{done}} de {{count}} práctica hecha hoy",
+    "orbitDay_other": "{{done}} de {{count}} prácticas hechas hoy",
+    "orbitWeek_one": "Esta semana: {{done}} de {{count}} práctica hecha",
+    "orbitWeek_other": "Esta semana: {{done}} de {{count}} prácticas hechas",
+    "restDay": "Día de descanso",
+    "theme": "Apariencia",
+    "themeLight": "Claro",
+    "themeDark": "Oscuro",
+    "themeDevice": "Dispositivo",
+    "codeLabel": "Tu código de 6 dígitos",
+    "codeHint": "Te lo hemos enviado por correo. Vale durante 10 minutos.",
+    "codeError": "Ese código no coincide. Mira el correo más reciente e inténtalo de nuevo.",
+    "start": "Empezar práctica",
+    "later": "Ahora no",
+    "emptyBody": "Tu próxima práctica aparecerá aquí cuando toque."
+  }
 }

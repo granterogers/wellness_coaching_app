@@ -1,0 +1,116 @@
+import type { ReactNode } from 'react';
+import type { Mood, PracticeType } from '@/shared/practice';
+
+/**
+ * Line glyphs in the website's breath-pacer / body-scan style: 24-unit grid, 1.25 px stroke, round
+ * caps and joins, currentColor, no fills. Decorative by default (the visible text names the thing);
+ * pass `label` when a glyph stands alone.
+ */
+
+const PRACTICE: Record<PracticeType, ReactNode> = {
+  // Standing figure, arms raised: a simple tree pose.
+  yoga: (
+    <>
+      <circle cx="12" cy="4.5" r="1.75" />
+      <path d="M12 7.5v7.5M7 3.5l5 6 5-6M12 15l-2.5 6M12 15l3.5-1.5-1.5-3" />
+    </>
+  ),
+  // Seated figure, hands resting on knees.
+  meditation: (
+    <>
+      <circle cx="12" cy="5.5" r="1.75" />
+      <path d="M12 8.5v5.5M12 10.5c-2.5 1-4 2.6-4.5 5M12 10.5c2.5 1 4 2.6 4.5 5M4.5 19c2.5-2.8 12.5-2.8 15 0" />
+    </>
+  ),
+  // The breath pacer: an inner ring inside a wider, opening ring.
+  breathwork: (
+    <>
+      <circle cx="12" cy="12" r="3.5" />
+      <path d="M12 4a8 8 0 1 1-7.5 5.2" />
+    </>
+  ),
+  // A voice and the sound travelling outwards.
+  mantra: (
+    <>
+      <circle cx="6.5" cy="12" r="1.75" />
+      <path d="M11 8.5a5 5 0 0 1 0 7M14.5 6a8.5 8.5 0 0 1 0 12M18 3.5a12 12 0 0 1 0 17" />
+    </>
+  ),
+  // A joint turning: a circle of motion around a centre.
+  mobility: (
+    <>
+      <circle cx="12" cy="12" r="1.75" />
+      <path d="M19 12a7 7 0 1 1-2.05-4.95M17 4.5v2.6h-2.6" />
+    </>
+  ),
+  // Side bend: a long arc of the body reaching over.
+  stretching: (
+    <>
+      <circle cx="15.5" cy="4.5" r="1.75" />
+      <path d="M14.5 7.5c-3 3-3.5 7-2.5 13.5M14.5 7.5c2.5.5 4.5 2.5 5.5 5.5M12.2 14L8 16.5M12 21h-3" />
+    </>
+  ),
+  // A kettlebell.
+  strength: (
+    <>
+      <path d="M9 9.5V8a3 3 0 0 1 6 0v1.5" />
+      <circle cx="12" cy="15" r="5.5" />
+    </>
+  ),
+};
+
+/** Mood as a sun over the horizon: lower to higher, never a face (no emoji look). */
+function moodGlyph(mood: Mood): ReactNode {
+  const horizon = 17;
+  const sunY = { 1: 18.5, 2: 16, 3: 13, 4: 10, 5: 7.5 }[mood];
+  const r = 3.25;
+  // Clip the sun at the horizon by drawing only the part above it.
+  const dy = horizon - sunY;
+  const sun =
+    dy >= r ? (
+      <circle cx="12" cy={sunY} r={r} />
+    ) : (
+      (() => {
+        const half = Math.sqrt(Math.max(0, r * r - dy * dy));
+        const large = dy > 0 ? 1 : 0;
+        return <path d={`M${12 - half} ${horizon}A${r} ${r} 0 ${large} 1 ${12 + half} ${horizon}`} />;
+      })()
+    );
+  return (
+    <>
+      <path d={`M3 ${horizon}h18`} />
+      {sun}
+      {mood === 5 && <path d="M12 2v1.5M6.5 4.5l1 1M17.5 4.5l-1 1M4 9.5h1.5M20 9.5h-1.5" />}
+      {mood <= 2 && <path d="M7 20.5h10" />}
+    </>
+  );
+}
+
+interface Props {
+  label?: string;
+  className?: string;
+}
+
+function Svg({ label, className, children }: Props & { children: ReactNode }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={`glyph ${className ?? ''}`.trim()}
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true, focusable: false })}
+    >
+      {children}
+    </svg>
+  );
+}
+
+export function PracticeGlyph({ type, ...props }: Props & { type: PracticeType }) {
+  return <Svg {...props}>{PRACTICE[type]}</Svg>;
+}
+
+export function MoodGlyph({ mood, ...props }: Props & { mood: Mood }) {
+  return <Svg {...props}>{moodGlyph(mood)}</Svg>;
+}

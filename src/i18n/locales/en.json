@@ -1,9 +1,99 @@
 {
-  "app": { "name": "Grant Rogers Wellness", "loading": "Just a moment…" },
-  "today": { "title": "Today", "empty": "No practices today. Rest is practice too." },
-  "join": { "title": "Welcome" },
-  "coach": { "title": "Coach" },
-  "styleguide": { "title": "Style guide" },
-  "notFound": { "title": "This page has wandered off.", "home": "Back to today" },
-  "update": { "ready": "A fresh version is ready", "reload": "Refresh" }
+  "app": {
+    "name": "Grant Rogers Wellness",
+    "loading": "Just a moment…"
+  },
+  "today": {
+    "title": "Today",
+    "empty": "No practices today. Rest is practice too."
+  },
+  "join": {
+    "title": "Welcome"
+  },
+  "coach": {
+    "title": "Coach"
+  },
+  "styleguide": {
+    "title": "Style guide",
+    "intro": "Every component in every state, in both themes. Switch the language to check Spanish.",
+    "palette": "Palette",
+    "tints": "Practice tints",
+    "heather": "Proposed seventh tint: heather. Awaiting Grant’s OK.",
+    "type": "Type",
+    "glyphs": "Glyphs",
+    "orbit": "Orbit",
+    "buttons": "Buttons",
+    "fields": "Text field",
+    "practices": "Practice card",
+    "states": "Loading, empty, error, offline",
+    "language": "Language",
+    "default": "Default",
+    "hover": "Hover",
+    "pressed": "Pressed",
+    "focus": "Focus",
+    "disabled": "Disabled",
+    "loading": "Loading",
+    "error": "Error",
+    "greeting": "Good morning, Ana",
+    "sampleTitle": "Your week",
+    "samplePrompt": "What did you notice in your body today?",
+    "sampleBody": "Logging is the last breath of the practice. One tap, and how it felt if you like.",
+    "sampleSecondary": "Day 23 of 90",
+    "sampleLabel": "Mon 14 Dec",
+    "light": "Light",
+    "dark": "Dark",
+    "primary": "Primary",
+    "secondary": "Secondary",
+    "quiet": "Quiet",
+    "mood": "Mood"
+  },
+  "notFound": {
+    "title": "This page has wandered off.",
+    "home": "Back to today"
+  },
+  "update": {
+    "ready": "A fresh version is ready",
+    "reload": "Refresh"
+  },
+  "practice": {
+    "yoga": "Yoga",
+    "meditation": "Meditation",
+    "breathwork": "Breathwork",
+    "mantra": "Mantra",
+    "mobility": "Mobility",
+    "stretching": "Stretching",
+    "strength": "Strength"
+  },
+  "mood": {
+    "1": "Heavy",
+    "2": "Low",
+    "3": "Steady",
+    "4": "Good",
+    "5": "Bright"
+  },
+  "ui": {
+    "queued": "Saved on this device",
+    "offline": "You’re offline. Ticks are saved and will sync.",
+    "loading": "Loading your practices",
+    "retry": "Try again",
+    "errorTitle": "That didn’t load",
+    "errorBody": "Your practices are safe. Check your connection and try again.",
+    "minutes_one": "{{count}} minute",
+    "minutes_other": "{{count}} minutes",
+    "orbitDay_one": "{{done}} of {{count}} practice done today",
+    "orbitDay_other": "{{done}} of {{count}} practices done today",
+    "orbitWeek_one": "This week: {{done}} of {{count}} practice done",
+    "orbitWeek_other": "This week: {{done}} of {{count}} practices done",
+    "restDay": "Rest day",
+    "theme": "Appearance",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "themeDevice": "Device",
+    "codeLabel": "Your 6-digit code",
+    "codeHint": "We sent it to your email. It works for 10 minutes.",
+    "codeError": "That code didn’t match. Check the latest email and try again.",
+    "start": "Start practice",
+    "later": "Not now",
+    "emptyBody": "Your next practice will be here when it’s time."
+  }
 }

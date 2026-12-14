@@ -1,0 +1,120 @@
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { OrbitDay, OrbitWeek, type OrbitDayData } from './Orbit';
+
+const day = (...done: boolean[]): OrbitDayData => ({
+  practices: done.map((d, i) => ({ id: `p${i}`, done: d })),
+});
+
+describe('OrbitDay', () => {
+  it('is one image with the caller’s accessible label', () => {
+    render(<OrbitDay day={day(true, false, false)} label="1 of 3 practices done today" />);
+    expect(screen.getByRole('img', { name: '1 of 3 practices done today' })).toBeInTheDocument();
+  });
+
+  it('draws one point per practice and lights only the completed ones', () => {
+    render(<OrbitDay day={day(true, false, true)} label="x" />);
+    const points = screen.getAllByTestId('orbit-point');
+    expect(points.map((p) => p.getAttribute('data-done'))).toEqual(['true', 'false', 'true']);
+  });
+
+  it('lights one arc per completed practice, ending at that practice, in any order', () => {
+    const lit = () =>
+      screen
+        .getAllByTestId('orbit-fill')
+        .map((f) => (Number(f.getAttribute('stroke-dashoffset')) === 0 ? 'lit' : 'dark'));
+    const { rerender } = render(<OrbitDay day={day(false, false, false)} label="x" />);
+    expect(lit()).toEqual(['dark', 'dark', 'dark']);
+    rerender(<OrbitDay day={day(true, false, true)} label="x" />);
+    expect(lit()).toEqual(['lit', 'dark', 'lit']);
+    rerender(<OrbitDay day={day(true, true, true)} label="x" />);
+    expect(lit()).toEqual(['lit', 'lit', 'lit']);
+  });
+
+  it('a day with no practices shows an empty ring with no arcs', () => {
+    render(<OrbitDay day={day()} label="x" />);
+    expect(screen.queryAllByTestId('orbit-fill')).toHaveLength(0);
+  });
+
+  it('a rest day is a dashed ring with no points', () => {
+    render(<OrbitDay day={{ practices: [{ id: 'a', done: false }], rest: true }} label="Rest day" />);
+    expect(screen.getByTestId('orbit-rest')).toBeInTheDocument();
+    expect(screen.queryAllByTestId('orbit-point')).toHaveLength(0);
+  });
+});
+
+describe('OrbitWeek', () => {
+  it('draws seven rings with every practice point', () => {
+    const week = [
+      day(true),
+      day(true, true),
+      day(false),
+      { practices: [], rest: true },
+      day(),
+      day(),
+      day(true, false),
+    ];
+    render(<OrbitWeek days={week} todayIndex={2} label="This week" />);
+    expect(screen.getByRole('img', { name: 'This week' })).toBeInTheDocument();
+    expect(screen.getAllByTestId('orbit-point')).toHaveLength(6);
+    expect(screen.getAllByTestId('orbit-rest')).toHaveLength(1);
+    expect(screen.getAllByTestId('orbit-fill')).toHaveLength(6);
+  });
+});
+
+const C = 50;
+/** Every point and halo, as rendered, stays inside the 100 × 100 viewBox. */
+function expectInsideViewBox(container: HTMLElement) {
+  const circles = [...container.querySelectorAll('.orbit-point, .orbit-halo')];
+  expect(circles.length).toBeGreaterThan(0);
+  for (const c of circles) {
+    const [cx, cy, r] = ['cx', 'cy', 'r'].map((a) => Number(c.getAttribute(a)));
+    expect(Math.hypot((cx ?? 0) - C, (cy ?? 0) - C) + (r ?? 0)).toBeLessThanOrEqual(C);
+  }
+}
+
+describe('orbit geometry as rendered', () => {
+  it('a full week, every ring with points, fits its viewBox (halos included)', () => {
+    const week = Array.from({ length: 7 }, () => day(true, false, true));
+    const { container } = render(<OrbitWeek days={week} todayIndex={6} label="w" />);
+    expectInsideViewBox(container);
+  });
+
+  it('day and mini orbits fit their viewBox', () => {
+    for (const size of ['day', 'mini'] as const) {
+      const { container, unmount } = render(<OrbitDay day={day(true, true)} label="d" size={size} />);
+      expectInsideViewBox(container);
+      unmount();
+    }
+  });
+
+  it('an unfinished arc is hidden by exactly its own dash length; a finished one shows it all', () => {
+    render(<OrbitDay day={day(true, false, false, true)} label="x" />);
+    const fills = screen.getAllByTestId('orbit-fill');
+    const r = Number(fills[0]?.getAttribute('r'));
+    const quarter = (2 * Math.PI * r) / 4;
+    for (const f of fills) {
+      const [dash, gap] = (f.getAttribute('stroke-dasharray') ?? '').split(' ').map(Number);
+      expect(dash).toBeCloseTo(quarter, 6);
+      expect(gap).toBeCloseTo(2 * Math.PI * r, 6);
+      const offset = Number(f.getAttribute('stroke-dashoffset'));
+      expect(offset).toBeCloseTo(f.getAttribute('data-done') === 'true' ? 0 : quarter, 6);
+    }
+  });
+
+  it('the first arc of four ends at 12 o’clock: it is rotated to start at 9 o’clock', () => {
+    render(<OrbitDay day={day(true, false, false, false)} label="x" />);
+    expect(screen.getAllByTestId('orbit-fill')[0]?.getAttribute('transform')).toBe('rotate(-180 50 50)');
+  });
+
+  it('refuses a week of more than seven days', () => {
+    const eight = Array.from({ length: 8 }, () => day(true));
+    expect(() => render(<OrbitWeek days={eight} todayIndex={0} label="w" />)).toThrow(RangeError);
+  });
+
+  it('an empty week (loading, or nothing planned) draws an empty orbit instead of failing', () => {
+    render(<OrbitWeek days={[]} todayIndex={-1} label="This week" />);
+    const img = screen.getByRole('img', { name: 'This week' });
+    expect(img.querySelectorAll('circle')).toHaveLength(0);
+  });
+});
