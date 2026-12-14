@@ -28,13 +28,18 @@
 
 ## test-integrity
 
-`scripts/test-integrity/check.ts`, run by `.github/workflows/test-integrity.yml`. It uses the
-**base commit's** copy of the script, so a change cannot weaken the check that judges it. It fails
+`scripts/test-integrity/check.ts`. On pull requests the trusted copy runs from
+`.github/workflows/integrity-gate.yml` (`pull_request_target`: the base branch's workflow and the
+**base commit's** script, never code from the PR), so a change cannot weaken the check that judges
+it. The same check also runs inside `ci.yml` (and the release run) via `test-integrity.yml`.
+`scripts/merge-when-green.sh` requires both `ci-gate (full)` and `test-integrity (trusted)`. It fails
 when: protected files change; markers appear; retries are added; thresholds loosen or disappear;
 the per-layer test count drops (unit, e2e, pgTAP plan totals, Deno, load); existing tests or
 baselines change without a `docs/TEST_CHANGES.md` entry; or a release is attempted with a
 quarantined test. Changing the protected files themselves needs the coach (label
-`integrity-change` plus an entry), and Claude's hooks block editing them.
+`integrity-change` plus an entry), and Claude's hooks block editing them. Labels count only when
+the repository owner applied them outside the Claude GitHub App (verified via the API); see
+`docs/SETUP.md` for the coach's steps.
 
 ## Local
 

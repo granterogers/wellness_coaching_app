@@ -54,8 +54,10 @@ Status: `PROGRESS.md` (read first after /clear). Plan: `docs/PLAN.md`.
 
 ## Protected files (hooks block edits; changes need the coach)
 
-`.github/workflows/test-integrity.yml`, `scripts/test-integrity/**`, `quality/thresholds.json`,
-`e2e/__baselines__/**`. `.env*` files are never read.
+`.github/workflows/test-integrity.yml`, `.github/workflows/integrity-gate.yml`,
+`scripts/test-integrity/**`, `quality/thresholds.json`, `e2e/__baselines__/**`, `.claude/hooks/**`,
+`.claude/settings.json`. Patch application and index rewriting are blocked too. Changes need the
+coach's label (`docs/SETUP.md`). Never read secrets files.
 
 ## Reference
 

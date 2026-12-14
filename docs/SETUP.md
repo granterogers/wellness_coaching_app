@@ -13,3 +13,29 @@ _Status: steps are written out in full as each phase reaches them._
 5. **Remaining GitHub secrets**: VAPID keys, age public key, smoke account, `BILLING_TOKEN`
    (optional, for the minutes reporter) (Phases 6–7).
 6. **CNAME at GoDaddy: `app` → `<project>.pages.dev`** (Phase 7, at release).
+
+## When Claude asks you to apply a protective label
+
+Some changes need your explicit sign-off, and only you can give it: the pipeline ignores these
+labels when Claude applies them (its actions are marked as coming from the Claude app). Claude asks
+in chat first, and explains why, before you ever need to do this.
+
+| Label              | When Claude may ask                                                                          | What it allows                                                                                         |
+| ------------------ | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `update-baselines` | A screen was intentionally redesigned, so its visual-regression screenshots must be replaced | Changed or deleted files under `e2e/__baselines__/`                                                    |
+| `integrity-change` | The test-integrity check itself, its workflow, or the guardrail hooks need fixing            | Changes to `scripts/test-integrity/**`, `.github/workflows/test-integrity.yml` or `integrity-gate.yml` |
+
+Either label also needs a matching entry in `docs/TEST_CHANGES.md`; Claude writes that.
+
+**How to apply one (2 minutes, phone or computer):**
+
+1. Open the pull request link Claude sends you (github.com, signed in as `granterogers`).
+2. Read Claude's explanation in the PR description and check the `docs/TEST_CHANGES.md` entry.
+3. On the right-hand side (on a phone: scroll to **Labels**), click the gear next to **Labels**.
+4. Tick the label Claude named. If it doesn't exist yet, type its exact name and choose
+   **Create new label**.
+5. Click outside the menu to save. The `integrity-gate` check re-runs on its own within a minute.
+
+Use the GitHub website or the GitHub mobile app, not a script or a token. A label applied through an
+app such as Claude doesn't count, by design. If you change your mind, remove the label; the check
+then fails again and the PR can't merge.
