@@ -4,8 +4,9 @@ Living checklist. Update after every task. Plan: `docs/PLAN.md`.
 
 ## Open items waiting on the coach
 
-- [ ] Coach email (the reply still had the `[YOUR EMAIL]` placeholder), needed in Phase 3.
-- [ ] Calendly link and event type (placeholders in the reply), needed in Phase 6.
+- [x] Coach email: received 2026-12-14 (`docs/DECISIONS.md`, "Coach account").
+- [ ] Calendly link for the secret "Coaching session" event type, promised before Phase 6. Only that
+      event type syncs; Discovery calls are ignored. Calendly Standard approved (`docs/DECISIONS.md`).
 - [ ] Credentials, asked for step by step when needed (see `docs/SETUP.md`).
 
 ## Phase 1: Foundations, pipeline and spikes
@@ -14,16 +15,15 @@ Living checklist. Update after every task. Plan: `docs/PLAN.md`.
 - [x] 1.2 SPA scaffold (PR #1, green in CI before review)
 - [x] 1.3 Static checks
 - [x] 1.4 CLAUDE.md, docs, agents, hooks
-- [x] 1.5 Supabase skeleton + pgTAP guards (branch `claude/p1-supabase`, local pgTAP green)
-- [~] 1.6 CI lanes + test-integrity + ci-gate. Review holes fixed; owner-approved protected-file
-  update applied (commit "chore(guardrails): …", recorded in `docs/TEST_CHANGES.md`); trusted
-  `integrity-gate.yml` added; label steps in `docs/SETUP.md`. Awaiting re-review + green CI, then merge PR #1.
-- [ ] 1.7 Pages preview deploys (needs Cloudflare secrets)
+- [x] 1.5 Supabase skeleton + pgTAP guards (PR #3, merged; the trusted gate passed for real on it)
+- [x] 1.6 CI lanes + test-integrity + ci-gate (PR #1; guardrail re-review fixes in PR #2, merged with
+      the owner-approved one-off override recorded in `docs/TEST_CHANGES.md`)
+- [ ] 1.7 Pages preview deploys (needs `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`)
 - [~] 1.8 Web-push spike: Deno half green locally; Edge Runtime half runs in CI (`db + functions`)
-- [x] 1.9 configure-auth / gen-vapid (branch `claude/p1-scripts`); make-coach.sql moves to Phase 3
-- [x] 1.10 release-please, Dependabot, gitleaks, keep-alive (branch `claude/p1-repo-hygiene`)
-
-Branch stack (unmerged): p1-scaffold (PR #1) ← p1-supabase ← p1-scripts ← p1-repo-hygiene.
+- [~] 1.9 configure-auth / gen-vapid (PR #4, review fixes in); make-coach.sql moves to Phase 3
+- [~] 1.10 release-please, Dependabot, gitleaks, keep-alive (branch `claude/p1-repo-hygiene`, PR next)
+- [~] Baselines workflow (branch `claude/ci-baselines-workflow`): must be on `main` before the first
+  visual-baseline PR can dispatch it.
 
 Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 

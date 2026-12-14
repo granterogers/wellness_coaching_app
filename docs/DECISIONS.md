@@ -47,6 +47,30 @@ Platform facts were re-checked on 2026-12-14; sources are in
 - **main pushes run the fast lane only** (coach decision 2026-12-14); release commits run full +
   heavy before deploying.
 
+## Approved cost exceptions
+
+The app itself stays at £0/month. Exceptions below were approved by the coach in writing; nothing
+else may cost money without asking first.
+
+- 2026-12-14 · **Calendly Standard plan** (the coach's own subscription, approved in chat by Grant).
+  It covers the secret booking event type. The app adds no other cost: webhooks and API v2 calls
+  stay within the plan, and the 15-minute polling fallback remains if a test subscription fails.
+
+## Bookings (Calendly)
+
+- 2026-12-14 · Clients book a secret **"Coaching session"** event type; the coach sends its link
+  before Phase 6. `calendly-webhook` and `sync-calendly` sync **only** bookings of that event type,
+  matched by its event type URI (stable when the name changes), resolved from the link when it
+  arrives and stored as configuration. Bookings of any other event type, such as **Discovery call**,
+  are ignored: they are not stored, logged or matched to a client (no client data from them).
+  A fixture for an ignored event type is part of the Phase 6 tests.
+
+## Coach account
+
+- 2026-12-14 · Coach email: `grant.e.rogers@gmail.com` (provided by the coach). Used to create the
+  coach account (`scripts/make-coach.sql`, TOTP enrolment) and wherever the brief needs the coach's
+  address. Never sent to third-party services beyond Supabase Auth and Resend.
+
 ## Spikes
 
 - **Web push (`jsr:@negrel/webpush@0.5.0`)**: works in Deno 2.9. It encrypts to a local push

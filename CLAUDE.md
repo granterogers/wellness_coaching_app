@@ -33,7 +33,8 @@ Status: `PROGRESS.md` (read first after /clear). Plan: `docs/PLAN.md`.
 6. **Never weaken tests.** No deleting/skipping, no `.only/.skip/.fixme/.fail`, no retries, no
    lowered thresholds, no baseline updates to hide regressions. A genuinely wrong test gets an
    entry in `docs/TEST_CHANGES.md` and the PR description. `test-integrity` enforces this.
-7. **£0/month.** Anything that could cost money: stop and ask the coach.
+7. **£0/month.** Anything that could cost money: stop and ask the coach. Approved exceptions are
+   listed in `docs/DECISIONS.md` (currently: the coach's Calendly Standard plan).
 8. **No service-role key in the front end or repo.** Privileged work runs in Edge Functions or
    `SECURITY DEFINER` functions with `set search_path = ''`.
 9. **No client data in logs**, no third-party analytics.
