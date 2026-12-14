@@ -273,7 +273,10 @@ jobs:
         if: failure()
         with:
           name: lighthouse
-          path: lighthouse-report
+          # The HTML reports and the manifest are enough to see why; the JSON per run is not kept.
+          path: |
+            lighthouse-report/*.html
+            lighthouse-report/manifest.json
           retention-days: 3
           if-no-files-found: ignore
 

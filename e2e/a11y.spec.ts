@@ -31,6 +31,8 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.goto('/today');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    // The theme really switched, so the dark run never quietly re-tests the light theme.
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe(scheme);
     const { serious, critical } = await violations(page);
     expect(serious.length, serious.join('\n')).toBeLessThanOrEqual(thresholds.axe.maxSerious);
     expect(critical.length, critical.join('\n')).toBeLessThanOrEqual(thresholds.axe.maxCritical);

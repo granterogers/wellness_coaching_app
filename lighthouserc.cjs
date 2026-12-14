@@ -6,7 +6,9 @@ module.exports = {
   ci: {
     collect: {
       startServerCommand: 'pnpm preview',
-      startServerReadyPattern: 'localhost:4173',
+      // Vite prints "Local" once the server listens; with CI=true its output is coloured, so the URL
+      // itself ("localhost:\x1b[1m4173") never matches a plain pattern.
+      startServerReadyPattern: 'Local',
       url: ['http://localhost:4173/today', 'http://localhost:4173/styleguide'],
       numberOfRuns: 3,
       settings: { chromeFlags: '--headless=new --no-sandbox' },

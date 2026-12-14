@@ -119,7 +119,8 @@ else may cost money without asking first.
 
 ## Brand
 
-- 2026-12-14 · Practice tints approved by the coach: heather `#DDD8E5` as the seventh tint
+- 2026-12-14 · Practice tints approved by the coach (in chat with Claude, 2026-12-14: "Tints:
+  approved (heather as the seventh tint, deeper light honey, dark sage)"): heather `#DDD8E5` as the seventh tint
   (meditation, paired with the website's dusk in dark), the deeper light honey `#EDC78E`, and the
   dark sage `#3B4332`. Rationale in `docs/design-direction.md`.
 

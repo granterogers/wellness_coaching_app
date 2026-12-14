@@ -34,7 +34,7 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Orbit (per-practice arcs, property-tested geometry), practice + mood glyphs (branch `claude/p2-orbit`)
 - [x] `/styleguide` state matrix, light/dark side by side, EN/ES
 - [x] design-critic loop: blocker (orbit dash maths) and majors fixed; nothing above minor
-- [ ] Flagged for the coach: heather tint-7, deeper light honey, dark sage
+- [x] Tints approved by the coach in chat on 2026-12-14: heather tint-7, deeper light honey, dark sage
 - [ ] Visual baselines (need a CI-generated first set; `e2e/__baselines__/` is protected)
 - [x] Lighthouse CI in the full lane against `vite preview` (thresholds from `quality/thresholds.json`; local: /today 100/100/100, /styleguide 96/100/100) (branch `claude/p2-quality`)
 - [x] axe on `/styleguide` in EN and ES and `/today` in light and dark; fixed `<html lang>` not following the first language
