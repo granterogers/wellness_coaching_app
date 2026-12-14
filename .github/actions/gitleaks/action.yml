@@ -21,8 +21,9 @@ runs:
         [[ "$MODE" == dir || "$MODE" == git ]] || { echo "::error::mode must be dir or git"; exit 1; }
         [[ "$LOG_OPTS" =~ ^([0-9a-f]{40}\.\.[0-9a-f]{40})?$ ]] || { echo "::error::log-opts must be base..head SHAs"; exit 1; }
         tarball="$RUNNER_TEMP/gitleaks.tar.gz"
-        curl -sSfL --retry 3 --retry-all-errors -o "$tarball" \
-          "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+        url="https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+        # Three attempts, so a brief github.com error doesn't fail every PR (the checksum still decides).
+        for attempt in 1 2 3; do curl -sSfL -o "$tarball" "$url" && break; [[ $attempt == 3 ]] && exit 1; sleep 5; done
         echo "$SHA256  $tarball" | sha256sum -c --quiet
         tar xzf "$tarball" -C "$RUNNER_TEMP" gitleaks
         args=("$MODE" --config .gitleaks.toml --redact --no-banner --exit-code 1)
