@@ -13,6 +13,17 @@ describe('i18n parity', () => {
   it('passes matching locales', () => {
     expect(checkParity({ en: { a: 'A' }, es: { a: 'Á' } }, { 'x.tsx': "t('a')" })).toEqual([]);
   });
+  it('accepts plural forms for a used base key', () => {
+    expect(
+      checkParity(
+        {
+          en: { days_one: '1 day', days_other: '{{count}} days' },
+          es: { days_one: '1 día', days_other: '{{count}} días' },
+        },
+        { 'x.tsx': "t('days')" },
+      ),
+    ).toEqual([]);
+  });
   it('fails on a missing key, an unknown used key and an empty value', () => {
     const problems = checkParity({ en: { a: 'A', b: 'B' }, es: { a: '' } }, { 'x.tsx': "t('nope')" });
     expect(problems).toEqual(['"b" missing in es', 'x.tsx uses unknown key "nope"', '"a" is empty in es']);
@@ -27,6 +38,14 @@ describe('no raw tokens', () => {
     expect(
       findRawTokens('src/a.tsx', `<div className="w-[13px] bg-[#abcdef]" style={{ color: 'rgb(1,2,3)' }} />`),
     ).toHaveLength(3);
+  });
+  it('flags every CSS colour function', () => {
+    expect(
+      findRawTokens(
+        'src/a.css',
+        'a { color: lab(50% 40 59); b: lch(52 72 50); c: hwb(0 0% 0%); d: color(display-p3 1 0 0) }',
+      ),
+    ).toHaveLength(4);
   });
   it('ignores comments and non-colour hashes', () => {
     expect(
@@ -53,6 +72,15 @@ describe('bundle budget', () => {
   });
   it('fails when over budget', () => {
     expect(checkBundle(manifest, () => 200 * 1024, 170).problems[0]).toMatch(/budget/);
+  });
+  it('fails when a coach module is merged into an initial chunk', () => {
+    const problems = checkBundle(
+      manifest,
+      () => 1,
+      170,
+      (f) => (f === 'assets/vendor.js' ? ['src/coach/roster.ts'] : []),
+    ).problems;
+    expect(problems).toEqual(['coach module src/coach/roster.ts merged into initial chunk assets/vendor.js']);
   });
   it('fails when coach code is imported eagerly', () => {
     const bad: Manifest = {

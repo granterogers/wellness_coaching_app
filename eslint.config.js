@@ -30,7 +30,7 @@ export default tseslint.config(
         'error',
         {
           selector:
-            'CallExpression[callee.object.name=/^(describe|it|test)$/][callee.property.name=/^(only|skip|fixme|fail)$/]',
+            'MemberExpression[property.name=/^(only|skip|skipIf|runIf|fixme|todo|fail|fails)$/]:matches([object.name=/^(describe|it|test|bench|suite)$/], [object.object.name=/^(describe|it|test|bench|suite)$/], [object.object.object.name=/^(describe|it|test|bench|suite)$/])',
           message: 'Focused, skipped or expected-to-fail tests are not allowed. See docs/TESTING.md.',
         },
       ],

@@ -8,7 +8,7 @@ export const TOKEN_FILES = new Set(['src/styles/tokens.css']);
 
 const HEX = /(?<![\w&])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b/g;
 const PX = /(?<![\w.-])-?\d*\.?\d+px\b/g;
-const RGB = /\b(?:rgba?|hsla?|oklch|oklab)\(\s*[\d.]/g;
+const RGB = /\b(?:rgba?|hsla?|hwb|lab|lch|oklch|oklab|color)\(\s*[\d.a-z-]/g;
 
 export function findRawTokens(file: string, source: string): string[] {
   if (TOKEN_FILES.has(file)) return [];
