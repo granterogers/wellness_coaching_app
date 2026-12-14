@@ -72,7 +72,6 @@
     "5": "Bright"
   },
   "ui": {
-    "done": "Done",
     "queued": "Saved on this device",
     "offline": "You’re offline. Ticks are saved and will sync.",
     "loading": "Loading your practices",

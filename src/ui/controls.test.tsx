@@ -100,6 +100,20 @@ describe('TextField', () => {
     render(<TextField label="Email" id="email" />);
     expect(screen.getByLabelText('Email')).toHaveAttribute('id', 'email');
   });
+
+  it('adds its message to the caller’s describedby, class and invalid flag instead of dropping them', () => {
+    render(
+      <>
+        <p id="timer">Resend in 30 seconds</p>
+        <TextField label="Code" hint="6 digits" aria-describedby="timer" className="otp" />
+        <TextField label="Server" aria-invalid />
+      </>,
+    );
+    const code = screen.getByLabelText('Code');
+    expect(code).toHaveAccessibleDescription('Resend in 30 seconds 6 digits');
+    expect(code).toHaveClass('field-input', 'otp');
+    expect(screen.getByLabelText('Server')).toHaveAttribute('aria-invalid', 'true');
+  });
 });
 
 describe('States', () => {
@@ -167,5 +181,24 @@ describe('PracticeCard', () => {
       />,
     );
     expect(screen.getByText(/Saved on this device/)).toBeInTheDocument();
+  });
+
+  it('ticking offline keeps the name; the queued note is the description', () => {
+    const { rerender } = render(<PracticeCard type="yoga" title="Yoga" detail="20 minutes" done={false} />);
+    const exactName = /^Yoga\s*20 minutes$/;
+    const card = screen.getByRole('button', { name: exactName });
+    expect(card).not.toHaveAttribute('aria-describedby');
+    rerender(
+      <PracticeCard
+        type="yoga"
+        title="Yoga"
+        detail="20 minutes"
+        done
+        queued
+        queuedLabel="Saved on this device"
+      />,
+    );
+    expect(card).toHaveAccessibleName(exactName);
+    expect(card).toHaveAccessibleDescription('Saved on this device');
   });
 });

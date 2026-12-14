@@ -6,6 +6,9 @@ export function TextField({
   error,
   force,
   id: idProp,
+  className,
+  'aria-describedby': describedBy,
+  'aria-invalid': invalid,
   ...rest
 }: InputHTMLAttributes<HTMLInputElement> & {
   label: string;
@@ -25,9 +28,11 @@ export function TextField({
       <input
         {...rest}
         id={id}
-        className="field-input"
-        aria-invalid={error ? true : undefined}
-        aria-describedby={message ? messageId : undefined}
+        className={className ? `field-input ${className}` : 'field-input'}
+        aria-invalid={error ? true : invalid}
+        aria-describedby={
+          [describedBy, message ? messageId : undefined].filter(Boolean).join(' ') || undefined
+        }
         data-force={force}
       />
       {message && (

@@ -72,7 +72,6 @@
     "5": "Vitalidad"
   },
   "ui": {
-    "done": "Hecha",
     "queued": "Guardado en este dispositivo",
     "offline": "Estás sin conexión. Lo que marques se guarda y se sincronizará.",
     "loading": "Cargando tus prácticas",

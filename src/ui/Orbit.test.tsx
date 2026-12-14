@@ -111,4 +111,10 @@ describe('orbit geometry as rendered', () => {
     const eight = Array.from({ length: 8 }, () => day(true));
     expect(() => render(<OrbitWeek days={eight} todayIndex={0} label="w" />)).toThrow(RangeError);
   });
+
+  it('an empty week (loading, or nothing planned) draws an empty orbit instead of failing', () => {
+    render(<OrbitWeek days={[]} todayIndex={-1} label="This week" />);
+    const img = screen.getByRole('img', { name: 'This week' });
+    expect(img.querySelectorAll('circle')).toHaveLength(0);
+  });
 });

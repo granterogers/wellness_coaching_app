@@ -109,7 +109,11 @@ export function OrbitDay({
   );
 }
 
-/** `days` is Monday-first; `todayIndex` (0–6) marks today's ring, or -1 for a past week. */
+/**
+ * `days` is Monday-first; `todayIndex` (0–6) marks today's ring, or -1 for a past week. An empty
+ * week (still loading, or nothing planned) draws an empty orbit rather than failing; more than seven
+ * days is a programme bug and still throws.
+ */
 export function OrbitWeek({
   days,
   todayIndex,
@@ -120,7 +124,7 @@ export function OrbitWeek({
   label: string;
 }) {
   const { inner, gap, pointR, haloR } = GEOMETRY.week;
-  const { radii } = weekLayout(inner, gap, pointR, haloR, days.length);
+  const radii = days.length === 0 ? [] : weekLayout(inner, gap, pointR, haloR, days.length).radii;
   return (
     <svg className="orbit orbit-week" viewBox={`0 0 ${VIEW} ${VIEW}`} role="img" aria-label={label}>
       {days.map((day, i) => (

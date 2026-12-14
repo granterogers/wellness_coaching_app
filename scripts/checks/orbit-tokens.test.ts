@@ -1,6 +1,8 @@
 // The orbit's stroke is set in viewBox units per size (tokens.css), so it only renders at
 // --orbit-stroke if each `--orbit-sw-<size>` matches its `--orbit-<size>`. A size change without
-// its stroke would silently thicken or thin the rings.
+// its stroke would silently thicken or thin the rings. One declared exception: the week orbit
+// shrinks with its container below 288 px (`min(var(--orbit-week), 100%)`), and its strokes, points
+// and halos shrink with it (about 1.2 px at 276 px of content width).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
