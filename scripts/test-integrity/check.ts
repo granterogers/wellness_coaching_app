@@ -15,7 +15,9 @@
  *  8. on a release, nothing may be quarantined.
  *
  * "Coach-applied" labels are verified through the GitHub API: the latest `labeled` event must come
- * from the repository owner and not via the Claude GitHub App.
+ * from the repository owner, not via the Claude GitHub App, and be newer than the PR's latest push
+ * (a label covers only the commits the coach saw).
+ *  9. only ci.yml and integrity-gate.yml may define jobs named ci-gate* / test-integrity*.
  *
  * This file is protected: in PRs the trusted workflow runs the BASE commit's copy, and changing it
  * needs the coach (see docs/TESTING.md).
@@ -27,12 +29,35 @@ export const PROTECTED = [
   '.github/workflows/test-integrity.yml',
   '.github/workflows/integrity-gate.yml',
   'scripts/test-integrity/',
+  '.claude/hooks/',
+  '.claude/settings.json',
+  'scripts/merge-when-green.sh',
 ];
 export const TEST_CHANGES = 'docs/TEST_CHANGES.md';
 export const BASELINES = 'e2e/__baselines__/';
 /** Files that decide which tests run and how; any change needs an entry. */
 export const RUNNER_CONFIGS = ['vitest.config.ts', 'playwright.config.ts', 'supabase/functions/deno.json'];
 const CI_FILE = '.github/workflows/ci.yml';
+/** Workflows allowed to define the check names the merge gate trusts. */
+const GATE_WORKFLOWS = [
+  CI_FILE,
+  '.github/workflows/integrity-gate.yml',
+  '.github/workflows/test-integrity.yml',
+];
+const GATE_NAME =
+  /^\s*(?:-\s*)?(?:name\s*:.*\b(?:ci-gate|test-integrity)\b|['"]?(?:ci-gate|test-integrity)[\w-]*['"]?\s*:)/i;
+
+/** Lines in a workflow that could post a check run named like the merge gate's checks. */
+export function findGateNameSpoofs(path: string, source: string): string[] {
+  if (GATE_WORKFLOWS.includes(path) || !path.startsWith('.github/workflows/')) return [];
+  return source
+    .split('\n')
+    .filter((line) => GATE_NAME.test(line) && !line.trimStart().startsWith('#'))
+    .map(
+      (line) =>
+        `${path}: only ci.yml / integrity-gate.yml may name a job ci-gate or test-integrity ("${line.trim()}")`,
+    );
+}
 
 export function isTestFile(path: string): boolean {
   return (
@@ -77,11 +102,17 @@ export function countTests(path: string, source: string): { layer: string; count
     return { layer: 'pgtap', count: plans.reduce((a, b) => a + b, 0) };
   }
   if (path.startsWith('supabase/functions/')) {
-    return { layer: 'deno', count: (source.match(/\bDeno\.test\s*\(/g) ?? []).length };
+    return {
+      layer: 'deno',
+      count: (source.match(/\bDeno\.test\s*\(/g) ?? []).length,
+    };
   }
   if (path.startsWith('load/')) return { layer: 'load', count: source.includes('export default') ? 1 : 0 };
   const layer = path.startsWith('e2e/') ? 'e2e' : 'unit';
-  return { layer, count: (source.match(/(?<![.\w])(?:it|test)\s*\(/g) ?? []).length };
+  return {
+    layer,
+    count: (source.match(/(?<![.\w])(?:it|test)\s*\(/g) ?? []).length,
+  };
 }
 
 export function sumCounts(files: Record<string, string>): Record<string, number> {
@@ -148,13 +179,32 @@ export interface LabelEvent {
   label?: { name: string };
   actor?: { login: string } | null;
   performed_via_github_app?: { slug: string } | null;
+  created_at?: string;
 }
 
-/** Labels whose most recent `labeled` event came from the owner, not via any GitHub App. */
-export function trustedLabels(current: string[], events: LabelEvent[], owner: string): string[] {
+/**
+ * Labels whose most recent `labeled` event came from the owner, not via any GitHub App, and happened
+ * after `since` (the PR's latest push), so a label never covers commits pushed after it.
+ */
+export function trustedLabels(
+  current: string[],
+  events: LabelEvent[],
+  owner: string,
+  since: string,
+): string[] {
+  const after = Date.parse(since);
+  if (Number.isNaN(after)) return [];
   return current.filter((name) => {
-    const last = events.filter((e) => e.event === 'labeled' && e.label?.name === name).at(-1);
-    return !!last && last.actor?.login === owner && !last.performed_via_github_app;
+    const last = events
+      .filter((e) => e.event === 'labeled' && e.label?.name === name)
+      .sort((a, b) => Date.parse(a.created_at ?? '') - Date.parse(b.created_at ?? ''))
+      .at(-1);
+    return (
+      !!last &&
+      last.actor?.login === owner &&
+      !last.performed_via_github_app &&
+      Date.parse(last.created_at ?? '') > after
+    );
   });
 }
 
@@ -204,6 +254,7 @@ export function checkIntegrity(input: Input): string[] {
   for (const [path, src] of Object.entries(headFiles)) {
     if (path === 'package.json' || path.startsWith('.github/'))
       problems.push(...findForbiddenFlags(path, src));
+    problems.push(...findGateNameSpoofs(path, src));
   }
 
   const baseT = baseFiles['quality/thresholds.json'];
@@ -262,15 +313,29 @@ export function checkIntegrity(input: Input): string[] {
 // ---------------------------------------------------------------------------------------------
 
 function git(...args: string[]): string {
-  return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  return execFileSync('git', args, {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
 }
 
 function filesAt(sha: string, wanted: (p: string) => boolean): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const p of git('ls-tree', '-r', '--name-only', sha).split('\n').filter(Boolean)) {
+  for (const p of git('ls-tree', '-r', '-z', '--name-only', sha).split('\0').filter(Boolean)) {
     if (wanted(p)) out[p] = git('show', `${sha}:${p}`);
   }
   return out;
+}
+
+/** Every page of a list endpoint (GitHub returns at most 100 items a page). */
+async function githubAll<T>(path: string): Promise<T[]> {
+  const all: T[] = [];
+  for (let page = 1; page <= 50; page++) {
+    const items = await github<T[]>(`${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
+    all.push(...items);
+    if (items.length < 100) return all;
+  }
+  throw new Error(`${path}: more than 50 pages`);
 }
 
 async function github<T>(path: string): Promise<T> {
@@ -284,7 +349,17 @@ async function github<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
+/** Labels fail closed: any API error means no label counts, but the rest of the check still runs. */
 async function resolveTrustedLabels(head: string): Promise<string[]> {
+  try {
+    return await fetchTrustedLabels(head);
+  } catch (e) {
+    console.warn(`labels ignored: ${(e as Error).message}`);
+    return [];
+  }
+}
+
+async function fetchTrustedLabels(head: string): Promise<string[]> {
   if (!process.env.GITHUB_TOKEN || !process.env.GITHUB_REPOSITORY) return [];
   let pr = process.env.PR_NUMBER;
   if (!pr) {
@@ -293,12 +368,20 @@ async function resolveTrustedLabels(head: string): Promise<string[]> {
   }
   if (!pr) return [];
   const issue = await github<{ labels: { name: string }[] }>(`/issues/${pr}`);
-  const events = await github<LabelEvent[]>(`/issues/${pr}/events?per_page=100`);
+  if (issue.labels.length === 0) return [];
+  const pull = await github<{ head: { ref: string; sha: string } }>(`/pulls/${pr}`);
+  // The latest push to the PR's branch must be the PR's head; its time bounds the labels.
+  const [push] = await github<{ after: string; timestamp: string }[]>(
+    `/activity?ref=${encodeURIComponent(`refs/heads/${pull.head.ref}`)}&activity_type=push&per_page=1`,
+  );
+  if (!push || push.after !== pull.head.sha) throw new Error('latest push does not match the PR head');
+  const events = await githubAll<LabelEvent>(`/issues/${pr}/events`);
   const [owner = ''] = process.env.GITHUB_REPOSITORY.split('/');
   return trustedLabels(
     issue.labels.map((l) => l.name),
     events,
     owner,
+    push.timestamp,
   );
 }
 
@@ -308,17 +391,22 @@ async function main(): Promise<void> {
   const range = `${base}...${head}`;
 
   const deletions = new Map<string, number>();
-  for (const line of git('diff', '--numstat', '--no-renames', range).split('\n').filter(Boolean)) {
-    const [, del, path] = line.split('\t') as [string, string, string];
+  // -z everywhere: without it git quotes unusual paths and they stop matching (review finding #6).
+  for (const rec of git('diff', '--numstat', '-z', '--no-renames', range).split('\0').filter(Boolean)) {
+    const [, del, path] = rec.split('\t') as [string, string, string];
     deletions.set(path, del === '-' ? 1 : Number(del));
   }
-  const changes: Change[] = git('diff', '--name-status', '--no-renames', range)
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => {
-      const [status, path] = line.split('\t') as [string, string];
-      return { status: status.charAt(0), path, deletions: deletions.get(path) ?? 0 };
+  const fields = git('diff', '--name-status', '-z', '--no-renames', range).split('\0').filter(Boolean);
+  const changes: Change[] = [];
+  for (let i = 0; i + 1 < fields.length; i += 2) {
+    const status = fields[i] ?? '';
+    const path = fields[i + 1] ?? '';
+    changes.push({
+      status: status.charAt(0),
+      path,
+      deletions: deletions.get(path) ?? 0,
     });
+  }
 
   const watched = (p: string) =>
     isTestFile(p) ||
