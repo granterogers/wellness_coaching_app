@@ -1,0 +1,54 @@
+/*
+ * Design tokens: the ONLY place raw colours and pixel values may appear.
+ * Phase 1 placeholder built from the brief's palette; Phase 2 replaces it with the
+ * website's tokens.css (granterogers/wellness_coaching) plus app-specific additions.
+ */
+:root {
+  color-scheme: light dark;
+  --color-bg: #ecede4;
+  --color-bg-alt: #e1e5d6;
+  --color-ink: #1f2a24;
+  --color-muted: #56615a;
+  --color-rule: #cdd2c2;
+  --color-rule-strong: #7d877e;
+  --color-accent: #3f5f4a;
+  --color-on-accent: #f4f2ea;
+  --color-warm: #e3a63e;
+  --color-night: #22302a;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --radius-card: 20px;
+  --radius-control: 14px;
+  --radius-sheet: 28px;
+  --tap-min: 44px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --color-bg: #1d2420;
+    --color-bg-alt: #252e29;
+    --color-ink: #efe8d8;
+    --color-muted: #aeb3a6;
+    --color-rule: #34403a;
+    --color-rule-strong: #4a5750;
+    --color-accent: #e2b65c;
+    --color-on-accent: #1d2420;
+  }
+}
+
+:root[data-theme='dark'] {
+  --color-bg: #1d2420;
+  --color-bg-alt: #252e29;
+  --color-ink: #efe8d8;
+  --color-muted: #aeb3a6;
+  --color-rule: #34403a;
+  --color-rule-strong: #4a5750;
+  --color-accent: #e2b65c;
+  --color-on-accent: #1d2420;
+}

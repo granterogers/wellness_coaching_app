@@ -1,0 +1,9 @@
+{
+  "app": { "name": "Grant Rogers Wellness", "loading": "Just a moment…" },
+  "today": { "title": "Today", "empty": "No practices today. Rest is practice too." },
+  "join": { "title": "Welcome" },
+  "coach": { "title": "Coach" },
+  "styleguide": { "title": "Style guide" },
+  "notFound": { "title": "This page has wandered off.", "home": "Back to today" },
+  "update": { "ready": "A fresh version is ready", "reload": "Refresh" }
+}

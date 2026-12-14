@@ -1,0 +1,43 @@
+# Testing
+
+## Lanes
+
+| Lane  | Layers                                                                                                                                         | When                                                   | Budget              |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | ------------------- |
+| Fast  | static (tsc, ESLint incl. import boundaries, Prettier, i18n parity, raw tokens, bundle budget) + unit (Vitest, coverage ≥90% on `src/shared`)  | draft PRs, pushes to `main`, locally via the Stop hook | < 4 min             |
+| Full  | fast + pgTAP + Edge Functions + e2e (WebKit all tests; Chromium `@core` on PRs, all on releases) + a11y + installability + visual + Lighthouse | PRs marked ready, manual runs, releases                | < 15 min wall clock |
+| Heavy | k6 load, 90-day simulation, Stryker, security scans                                                                                            | weekly + before every release                          | —                   |
+
+`ci-gate` is the single check that decides mergeability; it `needs:` every job and
+`test-integrity`.
+
+## Rules (brief §0.5, §19.3, §19.7)
+
+- No `.only`, `.skip`, `.fixme`, `.fail`, `todo`, `x`-prefixed tests, Deno `ignore/only`, pgTAP
+  `skip()`, or retries anywhere. Thresholds live in `quality/thresholds.json` and may only get
+  stricter.
+- Adding tests needs nothing extra. Changing an existing test so it loses lines, deleting a test,
+  or changing a visual baseline needs an entry in `docs/TEST_CHANGES.md` naming the file and the
+  reason; baselines also need the `update-baselines` PR label.
+- A flaky test may be quarantined only with an issue and a `- QUARANTINED: <file> (<issue>)` line
+  in `docs/TEST_CHANGES.md`; releases are blocked while any line exists.
+- Platform limits are declared, not skipped: a test tagged `@chromium-only` does not run on the
+  WebKit project because Playwright's WebKit build cannot run service workers. Each tag is listed
+  here:
+  - `@chromium-only`: service worker registration/control, offline reload.
+
+## test-integrity
+
+`scripts/test-integrity/check.ts`, run by `.github/workflows/test-integrity.yml`. It uses the
+**base commit's** copy of the script, so a change cannot weaken the check that judges it. It fails
+when: protected files change; markers appear; retries are added; thresholds loosen or disappear;
+the per-layer test count drops (unit, e2e, pgTAP plan totals, Deno, load); existing tests or
+baselines change without a `docs/TEST_CHANGES.md` entry; or a release is attempted with a
+quarantined test. Changing the protected files themselves needs the coach (label
+`integrity-change` plus an entry), and Claude's hooks block editing them.
+
+## Local
+
+- `pnpm test:fast` before every commit (the Stop hook runs it too).
+- E2E locally on Chromium: `pnpm build && pnpm test:e2e --project=desktop-chromium`.
+- Database: `pnpm db:start && pnpm db:reset && pnpm db:test`.

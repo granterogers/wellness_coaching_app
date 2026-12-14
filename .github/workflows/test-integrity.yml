@@ -1,0 +1,57 @@
+# PROTECTED (brief §19.7). Changing this file needs the coach; see docs/TESTING.md.
+# Reusable: called by ci.yml on every PR/push and by the release workflow before any deploy.
+name: test-integrity
+
+on:
+  workflow_call:
+    inputs:
+      base_sha:
+        description: Commit to compare against (defaults from the triggering event).
+        type: string
+        default: ''
+      is_release:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  test-integrity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Resolve base commit
+        id: base
+        env:
+          INPUT_BASE: ${{ inputs.base_sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          base="${INPUT_BASE:-${PR_BASE:-$PUSH_BEFORE}}"
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            base="$(git rev-parse HEAD~1 2>/dev/null || git rev-parse HEAD)"
+          fi
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
+      - name: Run the check from the base commit when it exists there
+        env:
+          BASE_SHA: ${{ steps.base.outputs.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          IS_RELEASE: ${{ inputs.is_release }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/integrity"
+          if git cat-file -e "$BASE_SHA:scripts/test-integrity/check.ts" 2>/dev/null; then
+            git show "$BASE_SHA:scripts/test-integrity/check.ts" > "$RUNNER_TEMP/integrity/check.ts"
+            echo "Using check.ts from base $BASE_SHA"
+          else
+            cp scripts/test-integrity/check.ts "$RUNNER_TEMP/integrity/check.ts"
+            echo "check.ts is new in this change; using the head copy"
+          fi
+          node "$RUNNER_TEMP/integrity/check.ts" | tee -a "$GITHUB_STEP_SUMMARY"

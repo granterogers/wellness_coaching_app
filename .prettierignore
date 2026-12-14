@@ -1,0 +1,8 @@
+dist
+coverage
+pnpm-lock.yaml
+playwright-report
+test-results
+artifacts
+COACH_APP_BUILD_PROMPT.md
+supabase/.temp
