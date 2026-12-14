@@ -1,6 +1,11 @@
 @import 'tailwindcss';
 @import './tokens.css';
 
+/* Remove Tailwind's default palette so only token colours exist (no bg-red-500 escape hatch). */
+@theme {
+  --color-*: initial;
+}
+
 @theme inline {
   --color-bg: var(--color-bg);
   --color-bg-alt: var(--color-bg-alt);

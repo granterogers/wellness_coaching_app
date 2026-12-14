@@ -27,9 +27,13 @@ export function checkParity(locales: Record<string, Tree>, sources: Record<strin
       if (!keys.has(key)) problems.push(`"${key}" missing in ${locale}`);
     }
   }
+  // i18next plurals: t('days', { count }) resolves to days_one / days_other (and _zero, _many…).
+  const known = (key: string) =>
+    all.has(key) ||
+    [...all].some((k) => k.startsWith(`${key}_`) && /_(zero|one|two|few|many|other)$/.test(k));
   for (const [file, src] of Object.entries(sources)) {
     for (const key of usedKeys(src)) {
-      if (!all.has(key)) problems.push(`${file} uses unknown key "${key}"`);
+      if (!known(key)) problems.push(`${file} uses unknown key "${key}"`);
     }
   }
   for (const [locale, tree] of Object.entries(locales)) {

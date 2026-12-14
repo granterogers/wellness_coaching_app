@@ -32,11 +32,15 @@ export function checkBundle(
   manifest: Manifest,
   sizeOf: (file: string) => number,
   budgetKb: number,
+  modulesOf: (file: string) => string[] = () => [],
 ): { problems: string[]; totalKb: number } {
   const chunks = initialChunks(manifest);
   const problems: string[] = [];
   for (const c of chunks) {
     if (c.src?.startsWith('src/coach/')) problems.push(`coach code in initial bundle: ${c.src}`);
+    for (const m of modulesOf(c.file)) {
+      if (m.startsWith('src/coach/')) problems.push(`coach module ${m} merged into initial chunk ${c.file}`);
+    }
   }
   const totalKb = chunks.filter((c) => c.file.endsWith('.js')).reduce((s, c) => s + sizeOf(c.file), 0) / 1024;
   if (totalKb > budgetKb) problems.push(`initial JS ${totalKb.toFixed(1)} KB gz > budget ${budgetKb} KB`);
@@ -46,10 +50,15 @@ export function checkBundle(
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dist = join(process.cwd(), 'dist');
   const manifest = JSON.parse(readFileSync(join(dist, '.vite/manifest.json'), 'utf8')) as Manifest;
+  const modules = JSON.parse(readFileSync(join(dist, '.vite/chunk-modules.json'), 'utf8')) as Record<
+    string,
+    string[]
+  >;
   const { problems, totalKb } = checkBundle(
     manifest,
     (f) => gzipSync(readFileSync(join(dist, f))).length,
     thresholds.bundle.clientInitialJsGzipKb,
+    (f) => modules[f] ?? [],
   );
   console.log(
     `initial client JS: ${totalKb.toFixed(1)} KB gzipped (budget ${thresholds.bundle.clientInitialJsGzipKb} KB)`,

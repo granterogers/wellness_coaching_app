@@ -12,7 +12,7 @@ export default defineConfig({
   forbidOnly: true,
   retries: thresholds.retries.playwright,
   workers: CI ? 2 : undefined,
-  reporter: CI ? [['blob'], ['github']] : [['list'], ['html', { open: 'never' }]],
+  reporter: CI ? [['github'], ['html', { open: 'never' }]] : [['list'], ['html', { open: 'never' }]],
   expect: {
     toHaveScreenshot: { maxDiffPixelRatio: thresholds.visual.maxDiffPixelRatio, animations: 'disabled' },
   },
