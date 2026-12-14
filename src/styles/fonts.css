@@ -19,12 +19,12 @@
   font-style: normal;
   font-display: swap;
   font-weight: 400;
-  src: url('/fonts/ibm-plex-mono-latin-400-normal.woff2') format('woff2');
+  src: url('/fonts/IBMPlexMono-Regular-Latin1.woff2') format('woff2');
 }
 @font-face {
   font-family: 'IBM Plex Mono';
   font-style: normal;
   font-display: swap;
   font-weight: 500;
-  src: url('/fonts/ibm-plex-mono-latin-500-normal.woff2') format('woff2');
+  src: url('/fonts/IBMPlexMono-Medium-Latin1.woff2') format('woff2');
 }

@@ -2,10 +2,15 @@
 @import './fonts.css';
 @import './tokens.css';
 
-/* Remove Tailwind's default palette and fonts so only tokens exist (no bg-red-500 escape hatch). */
+/* Remove Tailwind's default palette, fonts, type, radius, shadow and easing scales so only tokens
+   exist (no bg-red-500 or text-2xl escape hatch). */
 @theme {
   --color-*: initial;
   --font-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --ease-*: initial;
 }
 
 @theme inline {
