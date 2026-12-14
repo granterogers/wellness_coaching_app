@@ -106,6 +106,14 @@
 }
 
 @layer components {
+  /* Line glyphs (src/ui/Glyph.tsx): 1.25 user units in a 24-unit viewBox = 1.25 px at 24 px. */
+  .glyph {
+    inline-size: var(--glyph);
+    block-size: var(--glyph);
+    stroke-width: var(--glyph-stroke);
+    flex: none;
+  }
+
   /* Orbit (src/ui/Orbit.tsx). Strokes stay 1.25 CSS px at any size. */
   .orbit {
     display: block;
