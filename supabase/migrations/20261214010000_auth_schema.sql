@@ -8,20 +8,20 @@
 -- Helpers that do not touch tables
 -- ---------------------------------------------------------------------------------------------
 
--- True for a name Postgres can resolve as a time zone (IANA names such as Europe/London).
+-- True for an IANA zone name (Europe/London, America/Argentina/Buenos_Aires) or UTC that this
+-- server's tz database knows. POSIX strings such as 'XYZ-14' resolve in Postgres but make
+-- JavaScript's Intl throw, and posix/ and right/ are tzdata internals, so all are refused.
+-- STABLE (tzdata can change), so it runs from a trigger rather than a CHECK constraint.
 create function app.is_valid_timezone(tz text) returns boolean
-language plpgsql immutable
+language sql stable
 set search_path = ''
 as $$
-begin
-  if tz is null or tz = '' then return false; end if;
-  perform timestamptz '2000-01-01 00:00:00+00' at time zone tz;
-  return true;
-exception when others then
-  return false;
-end
+  select tz is not null
+     and tz ~ '^(UTC|[A-Z][A-Za-z_]+(/[A-Za-z0-9_+-]+)+)$'
+     and tz !~ '^(posix|right)/'
+     and exists (select 1 from pg_catalog.pg_timezone_names n where n.name = tz)
 $$;
--- CHECK constraints run with the caller's privileges.
+-- Triggers run with the caller's privileges.
 grant execute on function app.is_valid_timezone(text) to authenticated, service_role;
 
 -- The caller passed TOTP in this session (coach policies require it, brief §5).
@@ -40,12 +40,28 @@ create table public.profiles (
   role text not null check (role in ('coach', 'client')),
   full_name text not null check (char_length(full_name) between 1 and 120),
   locale text not null default 'en' check (locale in ('en', 'es')),
-  timezone text not null default 'Europe/London' check (app.is_valid_timezone(timezone)),
+  timezone text not null default 'Europe/London',
   reminder_time time,
-  avatar_path text check (avatar_path is null or char_length(avatar_path) <= 300),
+  -- Storage key under the owner's own folder, so nothing can point at another person's object.
+  avatar_path text check (avatar_path is null or (char_length(avatar_path) <= 300
+    and starts_with(avatar_path, id::text || '/') and strpos(avatar_path, '..') = 0)),
   created_at timestamptz not null default now()
 );
 comment on table public.profiles is 'One row per person. role changes only via scripts/make-coach.sql.';
+
+create function app.profiles_check_timezone() returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if not app.is_valid_timezone(new.timezone) then
+    raise exception 'unknown time zone: %', new.timezone using errcode = '23514';
+  end if;
+  return new;
+end
+$$;
+create trigger profiles_check_timezone before insert or update of timezone on public.profiles
+  for each row execute function app.profiles_check_timezone();
 
 create table public.coach_clients (
   coach_id uuid not null references public.profiles (id) on delete cascade,
@@ -60,6 +76,23 @@ create table public.coach_clients (
 );
 create index coach_clients_client_id_idx on public.coach_clients (client_id);
 comment on table public.coach_clients is 'Coach ↔ client link. Status changes via activate_my_membership / set_client_status.';
+
+-- A link always joins a coach to a client.
+create function app.coach_clients_check_roles() returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  if not exists (select 1 from public.profiles where id = new.coach_id and role = 'coach')
+     or not exists (select 1 from public.profiles where id = new.client_id and role = 'client') then
+    raise exception 'a link must join a coach to a client' using errcode = '23514';
+  end if;
+  return new;
+end
+$$;
+revoke execute on function app.coach_clients_check_roles() from public;
+create trigger coach_clients_check_roles before insert or update of coach_id, client_id on public.coach_clients
+  for each row execute function app.coach_clients_check_roles();
 
 create table public.client_settings (
   client_id uuid primary key references public.profiles (id) on delete cascade,
@@ -149,7 +182,15 @@ as $$
      where c.user_id = client and c.kind = 'health_data'
      order by c.id desc limit 1), false)
 $$;
-comment on function app.has_health_consent(uuid) is 'rpc: policy helper (latest health_data consent)';
+comment on function app.has_health_consent(uuid) is
+  'Latest health_data consent of any user. Not granted to authenticated: reached only through the definer helpers below.';
+
+-- The caller's own latest health-data consent is granted.
+create function app.i_have_health_consent() returns boolean
+language sql stable security definer
+set search_path = ''
+as $$ select app.has_health_consent((select auth.uid())) $$;
+comment on function app.i_have_health_consent() is 'rpc: policy helper (caller''s own health_data consent)';
 
 -- The calling coach may see a client's health data: linked past the invite and consent granted
 -- (withdrawing consent hides the client's data from coach views, brief §6).
@@ -162,8 +203,9 @@ as $$
 $$;
 comment on function app.coach_reads_health(uuid) is 'rpc: policy helper (coach may read health data)';
 
-grant execute on function app.is_coach(), app.coach_link_status(uuid), app.has_health_consent(uuid),
+grant execute on function app.is_coach(), app.coach_link_status(uuid), app.i_have_health_consent(),
   app.coach_reads_health(uuid) to authenticated, service_role;
+grant execute on function app.has_health_consent(uuid) to service_role;
 
 -- ---------------------------------------------------------------------------------------------
 -- Privileges: start from nothing, then grant per column.
@@ -179,6 +221,9 @@ grant update (reminders_enabled, theme) on public.client_settings to authenticat
 grant insert (user_id, kind, granted, policy_version) on public.consents to authenticated;
 grant insert (client_id, has_injury, has_condition, is_pregnant, details, policy_version)
   on public.screenings to authenticated;
+
+-- Identity inserts need no sequence grant; setval() by a caller would break every later insert.
+revoke all on sequence public.consents_id_seq from anon, authenticated;
 
 grant all on public.profiles, public.coach_clients, public.client_settings, public.consents,
   public.screenings to service_role;
@@ -220,20 +265,21 @@ create policy client_settings_update_self on public.client_settings for update t
 create policy client_settings_select_coach on public.client_settings for select to authenticated
   using (app.coach_link_status(client_id) in ('active', 'paused', 'ended'));
 
--- consents: the user appends and reads their own; the coach reads them for any linked client
--- (a withdrawal is itself something the coach must see, brief §7).
+-- consents: the user appends and reads their own; the coach reads them past the invite (a
+-- withdrawal is itself something the coach must see, brief §7; an invite shows profile + status only).
 create policy consents_select_self on public.consents for select to authenticated
   using (user_id = (select auth.uid()));
 create policy consents_insert_self on public.consents for insert to authenticated
   with check (user_id = (select auth.uid()));
 create policy consents_select_coach on public.consents for select to authenticated
-  using (app.coach_link_status(user_id) is not null);
+  using (app.coach_link_status(user_id) in ('active', 'paused', 'ended'));
 
--- screenings: the client inserts and reads their own; the coach reads with health consent.
+-- screenings: the client reads their own and records one only with current health-data consent
+-- (withdrawal pauses logging, brief §6); the coach reads with health consent.
 create policy screenings_select_self on public.screenings for select to authenticated
   using (client_id = (select auth.uid()));
 create policy screenings_insert_self on public.screenings for insert to authenticated
-  with check (client_id = (select auth.uid()));
+  with check (client_id = (select auth.uid()) and (select app.i_have_health_consent()));
 create policy screenings_select_coach on public.screenings for select to authenticated
   using (app.coach_reads_health(client_id));
 
@@ -254,8 +300,9 @@ $$;
 comment on function public.activate_my_membership() is 'rpc: client marks their invite accepted';
 grant execute on function public.activate_my_membership() to authenticated;
 
--- The coach (AAL2) pauses, resumes or ends a linked client. An invite becomes active only when
--- the client signs in, and an ended link stays ended (read-only until retention).
+-- The coach (AAL2) pauses, resumes or ends a linked client, or withdraws an invite (invited →
+-- ended). An invite becomes active only when the client signs in, and an ended link stays ended
+-- (read-only until retention). ends_on is the client's local date.
 create function public.set_client_status(client uuid, new_status text) returns void
 language plpgsql volatile security definer
 set search_path = ''
@@ -266,14 +313,17 @@ begin
   if current is null then
     raise exception 'not allowed' using errcode = '42501';
   end if;
-  if new_status not in ('active', 'paused', 'ended')
-     or current in ('invited', 'ended')
+  if new_status is null
+     or new_status not in ('active', 'paused', 'ended')
+     or current = 'ended'
+     or (current = 'invited' and new_status <> 'ended')
      or current = new_status then
     raise exception 'invalid status change: % -> %', current, new_status using errcode = '22023';
   end if;
   update public.coach_clients
      set status = new_status,
-         ends_on = case when new_status = 'ended' then coalesce(ends_on, current_date) else ends_on end
+         ends_on = case when new_status = 'ended' then coalesce(ends_on, (now() at time zone (
+           select p.timezone from public.profiles p where p.id = client))::date) else ends_on end
    where coach_id = (select auth.uid()) and client_id = client;
 end
 $$;
@@ -289,7 +339,13 @@ begin
   if coalesce(app.coach_link_status(client) in ('active', 'paused'), false) is not true then
     raise exception 'not allowed' using errcode = '42501';
   end if;
+  if days is null or days not between 0 and 7 then
+    raise exception 'rest days must be 0 to 7' using errcode = '22023';
+  end if;
   update public.client_settings set rest_days_per_week = days where client_id = client;
+  if not found then
+    insert into public.client_settings (client_id, rest_days_per_week) values (client, days);
+  end if;
 end
 $$;
 comment on function public.set_rest_allowance(uuid, smallint) is 'rpc: coach sets the weekly rest-day allowance';

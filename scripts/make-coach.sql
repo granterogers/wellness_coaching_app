@@ -10,9 +10,12 @@ begin
   if uid is null then
     raise exception 'No Auth user with email %: create it first in Authentication → Users', coach_email;
   end if;
+  if exists (select 1 from public.profiles where id = uid and role = 'client') then
+    raise exception '% is a client: use a separate email for the coach account', coach_email;
+  end if;
   insert into public.profiles (id, role, full_name, locale, timezone)
   values (uid, 'coach', 'Grant Rogers', 'en', 'Europe/London')
-  on conflict (id) do update set role = 'coach';
+  on conflict (id) do nothing;
   raise notice 'Coach set: %', uid;
 end
 $$;
