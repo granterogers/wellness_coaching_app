@@ -62,3 +62,8 @@ any such line exists.
   - `supabase/functions/_shared/webpush_test.ts`: the three existing `sendPush` calls pass
     `LOCAL`, because `sendPush` now refuses endpoints that aren't https push services (SSRF guard)
     and the fake push service is local http. Assertions unchanged; two tests added.
+- 2026-12-14 · `supabase/functions/tests/push_runtime_test.ts`: sends the local stack's anon key
+  (JWT verification stays on instead of `--no-verify-jwt`), and the header comment says so. The
+  first CI run failed because the readiness probe accepted any status, including the stale
+  runtime's 401, so the test raced the restart. The probe now waits for the self-test's own 400.
+  Assertions unchanged.

@@ -8,10 +8,12 @@ import { buildPushPayload, sendPush } from '../_shared/webpush.ts';
 
 Deno.serve(async (req) => {
   if (!selftestAllowed(Deno.env)) return new Response('Not found', { status: 404 });
-  const { endpoint, keys } = (await req.json()) as {
-    endpoint: string;
-    keys: { p256dh: string; auth: string };
+  const { endpoint, keys } = ((await req.json().catch(() => ({}))) ?? {}) as {
+    endpoint?: string;
+    keys?: { p256dh: string; auth: string };
   };
+  // 400 on an empty body doubles as the readiness probe in CI.
+  if (typeof endpoint !== 'string' || !keys) return new Response('Bad request', { status: 400 });
   const started = performance.now();
   const vapid = await exportVapidKeys(await generateVapidKeys({ extractable: true }));
   const payload = buildPushPayload({
