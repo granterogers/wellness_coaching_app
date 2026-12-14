@@ -117,6 +117,12 @@ else may cost money without asking first.
   `https://[*.]host.domain[/path][/**]` for staging; `--project` must equal the target's own
   `SUPABASE_PROJECT_REF_STAGING` / `SUPABASE_PROJECT_REF_PRODUCTION`.
 
+## Brand
+
+- 2026-12-14 · Practice tints approved by the coach: heather `#DDD8E5` as the seventh tint
+  (meditation, paired with the website's dusk in dark), the deeper light honey `#EDC78E`, and the
+  dark sage `#3B4332`. Rationale in `docs/design-direction.md`.
+
 ## Spikes
 
 - **Web push (`jsr:@negrel/webpush@0.5.0`)**: works in Deno 2.9. It encrypts to a local push
