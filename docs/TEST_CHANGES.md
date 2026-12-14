@@ -72,3 +72,8 @@ any such line exists.
   `saveVapid()` helpers. No assertion was removed or loosened; new tests cover argument validation,
   dry run / check / apply against a fake API, secret scrubbing, the magic-link `{{ .Token }}` check,
   and the 0600 VAPID key file.
+- 2026-12-14 · `scripts/checks/tokens-contrast.test.ts` (PR `claude/p2-orbit`): the two selectors it
+  reads change from `:root {` / `:root[data-theme='dark']` to `[data-theme='light'] {` /
+  `[data-theme='dark'] {`, because `tokens.css` now scopes each theme to a `data-theme` attribute so
+  `/styleguide` can show both side by side. The same tokens are read and every assertion is
+  unchanged.
