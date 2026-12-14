@@ -43,7 +43,7 @@ export default tseslint.config(
   },
   {
     // Client code must never import coach code (the coach bundle is lazy and role-gated).
-    files: ['src/client/**', 'src/shared/**', 'src/adapters/**'],
+    files: ['src/client/**', 'src/shared/**', 'src/adapters/**', 'src/ui/**'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -71,7 +71,7 @@ export default tseslint.config(
               message: 'Shared code must not import coach code.',
             },
             {
-              group: ['react', 'react-dom', '@supabase/*', '@/client/*', '@/adapters/*', '@/app/*'],
+              group: ['react', 'react-dom', '@supabase/*', '@/client/*', '@/adapters/*', '@/app/*', '@/ui/*'],
               message: 'src/shared must stay pure.',
             },
           ],

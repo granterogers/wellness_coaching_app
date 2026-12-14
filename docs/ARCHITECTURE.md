@@ -8,6 +8,7 @@ src/
   client/     client screens (Today, Week, Sessions, Me, Join, onboarding)
   coach/      coach screens, lazy-loaded behind role + AAL2 (never imported by client code)
   shared/     pure domain logic: dates/time zones, cadence, consistency, rest days, flags
+  ui/         design-system components (orbit, glyphs, controls) shared by client and coach
   adapters/   platform seams (haptics, push, recording, storage) — web now, Capacitor later
   i18n/       react-i18next, en.json + es.json (parity enforced)
   styles/     tokens.css (only place for raw values) + app.css (Tailwind v4)
@@ -17,6 +18,8 @@ src/
 - Data: `@supabase/supabase-js` straight from the browser; RLS is the boundary. TanStack Query
   persisted to IndexedDB; writes are optimistic and queued in IndexedDB with a
   `client_generated_id`, replayed on open / online / visible.
+- Import boundaries (ESLint): `src/client`, `src/shared`, `src/adapters` and `src/ui` never import
+  `src/coach`; `src/shared` imports nothing from React, Supabase, adapters, app or ui.
 - Routing: React Router. `/` → `/today`. Coach and styleguide are lazy chunks; the bundle
   check fails if any `src/coach/**` chunk is in the initial graph, and an e2e test asserts no
   coach chunk is requested on `/today`.
