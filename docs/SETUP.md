@@ -31,14 +31,16 @@ Some changes need your explicit sign-off, and only you can give it: the pipeline
 labels when Claude applies them (its actions are marked as coming from the Claude app). Claude asks
 in chat first, and explains why, before you ever need to do this.
 
-| Label              | When Claude may ask                                                                          | What it allows                                                                                         |
-| ------------------ | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `update-baselines` | A screen was intentionally redesigned, so its visual-regression screenshots must be replaced | Changed or deleted files under `e2e/__baselines__/`                                                    |
-| `integrity-change` | The test-integrity check itself, its workflow, or the guardrail hooks need fixing            | Changes to `scripts/test-integrity/**`, `.github/workflows/test-integrity.yml` or `integrity-gate.yml` |
+| Label              | When Claude may ask                                                                                                                                                                                                       | What it allows                                                                                                                                                                                                                                                  |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `integrity-change` | New or replaced visual-regression screenshots (at most once per phase, or with a declared redesign; look at the before/after report first), or the test-integrity check, its workflows or the guardrail hooks need fixing | Added, changed or deleted files under `e2e/__baselines__/`; changes to `scripts/test-integrity/**`, `test-integrity.yml`, `integrity-gate.yml`, `.claude/hooks/**`, `.claude/settings.json`, `scripts/merge-when-green.sh` or `.github/workflows/baselines.yml` |
 
-Either label also needs a matching entry in `docs/TEST_CHANGES.md`; Claude writes that.
+It also needs a matching entry in `docs/TEST_CHANGES.md`; Claude writes that. For screenshots,
+first open the before/after report linked from the PR comment ("Visual baselines rendered on CI":
+download the `visual-diff-*` files from the run and open `index.html`), and apply the label only
+after Claude's last push to that PR. The old `update-baselines` label no longer counts.
 
-**How to apply one (2 minutes, phone or computer):**
+**How to apply one (2 minutes; reviewing screenshots needs a computer to open the report):**
 
 1. Open the pull request link Claude sends you (github.com, signed in as `granterogers`).
 2. Read Claude's explanation in the PR description and check the `docs/TEST_CHANGES.md` entry.

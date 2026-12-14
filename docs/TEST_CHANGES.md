@@ -103,3 +103,52 @@ any such line exists.
   `signIn(page)` line (`e2e/session.ts`) and lose nothing; `e2e/join.spec.ts` gains a `beforeEach`
   that aborts back-end calls and refuses codes, so its assertions hold now that the tested build has
   a (placeholder) back end.
+
+- 2026-12-14 · Protected batch for PR `claude/ci-baselines-workflow` (coach approval 2026-12-14:
+  "add the narrow --update-snapshots=changed exemption for the baselines workflow only ... baseline
+  images may only change through a PR that shows the before/after images ... and carries my
+  integrity-change label. Never update baselines in the same PR as a UI change ... Batch any other
+  protected-file changes into that PR"). Needs the coach-applied `integrity-change` label.
+  - `scripts/test-integrity/check.ts`:
+    - The `=changed` exemption turned out to be unnecessary and is **not** used: the baselines
+      workflow commits the "actual" images from Playwright's report instead of re-rendering, so
+      every update flag stays refused everywhere. Update flags are now also caught in their short
+      and long forms (`-u`, `-uall`, `"-u"`, `pnpm test:e2e -u`, Vitest's `--update`), next to a
+      test command or Playwright's `--project`/`--grep`.
+    - Every baseline change (added, changed or deleted; added ones were unlabelled before) needs
+      `integrity-change` instead of `update-baselines` and a TEST_CHANGES entry naming it. A PR that
+      changes baselines may otherwise only change docs, `PROGRESS.md` and new e2e specs.
+    - New: every `ci.yml` job that runs tests must end with the clean-tree guard step (so no update
+      flag, however spelled, can rewrite a snapshot and pass); `continue-on-error` is refused
+      outside `.github/workflows/baselines.yml` and `||` after a test command everywhere.
+    - `.github/workflows/baselines.yml` joins the protected files, and it may only be triggered
+      by `workflow_dispatch`.
+    - TEST_CHANGES entries must name a whole path (`a.png` is not covered by `a.png.old`).
+    - Every baseline change also needs the before/after report on the PR: a `github-actions[bot]`
+      comment from the baselines workflow naming the image's exact blob (`<!-- baseline-report:
+<path> <blob sha|deleted> -->`). Report lookups fail closed.
+    - Declared redesigns (coach decision 2026-12-14, option A, "with all four conditions exactly as
+      you described"): a PR that adds `- REDESIGN: <screen>, …` may carry its own UI change, but may
+      change only those screens' baselines and nothing that decides how screenshots are taken or
+      compared (existing `e2e/` files, runner configs, `package.json`, the lockfile, workflows); it
+      still needs the label, the entry and the report.
+  - `scripts/test-integrity/check.test.ts`: the existing baseline test
+    ("requires the label, an entry and the report for baseline changes") now applies
+    `integrity-change` instead of `update-baselines` and supplies a report; without them it now
+    expects three problems instead of two, because the report is a new requirement. Nothing it
+    checked before was loosened. New tests cover the rules above, including that `update-baselines`
+    no longer counts, the report's exact-bytes match and every redesign condition.
+  - `.claude/hooks/policy.ts`, `.claude/hooks/pre-tool-use.ts`, `.claude/hooks/policy.test.ts`: the
+    hook resolved paths only against `CLAUDE_PROJECT_DIR`, so a git worktree or clone elsewhere on
+    disk, or nested inside the project (e.g. `.claude/worktrees/x`), was unguarded. It now resolves
+    each path against the nearest enclosing checkout of this repository (`.git` plus the guard
+    files, and the same git directory or origin), reads that checkout's TEST_CHANGES for test
+    deletions, follows `git -C`, and protects `scripts/merge-when-green.sh` and the baselines
+    workflow like `check.ts` does. The coach's one-time exception for this batch was used exactly
+    through that gap: all these protected files, the hook included, were edited in a worktree outside
+    the project directory. This change closes it. Tests added; none removed.
+  - `.github/workflows/ci.yml` (not protected): the clean-tree guard step at the end of `static`,
+    `db`, `e2e-webkit` and `e2e-chromium`.
+  - `.github/workflows/baselines.yml` itself follows in its own PR once this is on `main` (the
+    trusted gate runs `main`'s `check.ts`). It is new there, so it lands without a second label;
+    every later change needs one.

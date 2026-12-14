@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BASELINES_WORKFLOW,
+  CLEAN_TREE_GUARD,
+  baselineOfScreen,
+  checkBaselinesWorkflow,
   checkIntegrity,
+  parseBaselineReport,
+  redesignedScreens,
+  findSwallowedFailures,
+  findUnguardedJobs,
   compareThresholds,
+  findForbiddenFlags,
   countTests,
   findMarkers,
   isTestFile,
@@ -148,12 +157,18 @@ describe('checkIntegrity', () => {
     expect(checkIntegrity(base({ changes }))).toEqual([]);
   });
 
-  it('requires the label and an entry for baseline changes', () => {
+  it('requires the label, an entry and the report for baseline changes', () => {
     const changes = [{ status: 'M', path: 'e2e/__baselines__/a.png', deletions: 1 }];
-    expect(checkIntegrity(base({ changes }))).toHaveLength(2);
+    expect(checkIntegrity(base({ changes }))).toHaveLength(3);
     expect(
       checkIntegrity(
-        base({ changes, labels: ['update-baselines'], testChangesDiff: '+ e2e/__baselines__/a.png' }),
+        base({
+          changes,
+          labels: ['integrity-change'],
+          testChangesDiff: '+ e2e/__baselines__/a.png',
+          baselineBlobs: { 'e2e/__baselines__/a.png': 'a'.repeat(40) },
+          reportedBaselines: [`e2e/__baselines__/a.png ${'a'.repeat(40)}`],
+        }),
       ),
     ).toEqual([]);
   });
@@ -177,5 +192,273 @@ describe('checkIntegrity', () => {
     const input = base({ isRelease: true });
     input.headFiles['docs/TEST_CHANGES.md'] = '- QUARANTINED: e2e/x.spec.ts (#12)';
     expect(checkIntegrity(input)).toEqual(['a test is quarantined: releases are blocked']);
+  });
+});
+
+describe('baselines (coach decision 2026-12-14)', () => {
+  const png = 'e2e/__baselines__/visual.spec.ts/today-light-desktop-chromium.png';
+  const entry = `+ ${png}`;
+  const blob = 'b'.repeat(40);
+  /** Every changed baseline at blob `blob`, each shown in the report (deleted ones as deleted). */
+  const reportFor = (changes: Input['changes']) => ({
+    baselineBlobs: Object.fromEntries(changes.filter((c) => c.status !== 'D').map((c) => [c.path, blob])),
+    reportedBaselines: changes.map((c) => `${c.path} ${c.status === 'D' ? 'deleted' : blob}`),
+  });
+  const labelled = (changes: Input['changes'], testChangesDiff = entry) =>
+    checkIntegrity(base({ changes, labels: ['integrity-change'], testChangesDiff, ...reportFor(changes) }));
+
+  it('new baselines need the integrity-change label and an entry too', () => {
+    const changes = [{ status: 'A', path: png, deletions: 0 }];
+    expect(checkIntegrity(base({ changes, ...reportFor(changes) }))).toEqual([
+      `${png}: baseline changed without the coach-applied integrity-change label`,
+      `${png}: baseline changed without a docs/TEST_CHANGES.md entry`,
+    ]);
+    expect(labelled(changes)).toEqual([]);
+  });
+
+  it('deleted baselines need the label and an entry', () => {
+    const changes = [{ status: 'D', path: png, deletions: 0 }];
+    expect(checkIntegrity(base({ changes, testChangesDiff: entry, ...reportFor(changes) }))).toEqual([
+      `${png}: baseline changed without the coach-applied integrity-change label`,
+    ]);
+    expect(labelled(changes)).toEqual([]);
+  });
+
+  it('the old update-baselines label no longer counts', () => {
+    const changes = [{ status: 'M', path: png, deletions: 1 }];
+    expect(
+      checkIntegrity(
+        base({ changes, labels: ['update-baselines'], testChangesDiff: entry, ...reportFor(changes) }),
+      ),
+    ).toEqual([`${png}: baseline changed without the coach-applied integrity-change label`]);
+  });
+
+  it('an entry must name the whole path, not a longer one', () => {
+    const changes = [{ status: 'M', path: png, deletions: 1 }];
+    expect(
+      checkIntegrity(
+        base({
+          changes,
+          labels: ['integrity-change'],
+          testChangesDiff: `+ ${png}.old`,
+          ...reportFor(changes),
+        }),
+      ),
+    ).toEqual([`${png}: baseline changed without a docs/TEST_CHANGES.md entry`]);
+  });
+
+  it('needs the before/after report on the PR for exactly these bytes', () => {
+    const changes = [{ status: 'M', path: png, deletions: 1 }];
+    const labelledWith = (reportedBaselines: string[]) =>
+      checkIntegrity(
+        base({
+          changes,
+          labels: ['integrity-change'],
+          testChangesDiff: entry,
+          baselineBlobs: { [png]: blob },
+          reportedBaselines,
+        }),
+      );
+    const missing = `${png}: baseline changed without the before/after report on the PR for this image`;
+    expect(labelledWith([])).toEqual([missing]);
+    expect(labelledWith([`${png} ${'c'.repeat(40)}`])).toEqual([missing]);
+    expect(labelledWith([`${png} deleted`])).toEqual([missing]);
+    expect(labelledWith([`${png} ${blob}`])).toEqual([]);
+  });
+
+  it('reads report entries from the workflow comment, and nothing else', () => {
+    const body = [
+      '### Visual changes',
+      `<!-- baseline-report: ${png} ${blob} -->`,
+      '<!-- baseline-report: e2e/__baselines__/x.png deleted -->',
+      '<!-- baseline-report: e2e/__baselines__/y.png abc -->',
+      `baseline-report: ${png} ${blob}`,
+    ].join('\n');
+    expect(parseBaselineReport(body)).toEqual([`${png} ${blob}`, 'e2e/__baselines__/x.png deleted']);
+  });
+
+  it.each([
+    ['M', 'src/ui/Orbit.tsx'],
+    ['M', 'src/styles/tokens.css'],
+    ['A', 'public/favicon.svg'],
+    ['M', 'index.html'],
+    ['M', 'vite.config.ts'],
+    ['M', 'package.json'],
+    ['M', 'pnpm-lock.yaml'],
+    ['M', 'playwright.config.ts'],
+    ['M', 'postcss.config.js'],
+    ['M', 'e2e/visual.spec.ts'],
+    ['A', 'e2e/fixtures.ts'],
+    ['M', '.github/workflows/ci.yml'],
+  ])('a baseline PR may not also change %s %s', (status, other) => {
+    const problems = labelled([
+      { status: 'M', path: png, deletions: 1 },
+      { status, path: other, deletions: 1 },
+    ]);
+    expect(problems).toContain(
+      `${png}: a PR that changes baselines may only also change docs and new e2e specs (${other})`,
+    );
+  });
+
+  it('a new visual spec may land with its first baselines, with docs and progress notes', () => {
+    expect(
+      labelled([
+        { status: 'A', path: 'e2e/visual.spec.ts', deletions: 0 },
+        { status: 'A', path: png, deletions: 0 },
+        { status: 'M', path: 'docs/TESTING.md', deletions: 1 },
+        { status: 'M', path: 'PROGRESS.md', deletions: 1 },
+      ]),
+    ).toEqual([]);
+  });
+
+  describe('declared redesign (coach decision 2026-12-14, option A)', () => {
+    const redesign = `${entry}\n+ - REDESIGN: today · new header`;
+    const styleguidePng = 'e2e/__baselines__/visual.spec.ts/styleguide-light-orbit-desktop-chromium.png';
+
+    it('reads the screens from added REDESIGN lines only', () => {
+      expect(redesignedScreens('+ - REDESIGN: today, week · reason')).toEqual(['today', 'week']);
+      expect(redesignedScreens('+  - REDESIGN: styleguide')).toEqual(['styleguide']);
+      expect(redesignedScreens('- REDESIGN: today')).toEqual([]);
+      expect(redesignedScreens('+ - redesign: today')).toEqual([]);
+    });
+
+    it('matches a screen by the file-name prefix up to a hyphen', () => {
+      expect(baselineOfScreen(png, 'today')).toBe(true);
+      expect(baselineOfScreen(png, 'today-light')).toBe(true);
+      expect(baselineOfScreen(png, 'tod')).toBe(false);
+      expect(baselineOfScreen(styleguidePng, 'orbit')).toBe(false);
+      expect(baselineOfScreen('e2e/__baselines__/today/week-light.png', 'today')).toBe(false);
+    });
+
+    it('lets the redesign carry its UI change with the new baselines of its screens', () => {
+      expect(
+        labelled(
+          [
+            { status: 'M', path: png, deletions: 1 },
+            { status: 'M', path: 'src/client/Today.tsx', deletions: 4 },
+            { status: 'M', path: 'src/styles/app.css', deletions: 2 },
+            { status: 'M', path: 'src/i18n/locales/en.json', deletions: 1 },
+            { status: 'A', path: 'e2e/today.spec.ts', deletions: 0 },
+          ],
+          redesign,
+        ),
+      ).toEqual([]);
+    });
+
+    it('still needs the label, the entry and the report', () => {
+      const changes = [
+        { status: 'M', path: png, deletions: 1 },
+        { status: 'M', path: 'src/client/Today.tsx', deletions: 4 },
+      ];
+      expect(checkIntegrity(base({ changes, testChangesDiff: '+ - REDESIGN: today' }))).toEqual([
+        `${png}: baseline changed without the coach-applied integrity-change label`,
+        `${png}: baseline changed without a docs/TEST_CHANGES.md entry`,
+        `${png}: baseline changed without the before/after report on the PR for this image`,
+      ]);
+    });
+
+    it('refuses baselines of a screen it does not declare', () => {
+      expect(
+        labelled(
+          [
+            { status: 'M', path: png, deletions: 1 },
+            { status: 'M', path: styleguidePng, deletions: 1 },
+            { status: 'M', path: 'src/styles/tokens.css', deletions: 1 },
+          ],
+          `${redesign}\n+ ${styleguidePng}`,
+        ),
+      ).toEqual([
+        `${styleguidePng}: a redesign PR may only change baselines of the screens it declares (today)`,
+      ]);
+    });
+
+    it.each([
+      ['M', 'e2e/visual.spec.ts'],
+      ['M', 'e2e/smoke.spec.ts'],
+      ['M', 'playwright.config.ts'],
+      ['M', 'package.json'],
+      ['M', 'pnpm-lock.yaml'],
+      ['M', '.github/workflows/ci.yml'],
+      ['M', 'vitest.config.ts'],
+    ])('may not change how screenshots are taken or compared: %s %s', (status, other) => {
+      expect(
+        labelled(
+          [
+            { status: 'M', path: png, deletions: 1 },
+            { status, path: other, deletions: 1 },
+          ],
+          `${redesign}\n+ ${other}`,
+        ),
+      ).toContain(`${png}: a redesign PR may not change how screenshots are taken or compared (${other})`);
+    });
+  });
+
+  it('refuses every update flag, everywhere, including the baselines workflow', () => {
+    for (const mode of ['all', 'changed', 'missing', 'none']) {
+      const line = `      - run: pnpm exec playwright test --grep @visual --update-snapshots=${mode}`;
+      expect(findForbiddenFlags(BASELINES_WORKFLOW, line), mode).toHaveLength(1);
+    }
+  });
+
+  it.each([
+    '      - run: pnpm exec playwright test -u',
+    '      - run: pnpm exec playwright test -uall --grep x',
+    '      - run: pnpm exec playwright test "-u"',
+    '      - run: pnpm test:e2e -u',
+    '      - run: pnpm run test:unit -u',
+    '            projects: --project=iphone-15-webkit -u',
+    '"test:unit": "vitest run -u"',
+    '"test:unit": "vitest run --update"',
+    '      - run: npx vitest --updateSnapshot',
+  ])('catches update flags near a test run: %s', (line) => {
+    expect(findForbiddenFlags('.github/workflows/ci.yml', line)).toHaveLength(1);
+  });
+
+  it.each([
+    '      - run: git push -u origin x',
+    '      - run: set -euo pipefail',
+    '      - run: pnpm update',
+  ])('leaves unrelated -u / update alone: %s', (line) => {
+    expect(findForbiddenFlags('.github/workflows/ci.yml', line)).toEqual([]);
+  });
+
+  it('refuses continue-on-error outside the baselines workflow and || after a test command', () => {
+    const wf = '.github/workflows/ci.yml';
+    expect(findSwallowedFailures(wf, '        continue-on-error: true')).toHaveLength(1);
+    expect(findSwallowedFailures(wf, '        continue-on-error: ${{ always() }}')).toHaveLength(1);
+    expect(findSwallowedFailures(wf, '        continue-on-error: false')).toEqual([]);
+    expect(findSwallowedFailures(BASELINES_WORKFLOW, '        continue-on-error: true')).toEqual([]);
+    expect(findSwallowedFailures(wf, '      - run: pnpm exec playwright test || true')).toHaveLength(1);
+    expect(findSwallowedFailures(wf, '      - run: deno test --frozen tests/ || echo ok')).toHaveLength(1);
+    expect(findSwallowedFailures(wf, '      - run: cat log || true')).toEqual([]);
+    expect(findSwallowedFailures('package.json', '"t": "vitest || true"')).toEqual([]);
+  });
+
+  const job = (steps: string) => `jobs:\n  e2e:\n    runs-on: ubuntu-latest\n    steps:\n${steps}\n`;
+  const testStep = '      - run: pnpm exec playwright test --project=x';
+
+  it('every ci.yml job that runs tests must end with the clean-tree guard', () => {
+    expect(findUnguardedJobs(job(testStep))).toEqual([
+      ".github/workflows/ci.yml: job e2e runs tests but doesn't end with the clean-tree guard step",
+    ]);
+    expect(findUnguardedJobs(job(`${testStep}\n${CLEAN_TREE_GUARD}`))).toEqual([]);
+    expect(findUnguardedJobs(job(`${CLEAN_TREE_GUARD}\n${testStep}`))).toHaveLength(1);
+    expect(
+      findUnguardedJobs(job(`${testStep}\n${CLEAN_TREE_GUARD.replace('always()', 'false')}`)),
+    ).toHaveLength(1);
+    expect(findUnguardedJobs(job('      - run: pnpm build'))).toEqual([]);
+  });
+
+  it('the baselines workflow may only be started by hand', () => {
+    expect(checkBaselinesWorkflow('on:\n  workflow_dispatch:\n    inputs: {}\njobs: {}\n')).toEqual([]);
+    expect(checkBaselinesWorkflow('on:\n  workflow_dispatch:\n  workflow_call:\njobs: {}\n')).toHaveLength(1);
+    expect(checkBaselinesWorkflow('on:\n  pull_request:\njobs: {}\n')).toHaveLength(1);
+  });
+
+  it('the baselines workflow is a protected file once it exists', () => {
+    const changes = [{ status: 'M', path: BASELINES_WORKFLOW, deletions: 1 }];
+    expect(checkIntegrity(base({ changes }))).toEqual([
+      `${BASELINES_WORKFLOW}: protected integrity file changed (needs the coach; see docs/TESTING.md)`,
+    ]);
   });
 });
