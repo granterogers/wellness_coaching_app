@@ -1,0 +1,191 @@
+# Lanes (docs/PLAN.md, docs/TESTING.md):
+#   fast = static + unit             → draft PRs, pushes to main
+#   full = fast + e2e (+ db, visual, Lighthouse as they land) → PRs marked ready, manual runs, releases
+# ci-gate is the single required check: it needs every job, including test-integrity.
+name: ci
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash # bash -eo pipefail: piped checks fail properly
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}${{ inputs.release && '-release' || '' }}
+  cancel-in-progress: true
+
+env:
+  CI: true
+  FULL_LANE: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft) || github.event_name == 'workflow_dispatch' || inputs.release == true }}
+
+jobs:
+  static:
+    name: static + unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      full: ${{ steps.lane.outputs.full }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: Minutes this month
+        id: minutes
+        uses: ./.github/actions/minutes
+        with:
+          token: ${{ secrets.BILLING_TOKEN }}
+          owner: ${{ github.repository_owner }}
+      - name: Decide lane
+        id: lane
+        env:
+          OVER: ${{ steps.minutes.outputs.over_budget }}
+          IS_RELEASE_PR: ${{ startsWith(github.head_ref, 'release-please--') }}
+        run: |
+          full="$FULL_LANE"
+          if [ "$full" = "true" ] && [ "$OVER" = "true" ] && [ "$IS_RELEASE_PR" != "true" ] && [ "${{ inputs.release }}" != "true" ]; then
+            echo "::warning::Over the minutes budget: full lane paused for non-release PRs (docs/PLAN.md)."
+            full="paused"
+          fi
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+          echo "**Lane:** $([ "$full" = "true" ] && echo full || echo "fast ($full)")" >> "$GITHUB_STEP_SUMMARY"
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm check:i18n
+      - run: pnpm check:tokens
+      - run: pnpm test:coverage
+      - run: pnpm build
+      - run: pnpm check:bundle | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Coverage summary
+        if: always()
+        run: |
+          [ -f coverage/coverage-summary.json ] && node -e '
+            const t = require("./coverage/coverage-summary.json").total;
+            console.log(`**Coverage (src/shared):** lines ${t.lines.pct}% · branches ${t.branches.pct}% · functions ${t.functions.pct}%`);
+          ' >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v7
+        if: steps.lane.outputs.full == 'true'
+        with:
+          name: dist
+          path: dist
+          retention-days: 1
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: coverage
+          path: coverage
+          retention-days: 7
+
+  integrity:
+    name: test-integrity
+    # Reads PR labels/events to verify coach-applied labels.
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+    uses: ./.github/workflows/test-integrity.yml
+    with:
+      is_release: ${{ inputs.release == true }}
+
+  e2e-webkit:
+    name: e2e iPhone 15 WebKit (${{ matrix.shard }})
+    needs: static
+    if: needs.static.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/1']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/playwright
+        with:
+          browsers: webkit
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - run: pnpm exec playwright test --project=iphone-15-webkit --shard=${{ matrix.shard }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: playwright-webkit-${{ strategy.job-index }}
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
+          if-no-files-found: ignore
+
+  e2e-chromium:
+    name: e2e Pixel 7 + desktop Chromium
+    needs: static
+    if: needs.static.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Pull requests run the @core subset on Chromium; releases and manual runs run everything.
+      E2E_CHROMIUM_SCOPE: ${{ github.event_name == 'pull_request' && 'core' || 'all' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/playwright
+        with:
+          browsers: chromium
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - run: pnpm exec playwright test --project=pixel-7-chromium --project=desktop-chromium
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: playwright-chromium
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
+          if-no-files-found: ignore
+
+  ci-gate:
+    # The lane is part of the check name so the merge script can require "ci-gate (full)".
+    name: ci-gate (${{ needs.static.outputs.full == 'true' && 'full' || 'fast' }})
+    if: always()
+    needs: [static, integrity, e2e-webkit, e2e-chromium]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Every required job passed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          FULL: ${{ needs.static.outputs.full }}
+        run: |
+          echo "$RESULTS" | node -e '
+            const needs = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            const full = process.env.FULL === "true";
+            const fastOnly = new Set(["static", "integrity"]);
+            let ok = true;
+            for (const [job, { result }] of Object.entries(needs)) {
+              const required = full || fastOnly.has(job);
+              const pass = result === "success" || (!required && result === "skipped");
+              console.log(`${pass ? "✓" : "✗"} ${job}: ${result}${required ? "" : " (not required in fast lane)"}`);
+              if (!pass) ok = false;
+            }
+            if (process.env.FULL === "paused") { console.log("✗ full lane paused (minutes budget)"); ok = false; }
+            console.log(full ? "lane: full" : "lane: fast");
+            process.exit(ok ? 0 : 1);
+          ' | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[1]}"

@@ -1,0 +1,9 @@
+{
+  "app": { "name": "Grant Rogers Wellness", "loading": "Un momento…" },
+  "today": { "title": "Hoy", "empty": "Hoy no hay prácticas. Descansar también es practicar." },
+  "join": { "title": "Bienvenida" },
+  "coach": { "title": "Coach" },
+  "styleguide": { "title": "Guía de estilo" },
+  "notFound": { "title": "Esta página se ha perdido.", "home": "Volver a hoy" },
+  "update": { "ready": "Hay una versión nueva lista", "reload": "Actualizar" }
+}

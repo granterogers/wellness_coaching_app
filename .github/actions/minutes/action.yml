@@ -1,0 +1,24 @@
+name: Actions minutes
+description: Prints Actions minutes used this month to the job summary and exposes over_budget.
+inputs:
+  token:
+    description: Fine-grained token with "Plan" read access (secret BILLING_TOKEN). Optional.
+    required: false
+    default: ''
+  owner:
+    description: Account that owns the repository.
+    required: true
+outputs:
+  minutes:
+    value: ${{ steps.m.outputs.minutes }}
+  over_budget:
+    value: ${{ steps.m.outputs.over_budget }}
+runs:
+  using: composite
+  steps:
+    - id: m
+      shell: bash
+      env:
+        BILLING_TOKEN: ${{ inputs.token }}
+        OWNER: ${{ inputs.owner }}
+      run: node scripts/ci/minutes.ts

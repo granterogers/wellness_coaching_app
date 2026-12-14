@@ -1,0 +1,49 @@
+# Architecture
+
+## Front end (static SPA)
+
+```
+src/
+  app/        routes, shell, service-worker registration, styleguide
+  client/     client screens (Today, Week, Sessions, Me, Join, onboarding)
+  coach/      coach screens, lazy-loaded behind role + AAL2 (never imported by client code)
+  shared/     pure domain logic: dates/time zones, cadence, consistency, rest days, flags
+  adapters/   platform seams (haptics, push, recording, storage) — web now, Capacitor later
+  i18n/       react-i18next, en.json + es.json (parity enforced)
+  styles/     tokens.css (only place for raw values) + app.css (Tailwind v4)
+  sw.ts       Workbox service worker (injectManifest)
+```
+
+- Data: `@supabase/supabase-js` straight from the browser; RLS is the boundary. TanStack Query
+  persisted to IndexedDB; writes are optimistic and queued in IndexedDB with a
+  `client_generated_id`, replayed on open / online / visible.
+- Routing: React Router. `/` → `/today`. Coach and styleguide are lazy chunks; the bundle
+  check fails if any `src/coach/**` chunk is in the initial graph, and an e2e test asserts no
+  coach chunk is requested on `/today`.
+- Service worker: precache shell, SPA navigation fallback (deny `/functions/`), cache-first
+  fonts/images, never caches Supabase API responses. `registerType: 'prompt'` + update toast.
+
+## Back end (Supabase Free, London)
+
+- Postgres + RLS for every table; pgTAP for every policy. Schema changes only via CLI migrations.
+- Auth: email OTP (6 digits, 600 s), sign-ups disabled, invite-only. Coach requires TOTP; coach
+  policies require `(auth.jwt()->>'aal') = 'aal2'`.
+- Edge Functions: `invite-client`, `delete-account`, `send-reminders`, `session-reminders`,
+  `calendly-webhook` (HMAC), `sync-calendly`, `ics` (hashed token).
+- pg_cron + pg_net drive scheduled functions; the shared secret lives in Vault.
+- Storage: private `voice-notes` bucket, `{client_id}/{uuid}.{ext}`; signed URLs ≤10 min.
+
+## Hosting and delivery
+
+- Cloudflare Pages (direct upload only, never Git-connected) at `app.grantrogerswellness.com`.
+- PR previews: `wrangler pages deploy dist --branch=pr-<n>` against the **staging** project.
+- Releases: release-please → same run re-runs full + heavy lanes → staging migrate + smoke →
+  prod migrate → functions → Pages production → smoke → rollback on failure.
+
+## RLS model (summary; detail lands with the Phase 3/4 migrations)
+
+- Clients: full access to their own rows except coach-only tables.
+- Coach: linked clients by status — invited (profile + status only), active, paused, ended
+  (read-only until retention). Writes programmes, items, practices, sessions, notes.
+- Column-level writes (e.g. voice note heard) go through RPCs.
+- Withdrawn health-data consent hides the client's data from coach views and pauses logging.

@@ -1,0 +1,52 @@
+# Decisions and platform facts
+
+Platform facts were re-checked on 2026-12-14; sources are in
+`docs/research/platform-facts-2026-12.md`. Newest entries first within each section.
+
+## Platform facts that differ from the brief
+
+| Topic                | Brief                            | Verified (2026-12-14)                                                                                                                          | Consequence                                                                                                                                                                                  |
+| -------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GitHub Free Actions  | 2,000 min/month                  | Now $12/month of compute ≈ 2,000 min on 2-core Linux ($0.006/min); 500 MB storage shared by artifacts + Packages                               | Budget unchanged in minutes; only `ubuntu-latest` 2-core runners; reporter reads the billing usage API (needs a fine-grained PAT with Plan:read as `BILLING_TOKEN`, otherwise "unavailable") |
+| Supabase CLI         | config.toml                      | CLI 3.x (Dec 2026) writes `config.jsonc`; still reads `config.toml`; same key names. Local mail: Mailpit on 54324, config section `local_smtp` | Keep `supabase/config.toml` (supported); pin the CLI version in CI                                                                                                                           |
+| Hosted OTP length    | may default to 8                 | Undocumented; API accepts 6–10                                                                                                                 | `configure-auth.ts` always sets `mailer_otp_length = 6` and the smoke test asserts it                                                                                                        |
+| Resend Free          | 1 domain                         | 3 domains; received mail counts toward 3,000/month; 10 req/s                                                                                   | No change                                                                                                                                                                                    |
+| Realtime Free        | 200 conn, 100 msg/s              | Also 2M messages/month                                                                                                                         | One channel for the coach roster only; clients don't subscribe                                                                                                                               |
+| Declarative Web Push | Safari                           | iOS/iPadOS 18.4 (Home Screen apps), macOS Safari 18.5; not Chrome/Firefox                                                                      | Send both classic fields and the declarative object; SW handles `push`                                                                                                                       |
+| iOS 18.4 media       | can't play WebM/Opus before 18.4 | 18.4 added Ogg/Opus playback and WebM recording                                                                                                | Keep `audio/mp4` first; player checks `canPlayType` + download fallback                                                                                                                      |
+| Cloudflare Pages     | 500 deploys                      | "500 builds/month" (one at a time); Pages not deprecated, docs steer to Workers Static Assets                                                  | Stay on Pages (brief); revisit if a deprecation is announced                                                                                                                                 |
+| Calendly webhooks    | re-check Free                    | Docs/FAQ: available on all plans incl. Free                                                                                                    | Confirm with a real test subscription in Phase 6; fallback polling every 15 min (coach approved)                                                                                             |
+
+## Stack versions (Phase 1)
+
+- **TypeScript 6.0.x, not 7.x**: typescript-eslint 8.75 supports `<6.1`. Revisit when it supports 7.
+- **ESLint 9.39, not 10**: `eslint-plugin-jsx-a11y` 6.10 does not declare ESLint 10 support.
+- **Playwright 1.63.0**: matches the browsers preinstalled in the build container (local
+  Chromium runs); CI installs its own browsers. Bump with Dependabot.
+- Vite 8 (Rolldown), React 19.3, React Router 8, TanStack Query 5, Zod 4, i18next 27,
+  vite-plugin-pwa 2 (injectManifest), Tailwind 4.3, Vitest 5.
+- Initial client JS on an empty app: ~122 KB gzipped of the 170 KB budget (React, Router, Query,
+  i18next). Supabase JS and Motion must be weighed carefully; lazy-load where possible.
+
+## Pipeline
+
+- **test-integrity runs the base commit's copy of its script**, so a PR cannot weaken the check
+  that judges it. It counts tests statically per layer (unit/e2e call sites, pgTAP `plan(n)`
+  totals, `Deno.test`), so the count compares like with like without a second install.
+- **Adding tests needs no TEST_CHANGES entry**; removing lines from an existing test, deleting a
+  test, or changing a baseline does (baselines also need the `update-baselines` label). This keeps
+  normal growth frictionless while making any weakening explicit.
+- **Thresholds in one file** (`quality/thresholds.json`), read by Vitest, Playwright, the bundle
+  check and (later) Lighthouse/axe/k6/Stryker, so one protected file guards them all.
+- **WebKit service-worker tests are declared platform limits** (`@chromium-only` via
+  `grepInvert` on the WebKit project), not skips. Home Screen mode and push on iOS are covered by
+  the hand-over iPhone checklist.
+- **`ci-gate`** is the single merge check; GitHub Free does not enforce branch protection on
+  private repos, so `scripts/merge-when-green.sh` refuses to merge unless `ci-gate` succeeded on
+  the PR's current head commit and the PR is not a draft.
+- **main pushes run the fast lane only** (coach decision 2026-12-14); release commits run full +
+  heavy before deploying.
+
+## Spikes
+
+- Web push (`jsr:@negrel/webpush` in Supabase Edge Runtime): _pending (task 1.8)_.

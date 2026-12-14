@@ -1,0 +1,12 @@
+{
+  "id": "/today",
+  "name": "Grant Rogers Wellness",
+  "short_name": "GR Wellness",
+  "start_url": "/today",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ECEDE4",
+  "theme_color": "#ECEDE4",
+  "lang": "en",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

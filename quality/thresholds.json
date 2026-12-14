@@ -1,0 +1,11 @@
+{
+  "$comment": "Quality thresholds. Values may only become stricter. Loosening fails test-integrity (see docs/TESTING.md).",
+  "coverage": { "path": "src/shared/**", "lines": 90, "branches": 90, "functions": 90, "statements": 90 },
+  "bundle": { "clientInitialJsGzipKb": 170 },
+  "lighthouse": { "performance": 0.9, "accessibility": 0.95, "bestPractices": 0.95 },
+  "axe": { "maxSerious": 0, "maxCritical": 0 },
+  "visual": { "maxDiffPixelRatio": 0.001 },
+  "mutation": { "minScore": 70 },
+  "load": { "p95Ms": 300, "maxErrorRate": 0.005, "maxDuplicates": 0, "maxRlsViolations": 0 },
+  "retries": { "playwright": 0, "vitest": 0 }
+}

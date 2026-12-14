@@ -1,0 +1,50 @@
+# PROTECTED. Trusted test-integrity for pull requests (review finding #2).
+# pull_request_target runs THIS file from the base branch, so a PR cannot edit the check that judges
+# it. It never executes code from the PR: it only reads the PR's git objects and runs the base
+# commit's scripts/test-integrity/check.ts. scripts/merge-when-green.sh requires this check.
+name: integrity-gate
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: integrity-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  trusted:
+    name: test-integrity (trusted)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Fetch the PR's commits (objects only; nothing from the PR is executed)
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        run: git fetch --no-tags origin "+refs/pull/${PR}/head:refs/remotes/pr/head"
+      - name: Run the base commit's integrity check against the PR head
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          cp scripts/test-integrity/check.ts "$RUNNER_TEMP/check.ts"
+          node "$RUNNER_TEMP/check.ts" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
