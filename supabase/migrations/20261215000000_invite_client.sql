@@ -5,17 +5,26 @@
 -- Hardening
 -- ---------------------------------------------------------------------------------------------
 
--- 1. The service role gets row privileges only. TRUNCATE skips row triggers, so with it the
---    service role could empty coach_clients or screenings past the lifecycle and append-only
---    guards; REFERENCES and TRIGGER are never needed by server code.
+-- 1. API roles get row privileges only. TRUNCATE skips row triggers, so with it the service role
+--    could empty coach_clients or screenings past the lifecycle and append-only guards; REFERENCES
+--    and TRIGGER (INSTEAD OF triggers on views) are never needed by server code. Future tables and
+--    views start without them too (000_security_guards checks every table and view).
 revoke all on public.profiles, public.coach_clients, public.client_settings, public.consents,
   public.screenings, public.coach_health_reviews from service_role;
 grant select, insert, update, delete on public.profiles, public.coach_clients, public.client_settings,
   public.consents, public.screenings, public.coach_health_reviews to service_role;
+revoke all on public.current_consents, public.current_screenings from service_role;
+-- Identity inserts need no sequence grant; setval() would break every later insert.
+revoke all on sequence public.consents_id_seq, public.screenings_id_seq from service_role;
+grant select on public.current_consents, public.current_screenings to service_role;
+alter default privileges for role postgres in schema public
+  revoke truncate, references, trigger on tables from anon, authenticated, service_role;
 
--- 2. An API role ending a link must date the end today or yesterday (the client's local date can
---    trail UTC by a day). set_client_status already does; this binds direct service-role writes too,
---    so a link cannot be ended with a back-dated end that would put it past retention at once.
+-- 2. An API role ending a link must date the end within a day of today (the client's local date
+--    can trail or lead UTC by a day). set_client_status already does; this binds direct
+--    service-role writes too, so a link cannot be ended with a back-dated end that would put it
+--    past retention at once, or a far-future one that would keep it from retention for ever.
+--    Only the move to ended is checked: an ended row cannot change anyway.
 create or replace function app.coach_clients_guard() returns trigger
 language plpgsql
 set search_path = ''
@@ -45,8 +54,9 @@ begin
   if api and old.started_on is not null and new.started_on is distinct from old.started_on then
     raise exception 'a start date does not change' using errcode = '23514';
   end if;
-  if api and new.status = 'ended' and new.ends_on < current_date - 1 then
-    raise exception 'a link ends today, not in the past' using errcode = '23514';
+  if api and new.status = 'ended' and old.status <> 'ended'
+     and new.ends_on not between current_date - 1 and current_date + 1 then
+    raise exception 'a link ends today' using errcode = '23514';
   end if;
   if new.status is distinct from old.status and not (
        (old.status = 'invited' and new.status = 'active' and (select auth.uid()) is not distinct from new.client_id)
@@ -89,7 +99,8 @@ $$;
 -- Results:
 --   no_user           no account has this email yet
 --   invited / resent  a new invite, or an open (invited or withdrawn) one sent again; the profile
---                     takes the details given, because the client has not accepted anything yet
+--                     takes the details given while the person has never signed in or accepted
+--                     an invite (afterwards the details are theirs)
 --   active            already working with this coach (active or paused): nothing changes
 --   ended             this coach's link ended; it stays read-only until retention
 --   not_client        the email belongs to a coach
@@ -104,7 +115,8 @@ as $$
 declare
   me uuid := (select auth.uid());
   addr text := lower(btrim(client_email));
-  nm text := btrim(client_name);
+  -- Tabs and line breaks would show in the email greeting; any run of whitespace becomes one space.
+  nm text := btrim(regexp_replace(client_name, '[[:space:]]+', ' ', 'g'));
   uid uuid;
   prof public.profiles%rowtype;
   link public.coach_clients%rowtype;
@@ -153,9 +165,11 @@ begin
     insert into public.profiles (id, role, full_name, locale, timezone)
     values (uid, 'client', nm, client_locale, client_timezone);
   else
-    -- Never overwrite details a client may have edited after accepting any coach's invite.
+    -- Never overwrite details the person may have edited: after any sign-in (a withdrawn invitee
+    -- can still sign in) or after accepting any coach's invite.
     accepted := exists (select 1 from public.coach_clients cc
-                         where cc.client_id = uid and cc.status in ('active', 'paused', 'ended'));
+                         where cc.client_id = uid and cc.status in ('active', 'paused', 'ended'))
+             or exists (select 1 from auth.users u where u.id = uid and u.last_sign_in_at is not null);
     if not accepted then
       update public.profiles
          set full_name = nm, locale = client_locale, timezone = client_timezone
@@ -168,8 +182,12 @@ begin
     insert into public.coach_clients (coach_id, client_id) values (me, uid);
     result := 'invited';
   else
+    -- A repeat within a minute (a double click, a retried request) keeps invited_at, so the email's
+    -- idempotency key repeats and Resend sends it once. A deliberate resend later gets a new one.
     update public.coach_clients
-       set status = 'invited', invited_at = now()
+       set status = 'invited',
+           invited_at = case when link.status = 'invited' and link.invited_at > now() - interval '1 minute'
+                             then link.invited_at else now() end
      where coach_id = me and client_id = uid;
     result := case when link.status = 'withdrawn' then 'invited' else 'resent' end;
   end if;

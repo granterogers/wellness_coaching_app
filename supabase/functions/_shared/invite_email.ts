@@ -28,8 +28,8 @@ const COPY = {
     intro:
       "Grant has invited you to the Grant Rogers Wellness app. It's where you'll find your daily practices and your sessions.",
     button: 'Open your invitation',
-    iphone: 'On an iPhone, open the link in Safari and add the app to your Home Screen first.',
-    signIn: "Then sign in with this email address and we'll send you a 6-digit code.",
+    iphone: 'On an iPhone, first open the link in Safari and add the app to your Home Screen.',
+    signIn: "Sign in with this email address and we'll send you a 6-digit code.",
     ignore: 'Not expecting this? You can ignore this email; nothing happens unless you sign in.',
     linkLabel: 'Or copy this link:',
   },
@@ -39,8 +39,8 @@ const COPY = {
     intro:
       'Grant te ha invitado a la app de Grant Rogers Wellness. Ahí encontrarás tus prácticas diarias y tus sesiones.',
     button: 'Abrir tu invitación',
-    iphone: 'En un iPhone, abre el enlace en Safari y añade primero la app a tu pantalla de inicio.',
-    signIn: 'Después, inicia sesión con este correo y te enviaremos un código de 6 dígitos.',
+    iphone: 'En un iPhone, abre primero el enlace en Safari y añade la app a tu pantalla de inicio.',
+    signIn: 'Inicia sesión con este correo y te enviaremos un código de 6 dígitos.',
     ignore: '¿No esperabas este mensaje? Puedes ignorarlo; no pasa nada a menos que inicies sesión.',
     linkLabel: 'O copia este enlace:',
   },
@@ -107,7 +107,8 @@ ${p(escapeHtml(c.intro))}
 <table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 24px"><tr>
 <td style="border-radius:8px;background:${COLOURS.accent}"><a href="${href}" style="display:inline-block;padding:12px 20px;font-size:16px;line-height:24px;font-weight:600;color:${COLOURS.onAccent};text-decoration:none;border-radius:8px">${escapeHtml(c.button)}</a></td>
 </tr></table>
-${p(`${escapeHtml(c.iphone)} ${escapeHtml(c.signIn)}`)}
+${p(escapeHtml(c.iphone))}
+${p(escapeHtml(c.signIn))}
 ${p(escapeHtml(c.ignore), COLOURS.muted)}
 <p style="margin:0;font-size:13px;line-height:20px;color:${COLOURS.muted}">${escapeHtml(c.linkLabel)}<br><a href="${href}" style="color:${COLOURS.accent};word-break:break-all">${href}</a></p>
 </td></tr></table>

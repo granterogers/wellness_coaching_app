@@ -127,16 +127,33 @@ Deno.test('invite-client in Edge Runtime', async (t) => {
         );
         assertStringIncludes(mails[0]!.idem ?? '', `invite/${r.json.client_id}/`);
 
-        await s.step('inviting again resends: same account and link, a second email', async () => {
-          const again = await invite(coach, details(email.toUpperCase()));
-          assertEquals(again.status, 200, JSON.stringify(again.json));
-          assertEquals(again.json.result, 'resent');
-          assertEquals(again.json.client_id, r.json.client_id);
-          assertEquals((await link(r.json.client_id)).length, 1);
-          const all = mock.sent.filter((m) => m.body.to[0] === email);
-          assertEquals(all.length, 2);
-          assert(all[0]!.idem !== all[1]!.idem, 'a resend is a new email, not a deduplicated retry');
-        });
+        await s.step(
+          'inviting again at once resends with the same idempotency key (Resend sends once)',
+          async () => {
+            const again = await invite(coach, details(email.toUpperCase()));
+            assertEquals(again.status, 200, JSON.stringify(again.json));
+            assertEquals(again.json.result, 'resent');
+            assertEquals(again.json.client_id, r.json.client_id);
+            assertEquals((await link(r.json.client_id)).length, 1);
+            const all = mock.sent.filter((m) => m.body.to[0] === email);
+            assertEquals(all.length, 2);
+            assertEquals(all[0]!.idem, all[1]!.idem, 'a repeat within a minute keeps the key');
+          },
+        );
+      },
+    );
+
+    await t.step(
+      'a double click (two requests at once) gives one invite and one idempotency key',
+      async () => {
+        const email = fresh('double');
+        const [a, b] = await Promise.all([invite(coach, details(email)), invite(coach, details(email))]);
+        assertEquals([a.status, b.status], [200, 200], JSON.stringify([a.json, b.json]));
+        assertEquals(a.json.client_id, b.json.client_id);
+        assertEquals((await link(a.json.client_id)).length, 1);
+        const keys = mock.sent.filter((m) => m.body.to[0] === email).map((m) => m.idem);
+        assertEquals(keys.length, 2);
+        assertEquals(keys[0], keys[1], 'Resend sends one email for a repeated key');
       },
     );
 

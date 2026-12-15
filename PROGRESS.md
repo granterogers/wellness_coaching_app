@@ -55,6 +55,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] `invite-client` Edge Function: Postgres decides (`invite_client`, coach at AAL2), idempotent
       re-invite, bilingual Resend email with an idempotency key; plus the auditor's hardening (no
       TRUNCATE for the service role, ended links dated today, screenings' FK-only update) (PR #14)
+- [ ] Withdrawn invitees still have an account and can sign in, so they can record consent and a
+      screening no coach will see (rls-auditor L2 on PR #14): require an open or accepted link for
+      new screenings and granted consents (withdrawing consent stays always allowed), or delete a
+      never-accepted account on withdrawal
+- [ ] Check the hosted key model (legacy vs `sb_secret_`) when staging is created (DECISIONS)
 - [ ] Coach TOTP / AAL2 gate; make-coach for the coach's account
 - [ ] configure-auth live run (needs credentials)
 - [ ] e2e: invite → code → onboarding

@@ -123,7 +123,7 @@ else may cost money without asking first.
   date": access must never depend on inferring state from dates. Withdrawing (`invited → withdrawn`)
   and ending (`active/paused → ended`) are separate requests, so a withdrawal that loses the race
   with the client's first sign-in fails instead of ending a programme on day one. A re-invite
-  (`invite-client`, service role) moves a withdrawn row back to `invited`; constraints force its dates
+  (`invite_client` under the coach's JWT, see Invites below) moves a withdrawn row back to `invited`; constraints force its dates
   clear. A trigger holds the lifecycle for every API role, the service role included, so no
   Edge Function can shortcut it: a link is born invited with no dates and is never re-pointed;
   only the client accepts (invited → active); invited → withdrawn; withdrawn → invited; active ⇄
@@ -206,9 +206,25 @@ else may cost money without asking first.
   `Grant Rogers Wellness <hello@mail.grantrogerswellness.com>`), optional `EMAIL_REPLY_TO`, in the
   client's language, linking to `APP_URL/join#email=…`. An `Idempotency-Key` of
   `invite/<client>/<invited_at>` stops a retried request sending twice; a resend has a new
-  `invited_at`, so it sends. If the email fails the invite still stands and the response says
+  `invited_at`, so it sends. `invite_client` keeps `invited_at` for a repeat within a minute (a
+  double click, a retried request, two invites racing), so those repeat the key and Resend sends
+  once (Resend keeps keys for 24 hours). If the email fails the invite still stands and the response says
   `email: "failed"`, so the coach can resend. `RESEND_API_URL` (the tests' mock) is honoured only
   when Supabase is the local stack. Logs carry status codes only, never addresses or names.
+
+- 2026-12-15 · **The email copies colours from `tokens.css`.** Email clients cannot read CSS
+  variables, so `invite_email.ts` holds the light theme's hex values (hard rule 1 covers `src/`,
+  which `check:tokens` scans). `scripts/checks/email-colours.test.ts` fails if they drift.
+- 2026-12-15 · **CORS.** `invite-client` answers browsers from the app's origin (`APP_URL`) plus any
+  listed in `ALLOWED_ORIGINS` (comma-separated, e.g. `http://localhost:5173` on staging); other
+  origins get the app's origin back, which the browser refuses.
+- 2026-12-15 · **One coach for now.** `invite_client`'s results tell an AAL2 coach whether an
+  address has an account, belongs to a coach or has another coach's open invite. Harmless with a
+  single coach; collapse them into one refusal before a second coach is ever added.
+- 2026-12-15 · **Check at staging creation:** new hosted projects may issue only `sb_publishable_` /
+  `sb_secret_` keys and asymmetric JWT signing. `invite-client` uses the legacy
+  `SUPABASE_ANON_KEY` / `SUPABASE_SERVICE_ROLE_KEY` and gateway `verify_jwt`; confirm both exist and
+  behave on the staging project, and record the result here.
 
 ## Brand
 

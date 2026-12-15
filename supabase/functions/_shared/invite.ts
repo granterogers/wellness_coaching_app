@@ -20,7 +20,11 @@ export interface InviteInput {
 
 export interface OutgoingEmail extends InviteEmail {
   to: string;
-  /** Same invite, same key: a retried request never sends twice; a resend (new invited_at) does. */
+  /**
+   * `invite/<client>/<invited_at>`. invite_client keeps invited_at for a repeat within a minute (a
+   * double click, a retried request), so the key repeats and Resend sends once; a later resend has
+   * a new invited_at, so it sends.
+   */
   idempotencyKey: string;
 }
 
@@ -32,15 +36,22 @@ export interface InviteDeps {
   /** True when the email provider accepted the message. */
   sendEmail(email: OutgoingEmail): Promise<boolean>;
   appUrl: string;
-  /** Origin allowed to call from a browser (the app). */
-  allowedOrigin: string;
+  /** Origins allowed to call from a browser: the app first, then any extra (local dev, previews). */
+  allowedOrigins: string[];
   log?: (message: string) => void;
 }
 
 const REFUSALS = new Set(['active', 'ended', 'not_client', 'linked_elsewhere']);
+const INVALID_EMAIL = new Set(['email_address_invalid', 'validation_failed']);
 const MAX_FIELD = 320;
 
-function corsHeaders(origin: string): Record<string, string> {
+/** The request's Origin when it is allowed, else the app's own (which the browser then refuses). */
+export function corsOrigin(req: Request, allowed: string[]): string {
+  const origin = req.headers.get('origin');
+  return origin && allowed.includes(origin) ? origin : (allowed[0] ?? 'null');
+}
+
+export function corsHeaders(origin: string): Record<string, string> {
   return {
     'access-control-allow-origin': origin,
     'access-control-allow-headers': 'authorization, x-client-info, apikey, content-type',
@@ -50,7 +61,7 @@ function corsHeaders(origin: string): Record<string, string> {
   };
 }
 
-function json(status: number, body: unknown, origin: string): Response {
+export function json(status: number, body: unknown, origin: string): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...corsHeaders(origin) },
@@ -72,13 +83,15 @@ function parseInput(body: unknown): InviteInput | null {
 
 function rpcFailure(code: string | undefined, origin: string, log: (m: string) => void): Response {
   if (code === '42501') return json(403, { error: 'forbidden' }, origin);
+  // PostgREST refused the token itself (expired, malformed); the gateway usually catches these first.
+  if (code?.startsWith('PGRST3')) return json(401, { error: 'unauthorised' }, origin);
   if (code === '22023') return json(400, { error: 'invalid_request' }, origin);
   log(`invite-client: invite_client failed (${code ?? 'no code'})`);
   return json(500, { error: 'server_error' }, origin);
 }
 
 export async function handleInvite(req: Request, deps: InviteDeps): Promise<Response> {
-  const origin = deps.allowedOrigin;
+  const origin = corsOrigin(req, deps.allowedOrigins);
   const log = deps.log ?? ((m: string) => console.error(m));
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(origin) });
   if (req.method !== 'POST') return json(405, { error: 'method_not_allowed' }, origin);
@@ -93,9 +106,14 @@ export async function handleInvite(req: Request, deps: InviteDeps): Promise<Resp
   if (data?.result === 'no_user') {
     // Only a caller Postgres already accepted as a coach at AAL2 reaches this point.
     const created = await deps.createUser(input.email);
+    if (created.error && INVALID_EMAIL.has(created.error.code ?? '')) {
+      // Auth checks addresses more strictly than Postgres: still the coach's typo, not a fault.
+      return json(400, { error: 'invalid_request' }, origin);
+    }
     if (created.error && created.error.code !== 'email_exists') {
+      // Two requests creating the same account at once: the loser can get a 500 from Auth, so
+      // look again before giving up; the RPC below answers no_user if there really is none.
       log(`invite-client: createUser failed (${created.error.code ?? 'no code'})`);
-      return json(500, { error: 'server_error' }, origin);
     }
     ({ data, error } = await deps.inviteRpc(input));
     if (error) return rpcFailure(error.code, origin, log);

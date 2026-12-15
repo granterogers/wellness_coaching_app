@@ -3,7 +3,7 @@
 // the coach at AAL2 before anything is created. The service-role key is used for one call only:
 // creating the sign-in account (Auth admin API) once Postgres has said the caller may invite.
 // Plain fetch to PostgREST and Auth: no dependencies to download at cold start.
-import { handleInvite, type InviteInput, type RpcResult } from '../_shared/invite.ts';
+import { corsOrigin, handleInvite, json, type InviteInput, type RpcResult } from '../_shared/invite.ts';
 import { makeResendSender } from '../_shared/resend.ts';
 
 const env = Deno.env;
@@ -12,6 +12,14 @@ const ANON_KEY = env.get('SUPABASE_ANON_KEY') ?? '';
 const SERVICE_ROLE_KEY = env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const APP_URL = env.get('APP_URL') || 'https://app.grantrogerswellness.com';
 const TIMEOUT_MS = 10_000;
+// The app's origin, plus any extra (comma-separated ALLOWED_ORIGINS, e.g. local dev on staging).
+const ALLOWED_ORIGINS = [
+  new URL(APP_URL).origin,
+  ...(env.get('ALLOWED_ORIGINS') ?? '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean),
+];
 
 const sendEmail = makeResendSender(env);
 
@@ -57,10 +65,10 @@ Deno.serve(async (req) => {
       createUser,
       sendEmail,
       appUrl: APP_URL,
-      allowedOrigin: new URL(APP_URL).origin,
+      allowedOrigins: ALLOWED_ORIGINS,
     });
   } catch (e) {
     console.error(`invite-client: ${e instanceof Error ? e.name : 'error'}`);
-    return Response.json({ error: 'server_error' }, { status: 500 });
+    return json(500, { error: 'server_error' }, corsOrigin(req, ALLOWED_ORIGINS));
   }
 });

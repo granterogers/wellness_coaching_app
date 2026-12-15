@@ -2,7 +2,7 @@
 -- three hardening items in the same migration. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(48);
+select plan(55);
 
 -- Coach C, second coach C2. Accounts: N new (no profile), I invited, W withdrawn, A active,
 -- P paused, E ended, X with an open invite from C2, Q accepted C2 then ended (profile edited).
@@ -87,6 +87,8 @@ select throws_ok($$ select pg_temp.inv(repeat('a', 250) || '@x.example') $$, '22
 select throws_ok($$ select pg_temp.inv('new@inv.example.test', '   ') $$, '22023', null, 'a blank name is refused');
 select throws_ok($$ select pg_temp.inv('new@inv.example.test', repeat('n', 121)) $$, '22023', null,
   'a name over 120 characters is refused');
+select throws_ok($$ select pg_temp.inv('new@inv.example.test', E'\t\n ') $$, '22023', null,
+  'a name of only tabs and line breaks is refused');
 select throws_ok($$ select pg_temp.inv('new@inv.example.test', 'N', 'fr') $$, '22023', null,
   'a language other than en/es is refused');
 select throws_ok($$ select pg_temp.inv('new@inv.example.test', 'N', 'en', 'Mars/Olympus') $$, '22023', null,
@@ -97,8 +99,8 @@ select throws_ok($$ select pg_temp.inv('new@inv.example.test', 'N', 'en', 'XYZ-1
 -- ---------------------------------------------------------------- new invites
 select is(pg_temp.inv('nobody@inv.example.test') ->> 'result', 'no_user',
   'an email with no account yet asks the caller to create it');
-select is(pg_temp.inv('  New@Inv.Example.TEST ', '  Nia Okafor ', 'es', 'Asia/Kolkata') ->> 'result', 'invited',
-  'an account without a profile is invited (address trimmed, case ignored)');
+select is(pg_temp.inv('  New@Inv.Example.TEST ', E'  Nia\t\nOkafor ', 'es', 'Asia/Kolkata') ->> 'result', 'invited',
+  'an account without a profile is invited (address trimmed, case ignored, whitespace tidied)');
 reset role;
 select is((select row(role, full_name, locale, timezone)::text from public.profiles
             where id = '00000000-0000-4000-8000-0000000001b1'),
@@ -132,6 +134,13 @@ select ok((select invited_at > now() - interval '1 minute' from public.coach_cli
 select is((select row(full_name, locale, timezone)::text from public.profiles
             where id = '00000000-0000-4000-8000-0000000001b2'),
   row('Ivy Chen', 'es', 'Europe/Madrid')::text, 'a resend corrects details the client has not accepted yet');
+reset role;
+update public.coach_clients set invited_at = now() - interval '20 seconds'
+ where client_id = '00000000-0000-4000-8000-0000000001b2';
+select pg_temp.coach();
+select is((pg_temp.inv('invited@inv.example.test', 'Ivy Chen', 'es', 'Europe/Madrid') ->> 'invited_at')::timestamptz,
+  now() - interval '20 seconds',
+  'a repeat within a minute keeps invited_at, so the email''s idempotency key repeats (one email)');
 reset role;
 select pg_temp.coach();
 select is(pg_temp.inv('withdrawn@inv.example.test') ->> 'result', 'invited',
@@ -173,6 +182,26 @@ select is((select row(full_name, locale, timezone)::text from public.profiles
   row('Quinn (edited)', 'es', 'Atlantic/Cape_Verde')::text,
   'details a client kept after accepting before are never overwritten by an invite');
 
+-- A withdrawn invitee who signed in and edited their details keeps them when re-invited.
+insert into auth.users (id, email, last_sign_in_at) values
+  ('00000000-0000-4000-8000-0000000001b9', 'signedin@inv.example.test', now());
+insert into public.profiles (id, role, full_name, locale, timezone) values
+  ('00000000-0000-4000-8000-0000000001b9', 'client', 'Typo Name', 'en', 'Europe/London');
+insert into public.coach_clients (coach_id, client_id, status) values
+  ('00000000-0000-4000-8000-0000000001c0', '00000000-0000-4000-8000-0000000001b9', 'withdrawn');
+select pg_temp.login('00000000-0000-4000-8000-0000000001b9');
+update public.profiles set full_name = 'Rui Costa', locale = 'es', timezone = 'Europe/Lisbon'
+ where id = '00000000-0000-4000-8000-0000000001b9';
+reset role;
+select pg_temp.coach();
+select is(pg_temp.inv('signedin@inv.example.test', 'Typo Name', 'en', 'Europe/London') ->> 'result', 'invited',
+  'a withdrawn invitee who has signed in can be invited again');
+reset role;
+select is((select row(full_name, locale, timezone)::text from public.profiles
+            where id = '00000000-0000-4000-8000-0000000001b9'),
+  row('Rui Costa', 'es', 'Europe/Lisbon')::text,
+  'details a person set after signing in are never overwritten by a re-invite');
+
 -- ---------------------------------------------------------------- hardening: service-role privileges
 select ok(not has_table_privilege('service_role', 'public.coach_clients', 'truncate')
       and not has_table_privilege('service_role', 'public.screenings', 'truncate')
@@ -188,6 +217,9 @@ select ok(has_table_privilege('service_role', 'public.coach_clients', 'select, i
       and has_table_privilege('service_role', 'public.screenings', 'select, insert, update, delete')
       and has_table_privilege('service_role', 'public.coach_health_reviews', 'select, insert, update, delete'),
   'the service role keeps row privileges');
+select ok(not has_sequence_privilege('service_role', 'public.consents_id_seq', 'update')
+      and not has_sequence_privilege('service_role', 'public.screenings_id_seq', 'update'),
+  'the service role cannot setval() the identity sequences');
 reset role;
 select pg_temp.svc();
 select throws_ok($$ truncate public.screenings $$, '42501', null, 'a service-role TRUNCATE is refused');
@@ -196,9 +228,15 @@ select throws_ok($$ truncate public.screenings $$, '42501', null, 'a service-rol
 select throws_ok($$ update public.coach_clients set status = 'ended', ends_on = current_date - 2
   where client_id = '00000000-0000-4000-8000-0000000001b5' $$, '23514', null,
   'the service role cannot end a link with a back-dated end');
+select throws_ok($$ update public.coach_clients set status = 'ended', ends_on = current_date + 2
+  where client_id = '00000000-0000-4000-8000-0000000001b4' $$, '23514', null,
+  'the service role cannot end a link with a far-future end (it would never reach retention)');
 select lives_ok($$ update public.coach_clients set status = 'ended', ends_on = current_date - 1
   where client_id = '00000000-0000-4000-8000-0000000001b5' $$,
   'the service role can end a link dated yesterday (a client west of UTC)');
+select lives_ok($$ update public.coach_clients set invited_at = invited_at
+  where client_id = '00000000-0000-4000-8000-0000000001b6' $$,
+  'a service-role update that leaves an ended link unchanged is not refused');
 
 -- ---------------------------------------------------------------- hardening: screenings stay immutable
 reset role;

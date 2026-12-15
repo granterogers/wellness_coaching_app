@@ -39,7 +39,7 @@ function fakes(rpcAnswers: Rpc[], opts: { createError?: string; sendOk?: boolean
       return Promise.resolve(opts.sendOk ?? true);
     },
     appUrl: 'https://app.grantrogerswellness.com',
-    allowedOrigin: 'https://app.grantrogerswellness.com',
+    allowedOrigins: ['https://app.grantrogerswellness.com', 'http://localhost:5173'],
     log: (m) => calls.logs.push(m),
   };
   return { deps, calls };
@@ -133,14 +133,34 @@ Deno.test('a failed email still reports the invite, so the coach can resend', as
   assertEquals((await res.json()).email, 'failed');
 });
 
-Deno.test('createUser failing for another reason gives 500 without a second RPC or email', async () => {
-  const { deps, calls } = fakes([{ data: { result: 'no_user' }, error: null }], {
-    createError: 'unexpected_failure',
-  });
+Deno.test(
+  'createUser failing for another reason gives 500 when there is still no account, and no email',
+  async () => {
+    const { deps, calls } = fakes(
+      [
+        { data: { result: 'no_user' }, error: null },
+        { data: { result: 'no_user' }, error: null },
+      ],
+      { createError: 'unexpected_failure' },
+    );
+    const res = await handleInvite(post(BODY), deps);
+    assertEquals(res.status, 500);
+    assertEquals(calls.rpc.length, 2);
+    assertEquals(calls.sent, []);
+  },
+);
+
+Deno.test('createUser losing a race (Auth answers 500) still invites once the account exists', async () => {
+  const { deps, calls } = fakes(
+    [
+      { data: { result: 'no_user' }, error: null },
+      { data: { ...INVITED, result: 'resent' }, error: null },
+    ],
+    { createError: '500' },
+  );
   const res = await handleInvite(post(BODY), deps);
-  assertEquals(res.status, 500);
-  assertEquals(calls.rpc.length, 1);
-  assertEquals(calls.sent, []);
+  assertEquals(res.status, 200);
+  assertEquals(calls.sent.length, 1);
 });
 
 Deno.test('an account still missing after createUser gives 500', async () => {
@@ -175,20 +195,17 @@ Deno.test('malformed requests are refused before any database call', async () =>
   }
 });
 
-Deno.test(
-  'no bearer token gives 401; other methods 405; preflight answers for the app origin only',
-  async () => {
-    const { deps, calls } = fakes([]);
-    assertEquals((await handleInvite(post(BODY, ''), deps)).status, 401);
-    assertEquals((await handleInvite(post(BODY, 'Basic abc'), deps)).status, 401);
-    assertEquals((await handleInvite(new Request('http://local/invite-client'), deps)).status, 405);
-    const pre = await handleInvite(new Request('http://local/invite-client', { method: 'OPTIONS' }), deps);
-    assertEquals(pre.status, 204);
-    assertEquals(pre.headers.get('access-control-allow-origin'), 'https://app.grantrogerswellness.com');
-    assertStringIncludes(pre.headers.get('access-control-allow-headers') ?? '', 'authorization');
-    assertEquals(calls.rpc, []);
-  },
-);
+Deno.test('no bearer token gives 401; other methods 405; preflight answers', async () => {
+  const { deps, calls } = fakes([]);
+  assertEquals((await handleInvite(post(BODY, ''), deps)).status, 401);
+  assertEquals((await handleInvite(post(BODY, 'Basic abc'), deps)).status, 401);
+  assertEquals((await handleInvite(new Request('http://local/invite-client'), deps)).status, 405);
+  const pre = await handleInvite(new Request('http://local/invite-client', { method: 'OPTIONS' }), deps);
+  assertEquals(pre.status, 204);
+  assertEquals(pre.headers.get('access-control-allow-origin'), 'https://app.grantrogerswellness.com');
+  assertStringIncludes(pre.headers.get('access-control-allow-headers') ?? '', 'authorization');
+  assertEquals(calls.rpc, []);
+});
 
 Deno.test('logs never contain the address or the name', async () => {
   const { deps, calls } = fakes([{ data: { result: 'no_user' }, error: null }], {
@@ -200,4 +217,32 @@ Deno.test('logs never contain the address or the name', async () => {
   const logs = [...calls.logs, ...c2.logs].join('\n');
   assert(logs.length > 0);
   for (const secret of ['nia', 'Nia', 'example', 'Okafor']) assert(!logs.includes(secret), secret);
+});
+
+Deno.test('CORS echoes an allowed origin and never a stranger', async () => {
+  const { deps } = fakes([]);
+  const preflight = (origin: string) =>
+    handleInvite(new Request('http://local/invite-client', { method: 'OPTIONS', headers: { origin } }), deps);
+  assertEquals(
+    (await preflight('http://localhost:5173')).headers.get('access-control-allow-origin'),
+    'http://localhost:5173',
+  );
+  assertEquals(
+    (await preflight('https://evil.example')).headers.get('access-control-allow-origin'),
+    'https://app.grantrogerswellness.com',
+  );
+});
+
+Deno.test('an address Auth rejects is the coach’s typo (400), not a server fault', async () => {
+  for (const code of ['email_address_invalid', 'validation_failed']) {
+    const { deps, calls } = fakes([{ data: { result: 'no_user' }, error: null }], { createError: code });
+    const res = await handleInvite(post(BODY), deps);
+    assertEquals(res.status, 400, code);
+    assertEquals(calls.rpc.length, 1);
+  }
+});
+
+Deno.test('a token PostgREST refuses gives 401', async () => {
+  const { deps } = fakes([{ data: null, error: { code: 'PGRST301' } }]);
+  assertEquals((await handleInvite(post(BODY), deps)).status, 401);
 });
