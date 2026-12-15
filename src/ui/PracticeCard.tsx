@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { PRACTICE_TINT, type PracticeType } from '@/shared/practice';
 import { PracticeGlyph } from './Glyph';
 
@@ -6,8 +6,12 @@ import { PracticeGlyph } from './Glyph';
  * One practice on Today. Tapping the card marks it done (logging is the last breath of the
  * practice). The tint names the type; the lit point shows completion; text is always ink.
  * `aria-pressed` carries the done state and the queued note is the description, so the accessible
- * name never changes when it is ticked, online or offline.
+ * name never changes when it is ticked, online or offline. A long press (LONG_PRESS_MS) calls
+ * `onLongPress` instead (brief §8: "Partial" by long-press); the same choice is also offered in
+ * the practice's details, so nothing depends on the gesture.
  */
+export const LONG_PRESS_MS = 500;
+
 export function PracticeCard({
   type,
   title,
@@ -18,6 +22,7 @@ export function PracticeCard({
   disabled,
   force,
   onToggle,
+  onLongPress,
 }: {
   type: PracticeType;
   title: string;
@@ -28,8 +33,40 @@ export function PracticeCard({
   disabled?: boolean;
   force?: 'hover' | 'pressed' | 'focus';
   onToggle?: () => void;
+  onLongPress?: () => void;
 }) {
   const queuedId = useId();
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pressed = useRef(false);
+  useEffect(
+    () => () => {
+      if (timer.current !== null) clearTimeout(timer.current);
+    },
+    [],
+  );
+  const cancel = () => {
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = null;
+  };
+  const press = onLongPress
+    ? {
+        onPointerDown: () => {
+          pressed.current = false;
+          cancel();
+          timer.current = setTimeout(() => {
+            timer.current = null;
+            pressed.current = true;
+            onLongPress();
+          }, LONG_PRESS_MS);
+        },
+        onPointerUp: cancel,
+        onPointerLeave: cancel,
+        onPointerCancel: cancel,
+        onContextMenu: (e: { preventDefault: () => void }) => {
+          e.preventDefault(); // no text menu on a long press
+        },
+      }
+    : {};
   const showQueued = queued && Boolean(queuedLabel);
   return (
     <button
@@ -40,7 +77,15 @@ export function PracticeCard({
       aria-describedby={showQueued ? queuedId : undefined}
       disabled={disabled}
       data-force={force}
-      onClick={onToggle}
+      {...press}
+      onClick={() => {
+        // The click that ends a long press was the long press.
+        if (pressed.current) {
+          pressed.current = false;
+          return;
+        }
+        onToggle?.();
+      }}
     >
       <PracticeGlyph type={type} />
       <span className="practice-text">

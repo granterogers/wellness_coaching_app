@@ -105,8 +105,24 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] Offline queue: a supabase-js token refresh on a hanging connection can hold the replay
       until the browser's own timeout (the 15 s limit covers PostgREST requests only); writes are
       still saved meanwhile. Bound the refresh too, or skip the replay round while refreshing
-- [ ] Onboarding, Today tick flow (Vaul sheet), Week, voice recorder, Me (settings, consents,
-      export, delete)
+- [x] Today: greeting, `DAY n · N`, orbit, practice cards from `todays_items`; tap ticks (haptic,
+      then "How do you feel?" sheet: one tap saves, a note goes with a picked mood, closes after
+      5 s idle); partly done by long-press or the practice's details (instructions, media); rest
+      day; 5 s undo once no sheet covers it (held while pointed at or focused); "not done yet" is
+      stored held in the queue (`holdUntil`) for the undo window, since deleting a completion
+      deletes its feeling and note; Undo or a second tap takes it back unsent; accepted writes are
+      patched into the cached list (in-flight reads cancelled) before they leave the queue; after
+      midnight the screen reloads the new day once no sheet or offer is open, and refuses new ticks
+      to the old one (feedback and undo still go through); all writes
+      through the offline queue. Mood labels now match the brief. e2e `today.spec.ts` (stateful
+      routed back end)
+- [ ] Today: a rest day refused by the weekly allowance (or a tick refused after logging closed)
+      is dropped by the queue and the screen silently returns to the server's view; say why
+- [ ] Today: offline, "not done yet" on a tick that never reached the server removes the unsent
+      tick and its unsent feeling; Undo puts the tick back but not the feeling
+- [ ] Today: another open tab flashes the old state briefly when this tab's write is sent
+- [ ] Today: microphone button in the feeling sheet (with the voice-note recorder)
+- [ ] Onboarding, Week, voice recorder, Me (settings, consents, export, delete)
 - [ ] Voice notes in the app: create the row, then upload to its path; the player handles a row
       whose upload hasn't landed
 - [ ] Phase 5: `voice-note-url` Edge Function (AAL2, consent, expiry ≤ 600 s) and drop the coach's

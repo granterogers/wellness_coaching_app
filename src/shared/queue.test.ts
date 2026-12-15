@@ -3,6 +3,8 @@ import fc from 'fast-check';
 import { asLocalDate, type LocalDate } from './time';
 import {
   enqueue,
+  nextRelease,
+  nextToSend,
   GIVE_UP_AFTER_FAULTS,
   GIVE_UP_AFTER_MS,
   afterAttempt,
@@ -340,6 +342,69 @@ describe('enqueue: model', () => {
       }),
       // Writes in flight with a lost answer are rare in random runs; enough runs to reach them.
       { numRuns: 5000 },
+    );
+  });
+});
+
+describe('held writes', () => {
+  const now = new Date('2026-11-03T09:00:00Z');
+  const later = '2026-11-03T09:00:05Z';
+  const past = '2026-11-03T08:59:59Z';
+  const untick = (id: string, itemId: string, holdUntil?: string): QueuedWrite => ({
+    kind: 'untick',
+    id,
+    itemId,
+    day: day1,
+    ...(holdUntil ? { holdUntil } : {}),
+  });
+
+  it('sends the first write that is not held, never past a held write about the same thing', () => {
+    const queue = [untick('u', 'a', later), tick('t', 'a', day1), tick('b', 'b', day1)];
+    expect(nextToSend(queue, now)?.id).toBe('b');
+    expect(nextToSend([untick('u', 'a', later), tick('t', 'a', day1)], now)).toBeUndefined();
+    expect(nextToSend([untick('u', 'a', past), tick('t', 'a', day1)], now)?.id).toBe('u');
+    const rest: QueuedWrite = { kind: 'rest', id: 'r', day: day1, holdUntil: later };
+    expect(nextToSend([rest, { kind: 'unrest', id: 'x', day: day1 }, tick('t', 'a', day1)], now)?.id).toBe(
+      't',
+    );
+    expect(nextToSend([], now)).toBeUndefined();
+  });
+
+  it('says when the earliest hold ends', () => {
+    expect(nextRelease([untick('u', 'a', later), untick('v', 'b', '2026-11-03T09:00:03Z')], now)).toBe(
+      Date.parse('2026-11-03T09:00:03Z'),
+    );
+    expect(nextRelease([untick('u', 'a', past), tick('t', 'b', day1)], now)).toBeNull();
+  });
+
+  it('sends exactly the first write that is neither held nor behind a held write about the same thing', () => {
+    const days = [day1, day2];
+    const write = fc
+      .record({
+        kind: fc.constantFrom('tick', 'untick', 'feedback', 'rest', 'unrest'),
+        item: fc.constantFrom('a', 'b'),
+        day: fc.constantFrom(...days),
+        hold: fc.constantFrom<string | undefined>(undefined, later, past),
+        n: fc.nat(),
+      })
+      .map(({ kind, item, day, hold, n }): QueuedWrite => {
+        const base = { id: `${kind}-${n}`, day, ...(hold ? { holdUntil: hold } : {}) };
+        if (kind === 'tick') return { ...tick(base.id, item, day), ...base };
+        if (kind === 'untick') return { kind, itemId: item, ...base };
+        if (kind === 'feedback') return { kind, itemId: item, mood: 3, note: null, ...base };
+        return { kind, ...base };
+      });
+    // Written apart from the module's own key, so a key that forgets the day or a kind fails here.
+    const about = (w: QueuedWrite) =>
+      w.kind === 'rest' || w.kind === 'unrest' ? `rest/${w.day}` : `${w.itemId}/${w.day}`;
+    const heldNow = (w: QueuedWrite) => w.holdUntil === later;
+    fc.assert(
+      fc.property(fc.array(write, { maxLength: 10 }), (queue) => {
+        const expected = queue.find(
+          (w, i) => !heldNow(w) && !queue.slice(0, i).some((e) => heldNow(e) && about(e) === about(w)),
+        );
+        expect(nextToSend(queue, now)).toBe(expected);
+      }),
     );
   });
 });

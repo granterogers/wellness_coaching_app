@@ -56,3 +56,18 @@ export async function blockBackend(page: Page): Promise<string[]> {
   });
   return attempted;
 }
+
+/**
+ * Answers what Today reads on load (the profile, the live programmes and what's due) with an
+ * empty day, for tests about something else that land on Today.
+ */
+export async function routeTodayReads(page: Page): Promise<void> {
+  const answer = (body: unknown) => (route: Route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  await page.route(
+    `${BACKEND}/rest/v1/profiles*`,
+    answer({ full_name: 'Ana López', timezone: 'Europe/London' }),
+  );
+  await page.route(`${BACKEND}/rest/v1/programmes*`, answer([]));
+  await page.route(`${BACKEND}/rest/v1/rpc/todays_items`, answer([]));
+}

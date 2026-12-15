@@ -1,8 +1,9 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { signIn } from './session';
+import { BACKEND, routeTodayReads, signIn } from './session';
 
 // What the shell delivers: icons at their declared sizes, preloaded fonts that exist, every font
-// loading, and no request leaving our own origin (CLAUDE.md: no third-party requests).
+// loading, and no request leaving our own origin or our own back end (CLAUDE.md: no third-party
+// requests).
 
 function pngSize(body: Buffer): string {
   // PNG signature, then the IHDR chunk: width and height are big-endian at bytes 16 and 20.
@@ -67,12 +68,16 @@ test('every preloaded font exists and every font face loads @core', async ({ pag
 for (const path of ['/today', '/styleguide']) {
   test(`${path} makes no request outside our own origin @core`, async ({ page, baseURL }) => {
     const origin = new URL(baseURL ?? 'http://localhost:4173').origin;
+    // Today reads its data from our own back end (Supabase); nothing else may leave the origin.
+    const allowed = path === '/today' ? [origin, new URL(BACKEND).origin] : [origin];
     const foreign: string[] = [];
     page.on('request', (req) => {
       const url = new URL(req.url());
-      if (!['data:', 'blob:'].includes(url.protocol) && url.origin !== origin) foreign.push(req.url());
+      if (!['data:', 'blob:'].includes(url.protocol) && !allowed.includes(url.origin))
+        foreign.push(req.url());
     });
     await signIn(page);
+    if (path === '/today') await routeTodayReads(page);
     await page.goto(path);
     await page.waitForLoadState('networkidle');
     expect(foreign).toEqual([]);
