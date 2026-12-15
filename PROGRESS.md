@@ -76,6 +76,12 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] Extend the invite e2e through onboarding once Phase 4's onboarding screens exist
 - [ ] Staging `invite-client`: add the PR preview origins to `ALLOWED_ORIGINS`, or a refused CORS
       check reads as "We couldn't connect" on every preview (reviewer note on the invite form)
+- [ ] rls-auditor (on the invite form PR, pre-existing): `profiles_select_coach` allows any link
+      status, so a withdrawn invite keeps reading the person's profile even after they are active
+      with another coach (low with one coach). Narrow it (e.g. withdrawn only while the person has
+      no open link elsewhere, and only profile + status while invited), with the auditor's failing
+      pgTAP case; add pgTAP pinning the RPC's refusal payload to `{result}` only; record in
+      DECISIONS that refusals reveal whether an account exists (accepted with one coach)
 - [ ] Invite form minors (design critic): draw the select's chevron from a glyph token so it lines
       up with the inputs; keep the shared Button's width while it shows the spinner; give the
       "coaching has ended" refusal a next step once ending/re-opening exists
