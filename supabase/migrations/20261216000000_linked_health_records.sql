@@ -1,20 +1,22 @@
--- A client grants health-data consent and records health screenings only while linked to a coach
+-- A client grants health-data consent and records health screenings only while coaching is open
 -- (rls-auditor L2 on PR #14). An invite that was withdrawn leaves the account able to sign in;
 -- without this, that person could record health information that no coach would ever see.
--- Invited, active, paused and ended links all count (onboarding runs before activation is
--- guaranteed to have landed, and an ended client's records stay readable to the coach until
--- retention). Withdrawing any consent is always allowed, linked or not; reminder and voice-note
--- consents hold no health information and stay as they were.
+-- Invited, active and paused links count: onboarding can run before activation lands. Ended
+-- clients are read-only (docs/ARCHITECTURE.md): what they recorded stays readable to the coach
+-- until retention, but nothing new is added. The statuses are listed, not excluded, so a status
+-- added later stays shut until someone decides otherwise. Withdrawing any consent is always
+-- allowed; reminder and voice-note consents hold no health information and stay as they were.
+-- These policies replace consents_insert_self and screenings_insert_self from 20261214010000.
 
 create function app.i_am_linked() returns boolean
 language sql stable security definer
 set search_path = ''
 as $$
   select exists (
-    select 1 from public.coach_clients
-     where client_id = (select auth.uid()) and status <> 'withdrawn')
+    select 1 from public.coach_clients cc
+     where cc.client_id = (select auth.uid()) and cc.status in ('invited', 'active', 'paused'))
 $$;
-comment on function app.i_am_linked() is 'rpc: policy helper (caller has a coach link that is not withdrawn)';
+comment on function app.i_am_linked() is 'rpc: policy helper (caller has an invited, active or paused coach link)';
 revoke all on function app.i_am_linked() from public;
 grant execute on function app.i_am_linked() to authenticated, service_role;
 
