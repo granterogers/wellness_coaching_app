@@ -5,20 +5,21 @@
 --
 -- Now: invited, active, paused and ended links read the profile as before (ended stays read-only
 -- until retention). A withdrawn link reads it only while the person has no link to any other coach
--- except withdrawn ones: no open invite, no programme, and no past programme elsewhere.
+-- except withdrawn ones. This holds while those rows exist; with more than one coach, re-inviting
+-- and retention can reopen it (see DECISIONS, "Before a second coach account").
 
 create function app.coach_can_see_profile(client uuid) returns boolean
 language sql stable security definer
 set search_path = ''
 as $$
-  select case app.coach_link_status(client)
+  select case app.coach_link_status(coach_can_see_profile.client)
     when 'invited' then true
     when 'active' then true
     when 'paused' then true
     when 'ended' then true
     when 'withdrawn' then not exists (
       select 1 from public.coach_clients other
-       where other.client_id = client
+       where other.client_id = coach_can_see_profile.client
          and other.coach_id <> (select auth.uid())
          and other.status <> 'withdrawn')
     else false

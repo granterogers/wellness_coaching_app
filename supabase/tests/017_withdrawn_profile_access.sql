@@ -3,7 +3,7 @@
 -- Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(16);
+select plan(20);
 
 -- Coach C, second coach C2. Clients, all linked to C:
 --   I invited, A active, P paused, E ended                  (C reads all four)
@@ -91,11 +91,16 @@ select is(pg_temp.inv('coach2@wpa.example.test'), '{"result":"not_client"}'::jso
   'a coach refusal returns only the reason');
 select is(pg_temp.inv('ended@wpa.example.test'), '{"result":"ended"}'::jsonb,
   'an ended refusal returns only the reason');
+select is(pg_temp.inv('active@wpa.example.test'), '{"result":"active"}'::jsonb,
+  'an active refusal returns only the reason');
+select is(pg_temp.inv('moved@wpa.example.test'), '{"result":"linked_elsewhere"}'::jsonb,
+  'someone active with another coach is refused with the reason only');
 
 -- ---------------------------------------------------------------- coach C2 and the client
 reset role;
 select pg_temp.login('00000000-0000-4000-8000-0000000002c9');
 select ok(pg_temp.sees('00000000-0000-4000-8000-0000000002b7'), 'the coach the person works with still reads the profile');
+select ok(not pg_temp.sees('00000000-0000-4000-8000-0000000002b5'), 'a coach with no link reads nothing');
 reset role;
 select pg_temp.login('00000000-0000-4000-8000-0000000002c0', 'aal1');
 select ok(not pg_temp.sees('00000000-0000-4000-8000-0000000002b5'), 'a coach at AAL1 reads no client profile');
@@ -107,6 +112,9 @@ select is((select array_to_string(p.proconfig, ',') from pg_proc p
   'search_path=""', 'the helper pins an empty search_path');
 select ok(not has_function_privilege('anon', 'app.coach_can_see_profile(uuid)', 'execute'),
   'anon cannot call the helper');
+select pg_temp.login('00000000-0000-4000-8000-0000000002c0');
+select is(app.coach_can_see_profile(null), false, 'no client means no access');
+reset role;
 
 select * from finish();
 rollback;
