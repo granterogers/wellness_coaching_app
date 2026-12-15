@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import thresholds from '../quality/thresholds.json' with { type: 'json' };
+import { signIn } from './session';
 
 // The styleguide renders every component in every state, light and dark side by side, so one
 // axe pass per language covers the whole design system (docs/design-direction.md).
@@ -28,6 +29,7 @@ for (const lang of ['en', 'es'] as const) {
 
 for (const scheme of ['light', 'dark'] as const) {
   test(`/today in ${scheme} mode has no serious or critical axe violations @core`, async ({ page }) => {
+    await signIn(page);
     await page.emulateMedia({ colorScheme: scheme });
     await page.goto('/today');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

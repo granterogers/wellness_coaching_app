@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { signIn } from './session';
 
 test.describe('styleguide and themes @core', () => {
   test('/styleguide renders both panels, has no serious axe violations and loads no coach code', async ({
@@ -35,6 +36,7 @@ test.describe('styleguide and themes @core', () => {
   });
 
   test('/today follows a dark device', async ({ page }) => {
+    await signIn(page);
     await page.emulateMedia({ colorScheme: 'light' });
     await page.goto('/today');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -47,6 +49,7 @@ test.describe('styleguide and themes @core', () => {
   });
 
   test('<html lang> follows the language the app opens in', async ({ page }) => {
+    await signIn(page);
     await page.goto('/today?lang=es');
     await expect(page.locator('html')).toHaveAttribute('lang', 'es');
     await page.goto('/today?lang=en');

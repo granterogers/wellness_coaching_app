@@ -81,7 +81,13 @@ jobs:
       - run: pnpm check:i18n
       - run: pnpm check:tokens
       - run: pnpm test:coverage
+      # The tested build talks to a placeholder back end that nothing answers; e2e routes the calls
+      # it expects (e2e/session.ts). Not secrets. This dist is only tested, never deployed: it is
+      # cached as dist-e2e-*, a key no deploy job may restore (deploys build their own).
       - run: pnpm build
+        env:
+          VITE_SUPABASE_URL: http://127.0.0.1:54321
+          VITE_SUPABASE_ANON_KEY: placeholder
       - run: pnpm check:bundle | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Coverage summary
         if: always()
@@ -96,14 +102,14 @@ jobs:
         if: steps.lane.outputs.full == 'true'
         with:
           path: dist
-          key: dist-${{ github.run_id }}
+          key: dist-e2e-${{ github.run_id }}
       # cache/save only warns when it can't save; fail here instead, so "re-run failed jobs" rebuilds.
       - name: Check the build was cached
         if: steps.lane.outputs.full == 'true'
         uses: actions/cache/restore@v6
         with:
           path: dist
-          key: dist-${{ github.run_id }}
+          key: dist-e2e-${{ github.run_id }}
           lookup-only: true
           fail-on-cache-miss: true
       - uses: actions/upload-artifact@v7
@@ -193,7 +199,7 @@ jobs:
       - uses: actions/cache/restore@v6
         with:
           path: dist
-          key: dist-${{ github.run_id }}
+          key: dist-e2e-${{ github.run_id }}
           fail-on-cache-miss: true
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/playwright
@@ -225,7 +231,7 @@ jobs:
       - uses: actions/cache/restore@v6
         with:
           path: dist
-          key: dist-${{ github.run_id }}
+          key: dist-e2e-${{ github.run_id }}
           fail-on-cache-miss: true
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/playwright
@@ -253,7 +259,7 @@ jobs:
       - uses: actions/cache/restore@v6
         with:
           path: dist
-          key: dist-${{ github.run_id }}
+          key: dist-e2e-${{ github.run_id }}
           fail-on-cache-miss: true
       - uses: ./.github/actions/setup
       # Uses the runner's preinstalled Chrome. Thresholds: quality/thresholds.json via lighthouserc.cjs.

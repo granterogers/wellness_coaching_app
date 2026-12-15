@@ -85,6 +85,10 @@
   --tap-min: 44px;
   --tab-bar: 49px;
   --control-h: 48px;
+  --code-box: 40px; /* 6 × 40 + 5 × 8 = 280: fits a 320 px screen inside 20 px gutters */
+  --code-gap: 32px;
+  --brand-mark: 28px;
+  --join-top-desktop: 96px; /* /join on wide screens: a fixed top, so steps don't shift */
   --practice-min: 76px;
   --point: 14px;
   --spinner: 16px;

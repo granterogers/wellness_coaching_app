@@ -156,6 +156,36 @@ else may cost money without asking first.
   review their screening when a new programme starts. Same consent and privacy rules as the
   original screening.
 
+## Sign-in and sessions
+
+- 2026-12-14 · **Client screens need a local session.** `/today` (and every client screen after it)
+  sends a visitor with no stored session to `/join`; `/join` sends a signed-in client to Today. The
+  check reads the session supabase-js stored under the fixed key `grw-auth` and never refreshes, so
+  an installed app opened offline still opens. A session the server has revoked is caught by the
+  first request that needs it.
+- 2026-12-14 · **Home Screen steps on iPhone (iOS 26).** In iOS 26 Safari's default Compact tab
+  bar, Share sits behind the "•••" button, so the path is ••• → Share → Add to Home Screen; the
+  Bottom and Top layouts still show Share directly. Since iOS 26 every site added to the Home Screen
+  opens as a web app. The install step says "Tap Share (in Safari on newer iPhones, it’s under •••).", which
+  also reads right in Chrome on iOS (Add to Home Screen sits in its Share menu too).
+  Checked by web search on 2026-12-14 (not yet on a device; recheck on an iPhone before release):
+  https://community.glideapps.com/t/ios-26-add-to-home-screen-workflow-change/84599 ,
+  https://www.macrumors.com/guide/ios-26-safari-features/ ,
+  https://9to5mac.com/2025/06/12/iphone-ios-26-safari-new-compact-design/
+- 2026-12-14 · **Lighthouse audits `/join` and `/styleguide`, not `/today`.** Lighthouse runs signed
+  out, so `/today` would only measure the redirect to `/join`. `/join` is the first screen every
+  client sees. Today gets its own audit once it has content, with a signed-in Lighthouse run.
+- 2026-12-14 · **The OTP endpoint still reveals who is invited.** The UI shows the same screen
+  whatever the server answers (routed e2e for 200, 422 and 429), but anyone calling
+  `/auth/v1/otp` directly with the publishable key sees 422 for an unknown email and 200 for an
+  invited one. Accepted for now: brief §5 prescribes `signInWithOtp` from the client, and sign-ups
+  are off, so knowing an address is invited gives no access. If it matters later, sending codes
+  through an Edge Function that always answers 200 closes it.
+- 2026-12-14 · **Tested builds use a placeholder back end.** CI's build step and `pnpm build:e2e`
+  set `VITE_SUPABASE_URL=http://127.0.0.1:54321` and a placeholder key (not secrets). That `dist` is
+  only tested, never deployed (deploys build their own). e2e routes the calls it expects and aborts
+  the rest (`e2e/session.ts`).
+
 ## Brand
 
 - 2026-12-14 · Practice tints approved by the coach (in chat with Claude, 2026-12-14: "Tints:
