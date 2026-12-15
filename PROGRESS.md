@@ -56,6 +56,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] Coach TOTP / AAL2 gate; make-coach for the coach's account
 - [ ] configure-auth live run (needs credentials)
 - [ ] e2e: invite → code → onboarding
+- [x] `/join` follow-ups from the PR #13 review: the offline message on the email step no longer
+      marks the field invalid; activation stops retrying for a coach and waits for the next app start
+      on a withdrawn invite; the retry e2e waits for the link read instead of a fixed 200 ms (PR #15)
 
 ## Phase 4–7
 

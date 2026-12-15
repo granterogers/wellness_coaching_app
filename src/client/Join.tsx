@@ -54,6 +54,8 @@ export function Join() {
   const [step, setStep] = useState<Step>(() => (detectPlatform() === 'ios-browser' ? 'install' : 'email'));
   const [email, setEmail] = useState(() => emailFromHash(location.hash) ?? '');
   const [emailError, setEmailError] = useState<string>();
+  // Not an error in the address, so it never marks the field invalid.
+  const [emailNotice, setEmailNotice] = useState<string>();
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState<string>();
   const [sending, setSending] = useState(false);
@@ -89,8 +91,8 @@ export function Join() {
 
   // Focus the email field once its error has rendered, so the alert and the field are read together.
   useEffect(() => {
-    if (emailError) emailRef.current?.focus();
-  }, [emailError]);
+    if (emailError || emailNotice) emailRef.current?.focus();
+  }, [emailError, emailNotice]);
 
   // The invite email rides in the fragment; once read, take it out of the address bar and history.
   useEffect(() => {
@@ -108,7 +110,7 @@ export function Join() {
     setSending(false);
     if (result === 'offline') {
       if (resend) setCodeError(t('join.offline'));
-      else setEmailError(t('join.offline'));
+      else setEmailNotice(t('join.offline'));
       return;
     }
     setSentAt(Date.now());
@@ -131,6 +133,7 @@ export function Join() {
       return;
     }
     setEmailError(undefined);
+    setEmailNotice(undefined);
     // The same address inside the cooldown: the code already sent is still the one to use.
     if (normaliseEmail(email) === sentFor && remaining > 0) {
       setStep('code');
@@ -212,11 +215,17 @@ export function Join() {
             onChange={(e) => {
               setEmail(e.target.value);
               setEmailError(undefined);
+              setEmailNotice(undefined);
             }}
           />
           <Button type="submit" loading={sending}>
             {t('join.send')}
           </Button>
+          {emailNotice && (
+            <p className="join-notice" role="alert">
+              {emailNotice}
+            </p>
+          )}
         </form>
       )}
 
