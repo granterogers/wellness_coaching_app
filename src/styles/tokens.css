@@ -54,7 +54,7 @@
   --text-body: 17px;
   --leading-body: 26px;
   --text-secondary: 15px;
-  --leading-secondary: 22px;
+  --leading-secondary: 20px;
   --text-caption: 13px;
   --leading-caption: 18px;
   --text-label: 12px;
@@ -93,7 +93,7 @@
   --join-top-desktop: 96px; /* /join on wide screens: a fixed top, so steps don't shift */
   --qr-size: 192px; /* coach authenticator QR code */
   --qr-quiet: 16px; /* the light margin a QR reader needs around the code */
-  --practice-min: 76px;
+  --practice-min: 80px;
   --point: 14px;
   --spinner: 16px;
   --skeleton-line: 14px;

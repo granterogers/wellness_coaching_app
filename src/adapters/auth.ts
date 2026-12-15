@@ -74,6 +74,58 @@ export function hasLocalSession(): boolean {
 }
 
 const activatedKey = (userId: string) => `grw-activated:${userId}`;
+const coachKey = (userId: string) => `grw-coach:${userId}`;
+const coachListeners = new Set<() => void>();
+
+/**
+ * Does this device know the signed-in account is the coach's? Only the profile role says so, read
+ * by activation or by the coach gate, and the coach gate clears it again for anyone it finds is not
+ * the coach. Local and synchronous, like hasLocalSession: it decides where the app sends someone,
+ * never what they may read (RLS does that).
+ */
+export function isKnownCoach(): boolean {
+  const id = storedSession()?.user?.id;
+  if (typeof id !== 'string' || id === '') return false;
+  try {
+    return localStorage.getItem(coachKey(id)) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** Records that the signed-in account (or `userId`) is the coach's, and tells listeners. */
+export function rememberCoach(userId?: string): void {
+  const id = userId ?? storedSession()?.user?.id;
+  if (typeof id !== 'string' || id === '') return;
+  try {
+    if (localStorage.getItem(coachKey(id)) === '1') return;
+    localStorage.setItem(coachKey(id), '1');
+  } catch {
+    return;
+  }
+  coachListeners.forEach((listener) => {
+    listener();
+  });
+}
+
+/** Forgets a coach role this device recorded for the signed-in account (its role is not coach). */
+export function forgetCoach(userId?: string): void {
+  const id = userId ?? storedSession()?.user?.id;
+  if (typeof id !== 'string' || id === '') return;
+  try {
+    localStorage.removeItem(coachKey(id));
+  } catch {
+    // Storage unavailable: nothing was recorded.
+  }
+}
+
+/** Called when the device learns that the signed-in account is the coach's. */
+export function onCoachKnown(listener: () => void): () => void {
+  coachListeners.add(listener);
+  return () => {
+    coachListeners.delete(listener);
+  };
+}
 /** Link statuses that mean the client has accepted; nothing is left for them to activate. */
 const ACCEPTED = new Set(['active', 'paused', 'ended']);
 let inFlight: Promise<void> | null = null;
@@ -110,7 +162,10 @@ async function activate(userId?: string): Promise<void> {
     } else if (links.length === 0) {
       const { data: me, error: meError } = await sb.from('profiles').select('role').eq('id', id);
       const role = ((me ?? []) as { role: string }[])[0]?.role;
-      if (!meError && role === 'coach') localStorage.setItem(activatedKey(id), '1');
+      if (!meError && role === 'coach') {
+        localStorage.setItem(activatedKey(id), '1');
+        rememberCoach(id);
+      }
     }
   } catch {
     // Retried on the next trigger.
