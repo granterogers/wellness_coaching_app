@@ -270,6 +270,17 @@ else may cost money without asking first.
   `SUPABASE_ANON_KEY` / `SUPABASE_SERVICE_ROLE_KEY` and gateway `verify_jwt`; confirm both exist and
   behave on the staging project, and record the result here. The projects must run Postgres 17
   (`config.jsonc` `major_version`; migration 20261215000000 revokes PG17's `MAINTAIN`).
+- 2026-12-15 · **A withdrawn invite reads the profile only while nobody else has the person**
+  (rls-auditor, invite form PR). Before, any link status opened the profile, so a coach could invite
+  an address, withdraw, and keep reading that person's live profile after they became another
+  coach's client. `app.coach_can_see_profile` now allows invited, active, paused and ended links as
+  before, and withdrawn only while the person has no link to another coach except withdrawn ones.
+  pgTAP 017 also pins `invite_client`'s refusals to `{result}` only, because coaches can call the
+  RPC directly and its reply is the real boundary.
+- 2026-12-15 · **Accepted: refusals say whether an account exists.** `not_client` tells the coach
+  the address belongs to a coach, `linked_elsewhere` that it has an open link to another coach, and
+  `no_user` versus the rest shows whether an account existed. With one coach this reveals nothing
+  the coach doesn't already know. Revisit if a second coach account is ever added.
 
 ## Brand
 
