@@ -70,3 +70,12 @@ export function resendRemaining(sentAtMs: number, nowMs: number, cooldownS = RES
   const elapsed = Math.max(0, nowMs - sentAtMs);
   return Math.max(0, Math.ceil(cooldownS - elapsed / 1000));
 }
+
+/**
+ * Where /join sends someone once they are signed in: back to the coach area when they came from
+ * it (`/join?next=coach`), otherwise Today. Only this one fixed value is honoured, so the link
+ * can never send anyone to another site.
+ */
+export function afterSignIn(search: string): '/coach' | '/today' {
+  return new URLSearchParams(search).get('next') === 'coach' ? '/coach' : '/today';
+}

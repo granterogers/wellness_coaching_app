@@ -35,7 +35,30 @@
     "anotherIn": "Another in {{s}} s"
   },
   "coach": {
-    "title": "Coach"
+    "title": "Coach",
+    "signOut": "Sign out",
+    "notCoachTitle": "This area is for Grant",
+    "notCoachBody": "You’re signed in as a client. Your practices are on Today.",
+    "goToday": "Go to Today",
+    "enrolTitle": "Set up your authenticator app",
+    "enrolWhy": "The coach area holds clients’ health information, so it asks for a second step: a code from an authenticator app on your phone.",
+    "enrolStep1": "Open an authenticator app (such as Google Authenticator, Microsoft Authenticator or 1Password) and add an account.",
+    "enrolStep2": "Scan this QR code, or type the key instead.",
+    "qrAlt": "QR code for your authenticator app",
+    "secretLabel": "Key",
+    "enrolStep3": "Enter the 6-digit code the app shows.",
+    "codeLabel": "6-digit code",
+    "confirm": "Confirm",
+    "challengeTitle": "Enter your authenticator code",
+    "challengeHint": "Open your authenticator app and enter the 6-digit code for GR Wellness.",
+    "verify": "Continue",
+    "codeInvalid": "That code didn’t work. Codes change every 30 seconds, so try the current one.",
+    "codeIncomplete": "Enter all 6 digits.",
+    "limited": "Too many tries. Wait a minute, then try again.",
+    "offline": "We couldn’t connect. Check your connection and try again.",
+    "errorTitle": "Something went wrong",
+    "errorBody": "The coach area couldn’t open. Try again in a moment.",
+    "retry": "Try again"
   },
   "styleguide": {
     "title": "Style guide",
