@@ -65,8 +65,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] make-coach for the coach's account on staging and prod (with step 2 of SETUP, needs the
       projects)
 - [ ] A coach who opens `/today` sees the client screen; send the coach to `/coach` instead
-- [ ] Design-critic minors on PR #16, app-wide so left for their own PR: code-box digits in Plex
-      Mono (data), and the 15/22 px label and error leading on the 4 px grid (check /join baselines)
+- [x] Design-critic minors on PR #16: code-box digits in Plex Mono (data); secondary text (labels,
+      errors) on a 20 px line, back on the 4 px grid
 - [ ] configure-auth live run (needs credentials)
 - [x] Coach invite form (name, email, language, time zone) on the coach home, calling
       `invite-client` with the coach's own session; refusals, a failed email, offline and a lapsed
