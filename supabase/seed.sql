@@ -63,7 +63,7 @@ select ('22222222-2222-4222-8222-0000000000' || lpad(n::text, 2, '0'))::uuid, '1
 from (values
   (1, 'yoga', 'Sun salutes', 'Saludos al sol', 'Five slow rounds, matching movement to breath.', 'Cinco rondas lentas, moviéndote con la respiración.', 12),
   (2, 'yoga', 'Gentle flow', 'Flujo suave', 'An easy sequence to loosen up. Rest whenever you like.', 'Una secuencia fácil para soltar el cuerpo. Descansa cuando quieras.', 20),
-  (3, 'meditation', 'Morning sit', 'Meditación de la mañana', 'Sit comfortably and follow your breath.', 'Siéntate cómodo y sigue tu respiración.', 10),
+  (3, 'meditation', 'Morning sit', 'Meditación de la mañana', 'Sit comfortably and follow your breath.', 'Siéntate con comodidad y sigue tu respiración.', 10),
   (4, 'meditation', 'Body scan', 'Escaneo corporal', 'Lie down and move your attention slowly from feet to head.', 'Túmbate y lleva la atención despacio de los pies a la cabeza.', 15),
   (5, 'breathwork', 'Box breathing', 'Respiración cuadrada', 'In for four, hold for four, out for four, hold for four.', 'Inhala en cuatro, retén cuatro, exhala en cuatro, retén cuatro.', 5),
   (6, 'breathwork', 'Long exhale', 'Exhalación larga', 'Breathe out for twice as long as you breathe in.', 'Exhala el doble de lo que inhalas.', 5),
@@ -79,8 +79,9 @@ from (values
 
 -- ---------------------------------------------------------------------------------------------
 -- Programmes: one active each, six weeks in; Nuno finished a first one; Sam's is still a draft.
+-- Every date counts from the client's own today (their profile's zone), not the server's.
 insert into public.programmes (id, coach_id, client_id, title, starts_on, ends_on, status)
-select id::uuid, '11111111-1111-4111-8111-000000000001', client::uuid, title, current_date + s, current_date + e, status
+select g.id::uuid, '11111111-1111-4111-8111-000000000001', g.client::uuid, g.title, lt.day + g.s, lt.day + g.e, g.status
 from (values
   ('33333333-3333-4333-8333-000000000101', '11111111-1111-4111-8111-000000000101', 'Calm mornings', -42, 48, 'active'),
   ('33333333-3333-4333-8333-000000000102', '11111111-1111-4111-8111-000000000102', 'Energía y calma', -42, 48, 'active'),
@@ -88,14 +89,15 @@ from (values
   ('33333333-3333-4333-8333-000000000104', '11111111-1111-4111-8111-000000000104', 'Gentle strength', -42, 48, 'active'),
   ('33333333-3333-4333-8333-000000000115', '11111111-1111-4111-8111-000000000105', 'Primer ciclo', -42, -22, 'ended'),
   ('33333333-3333-4333-8333-000000000105', '11111111-1111-4111-8111-000000000105', 'Segundo ciclo', -21, 69, 'active')
-) as g(id, client, title, s, e, status);
+) as g(id, client, title, s, e, status)
+cross join lateral (select (now() at time zone pr.timezone)::date as day from public.profiles pr where pr.id = g.client::uuid) lt;
 
 -- Items: every cadence and time of day. Lucía's hip openers changed two weeks ago (two versions).
 insert into public.programme_items (id, programme_id, practice_id, cadence, days_of_week, times_per_week, time_of_day,
                                     sort_order, valid_from, valid_to)
 select ('44444444-4444-4444-8444-' || item)::uuid, ('33333333-3333-4333-8333-000000000' || prog)::uuid,
        ('22222222-2222-4222-8222-0000000000' || lpad(practice::text, 2, '0'))::uuid,
-       cadence, days::smallint[], tpw, slot, sort, current_date + vf, current_date + vt
+       i.cadence, i.days::smallint[], i.tpw, i.slot, i.sort, lt.day + i.vf, lt.day + i.vt
 from (values
   ('000000010101', '101', 3, 'daily', null, null, 'morning', 1, -42, null),
   ('000000010102', '101', 5, 'weekdays', null, null, 'morning', 2, -42, null),
@@ -117,80 +119,91 @@ from (values
   ('000000010501', '105', 3, 'daily', null, null, 'morning', 1, -21, null),
   ('000000010502', '105', 2, 'times_per_week', null, 3, 'anytime', 1, -21, null),
   ('000000010503', '105', 11, 'weekdays', null, null, 'evening', 1, -21, null)
-) as i(item, prog, practice, cadence, days, tpw, slot, sort, vf, vt);
+) as i(item, prog, practice, cadence, days, tpw, slot, sort, vf, vt)
+cross join lateral (
+  select (now() at time zone pr.timezone)::date as day
+    from public.programmes p join public.profiles pr on pr.id = p.client_id
+   where p.id = ('33333333-3333-4333-8333-000000000' || i.prog)::uuid) lt;
 
 -- Rest days (Priya's only before the last two weeks, which rest_days_test uses).
 insert into public.rest_days (client_id, local_date, created_at)
-select client::uuid, current_date + d, (current_date + d)::timestamptz
+select r.client::uuid, lt.day + r.d, (lt.day + r.d)::timestamptz
 from (values
   ('11111111-1111-4111-8111-000000000101', -3), ('11111111-1111-4111-8111-000000000101', -17),
   ('11111111-1111-4111-8111-000000000101', -30), ('11111111-1111-4111-8111-000000000102', -6),
   ('11111111-1111-4111-8111-000000000102', -20), ('11111111-1111-4111-8111-000000000104', -16),
   ('11111111-1111-4111-8111-000000000104', -33), ('11111111-1111-4111-8111-000000000105', -9),
   ('11111111-1111-4111-8111-000000000105', -25)
-) as r(client, d);
+) as r(client, d)
+cross join lateral (select (now() at time zone pr.timezone)::date as day from public.profiles pr where pr.id = r.client::uuid) lt;
 
 -- Six weeks of ticks, up to yesterday: on days each item was due (twice a week on Tue/Thu, three
 -- times on Mon/Wed/Fri), about three in four done, some partial, none on rest days, and nothing
--- for Ana from 12 to 10 days ago (a three-day gap).
+-- for Ana from 12 to 10 days ago (a three-day gap: the days either side always have her morning
+-- sit). Deterministic for a given date, so a reset on the same day gives the same history.
 insert into public.completions (client_id, programme_item_id, scheduled_for, tz, status, completed_at, client_generated_id)
 select p.client_id, i.id, d.day, pr.timezone,
-       case when abs(hashtext(i.id::text || d.day::text)) % 7 = 0 then 'partial' else 'done' end,
+       case when (hashtext(i.id::text || d.day::text) & 2147483647) % 7 = 0 then 'partial' else 'done' end,
        (d.day + case i.time_of_day when 'morning' then time '07:40' when 'afternoon' then time '13:15'
                                    when 'evening' then time '20:30' else time '17:00' end) at time zone pr.timezone,
        gen_random_uuid()
   from public.programme_items i
   join public.programmes p on p.id = i.programme_id and p.status <> 'draft'
   join public.profiles pr on pr.id = p.client_id
+  cross join lateral (select (now() at time zone pr.timezone)::date as day) lt
   cross join lateral (
     select g::date as day
       from generate_series(greatest(i.valid_from, p.starts_on),
-                           least(coalesce(i.valid_to - 1, p.ends_on), p.ends_on, current_date - 1), interval '1 day') g) d
+                           least(coalesce(i.valid_to - 1, p.ends_on), p.ends_on, lt.day - 1), interval '1 day') g) d
  where case i.cadence
          when 'daily' then true
          when 'weekdays' then extract(isodow from d.day) <= 5
          when 'specific_days' then extract(isodow from d.day)::smallint = any (i.days_of_week)
          else extract(isodow from d.day) = any (case i.times_per_week when 2 then array[2, 4] else array[1, 3, 5] end)
        end
-   and abs(hashtext(i.id::text || d.day::text)) % 4 <> 0
+   and ((hashtext(i.id::text || d.day::text) & 2147483647) % 4 <> 0
+        or (i.id = '44444444-4444-4444-8444-000000010101' and d.day in (lt.day - 13, lt.day - 9)))
    and not exists (select 1 from public.rest_days r where r.client_id = p.client_id and r.local_date = d.day)
-   and not (p.client_id = '11111111-1111-4111-8111-000000000101' and d.day between current_date - 12 and current_date - 10);
+   and not (p.client_id = '11111111-1111-4111-8111-000000000101' and d.day between lt.day - 12 and lt.day - 10);
 
 -- Ana has done her morning sit today already.
 insert into public.completions (client_id, programme_item_id, scheduled_for, tz, status, completed_at, client_generated_id)
-values ('11111111-1111-4111-8111-000000000101', '44444444-4444-4444-8444-000000010101', current_date, 'Europe/London',
-        'done', least(now(), (current_date + time '07:40') at time zone 'Europe/London'), gen_random_uuid());
+select '11111111-1111-4111-8111-000000000101', '44444444-4444-4444-8444-000000010101', lt.day, 'Europe/London',
+       'done', least(now(), (lt.day + time '07:40') at time zone 'Europe/London'), gen_random_uuid()
+  from (select (now() at time zone 'Europe/London')::date as day) lt;
 
 -- How it felt, on about one tick in five.
 insert into public.feedback (completion_id, client_id, mood, note, client_generated_id, created_at)
-select c.id, c.client_id, 3 + abs(hashtext(c.id::text)) % 3,
-       case abs(hashtext(c.id::text)) % 4
+select c.id, c.client_id, 3 + (hashtext(c.programme_item_id::text || c.scheduled_for::text) & 2147483647) % 3,
+       case (hashtext(c.scheduled_for::text || c.programme_item_id::text) & 2147483647) % 4
          when 0 then case when pr.locale = 'es' then 'Me ha sentado muy bien.' else 'Felt lovely today.' end
-         when 1 then case when pr.locale = 'es' then 'Algo cansado, pero lo hice.' else 'A bit tired, but I did it.' end
+         when 1 then case when pr.locale = 'es' then 'Me costó un poco, pero lo hice.' else 'A bit tired, but I did it.' end
        end,
        gen_random_uuid(), c.completed_at
   from public.completions c
   join public.profiles pr on pr.id = c.client_id
- where abs(hashtext(c.client_generated_id::text)) % 5 = 0;
+ where (hashtext(c.programme_item_id::text || '/' || c.scheduled_for::text) & 2147483647) % 5 = 0;
 
 -- Voice notes in both formats (rows only: the audio files aren't seeded, so players show them as
 -- unavailable locally). One heard, two not yet.
 insert into public.voice_notes (client_id, feedback_id, storage_path, duration_sec, mime_type, heard_by_coach_at,
                                 client_generated_id, created_at)
+-- Each note goes with the latest feedback before it.
 select client::uuid,
-       (select f.id from public.feedback f where f.client_id = client::uuid order by f.created_at desc offset k limit 1),
+       (select f.id from public.feedback f
+         where f.client_id = client::uuid and f.created_at <= now() - (days || ' days')::interval
+         order by f.created_at desc limit 1),
        client || '/' || file, secs, mime, case when heard then now() - interval '2 days' end, gen_random_uuid(),
        now() - (days || ' days')::interval
 from (values
-  ('11111111-1111-4111-8111-000000000102', 'a1b2c3d4-0001-4000-8000-000000000001.m4a', 34, 'audio/mp4', true, 0, 5),
-  ('11111111-1111-4111-8111-000000000102', 'a1b2c3d4-0002-4000-8000-000000000002.webm', 52, 'audio/webm;codecs=opus', false, 1, 1),
-  ('11111111-1111-4111-8111-000000000104', 'a1b2c3d4-0003-4000-8000-000000000003.webm', 18, 'audio/webm;codecs=opus', false, 0, 2)
-) as v(client, file, secs, mime, heard, k, days);
+  ('11111111-1111-4111-8111-000000000102', 'a1b2c3d4-0001-4000-8000-000000000001.m4a', 34, 'audio/mp4', true, 5),
+  ('11111111-1111-4111-8111-000000000102', 'a1b2c3d4-0002-4000-8000-000000000002.webm', 52, 'audio/webm;codecs=opus', false, 1),
+  ('11111111-1111-4111-8111-000000000104', 'a1b2c3d4-0003-4000-8000-000000000003.webm', 18, 'audio/webm;codecs=opus', false, 2)
+) as v(client, file, secs, mime, heard, days);
 
 -- Weekly reflections.
 insert into public.reflections (client_id, week_start, mood, text, created_at, updated_at)
-select client::uuid, date_trunc('week', current_date)::date - 7 * w, mood, body,
-       date_trunc('week', current_date) - interval '1 day' * (7 * w - 6), date_trunc('week', current_date) - interval '1 day' * (7 * w - 6)
+select r.client::uuid, wk.monday, r.mood, r.body, (wk.monday + 6)::timestamptz, (wk.monday + 6)::timestamptz
 from (values
   ('11111111-1111-4111-8111-000000000101', 1, 4, 'Mornings are getting easier.'),
   ('11111111-1111-4111-8111-000000000101', 2, 2, 'Busy week, not much time.'),
@@ -198,4 +211,6 @@ from (values
   ('11111111-1111-4111-8111-000000000102', 1, 5, 'Me siento con más energía.'),
   ('11111111-1111-4111-8111-000000000102', 2, 4, 'Las caderas, mucho mejor.'),
   ('11111111-1111-4111-8111-000000000105', 1, 3, null)
-) as r(client, w, mood, body);
+) as r(client, w, mood, body)
+cross join lateral (select (now() at time zone pr.timezone)::date as day from public.profiles pr where pr.id = r.client::uuid) lt
+cross join lateral (select lt.day - (extract(isodow from lt.day)::int - 1) - 7 * r.w as monday) wk;

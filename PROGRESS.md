@@ -119,7 +119,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 
 ## Phase 5–7
 
-Carried in from Phase 3 decisions:
+- [ ] Seed sessions, including a reschedule chain (brief §18)
+- [ ] Integration tests use seed clients (Nuno, Lucía, Priya) and leave Nuno without an active
+      programme and Lucía without voice-note consent locally: give them a dedicated fixture client
+      (needs a `docs/TEST_CHANGES.md` entry)
+      Carried in from Phase 3 decisions:
 
 - [ ] Me: sign-out button + e2e that seeds IndexedDB, Cache Storage and localStorage and asserts
       all empty; warn first when queued writes haven't synced (sign-out clears them)
