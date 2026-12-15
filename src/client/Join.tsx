@@ -7,6 +7,7 @@ import { CodeInput } from '@/ui/CodeInput';
 import { UiGlyph, type UiGlyphName } from '@/ui/Glyph';
 import { Brand } from '@/ui/Brand';
 import {
+  afterSignIn,
   CODE_LENGTH,
   emailFromHash,
   isPlausibleEmail,
@@ -51,7 +52,11 @@ function useNow(until: number | null) {
 export function Join() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [step, setStep] = useState<Step>(() => (detectPlatform() === 'ios-browser' ? 'install' : 'email'));
+  // The coach signs in on a computer, and comes here from /coach: no install guide for them.
+  const next = afterSignIn(location.search);
+  const [step, setStep] = useState<Step>(() =>
+    next === '/today' && detectPlatform() === 'ios-browser' ? 'install' : 'email',
+  );
   const [email, setEmail] = useState(() => emailFromHash(location.hash) ?? '');
   const [emailError, setEmailError] = useState<string>();
   // Not an error in the address, so it never marks the field invalid.
@@ -169,7 +174,7 @@ export function Join() {
     verifyingRef.current = false;
     setVerifying(false);
     if (result === 'ok') {
-      void navigate('/today', { replace: true });
+      void navigate(next, { replace: true });
     } else {
       // Offline isn't a hint about who is a client, so it gets its own, more useful message, and
       // it says nothing about the code, so the code stays as typed and is not marked invalid.
