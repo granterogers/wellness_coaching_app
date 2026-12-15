@@ -88,9 +88,20 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Code step: offline (resend and verify) is a notice in the field's message slot, never an
       `aria-invalid` code error; the code stays as typed (PR #19)
 
-## Phase 4–7
+## Phase 4: Client core
 
-Not started. Carried in from Phase 3 decisions:
+- [x] Practices, programmes, versioned programme items and completions: RLS, lifecycle guards,
+      `record_completion` (idempotent upsert), 53 pgTAP tests
+- [ ] Rest days (weekly allowance trigger), feedback, voice notes (+ storage), reflections
+- [ ] `todays_items`, `consistency`, `export_my_data`
+- [x] Concurrency test for `record_completion` (parallel replays and two devices,
+      `supabase/functions/tests/record_completion_test.ts`)
+- [ ] Onboarding, Today tick flow (Vaul sheet), offline queue, Week, voice recorder, Me
+- [ ] Seed data (brief §18) on the new tables
+
+## Phase 5–7
+
+Carried in from Phase 3 decisions:
 
 - [ ] Me: sign-out button + e2e that seeds IndexedDB, Cache Storage and localStorage and asserts
       all empty; warn first when queued writes haven't synced (sign-out clears them)

@@ -306,6 +306,48 @@ else may cost money without asking first.
   `no_user` versus the rest shows whether an account existed. With one coach this reveals nothing
   the coach doesn't already know. Revisit if a second coach account is ever added.
 
+## Programmes and completions (Phase 4)
+
+- 2026-12-15 · Programme status is `draft | active | ended` (the brief names the column only):
+  draft → active → ended, only drafts are deleted, one active programme per client, and the client
+  never sees a draft. The coach writes programmes and items while the link is invited, active or
+  paused; an ended client's programmes are read-only. A withdrawn invitee sees no programme. A
+  programme references the coach and client profiles, not the link, so retention removing a link
+  never deletes a client's history.
+- 2026-12-15 · `programme_items.valid_to` is exclusive: a new version starts on the day the old one
+  stops (`old.valid_to = new.valid_from`). Versioning is by date, never by reading ticks (rls-auditor
+  H1 on the programmes PR: a lock that read completions told the coach about ticks that withdrawn
+  consent hides). Once an item in a live programme has started (`valid_from` on or before the
+  client's local today), only `valid_to` and `sort_order` change, `valid_to` only to a day after
+  today, an ended version doesn't change, and the item is end-dated rather than deleted. "Today"
+  is the latest date anywhere on earth (UTC+14), because a tick is accepted for any day that has
+  started in the zone the device sends (rls-auditor re-audit M1); so a change takes effect from the
+  day after that. The guards run as the caller and step aside when RLS would
+  refuse the write anyway, so no message describes rows the caller can't see. `time_of_day` is a
+  slot (`morning | afternoon | evening | anytime`), shown on the card.
+- 2026-12-15 · A started programme keeps its start date and can't end before today. Once a started
+  programme uses a practice, its type and duration are fixed (they feed the coach's figures);
+  titles, instructions and media can still be corrected. Ending coaching or withdrawing an invite
+  (`set_client_status`) ends the active programme; drafts stay.
+- 2026-12-15 · Server code never deletes programme rows or started items directly: the guards refuse
+  it for the service role too. Account deletion (`delete-account`) and Phase 7 retention remove a
+  client's data through the auth-user cascade (or an owner-run SQL job), which the guards allow.
+- 2026-12-15 · The coach's account is never deleted by a cascade (that would remove every client's
+  programmes and history). Offboarding the coach is a deliberate script that sets
+  `app.allow_coach_deletion = on` for its own transaction (written when it's needed).
+- 2026-12-15 · Ticks go through `record_completion` (SECURITY INVOKER): a replayed
+  `client_generated_id` returns its row unchanged, and reusing it for another practice or day is
+  refused; a tick for the same practice and day from another device merges into the first row (which
+  keeps the first device's id, so the queue matches replies by row id); a tick that would change
+  nothing returns the existing row without writing, so a replay succeeds even after logging has
+  closed; done never goes back to partial. `client_generated_id` is unique per
+  client, like consents. `completed_at` is when the client ticked (an offline replay sends it
+  later), never in the future nor more than a day before the day ticked. A client can't tick a day
+  that hasn't started in the zone they send. Logging needs an open link to the programme's coach and
+  current health-data consent; changing or undoing a tick also needs its programme to be active
+  (ticks in an ended programme are history). The coach reads ticks on their own programmes, past the
+  invite, with consent.
+
 ## Brand
 
 - 2026-12-14 · Practice tints approved by the coach (in chat with Claude, 2026-12-14: "Tints:
