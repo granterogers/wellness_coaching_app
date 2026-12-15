@@ -94,7 +94,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       `record_completion` (idempotent upsert), 53 pgTAP tests
 - [ ] Rest days (weekly allowance trigger), feedback, voice notes (+ storage), reflections
 - [ ] `todays_items`, `consistency`, `export_my_data`
-- [ ] Concurrency test for `record_completion` (parallel replays and two devices)
+- [x] Concurrency test for `record_completion` (parallel replays and two devices,
+      `supabase/functions/tests/record_completion_test.ts`)
 - [ ] Onboarding, Today tick flow (Vaul sheet), offline queue, Week, voice recorder, Me
 - [ ] Seed data (brief §18) on the new tables
 
