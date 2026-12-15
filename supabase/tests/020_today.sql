@@ -3,7 +3,7 @@
 -- Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(58);
+select plan(61);
 
 -- Coach C, unlinked coach C2. A and B active with consent, N active without, W active and withdrew
 -- consent, I invited, E ended (consent), U unlinked.
@@ -87,6 +87,8 @@ insert into public.completions (client_id, programme_item_id, scheduled_for, tz,
   ('00000000-0000-4000-8000-0000000005b1', '00000000-0000-4000-8000-0000000005d1', '2026-11-03', 'UTC', 'done', '2026-11-03 08:00Z', gen_random_uuid()),
   ('00000000-0000-4000-8000-0000000005b1', '00000000-0000-4000-8000-00000000054a', '2026-11-03', 'UTC', 'partial', '2026-11-03 12:00Z', gen_random_uuid()),
   ('00000000-0000-4000-8000-0000000005b1', '00000000-0000-4000-8000-0000000005d1', '2026-11-05', 'UTC', 'done', '2026-11-05 08:00Z', gen_random_uuid()),
+  -- The Sundays practice done on a Wednesday: not listed that day, but the day counts as practised.
+  ('00000000-0000-4000-8000-0000000005b1', '00000000-0000-4000-8000-0000000005d0', '2026-11-04', 'UTC', 'done', '2026-11-04 18:00Z', gen_random_uuid()),
   ('00000000-0000-4000-8000-0000000005b1', '00000000-0000-4000-8000-00000000054b', '2026-11-06', 'UTC', 'done', '2026-11-06 12:00Z', gen_random_uuid()),
   ('00000000-0000-4000-8000-0000000005b1', '00000000-0000-4000-8000-0000000005da', '2026-11-03', 'UTC', 'done', '2026-11-03 12:30Z', gen_random_uuid()),
   -- A third that week, past the two asked for.
@@ -145,7 +147,7 @@ select is((select row(type, title_en, title_es, duration_min, time_of_day, caden
           '(meditation,Sit,Sentarse,10,morning,daily)', 'practice details come along');
 select is((select row(practised_days, scheduled_days)::text
              from public.consistency('00000000-0000-4000-8000-0000000005b1', '2026-11-02', '2026-11-08')),
-          '(5,6)', 'consistency: 5 of 6 days (the ended programme''s Monday counts), the rest day left out');
+          '(6,6)', 'consistency: 6 of 6 days (the ended programme''s Monday and an off-day tick count), the rest day left out');
 select is((select row(practised_days, scheduled_days)::text
              from public.consistency('00000000-0000-4000-8000-0000000005b1', '2026-10-31', '2026-10-31')),
           '(0,0)', 'a day with nothing due isn''t scheduled');
@@ -172,7 +174,7 @@ select is((select array_agg(coalesce(status, '-') order by ordinality)
           '{done,-,partial,done}'::text[], 'the coach sees a consenting client''s day and ticks');
 select is((select row(practised_days, scheduled_days)::text
              from public.consistency('00000000-0000-4000-8000-0000000005b1', '2026-11-02', '2026-11-08')),
-          '(5,6)', 'and their consistency');
+          '(6,6)', 'and their consistency');
 select is((select array_agg(coalesce(status, '-'))
              from public.todays_items('00000000-0000-4000-8000-0000000005b3', '2026-11-03')),
           '{-}'::text[], 'without consent the coach sees their own programme but no ticks');
@@ -249,7 +251,7 @@ select is((select array_agg(k order by k) from ex, jsonb_object_keys(j) k),
           '{coaching,completions,consents,exported_at,feedback,practices,profile,programme_items,programmes,reflections,rest_days,screenings,settings,voice_notes}'::text[],
           'the export''s sections (nothing coach-only)');
 select is((select j->'profile'->>'full_name' from ex), 'Ana', 'A''s own profile');
-select is((select jsonb_array_length(j->'completions') from ex), 7, 'A''s seven ticks, nobody else''s');
+select is((select jsonb_array_length(j->'completions') from ex), 8, 'A''s eight ticks, nobody else''s');
 select is((select jsonb_array_length(j->'programmes') from ex), 2, 'A''s programmes, not the draft');
 select is((select jsonb_array_length(j->'programme_items') from ex), 8, 'every version of their items');
 select is((select jsonb_array_length(j->'practices') from ex), 5, 'the practices in them');
@@ -271,33 +273,51 @@ select is((select jsonb_array_length(public.export_my_data()->'programmes') + js
           0, 'the coach''s own export holds no client''s rows');
 
 -- ---------------------------------------------------------------------------------------------
--- Programme lifecycle that the rules lean on
+-- Programme lifecycle that the rules lean on (its own programmes, dated from today)
 reset role;
--- B logged tomorrow (London) from a device ahead of their profile's zone.
-insert into public.completions (client_id, programme_item_id, scheduled_for, tz, status, completed_at, client_generated_id)
-values ('00000000-0000-4000-8000-0000000005b2', '00000000-0000-4000-8000-0000000005d7',
-        (now() at time zone 'Europe/London')::date + 1, 'Pacific/Kiritimati', 'done', now(), gen_random_uuid());
+update public.programmes set status = 'ended'
+ where id in ('00000000-0000-4000-8000-0000000005e2', '00000000-0000-4000-8000-0000000005e6');
+insert into public.programmes (id, coach_id, client_id, title, starts_on, ends_on, status) values
+  ('00000000-0000-4000-8000-0000000005a2', '00000000-0000-4000-8000-0000000005c0', '00000000-0000-4000-8000-0000000005b2', 'B now', current_date - 5, current_date + 60, 'active'),
+  ('00000000-0000-4000-8000-0000000005a4', '00000000-0000-4000-8000-0000000005c0', '00000000-0000-4000-8000-0000000005b4', 'W now', current_date - 5, current_date + 60, 'active');
+insert into public.programme_items (id, programme_id, practice_id, cadence, time_of_day, sort_order, valid_from) values
+  ('00000000-0000-4000-8000-0000000005a7', '00000000-0000-4000-8000-0000000005a2', '00000000-0000-4000-8000-0000000005f1', 'daily', 'morning', 1, current_date - 5),
+  ('00000000-0000-4000-8000-0000000005a8', '00000000-0000-4000-8000-0000000005a4', '00000000-0000-4000-8000-0000000005f1', 'daily', 'morning', 1, current_date - 5);
+-- B (consent) and W (withdrew it) both logged tomorrow (London) from a device ahead of their zone.
+insert into public.completions (client_id, programme_item_id, scheduled_for, tz, status, completed_at, client_generated_id) values
+  ('00000000-0000-4000-8000-0000000005b2', '00000000-0000-4000-8000-0000000005a7',
+   (now() at time zone 'Europe/London')::date + 1, 'Pacific/Kiritimati', 'done', now(), gen_random_uuid()),
+  ('00000000-0000-4000-8000-0000000005b4', '00000000-0000-4000-8000-0000000005a8',
+   (now() at time zone 'Europe/London')::date + 1, 'Pacific/Kiritimati', 'done', now(), gen_random_uuid());
 select pg_temp.login('00000000-0000-4000-8000-0000000005c0', 'aal2');
 update public.programmes set status = 'ended'
- where id in ('00000000-0000-4000-8000-0000000005e1', '00000000-0000-4000-8000-0000000005e6', '00000000-0000-4000-8000-0000000005e2');
+ where id in ('00000000-0000-4000-8000-0000000005a2', '00000000-0000-4000-8000-0000000005e1');
+select public.set_client_status('00000000-0000-4000-8000-0000000005b4', 'ended');
 reset role;
-select is((select ends_on from public.programmes where id = '00000000-0000-4000-8000-0000000005e6'),
-          (now() at time zone 'Europe/London')::date, 'ending a programme early brings its end to the client''s today');
-select is((select ends_on from public.programmes where id = '00000000-0000-4000-8000-0000000005e2'),
-          (now() at time zone 'Europe/London')::date + 1, 'or to their last tick, if a device ahead already logged it');
-select is((select ends_on from public.programmes where id = '00000000-0000-4000-8000-0000000005e1'),
-          '2026-11-30'::date, 'a programme past its end keeps it');
 insert into public.programmes (id, coach_id, client_id, title, starts_on, ends_on, status) values
-  ('00000000-0000-4000-8000-0000000005ef', '00000000-0000-4000-8000-0000000005c0', '00000000-0000-4000-8000-0000000005b1',
-   'Later', current_date + 10, current_date + 40, 'active');
+  ('00000000-0000-4000-8000-0000000005ef', '00000000-0000-4000-8000-0000000005c0', '00000000-0000-4000-8000-0000000005b1', 'Later', current_date + 10, current_date + 40, 'active');
 insert into public.programme_items (id, programme_id, practice_id, cadence, time_of_day, sort_order, valid_from) values
-  ('00000000-0000-4000-8000-0000000005df', '00000000-0000-4000-8000-0000000005ef', '00000000-0000-4000-8000-0000000005f1',
-   'daily', 'morning', 1, current_date + 10);
+  ('00000000-0000-4000-8000-0000000005df', '00000000-0000-4000-8000-0000000005ef', '00000000-0000-4000-8000-0000000005f1', 'daily', 'morning', 1, current_date + 10);
 select pg_temp.login('00000000-0000-4000-8000-0000000005c0', 'aal2');
 update public.programmes set status = 'ended' where id = '00000000-0000-4000-8000-0000000005ef';
 reset role;
+select is((select ends_on from public.programmes where id = '00000000-0000-4000-8000-0000000005a2'),
+          (now() at time zone 'Europe/London')::date, 'ending a programme early brings its end to the client''s today');
+select is((select ends_on from public.programmes where id = '00000000-0000-4000-8000-0000000005a4'),
+          (now() at time zone 'Europe/London')::date,
+          'ending coaching does the same, and a hidden tick ahead doesn''t move it (nothing to read off ends_on)');
+select is((select ends_on from public.programmes where id = '00000000-0000-4000-8000-0000000005e1'),
+          '2026-11-30'::date, 'a programme past its end keeps it');
+select is((select ends_on - starts_on from public.programmes where id = '00000000-0000-4000-8000-0000000005ef'),
+          -1, 'one ended before it started ends the day before');
 select is((select count(*) from app.due_items('00000000-0000-4000-8000-0000000005b1', current_date + 10, current_date + 10, true)),
-          0::bigint, 'a programme ended before it started is never due');
+          0::bigint, 'so it is never due');
+select throws_ok($$insert into public.programmes (coach_id, client_id, title, starts_on, ends_on, status)
+                   values ('00000000-0000-4000-8000-0000000005c0', '00000000-0000-4000-8000-0000000005b6', 'X', current_date, current_date - 1, 'draft')$$,
+  '23514', null, 'only an ended programme may end the day before it starts');
+select throws_ok($$insert into public.programmes (coach_id, client_id, title, starts_on, ends_on, status)
+                   values ('00000000-0000-4000-8000-0000000005c0', '00000000-0000-4000-8000-0000000005b6', 'X', current_date, current_date - 2, 'ended')$$,
+  '23514', null, 'and no earlier than that');
 
 -- ---------------------------------------------------------------------------------------------
 -- Privileges

@@ -27,12 +27,13 @@ revoke all on function app.sees_logs(uuid) from public, anon;
 grant execute on function app.sees_logs(uuid) to authenticated;
 
 -- A programme that ends stops being due the day after: ending it early (the coach, or the link
--- ending) brings ends_on back to the client's today (their profile's zone), or to their last tick
--- in it if a device ahead of that zone already logged the next day, so days nobody could practise
--- never count as missed and no tick falls outside the programme. One ended before it started ends
--- the day before its start, so it is never due. Fires after programmes_guard (triggers run in name
--- order), so the guard judges the request as made. The rule is written out here and in the
--- backfill below rather than in a callable helper, so no one can call it to read ticks.
+-- ending) brings ends_on back to the client's today in their profile's zone, so days nobody could
+-- practise never count as missed. One ended before it started ends the day before its start, so
+-- it is never due. Ticks are deliberately not consulted: whoever ends it (a coach without consent,
+-- or set_client_status as owner) must not learn from ends_on whether hidden ticks exist. A tick a
+-- device ahead of the profile's zone already made for the next day stays (exported, not counted).
+-- Fires after programmes_guard (triggers run in name order), so the guard judges the request as
+-- made.
 alter table public.programmes drop constraint programmes_check1,
   add constraint programmes_dates check (
     (ends_on >= starts_on or (status = 'ended' and ends_on = starts_on - 1)) and ends_on <= starts_on + 366);
@@ -42,23 +43,17 @@ set search_path = ''
 as $$
 begin
   if new.status = 'ended' and old.status is distinct from 'ended' then
-    new.ends_on := least(new.ends_on, greatest(new.starts_on - 1,
-      coalesce((select (now() at time zone pr.timezone)::date from public.profiles pr where pr.id = new.client_id),
-               current_date),
-      (select max(c.scheduled_for) from public.completions c
-         join public.programme_items i on i.id = c.programme_item_id
-        where i.programme_id = new.id)));
+    new.ends_on := least(new.ends_on, greatest(new.starts_on - 1, coalesce(
+      (select (now() at time zone pr.timezone)::date from public.profiles pr where pr.id = new.client_id),
+      current_date)));
   end if;
   return new;
 end
 $$;
 create trigger programmes_settle_end before update of status on public.programmes
   for each row execute function app.programmes_settle_end();
-update public.programmes p set ends_on = least(p.ends_on, greatest(p.starts_on - 1,
-    coalesce((select (now() at time zone pr.timezone)::date from public.profiles pr where pr.id = p.client_id), current_date),
-    (select max(c.scheduled_for) from public.completions c
-       join public.programme_items i on i.id = c.programme_item_id
-      where i.programme_id = p.id)))
+update public.programmes p set ends_on = least(p.ends_on, greatest(p.starts_on - 1, coalesce(
+    (select (now() at time zone pr.timezone)::date from public.profiles pr where pr.id = p.client_id), current_date)))
  where p.status = 'ended';
 
 -- What's due on each day of a range (at most 91 days), with that day's tick. Set-based: the
@@ -151,12 +146,17 @@ begin
     return query select null::integer, null::integer;
     return;
   end if;
-  -- A tick is only ever on a live item (completions_guard), so a due item's tick says the day was
-  -- practised without reading completions again.
+  -- Practised: any tick that day, even on an item that wasn't due (a weekdays practice done on a
+  -- Saturday still counts).
   return query
-  select (count(distinct d.day) filter (where d.status is not null))::int, count(distinct d.day)::int
-    from app.due_items(consistency.client, from_date, to_date, true) d
-   where not exists (select 1 from public.rest_days r where r.client_id = consistency.client and r.local_date = d.day);
+  with scheduled as (
+    select distinct d.day from app.due_items(consistency.client, from_date, to_date, true) d
+     where not exists (select 1 from public.rest_days r where r.client_id = consistency.client and r.local_date = d.day))
+  select (count(*) filter (where s.day in (
+           select c.scheduled_for from public.completions c
+            where c.client_id = consistency.client and c.scheduled_for between from_date and to_date)))::int,
+         count(*)::int
+    from scheduled s;
 end
 $$;
 comment on function public.consistency(uuid, date, date) is 'Practised and scheduled days in a range, rest days left out.';

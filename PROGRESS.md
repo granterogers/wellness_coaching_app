@@ -109,6 +109,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] Realtime (Phase 5): DELETE events skip RLS, so keep `feedback`/`voice_notes` deletes out of
       the publication or carry no data in them
 - [ ] Seed data (brief §18) on the new tables
+- [ ] Phase 6 `send-reminders` and roster sparklines run without a user, so they can't use
+      `todays_items`/`due_items` (no service_role grant; `sees_logs` is false): add a dedicated
+      SECURITY DEFINER helper then
 - [ ] Consistency: decide whether days while logging is paused (consent withdrawn) or the link is
       paused should leave the count, as rest days do (today they count as scheduled)
 

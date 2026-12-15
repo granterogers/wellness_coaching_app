@@ -140,6 +140,7 @@ const example: Schedule = {
     { itemId: 'i1', scheduledFor: d('2026-11-03') },
     { itemId: 'i4a', scheduledFor: d('2026-11-03') },
     { itemId: 'ix', scheduledFor: d('2026-11-03') },
+    { itemId: 'i0', scheduledFor: d('2026-11-04') }, // the Sundays practice, done on a Wednesday
     { itemId: 'i1', scheduledFor: d('2026-11-05') },
     { itemId: 'i4b', scheduledFor: d('2026-11-06') },
     { itemId: 'i4b', scheduledFor: d('2026-11-08') }, // a third, past the two asked for
@@ -186,9 +187,10 @@ describe('dueItems: the worked example', () => {
 
 describe('consistency: the worked example', () => {
   it('counts practised of scheduled days, rest days left out', () => {
-    // Scheduled: Mon (the ended programme) to Fri and Sun; Sat is a rest day. Practised: all but Wed.
+    // Scheduled: Mon (the ended programme) to Fri and Sun; Sat is a rest day. Practised: all of them,
+    // Wednesday by a tick on an item that wasn't due that day.
     expect(consistency(example, new Set([d('2026-11-07')]), d('2026-11-02'), d('2026-11-08'))).toEqual({
-      practisedDays: 5,
+      practisedDays: 6,
       scheduledDays: 6,
     });
     expect(consistency(example, new Set(), d('2026-10-31'), d('2026-10-31'))).toEqual({
@@ -332,7 +334,15 @@ describe('dueItems: properties', () => {
     fc.assert(
       fc.property(arbSchedule, arbDay, (s, day) => {
         for (const i of dueItems(s, day).filter((x) => x.cadence === 'times_per_week')) {
-          const slot = new Set(s.items.filter((x) => x.practiceId === i.practiceId).map((x) => x.id));
+          // Its own versions: same practice, and either itself or never running at the same time.
+          const sameTime = (a: ScheduleItem, b: ScheduleItem) =>
+            (b.validTo === null || a.validFrom < b.validTo) &&
+            (a.validTo === null || b.validFrom < a.validTo);
+          const slot = new Set(
+            s.items
+              .filter((x) => x.practiceId === i.practiceId && (x.id === i.id || !sameTime(x, i)))
+              .map((x) => x.id),
+          );
           const before = s.ticks.filter(
             (t) => slot.has(t.itemId) && t.scheduledFor >= isoWeekStart(day) && t.scheduledFor < day,
           ).length;
