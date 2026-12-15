@@ -28,21 +28,27 @@ export function EmptyState({ title, body, action }: { title: string; body?: stri
   );
 }
 
-/** Calm copy and a retry; never alarming, never red. The retry is required: no dead buttons. */
+/**
+ * Calm copy and a retry; never alarming, never red. The retry is required: no dead buttons.
+ * `heading`: the state is the whole screen, so its title is the page's h1.
+ */
 export function ErrorState({
   title,
   body,
   retryLabel,
   onRetry,
+  heading = false,
 }: {
   title: string;
   body: string;
   retryLabel: string;
   onRetry: () => void;
+  heading?: boolean;
 }) {
+  const Title = heading ? 'h1' : 'p';
   return (
     <div className="state" role="alert">
-      <p className="state-title">{title}</p>
+      <Title className="state-title">{title}</Title>
       <p className="state-body">{body}</p>
       <Button variant="secondary" onClick={onRetry}>
         {retryLabel}

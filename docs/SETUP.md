@@ -11,6 +11,17 @@ _Status: steps are written out in full as each phase reaches them._
 3. **Resend + DNS records at GoDaddy for `mail.grantrogerswellness.com`** (Phase 3). The
    `invite-client` function then needs the Supabase secrets `RESEND_API_KEY` and, optionally,
    `EMAIL_REPLY_TO` (where client replies go); Claude sets `APP_URL` and `EMAIL_FROM`.
+   Then your coach account, in each project (Claude tells you when):
+   - Supabase → Authentication → Users → Add user → Create new user: your coach email, with
+     **Auto Confirm User** ticked (no password needed).
+   - Supabase → SQL Editor: paste `scripts/make-coach.sql`, put your email on the marked line, Run.
+     It says "Coach set" when done.
+   - Open `/coach` in the app on your computer, sign in with the emailed code, then scan the QR code
+     with an authenticator app on your phone (Google Authenticator, Microsoft Authenticator,
+     1Password…) and type the 6-digit code it shows. From then on, `/coach` asks for that code once
+     per sign-in.
+   - **Lost phone or new authenticator:** Supabase → Authentication → Users → your user → delete the
+     MFA factor. The next time you open `/coach` it offers the QR code again.
 4. **Calendly personal access token** (Phase 6).
 5. **Remaining GitHub secrets**: VAPID keys, age public key, smoke account, `BILLING_TOKEN`
    (optional, for the minutes reporter) (Phases 6–7).

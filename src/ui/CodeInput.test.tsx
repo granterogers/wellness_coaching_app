@@ -91,6 +91,75 @@ describe('CodeInput', () => {
   });
 });
 
+describe('CodeInput notice', () => {
+  it('shows and announces a notice like an error, without marking the code invalid', () => {
+    render(
+      <CodeInput
+        label="6-digit code"
+        hint="Check your spam"
+        value="123456"
+        onChange={() => {}}
+        onComplete={() => {}}
+        notice="We couldn’t connect."
+      />,
+    );
+    const input = screen.getByRole('textbox', { name: '6-digit code' });
+    expect(input).toHaveAccessibleDescription('We couldn’t connect.');
+    expect(input).not.toHaveAttribute('aria-invalid');
+    expect(screen.getByRole('alert')).toHaveTextContent('We couldn’t connect.');
+    expect(screen.queryByText('Check your spam')).toBeNull();
+  });
+
+  it('leaves focus alone and gives the hint back once cleared', () => {
+    const props = {
+      label: '6-digit code',
+      hint: 'Check your spam',
+      value: '123456',
+      onChange: () => {},
+      onComplete: () => {},
+    };
+    const { rerender } = render(
+      <>
+        <button type="button">Elsewhere</button>
+        <CodeInput {...props} />
+      </>,
+    );
+    const elsewhere = screen.getByRole('button', { name: 'Elsewhere' });
+    elsewhere.focus();
+    rerender(
+      <>
+        <button type="button">Elsewhere</button>
+        <CodeInput {...props} notice="We couldn’t connect." />
+      </>,
+    );
+    expect(elsewhere).toHaveFocus();
+    rerender(
+      <>
+        <button type="button">Elsewhere</button>
+        <CodeInput {...props} />
+      </>,
+    );
+    expect(screen.getByRole('textbox', { name: '6-digit code' })).toHaveAccessibleDescription(
+      'Check your spam',
+    );
+  });
+
+  it('lets an error win over a notice', () => {
+    render(
+      <CodeInput
+        label="6-digit code"
+        value=""
+        onChange={() => {}}
+        onComplete={() => {}}
+        error="Enter all 6 digits."
+        notice="We couldn’t connect."
+      />,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter all 6 digits.');
+    expect(screen.getByRole('textbox', { name: '6-digit code' })).toHaveAttribute('aria-invalid', 'true');
+  });
+});
+
 describe('TextField ref', () => {
   it('forwards the ref to the input', () => {
     const ref = createRef<HTMLInputElement>();

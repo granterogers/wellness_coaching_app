@@ -35,7 +35,31 @@
     "anotherIn": "Another in {{s}} s"
   },
   "coach": {
-    "title": "Coach"
+    "title": "Coach",
+    "signOut": "Sign out",
+    "notCoachTitle": "This area is for Grant",
+    "notCoachBody": "You’re signed in with an account that isn’t the coach’s. Your practices are on Today.",
+    "goToday": "Go to Today",
+    "enrolTitle": "Set up your authenticator app",
+    "enrolWhy": "The coach area holds clients’ health information, so it asks for a second step: a code from an authenticator app on your phone.",
+    "enrolStep1": "Open an authenticator app (such as Google Authenticator, Microsoft Authenticator or 1Password) and add an account.",
+    "enrolStep2": "Scan this QR code, or type the key instead.",
+    "qrAlt": "QR code for your authenticator app",
+    "secretLabel": "Key",
+    "enrolStep3": "Enter the 6-digit code the app shows.",
+    "codeLabel": "6-digit code",
+    "confirm": "Confirm",
+    "challengeTitle": "Enter your authenticator code",
+    "challengeHint": "Open your authenticator app and enter the 6-digit code for GR Wellness.",
+    "verify": "Continue",
+    "codeInvalid": "That code didn’t work. Codes change every 30 seconds, so try the current one.",
+    "codeIncomplete": "Enter all 6 digits.",
+    "limited": "Too many tries. Wait a minute, then try again.",
+    "offline": "We couldn’t connect. Check your connection and try again.",
+    "errorTitle": "Something went wrong",
+    "errorBody": "The coach area couldn’t open. Try again in a moment.",
+    "retry": "Try again",
+    "codeError": "We couldn’t check the code just now. Try again in a moment."
   },
   "styleguide": {
     "title": "Style guide",
@@ -119,5 +143,29 @@
     "start": "Start practice",
     "later": "Not now",
     "emptyBody": "Your next practice will be here when it’s time."
+  },
+  "invite": {
+    "title": "Invite a client",
+    "nameLabel": "Name",
+    "emailLabel": "Email",
+    "languageLabel": "Language",
+    "timezoneLabel": "Time zone",
+    "submit": "Invite",
+    "nameMissing": "Add the client’s name.",
+    "emailInvalid": "That email address looks incomplete.",
+    "sent": "Invite sent to {{name}}.",
+    "resent": "Invite sent again to {{name}}.",
+    "emailFailed": "{{name}} is invited, but the email didn’t send. Press Invite again to resend it.",
+    "refused": {
+      "active": "{{email}} is already one of your clients.",
+      "ended": "Coaching with {{email}} has ended, so they can’t be invited again from here.",
+      "not_client": "{{email}} belongs to a coach account, not a client.",
+      "linked_elsewhere": "{{email}} is already working with another coach."
+    },
+    "invalid": "The invite couldn’t be saved. Check the name, email address and time zone.",
+    "offline": "We couldn’t connect. Check your connection and try again.",
+    "error": "The invite didn’t go through. Try again in a moment.",
+    "keptDetails": "They’ve signed in before, so their saved name and language were kept.",
+    "unknown": "No answer yet, so it may or may not have gone through. Pressing Invite again is safe."
   }
 }

@@ -59,14 +59,36 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       screening (rls-auditor L2 on PR #14): both need an invited, active or paused link;
       withdrawing consent stays always allowed (PR #17)
 - [ ] Check the hosted key model (legacy vs `sb_secret_`) when staging is created (DECISIONS)
-- [ ] Coach TOTP / AAL2 gate; make-coach for the coach's account
+- [x] Coach TOTP / AAL2 gate: email code at `/join?next=coach`, then authenticator set-up (QR + key)
+      or code; clients never offered enrolment; revoked sessions cleared; sign-out; checked live
+      against local Supabase (PR #16)
+- [ ] make-coach for the coach's account on staging and prod (with step 2 of SETUP, needs the
+      projects)
+- [ ] A coach who opens `/today` sees the client screen; send the coach to `/coach` instead
+- [ ] Design-critic minors on PR #16, app-wide so left for their own PR: code-box digits in Plex
+      Mono (data), and the 15/22 px label and error leading on the 4 px grid (check /join baselines)
 - [ ] configure-auth live run (needs credentials)
-- [ ] e2e: invite → code → onboarding
+- [x] Coach invite form (name, email, language, time zone) on the coach home, calling
+      `invite-client` with the coach's own session; refusals, a failed email, offline and a lapsed
+      session each explained; e2e: coach invites → client opens the `/join` link → code → Today
+      (WebKit runs in CI only)
+- [ ] Extend the invite e2e through onboarding once Phase 4's onboarding screens exist
+- [ ] Staging `invite-client`: add the PR preview origins to `ALLOWED_ORIGINS`, or a refused CORS
+      check reads as "We couldn't connect" on every preview (reviewer note on the invite form)
+- [ ] rls-auditor (on the invite form PR, pre-existing): `profiles_select_coach` allows any link
+      status, so a withdrawn invite keeps reading the person's profile even after they are active
+      with another coach (low with one coach). Narrow it (e.g. withdrawn only while the person has
+      no open link elsewhere, and only profile + status while invited), with the auditor's failing
+      pgTAP case; add pgTAP pinning the RPC's refusal payload to `{result}` only; record in
+      DECISIONS that refusals reveal whether an account exists (accepted with one coach)
+- [ ] Invite form minors (design critic): draw the select's chevron from a glyph token so it lines
+      up with the inputs; keep the shared Button's width while it shows the spinner; give the
+      "coaching has ended" refusal a next step once ending/re-opening exists
 - [x] `/join` follow-ups from the PR #13 review: the offline message on the email step no longer
       marks the field invalid (it is the field's description); activation stops retrying for a coach;
       the retry e2e waits for the link request instead of a fixed 200 ms (PR #15)
-- [ ] Code step: offline (resend and verify) still shows as a code error with `aria-invalid`; give it
-      the same notice treatment as the email step
+- [x] Code step: offline (resend and verify) is a notice in the field's message slot, never an
+      `aria-invalid` code error; the code stays as typed (PR #19)
 
 ## Phase 4–7
 
@@ -95,8 +117,9 @@ Not started. Carried in from Phase 3 decisions:
 - Mark a PR ready **before** pushing to it, not straight after: two runs started in the same second,
   and the push's run (its event still said draft) cancelled the full-lane one (PR #11).
 - The WebKit job installs system libraries from the Ubuntu mirror on every run; a slow mirror once
-  pushed it past its 15-minute limit before any test ran (PR #9, passed on re-run). If it recurs, make
-  that install sturdier in its own PR.
+  pushed it past its 15-minute limit before any test ran (PR #9, passed on re-run). It recurred on
+  PR #17, so the Playwright setup action now keeps apt's downloaded packages in a cached folder
+  (keyed by runner image and Playwright version) with apt retries and timeouts.
 
 ## Diagnoses (failures after 3 attempts)
 

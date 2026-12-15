@@ -137,6 +137,13 @@ describe('States', () => {
     expect(onRetry).toHaveBeenCalledOnce();
   });
 
+  it('a full-screen error state titles the page', () => {
+    render(
+      <ErrorState heading title="Couldn’t open" body="Try again" retryLabel="Try again" onRetry={vi.fn()} />,
+    );
+    expect(screen.getByRole('heading', { level: 1, name: 'Couldn’t open' })).toBeInTheDocument();
+  });
+
   it('the empty state has copy and a decorative orbit', () => {
     render(<EmptyState title="Nothing planned today" />);
     expect(screen.getByText('Nothing planned today')).toBeInTheDocument();
