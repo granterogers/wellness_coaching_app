@@ -68,7 +68,8 @@ Deno.test('a new client: account created after Postgres allows it, then invited 
   assertEquals(mail.to, 'nia@example.test');
   assertEquals(mail.subject, 'Tu invitación de Grant Rogers Wellness');
   assertStringIncludes(mail.text, 'https://app.grantrogerswellness.com/join#email=nia%40example.test');
-  assertEquals(mail.idempotencyKey, `invite/${INVITED.client_id}/${INVITED.invited_at}`);
+  assert(mail.idempotencyKey.startsWith(`invite/${INVITED.client_id}/${INVITED.invited_at}/`));
+  assert(/\/[0-9a-f]{12}$/.test(mail.idempotencyKey), mail.idempotencyKey);
   assertEquals(res.headers.get('access-control-allow-origin'), 'https://app.grantrogerswellness.com');
   assertEquals(res.headers.get('cache-control'), 'no-store');
 });
@@ -245,4 +246,16 @@ Deno.test('an address Auth rejects is the coach’s typo (400), not a server fau
 Deno.test('a token PostgREST refuses gives 401', async () => {
   const { deps } = fakes([{ data: null, error: { code: 'PGRST301' } }]);
   assertEquals((await handleInvite(post(BODY), deps)).status, 401);
+});
+
+Deno.test('the same invite repeats its key; a corrected name or language changes it', async () => {
+  const key = async (answer: RpcResult) => {
+    const { deps, calls } = fakes([{ data: answer, error: null }]);
+    await handleInvite(post(BODY), deps);
+    return calls.sent[0]!.idempotencyKey;
+  };
+  const first = await key(INVITED);
+  assertEquals(await key({ ...INVITED, result: 'resent' }), first);
+  assert((await key({ ...INVITED, full_name: 'Nia Okafor-Bell' })) !== first);
+  assert((await key({ ...INVITED, locale: 'en' })) !== first);
 });

@@ -3,7 +3,7 @@
 -- query in a pg_temp function; the real assertion and the self-test share it. The file rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(29);
+select plan(31);
 
 -- Allow-lists (each entry needs a docs/TEST_CHANGES.md line saying why). Entries are
 -- schema.name(identity arguments), argument names included, so renaming an argument fails closed.
@@ -105,6 +105,15 @@ create table public.zz_canary_t (id int);
 select is(pg_temp.g_dangerous_table_privileges(), 0::bigint,
   'new table: no TRUNCATE, TRIGGER or REFERENCES for API roles by default');
 drop table public.zz_canary_t;
+create table public.zz_canary_s (id bigint generated always as identity);
+select ok(not has_table_privilege('authenticated', 'public.zz_canary_s', 'maintain')
+      and not has_table_privilege('service_role', 'public.zz_canary_s', 'maintain'),
+  'new table: no MAINTAIN for API roles by default');
+select ok(not has_sequence_privilege('anon', 'public.zz_canary_s_id_seq', 'update')
+      and not has_sequence_privilege('authenticated', 'public.zz_canary_s_id_seq', 'update')
+      and not has_sequence_privilege('service_role', 'public.zz_canary_s_id_seq', 'update'),
+  'new identity sequence: no setval for API roles by default');
+drop table public.zz_canary_s;
 
 -- 3. Self-test: each guard detects a planted violation.
 -- Runs first, while every guard is at 0, so only the SET role clause can trip it.

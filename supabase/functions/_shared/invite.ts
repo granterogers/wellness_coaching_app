@@ -21,9 +21,9 @@ export interface InviteInput {
 export interface OutgoingEmail extends InviteEmail {
   to: string;
   /**
-   * `invite/<client>/<invited_at>`. invite_client keeps invited_at for a repeat within a minute (a
-   * double click, a retried request), so the key repeats and Resend sends once; a later resend has
-   * a new invited_at, so it sends.
+   * `invite/<client>/<invited_at>/<hash of language and name>`. invite_client keeps invited_at for a
+   * repeat within a minute (a double click, a retried request), so the key repeats and Resend sends
+   * once; a later resend, or a quick correction of the name or language, makes a new key and sends.
    */
   idempotencyKey: string;
 }
@@ -90,6 +90,12 @@ function rpcFailure(code: string | undefined, origin: string, log: (m: string) =
   return json(500, { error: 'server_error' }, origin);
 }
 
+/** 12 hex characters of SHA-256: a corrected name or language makes a new key (a new email). */
+async function shortHash(value: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)));
+  return Array.from(digest.slice(0, 6), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 export async function handleInvite(req: Request, deps: InviteDeps): Promise<Response> {
   const origin = corsOrigin(req, deps.allowedOrigins);
   const log = deps.log ?? ((m: string) => console.error(m));
@@ -137,7 +143,7 @@ export async function handleInvite(req: Request, deps: InviteDeps): Promise<Resp
   const sent = await deps.sendEmail({
     ...message,
     to: input.email,
-    idempotencyKey: `invite/${data.client_id}/${data.invited_at}`,
+    idempotencyKey: `invite/${data.client_id}/${data.invited_at}/${await shortHash(`${data.locale}\n${data.full_name}`)}`,
   });
   // The invite stands either way; the coach can press Resend if the email did not go.
   return json(

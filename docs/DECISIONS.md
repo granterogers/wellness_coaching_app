@@ -205,7 +205,7 @@ else may cost money without asking first.
 - 2026-12-15 · **Invite email.** Sent through Resend's REST API from `EMAIL_FROM` (default
   `Grant Rogers Wellness <hello@mail.grantrogerswellness.com>`), optional `EMAIL_REPLY_TO`, in the
   client's language, linking to `APP_URL/join#email=…`. An `Idempotency-Key` of
-  `invite/<client>/<invited_at>` stops a retried request sending twice; a resend has a new
+  `invite/<client>/<invited_at>/<hash of language and name>` stops a retried request sending twice; a resend has a new
   `invited_at`, so it sends. `invite_client` keeps `invited_at` for a repeat within a minute (a
   double click, a retried request, two invites racing), so those repeat the key and Resend sends
   once (Resend keeps keys for 24 hours). If the email fails the invite still stands and the response says
@@ -224,7 +224,8 @@ else may cost money without asking first.
 - 2026-12-15 · **Check at staging creation:** new hosted projects may issue only `sb_publishable_` /
   `sb_secret_` keys and asymmetric JWT signing. `invite-client` uses the legacy
   `SUPABASE_ANON_KEY` / `SUPABASE_SERVICE_ROLE_KEY` and gateway `verify_jwt`; confirm both exist and
-  behave on the staging project, and record the result here.
+  behave on the staging project, and record the result here. The projects must run Postgres 17
+  (`config.jsonc` `major_version`; migration 20261215000000 revokes PG17's `MAINTAIN`).
 
 ## Brand
 

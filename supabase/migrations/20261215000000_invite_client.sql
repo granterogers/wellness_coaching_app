@@ -18,7 +18,9 @@ revoke all on public.current_consents, public.current_screenings from service_ro
 revoke all on sequence public.consents_id_seq, public.screenings_id_seq from service_role;
 grant select on public.current_consents, public.current_screenings to service_role;
 alter default privileges for role postgres in schema public
-  revoke truncate, references, trigger on tables from anon, authenticated, service_role;
+  revoke truncate, references, trigger, maintain on tables from anon, authenticated, service_role;
+alter default privileges for role postgres in schema public
+  revoke all on sequences from anon, authenticated, service_role;
 
 -- 2. An API role ending a link must date the end within a day of today (the client's local date
 --    can trail or lead UTC by a day). set_client_status already does; this binds direct
