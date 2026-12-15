@@ -50,6 +50,17 @@ describe('coachAccess', () => {
     expect(await coachAccess()).toEqual({ kind: 'signed-out' });
   });
 
+  it('records the role for the client screens: coach remembered, anyone else forgotten', async () => {
+    localStorage.setItem('grw-coach:coach-1', '1');
+    roleRead.mockResolvedValue({ data: [{ role: 'client' }], error: null });
+    expect(await coachAccess()).toEqual({ kind: 'not-coach' });
+    expect(localStorage.getItem('grw-coach:coach-1')).toBeNull();
+    roleRead.mockResolvedValue({ data: [{ role: 'coach' }], error: null });
+    await coachAccess();
+    expect(localStorage.getItem('grw-coach:coach-1')).toBe('1');
+    localStorage.clear();
+  });
+
   it('never offers a client the authenticator steps', async () => {
     roleRead.mockResolvedValue({ data: [{ role: 'client' }], error: null });
     expect(await coachAccess()).toEqual({ kind: 'not-coach' });

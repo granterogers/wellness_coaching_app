@@ -64,7 +64,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       against local Supabase (PR #16)
 - [ ] make-coach for the coach's account on staging and prod (with step 2 of SETUP, needs the
       projects)
-- [ ] A coach who opens `/today` sees the client screen; send the coach to `/coach` instead
+- [x] A coach who opens `/today` goes to `/coach` once the device has read the role (activation or
+      the coach gate; the gate clears it for anyone else, so no Today ↔ coach loop)
 - [ ] Design-critic minors on PR #16, app-wide so left for their own PR: code-box digits in Plex
       Mono (data), and the 15/22 px label and error leading on the 4 px grid (check /join baselines)
 - [ ] configure-auth live run (needs credentials)
@@ -116,7 +117,9 @@ Not started. Carried in from Phase 3 decisions:
 - The WebKit job installs system libraries from the Ubuntu mirror on every run; a slow mirror once
   pushed it past its 15-minute limit before any test ran (PR #9, passed on re-run). It recurred on
   PR #17, so the Playwright setup action now keeps apt's downloaded packages in a cached folder
-  (keyed by runner image and Playwright version) with apt retries and timeouts.
+  (keyed by runner image and Playwright version) with apt retries and timeouts. Caches saved on a PR
+  branch are only visible to that PR, so after a Playwright or runner-image change, run CI once on
+  `main` (workflow_dispatch) to fill the shared caches.
 
 ## Diagnoses (failures after 3 attempts)
 
