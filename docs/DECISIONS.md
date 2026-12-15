@@ -101,9 +101,53 @@ else may cost money without asking first.
 
 ## Coach account
 
-- 2026-12-14 · Coach email: `grant.e.rogers@gmail.com` (provided by the coach). Used to create the
-  coach account (`scripts/make-coach.sql`, TOTP enrolment) and wherever the brief needs the coach's
-  address. Never sent to third-party services beyond Supabase Auth and Resend.
+- 2026-12-14 · The coach gave their email for the coach account (`scripts/make-coach.sql`, TOTP
+  enrolment) and wherever the brief needs the coach's address. It is kept out of the repository
+  (public since 2026-12-15) and goes only into Supabase Auth, Resend and GitHub secrets, never to
+  other third-party services.
+
+## Public repository
+
+- 2026-12-15 · **The repository is public** (the coach's choice) so GitHub Actions runs on free
+  standard runners: the private repo's free minutes ran out mid-month. Before the switch the full
+  history was scanned: gitleaks found only the e2e placeholder anon key and the well-known local
+  Supabase demo key; the coach's email appears in two earlier commits of `docs/DECISIONS.md` and is
+  removed from the current text (history is not rewritten). Rules that follow from being public:
+  no real names, emails, links to the secret Calendly event, or client data in code, docs, issues,
+  PRs or logs; secrets only in GitHub and Supabase secrets; fork PRs get no secrets
+  (`pull_request_target` runs only the base branch's integrity check), and first-time
+  contributors' workflows wait for approval (GitHub's default).
+- 2026-12-15 · **`pull_request_target` is allowed for this repository** (coach's choice, set in
+  Settings → Actions). Since 2026-12-02 GitHub blocks that trigger by default in public
+  repositories, so the trusted integrity gate (`integrity-gate.yml`) ended in `startup_failure` with
+  no jobs on every PR once the repo went public. The gate is the kind of workflow the block is
+  meant to protect: it checks out only the base commit, fetches the PR's git objects without
+  running anything from them, holds a read-only token, and runs the base commit's
+  `scripts/test-integrity/check.ts`. The alternative, moving it to a `workflow_run` trigger, would
+  change protected files under the coach's label and stop every merge until it landed. Keep the
+  allowance limited to this repository. If the gate ever gains write permissions or secrets, or
+  runs PR code, revisit this.
+
+## Coach sign-in (Phase 3)
+
+- 2026-12-15 · **One sign-in, then a second step.** The coach signs in with the same email code as
+  clients, at `/join?next=coach` (no install guide on that path; `next` accepts only `coach`, so it
+  can't send anyone elsewhere). `/coach` then checks, in order: a session the server accepts
+  (`listFactors` asks Auth, so a revoked session is cleared and goes back to sign in), the coach
+  role (a client is shown "This area is for Grant" and never offered enrolment), and AAL2. A coach
+  with a verified TOTP factor gets the code prompt; one without gets the QR code and key. Coach
+  RLS already requires `aal2`, so the gate is the way in, not the lock.
+- 2026-12-15 · **An abandoned enrolment is removed before a new one.** Checked live against local
+  Supabase (CLI 2.x, auth-js 2.120): a second `enroll` with the same friendly name answers 422
+  `mfa_factor_name_conflict`, so the screen unenrols unverified TOTP factors first. The same run
+  confirmed: a wrong code answers 422 `mfa_verification_failed`; after `challengeAndVerify` the
+  session's `aal` is `aal2` with `otp` + `totp` in `amr`; `invite_client` refuses the coach at
+  AAL1 (42501) and runs at AAL2. The QR code arrives as raw SVG behind `data:image/svg+xml;utf-8,`;
+  the screen percent-encodes it into a proper data URI and sits it on light paper in both themes.
+- 2026-12-15 · **Recovery** for a lost authenticator is deleting the factor in the Supabase
+  dashboard (SETUP step 2); no recovery codes in the app for one coach account.
+- 2026-12-15 · **Sign-out from the coach area** uses the same clean-up as clients' and returns to
+  `/join?next=coach`.
 
 ## Coach sign-in (Phase 3)
 
