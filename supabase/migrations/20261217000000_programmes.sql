@@ -158,21 +158,15 @@ grant execute on function app.my_link_status(uuid), app.coach_writes_programme(u
 -- caller can't see.
 -- ---------------------------------------------------------------------------------------------
 
--- The client's local date for a programme: what "started" and "today" mean for its items.
--- SECURITY DEFINER to read the client's time zone; answers only the programme's coach, its client
--- and the service role (the guards below call it as the caller).
-create function app.programme_today(programme uuid) returns date
-language sql stable security definer
+-- "Today" for the locks below is the latest date anywhere on earth (UTC+14), because a tick is
+-- accepted for any day that has started in the zone the device sends: a lock read from the
+-- profile's zone could let a coach rewrite, or learn about, a tick made from a zone further ahead.
+-- POSIX sign: Etc/GMT-14 is UTC+14.
+create function app.latest_today() returns date
+language sql stable
 set search_path = ''
-as $$
-  select (now() at time zone pr.timezone)::date
-    from public.programmes p join public.profiles pr on pr.id = p.client_id
-   where p.id = programme_today.programme
-     and ((select auth.uid()) in (p.coach_id, p.client_id) or (select auth.role()) = 'service_role')
-$$;
-comment on function app.programme_today(uuid) is 'rpc: guard helper (client''s local date for a programme)';
-revoke all on function app.programme_today(uuid) from public;
-grant execute on function app.programme_today(uuid) to authenticated, service_role;
+as $$ select (now() at time zone 'Etc/GMT-14')::date $$;
+grant execute on function app.latest_today() to authenticated, service_role;
 
 -- A practice and a programme are always the coach's, and a programme is for a client.
 create function app.check_coach_and_client() returns trigger
@@ -188,7 +182,8 @@ begin
   end if;
   -- Nested: PL/pgSQL resolves new.client_id even when the first test is false.
   if tg_table_name = 'programmes' then
-    if current_user = 'authenticated' and app.coach_link_status(new.client_id) is null then
+    if current_user = 'authenticated'
+       and coalesce(app.coach_link_status(new.client_id) not in ('invited', 'active', 'paused'), true) then
       return new; -- RLS refuses it.
     end if;
     if not exists (select 1 from public.profiles where id = new.client_id and role = 'client') then
@@ -262,7 +257,7 @@ begin
     raise exception 'programme cannot go from % to %', old.status, new.status using errcode = '23514';
   end if;
   if old.status = 'active' then
-    today := app.programme_today(old.id);
+    today := app.latest_today();
     if old.starts_on <= today and new.starts_on <> old.starts_on then
       raise exception 'a started programme keeps its start date' using errcode = '23514';
     end if;
@@ -278,7 +273,7 @@ create trigger programmes_guard before insert or update or delete on public.prog
 
 -- Items: the practice is the programme coach's own and not archived when chosen, and an item
 -- never moves to another programme. Versioning (brief §6) is by date, never by reading ticks: once
--- an item in a live programme has started (valid_from on or before the client's today), only
+-- an item in a live programme has started (valid_from on or before app.latest_today()), only
 -- valid_to and sort_order change, valid_to only to a day after today (so today's ticks stay inside
 -- it), an ended version doesn't change, and the item is end-dated rather than deleted. A change
 -- is a new version from tomorrow: old.valid_to = new.valid_from.
@@ -308,7 +303,7 @@ begin
      or not exists (select 1 from public.programmes p where p.id = old.programme_id and p.status <> 'draft') then
     return case when tg_op = 'DELETE' then old else new end;
   end if;
-  today := app.programme_today(old.programme_id);
+  today := app.latest_today();
   if old.valid_from > today then
     return case when tg_op = 'DELETE' then old else new end;
   end if;
@@ -507,6 +502,14 @@ begin
     end if;
     return result;
   end if;
+  -- Already recorded for this practice and day (another device, or this one under an earlier id),
+  -- and this tick would change nothing: answer with the row without writing, so a replay still
+  -- succeeds after logging has closed.
+  select * into result from public.completions c
+   where c.client_id = me and c.programme_item_id = item and c.scheduled_for = local_date;
+  if found and (result.status = 'done' or result.status = record_completion.status) then
+    return result;
+  end if;
   begin
     insert into public.completions as c
       (client_id, programme_item_id, scheduled_for, tz, status, completed_at, client_generated_id)
@@ -536,8 +539,8 @@ grant execute on function public.record_completion(uuid, date, text, text, times
   to authenticated, service_role;
 
 -- ---------------------------------------------------------------------------------------------
--- Ending coaching ends the active programme, so an ended client never sees a programme that
--- claims to be running and can't take a tick. Drafts stay as the coach left them.
+-- Ending coaching or withdrawing an invite ends the active programme, so no one is left with a
+-- programme that claims to be running but can't take a tick or be ended. Drafts stay as they are.
 -- ---------------------------------------------------------------------------------------------
 
 create or replace function public.set_client_status(client uuid, new_status text) returns void
@@ -569,7 +572,7 @@ begin
      set status = new_status,
          ends_on = case when new_status = 'ended' then greatest(today, link.started_on) end
    where coach_id = link.coach_id and client_id = link.client_id;
-  if new_status = 'ended' then
+  if new_status in ('ended', 'withdrawn') then
     update public.programmes set status = 'ended'
      where coach_id = link.coach_id and client_id = link.client_id and status = 'active';
   end if;

@@ -2,7 +2,7 @@
 -- what, the lifecycle triggers, and record_completion's idempotent upsert. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(80);
+select plan(89);
 
 -- Coach C, second coach C2. A active with consent, N active without consent, I invited, P paused
 -- (consent), E ended (consent), W withdrawn, U a client with no link.
@@ -291,6 +291,16 @@ select lives_ok($$ insert into public.programme_items (programme_id, practice_id
 reset role;
 select pg_temp.login('00000000-0000-4000-8000-0000000003c0', 'aal1');
 select is((select count(*) from public.completions), 0::bigint, 'the coach without TOTP reads no ticks');
+-- A tick from a zone ahead of the profile's: the item counts as started all the same.
+reset role;
+update public.profiles set timezone = 'Pacific/Pago_Pago' where id = '00000000-0000-4000-8000-0000000003a1';
+insert into public.programme_items (id, programme_id, practice_id, cadence, valid_from) values
+  ('00000000-0000-4000-8000-0000000003d9', '00000000-0000-4000-8000-0000000003e1', '00000000-0000-4000-8000-0000000003f1',
+   'daily', (now() at time zone 'Pacific/Kiritimati')::date);
+select pg_temp.login('00000000-0000-4000-8000-0000000003a1');
+select lives_ok($$ select public.record_completion('00000000-0000-4000-8000-0000000003d9',
+  (now() at time zone 'Pacific/Kiritimati')::date, 'Pacific/Kiritimati', 'done', now(), gen_random_uuid()) $$,
+  'a client ticks today from a zone ahead of their profile');
 reset role;
 insert into public.consents (user_id, kind, granted, policy_version)
   values ('00000000-0000-4000-8000-0000000003a1', 'health_data', false, '2026-12');
@@ -305,18 +315,55 @@ select throws_ok($$ update public.programme_items set valid_to = current_date - 
   '23514', 'valid_to cannot be before today', 'withdrawn consent: end-dating reveals no tick date');
 select throws_ok($$ delete from public.programme_items where id = '00000000-0000-4000-8000-0000000003d1' $$,
   '23514', 'a started item is end-dated, not deleted', 'withdrawn consent: deleting does not reveal ticks');
+select throws_ok($$ delete from public.programme_items where id = '00000000-0000-4000-8000-0000000003d9' $$,
+  '23514', 'a started item is end-dated, not deleted', 'an item ticked anywhere is started (no FK oracle)');
+select throws_ok($$ update public.programme_items set cadence = 'weekdays' where id = '00000000-0000-4000-8000-0000000003d9' $$,
+  '23514', null, 'an item ticked anywhere is not rewritten');
+select throws_ok($$ update public.programmes set ends_on = (now() at time zone 'Pacific/Pago_Pago')::date
+  where id = '00000000-0000-4000-8000-0000000003e1' $$, '23514', null, 'a programme does not end before a day already ticked');
+reset role;
+select pg_temp.login('00000000-0000-4000-8000-0000000003c9', 'aal2');
+select is(pg_temp.affected($$ update public.programme_items set sort_order = 9 $$)
+  + pg_temp.affected($$ delete from public.programme_items $$), 0::bigint,
+  'another coach changes and deletes none of these items');
+reset role;
+select pg_temp.login('00000000-0000-4000-8000-0000000003a6');
+select is((select count(*) from public.completions), 0::bigint, 'an unlinked client reads no one''s ticks');
+reset role;
+set local role service_role;
+select throws_ok($$ update public.programme_items set valid_to = current_date - 5
+  where id = '00000000-0000-4000-8000-0000000003d8' $$, '23514', null, 'the service role follows the item lock too');
 reset role;
 select pg_temp.login('00000000-0000-4000-8000-0000000003a1');
-select is((select count(*) from public.completions), 2::bigint, 'the client still reads their own ticks');
+select is((select count(*) from public.completions), 3::bigint, 'the client still reads their own ticks');
 select is(pg_temp.affected('delete from public.completions'), 0::bigint,
   'and changes nothing while consent is withdrawn');
 
 -- ---------------------------------------------------------------- ending coaching
+-- P ticked yesterday from two devices; once coaching ends, the second device's replay still succeeds.
+reset role;
+select pg_temp.login('00000000-0000-4000-8000-0000000003a7');
+select pg_temp.tick('00000000-0000-4000-8000-0000000003d7', 1, 'done', '00000000-0000-4000-8000-00000000c071');
+select pg_temp.tick('00000000-0000-4000-8000-0000000003d7', 1, 'done', '00000000-0000-4000-8000-00000000c072');
 reset role;
 select pg_temp.login('00000000-0000-4000-8000-0000000003c0', 'aal2');
 select public.set_client_status('00000000-0000-4000-8000-0000000003a7', 'ended');
 select is((select status from public.programmes where id = '00000000-0000-4000-8000-0000000003e7'), 'ended',
   'ending coaching ends the active programme');
+reset role;
+insert into public.programmes (id, coach_id, client_id, title, starts_on, ends_on, status)
+  values ('00000000-0000-4000-8000-0000000003ea', '00000000-0000-4000-8000-0000000003c0', '00000000-0000-4000-8000-0000000003a3',
+          'Ready', current_date, current_date + 90, 'active');
+select pg_temp.login('00000000-0000-4000-8000-0000000003c0', 'aal2');
+select public.set_client_status('00000000-0000-4000-8000-0000000003a3', 'withdrawn');
+select is((select status from public.programmes where id = '00000000-0000-4000-8000-0000000003ea'), 'ended',
+  'withdrawing an invite ends its active programme');
+reset role;
+select pg_temp.login('00000000-0000-4000-8000-0000000003a7');
+select lives_ok($$ select pg_temp.tick('00000000-0000-4000-8000-0000000003d7', 1, 'done',
+  '00000000-0000-4000-8000-00000000c072') $$, 'a second device''s replay succeeds after coaching ends');
+reset role;
+select pg_temp.login('00000000-0000-4000-8000-0000000003c0', 'aal2');
 select is(pg_temp.affected($$ update public.programmes set status = 'active'
   where id = '00000000-0000-4000-8000-0000000003e7' $$), 0::bigint, 'an ended programme does not come back');
 
