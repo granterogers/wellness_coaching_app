@@ -1,75 +1,19 @@
-import { expect, test, type Page, type Route } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
-import thresholds from '../quality/thresholds.json' with { type: 'json' };
-import { AUTH_STORAGE_KEY, BACKEND, blockBackend, fakeSession } from './session';
+import { expect, test } from '@playwright/test';
+import {
+  coachSession,
+  json,
+  noSeriousAxeViolations,
+  openSignedIn,
+  QR,
+  routeCoach,
+  type Factor,
+} from './coach';
+import { AUTH_STORAGE_KEY, BACKEND, blockBackend } from './session';
 
 // The coach area opens only for the coach at AAL2 (brief §5, §10): email code at /join?next=coach,
 // then the authenticator code, set up on first use. Every Supabase call here is routed.
 
 test.use({ serviceWorkers: 'block' });
-
-const COACH_ID = '00000000-0000-4000-8000-00000000c0ac';
-const b64url = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
-const QR =
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="4" height="4" fill="#fff"/><rect width="2" height="2" fill="#000"/></svg>';
-
-type Factor = { id: string; factor_type: 'totp'; status: 'verified' | 'unverified' };
-
-/** A session at the given level; the stored user carries the factors auth-js would cache. */
-function coachSession(aal: 'aal1' | 'aal2', factors: Factor[] = [], { expired = false } = {}) {
-  const base = fakeSession(COACH_ID);
-  const exp = expired ? Math.floor(Date.now() / 1000) - 600 : base.expires_at;
-  const amr = [
-    { method: 'otp', timestamp: exp - 3600 },
-    ...(aal === 'aal2' ? [{ method: 'totp', timestamp: exp - 60 }] : []),
-  ];
-  return {
-    ...base,
-    expires_at: exp,
-    access_token: `${b64url({ alg: 'HS256', typ: 'JWT' })}.${b64url({ sub: COACH_ID, exp, role: 'authenticated', aal, amr })}.e2e`,
-    user: { ...base.user, email: 'coach@example.com', factors },
-  };
-}
-
-const json = (status: number, body: unknown) => (route: Route) =>
-  route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-
-/**
- * Stores the session, then opens `path`. Seeded once from a page with no back-end calls, not by an
- * init script: those re-run on every navigation, and a sign-out must stick.
- */
-async function openSignedIn(page: Page, session: object, path = '/coach') {
-  await page.goto('/e2e-seed');
-  await page.evaluate(
-    ([key, value]) => {
-      localStorage.setItem(key, value);
-    },
-    [AUTH_STORAGE_KEY, JSON.stringify(session)] as const,
-  );
-  await page.goto(path);
-}
-
-/** The routes every coach test needs: who the user is, their factors and their role. */
-async function routeCoach(page: Page, { role = 'coach', factors = [] as Factor[] } = {}) {
-  const attempted = await blockBackend(page);
-  await page.route(`${BACKEND}/auth/v1/user`, json(200, { ...coachSession('aal1').user, factors }));
-  await page.route(`${BACKEND}/rest/v1/profiles*`, json(200, [{ role }]));
-  return attempted;
-}
-
-async function noSeriousAxeViolations(page: Page) {
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  const bad = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
-  const list = bad.map((v) => `${v.id}: ${v.help}`);
-  expect(bad.filter((v) => v.impact === 'serious').length, list.join('\n')).toBeLessThanOrEqual(
-    thresholds.axe.maxSerious,
-  );
-  expect(bad.filter((v) => v.impact === 'critical').length, list.join('\n')).toBeLessThanOrEqual(
-    thresholds.axe.maxCritical,
-  );
-}
 
 test.describe('coach gate', () => {
   test('first sign-in: email code, then set up the authenticator, then the coach area @core', async ({
