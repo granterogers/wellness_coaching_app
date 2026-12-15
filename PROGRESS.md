@@ -69,7 +69,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] Design-critic minors on PR #16, app-wide so left for their own PR: code-box digits in Plex
       Mono (data), and the 15/22 px label and error leading on the 4 px grid (check /join baselines)
 - [ ] configure-auth live run (needs credentials)
-- [ ] e2e: invite → code → onboarding
+- [x] Coach invite form (name, email, language, time zone) on the coach home, calling
+      `invite-client` with the coach's own session; refusals, a failed email, offline and a lapsed
+      session each explained; e2e: coach invites → client opens the `/join` link → code → Today
+      (WebKit runs in CI only)
+- [ ] Extend the invite e2e through onboarding once Phase 4's onboarding screens exist
 - [x] `/join` follow-ups from the PR #13 review: the offline message on the email step no longer
       marks the field invalid (it is the field's description); activation stops retrying for a coach;
       the retry e2e waits for the link request instead of a fixed 200 ms (PR #15)

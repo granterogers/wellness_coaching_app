@@ -143,5 +143,27 @@
     "start": "Start practice",
     "later": "Not now",
     "emptyBody": "Your next practice will be here when it’s time."
+  },
+  "invite": {
+    "title": "Invite a client",
+    "nameLabel": "Name",
+    "emailLabel": "Email",
+    "languageLabel": "Language",
+    "timezoneLabel": "Time zone",
+    "submit": "Invite",
+    "nameMissing": "Add the client’s name.",
+    "emailInvalid": "That email address looks incomplete.",
+    "sent": "Invite sent to {{name}}.",
+    "resent": "Invite sent again to {{name}}.",
+    "emailFailed": "{{name}} is invited, but the email didn’t send. Press Invite again to resend it.",
+    "refused": {
+      "active": "{{email}} is already coaching with you.",
+      "ended": "Coaching with {{email}} has ended, so they can’t be invited again from here.",
+      "not_client": "{{email}} belongs to a coach account, not a client.",
+      "linked_elsewhere": "{{email}} is already working with another coach."
+    },
+    "invalid": "The invite couldn’t be saved. Check the email address and time zone.",
+    "offline": "We couldn’t connect. Check your connection and try again.",
+    "error": "The invite didn’t go through. Try again in a moment."
   }
 }

@@ -463,9 +463,34 @@
   }
 
   .coach-main {
+    display: grid;
+    gap: var(--space-8);
+    align-content: start;
     max-inline-size: var(--coach-max);
     margin-inline: auto;
     padding: 0 var(--space-6) var(--space-12);
+  }
+
+  /* Coach home: one panel per task, in a readable column on wide screens. */
+  .coach-panel {
+    display: grid;
+    gap: var(--space-4);
+    max-inline-size: var(--measure);
+  }
+  .invite-form {
+    display: grid;
+    gap: var(--space-6);
+    justify-items: start;
+  }
+  .invite-form > .field {
+    justify-self: stretch;
+  }
+  .invite-result {
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+  }
+  .invite-result:empty {
+    position: absolute;
   }
 
   /* 6-digit code: one transparent input over six drawn boxes */
