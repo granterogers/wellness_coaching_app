@@ -378,6 +378,32 @@ else may cost money without asking first.
   ≤ 10 minutes" is enforced by the app, not the server. Phase 5's voice-note player signs through an
   Edge Function that checks AAL2 and consent and caps expiry at 600 s; the coach's direct read policy
   on `storage.objects` goes then.
+- 2026-12-15 · What's due (brief §8): an item is due on a local date when its programme is live
+  (active, `starts_on`..`ends_on`), the item version applies (`valid_from` ≤ day < `valid_to`) and
+  its cadence says so. Twice-a-week style items (`times_per_week` N) are offered every day of the
+  ISO week until N ticks of that practice in that programme are in; ticks of earlier versions count,
+  so editing an item mid-week doesn't reset the week, and a practice ticked today stays on today's
+  list. Another item of the same practice running alongside (overlapping dates) is a separate slot
+  and its ticks don't count. Ending a
+  programme early brings `ends_on` back to the client's today, so the days after never count as
+  missed; one ended before it started ends the day before its start, so it's never due. Ticks
+  aren't consulted, so whoever ends it learns nothing from `ends_on`; a tick a device ahead of the
+  profile's zone already made for the next day stays (exported, not counted), as does one racing the
+  end (accepted). Ticks and rest days are read only when the caller may see them (`app.sees_logs`,
+  once per call), so a coach without consent can't tell from the response time whether any exist. The
+  rules live twice, `app.due_items` for online and `src/shared/cadence.ts` for offline
+  (whose cache must hold ended item versions and the whole week's ticks), and one worked example is
+  checked on both sides.
+- 2026-12-15 · Consistency is "practised days of scheduled days", never a streak: a scheduled day
+  had something due (live or ended programmes) and wasn't a rest day; practised means at least one
+  tick that day, on any item. Ranges are 1–91 days (13 weeks of history), worked out in one set-based pass. Anyone who
+  can't see the client's ticks (a coach without health-data
+  consent) gets nulls rather than a false "0 of N"; such a coach still sees the programme's items,
+  with no tick status.
+- 2026-12-15 · `export_my_data()` returns the caller's own rows as JSON (profile, settings, links,
+  consents, screenings, programmes past draft and their items and practices, ticks, rest days,
+  feedback, voice-note metadata, reflections). Coach-only tables never appear. The app adds the
+  audio through signed URLs and builds the download in the browser.
 
 ## Brand
 

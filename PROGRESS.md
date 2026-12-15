@@ -94,7 +94,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       `record_completion` (idempotent upsert), 53 pgTAP tests
 - [x] Rest days (weekly allowance, concurrency-safe), feedback, voice notes (+ private bucket and
       `mark_voice_note_heard`), reflections: RLS, guards, 65 pgTAP tests, rest-day concurrency test
-- [ ] `todays_items`, `consistency`, `export_my_data`
+- [x] `todays_items`, `consistency`, `export_my_data` (invoker, under the caller's RLS) and the same
+      cadence rules in `src/shared/cadence.ts` (property tests); one worked example pinned both sides
 - [x] Concurrency test for `record_completion` (parallel replays and two devices,
       `supabase/functions/tests/record_completion_test.ts`)
 - [ ] Onboarding, Today tick flow (Vaul sheet), offline queue, Week, voice recorder, Me
@@ -108,6 +109,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] Realtime (Phase 5): DELETE events skip RLS, so keep `feedback`/`voice_notes` deletes out of
       the publication or carry no data in them
 - [ ] Seed data (brief §18) on the new tables
+- [ ] Phase 6 `send-reminders` and roster sparklines run without a user, so they can't use
+      `todays_items`/`due_items` (no service_role grant; `sees_logs` is false): add a dedicated
+      SECURITY DEFINER helper then
+- [ ] Consistency: decide whether days while logging is paused (consent withdrawn) or the link is
+      paused should leave the count, as rest days do (today they count as scheduled)
 
 ## Phase 5–7
 
