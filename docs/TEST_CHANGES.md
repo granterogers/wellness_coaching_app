@@ -128,3 +128,11 @@ any such line exists.
   import of the module under test becomes a multi-line list that also imports `forgetCoach`,
   `isKnownCoach`, `onCoachKnown` and `rememberCoach` for the new `isKnownCoach` tests. No existing
   test or assertion changes; the file only gains tests.
+- 2026-12-15 · `e2e/delivery.spec.ts`, `e2e/join-auth.spec.ts` (PR `claude/p4-today-screen`). Today
+  now reads its data from Supabase when it opens. In delivery's "makes no request outside our own
+  origin", requests to our own back end (`BACKEND`, the Supabase origin) no longer count as
+  foreign; any other origin still fails the test, so the no-third-party rule is still enforced. In
+  join-auth's "a signed-in client who opens /join goes to Today" and "an app start retries
+  activation…", a new `routeTodayReads(page)` line (`e2e/session.ts`) answers Today's three reads
+  with an empty day, so `attempted` stays empty and still catches any other unrouted call. The
+  join-auth import gains that name. No assertion is removed or loosened otherwise.

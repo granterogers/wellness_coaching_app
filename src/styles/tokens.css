@@ -95,6 +95,12 @@
   --qr-quiet: 16px; /* the light margin a QR reader needs around the code */
   --practice-min: 80px;
   --point: 14px;
+  --sheet-handle-w: 36px;
+  --sheet-handle-h: 4px;
+  --sheet-max: 88dvh;
+  --overlay-opacity: 40%;
+  --z-snackbar: 20;
+  --z-sheet: 30;
   --spinner: 16px;
   --skeleton-line: 14px;
   --skeleton-tall: 24px;

@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { BACKEND, blockBackend, fakeSession, signIn, TEST_USER_ID } from './session';
+import { BACKEND, blockBackend, fakeSession, signIn, TEST_USER_ID, routeTodayReads } from './session';
 
 // /join against routed Supabase answers (brief §5): the screen is the same whatever the server says
 // about an email, a refused code reads calmly, an unreachable server says so, and a good code
@@ -42,6 +42,7 @@ test.describe('signed-out and signed-in routing @core', () => {
 
   test('a signed-in client who opens /join goes to Today', async ({ page }) => {
     const attempted = await blockBackend(page);
+    await routeTodayReads(page);
     await signIn(page);
     await page.goto('/join');
     await expect(page).toHaveURL(/\/today$/);
@@ -51,6 +52,7 @@ test.describe('signed-out and signed-in routing @core', () => {
 
   test('an app start retries activation until the link is accepted, then stops', async ({ page }) => {
     const attempted = await blockBackend(page);
+    await routeTodayReads(page);
     const rpcCalls: string[] = [];
     let linkStatus = 'invited';
     await page.route(`${BACKEND}/rest/v1/rpc/activate_my_membership`, async (route) => {

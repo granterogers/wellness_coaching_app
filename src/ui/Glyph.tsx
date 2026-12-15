@@ -164,6 +164,14 @@ const UI = {
       <path d="M5 20c1.2-3.6 3.8-5.5 7-5.5s5.8 1.9 7 5.5" />
     </>
   ),
+  // More: three points in a row, for a practice's details.
+  more: (
+    <>
+      <circle cx="6" cy="12" r="1.25" />
+      <circle cx="12" cy="12" r="1.25" />
+      <circle cx="18" cy="12" r="1.25" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type UiGlyphName = keyof typeof UI;

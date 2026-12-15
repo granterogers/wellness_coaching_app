@@ -5,7 +5,50 @@
   },
   "today": {
     "title": "Today",
-    "empty": "No practices today. Rest is practice too."
+    "empty": "No practices today. Rest is practice too.",
+    "greeting": {
+      "morning": "Good morning",
+      "afternoon": "Good afternoon",
+      "evening": "Good evening"
+    },
+    "greetingNamed": {
+      "morning": "Good morning, {{name}}",
+      "afternoon": "Good afternoon, {{name}}",
+      "evening": "Good evening, {{name}}"
+    },
+    "dayShort": "DAY {{day}} · {{total}}",
+    "dayLong": "Day {{day}} of {{total}}",
+    "timeOfDay": {
+      "morning": "Morning",
+      "afternoon": "Afternoon",
+      "evening": "Evening",
+      "anytime": "Anytime"
+    },
+    "partly": "Partly done",
+    "more": "About {{title}}",
+    "howTo": "How to practise",
+    "media": "Open the guide",
+    "markDone": "Mark as done",
+    "markPartly": "Mark as partly done",
+    "markNotDone": "Not done yet",
+    "close": "Close",
+    "restTake": "Take a rest day",
+    "restOn": "Rest day",
+    "restBody": "Rest is practice too. Your practices will be here tomorrow.",
+    "restUndo": "Back to practice",
+    "snackDone": "Marked as done",
+    "snackPartly": "Marked as partly done",
+    "snackNotDone": "Marked as not done",
+    "snackRest": "Rest day set",
+    "snackUnrest": "Rest day removed",
+    "undo": "Undo",
+    "feelTitle": "How do you feel?",
+    "feelBody": "Your practice is saved. Pick what fits, or close this.",
+    "addNote": "Add a note",
+    "noteLabel": "Note for Grant",
+    "saveNote": "Save note",
+    "noteSaved": "Note saved",
+    "pickMood": "Pick how you feel to save your note."
   },
   "join": {
     "title": "Welcome",
@@ -114,10 +157,10 @@
   },
   "mood": {
     "1": "Heavy",
-    "2": "Low",
+    "2": "Flat",
     "3": "Steady",
-    "4": "Good",
-    "5": "Bright"
+    "4": "Light",
+    "5": "Radiant"
   },
   "ui": {
     "queued": "Saved on this device",

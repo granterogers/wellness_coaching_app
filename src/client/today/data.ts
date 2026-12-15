@@ -1,0 +1,81 @@
+import { useQuery } from '@tanstack/react-query';
+import { useSyncExternalStore } from 'react';
+import { localUserId } from '@/adapters/auth';
+import { addWrite, onQueueChange, waitingWrites } from '@/adapters/queue';
+import { supabase } from '@/adapters/supabase';
+import { sendWrite } from '@/adapters/sync';
+import { clientKey } from '@/app/queryClient';
+import type { QueuedWrite } from '@/shared/queue';
+import { localDateIn, type LocalDate } from '@/shared/time';
+import type { ProgrammeDates, TodayItem } from '@/shared/today';
+
+export interface TodayData {
+  name: string;
+  timeZone: string;
+  day: LocalDate;
+  items: TodayItem[];
+  programmes: ProgrammeDates[];
+}
+
+class LoadFailed extends Error {
+  constructor(what: string) {
+    super(`Today: couldn't load ${what}`);
+    this.name = 'LoadFailed';
+  }
+}
+
+/**
+ * Everything Today needs, in one query so it is saved for offline use as one piece: the client's
+ * name and time zone, today's date there, what's due (todays_items, under the client's RLS) and
+ * the live programmes' dates for `DAY n · N`.
+ */
+async function loadToday(userId: string): Promise<TodayData> {
+  const sb = await supabase();
+  const profile = await sb.from('profiles').select('full_name, timezone').eq('id', userId).maybeSingle<{
+    full_name: string;
+    timezone: string;
+  }>();
+  if (profile.error || !profile.data) throw new LoadFailed('profile');
+  const { full_name: name, timezone: timeZone } = profile.data;
+  const day = localDateIn(new Date(), timeZone);
+  const [items, programmes] = await Promise.all([
+    sb.rpc('todays_items', { client: userId, local_date: day }),
+    sb
+      .from('programmes')
+      .select('starts_on, ends_on')
+      .eq('client_id', userId)
+      .eq('status', 'active')
+      .overrideTypes<ProgrammeDates[], { merge: false }>(),
+  ]);
+  if (items.error) throw new LoadFailed('practices');
+  if (programmes.error) throw new LoadFailed('programmes');
+  return {
+    name,
+    timeZone,
+    day,
+    items: (items.data ?? []) as TodayItem[],
+    programmes: programmes.data,
+  };
+}
+
+export function useToday() {
+  const userId = localUserId();
+  return useQuery({
+    queryKey: clientKey('today'),
+    queryFn: () => {
+      if (!userId) throw new LoadFailed('session');
+      return loadToday(userId);
+    },
+    enabled: userId !== null,
+  });
+}
+
+/** The writes waiting on this device, kept current. */
+export function useWaitingWrites(): QueuedWrite[] {
+  return useSyncExternalStore(onQueueChange, waitingWrites, waitingWrites);
+}
+
+/** Saves a write on this device and sends it when it can. */
+export function save(write: QueuedWrite): void {
+  void addWrite(write, sendWrite);
+}
