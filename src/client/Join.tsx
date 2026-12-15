@@ -63,6 +63,8 @@ export function Join() {
   const [emailNotice, setEmailNotice] = useState<string>();
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState<string>();
+  // Offline on the code step: not a fault in the code, so it never marks the code invalid.
+  const [codeNotice, setCodeNotice] = useState<string>();
   const [sending, setSending] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const busy = sending || verifying;
@@ -82,6 +84,9 @@ export function Join() {
 
   function goToEmail() {
     setResent(false);
+    // Messages about the last try don't carry over to a later visit to the code step.
+    setCodeError(undefined);
+    setCodeNotice(undefined);
     focusEmailNext.current = true;
     setStep('email');
   }
@@ -107,14 +112,19 @@ export function Join() {
   async function requestCode({ resend }: { resend: boolean }) {
     const address = normaliseEmail(email);
     setSending(true);
-    // Empty the live region first, so a second "New code sent." is a change and gets announced.
+    // Empty the live regions first, so a second "New code sent." or offline message is a change and
+    // gets announced; and an earlier "code didn't work" never hides what this resend reports.
     setResent(false);
+    if (resend) {
+      setCodeError(undefined);
+      setCodeNotice(undefined);
+    }
     // Same outcome whatever the server says, so nobody can find out who is a client (brief §5);
     // only a request that never left the device is reported, and nothing is pretended sent.
     const result = await sendCode(address);
     setSending(false);
     if (result === 'offline') {
-      if (resend) setCodeError(t('join.offline'));
+      if (resend) setCodeNotice(t('join.offline'));
       else setEmailNotice(t('join.offline'));
       return;
     }
@@ -122,6 +132,7 @@ export function Join() {
     setSentFor(address);
     setCode('');
     setCodeError(undefined);
+    setCodeNotice(undefined);
     if (resend) {
       setResends((n) => n + 1);
       setTimeout(() => {
@@ -158,15 +169,18 @@ export function Join() {
     verifyingRef.current = true;
     setVerifying(true);
     setCodeError(undefined);
+    setCodeNotice(undefined);
     const result = await verifyCode(normaliseEmail(email), value).catch(() => 'invalid' as const);
     verifyingRef.current = false;
     setVerifying(false);
     if (result === 'ok') {
       void navigate(next, { replace: true });
     } else {
-      // Offline isn't a hint about who is a client, so it gets its own, more useful message.
+      // Offline isn't a hint about who is a client, so it gets its own, more useful message, and
+      // it says nothing about the code, so the code stays as typed and is not marked invalid.
       setResent(false);
-      setCodeError(t(result === 'offline' ? 'join.offline' : 'join.codeInvalid'));
+      if (result === 'offline') setCodeNotice(t('join.offline'));
+      else setCodeError(t('join.codeInvalid'));
     }
   }
 
@@ -261,10 +275,12 @@ export function Join() {
             onChange={(c) => {
               setCode(c);
               setCodeError(undefined);
+              setCodeNotice(undefined);
               setResent(false);
             }}
             onComplete={(c) => void submitCode(c)}
             error={codeError}
+            notice={codeNotice}
             hint={t('join.sent')}
             busy={verifying}
             focusOnMount

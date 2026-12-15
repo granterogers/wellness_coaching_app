@@ -12,6 +12,7 @@ export function CodeInput({
   onChange,
   onComplete,
   error,
+  notice,
   hint,
   busy,
   focusOnMount,
@@ -22,6 +23,10 @@ export function CodeInput({
   onChange: (code: string) => void;
   onComplete: (code: string) => void;
   error?: string | undefined;
+  /** A message that isn't about the code (offline): shown and announced in the same place as an
+   * error, but the field is not marked invalid, the code stays as typed and focus is left alone
+   * (an error takes focus and selects the code). An error wins. */
+  notice?: string | undefined;
   hint?: string | undefined;
   /** Checking the code: read-only rather than disabled, so iOS keeps the field focused and the
    * keyboard open. */
@@ -34,6 +39,7 @@ export function CodeInput({
   const id = useId();
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
+  const message = error ?? notice;
   const [focused, setFocused] = useState(false);
   const active = Math.min(value.length, CODE_LENGTH - 1);
   const ref = useRef<HTMLInputElement>(null);
@@ -76,7 +82,7 @@ export function CodeInput({
           aria-busy={busy || undefined}
           value={value}
           aria-invalid={error ? true : undefined}
-          aria-describedby={(error ? errorId : hint ? hintId : '') || undefined}
+          aria-describedby={(message ? errorId : hint ? hintId : '') || undefined}
           onFocus={() => {
             setFocused(true);
           }}
@@ -97,13 +103,13 @@ export function CodeInput({
           ))}
         </div>
       </div>
-      {hint && !error && (
+      {hint && !message && (
         <p id={hintId} className="field-hint">
           {hint}
         </p>
       )}
       <p id={errorId} className="field-error" role="alert">
-        {error}
+        {message}
       </p>
     </div>
   );
