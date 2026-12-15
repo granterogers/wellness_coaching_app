@@ -47,8 +47,8 @@ src/
 ## RLS model (summary; detail lands with the Phase 3/4 migrations)
 
 - Clients: full access to their own rows except coach-only tables.
-- Coach: linked clients by status — invited or withdrawn (profile + status only), active, paused,
-  ended (read-only until retention). Writes programmes, items, practices, sessions, notes.
+- Coach: linked clients by status — invited or withdrawn (profile + status only; withdrawn only
+  while no other coach has the person), active, paused, ended (read-only until retention). Writes programmes, items, practices, sessions, notes.
 - Link lifecycle: invited → active (the client's first sign-in, `activate_my_membership`) ⇄ paused
   → ended; invited → withdrawn (coach). Dates follow the status (constraints): invites carry none,
   accepted links a local start date, only ended links an end date. `set_client_status` locks the

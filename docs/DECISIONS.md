@@ -281,6 +281,30 @@ else may cost money without asking first.
   sees; they go with account deletion, and retention (Phase 7) deletes never-accepted withdrawn
   accounts. Every later client-written health table (logs, voice notes and their storage policy)
   needs the same `app.i_am_linked()` check (docs/ARCHITECTURE.md).
+- 2026-12-15 · **A withdrawn invite reads the profile only while nobody else has the person**
+  (rls-auditor, invite form PR). Before, any link status opened the profile, so a coach could invite
+  an address, withdraw, and keep reading that person's live profile after they became another
+  coach's client. `app.coach_can_see_profile` now allows invited, active, paused and ended links as
+  before, and withdrawn only while the person has no link to another coach except withdrawn ones,
+  for as long as those rows exist. pgTAP 017 also pins `invite_client`'s refusals to `{result}`
+  only, because coaches can call the RPC directly and its reply is the real boundary.
+- 2026-12-15 · **Before a second coach account** (none can happen with one coach; rls-auditor on
+  the withdrawn-profile PR). Fix these first:
+  - **Re-inviting another coach's former client.** `invite_client` refuses only open links
+    elsewhere, so a coach can re-invite someone whose link with another coach has ended. That
+    brings back profile access, and the success reply echoes the person's own saved name and
+    language. Refuse it, or echo only what the coach typed.
+  - **Unseen acceptance.** `activate_my_membership` accepts any invited link on the next app
+    start. Health-data consent belongs to the person, not the link, so a former client's health
+    data would reach a coach whose invite they never saw. Make accepting explicit for anyone who
+    has signed in before, and tie consent to the link or ask again when a new link starts.
+  - **Withdrawn rows never expire.** They keep reading the live profile, and the "nobody else has
+    the person" rule reopens once another coach's row is deleted at retention. Time-limit them, or
+    delete them at retention.
+- 2026-12-15 · **Accepted: refusals say whether an account exists.** `not_client` tells the coach
+  the address belongs to a coach, `linked_elsewhere` that it has an open link to another coach, and
+  `no_user` versus the rest shows whether an account existed. With one coach this reveals nothing
+  the coach doesn't already know. Revisit if a second coach account is ever added.
 
 ## Brand
 
