@@ -63,11 +63,14 @@ test.describe('signed-out and signed-in routing @core', () => {
     await signIn(page, { activated: false });
     const flag = () => page.evaluate((id) => localStorage.getItem(`grw-activated:${id}`), TEST_USER_ID);
 
-    // The invite was withdrawn when the client signed in: the RPC changes nothing, so keep trying.
+    // The RPC ran but the link still reads as invited: nothing is marked done, so keep trying.
+    const linkRead = page.waitForEvent('requestfinished', (r) => r.url().includes('/rest/v1/coach_clients'));
     await page.goto('/today');
     await expect.poll(() => rpcCalls.length).toBe(1);
     expect(rpcCalls[0]).toMatch(/^Bearer \S+\.\S+\.\S+$/);
-    await page.waitForTimeout(200);
+    await linkRead;
+    // One task for the page to handle the answer; the reload below is the real proof.
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
     expect(await flag()).toBeNull();
 
     // Re-invited and accepted on the next start: retries stop.
@@ -106,11 +109,20 @@ test.describe('sending a code reveals nothing @core', () => {
     await blockBackend(page);
     await page.goto('/join#email=ana%40example.com');
     await page.getByRole('button', { name: 'Send me a code' }).click();
-    await expect(page.getByRole('alert')).toHaveText(
-      'We couldn’t connect. Check your connection and try again.',
-    );
+    // The field keeps its own (empty) alert region; the message is the alert with text.
+    const shown = page.getByRole('alert').filter({ hasText: /\S/ });
+    await expect(shown).toHaveText('We couldn’t connect. Check your connection and try again.');
     await expect(page.getByRole('textbox', { name: 'Email' })).toBeFocused();
+    // Read with the field, as its description; nothing is wrong with the address, so not invalid.
+    await expect(page.getByRole('textbox', { name: 'Email' })).toHaveAccessibleDescription(
+      /We couldn’t connect\. Check your connection and try again\./,
+    );
+    await expect(page.getByRole('textbox', { name: 'Email' })).not.toHaveAttribute('aria-invalid', 'true');
     await expect(page.getByRole('textbox', { name: '6-digit code' })).toHaveCount(0);
+    // Typing again clears the message.
+    await page.getByRole('textbox', { name: 'Email' }).press('End');
+    await page.getByRole('textbox', { name: 'Email' }).pressSequentially('m');
+    await expect(shown).toHaveCount(0);
   });
 
   test('every answer from the server gives the same screen', async ({ context }) => {
