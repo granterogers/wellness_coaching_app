@@ -366,8 +366,11 @@ else may cost money without asking first.
 - 2026-12-15 · The `voice-notes` bucket is private, 2 MiB per file, `audio/mp4` or `audio/webm`,
   names `{client_id}/{uuid}.{m4a|webm}`. Every file has its `voice_notes` row, made first: a client
   uploads only to the path of their own unheard row from the last hour, and the coach reads a file
-  only through a row they may read, so a file without a row is neither writable nor readable. No
-  update policy, so a file is never overwritten or moved. Storage rows are deleted only through the
+  only through a row they may read, so a file without a row is neither writable nor readable. On
+  the way out it's the file, then the row (the row's delete policy waits for its file), so no file
+  outlives its row or the daily cap. If an upload hasn't landed within the hour, the app deletes the
+  row and makes a new one. Until a note is heard, within that hour, the client may replace its audio
+  (accepted). No update policy, so a file is never overwritten or moved. Storage rows are deleted only through the
   Storage API (Supabase blocks SQL deletes) and have no foreign key to the user, so a profile can't
   be deleted while it still has voice-note files: `delete-account` and retention remove the
   `{client_id}/` files first (brief §8).

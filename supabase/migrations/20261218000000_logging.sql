@@ -133,12 +133,15 @@ begin
   if current_user = 'authenticated' and (new.client_id is distinct from (select auth.uid()) or not app.i_can_log()) then
     return new; -- RLS refuses it.
   end if;
+  -- A replay of a day already taken is a duplicate (23505, or nothing with ON CONFLICT DO NOTHING),
+  -- not a used allowance or a date out of range.
+  if exists (select 1 from public.rest_days r where r.client_id = new.client_id and r.local_date = new.local_date) then
+    return new;
+  end if;
   if new.local_date > app.latest_today() or new.local_date < current_date - 7 then
     raise exception 'a rest day is for today or the past week' using errcode = '23514';
   end if;
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('rest_days:' || new.client_id::text, 0));
-  -- A replay of a day already taken is a duplicate (23505, or nothing with ON CONFLICT DO NOTHING),
-  -- not a used allowance.
   if exists (select 1 from public.rest_days r where r.client_id = new.client_id and r.local_date = new.local_date) then
     return new;
   end if;
@@ -203,7 +206,11 @@ begin
     select 1 from public.feedback f where f.id = new.feedback_id and f.client_id = new.client_id) then
     raise exception 'that feedback isn''t yours' using errcode = '23514';
   end if;
-  -- Free-tier storage (£0): at most 20 voice notes a day per client.
+  -- Free-tier storage (£0): at most 20 voice notes a day per client (queued per client, so parallel
+  -- inserts can't pass it).
+  if current_user in ('authenticated', 'service_role') then
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('voice_notes:' || new.client_id::text, 0));
+  end if;
   if current_user in ('authenticated', 'service_role') and (
     select count(*) from public.voice_notes v
      where v.client_id = new.client_id and v.created_at > now() - interval '1 day') >= 20 then
@@ -237,6 +244,31 @@ end
 $$;
 create trigger reflections_guard before insert or update on public.reflections
   for each row execute function app.reflections_guard();
+
+-- The first folder of an object name as a client id, or null when it isn't a uuid.
+create function app.voice_note_owner(object_name text) returns uuid
+language sql immutable
+set search_path = ''
+as $$
+  select case when object_name ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/'
+              then left(object_name, 36)::uuid end
+$$;
+grant execute on function app.voice_note_owner(text) to authenticated, service_role;
+
+-- The caller still has the file at this path in their own folder. SECURITY DEFINER so the
+-- voice_notes delete policy can ask without recursing through the storage policies (which read
+-- voice_notes); it answers only for the caller's own folder.
+create function app.my_voice_note_file_exists(path text) returns boolean
+language sql stable security definer
+set search_path = ''
+as $$
+  select exists (select 1 from storage.objects o
+                  where o.bucket_id = 'voice-notes' and o.name = my_voice_note_file_exists.path
+                    and app.voice_note_owner(o.name) = (select auth.uid()))
+$$;
+comment on function app.my_voice_note_file_exists(text) is 'rpc: policy helper (caller''s own voice-note file exists)';
+revoke all on function app.my_voice_note_file_exists(text) from public;
+grant execute on function app.my_voice_note_file_exists(text) to authenticated, service_role;
 
 -- ---------------------------------------------------------------------------------------------
 -- Privileges (row privileges only; no TRUNCATE, see 20261215000000)
@@ -300,9 +332,10 @@ create policy voice_notes_select_self on public.voice_notes for select to authen
   using (client_id = (select auth.uid()));
 create policy voice_notes_insert_self on public.voice_notes for insert to authenticated
   with check (client_id = (select auth.uid()) and (select app.i_can_send_voice_notes()));
--- A client can always remove their own voice notes (withdrawing is as easy as giving).
+-- A client can always remove their own voice notes (withdrawing is as easy as giving): the file
+-- first, then the row, so no file outlives its row (or the daily cap).
 create policy voice_notes_delete_self on public.voice_notes for delete to authenticated
-  using (client_id = (select auth.uid()));
+  using (client_id = (select auth.uid()) and not app.my_voice_note_file_exists(storage_path));
 create policy voice_notes_select_coach on public.voice_notes for select to authenticated
   using ((select app.is_coach()) and app.coach_reads_voice_notes(client_id));
 
@@ -353,15 +386,6 @@ grant execute on function public.mark_voice_note_heard(bigint) to authenticated;
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('voice-notes', 'voice-notes', false, 2097152, array['audio/mp4', 'audio/webm']);
 
--- The first folder of an object name as a client id, or null when it isn't a uuid.
-create function app.voice_note_owner(object_name text) returns uuid
-language sql immutable
-set search_path = ''
-as $$
-  select case when object_name ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/'
-              then left(object_name, 36)::uuid end
-$$;
-grant execute on function app.voice_note_owner(text) to authenticated, service_role;
 
 -- Every file has its voice_notes row, made first (rls-auditor H1 on the logging PR): a client
 -- uploads only to the path of their own unheard row from the last hour, and the coach reads a file

@@ -2,7 +2,7 @@
 -- who logs and reads what, the weekly rest allowance, and mark_voice_note_heard. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(89);
+select plan(98);
 
 -- Coach C, second coach C2. A and B active with consent, N active without, E ended (consent), U
 -- unlinked.
@@ -198,6 +198,9 @@ select is(pg_temp.affected($$ update storage.objects set name = name || 'x' wher
   'a file is never renamed or overwritten');
 select is((select count(*) from storage.objects where bucket_id = 'voice-notes'), 1::bigint,
   'a client sees their own files');
+select is(pg_temp.affected($$ delete from public.voice_notes
+  where storage_path = '00000000-0000-4000-8000-0000000004b1/7d0e2a4c-1f3b-4c5d-8e6f-0a1b2c3d4e5f.m4a' $$), 0::bigint,
+  'a voice note row goes only after its file');
 reset role;
 select pg_temp.login('00000000-0000-4000-8000-0000000004b2');
 select is((select count(*) from storage.objects where bucket_id = 'voice-notes'), 0::bigint,
@@ -283,6 +286,39 @@ set local storage.allow_delete_query = 'false';
 select lives_ok($$ select public.mark_voice_note_heard((select min(id) from public.voice_notes)) $$,
   'the coach marks a voice note heard');
 select isnt((select heard_by_coach_at from public.voice_notes order by id limit 1), null, '…and it is');
+reset role;
+set local storage.allow_delete_query = 'true';
+delete from storage.objects where bucket_id = 'voice-notes';
+set local storage.allow_delete_query = 'false';
+select pg_temp.login('00000000-0000-4000-8000-0000000004b1');
+select throws_ok($$ insert into storage.objects (bucket_id, name)
+  values ('voice-notes', '00000000-0000-4000-8000-0000000004b1/7d0e2a4c-1f3b-4c5d-8e6f-0a1b2c3d4e5f.m4a') $$,
+  '42501', null, 'a heard note''s audio can''t be replaced');
+reset role;
+insert into storage.objects (bucket_id, name)
+  values ('voice-notes', '00000000-0000-4000-8000-0000000004b1/7d0e2a4c-1f3b-4c5d-8e6f-0a1b2c3d4e5f.m4a');
+insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type, client_generated_id, created_at)
+values ('00000000-0000-4000-8000-0000000004b1',
+        '00000000-0000-4000-8000-0000000004b1/4adb5779-e657-492a-9b3c-374859607182.m4a', 9, 'audio/mp4',
+        gen_random_uuid(), now() - interval '2 hours');
+select pg_temp.login('00000000-0000-4000-8000-0000000004b1');
+select throws_ok($$ insert into storage.objects (bucket_id, name)
+  values ('voice-notes', '00000000-0000-4000-8000-0000000004b1/4adb5779-e657-492a-9b3c-374859607182.m4a') $$,
+  '42501', null, 'nor uploaded more than an hour after its row');
+reset role;
+delete from public.voice_notes where duration_sec = 9;
+insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type, client_generated_id)
+select '00000000-0000-4000-8000-0000000004b1',
+       '00000000-0000-4000-8000-0000000004b1/' || gen_random_uuid() || '.m4a', 5, 'audio/mp4', gen_random_uuid()
+  from generate_series(1, 19);
+select pg_temp.login('00000000-0000-4000-8000-0000000004b1');
+select throws_ok($$ insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type, client_generated_id)
+  values ('00000000-0000-4000-8000-0000000004b1', '00000000-0000-4000-8000-0000000004b1/' || gen_random_uuid() || '.m4a',
+          5, 'audio/mp4', gen_random_uuid()) $$,
+  '23514', null, 'twenty voice notes a day at most');
+reset role;
+delete from public.voice_notes where duration_sec = 5;
+select pg_temp.login('00000000-0000-4000-8000-0000000004c0', 'aal2');
 create temp table heard on commit drop as select heard_by_coach_at as at from public.voice_notes order by id limit 1;
 select public.mark_voice_note_heard((select min(id) from public.voice_notes));
 select is((select heard_by_coach_at from public.voice_notes order by id limit 1), (select at from heard),
@@ -299,6 +335,23 @@ reset role;
 select pg_temp.login('00000000-0000-4000-8000-0000000004c0', 'aal1');
 select throws_ok($$ select public.mark_voice_note_heard(1) $$, '42501', null, 'nor the coach without TOTP');
 select is((select count(*) from public.feedback), 0::bigint, 'who reads nothing either');
+
+-- ---------------------------------------------------------------- voice-note consent withdrawn
+reset role;
+insert into public.consents (user_id, kind, granted, policy_version)
+  values ('00000000-0000-4000-8000-0000000004b1', 'voice_notes', false, '2026-12');
+select pg_temp.login('00000000-0000-4000-8000-0000000004c0', 'aal2');
+select is((select count(*) from public.voice_notes) + (select count(*) from storage.objects where bucket_id = 'voice-notes'),
+  0::bigint, 'withdrawn voice-note consent hides voice notes and files from the coach');
+select throws_ok($$ select public.mark_voice_note_heard((select max(id) from public.voice_notes)) $$, '42501', null,
+  'and they can''t be marked heard');
+select is((select count(*) from public.feedback), 2::bigint, 'other logs stay visible');
+reset role;
+select pg_temp.login('00000000-0000-4000-8000-0000000004b1');
+select throws_ok($$ insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type, client_generated_id)
+  values ('00000000-0000-4000-8000-0000000004b1',
+          '00000000-0000-4000-8000-0000000004b1/39ca4668-d546-4819-8a2b-263748596071.m4a', 20, 'audio/mp4', gen_random_uuid()) $$,
+  '42501', null, 'and no new voice notes are sent');
 
 -- ---------------------------------------------------------------- consent withdrawn
 reset role;
@@ -353,8 +406,12 @@ select policies_are('public', 'reflections', array['reflections_select_self', 'r
   'reflections_update_self', 'reflections_delete_self', 'reflections_select_coach'], 'reflections has exactly its policies');
 select policies_are('storage', 'objects', array['voice_notes_objects_insert_self', 'voice_notes_objects_select_self',
   'voice_notes_objects_delete_self', 'voice_notes_objects_select_coach'], 'storage has only the voice-note policies (no update)');
-select results_eq($$ select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'voice-notes' $$,
-  $$ values (false, 2097152::bigint, array['audio/mp4', 'audio/webm']) $$, 'the voice-notes bucket is private, capped and audio-only');
+select results_eq($$ select public, file_size_limit, allowed_mime_types, versioning_status::text from storage.buckets
+  where id = 'voice-notes' $$,
+  $$ values (false, 2097152::bigint, array['audio/mp4', 'audio/webm'], 'DISABLED') $$,
+  'the voice-notes bucket is private, capped, audio-only and unversioned');
+select ok((select rolbypassrls from pg_roles where rolname = 'postgres'),
+  'the file guard''s owner sees every object (else profiles_keep_files would pass silently)');
 select ok(not has_function_privilege('anon', 'public.mark_voice_note_heard(bigint)', 'execute')
   and not has_table_privilege('anon', 'public.voice_notes', 'select')
   and not has_table_privilege('anon', 'public.rest_days', 'select'), 'anon gets nothing');

@@ -103,7 +103,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] Phase 5: `voice-note-url` Edge Function (AAL2, consent, expiry ≤ 600 s) and drop the coach's
       direct `storage.objects` read policy (DECISIONS)
 - [ ] Phase 6/7: delete voice notes within 24 h of voice-note consent being withdrawn (brief §15);
-      sweep files without a row; `delete-account` removes `{client_id}/` files before the user
+      sweep folders without a profile; `delete-account` revokes the user's sessions, removes the
+      `{client_id}/` files, then deletes the user (GoTrue answers 500 while files remain)
 - [ ] Realtime (Phase 5): DELETE events skip RLS, so keep `feedback`/`voice_notes` deletes out of
       the publication or carry no data in them
 - [ ] Seed data (brief §18) on the new tables
