@@ -312,6 +312,9 @@ else may cost money without asking first.
   approved (heather as the seventh tint, deeper light honey, dark sage)"): heather `#DDD8E5` as the seventh tint
   (meditation, paired with the website's dusk in dark), the deeper light honey `#EDC78E`, and the
   dark sage `#3B4332`. Rationale in `docs/design-direction.md`.
+- 2026-12-15 · Secondary text is 15/20, not the brief's 15/22 (§14): 22 px put every label, hint
+  and error off the 4 px grid. The practice card's minimum grows from 76 to 80 px so a one-line card
+  stays at 80 px. The sign-in code digits are set in IBM Plex Mono, as data.
 
 ## Spikes
 

@@ -66,8 +66,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       projects)
 - [x] A coach who opens `/today` goes to `/coach` once the device has read the role (activation or
       the coach gate; the gate clears it for anyone else, so no Today ↔ coach loop)
-- [ ] Design-critic minors on PR #16, app-wide so left for their own PR: code-box digits in Plex
-      Mono (data), and the 15/22 px label and error leading on the 4 px grid (check /join baselines)
+- [x] Design-critic minors on PR #16: code-box digits in Plex Mono (data); secondary text (labels,
+      errors) on a 20 px line, back on the 4 px grid
 - [ ] configure-auth live run (needs credentials)
 - [x] Coach invite form (name, email, language, time zone) on the coach home, calling
       `invite-client` with the coach's own session; refusals, a failed email, offline and a lapsed
