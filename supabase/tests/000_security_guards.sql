@@ -3,7 +3,7 @@
 -- query in a pg_temp function; the real assertion and the self-test share it. The file rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(26);
+select plan(31);
 
 -- Allow-lists (each entry needs a docs/TEST_CHANGES.md line saying why). Entries are
 -- schema.name(identity arguments), argument names included, so renaming an argument fails closed.
@@ -61,6 +61,15 @@ create function pg_temp.g_authenticated_definer_not_listed() returns bigint lang
      and has_function_privilege('authenticated', p.oid, 'execute')
      and coalesce(obj_description(p.oid, 'pg_proc'), '') not like 'rpc:%'
 $$;
+-- TRUNCATE skips row triggers (the lifecycle and append-only guards); TRIGGER allows INSTEAD OF
+-- triggers on views; REFERENCES is never needed. No API role holds any of them.
+create function pg_temp.g_dangerous_table_privileges() returns bigint language sql as $$
+  select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
+   cross join (values ('anon'), ('authenticated'), ('service_role')) r(role)
+   where n.nspname in ('public', 'app') and c.relkind in ('r', 'p', 'v', 'm', 'f')
+     and (has_table_privilege(r.role, c.oid, 'truncate') or has_table_privilege(r.role, c.oid, 'trigger')
+       or has_table_privilege(r.role, c.oid, 'references'))
+$$;
 
 -- 1. The real schema satisfies every guard.
 select is(pg_temp.g_tables_without_rls(), 0::bigint, 'every table in public/app has RLS enabled');
@@ -72,6 +81,8 @@ select is(pg_temp.g_exposed_matviews(), 0::bigint, 'no materialized view or fore
 select is(pg_temp.g_anon_callable(), 0::bigint, 'anon cannot execute any public/app function (outside the allow-list)');
 select is(pg_temp.g_authenticated_definer_not_listed(), 0::bigint,
   'every authenticated-callable SECURITY DEFINER function is allow-listed (comment rpc:...)');
+select is(pg_temp.g_dangerous_table_privileges(), 0::bigint,
+  'no API role holds TRUNCATE, TRIGGER or REFERENCES on any public/app table or view');
 
 select ok(public.keepalive() is not null, 'keepalive (anon allow-list) returns the current time');
 select ok(not (select prosecdef from pg_proc where oid = 'public.keepalive()'::regprocedure),
@@ -90,6 +101,19 @@ select ok(not has_function_privilege('authenticated', 'public.zz_canary()', 'exe
 select ok(not has_function_privilege('authenticated', 'public.zz_canary()', 'execute')
   and pg_temp.g_anon_callable() = 0, 'the default-privilege canary leaves the anon guard at 0');
 drop function public.zz_canary();
+create table public.zz_canary_t (id int);
+select is(pg_temp.g_dangerous_table_privileges(), 0::bigint,
+  'new table: no TRUNCATE, TRIGGER or REFERENCES for API roles by default');
+drop table public.zz_canary_t;
+create table public.zz_canary_s (id bigint generated always as identity);
+select ok(not has_table_privilege('authenticated', 'public.zz_canary_s', 'maintain')
+      and not has_table_privilege('service_role', 'public.zz_canary_s', 'maintain'),
+  'new table: no MAINTAIN for API roles by default');
+select ok(not has_sequence_privilege('anon', 'public.zz_canary_s_id_seq', 'update')
+      and not has_sequence_privilege('authenticated', 'public.zz_canary_s_id_seq', 'update')
+      and not has_sequence_privilege('service_role', 'public.zz_canary_s_id_seq', 'update'),
+  'new identity sequence: no setval for API roles by default');
+drop table public.zz_canary_s;
 
 -- 3. Self-test: each guard detects a planted violation.
 -- Runs first, while every guard is at 0, so only the SET role clause can trip it.
@@ -132,6 +156,9 @@ select ok(pg_temp.g_views_without_invoker() > 0, 'self-test: view without securi
 create materialized view public.zz_mv as select 1 as x;
 grant select on public.zz_mv to authenticated;
 select ok(pg_temp.g_exposed_matviews() > 0, 'self-test: Data-API-readable materialized view is caught');
+
+grant truncate on public.zz_no_rls to service_role;
+select ok(pg_temp.g_dangerous_table_privileges() > 0, 'self-test: TRUNCATE for an API role is caught');
 
 select * from finish();
 rollback;

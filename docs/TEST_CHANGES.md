@@ -113,3 +113,9 @@ any such line exists.
   message is the field's accessible description, the field is not marked invalid, typing clears it.
   `src/adapters/auth.test.ts` only gains tests (coach role, missing link, a withdrawn invite that is
   re-sent and accepted).
+- 2026-12-15 · `supabase/tests/000_security_guards.sql` (PR #14, rls-auditor L3 and N1): only
+  additions. A new guard counts tables, views and other relations in `public`/`app` on which `anon`,
+  `authenticated` or `service_role` holds TRUNCATE, TRIGGER or REFERENCES (must be 0). Canaries
+  check that a new table gets none of those, nor MAINTAIN, and that a new identity sequence gives
+  no API role `setval`. A self-test plants a TRUNCATE grant and expects the guard to catch it. The
+  only existing line that changes is the plan count, 26 → 31; every earlier assertion is untouched.
