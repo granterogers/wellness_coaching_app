@@ -61,9 +61,9 @@ export function Today() {
   const query = useToday();
   const [now, recheck] = useNow();
   const [busy, setBusy] = useState(false);
-  // After midnight in the client's time zone the saved list is yesterday's: load today's. The
-  // screen stays while a sheet or an undo offer is open, so nothing being typed or taken back is
-  // lost; new ticks to the day that has gone are refused meanwhile.
+  // After midnight in the client's time zone the saved list is yesterday's: load today's, once no
+  // sheet or undo offer is open (another refetch may still bring it sooner; feedback and undo
+  // carry their own day either way). New ticks to the day that has gone are refused meanwhile.
   const stale = query.data !== undefined && localDateIn(now, query.data.timeZone) !== query.data.day;
   const { refetch } = query;
   useEffect(() => {
@@ -164,6 +164,22 @@ function TodayLoaded({
     },
     [onBusy],
   );
+  // Leaving the app ends the offer: timers stop in the background, so a held untick goes now
+  // rather than being sent later while its Undo still shows.
+  useEffect(() => {
+    const hidden = () => {
+      if (document.visibilityState !== 'hidden' || !undoRef.current) return;
+      const held = undoRef.current.held;
+      if (held) hold(held.id, null);
+      undoRef.current = null;
+      setUndo(null);
+    };
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      document.removeEventListener('visibilitychange', hidden);
+    };
+  }, []);
+
   // While the offer is paused the untick stays held (renewed, so a closed app still sends it
   // within HOLD_MAX_MS); once the offer runs again it has UNDO_MS left.
   useEffect(() => {
@@ -275,7 +291,8 @@ function TodayLoaded({
   const untick = (card: TodayCard) => {
     const itemId = card.item.item_id;
     // A second tap before the first untick shows: it is already held.
-    if (card.status === null || undoRef.current?.held?.itemId === itemId || !sameDay()) return;
+    const held = undoRef.current?.held;
+    if (card.status === null || (held?.itemId === itemId && held.day === data.day) || !sameDay()) return;
     cancelSheet();
     const write: QueuedWrite = {
       kind: 'untick',

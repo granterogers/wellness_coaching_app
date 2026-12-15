@@ -375,11 +375,27 @@ test.describe('Today @core', () => {
     await box.click();
     const offer = page.getByRole('status').filter({ hasText: 'Marked as not done' });
     await offer.hover();
-    await page.clock.runFor(20_000);
+    await page.clock.runFor(90_000); // longer than one stored hold: it is renewed
+
     expect(seen.requests.some((r) => r.method === 'DELETE')).toBe(false);
     await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
     await page.mouse.move(0, 0);
     await page.clock.runFor(5100);
+    await expect
+      .poll(() => seen.requests.some((r) => r.method === 'DELETE' && r.path === '/rest/v1/completions'))
+      .toBe(true);
+  });
+
+  test('leaving the app ends the undo offer and sends “not done yet”', async ({ page }) => {
+    const { seen } = await routeToday(page, { items: [item('a', { status: 'done' })] });
+    await page.goto('/today');
+    await card(page, 'Box breathing').click();
+    await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
     await expect
       .poll(() => seen.requests.some((r) => r.method === 'DELETE' && r.path === '/rest/v1/completions'))
       .toBe(true);
