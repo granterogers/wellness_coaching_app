@@ -26,7 +26,7 @@ export async function sendCode(email: string): Promise<SendResult> {
 /** `offline`: the request never reached the server, so the code may well be right. */
 export type VerifyResult = 'ok' | 'invalid' | 'offline';
 
-function isNetworkFailure(error: unknown): boolean {
+export function isNetworkFailure(error: unknown): boolean {
   if (typeof navigator !== 'undefined' && !navigator.onLine) return true;
   if (error instanceof TypeError) return true;
   return error instanceof Error && error.name === 'AuthRetryableFetchError';

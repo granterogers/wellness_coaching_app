@@ -128,6 +128,27 @@ else may cost money without asking first.
   allowance limited to this repository. If the gate ever gains write permissions or secrets, or
   runs PR code, revisit this.
 
+## Coach sign-in (Phase 3)
+
+- 2026-12-15 · **One sign-in, then a second step.** The coach signs in with the same email code as
+  clients, at `/join?next=coach` (no install guide on that path; `next` accepts only `coach`, so it
+  can't send anyone elsewhere). `/coach` then checks, in order: a session the server accepts
+  (`listFactors` asks Auth, so a revoked session is cleared and goes back to sign in), the coach
+  role (a client is shown "This area is for Grant" and never offered enrolment), and AAL2. A coach
+  with a verified TOTP factor gets the code prompt; one without gets the QR code and key. Coach
+  RLS already requires `aal2`, so the gate is the way in, not the lock.
+- 2026-12-15 · **An abandoned enrolment is removed before a new one.** Checked live against local
+  Supabase (CLI 2.x, auth-js 2.120): a second `enroll` with the same friendly name answers 422
+  `mfa_factor_name_conflict`, so the screen unenrols unverified TOTP factors first. The same run
+  confirmed: a wrong code answers 422 `mfa_verification_failed`; after `challengeAndVerify` the
+  session's `aal` is `aal2` with `otp` + `totp` in `amr`; `invite_client` refuses the coach at
+  AAL1 (42501) and runs at AAL2. The QR code arrives as raw SVG behind `data:image/svg+xml;utf-8,`;
+  the screen percent-encodes it into a proper data URI and sits it on light paper in both themes.
+- 2026-12-15 · **Recovery** for a lost authenticator is deleting the factor in the Supabase
+  dashboard (SETUP step 2); no recovery codes in the app for one coach account.
+- 2026-12-15 · **Sign-out from the coach area** uses the same clean-up as clients' and returns to
+  `/join?next=coach`.
+
 ## Auth settings script
 
 - 2026-12-14 · `scripts/configure-auth.ts` pins, besides the brief's OTP and sign-up rules,

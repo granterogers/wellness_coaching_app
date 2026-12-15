@@ -60,7 +60,14 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       new screenings and granted consents (withdrawing consent stays always allowed), or delete a
       never-accepted account on withdrawal
 - [ ] Check the hosted key model (legacy vs `sb_secret_`) when staging is created (DECISIONS)
-- [ ] Coach TOTP / AAL2 gate; make-coach for the coach's account
+- [x] Coach TOTP / AAL2 gate: email code at `/join?next=coach`, then authenticator set-up (QR + key)
+      or code; clients never offered enrolment; revoked sessions cleared; sign-out; checked live
+      against local Supabase (PR #16)
+- [ ] make-coach for the coach's account on staging and prod (with step 2 of SETUP, needs the
+      projects)
+- [ ] A coach who opens `/today` sees the client screen; send the coach to `/coach` instead
+- [ ] Design-critic minors on PR #16, app-wide so left for their own PR: code-box digits in Plex
+      Mono (data), and the 15/22 px label and error leading on the 4 px grid (check /join baselines)
 - [ ] configure-auth live run (needs credentials)
 - [ ] e2e: invite → code → onboarding
 - [x] `/join` follow-ups from the PR #13 review: the offline message on the email step no longer
