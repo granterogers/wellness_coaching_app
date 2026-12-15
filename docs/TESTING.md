@@ -53,6 +53,10 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
   (sign-in) or fails with 22023 (withdrawal).
 - `set_rest_allowance` vs ending the link: the ending waits for the allowance write.
 - two screening versions based on the same version: one lands, the other fails with PT409.
+- `invite_client` vs `invite_client` for the same person (2026-12-15): the second waits for the
+  first's lock, then returns the same `invited_at`, so both emails carry one idempotency key.
+- `invite_client` (resend) vs the client's first sign-in (2026-12-15): the sign-in waits for the
+  resend, then activates; a resend after that returns `active`.
 
 ## Visual baselines
 

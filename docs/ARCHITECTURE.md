@@ -31,7 +31,8 @@ src/
 - Postgres + RLS for every table; pgTAP for every policy. Schema changes only via CLI migrations.
 - Auth: email OTP (6 digits, 600 s), sign-ups disabled, invite-only. Coach requires TOTP; coach
   policies require `(auth.jwt()->>'aal') = 'aal2'`.
-- Edge Functions: `invite-client`, `delete-account`, `send-reminders`, `session-reminders`,
+- Edge Functions: `invite-client` (Postgres decides via `invite_client` with the coach's JWT;
+  service key only for creating the sign-in account), `delete-account`, `send-reminders`, `session-reminders`,
   `calendly-webhook` (HMAC), `sync-calendly`, `ics` (hashed token).
 - pg_cron + pg_net drive scheduled functions; the shared secret lives in Vault.
 - Storage: private `voice-notes` bucket, `{client_id}/{uuid}.{ext}`; signed URLs ≤10 min.

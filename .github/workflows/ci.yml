@@ -161,11 +161,16 @@ jobs:
           deno test --frozen --allow-net _shared/
       - name: Serve Edge Functions
         run: |
-          # Local development key only (from the local stack), masked anyway.
-          key=$(pnpm exec supabase status -o env | sed -n 's/^ANON_KEY="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p')
-          [ -n "$key" ] || { echo "no local ANON_KEY"; exit 1; }
-          echo "::add-mask::$key"
-          echo "SUPABASE_ANON_KEY=$key" >> "$GITHUB_ENV"
+          # Local development keys only (from the local stack), masked anyway. The integration tests
+          # mint test tokens with the local JWT secret and check accounts with the local service key.
+          status=$(pnpm exec supabase status -o env)
+          for name in ANON_KEY SERVICE_ROLE_KEY JWT_SECRET; do
+            value=$(printf '%s\n' "$status" | sed -n "s/^$name=\"\{0,1\}\([^\"]*\)\"\{0,1\}\$/\1/p")
+            [ -n "$value" ] || { echo "no local $name"; exit 1; }
+            echo "::add-mask::$value"
+            echo "SUPABASE_$name=$value" >> "$GITHUB_ENV"
+            if [ "$name" = ANON_KEY ]; then key=$value; fi
+          done
           pnpm exec supabase functions serve --env-file supabase/functions/test.env > "$RUNNER_TEMP/functions.log" 2>&1 &
           # Ready = the self-test answers 400 to an empty body. The runtime started by `supabase start`
           # answers 404 (no ENABLE_SELFTEST), so a stale runtime can't pass this probe.

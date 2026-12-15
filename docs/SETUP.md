@@ -8,7 +8,9 @@ _Status: steps are written out in full as each phase reaches them._
 
 1. **Cloudflare account + Pages project** (needed for PR previews, Phase 1).
 2. **Supabase account with `prod` and `staging` projects in London** (Phase 3).
-3. **Resend + DNS records at GoDaddy for `mail.grantrogerswellness.com`** (Phase 3).
+3. **Resend + DNS records at GoDaddy for `mail.grantrogerswellness.com`** (Phase 3). The
+   `invite-client` function then needs the Supabase secrets `RESEND_API_KEY` and, optionally,
+   `EMAIL_REPLY_TO` (where client replies go); Claude sets `APP_URL` and `EMAIL_FROM`.
 4. **Calendly personal access token** (Phase 6).
 5. **Remaining GitHub secrets**: VAPID keys, age public key, smoke account, `BILLING_TOKEN`
    (optional, for the minutes reporter) (Phases 6–7).
