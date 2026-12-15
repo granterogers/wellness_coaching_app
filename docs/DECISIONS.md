@@ -117,6 +117,16 @@ else may cost money without asking first.
   PRs or logs; secrets only in GitHub and Supabase secrets; fork PRs get no secrets
   (`pull_request_target` runs only the base branch's integrity check), and first-time
   contributors' workflows wait for approval (GitHub's default).
+- 2026-12-15 · **`pull_request_target` is allowed for this repository** (coach's choice, set in
+  Settings → Actions). Since 2026-12-02 GitHub blocks that trigger by default in public
+  repositories, so the trusted integrity gate (`integrity-gate.yml`) ended in `startup_failure` with
+  no jobs on every PR once the repo went public. The gate is the kind of workflow the block is
+  meant to protect: it checks out only the base commit, fetches the PR's git objects without
+  running anything from them, holds a read-only token, and runs the base commit's
+  `scripts/test-integrity/check.ts`. The alternative, moving it to a `workflow_run` trigger, would
+  change protected files under the coach's label and stop every merge until it landed. Keep the
+  allowance limited to this repository. If the gate ever gains write permissions or secrets, or
+  runs PR code, revisit this.
 
 ## Auth settings script
 
