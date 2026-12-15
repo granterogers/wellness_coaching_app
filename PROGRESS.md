@@ -108,7 +108,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       `{client_id}/` files, then deletes the user (GoTrue answers 500 while files remain)
 - [ ] Realtime (Phase 5): DELETE events skip RLS, so keep `feedback`/`voice_notes` deletes out of
       the publication or carry no data in them
-- [ ] Seed data (brief §18) on the new tables
+- [x] Seed data (brief §18): 14 practices, programmes (active, ended, draft, a versioned item),
+      six weeks of ticks with a gap, rest days, feedback, voice notes (both formats, rows only),
+      reflections. Sessions and the reschedule chain come with Phase 5
 - [ ] Phase 6 `send-reminders` and roster sparklines run without a user, so they can't use
       `todays_items`/`due_items` (no service_role grant; `sees_logs` is false): add a dedicated
       SECURITY DEFINER helper then
@@ -117,7 +119,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 
 ## Phase 5–7
 
-Carried in from Phase 3 decisions:
+- [ ] Seed sessions, including a reschedule chain (brief §18)
+- [ ] Integration tests use seed clients (Nuno, Lucía, Priya) and leave Nuno without an active
+      programme and Lucía without voice-note consent locally: give them a dedicated fixture client
+      (needs a `docs/TEST_CHANGES.md` entry)
+      Carried in from Phase 3 decisions:
 
 - [ ] Me: sign-out button + e2e that seeds IndexedDB, Cache Storage and localStorage and asserts
       all empty; warn first when queued writes haven't synced (sign-out clears them)
