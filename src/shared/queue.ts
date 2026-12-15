@@ -117,7 +117,7 @@ export function enqueue(
       if (!was) return [...queue, write];
       // Repeating a waiting write replaces it. Undoing one cancels it, unless it may have reached
       // the server already: then the undo is sent too.
-      if (was.kind === write.kind) return put(at, write);
+      if (was.kind === write.kind) return put(at, was.tried ? { ...write, tried: true } : write);
       return was.tried ? [...queue, write] : without(at);
     }
   }

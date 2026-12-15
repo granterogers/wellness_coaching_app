@@ -102,6 +102,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       query cache persisted to IndexedDB (client keys only, keyed by user), offline write queue
       (`src/shared/queue.ts` folding rules + model-based property test; `src/adapters/queue.ts`
       storage, Web Locks, replay on open/online/visible; `src/adapters/sync.ts` sends each write)
+- [ ] Offline queue: a supabase-js token refresh on a hanging connection can hold the replay
+      until the browser's own timeout (the 15 s limit covers PostgREST requests only); writes are
+      still saved meanwhile. Bound the refresh too, or skip the replay round while refreshing
 - [ ] Onboarding, Today tick flow (Vaul sheet), Week, voice recorder, Me (settings, consents,
       export, delete)
 - [ ] Voice notes in the app: create the row, then upload to its path; the player handles a row

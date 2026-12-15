@@ -90,7 +90,10 @@ describe('enqueue', () => {
     expect(enqueue([rest], { kind: 'unrest', id: 'x', day: day1 }).map((w) => w.id)).toEqual(['r', 'x']);
     const unrest: QueuedWrite = { kind: 'unrest', id: 'x', day: day1, tried: true };
     expect(enqueue([unrest], { kind: 'rest', id: 'r', day: day1 }).map((w) => w.id)).toEqual(['x', 'r']);
-    expect(enqueue([rest], { kind: 'rest', id: 'r2', day: day1 }).map((w) => w.id)).toEqual(['r2']);
+    // Repeating it keeps the mark, so a later undo is still sent.
+    const again = enqueue([rest], { kind: 'rest', id: 'r2', day: day1 });
+    expect(again).toEqual([{ kind: 'rest', id: 'r2', day: day1, tried: true }]);
+    expect(enqueue(again, { kind: 'unrest', id: 'x2', day: day1 }).map((w) => w.id)).toEqual(['r2', 'x2']);
   });
 
   it('folds rest days: a waiting undo is cancelled, an unsent one removed', () => {
@@ -257,8 +260,11 @@ const arbAction = fc.record({
   // The head of the queue is on its way while this action lands. Then it arrives; or it is lost on
   // the way; or it arrives but its answer is lost. The last two look the same on the device: it
   // stays at the head, marked as tried, to be sent again.
-  inFlight: fc.boolean(),
-  fate: fc.constantFrom('arrives', 'lost', 'answerLost'),
+  inFlight: fc.oneof(
+    { arbitrary: fc.constant(true), weight: 3 },
+    { arbitrary: fc.constant(false), weight: 1 },
+  ),
+  fate: fc.constantFrom('arrives', 'lost', 'answerLost', 'answerLost'),
 });
 
 describe('enqueue: model', () => {
