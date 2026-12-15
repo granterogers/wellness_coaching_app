@@ -377,21 +377,33 @@ describe('held writes', () => {
     expect(nextRelease([untick('u', 'a', past), tick('t', 'b', day1)], now)).toBeNull();
   });
 
-  it('keeps the queue’s order rules: whatever is sent, nothing overtakes an earlier write of its key', () => {
-    const write = fc.oneof(
-      fc
-        .record({ i: fc.constantFrom('a', 'b'), h: fc.boolean() })
-        .map(({ i, h }) => untick(`u${i}`, i, h ? later : undefined)),
-      fc.constantFrom('a', 'b').map((i) => tick(`t${i}`, i, day1)),
-    );
+  it('sends exactly the first write that is neither held nor behind a held write about the same thing', () => {
+    const days = [day1, day2];
+    const write = fc
+      .record({
+        kind: fc.constantFrom('tick', 'untick', 'feedback', 'rest', 'unrest'),
+        item: fc.constantFrom('a', 'b'),
+        day: fc.constantFrom(...days),
+        hold: fc.constantFrom<string | undefined>(undefined, later, past),
+        n: fc.nat(),
+      })
+      .map(({ kind, item, day, hold, n }): QueuedWrite => {
+        const base = { id: `${kind}-${n}`, day, ...(hold ? { holdUntil: hold } : {}) };
+        if (kind === 'tick') return { ...tick(base.id, item, day), ...base };
+        if (kind === 'untick') return { kind, itemId: item, ...base };
+        if (kind === 'feedback') return { kind, itemId: item, mood: 3, note: null, ...base };
+        return { kind, ...base };
+      });
+    // Written apart from the module's own key, so a key that forgets the day or a kind fails here.
+    const about = (w: QueuedWrite) =>
+      w.kind === 'rest' || w.kind === 'unrest' ? `rest/${w.day}` : `${w.itemId}/${w.day}`;
+    const heldNow = (w: QueuedWrite) => w.holdUntil === later;
     fc.assert(
-      fc.property(fc.array(write, { maxLength: 8 }), (queue) => {
-        const next = nextToSend(queue, now);
-        if (!next) return;
-        const at = queue.indexOf(next);
-        const key = (w: QueuedWrite) => (w.kind === 'tick' || w.kind === 'untick' ? w.itemId : '');
-        expect(queue.slice(0, at).some((w) => key(w) === key(next))).toBe(false);
-        expect(next.holdUntil === undefined || Date.parse(next.holdUntil) <= now.getTime()).toBe(true);
+      fc.property(fc.array(write, { maxLength: 10 }), (queue) => {
+        const expected = queue.find(
+          (w, i) => !heldNow(w) && !queue.slice(0, i).some((e) => heldNow(e) && about(e) === about(w)),
+        );
+        expect(nextToSend(queue, now)).toBe(expected);
       }),
     );
   });

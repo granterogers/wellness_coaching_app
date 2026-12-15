@@ -67,8 +67,8 @@ export function Today() {
   const stale = query.data !== undefined && localDateIn(now, query.data.timeZone) !== query.data.day;
   const { refetch } = query;
   useEffect(() => {
-    if (stale) void refetch();
-  }, [stale, refetch]);
+    if (stale && !busy) void refetch();
+  }, [stale, busy, refetch]);
 
   if (query.data && (!stale || busy))
     return <TodayLoaded data={query.data} now={now} recheck={recheck} onBusy={setBusy} />;
@@ -113,7 +113,12 @@ interface Undo {
  * How long a held untick may wait while its offer is paused (a sheet open, the offer focused):
  * the backstop if the app is closed meanwhile.
  */
-const HOLD_MAX_MS = 10 * 60_000;
+const HOLD_MAX_MS = 60_000;
+/**
+ * The untick's stored hold outlasts its offer by this much, so the queue never sends it while
+ * Undo still shows: the offer ending lets it go. The hold only matters if the app closes first.
+ */
+const HOLD_GRACE_MS = 2000;
 
 function TodayLoaded({
   data,
@@ -159,10 +164,20 @@ function TodayLoaded({
     },
     [onBusy],
   );
-  // While the offer is paused the untick stays held; once it runs again it has UNDO_MS left.
+  // While the offer is paused the untick stays held (renewed, so a closed app still sends it
+  // within HOLD_MAX_MS); once the offer runs again it has UNDO_MS left.
   useEffect(() => {
     const held = undo?.held;
-    if (held) hold(held.id, fromNow(paused ? HOLD_MAX_MS : UNDO_MS));
+    if (!held) return;
+    const renew = () => {
+      hold(held.id, fromNow(paused ? HOLD_MAX_MS : UNDO_MS + HOLD_GRACE_MS));
+    };
+    renew();
+    if (!paused) return;
+    const timer = setInterval(renew, HOLD_MAX_MS / 2);
+    return () => {
+      clearInterval(timer);
+    };
   }, [undo, paused]);
 
   // The undo offer lasts UNDO_MS once no sheet covers it and nobody is reaching for it.
@@ -206,7 +221,7 @@ function TodayLoaded({
   const tick = (card: TodayCard, status: TickStatus) => {
     const itemId = card.item.item_id;
     const held = undoRef.current?.held;
-    if (held?.itemId === itemId) {
+    if (held?.itemId === itemId && held.day === data.day) {
       // Taken back moments ago: put it back rather than delete it and add it again.
       undoRef.current = null;
       setUndo(null);
@@ -258,15 +273,16 @@ function TodayLoaded({
     }
   };
   const untick = (card: TodayCard) => {
-    if (card.status === null || !sameDay()) return;
-    cancelSheet();
     const itemId = card.item.item_id;
+    // A second tap before the first untick shows: it is already held.
+    if (card.status === null || undoRef.current?.held?.itemId === itemId || !sameDay()) return;
+    cancelSheet();
     const write: QueuedWrite = {
       kind: 'untick',
       id: id(),
       itemId,
       day: data.day,
-      holdUntil: fromNow(UNDO_MS).toISOString(),
+      holdUntil: fromNow(UNDO_MS + HOLD_GRACE_MS).toISOString(),
     };
     save(write);
     offerUndo({

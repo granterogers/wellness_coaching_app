@@ -367,6 +367,72 @@ test.describe('Today @core', () => {
     expect(seen.requests[0]?.body).toMatchObject({ item: 'b' });
   });
 
+  test('an undo offer held under the pointer keeps “not done yet” unsent', async ({ page }) => {
+    await page.clock.install();
+    const { seen } = await routeToday(page, { items: [item('a', { status: 'done' })] });
+    await page.goto('/today');
+    const box = card(page, 'Box breathing');
+    await box.click();
+    const offer = page.getByRole('status').filter({ hasText: 'Marked as not done' });
+    await offer.hover();
+    await page.clock.runFor(20_000);
+    expect(seen.requests.some((r) => r.method === 'DELETE')).toBe(false);
+    await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+    await page.mouse.move(0, 0);
+    await page.clock.runFor(5100);
+    await expect
+      .poll(() => seen.requests.some((r) => r.method === 'DELETE' && r.path === '/rest/v1/completions'))
+      .toBe(true);
+  });
+
+  test('a partly done practice tapped back after “not done yet” becomes done, keeping its feeling', async ({
+    page,
+  }) => {
+    const { seen } = await routeToday(page, { items: [item('a', { status: 'partial' })] });
+    await page.goto('/today');
+    const box = card(page, 'Box breathing');
+    await expect(box).toContainText('Partly done');
+    await box.click(); // not done…
+    await expect(box).toHaveAttribute('aria-pressed', 'false');
+    await box.click(); // …done, in fact
+    await expect(box).toHaveAttribute('aria-pressed', 'true');
+    await expect(box).not.toContainText('Partly done');
+    await expect
+      .poll(() => seen.requests.find((r) => r.path === '/rest/v1/rpc/record_completion')?.body)
+      .toMatchObject({ item: 'a', status: 'done' });
+    expect(seen.requests.some((r) => r.method === 'DELETE')).toBe(false);
+  });
+
+  test('a feeling saved just after midnight goes with the tick it is about', async ({ page }) => {
+    const now = new Date();
+    let start = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 50);
+    if (start > now.getTime()) start -= 24 * 3600 * 1000;
+    const before = new Date(start).toISOString().slice(0, 10);
+    await page.clock.install({ time: start });
+    const { seen } = await routeToday(page, { zone: 'UTC' });
+    const lookups: string[] = [];
+    page.on('request', (req) => {
+      const url = new URL(req.url());
+      if (req.method() === 'GET' && url.pathname === '/rest/v1/completions')
+        lookups.push(url.searchParams.get('scheduled_for') ?? '');
+    });
+    await page.goto('/today');
+    await card(page, 'Box breathing').click();
+    await page.clock.runFor(200);
+    const sheet = page.getByRole('dialog', { name: 'How do you feel?' });
+    await sheet.getByRole('button', { name: 'Add a note' }).click();
+    await page.clock.runFor(40_000); // midnight passes while the note is open
+    await expect(sheet).toBeVisible();
+    expect(seen.days).not.toContain(plusDays(before, 1)); // the new day waits for the sheet
+    await sheet.getByRole('textbox', { name: 'Note for Grant' }).fill('Late one.');
+    await sheet.getByRole('button', { name: 'Steady' }).click();
+    await sheet.getByRole('button', { name: 'Save note' }).click();
+    await expect.poll(() => lookups).toEqual([`eq.${before}`]);
+    await page.mouse.move(0, 0);
+    await page.clock.runFor(6000); // the offer ends, then the new day loads
+    await expect.poll(() => seen.days.at(-1)).toBe(plusDays(before, 1));
+  });
+
   test('a held “not done yet” survives the app closing, and is sent later', async ({ page }) => {
     const { seen } = await routeToday(page, { items: [item('a', { status: 'done' })] });
     await page.goto('/today');

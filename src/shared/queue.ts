@@ -1,5 +1,5 @@
 // The offline write queue's rules (brief §8): every write is optimistic, queued with a
-// client-generated id and replayed in order when the app opens, comes back online or becomes
+// client-generated id and replayed in order (per practice and day) when the app opens, comes back online or becomes
 // visible. This module is pure: what a new write does to the queue, what an answer from the server
 // means, and what the screen should show while writes are waiting. src/adapters/queue.ts stores
 // the queue and sends it.
@@ -62,8 +62,8 @@ const sameTick = (a: QueuedWrite, itemId: string, day: LocalDate) =>
  *   that hasn't been sent removes it;
  * - feedback replaces earlier waiting feedback for the same tick, where it stands.
  * `sending` is the write on its way to the server right now: it counts as sent, so nothing folds
- * into it or removes it. Writes are never reordered, so a later write never overtakes an earlier
- * one.
+ * into it or removes it. Writes are never reordered here; when sending, a write may only pass a
+ * held one about something else (nextToSend), so nothing overtakes a write it depends on.
  *
  * Undoing a tick that has reached the server and then ticking again still sends a delete and a
  * new tick: the server's status isn't known here, and done can't go back to partial there.

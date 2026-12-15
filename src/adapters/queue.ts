@@ -13,7 +13,7 @@ import { localUserId } from './auth';
 /**
  * The offline write queue (brief §8), stored in IndexedDB per account so it survives reloads and
  * restarts. Screens add writes and read the waiting ones (to show "Saved on this device"); replay
- * sends them in order. Rules about folding writes and reading answers live in src/shared/queue.ts.
+ * sends them in order (per practice and day; a held write lets others go past it). Rules about folding writes and reading answers live in src/shared/queue.ts.
  * Signing out clears it with every other local store (clearLocalData).
  *
  * Two locks, held across tabs where the browser has Web Locks:
@@ -166,14 +166,15 @@ export async function addWrite(write: QueuedWrite, send: Sender): Promise<boolea
 
 /**
  * Takes a waiting write back out of the queue (an undo of a held write). Resolves to false when
- * it can't: it is on its way or already sent, or nobody is signed in.
+ * it can't: it is on its way, already sent, may have reached the server (`tried`: then its undo
+ * must be sent), or nobody is signed in.
  */
 export async function cancelWrite(id: string): Promise<boolean> {
   const userId = localUserId();
   if (!userId) return false;
   let found = false;
   await change(userId, (s) => {
-    if (s.sending === id || !s.writes.some((w) => w.id === id)) return s;
+    if (s.sending === id || !s.writes.some((w) => w.id === id && !w.tried)) return s;
     found = true;
     return { ...s, writes: s.writes.filter((w) => w.id !== id) };
   });
@@ -182,13 +183,13 @@ export async function cancelWrite(id: string): Promise<boolean> {
 
 /**
  * Holds a waiting write until `until`, or lets it go now with null. Does nothing once it is on
- * its way or sent.
+ * its way, sent, or tried.
  */
 export async function holdWrite(id: string, until: Date | null): Promise<void> {
   const userId = localUserId();
   if (!userId) return;
   await change(userId, (s) => {
-    if (s.sending === id || !s.writes.some((w) => w.id === id)) return s;
+    if (s.sending === id || !s.writes.some((w) => w.id === id && !w.tried)) return s;
     const writes = s.writes.map((w) => {
       if (w.id !== id) return w;
       const next = { ...w };
@@ -218,7 +219,10 @@ function wakeAt(at: number | null) {
 
 export type ReplayResult = 'done' | 'later' | 'auth';
 
-/** Sends from the head until the queue is empty, the server asks to wait, or the account changes. */
+/**
+ * Sends waiting writes (in order for each practice and day, past held ones about something else)
+ * until none can go, the server asks to wait, or the account changes.
+ */
 async function drain(send: Sender, userId: string): Promise<ReplayResult> {
   let sent = 0;
   let result: ReplayResult = 'done';
@@ -226,9 +230,14 @@ async function drain(send: Sender, userId: string): Promise<ReplayResult> {
   for (;;) {
     let head: QueuedWrite | undefined;
     const marked = await change(userId, (s) => {
-      head = nextToSend(s.writes);
-      held = nextRelease(s.writes);
-      return head ? { ...s, sending: head.id } : s.sending ? { ...s, sending: null } : s;
+      // Only one replay runs at a time, so a `sending` left here is from a tab that closed
+      // mid-request: that write may have reached the server.
+      const writes = s.sending
+        ? s.writes.map((w) => (w.id === s.sending ? { ...w, tried: true } : w))
+        : s.writes;
+      head = nextToSend(writes);
+      held = nextRelease(writes);
+      return head ? { writes, sending: head.id } : s.sending ? { writes, sending: null } : s;
     });
     if (!marked || !head) break;
     const answer = await send(head, userId).catch((): Answer => ({ status: 0 }));
@@ -276,7 +285,7 @@ function anotherRound(): boolean {
 }
 
 /**
- * Sends waiting writes in order until the queue is empty or the server asks to wait. A write the
+ * Sends waiting writes (see drain) until none can go or the server asks to wait. A write the
  * server will never accept is dropped (the next refetch shows the truth). Safe to call often: a
  * call while a replay runs makes that replay go round once more when it ends (the network may be
  * back by then), with the latest sender, and resolves with that last round's result.
