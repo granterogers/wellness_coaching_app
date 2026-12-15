@@ -99,6 +99,13 @@ export function Join() {
     }
   }, [step]);
 
+  // The code boxes set digits in Plex Mono, which nothing earlier on /join uses: fetch it while the
+  // email is typed, so the first digit doesn't arrive in the fallback face and then swap.
+  useEffect(() => {
+    if (step !== 'email' || !('fonts' in document)) return;
+    document.fonts.load('400 1em "IBM Plex Mono"', '0123456789').catch(() => undefined);
+  }, [step]);
+
   // Focus the email field once its error has rendered, so the alert and the field are read together.
   useEffect(() => {
     if (emailError || emailNotice) emailRef.current?.focus();
