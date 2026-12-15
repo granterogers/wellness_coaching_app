@@ -202,6 +202,7 @@ export function Join() {
           <p>{t('join.emailTitle')}</p>
           <TextField
             ref={emailRef}
+            aria-describedby={emailNotice ? 'join-email-notice' : undefined}
             label={t('join.emailLabel')}
             hint={t('join.emailHint')}
             error={emailError}
@@ -222,7 +223,7 @@ export function Join() {
             {t('join.send')}
           </Button>
           {emailNotice && (
-            <p className="join-notice" role="alert">
+            <p id="join-email-notice" className="join-notice" role="alert">
               {emailNotice}
             </p>
           )}

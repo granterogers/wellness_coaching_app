@@ -137,9 +137,9 @@ describe('activateMembership', () => {
     expect(localStorage.getItem('grw-activated:u1')).toBeNull();
     expect(linkRead).not.toHaveBeenCalled();
 
-    // The RPC answered but the link still reads as invited (not yet visible): keep trying.
+    // The RPC answered but changed nothing (the invite was withdrawn): keep trying.
     sb.rpc.mockResolvedValueOnce({ error: null });
-    linkRead.mockResolvedValueOnce({ data: [{ status: 'invited' }], error: null });
+    linkRead.mockResolvedValueOnce({ data: [{ status: 'withdrawn' }], error: null });
     await activateMembership();
     expect(localStorage.getItem('grw-activated:u1')).toBeNull();
 
@@ -159,19 +159,6 @@ describe('activateMembership', () => {
     await activateMembership();
     expect(sb.rpc).toHaveBeenCalledTimes(4);
     expect(sb.rpc).toHaveBeenCalledWith('activate_my_membership');
-  });
-
-  it('a withdrawn invite waits for the next app start instead of retrying on every trigger', async () => {
-    localStorage.setItem('grw-auth', storedSession('u5'));
-    sb.rpc.mockResolvedValue({ error: null });
-    linkRead.mockResolvedValueOnce({ data: [{ status: 'withdrawn' }], error: null });
-    await activateMembership();
-    await activateMembership();
-    await activateMembership();
-    expect(sb.rpc).toHaveBeenCalledTimes(1);
-    // Not marked as done: a re-sent invite is picked up on the next start (a fresh page).
-    expect(localStorage.getItem('grw-activated:u5')).toBeNull();
-    expect(sb.from).not.toHaveBeenCalledWith('profiles');
   });
 
   it('a coach has nothing to activate: the profile role ends the retries for good', async () => {
@@ -200,6 +187,23 @@ describe('activateMembership', () => {
     await activateMembership();
     expect(localStorage.getItem('grw-activated:u6')).toBeNull();
     expect(sb.rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it('a withdrawn invite keeps trying on every trigger, so a re-sent invite is accepted', async () => {
+    localStorage.setItem('grw-auth', storedSession('u5'));
+    sb.rpc.mockResolvedValue({ error: null });
+    linkRead
+      .mockResolvedValueOnce({ data: [{ status: 'withdrawn' }], error: null })
+      .mockResolvedValueOnce({ data: [{ status: 'withdrawn' }], error: null })
+      .mockResolvedValueOnce({ data: [{ status: 'active' }], error: null });
+    await activateMembership();
+    await activateMembership();
+    expect(localStorage.getItem('grw-activated:u5')).toBeNull();
+    // Re-invited (the same row returns to invited) and accepted on the next foreground trigger.
+    await activateMembership();
+    expect(sb.rpc).toHaveBeenCalledTimes(3);
+    expect(localStorage.getItem('grw-activated:u5')).toBe('1');
+    expect(sb.from).not.toHaveBeenCalledWith('profiles');
   });
 
   it('runs once at a time: triggers that fire together share one attempt', async () => {

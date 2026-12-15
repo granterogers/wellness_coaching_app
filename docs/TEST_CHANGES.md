@@ -103,13 +103,13 @@ any such line exists.
   `signIn(page)` line (`e2e/session.ts`) and lose nothing; `e2e/join.spec.ts` gains a `beforeEach`
   that aborts back-end calls and refuses codes, so its assertions hold now that the tested build has
   a (placeholder) back end.
-- 2026-12-15 · `src/adapters/auth.test.ts` and `e2e/join-auth.spec.ts` (PR `claude/p3-join-followups`,
-  PR #13 reviewer notes): a withdrawn invite now pauses activation retries until the next app start,
-  so the step in "keeps calling the RPC until the client’s own link reads as accepted" that used a
-  withdrawn link now uses a link that still reads as invited (same line count, same assertion: keep
-  trying). The withdrawn case moves to its own new test, with new tests for the coach role and for
-  a missing link. In the e2e retry test, `waitForTimeout(200)` becomes a wait until the link has
-  been read, and its comment says "still reads as invited" instead of "withdrawn"; every assertion
-  stays. The email-step offline test now finds the message as the alert with text (the field's own
-  alert region is always present and now stays empty, because offline is no longer shown as a field
-  error), checks the same wording, and gains assertions (field not marked invalid; typing clears it).
+- 2026-12-15 · `e2e/join-auth.spec.ts` (PR `claude/p3-join-followups`, PR #13 reviewer notes). In
+  "an app start retries activation until the link is accepted", `waitForTimeout(200)` becomes a
+  wait for the link request to finish plus one page task before the same "not marked" assertion; the
+  reload that follows still proves retries continue. The comment now says the link "still reads as
+  invited" (the route always answered `invited`; "withdrawn" was wrong). Every assertion stays. The email-step offline test finds the message as the
+  alert with text, because the field's own alert region is always present and now stays empty
+  (offline is no longer shown as a field error), checks the same wording, and gains assertions: the
+  message is the field's accessible description, the field is not marked invalid, typing clears it.
+  `src/adapters/auth.test.ts` only gains tests (coach role, missing link, a withdrawn invite that is
+  re-sent and accepted).

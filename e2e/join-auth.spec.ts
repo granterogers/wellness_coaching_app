@@ -57,19 +57,20 @@ test.describe('signed-out and signed-in routing @core', () => {
       rpcCalls.push(route.request().headers().authorization ?? '');
       await route.fulfill({ status: 204 });
     });
-    let linkReads = 0;
-    await page.route(`${BACKEND}/rest/v1/coach_clients*`, (route) => {
-      linkReads += 1;
-      return json(200, [{ status: linkStatus }])(route);
-    });
+    await page.route(`${BACKEND}/rest/v1/coach_clients*`, (route) =>
+      json(200, [{ status: linkStatus }])(route),
+    );
     await signIn(page, { activated: false });
     const flag = () => page.evaluate((id) => localStorage.getItem(`grw-activated:${id}`), TEST_USER_ID);
 
     // The RPC ran but the link still reads as invited: nothing is marked done, so keep trying.
+    const linkRead = page.waitForEvent('requestfinished', (r) => r.url().includes('/rest/v1/coach_clients'));
     await page.goto('/today');
     await expect.poll(() => rpcCalls.length).toBe(1);
     expect(rpcCalls[0]).toMatch(/^Bearer \S+\.\S+\.\S+$/);
-    await expect.poll(() => linkReads).toBe(1);
+    await linkRead;
+    // One task for the page to handle the answer; the reload below is the real proof.
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
     expect(await flag()).toBeNull();
 
     // Re-invited and accepted on the next start: retries stop.
@@ -112,7 +113,10 @@ test.describe('sending a code reveals nothing @core', () => {
     const shown = page.getByRole('alert').filter({ hasText: /\S/ });
     await expect(shown).toHaveText('We couldn’t connect. Check your connection and try again.');
     await expect(page.getByRole('textbox', { name: 'Email' })).toBeFocused();
-    // Nothing is wrong with the address, so the field is not marked invalid.
+    // Read with the field, as its description; nothing is wrong with the address, so not invalid.
+    await expect(page.getByRole('textbox', { name: 'Email' })).toHaveAccessibleDescription(
+      /We couldn’t connect\. Check your connection and try again\./,
+    );
     await expect(page.getByRole('textbox', { name: 'Email' })).not.toHaveAttribute('aria-invalid', 'true');
     await expect(page.getByRole('textbox', { name: '6-digit code' })).toHaveCount(0);
     // Typing again clears the message.

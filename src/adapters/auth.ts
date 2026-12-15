@@ -77,19 +77,15 @@ const activatedKey = (userId: string) => `grw-activated:${userId}`;
 /** Link statuses that mean the client has accepted; nothing is left for them to activate. */
 const ACCEPTED = new Set(['active', 'paused', 'ended']);
 let inFlight: Promise<void> | null = null;
-/** The user whose only links are withdrawn invites: nothing to do until the app starts again. */
-let waitForNextStart: string | null = null;
 
 /**
  * The first sign-in turns the invite into an active membership. The RPC is idempotent and its
  * answer is the same whether or not it changed anything, so afterwards the client reads its own
  * link: an accepted link ends the retries for good. Until then it runs after sign-in, on app start,
- * when the device comes back online and when the app returns to the foreground, so a failure never
- * leaves a client stuck as invited. Two cases stop early:
- * - a coach has no client link to accept, so the profile's role ends the retries for good;
- * - an invite that was withdrawn has nothing to accept now, so retries wait for the next app start
- *   (a re-sent invite brings the client back through its email link, which starts the app).
- * Never blocks getting in, and never throws.
+ * when the device comes back online and when the app returns to the foreground, so a failure, or
+ * an invite that was withdrawn and later re-sent (the same link row returns to invited), never
+ * leaves a client stuck as invited. A coach has no client link to accept, so the profile's role
+ * ends the retries for good. Never blocks getting in, and never throws.
  */
 export function activateMembership(userId?: string): Promise<void> {
   inFlight ??= activate(userId).finally(() => {
@@ -102,7 +98,7 @@ async function activate(userId?: string): Promise<void> {
   const id = userId ?? storedSession()?.user?.id;
   if (typeof id !== 'string' || id === '') return;
   try {
-    if (localStorage.getItem(activatedKey(id)) === '1' || waitForNextStart === id) return;
+    if (localStorage.getItem(activatedKey(id)) === '1') return;
     const sb = await supabase();
     const { error } = await sb.rpc('activate_my_membership');
     if (error) return;
@@ -115,8 +111,6 @@ async function activate(userId?: string): Promise<void> {
       const { data: me, error: meError } = await sb.from('profiles').select('role').eq('id', id);
       const role = ((me ?? []) as { role: string }[])[0]?.role;
       if (!meError && role === 'coach') localStorage.setItem(activatedKey(id), '1');
-    } else if (links.every((l) => l.status === 'withdrawn')) {
-      waitForNextStart = id;
     }
   } catch {
     // Retried on the next trigger.
