@@ -93,6 +93,7 @@ export function CoachGate({ children }: { children: ReactNode }) {
       )}
       {(access.kind === 'offline' || access.kind === 'error') && (
         <ErrorState
+          heading
           title={t('coach.errorTitle')}
           body={t(access.kind === 'offline' ? 'coach.offline' : 'coach.errorBody')}
           retryLabel={t('coach.retry')}
@@ -111,6 +112,7 @@ function Enrol({ onDone }: { onDone: () => void }) {
   if (enrolment === 'offline' || enrolment === 'error') {
     return (
       <ErrorState
+        heading
         title={t('coach.errorTitle')}
         body={t(enrolment === 'offline' ? 'coach.offline' : 'coach.errorBody')}
         retryLabel={t('coach.retry')}
@@ -131,10 +133,12 @@ function Enrol({ onDone }: { onDone: () => void }) {
             <li>{t('coach.enrolStep2')}</li>
           </ol>
           <img className="coach-qr" src={enrolment.qr} alt={t('coach.qrAlt')} />
-          <p className="coach-secret">
-            <span className="field-label">{t('coach.secretLabel')}</span>
-            <code className="coach-secret-value">{groupSecret(enrolment.secret)}</code>
-          </p>
+          <dl className="coach-secret">
+            <dt className="field-label">{t('coach.secretLabel')}</dt>
+            <dd>
+              <code className="coach-secret-value">{groupSecret(enrolment.secret)}</code>
+            </dd>
+          </dl>
           <p>{t('coach.enrolStep3')}</p>
         </>
       }
@@ -143,6 +147,13 @@ function Enrol({ onDone }: { onDone: () => void }) {
     />
   );
 }
+
+const CODE_MESSAGES = {
+  invalid: 'coach.codeInvalid',
+  limited: 'coach.limited',
+  offline: 'coach.offline',
+  error: 'coach.codeError',
+} as const;
 
 function TotpForm({
   factorId,
@@ -179,11 +190,11 @@ function TotpForm({
       onDone();
       return;
     }
-    setError(
-      t(
-        result === 'offline' ? 'coach.offline' : result === 'limited' ? 'coach.limited' : 'coach.codeInvalid',
-      ),
-    );
+    if (result === 'signed-out') {
+      void signOut(toCoachSignIn);
+      return;
+    }
+    setError(t(CODE_MESSAGES[result]));
   }
 
   return (

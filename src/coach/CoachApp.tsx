@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { signOut } from '@/adapters/auth';
 import { Brand } from '@/ui/Brand';
@@ -14,6 +15,11 @@ export default function CoachApp() {
 
 function CoachHome() {
   const { t } = useTranslation();
+  // Arriving from the code step, focus would otherwise drop to the page: start at the heading.
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus();
+  }, []);
   return (
     <>
       <header className="coach-bar">
@@ -23,7 +29,9 @@ function CoachHome() {
         </Button>
       </header>
       <main className="coach-main">
-        <h1 className="font-display text-title">{t('coach.title')}</h1>
+        <h1 ref={heading} tabIndex={-1} className="font-display text-title">
+          {t('coach.title')}
+        </h1>
       </main>
     </>
   );

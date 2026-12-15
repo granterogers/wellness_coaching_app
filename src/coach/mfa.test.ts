@@ -20,8 +20,8 @@ const factors = (all: { id: string; factor_type: string; status: string }[]) => 
   data: { all, totp: all.filter((f) => f.factor_type === 'totp' && f.status === 'verified') },
   error: null,
 });
-const apiError = (status: number, name = 'AuthApiError') =>
-  Object.assign(new Error('refused'), { name, status });
+const apiError = (status: number, name = 'AuthApiError', code?: string) =>
+  Object.assign(new Error('refused'), { name, status, code });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -78,6 +78,23 @@ describe('coachAccess', () => {
     expect(await coachAccess()).toEqual({ kind: 'ready' });
   });
 
+  it('treats a refresh that cannot reach the server as offline, never as signed out', async () => {
+    getSession.mockResolvedValue({ data: { session: null }, error: apiError(0, 'AuthRetryableFetchError') });
+    expect(await coachAccess()).toEqual({ kind: 'offline' });
+    getSession.mockResolvedValue({ data: { session: null }, error: apiError(400) });
+    expect(await coachAccess()).toEqual({ kind: 'signed-out' });
+  });
+
+  it('shows the error state for a coach whose only verified factor is not TOTP', async () => {
+    mfa.listFactors.mockResolvedValue(factors([{ id: 'p1', factor_type: 'phone', status: 'verified' }]));
+    expect(await coachAccess()).toEqual({ kind: 'error' });
+  });
+
+  it('reads a missing role answer as not the coach', async () => {
+    roleRead.mockResolvedValue({ data: null, error: null });
+    expect(await coachAccess()).toEqual({ kind: 'not-coach' });
+  });
+
   it('reports offline and other failures so the screen can offer a retry', async () => {
     mfa.listFactors.mockResolvedValue({ data: null, error: apiError(0, 'AuthRetryableFetchError') });
     expect(await coachAccess()).toEqual({ kind: 'offline' });
@@ -126,6 +143,15 @@ describe('startEnrolment', () => {
     });
   });
 
+  it('runs one enrolment at a time', async () => {
+    mfa.enroll.mockResolvedValue(enrolled);
+    const [a, b] = await Promise.all([startEnrolment(), startEnrolment()]);
+    expect(a).toEqual(b);
+    expect(mfa.enroll).toHaveBeenCalledTimes(1);
+    await startEnrolment();
+    expect(mfa.enroll).toHaveBeenCalledTimes(2);
+  });
+
   it('stops without enrolling when the clean-up fails', async () => {
     mfa.listFactors.mockResolvedValue(factors([{ id: 'old', factor_type: 'totp', status: 'unverified' }]));
     mfa.unenroll.mockResolvedValue({ data: null, error: apiError(500) });
@@ -153,7 +179,15 @@ describe('confirmCode', () => {
     mfa.challengeAndVerify.mockResolvedValue({ data: {}, error: null });
     expect(await confirmCode('f1', '123456')).toBe('ok');
     expect(mfa.challengeAndVerify).toHaveBeenCalledWith({ factorId: 'f1', code: '123456' });
-    mfa.challengeAndVerify.mockResolvedValue({ data: null, error: apiError(422) });
+    mfa.challengeAndVerify.mockResolvedValue({
+      data: null,
+      error: apiError(422, 'AuthApiError', 'mfa_verification_failed'),
+    });
+    expect(await confirmCode('f1', '000000')).toBe('invalid');
+    mfa.challengeAndVerify.mockResolvedValue({
+      data: null,
+      error: apiError(422, 'AuthApiError', 'mfa_challenge_expired'),
+    });
     expect(await confirmCode('f1', '000000')).toBe('invalid');
     mfa.challengeAndVerify.mockResolvedValue({ data: null, error: apiError(429) });
     expect(await confirmCode('f1', '000000')).toBe('limited');
@@ -162,7 +196,30 @@ describe('confirmCode', () => {
     mfa.challengeAndVerify.mockRejectedValue(new TypeError('Failed to fetch'));
     expect(await confirmCode('f1', '000000')).toBe('offline');
     mfa.challengeAndVerify.mockRejectedValue(new Error('odd'));
+    expect(await confirmCode('f1', '000000')).toBe('error');
+  });
+
+  it('reads a 422 with no error code as a refused code', async () => {
+    mfa.challengeAndVerify.mockResolvedValue({ data: null, error: apiError(422) });
     expect(await confirmCode('f1', '000000')).toBe('invalid');
+  });
+
+  it('never blames the code when no code could work', async () => {
+    // The factor was deleted (the recovery path in SETUP) or another tab replaced it.
+    mfa.challengeAndVerify.mockResolvedValue({
+      data: null,
+      error: apiError(404, 'AuthApiError', 'mfa_factor_not_found'),
+    });
+    expect(await confirmCode('f1', '123456')).toBe('error');
+    mfa.challengeAndVerify.mockResolvedValue({ data: null, error: apiError(500) });
+    expect(await confirmCode('f1', '123456')).toBe('error');
+    mfa.challengeAndVerify.mockResolvedValue({
+      data: null,
+      error: apiError(403, 'AuthApiError', 'session_not_found'),
+    });
+    expect(await confirmCode('f1', '123456')).toBe('signed-out');
+    mfa.challengeAndVerify.mockResolvedValue({ data: null, error: apiError(400, 'AuthSessionMissingError') });
+    expect(await confirmCode('f1', '123456')).toBe('signed-out');
   });
 });
 

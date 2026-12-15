@@ -38,7 +38,7 @@
     "title": "Coach",
     "signOut": "Cerrar sesión",
     "notCoachTitle": "Esta zona es para Grant",
-    "notCoachBody": "Has entrado como cliente. Tus prácticas están en Hoy.",
+    "notCoachBody": "Has entrado con una cuenta que no es la del coach. Tus prácticas están en Hoy.",
     "goToday": "Ir a Hoy",
     "enrolTitle": "Configura tu app de autenticación",
     "enrolWhy": "La zona del coach guarda información de salud de los clientes, así que pide un segundo paso: un código de una app de autenticación en tu teléfono.",
@@ -58,7 +58,8 @@
     "offline": "No hemos podido conectar. Revisa tu conexión e inténtalo de nuevo.",
     "errorTitle": "Algo no ha ido bien",
     "errorBody": "La zona del coach no ha podido abrirse. Inténtalo de nuevo en un momento.",
-    "retry": "Intentar de nuevo"
+    "retry": "Intentar de nuevo",
+    "codeError": "No hemos podido comprobar el código ahora. Inténtalo de nuevo en un momento."
   },
   "styleguide": {
     "title": "Guía de estilo",

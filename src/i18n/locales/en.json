@@ -38,7 +38,7 @@
     "title": "Coach",
     "signOut": "Sign out",
     "notCoachTitle": "This area is for Grant",
-    "notCoachBody": "You’re signed in as a client. Your practices are on Today.",
+    "notCoachBody": "You’re signed in with an account that isn’t the coach’s. Your practices are on Today.",
     "goToday": "Go to Today",
     "enrolTitle": "Set up your authenticator app",
     "enrolWhy": "The coach area holds clients’ health information, so it asks for a second step: a code from an authenticator app on your phone.",
@@ -58,7 +58,8 @@
     "offline": "We couldn’t connect. Check your connection and try again.",
     "errorTitle": "Something went wrong",
     "errorBody": "The coach area couldn’t open. Try again in a moment.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "codeError": "We couldn’t check the code just now. Try again in a moment."
   },
   "styleguide": {
     "title": "Style guide",

@@ -16,15 +16,16 @@ const QR =
 type Factor = { id: string; factor_type: 'totp'; status: 'verified' | 'unverified' };
 
 /** A session at the given level; the stored user carries the factors auth-js would cache. */
-function coachSession(aal: 'aal1' | 'aal2', factors: Factor[] = []) {
+function coachSession(aal: 'aal1' | 'aal2', factors: Factor[] = [], { expired = false } = {}) {
   const base = fakeSession(COACH_ID);
-  const exp = base.expires_at;
+  const exp = expired ? Math.floor(Date.now() / 1000) - 600 : base.expires_at;
   const amr = [
     { method: 'otp', timestamp: exp - 3600 },
     ...(aal === 'aal2' ? [{ method: 'totp', timestamp: exp - 60 }] : []),
   ];
   return {
     ...base,
+    expires_at: exp,
     access_token: `${b64url({ alg: 'HS256', typ: 'JWT' })}.${b64url({ sub: COACH_ID, exp, role: 'authenticated', aal, amr })}.e2e`,
     user: { ...base.user, email: 'coach@example.com', factors },
   };
@@ -144,7 +145,18 @@ test.describe('coach gate', () => {
     await page.route(`${BACKEND}/auth/v1/factors/f1/verify`, async (route) => {
       codes++;
       if (codes === 1)
-        await json(422, { code: 'mfa_verification_failed', msg: 'Invalid TOTP code entered' })(route);
+        await route.fulfill({
+          status: 422,
+          contentType: 'application/json',
+          // As Supabase Auth answers: the version header (exposed to the page by CORS) tells
+          // auth-js to read `code`.
+          headers: {
+            'access-control-allow-origin': '*',
+            'access-control-expose-headers': 'X-Total-Count, Link, X-Supabase-Api-Version',
+            'x-supabase-api-version': '2024-01-01',
+          },
+          body: JSON.stringify({ code: 'mfa_verification_failed', msg: 'Invalid TOTP code entered' }),
+        });
       else await json(200, coachSession('aal2', factors))(route);
     });
 
@@ -225,5 +237,42 @@ test.describe('coach gate', () => {
     await expect(
       page.getByRole('heading', { level: 1, name: 'Set up your authenticator app' }),
     ).toBeVisible();
+  });
+
+  test('an expired session that cannot refresh offline is kept, not signed out', async ({ page }) => {
+    // auth-js retries a failed refresh with back-off for up to 30 s before giving up.
+    test.setTimeout(75_000);
+    const attempted = await blockBackend(page);
+    await openSignedIn(page, coachSession('aal2', [], { expired: true }));
+    await expect(page.getByRole('heading', { level: 1, name: 'Something went wrong' })).toBeVisible({
+      timeout: 45_000,
+    });
+    await expect(page.getByRole('alert')).toContainText('We couldn’t connect');
+    expect(await page.evaluate((key) => localStorage.getItem(key), AUTH_STORAGE_KEY)).not.toBeNull();
+    expect(attempted).toContain('POST /auth/v1/token');
+    expect(attempted).not.toContain('POST /auth/v1/logout');
+  });
+
+  test('a signed-in coach who opens /join?next=coach goes back to the coach area', async ({ page }) => {
+    const factors: Factor[] = [{ id: 'f1', factor_type: 'totp', status: 'verified' }];
+    await routeCoach(page, { factors });
+    await openSignedIn(page, coachSession('aal2', factors), '/join?next=coach');
+    await expect(page).toHaveURL(/\/coach$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Coach' })).toBeVisible();
+  });
+
+  test.describe('on an iPhone', () => {
+    test.use({
+      userAgent:
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1',
+    });
+
+    test('the coach sign-in skips the Home Screen guide clients get', async ({ page }) => {
+      const attempted = await blockBackend(page);
+      await page.goto('/join?next=coach');
+      await expect(page.getByRole('textbox', { name: 'Email' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: /add the app to your home screen/i })).toHaveCount(0);
+      expect(attempted).toEqual([]);
+    });
   });
 });
