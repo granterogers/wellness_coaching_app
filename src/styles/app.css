@@ -123,6 +123,7 @@
 
   /* Buttons */
   .btn {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -154,6 +155,10 @@
   }
   .btn[aria-busy='true'] {
     opacity: var(--busy-opacity);
+  }
+  /* Transparent, not hidden: the label stays the button's accessible name. */
+  .btn[aria-busy='true'] > :not(.btn-spinner) {
+    opacity: 0;
   }
   .btn-primary {
     background: var(--color-accent-fill);
@@ -187,7 +192,11 @@
   .btn-primary[data-force='hover'] {
     filter: brightness(var(--hover-brightness));
   }
+  /* The spinner sits over the label, which keeps its space, so the button never changes width. */
   .btn-spinner {
+    position: absolute;
+    inset: 0;
+    margin: auto;
     inline-size: var(--spinner);
     block-size: var(--spinner);
     border-radius: var(--radius-pill);
@@ -214,6 +223,23 @@
     background: var(--color-surface);
     color: var(--color-ink);
     box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
+  }
+  /* A select drawn like the text inputs, with the chevron from the glyph set. */
+  .field-select {
+    position: relative;
+    display: grid;
+  }
+  .field-select > select {
+    appearance: none;
+    padding-inline-end: calc(var(--space-4) + var(--glyph) + var(--space-2));
+  }
+  .field-select-glyph {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: var(--space-4);
+    margin-block: auto;
+    color: var(--color-muted);
+    pointer-events: none;
   }
   .field-input[data-force='focus'] {
     outline: var(--focus-ring) solid var(--color-focus);
@@ -669,6 +695,11 @@
   }
   /* Forced colours drop backgrounds and shadows, so the chosen segment needs an outline. */
   @media (forced-colors: active) {
+    /* Forced colours drop box-shadows, which draw the fields' edges. */
+    .field-input {
+      outline: var(--hairline) solid CanvasText;
+      outline-offset: calc(-1 * var(--hairline));
+    }
     .segment:has(> .segment-input:checked) {
       outline: var(--focus-ring) solid Highlight;
       outline-offset: calc(-1 * var(--focus-ring));
