@@ -89,6 +89,9 @@ jobs:
           VITE_SUPABASE_URL: http://127.0.0.1:54321
           VITE_SUPABASE_ANON_KEY: placeholder
       - run: pnpm check:bundle | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Tests wrote no files (no snapshot or baseline updates)
+        if: always()
+        run: git diff --exit-code && test -z "$(git status --porcelain --untracked-files=all)"
       - name: Coverage summary
         if: always()
         run: |
@@ -184,6 +187,9 @@ jobs:
           export PUSH_RECEIVER_HOST="$(docker network inspect "supabase_network_wellness_coaching_app" --format '{{(index .IPAM.Config 0).Gateway}}')"
           echo "receiver host: $PUSH_RECEIVER_HOST"
           deno test --frozen --allow-net --allow-env tests/
+      - name: Tests wrote no files (no snapshot or baseline updates)
+        if: always()
+        run: git diff --exit-code && test -z "$(git status --porcelain --untracked-files=all)"
       - name: Function logs
         if: failure()
         run: cat "$RUNNER_TEMP/functions.log" || true
@@ -211,6 +217,9 @@ jobs:
         with:
           browsers: webkit
       - run: pnpm exec playwright test --project=iphone-15-webkit --shard=${{ matrix.shard }}
+      - name: Tests wrote no files (no snapshot or baseline updates)
+        if: always()
+        run: git diff --exit-code && test -z "$(git status --porcelain --untracked-files=all)"
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
@@ -243,6 +252,9 @@ jobs:
         with:
           browsers: chromium
       - run: pnpm exec playwright test --project=pixel-7-chromium --project=desktop-chromium
+      - name: Tests wrote no files (no snapshot or baseline updates)
+        if: always()
+        run: git diff --exit-code && test -z "$(git status --porcelain --untracked-files=all)"
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

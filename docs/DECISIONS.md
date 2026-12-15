@@ -34,7 +34,9 @@ Platform facts were re-checked on 2026-12-14; sources are in
   that judges it. It counts tests statically per layer (unit/e2e call sites, pgTAP `plan(n)`
   totals, `Deno.test`), so the count compares like with like without a second install.
 - **Adding tests needs no TEST_CHANGES entry**; removing lines from an existing test, deleting a
-  test, or changing a baseline does (baselines also need the `update-baselines` label). This keeps
+  test, or changing a baseline does (baselines also need the coach's `integrity-change` label and a PR that changes nothing else but
+  docs and new specs; the protected `baselines` workflow produces the before/after report; coach
+  decision 2026-12-14). This keeps
   normal growth frictionless while making any weakening explicit.
 - **Thresholds in one file** (`quality/thresholds.json`), read by Vitest, Playwright, the bundle
   check and (later) Lighthouse/axe/k6/Stryker, so one protected file guards them all.
