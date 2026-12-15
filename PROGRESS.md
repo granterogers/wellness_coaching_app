@@ -64,7 +64,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       against local Supabase (PR #16)
 - [ ] make-coach for the coach's account on staging and prod (with step 2 of SETUP, needs the
       projects)
-- [x] A coach who opens `/today` goes to `/coach` (AAL2 session, or once activation reads the role)
+- [x] A coach who opens `/today` goes to `/coach` once the device has read the role (activation or
+      the coach gate; the gate clears it for anyone else, so no Today ↔ coach loop)
 - [ ] Design-critic minors on PR #16, app-wide so left for their own PR: code-box digits in Plex
       Mono (data), and the 15/22 px label and error leading on the 4 px grid (check /join baselines)
 - [ ] configure-auth live run (needs credentials)

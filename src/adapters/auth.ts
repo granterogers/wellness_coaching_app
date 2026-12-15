@@ -47,7 +47,6 @@ export async function verifyCode(email: string, token: string): Promise<VerifyRe
 }
 
 interface StoredSession {
-  access_token?: unknown;
   refresh_token?: unknown;
   user?: { id?: unknown };
 }
@@ -78,39 +77,49 @@ const activatedKey = (userId: string) => `grw-activated:${userId}`;
 const coachKey = (userId: string) => `grw-coach:${userId}`;
 const coachListeners = new Set<() => void>();
 
-/** The `aal` claim of a stored access token, read locally (never verified; only for routing). */
-function tokenAal(token: unknown): string | null {
-  if (typeof token !== 'string') return null;
-  const payload = token.split('.')[1];
-  if (!payload) return null;
-  try {
-    const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
-    const aal = (JSON.parse(json) as { aal?: unknown }).aal;
-    return typeof aal === 'string' ? aal : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
- * Does this device know the signed-in account is the coach's? Either its session is at AAL2 (only
- * the coach enrols an authenticator) or activation has read the coach role. Local and synchronous,
- * like hasLocalSession: it decides where the app sends someone, never what they may read (RLS does
- * that), so a stale answer only means one wrong redirect.
+ * Does this device know the signed-in account is the coach's? Only the profile role says so, read
+ * by activation or by the coach gate, and the coach gate clears it again for anyone it finds is not
+ * the coach. Local and synchronous, like hasLocalSession: it decides where the app sends someone,
+ * never what they may read (RLS does that).
  */
 export function isKnownCoach(): boolean {
-  const session = storedSession();
-  const id = session?.user?.id;
+  const id = storedSession()?.user?.id;
   if (typeof id !== 'string' || id === '') return false;
   try {
-    if (localStorage.getItem(coachKey(id)) === '1') return true;
+    return localStorage.getItem(coachKey(id)) === '1';
   } catch {
-    // Storage unavailable: fall back to the token.
+    return false;
   }
-  return tokenAal(session?.access_token) === 'aal2';
 }
 
-/** Called when activation learns that the signed-in account is the coach's. */
+/** Records that the signed-in account (or `userId`) is the coach's, and tells listeners. */
+export function rememberCoach(userId?: string): void {
+  const id = userId ?? storedSession()?.user?.id;
+  if (typeof id !== 'string' || id === '') return;
+  try {
+    if (localStorage.getItem(coachKey(id)) === '1') return;
+    localStorage.setItem(coachKey(id), '1');
+  } catch {
+    return;
+  }
+  coachListeners.forEach((listener) => {
+    listener();
+  });
+}
+
+/** Forgets a coach role this device recorded for the signed-in account (its role is not coach). */
+export function forgetCoach(userId?: string): void {
+  const id = userId ?? storedSession()?.user?.id;
+  if (typeof id !== 'string' || id === '') return;
+  try {
+    localStorage.removeItem(coachKey(id));
+  } catch {
+    // Storage unavailable: nothing was recorded.
+  }
+}
+
+/** Called when the device learns that the signed-in account is the coach's. */
 export function onCoachKnown(listener: () => void): () => void {
   coachListeners.add(listener);
   return () => {
@@ -155,10 +164,7 @@ async function activate(userId?: string): Promise<void> {
       const role = ((me ?? []) as { role: string }[])[0]?.role;
       if (!meError && role === 'coach') {
         localStorage.setItem(activatedKey(id), '1');
-        localStorage.setItem(coachKey(id), '1');
-        coachListeners.forEach((listener) => {
-          listener();
-        });
+        rememberCoach(id);
       }
     }
   } catch {

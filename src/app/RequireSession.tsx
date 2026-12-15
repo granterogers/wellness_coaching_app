@@ -5,7 +5,8 @@ import { afterSignIn } from '@/shared/join';
 
 /**
  * Client screens need a signed-in client: no session goes to /join, and the coach goes to the coach
- * area (at once when the device already knows, or as soon as activation reads the coach role).
+ * area once this device has read the coach role (activation or the coach gate; the gate also clears
+ * it for anyone who is not the coach, so nobody can be bounced between the two).
  * The checks are local and synchronous (no network), so an installed app opened offline still
  * shows its screens.
  */

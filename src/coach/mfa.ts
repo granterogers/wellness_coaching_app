@@ -1,5 +1,5 @@
 import type { AuthError, SupabaseClient } from '@supabase/supabase-js';
-import { isNetworkFailure } from '@/adapters/auth';
+import { forgetCoach, isNetworkFailure, rememberCoach } from '@/adapters/auth';
 import { supabase } from '@/adapters/supabase';
 
 /**
@@ -57,7 +57,13 @@ export async function coachAccess(): Promise<CoachAccess> {
     const { data: rows, error: roleError } = await sb.from('profiles').select('role').eq('id', userId);
     if (roleError) return failure(roleError);
     const role = Array.isArray(rows) ? (rows as { role?: unknown }[])[0]?.role : undefined;
-    if (role !== 'coach') return { kind: 'not-coach' };
+    // The role decides where client screens send this account (RequireSession): record it either way,
+    // so a stale record can never bounce a client between Today and here.
+    if (role !== 'coach') {
+      forgetCoach(userId);
+      return { kind: 'not-coach' };
+    }
+    rememberCoach(userId);
     const { data: level, error: levelError } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
     if (levelError) return failure(levelError);
     if (level.currentLevel === 'aal2') return { kind: 'ready' };
