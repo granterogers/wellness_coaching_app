@@ -133,6 +133,8 @@ const UI = {
       <rect x="9.5" y="7.5" width="5" height="5" rx="1.25" />
     </>
   ),
+  // A list that opens: a chevron pointing down.
+  chevron: <path d="M7 10l5 5 5-5" />,
 } satisfies Record<string, ReactNode>;
 
 export type UiGlyphName = keyof typeof UI;

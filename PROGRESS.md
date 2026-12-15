@@ -78,9 +78,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] rls-auditor follow-up from the invite form PR: a withdrawn invite reads the profile only
       while no other coach has the person; pgTAP pins `invite_client` refusals to `{result}`; the
       account-existence signal in refusals is accepted with one coach (DECISIONS)
-- [ ] Invite form minors (design critic): draw the select's chevron from a glyph token so it lines
-      up with the inputs; keep the shared Button's width while it shows the spinner; give the
-      "coaching has ended" refusal a next step once ending/re-opening exists
+- [x] Invite form minors (design critic): the time-zone select draws its chevron from the glyph set
+      and lines up with the inputs; the shared Button keeps its width while it shows the spinner
+- [ ] Give the invite form's "coaching has ended" refusal a next step once ending/re-opening exists
 - [x] `/join` follow-ups from the PR #13 review: the offline message on the email step no longer
       marks the field invalid (it is the field's description); activation stops retrying for a coach;
       the retry e2e waits for the link request instead of a fixed 200 ms (PR #15)

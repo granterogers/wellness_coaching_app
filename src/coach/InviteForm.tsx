@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type SyntheticEvent } from
 import { useTranslation } from 'react-i18next';
 import { signOut } from '@/adapters/auth';
 import { Button } from '@/ui/Button';
+import { UiGlyph } from '@/ui/Glyph';
 import { Segmented } from '@/ui/Segmented';
 import { TextField } from '@/ui/TextField';
 import { isPlausibleEmail, normaliseEmail } from '@/shared/join';
@@ -172,20 +173,23 @@ export function InviteForm() {
           <label htmlFor={zoneId} className="field-label">
             {t('invite.timezoneLabel')}
           </label>
-          <select
-            id={zoneId}
-            className="field-input"
-            value={timezone}
-            onChange={(e) => {
-              setTimezone(e.target.value);
-            }}
-          >
-            {zones.map((z) => (
-              <option key={z} value={z}>
-                {z.replace(/_/g, ' ')}
-              </option>
-            ))}
-          </select>
+          <span className="field-select">
+            <select
+              id={zoneId}
+              className="field-input"
+              value={timezone}
+              onChange={(e) => {
+                setTimezone(e.target.value);
+              }}
+            >
+              {zones.map((z) => (
+                <option key={z} value={z}>
+                  {z.replace(/_/g, ' ')}
+                </option>
+              ))}
+            </select>
+            <UiGlyph name="chevron" className="field-select-glyph" />
+          </span>
         </div>
         <Button type="submit" loading={sending}>
           {t('invite.submit')}
