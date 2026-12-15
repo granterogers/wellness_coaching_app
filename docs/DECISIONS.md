@@ -306,6 +306,28 @@ else may cost money without asking first.
   `no_user` versus the rest shows whether an account existed. With one coach this reveals nothing
   the coach doesn't already know. Revisit if a second coach account is ever added.
 
+## Programmes and completions (Phase 4)
+
+- 2026-12-15 · Programme status is `draft | active | ended` (the brief names the column only):
+  draft → active → ended, only drafts are deleted, one active programme per client, and the client
+  never sees a draft. The coach writes programmes and items while the link is invited, active or
+  paused; an ended client's programmes are read-only. A withdrawn invitee sees no programme. A
+  programme references the coach and client profiles, not the link, so retention removing a link
+  never deletes a client's history.
+- 2026-12-15 · `programme_items.valid_to` is exclusive: a new version starts on the day the old one
+  stops (`old.valid_to = new.valid_from`). Once an item has a completion, only `valid_to` and
+  `sort_order` change (reordering is presentation, not history), and `valid_to` cannot fall on or
+  before its last completion. The guard reads completions as the table owner, so it holds even
+  when withdrawn consent hides them from the coach. `time_of_day` is a slot
+  (`morning | afternoon | evening | anytime`), shown on the card.
+- 2026-12-15 · Ticks go through `record_completion` (SECURITY INVOKER): a replayed
+  `client_generated_id` returns its row unchanged; a tick for the same practice and day from
+  another device merges; done never goes back to partial. `client_generated_id` is unique per
+  client, like consents. `completed_at` is when the client ticked (an offline replay sends it
+  later), never in the future. A client can't tick a day that hasn't started in the zone they send.
+  Logging (insert, change, undo) needs a linked client with current health-data consent; the coach
+  reads ticks past the invite with consent.
+
 ## Brand
 
 - 2026-12-14 · Practice tints approved by the coach (in chat with Claude, 2026-12-14: "Tints:
