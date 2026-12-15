@@ -55,3 +55,6 @@ src/
   link row first, so concurrent changes serialise.
 - Column-level writes (e.g. voice note heard) go through RPCs.
 - Withdrawn health-data consent hides the client's data from coach views and pauses logging.
+- Clients write health data (consent grants, screenings, and every later client-written health
+  table and storage policy) only while coaching is open: `app.i_am_linked()` (invited, active or
+  paused). Ended clients are read-only.

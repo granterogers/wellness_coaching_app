@@ -270,6 +270,17 @@ else may cost money without asking first.
   `SUPABASE_ANON_KEY` / `SUPABASE_SERVICE_ROLE_KEY` and gateway `verify_jwt`; confirm both exist and
   behave on the staging project, and record the result here. The projects must run Postgres 17
   (`config.jsonc` `major_version`; migration 20261215000000 revokes PG17's `MAINTAIN`).
+- 2026-12-15 · **Health records need open coaching.** A withdrawn invite leaves an account that can
+  still sign in, so granting health-data consent and recording a screening also require an
+  invited, active or paused coach link (`app.i_am_linked()`, statuses listed rather than excluded
+  so a new status stays shut). Invited counts because onboarding can run before activation lands.
+  Ended clients are read-only: what they recorded stays readable to the coach until retention,
+  nothing new is added. Withdrawing a consent is always allowed; reminder and voice-note consents
+  hold no health information and are unchanged. Accepted gap (rls-auditor L1 on PR #17): an
+  invitee who records a screening and is then withdrawn before accepting leaves records no coach
+  sees; they go with account deletion, and retention (Phase 7) deletes never-accepted withdrawn
+  accounts. Every later client-written health table (logs, voice notes and their storage policy)
+  needs the same `app.i_am_linked()` check (docs/ARCHITECTURE.md).
 
 ## Brand
 

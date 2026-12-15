@@ -55,10 +55,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] `invite-client` Edge Function: Postgres decides (`invite_client`, coach at AAL2), idempotent
       re-invite, bilingual Resend email with an idempotency key; plus the auditor's hardening (no
       TRUNCATE for the service role, ended links dated today, screenings' FK-only update) (PR #14)
-- [ ] Withdrawn invitees still have an account and can sign in, so they can record consent and a
-      screening no coach will see (rls-auditor L2 on PR #14): require an open or accepted link for
-      new screenings and granted consents (withdrawing consent stays always allowed), or delete a
-      never-accepted account on withdrawal
+- [x] Withdrawn invitees and ended clients can no longer grant health-data consent or record a
+      screening (rls-auditor L2 on PR #14): both need an invited, active or paused link;
+      withdrawing consent stays always allowed (PR #17)
 - [ ] Check the hosted key model (legacy vs `sb_secret_`) when staging is created (DECISIONS)
 - [x] Coach TOTP / AAL2 gate: email code at `/join?next=coach`, then authenticator set-up (QR + key)
       or code; clients never offered enrolment; revoked sessions cleared; sign-out; checked live
@@ -107,6 +106,11 @@ Not started. Carried in from Phase 3 decisions:
       `coach_health_reviews.seen_screening_id`; opening the health section calls
       `mark_health_seen(client, <id shown>)`
 - [ ] Prompt the client to review their screening when a new programme starts
+- [ ] Logs, voice notes and the `voice-notes` storage insert policy: require `app.i_am_linked()`
+- [ ] Retention (Phase 7): delete never-accepted withdrawn accounts (their records are seen by no
+      coach)
+- [ ] Re-invite after withdrawal: onboarding asks for health-data consent again (consent given
+      before the withdrawal carries over today)
 
 ## CI notes
 
