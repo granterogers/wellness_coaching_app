@@ -290,6 +290,9 @@ else may cost money without asking first.
   only, because coaches can call the RPC directly and its reply is the real boundary.
 - 2026-12-15 · **Before a second coach account** (none can happen with one coach; rls-auditor on
   the withdrawn-profile PR). Fix these first:
+  - **Client logs belong to the client, not to a link.** A former coach (ended link) still reads a
+    client's new logs and voice notes, and can mark notes heard. Scope coach reads of logs to the
+    coach whose link covers the date (as completions already are, through the programme).
   - **Re-inviting another coach's former client.** `invite_client` refuses only open links
     elsewhere, so a coach can re-invite someone whose link with another coach has ended. That
     brings back profile access, and the success reply echoes the person's own saved name and
@@ -347,6 +350,34 @@ else may cost money without asking first.
   current health-data consent; changing or undoing a tick also needs its programme to be active
   (ticks in an ended programme are history). The coach reads ticks on their own programmes, past the
   invite, with consent.
+
+- 2026-12-15 · Rest days, feedback, voice notes and reflections are health data: the client logs
+  them only while linked with current consent (`app.i_can_log()`), always reads their own, and the
+  coach reads them past the invite with consent. A rest day is for today or the past week (not after
+  the latest date anywhere, as for ticks), within the weekly allowance per ISO week; a per-client
+  lock makes two devices queue, so only one gets the last rest day, and a replayed day is a
+  duplicate, not a used allowance. Feedback is one per tick, on the client's own tick in an active
+  programme, and goes when the tick is undone; a voice note attached to it stays, on its own.
+  Voice notes also need the separate voice-note consent (brief §8): to send them, and for the coach
+  to read or mark them heard. They never change after upload except `heard_by_coach_at`
+  (`mark_voice_note_heard`, coach at AAL2), at most 20 a day per client (free-tier storage), and a
+  client can always delete their own, rows and files, whatever their consent or link. Reflections
+  are one per ISO week (`week_start` a Monday, this week or last).
+- 2026-12-15 · The `voice-notes` bucket is private, 2 MiB per file, `audio/mp4` or `audio/webm`,
+  names `{client_id}/{uuid}.{m4a|webm}`. Every file has its `voice_notes` row, made first: a client
+  uploads only to the path of their own unheard row from the last hour, and the coach reads a file
+  only through a row they may read, so a file without a row is neither writable nor readable. On
+  the way out it's the file, then the row (the row's delete policy waits for its file), so no file
+  outlives its row or the daily cap. If an upload hasn't landed within the hour, the app deletes the
+  row and makes a new one. Until a note is heard, within that hour, the client may replace its audio
+  (accepted). No update policy, so a file is never overwritten or moved. Storage rows are deleted only through the
+  Storage API (Supabase blocks SQL deletes) and have no foreign key to the user, so a profile can't
+  be deleted while it still has voice-note files: `delete-account` and retention remove the
+  `{client_id}/` files first (brief §8).
+- 2026-12-15 · Accepted until Phase 5: the Storage API signs URLs for any lifetime, so "signed URLs
+  ≤ 10 minutes" is enforced by the app, not the server. Phase 5's voice-note player signs through an
+  Edge Function that checks AAL2 and consent and caps expiry at 600 s; the coach's direct read policy
+  on `storage.objects` goes then.
 
 ## Brand
 

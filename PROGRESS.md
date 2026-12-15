@@ -92,11 +92,21 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 
 - [x] Practices, programmes, versioned programme items and completions: RLS, lifecycle guards,
       `record_completion` (idempotent upsert), 53 pgTAP tests
-- [ ] Rest days (weekly allowance trigger), feedback, voice notes (+ storage), reflections
+- [x] Rest days (weekly allowance, concurrency-safe), feedback, voice notes (+ private bucket and
+      `mark_voice_note_heard`), reflections: RLS, guards, 65 pgTAP tests, rest-day concurrency test
 - [ ] `todays_items`, `consistency`, `export_my_data`
 - [x] Concurrency test for `record_completion` (parallel replays and two devices,
       `supabase/functions/tests/record_completion_test.ts`)
 - [ ] Onboarding, Today tick flow (Vaul sheet), offline queue, Week, voice recorder, Me
+- [ ] Voice notes in the app: create the row, then upload to its path; the player handles a row
+      whose upload hasn't landed
+- [ ] Phase 5: `voice-note-url` Edge Function (AAL2, consent, expiry ≤ 600 s) and drop the coach's
+      direct `storage.objects` read policy (DECISIONS)
+- [ ] Phase 6/7: delete voice notes within 24 h of voice-note consent being withdrawn (brief §15);
+      sweep folders without a profile; `delete-account` revokes the user's sessions, removes the
+      `{client_id}/` files, then deletes the user (GoTrue answers 500 while files remain)
+- [ ] Realtime (Phase 5): DELETE events skip RLS, so keep `feedback`/`voice_notes` deletes out of
+      the publication or carry no data in them
 - [ ] Seed data (brief §18) on the new tables
 
 ## Phase 5–7
