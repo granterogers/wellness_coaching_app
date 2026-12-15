@@ -1,5 +1,5 @@
--- Seed data for local development and CI: fake people only (brief §18). Practices and six weeks of
--- history arrive with Phase 4. Sign in locally with any of these emails; codes land in Mailpit
+-- Seed data for local development and CI: fake people only (brief §18). Sessions arrive with
+-- Phase 5. Sign in locally with any of these emails; codes land in Mailpit
 -- (http://127.0.0.1:54324).
 insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, raw_app_meta_data,
   raw_user_meta_data, created_at, updated_at, confirmation_token, recovery_token, email_change,
@@ -54,3 +54,148 @@ values ('11111111-1111-4111-8111-000000000104',
         (select max(id) from public.screenings where client_id = '11111111-1111-4111-8111-000000000104'), true, false, false,
         'Old knee injury, fine for gentle work. Tweaked it again running; no jumping for two weeks.',
         '2026-12', now() - interval '2 days');
+
+-- ---------------------------------------------------------------------------------------------
+-- Practices: 14 in the coach's library, two of each type.
+insert into public.practices (id, coach_id, type, title_en, title_es, instructions_en, instructions_es, duration_min, is_template)
+select ('22222222-2222-4222-8222-0000000000' || lpad(n::text, 2, '0'))::uuid, '11111111-1111-4111-8111-000000000001',
+       type, title_en, title_es, instructions_en, instructions_es, duration_min, true
+from (values
+  (1, 'yoga', 'Sun salutes', 'Saludos al sol', 'Five slow rounds, matching movement to breath.', 'Cinco rondas lentas, moviéndote con la respiración.', 12),
+  (2, 'yoga', 'Gentle flow', 'Flujo suave', 'An easy sequence to loosen up. Rest whenever you like.', 'Una secuencia fácil para soltar el cuerpo. Descansa cuando quieras.', 20),
+  (3, 'meditation', 'Morning sit', 'Meditación de la mañana', 'Sit comfortably and follow your breath.', 'Siéntate cómodo y sigue tu respiración.', 10),
+  (4, 'meditation', 'Body scan', 'Escaneo corporal', 'Lie down and move your attention slowly from feet to head.', 'Túmbate y lleva la atención despacio de los pies a la cabeza.', 15),
+  (5, 'breathwork', 'Box breathing', 'Respiración cuadrada', 'In for four, hold for four, out for four, hold for four.', 'Inhala en cuatro, retén cuatro, exhala en cuatro, retén cuatro.', 5),
+  (6, 'breathwork', 'Long exhale', 'Exhalación larga', 'Breathe out for twice as long as you breathe in.', 'Exhala el doble de lo que inhalas.', 5),
+  (7, 'mantra', 'So hum', 'So hum', 'Silently repeat "so" on the in-breath and "hum" on the out-breath.', 'Repite en silencio "so" al inhalar y "hum" al exhalar.', 8),
+  (8, 'mantra', 'Evening chant', 'Canto de la tarde', 'Chant softly to settle before sleep.', 'Canta suavemente para calmarte antes de dormir.', 10),
+  (9, 'mobility', 'Hip openers', 'Apertura de caderas', 'Slow circles and lunges, both sides.', 'Círculos lentos y zancadas, a ambos lados.', 10),
+  (10, 'mobility', 'Spine waves', 'Ondas de columna', 'Cat–cow and gentle twists.', 'Gato-vaca y torsiones suaves.', 8),
+  (11, 'stretching', 'Hamstring stretch', 'Estiramiento de isquios', 'Hold each side for a minute without bouncing.', 'Mantén cada lado un minuto sin rebotes.', 8),
+  (12, 'stretching', 'Desk reset', 'Pausa de escritorio', 'Neck, shoulders and wrists, between tasks.', 'Cuello, hombros y muñecas, entre tareas.', 5),
+  (13, 'strength', 'Squats and holds', 'Sentadillas y pausas', 'Three sets of eight, with a pause at the bottom.', 'Tres series de ocho, con una pausa abajo.', 15),
+  (14, 'strength', 'Core basics', 'Core básico', 'Plank, dead bug and bridge, at your own pace.', 'Plancha, dead bug y puente, a tu ritmo.', 12)
+) as p(n, type, title_en, title_es, instructions_en, instructions_es, duration_min);
+
+-- ---------------------------------------------------------------------------------------------
+-- Programmes: one active each, six weeks in; Nuno finished a first one; Sam's is still a draft.
+insert into public.programmes (id, coach_id, client_id, title, starts_on, ends_on, status)
+select id::uuid, '11111111-1111-4111-8111-000000000001', client::uuid, title, current_date + s, current_date + e, status
+from (values
+  ('33333333-3333-4333-8333-000000000101', '11111111-1111-4111-8111-000000000101', 'Calm mornings', -42, 48, 'active'),
+  ('33333333-3333-4333-8333-000000000102', '11111111-1111-4111-8111-000000000102', 'Energía y calma', -42, 48, 'active'),
+  ('33333333-3333-4333-8333-000000000103', '11111111-1111-4111-8111-000000000103', 'First steps', 3, 60, 'draft'),
+  ('33333333-3333-4333-8333-000000000104', '11111111-1111-4111-8111-000000000104', 'Gentle strength', -42, 48, 'active'),
+  ('33333333-3333-4333-8333-000000000115', '11111111-1111-4111-8111-000000000105', 'Primer ciclo', -42, -22, 'ended'),
+  ('33333333-3333-4333-8333-000000000105', '11111111-1111-4111-8111-000000000105', 'Segundo ciclo', -21, 69, 'active')
+) as g(id, client, title, s, e, status);
+
+-- Items: every cadence and time of day. Lucía's hip openers changed two weeks ago (two versions).
+insert into public.programme_items (id, programme_id, practice_id, cadence, days_of_week, times_per_week, time_of_day,
+                                    sort_order, valid_from, valid_to)
+select ('44444444-4444-4444-8444-' || item)::uuid, ('33333333-3333-4333-8333-000000000' || prog)::uuid,
+       ('22222222-2222-4222-8222-0000000000' || lpad(practice::text, 2, '0'))::uuid,
+       cadence, days::smallint[], tpw, slot, sort, current_date + vf, current_date + vt
+from (values
+  ('000000010101', '101', 3, 'daily', null, null, 'morning', 1, -42, null),
+  ('000000010102', '101', 5, 'weekdays', null, null, 'morning', 2, -42, null),
+  ('000000010103', '101', 1, 'specific_days', '{1,3,5}', null, 'morning', 3, -42, null),
+  ('000000010104', '101', 11, 'times_per_week', null, 3, 'evening', 1, -42, null),
+  ('000000010105', '101', 4, 'specific_days', '{7}', null, 'evening', 2, -42, null),
+  ('000000010201', '102', 2, 'specific_days', '{2,4,6}', null, 'morning', 1, -42, null),
+  ('000000010202', '102', 6, 'daily', null, null, 'evening', 1, -42, null),
+  ('000000010203', '102', 7, 'times_per_week', null, 2, 'anytime', 1, -42, null),
+  ('000000010204', '102', 9, 'weekdays', null, null, 'afternoon', 1, -42, -14),
+  ('000000010205', '102', 9, 'specific_days', '{1,3}', null, 'afternoon', 1, -14, null),
+  ('000000010301', '103', 3, 'daily', null, null, 'morning', 1, 3, null),
+  ('000000010401', '104', 14, 'times_per_week', null, 2, 'morning', 1, -42, null),
+  ('000000010402', '104', 10, 'daily', null, null, 'morning', 2, -42, null),
+  ('000000010403', '104', 13, 'specific_days', '{2,5}', null, 'afternoon', 1, -42, null),
+  ('000000010404', '104', 8, 'daily', null, null, 'evening', 1, -42, null),
+  ('000000011501', '115', 12, 'weekdays', null, null, 'afternoon', 1, -42, null),
+  ('000000011502', '115', 5, 'daily', null, null, 'morning', 1, -42, null),
+  ('000000010501', '105', 3, 'daily', null, null, 'morning', 1, -21, null),
+  ('000000010502', '105', 2, 'times_per_week', null, 3, 'anytime', 1, -21, null),
+  ('000000010503', '105', 11, 'weekdays', null, null, 'evening', 1, -21, null)
+) as i(item, prog, practice, cadence, days, tpw, slot, sort, vf, vt);
+
+-- Rest days (Priya's only before the last two weeks, which rest_days_test uses).
+insert into public.rest_days (client_id, local_date, created_at)
+select client::uuid, current_date + d, (current_date + d)::timestamptz
+from (values
+  ('11111111-1111-4111-8111-000000000101', -3), ('11111111-1111-4111-8111-000000000101', -17),
+  ('11111111-1111-4111-8111-000000000101', -30), ('11111111-1111-4111-8111-000000000102', -6),
+  ('11111111-1111-4111-8111-000000000102', -20), ('11111111-1111-4111-8111-000000000104', -16),
+  ('11111111-1111-4111-8111-000000000104', -33), ('11111111-1111-4111-8111-000000000105', -9),
+  ('11111111-1111-4111-8111-000000000105', -25)
+) as r(client, d);
+
+-- Six weeks of ticks, up to yesterday: on days each item was due (twice a week on Tue/Thu, three
+-- times on Mon/Wed/Fri), about three in four done, some partial, none on rest days, and nothing
+-- for Ana from 12 to 10 days ago (a three-day gap).
+insert into public.completions (client_id, programme_item_id, scheduled_for, tz, status, completed_at, client_generated_id)
+select p.client_id, i.id, d.day, pr.timezone,
+       case when abs(hashtext(i.id::text || d.day::text)) % 7 = 0 then 'partial' else 'done' end,
+       (d.day + case i.time_of_day when 'morning' then time '07:40' when 'afternoon' then time '13:15'
+                                   when 'evening' then time '20:30' else time '17:00' end) at time zone pr.timezone,
+       gen_random_uuid()
+  from public.programme_items i
+  join public.programmes p on p.id = i.programme_id and p.status <> 'draft'
+  join public.profiles pr on pr.id = p.client_id
+  cross join lateral (
+    select g::date as day
+      from generate_series(greatest(i.valid_from, p.starts_on),
+                           least(coalesce(i.valid_to - 1, p.ends_on), p.ends_on, current_date - 1), interval '1 day') g) d
+ where case i.cadence
+         when 'daily' then true
+         when 'weekdays' then extract(isodow from d.day) <= 5
+         when 'specific_days' then extract(isodow from d.day)::smallint = any (i.days_of_week)
+         else extract(isodow from d.day) = any (case i.times_per_week when 2 then array[2, 4] else array[1, 3, 5] end)
+       end
+   and abs(hashtext(i.id::text || d.day::text)) % 4 <> 0
+   and not exists (select 1 from public.rest_days r where r.client_id = p.client_id and r.local_date = d.day)
+   and not (p.client_id = '11111111-1111-4111-8111-000000000101' and d.day between current_date - 12 and current_date - 10);
+
+-- Ana has done her morning sit today already.
+insert into public.completions (client_id, programme_item_id, scheduled_for, tz, status, completed_at, client_generated_id)
+values ('11111111-1111-4111-8111-000000000101', '44444444-4444-4444-8444-000000010101', current_date, 'Europe/London',
+        'done', least(now(), (current_date + time '07:40') at time zone 'Europe/London'), gen_random_uuid());
+
+-- How it felt, on about one tick in five.
+insert into public.feedback (completion_id, client_id, mood, note, client_generated_id, created_at)
+select c.id, c.client_id, 3 + abs(hashtext(c.id::text)) % 3,
+       case abs(hashtext(c.id::text)) % 4
+         when 0 then case when pr.locale = 'es' then 'Me ha sentado muy bien.' else 'Felt lovely today.' end
+         when 1 then case when pr.locale = 'es' then 'Algo cansado, pero lo hice.' else 'A bit tired, but I did it.' end
+       end,
+       gen_random_uuid(), c.completed_at
+  from public.completions c
+  join public.profiles pr on pr.id = c.client_id
+ where abs(hashtext(c.client_generated_id::text)) % 5 = 0;
+
+-- Voice notes in both formats (rows only: the audio files aren't seeded, so players show them as
+-- unavailable locally). One heard, two not yet.
+insert into public.voice_notes (client_id, feedback_id, storage_path, duration_sec, mime_type, heard_by_coach_at,
+                                client_generated_id, created_at)
+select client::uuid,
+       (select f.id from public.feedback f where f.client_id = client::uuid order by f.created_at desc offset k limit 1),
+       client || '/' || file, secs, mime, case when heard then now() - interval '2 days' end, gen_random_uuid(),
+       now() - (days || ' days')::interval
+from (values
+  ('11111111-1111-4111-8111-000000000102', 'a1b2c3d4-0001-4000-8000-000000000001.m4a', 34, 'audio/mp4', true, 0, 5),
+  ('11111111-1111-4111-8111-000000000102', 'a1b2c3d4-0002-4000-8000-000000000002.webm', 52, 'audio/webm;codecs=opus', false, 1, 1),
+  ('11111111-1111-4111-8111-000000000104', 'a1b2c3d4-0003-4000-8000-000000000003.webm', 18, 'audio/webm;codecs=opus', false, 0, 2)
+) as v(client, file, secs, mime, heard, k, days);
+
+-- Weekly reflections.
+insert into public.reflections (client_id, week_start, mood, text, created_at, updated_at)
+select client::uuid, date_trunc('week', current_date)::date - 7 * w, mood, body,
+       date_trunc('week', current_date) - interval '1 day' * (7 * w - 6), date_trunc('week', current_date) - interval '1 day' * (7 * w - 6)
+from (values
+  ('11111111-1111-4111-8111-000000000101', 1, 4, 'Mornings are getting easier.'),
+  ('11111111-1111-4111-8111-000000000101', 2, 2, 'Busy week, not much time.'),
+  ('11111111-1111-4111-8111-000000000101', 3, 4, null),
+  ('11111111-1111-4111-8111-000000000102', 1, 5, 'Me siento con más energía.'),
+  ('11111111-1111-4111-8111-000000000102', 2, 4, 'Las caderas, mucho mejor.'),
+  ('11111111-1111-4111-8111-000000000105', 1, 3, null)
+) as r(client, w, mood, body);
