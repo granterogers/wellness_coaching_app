@@ -13,6 +13,38 @@ set search_path = ''
 as $$ select app.i_have_health_consent() and app.i_am_linked() $$;
 grant execute on function app.i_can_log() to authenticated, service_role;
 
+-- Voice notes have their own optional consent (brief §8, §15): the latest voice_notes consent.
+create function app.has_consent(person uuid, consent_kind text) returns boolean
+language sql stable security definer
+set search_path = ''
+as $$
+  select coalesce((
+    select c.granted from public.consents c
+     where c.user_id = has_consent.person and c.kind = has_consent.consent_kind
+     order by c.id desc limit 1), false)
+$$;
+comment on function app.has_consent(uuid, text) is
+  'Latest consent of a kind for any user. Not granted to authenticated: reached only through the definer helpers below.';
+revoke all on function app.has_consent(uuid, text) from public;
+grant execute on function app.has_consent(uuid, text) to service_role;
+
+-- The caller may send voice notes: may log, and has voice-note consent.
+create function app.i_can_send_voice_notes() returns boolean
+language sql stable security definer
+set search_path = ''
+as $$ select app.i_can_log() and app.has_consent((select auth.uid()), 'voice_notes') $$;
+comment on function app.i_can_send_voice_notes() is 'rpc: policy helper (caller may send voice notes)';
+
+-- The calling coach may hear a client's voice notes: health data plus voice-note consent.
+create function app.coach_reads_voice_notes(client uuid) returns boolean
+language sql stable security definer
+set search_path = ''
+as $$ select app.coach_reads_health(client) and app.has_consent(client, 'voice_notes') $$;
+comment on function app.coach_reads_voice_notes(uuid) is 'rpc: policy helper (coach may hear voice notes)';
+
+revoke all on function app.i_can_send_voice_notes(), app.coach_reads_voice_notes(uuid) from public;
+grant execute on function app.i_can_send_voice_notes(), app.coach_reads_voice_notes(uuid) to authenticated, service_role;
+
 -- ---------------------------------------------------------------------------------------------
 -- Tables
 -- ---------------------------------------------------------------------------------------------
@@ -56,6 +88,7 @@ create table public.voice_notes (
   client_generated_id uuid not null,
   created_at timestamptz not null default now(),
   unique (client_id, client_generated_id),
+  check ((storage_path like '%.m4a') = (mime_type like 'audio/mp4%')),
   check (storage_path ~ ('^' || client_id::text
     || '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(m4a|webm)$'))
 );
@@ -97,14 +130,24 @@ begin
   if current_user not in ('authenticated', 'service_role') then
     return new;
   end if;
+  if current_user = 'authenticated' and (new.client_id is distinct from (select auth.uid()) or not app.i_can_log()) then
+    return new; -- RLS refuses it.
+  end if;
   if new.local_date > app.latest_today() or new.local_date < current_date - 7 then
     raise exception 'a rest day is for today or the past week' using errcode = '23514';
   end if;
-  perform pg_advisory_xact_lock(hashtextextended('rest_days:' || new.client_id::text, 0));
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('rest_days:' || new.client_id::text, 0));
+  -- A replay of a day already taken is a duplicate (23505, or nothing with ON CONFLICT DO NOTHING),
+  -- not a used allowance.
+  if exists (select 1 from public.rest_days r where r.client_id = new.client_id and r.local_date = new.local_date) then
+    return new;
+  end if;
   select s.rest_days_per_week into allowance from public.client_settings s where s.client_id = new.client_id;
+  -- ISO weeks by arithmetic, not date_trunc, which depends on the session's TimeZone.
   select count(*) into taken from public.rest_days r
    where r.client_id = new.client_id
-     and date_trunc('week', r.local_date) = date_trunc('week', new.local_date);
+     and r.local_date - (extract(isodow from r.local_date)::int - 1)
+       = new.local_date - (extract(isodow from new.local_date)::int - 1);
   if taken >= coalesce(allowance, 2) then
     raise exception 'the rest days for that week are used' using errcode = '23514';
   end if;
@@ -160,6 +203,12 @@ begin
     select 1 from public.feedback f where f.id = new.feedback_id and f.client_id = new.client_id) then
     raise exception 'that feedback isn''t yours' using errcode = '23514';
   end if;
+  -- Free-tier storage (£0): at most 20 voice notes a day per client.
+  if current_user in ('authenticated', 'service_role') and (
+    select count(*) from public.voice_notes v
+     where v.client_id = new.client_id and v.created_at > now() - interval '1 day') >= 20 then
+    raise exception 'that''s enough voice notes for today' using errcode = '23514';
+  end if;
   return new;
 end
 $$;
@@ -179,8 +228,9 @@ begin
     new.updated_at := now();
     return new;
   end if;
-  if current_user in ('authenticated', 'service_role') and new.week_start > app.latest_today() then
-    raise exception 'that week hasn''t started' using errcode = '23514';
+  if current_user in ('authenticated', 'service_role')
+     and (new.week_start > app.latest_today() or new.week_start < current_date - 13) then
+    raise exception 'a reflection is for this week or last' using errcode = '23514';
   end if;
   return new;
 end
@@ -249,11 +299,12 @@ create policy feedback_select_coach on public.feedback for select to authenticat
 create policy voice_notes_select_self on public.voice_notes for select to authenticated
   using (client_id = (select auth.uid()));
 create policy voice_notes_insert_self on public.voice_notes for insert to authenticated
-  with check (client_id = (select auth.uid()) and (select app.i_can_log()));
+  with check (client_id = (select auth.uid()) and (select app.i_can_send_voice_notes()));
+-- A client can always remove their own voice notes (withdrawing is as easy as giving).
 create policy voice_notes_delete_self on public.voice_notes for delete to authenticated
-  using (client_id = (select auth.uid()) and (select app.i_can_log()));
+  using (client_id = (select auth.uid()));
 create policy voice_notes_select_coach on public.voice_notes for select to authenticated
-  using ((select app.is_coach()) and app.coach_reads_health(client_id));
+  using ((select app.is_coach()) and app.coach_reads_voice_notes(client_id));
 
 create policy reflections_select_self on public.reflections for select to authenticated
   using (client_id = (select auth.uid()));
@@ -281,7 +332,7 @@ declare
   owner uuid;
 begin
   select v.client_id into owner from public.voice_notes v where v.id = note_id;
-  if owner is null or not app.is_coach() or not app.coach_reads_health(owner) then
+  if owner is null or not app.is_coach() or not app.coach_reads_voice_notes(owner) then
     raise exception 'not allowed' using errcode = '42501';
   end if;
   update public.voice_notes set heard_by_coach_at = now() where id = note_id and heard_by_coach_at is null;
@@ -312,15 +363,40 @@ as $$
 $$;
 grant execute on function app.voice_note_owner(text) to authenticated, service_role;
 
+-- Every file has its voice_notes row, made first (rls-auditor H1 on the logging PR): a client
+-- uploads only to the path of their own unheard row from the last hour, and the coach reads a file
+-- only through a row they may read (voice_notes RLS checks coaching and both consents). So no file
+-- without a row is readable or even writable, and storage can't fill up with orphans.
 create policy voice_notes_objects_insert_self on storage.objects for insert to authenticated
   with check (bucket_id = 'voice-notes' and app.voice_note_owner(name) = (select auth.uid())
-              and name ~ '^[0-9a-f-]{36}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(m4a|webm)$'
-              and (select app.i_can_log()));
+              and (select app.i_can_send_voice_notes())
+              and exists (select 1 from public.voice_notes v
+                           where v.storage_path = name and v.client_id = (select auth.uid())
+                             and v.heard_by_coach_at is null and v.created_at > now() - interval '1 hour'));
 create policy voice_notes_objects_select_self on storage.objects for select to authenticated
   using (bucket_id = 'voice-notes' and app.voice_note_owner(name) = (select auth.uid()));
 create policy voice_notes_objects_delete_self on storage.objects for delete to authenticated
-  using (bucket_id = 'voice-notes' and app.voice_note_owner(name) = (select auth.uid())
-         and (select app.i_can_log()));
+  using (bucket_id = 'voice-notes' and app.voice_note_owner(name) = (select auth.uid()));
 create policy voice_notes_objects_select_coach on storage.objects for select to authenticated
   using (bucket_id = 'voice-notes' and (select app.is_coach())
-         and app.coach_reads_health(app.voice_note_owner(name)));
+         and exists (select 1 from public.voice_notes v where v.storage_path = name));
+
+-- An account goes only after its voice-note files (rls-auditor H3): storage rows have no foreign
+-- key to the user and SQL can't delete them, so delete-account and retention remove the
+-- {client_id}/ files through the Storage API first, and this stops anything that skips that step.
+create function app.profiles_keep_files() returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  if exists (select 1 from storage.objects o
+              where o.bucket_id = 'voice-notes' and o.name like old.id::text || '/%') then
+    raise exception 'remove this person''s voice-note files (Storage API) before the account'
+      using errcode = '42501';
+  end if;
+  return old;
+end
+$$;
+revoke execute on function app.profiles_keep_files() from public;
+create trigger profiles_keep_files before delete on public.profiles
+  for each row execute function app.profiles_keep_files();

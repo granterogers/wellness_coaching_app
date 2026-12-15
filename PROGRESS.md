@@ -98,6 +98,14 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Concurrency test for `record_completion` (parallel replays and two devices,
       `supabase/functions/tests/record_completion_test.ts`)
 - [ ] Onboarding, Today tick flow (Vaul sheet), offline queue, Week, voice recorder, Me
+- [ ] Voice notes in the app: create the row, then upload to its path; the player handles a row
+      whose upload hasn't landed
+- [ ] Phase 5: `voice-note-url` Edge Function (AAL2, consent, expiry ≤ 600 s) and drop the coach's
+      direct `storage.objects` read policy (DECISIONS)
+- [ ] Phase 6/7: delete voice notes within 24 h of voice-note consent being withdrawn (brief §15);
+      sweep files without a row; `delete-account` removes `{client_id}/` files before the user
+- [ ] Realtime (Phase 5): DELETE events skip RLS, so keep `feedback`/`voice_notes` deletes out of
+      the publication or carry no data in them
 - [ ] Seed data (brief §18) on the new tables
 
 ## Phase 5–7

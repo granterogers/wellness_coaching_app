@@ -40,18 +40,27 @@ Deno.test('rest allowance under concurrency', async () => {
   const client = await jwt(CLIENT, 'aal1');
   const allowance = (days: number) => rest(coach, 'POST', 'rpc/set_rest_allowance', { client: CLIENT, days });
 
+  const days = sameWeek();
+  const clear = async () => {
+    for (const day of days) await rest(client, 'DELETE', `rest_days?local_date=eq.${day}`);
+  };
   assertEquals((await allowance(1)).status, 204);
   try {
-    const days = sameWeek();
-    for (const day of days) await rest(client, 'DELETE', `rest_days?local_date=eq.${day}`);
+    await clear();
     const replies = await Promise.all(
       days.map((day) => rest(client, 'POST', 'rest_days', { client_id: CLIENT, local_date: day })),
     );
     assertEquals(replies.map((r) => r.status).sort(), [201, 400], JSON.stringify(replies));
     const taken = await rest(client, 'GET', `rest_days?local_date=in.(${days.join(',')})&select=local_date`);
     assertEquals(taken.json.length, 1);
-    for (const day of days) await rest(client, 'DELETE', `rest_days?local_date=eq.${day}`);
+    // The queue replaying the day it got: a duplicate (409), not a used allowance (400).
+    const replay = await rest(client, 'POST', 'rest_days', {
+      client_id: CLIENT,
+      local_date: taken.json[0].local_date,
+    });
+    assertEquals(replay.status, 409, JSON.stringify(replay.json));
   } finally {
+    await clear();
     await allowance(2);
   }
 });
