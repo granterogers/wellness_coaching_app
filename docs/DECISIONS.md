@@ -186,6 +186,30 @@ else may cost money without asking first.
   only tested, never deployed (deploys build their own). e2e routes the calls it expects and aborts
   the rest (`e2e/session.ts`).
 
+## Invites (Phase 3)
+
+- 2026-12-15 · **Postgres decides who may invite.** `invite-client` calls `public.invite_client`
+  with the coach's own JWT, so the same `app.is_coach()` check (coach role at AAL2) as every coach
+  policy makes the decision, and pgTAP covers it. The function only creates the sign-in account
+  (Auth admin API, service-role key) after Postgres has answered `no_user` for a caller it accepted,
+  then calls again. A non-coach therefore never causes an account to be created.
+- 2026-12-15 · **Re-inviting is idempotent.** The same email always finds the same account and
+  link: an open invite is resent (its `invited_at` restarts, which the "not accepted after 3 days"
+  flag counts from), a withdrawn one becomes invited again, and the details given replace the
+  profile's only while the client has never accepted any invite. Active, paused and ended clients,
+  coaches, and clients with another coach's open invite get a 409 with the reason and no email.
+  Re-engaging an ended client is out of scope for now (that link stays read-only until retention).
+- 2026-12-15 · **No supabase-js in Edge Functions.** `invite-client` calls PostgREST and the Auth
+  admin endpoint with `fetch`: two requests do not justify a dependency that must be downloaded at
+  every cold start (and could not be fetched through the build sandbox's proxy).
+- 2026-12-15 · **Invite email.** Sent through Resend's REST API from `EMAIL_FROM` (default
+  `Grant Rogers Wellness <hello@mail.grantrogerswellness.com>`), optional `EMAIL_REPLY_TO`, in the
+  client's language, linking to `APP_URL/join#email=…`. An `Idempotency-Key` of
+  `invite/<client>/<invited_at>` stops a retried request sending twice; a resend has a new
+  `invited_at`, so it sends. If the email fails the invite still stands and the response says
+  `email: "failed"`, so the coach can resend. `RESEND_API_URL` (the tests' mock) is honoured only
+  when Supabase is the local stack. Logs carry status codes only, never addresses or names.
+
 ## Brand
 
 - 2026-12-14 · Practice tints approved by the coach (in chat with Claude, 2026-12-14: "Tints:

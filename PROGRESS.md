@@ -52,7 +52,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       visible "New code sent.", neutral wording, offline message; client screens need a local
       session and `/join` sends a signed-in client on; activation retried on every app start;
       sign-out adapter clears local data and reloads; routed-Supabase e2e (PR #13)
-- [ ] `invite-client` Edge Function (re-invite moves the same row back to `invited`)
+- [x] `invite-client` Edge Function: Postgres decides (`invite_client`, coach at AAL2), idempotent
+      re-invite, bilingual Resend email with an idempotency key; plus the auditor's hardening (no
+      TRUNCATE for the service role, ended links dated today, screenings' FK-only update) (PR #14)
 - [ ] Coach TOTP / AAL2 gate; make-coach for the coach's account
 - [ ] configure-auth live run (needs credentials)
 - [ ] e2e: invite → code → onboarding
