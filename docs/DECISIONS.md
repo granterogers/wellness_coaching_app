@@ -226,6 +226,13 @@ else may cost money without asking first.
   `SUPABASE_ANON_KEY` / `SUPABASE_SERVICE_ROLE_KEY` and gateway `verify_jwt`; confirm both exist and
   behave on the staging project, and record the result here. The projects must run Postgres 17
   (`config.jsonc` `major_version`; migration 20261215000000 revokes PG17's `MAINTAIN`).
+- 2026-12-15 · **Health records need a live link.** A withdrawn invite leaves an account that can
+  still sign in, so granting health-data consent and recording a screening also require a coach
+  link that is not withdrawn (`app.i_am_linked()`). Invited, active, paused and ended links count:
+  onboarding can run before activation lands, and an ended client's records stay readable until
+  retention. Withdrawing a consent is always allowed; reminder and voice-note consents hold no
+  health information and are unchanged. Chosen over deleting never-accepted accounts on withdrawal,
+  which would also delete their consent history.
 
 ## Brand
 
