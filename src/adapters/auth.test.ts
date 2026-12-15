@@ -12,8 +12,18 @@ const sb = {
 const supabaseMock = vi.fn(() => Promise.resolve(sb));
 vi.mock('./supabase', () => ({ AUTH_STORAGE_KEY: 'grw-auth', supabase: () => supabaseMock() }));
 
-const { activateMembership, clearLocalData, hasLocalSession, sendCode, signOut, verifyCode } =
-  await import('./auth');
+const {
+  activateMembership,
+  clearLocalData,
+  forgetCoach,
+  hasLocalSession,
+  isKnownCoach,
+  onCoachKnown,
+  rememberCoach,
+  sendCode,
+  signOut,
+  verifyCode,
+} = await import('./auth');
 
 function openDb(name: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -299,5 +309,98 @@ describe('sendCode', () => {
 
     supabaseMock.mockImplementationOnce(() => Promise.reject(new TypeError('Failed to fetch')));
     await expect(sendCode('ana@example.com')).resolves.toBe('offline');
+  });
+});
+
+describe('isKnownCoach', () => {
+  const b64url = (value: object) =>
+    btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const withToken = (aal: string, userId = 'u1') =>
+    JSON.stringify({
+      access_token: `${b64url({ alg: 'HS256' })}.${b64url({ sub: userId, aal })}.sig`,
+      refresh_token: 'r',
+      user: { id: userId },
+    });
+  const listen = () => {
+    const heard = vi.fn();
+    return { heard, stop: onCoachKnown(heard) };
+  };
+
+  it('is false with no session, and for a client', () => {
+    expect(isKnownCoach()).toBe(false);
+    localStorage.setItem('grw-auth', withToken('aal1'));
+    expect(isKnownCoach()).toBe(false);
+  });
+
+  it('never trusts the token: a client who enrolled an authenticator (AAL2) is still a client', () => {
+    localStorage.setItem('grw-auth', withToken('aal2'));
+    expect(isKnownCoach()).toBe(false);
+  });
+
+  it('is true once activation has read the coach role, and tells listeners', async () => {
+    localStorage.setItem('grw-auth', withToken('aal1', 'c2'));
+    const { heard, stop } = listen();
+    try {
+      sb.rpc.mockResolvedValue({ error: null });
+      linkRead
+        .mockResolvedValueOnce({ data: [], error: null })
+        .mockResolvedValueOnce({ data: [{ role: 'coach' }], error: null });
+      await activateMembership();
+      expect(isKnownCoach()).toBe(true);
+      expect(heard).toHaveBeenCalledOnce();
+    } finally {
+      stop();
+    }
+  });
+
+  it('no link and the client role: nothing recorded, nobody told', async () => {
+    localStorage.setItem('grw-auth', withToken('aal1', 'u7'));
+    const { heard, stop } = listen();
+    try {
+      sb.rpc.mockResolvedValue({ error: null });
+      linkRead
+        .mockResolvedValueOnce({ data: [], error: null })
+        .mockResolvedValueOnce({ data: [{ role: 'client' }], error: null });
+      await activateMembership();
+      expect(isKnownCoach()).toBe(false);
+      expect(heard).not.toHaveBeenCalled();
+    } finally {
+      stop();
+    }
+  });
+
+  it('a client whose link is accepted is never taken for the coach', async () => {
+    localStorage.setItem('grw-auth', withToken('aal1', 'u9'));
+    const { heard, stop } = listen();
+    try {
+      sb.rpc.mockResolvedValue({ error: null });
+      linkRead.mockResolvedValueOnce({ data: [{ status: 'active' }], error: null });
+      await activateMembership();
+      expect(isKnownCoach()).toBe(false);
+      expect(heard).not.toHaveBeenCalled();
+    } finally {
+      stop();
+    }
+  });
+
+  it('is per account: another account’s record on a shared device does not count', () => {
+    localStorage.setItem('grw-coach:c2', '1');
+    localStorage.setItem('grw-auth', withToken('aal1', 'u1'));
+    expect(isKnownCoach()).toBe(false);
+  });
+
+  it('remember tells listeners once; forget clears it', () => {
+    localStorage.setItem('grw-auth', withToken('aal1', 'c3'));
+    const { heard, stop } = listen();
+    try {
+      rememberCoach();
+      rememberCoach();
+      expect(isKnownCoach()).toBe(true);
+      expect(heard).toHaveBeenCalledOnce();
+      forgetCoach();
+      expect(isKnownCoach()).toBe(false);
+    } finally {
+      stop();
+    }
   });
 });

@@ -124,3 +124,7 @@ any such line exists.
   details the email used (the saved ones for someone who has signed in before), so the coach's
   screen can say when what they typed was not applied. The one exact-match assertion on the reply
   body gains those two fields; every other assertion is unchanged and nothing is removed.
+- 2026-12-15 · `src/adapters/auth.test.ts` (PR `claude/p3-coach-today-redirect`). The one-line
+  import of the module under test becomes a multi-line list that also imports `forgetCoach`,
+  `isKnownCoach`, `onCoachKnown` and `rememberCoach` for the new `isKnownCoach` tests. No existing
+  test or assertion changes; the file only gains tests.
