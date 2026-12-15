@@ -123,23 +123,26 @@ function Enrol({ onDone }: { onDone: () => void }) {
 
   return (
     <TotpForm
+      className="coach-enrol"
       factorId={enrolment.factorId}
       title={t('coach.enrolTitle')}
       intro={
         <>
-          <p className="text-muted">{t('coach.enrolWhy')}</p>
-          <ol className="join-steps">
+          <p className="coach-why text-muted">{t('coach.enrolWhy')}</p>
+          <ol className="coach-steps">
             <li>{t('coach.enrolStep1')}</li>
             <li>{t('coach.enrolStep2')}</li>
+            <li>{t('coach.enrolStep3')}</li>
           </ol>
-          <img className="coach-qr" src={enrolment.qr} alt={t('coach.qrAlt')} />
-          <dl className="coach-secret">
-            <dt className="field-label">{t('coach.secretLabel')}</dt>
-            <dd>
-              <code className="coach-secret-value">{groupSecret(enrolment.secret)}</code>
-            </dd>
-          </dl>
-          <p>{t('coach.enrolStep3')}</p>
+          <div className="coach-scan">
+            <img className="coach-qr" src={enrolment.qr} alt={t('coach.qrAlt')} />
+            <dl className="coach-secret">
+              <dt className="field-label">{t('coach.secretLabel')}</dt>
+              <dd>
+                <code className="coach-secret-value">{groupSecret(enrolment.secret)}</code>
+              </dd>
+            </dl>
+          </div>
         </>
       }
       submitLabel={t('coach.confirm')}
@@ -156,12 +159,14 @@ const CODE_MESSAGES = {
 } as const;
 
 function TotpForm({
+  className,
   factorId,
   title,
   intro,
   submitLabel,
   onDone,
 }: {
+  className?: string;
   factorId: string;
   title: string;
   intro: ReactNode;
@@ -199,7 +204,7 @@ function TotpForm({
 
   return (
     <form
-      className="join-step"
+      className={className ? `join-step ${className}` : 'join-step'}
       aria-labelledby="coach-gate-title"
       noValidate
       onSubmit={(e) => {

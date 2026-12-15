@@ -14,7 +14,7 @@
   --color-surface: #f4f2ea; /* cards on bg */
   --color-surface-raised: #f4f2ea; /* sheets (+ the one elevation shadow in light) */
   --color-ink: #1f2a24;
-  --color-qr-paper: #ecede4; /* light bg, behind the QR code in both themes: readers need dark on light */
+  --color-qr-paper: #fdfdfb; /* behind the QR code in both themes, matching the white inside Supabase's SVG: readers need dark on light */
   --color-muted: #56615a;
   --color-rule: #cdd2c2; /* hairlines: decoration only */
   --color-rule-strong: #79837a; /* control outlines: >= 3:1 on bg, alt and surface (website #7d877e) */
@@ -73,6 +73,7 @@
   --space-16: 64px;
   --gutter-mobile: 20px;
   --measure: 640px;
+  --measure-coach-gate: 880px; /* coach authenticator set-up on desktop: QR beside the steps */
   --coach-max: 1360px;
 
   /* Shape */
@@ -178,7 +179,7 @@
     --color-surface: #252e29;
     --color-surface-raised: #2e3732;
     --color-ink: #efe8d8;
-    --color-qr-paper: #ecede4; /* unchanged: QR readers need dark on light */
+    --color-qr-paper: #fdfdfb; /* unchanged: QR readers need dark on light */
     --color-muted: #aeb3a6;
     --color-rule: #34403a;
     --color-rule-strong: #76827a; /* website #6a766e lifted to >= 3:1 on raised surfaces */
@@ -214,7 +215,7 @@
   --color-surface: #252e29;
   --color-surface-raised: #2e3732;
   --color-ink: #efe8d8;
-  --color-qr-paper: #ecede4; /* unchanged: QR readers need dark on light */
+  --color-qr-paper: #fdfdfb; /* unchanged: QR readers need dark on light */
   --color-muted: #aeb3a6;
   --color-rule: #34403a;
   --color-rule-strong: #76827a;
