@@ -167,5 +167,24 @@
     "error": "The invite didn’t go through. Try again in a moment.",
     "keptDetails": "They’ve signed in before, so their saved name and language were kept.",
     "unknown": "No answer yet, so it may or may not have gone through. Pressing Invite again is safe."
+  },
+  "tabs": {
+    "label": "Main",
+    "today": "Today",
+    "week": "Week",
+    "sessions": "Sessions",
+    "me": "Me"
+  },
+  "week": {
+    "title": "Your week",
+    "empty": "Your week will fill in as you practise."
+  },
+  "sessions": {
+    "title": "Sessions",
+    "empty": "No sessions booked yet."
+  },
+  "me": {
+    "title": "Me",
+    "signOut": "Sign out"
   }
 }

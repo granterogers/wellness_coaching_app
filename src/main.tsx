@@ -1,29 +1,34 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import './i18n';
 import './styles/app.css';
 import { router } from '@/app/routes';
 import { registerServiceWorker } from '@/app/sw-register';
 import { activateMembership, hasLocalSession } from '@/adapters/auth';
-
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
-});
+import { onSynced, startReplaying } from '@/adapters/queue';
+import { sendWrite } from '@/adapters/sync';
+import { persistOptions, queryClient } from '@/app/queryClient';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root');
 
 createRoot(root).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
+    <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
       <RouterProvider router={router} />
-    </QueryClientProvider>
+    </PersistQueryClientProvider>
   </StrictMode>,
 );
 
 registerServiceWorker();
+
+// Writes saved on this device go out when the app opens, comes back online or is visible again
+// (with nobody signed in this does nothing, and a sign-in later in this page load is covered);
+// once some have, the client's screens refetch to show the server's view.
+startReplaying((write, userId) => sendWrite(write, userId));
+onSynced(() => void queryClient.invalidateQueries({ queryKey: ['client'] }));
 
 // A client whose activation hasn't gone through yet (offline, a slow network, an invite re-sent
 // after a withdrawal) is activated on a later start, when back online, or back in the foreground.

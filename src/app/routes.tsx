@@ -1,6 +1,10 @@
 import { lazy, Suspense } from 'react';
 import { createBrowserRouter, Navigate } from 'react-router';
 import { Today } from '@/client/Today';
+import { Week } from '@/client/Week';
+import { Sessions } from '@/client/Sessions';
+import { Me } from '@/client/Me';
+import { ClientShell } from '@/client/ClientShell';
 import { Join } from '@/client/Join';
 import { NotFound } from '@/app/NotFound';
 import { Loading } from '@/app/Loading';
@@ -13,12 +17,17 @@ const Styleguide = lazy(() => import('@/app/Styleguide'));
 export const router = createBrowserRouter([
   { path: '/', element: <Navigate to="/today" replace /> },
   {
-    path: '/today',
     element: (
       <RequireSession>
-        <Today />
+        <ClientShell />
       </RequireSession>
     ),
+    children: [
+      { path: '/today', element: <Today /> },
+      { path: '/week', element: <Week /> },
+      { path: '/sessions', element: <Sessions /> },
+      { path: '/me', element: <Me /> },
+    ],
   },
   {
     path: '/join',

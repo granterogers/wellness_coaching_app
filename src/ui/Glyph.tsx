@@ -135,6 +135,35 @@ const UI = {
   ),
   // A list that opens: a chevron pointing down.
   chevron: <path d="M7 10l5 5 5-5" />,
+  // Tabs. Today: a day ring with its point.
+  today: (
+    <>
+      <circle cx="12" cy="12" r="7.5" />
+      <circle cx="12" cy="4.5" r="1.5" />
+    </>
+  ),
+  // Week: concentric rings (the week orbit).
+  week: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="5" />
+      <circle cx="12" cy="12" r="1.5" />
+    </>
+  ),
+  // Sessions: a calendar page.
+  sessions: (
+    <>
+      <rect x="4" y="5.5" width="16" height="14.5" rx="2.5" />
+      <path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" />
+    </>
+  ),
+  // Me: a person.
+  me: (
+    <>
+      <circle cx="12" cy="8.5" r="3.5" />
+      <path d="M5 20c1.2-3.6 3.8-5.5 7-5.5s5.8 1.9 7 5.5" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type UiGlyphName = keyof typeof UI;
