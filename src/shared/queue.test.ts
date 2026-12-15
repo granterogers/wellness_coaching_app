@@ -3,6 +3,8 @@ import fc from 'fast-check';
 import { asLocalDate, type LocalDate } from './time';
 import {
   enqueue,
+  nextRelease,
+  nextToSend,
   GIVE_UP_AFTER_FAULTS,
   GIVE_UP_AFTER_MS,
   afterAttempt,
@@ -340,6 +342,57 @@ describe('enqueue: model', () => {
       }),
       // Writes in flight with a lost answer are rare in random runs; enough runs to reach them.
       { numRuns: 5000 },
+    );
+  });
+});
+
+describe('held writes', () => {
+  const now = new Date('2026-11-03T09:00:00Z');
+  const later = '2026-11-03T09:00:05Z';
+  const past = '2026-11-03T08:59:59Z';
+  const untick = (id: string, itemId: string, holdUntil?: string): QueuedWrite => ({
+    kind: 'untick',
+    id,
+    itemId,
+    day: day1,
+    ...(holdUntil ? { holdUntil } : {}),
+  });
+
+  it('sends the first write that is not held, never past a held write about the same thing', () => {
+    const queue = [untick('u', 'a', later), tick('t', 'a', day1), tick('b', 'b', day1)];
+    expect(nextToSend(queue, now)?.id).toBe('b');
+    expect(nextToSend([untick('u', 'a', later), tick('t', 'a', day1)], now)).toBeUndefined();
+    expect(nextToSend([untick('u', 'a', past), tick('t', 'a', day1)], now)?.id).toBe('u');
+    const rest: QueuedWrite = { kind: 'rest', id: 'r', day: day1, holdUntil: later };
+    expect(nextToSend([rest, { kind: 'unrest', id: 'x', day: day1 }, tick('t', 'a', day1)], now)?.id).toBe(
+      't',
+    );
+    expect(nextToSend([], now)).toBeUndefined();
+  });
+
+  it('says when the earliest hold ends', () => {
+    expect(nextRelease([untick('u', 'a', later), untick('v', 'b', '2026-11-03T09:00:03Z')], now)).toBe(
+      Date.parse('2026-11-03T09:00:03Z'),
+    );
+    expect(nextRelease([untick('u', 'a', past), tick('t', 'b', day1)], now)).toBeNull();
+  });
+
+  it('keeps the queue’s order rules: whatever is sent, nothing overtakes an earlier write of its key', () => {
+    const write = fc.oneof(
+      fc
+        .record({ i: fc.constantFrom('a', 'b'), h: fc.boolean() })
+        .map(({ i, h }) => untick(`u${i}`, i, h ? later : undefined)),
+      fc.constantFrom('a', 'b').map((i) => tick(`t${i}`, i, day1)),
+    );
+    fc.assert(
+      fc.property(fc.array(write, { maxLength: 8 }), (queue) => {
+        const next = nextToSend(queue, now);
+        if (!next) return;
+        const at = queue.indexOf(next);
+        const key = (w: QueuedWrite) => (w.kind === 'tick' || w.kind === 'untick' ? w.itemId : '');
+        expect(queue.slice(0, at).some((w) => key(w) === key(next))).toBe(false);
+        expect(next.holdUntil === undefined || Date.parse(next.holdUntil) <= now.getTime()).toBe(true);
+      }),
     );
   });
 });

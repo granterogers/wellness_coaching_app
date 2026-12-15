@@ -48,7 +48,9 @@
     "noteLabel": "Note for Grant",
     "saveNote": "Save note",
     "noteSaved": "Note saved",
-    "pickMood": "Pick how you feel to save your note."
+    "pickMood": "Pick how you feel to save your note.",
+    "newDayTitle": "A new day",
+    "newDayBody": "Today’s practices will load when you’re back online."
   },
   "join": {
     "title": "Welcome",

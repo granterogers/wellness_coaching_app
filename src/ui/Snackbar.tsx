@@ -36,6 +36,7 @@ export function Snackbar({
       for (const [name, fn] of events) el.addEventListener(name, fn);
       return () => {
         for (const [name, fn] of events) el.removeEventListener(name, fn);
+        onHold(false); // gone from under the pointer or focus
       };
     },
     [onHold],

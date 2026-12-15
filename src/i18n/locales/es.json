@@ -48,7 +48,9 @@
     "noteLabel": "Nota para Grant",
     "saveNote": "Guardar nota",
     "noteSaved": "Nota guardada",
-    "pickMood": "Elige cómo te sientes para guardar tu nota."
+    "pickMood": "Elige cómo te sientes para guardar tu nota.",
+    "newDayTitle": "Un nuevo día",
+    "newDayBody": "Las prácticas de hoy se cargarán cuando vuelvas a tener conexión."
   },
   "join": {
     "title": "Te damos la bienvenida",

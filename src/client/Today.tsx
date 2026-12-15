@@ -1,9 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { webHaptics } from '@/adapters/haptics';
-import type { Mood } from '@/shared/practice';
 import type { QueuedWrite, TickStatus } from '@/shared/queue';
-import { localDateIn } from '@/shared/time';
+import { localDateIn, type LocalDate } from '@/shared/time';
 import {
   firstName,
   greeting,
@@ -20,7 +19,7 @@ import { PracticeCard } from '@/ui/PracticeCard';
 import { QuietBoundary } from '@/ui/QuietBoundary';
 import { Snackbar } from '@/ui/Snackbar';
 import { EmptyState, ErrorState, Skeleton } from '@/ui/States';
-import { save, useToday, useWaitingWrites, type TodayData } from './today/data';
+import { cancel, hold, save, useToday, useWaitingWrites, type TodayData } from './today/data';
 
 // The sheets (and Vaul) load after the first paint, so they stay out of the initial bundle.
 const FeelSheet = lazy(() => import('./today/FeelSheet').then((m) => ({ default: m.FeelSheet })));
@@ -32,6 +31,8 @@ export const UNDO_MS = 5000;
 const SHEET_DELAY_MS = 150;
 
 const id = () => crypto.randomUUID();
+/** The instant `ms` from now. */
+const fromNow = (ms: number) => new Date(Date.now() + ms);
 const reducedMotion = () =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -59,23 +60,26 @@ export function Today() {
   const { t } = useTranslation();
   const query = useToday();
   const [now, recheck] = useNow();
-  // After midnight in the client's time zone the saved list is yesterday's: load today's, and
-  // never let a tap write to the day that has gone.
+  const [busy, setBusy] = useState(false);
+  // After midnight in the client's time zone the saved list is yesterday's: load today's. The
+  // screen stays while a sheet or an undo offer is open, so nothing being typed or taken back is
+  // lost; new ticks to the day that has gone are refused meanwhile.
   const stale = query.data !== undefined && localDateIn(now, query.data.timeZone) !== query.data.day;
   const { refetch } = query;
   useEffect(() => {
     if (stale) void refetch();
   }, [stale, refetch]);
 
-  if (query.data && !stale) return <TodayLoaded data={query.data} now={now} recheck={recheck} />;
-  const failed = query.isError || (stale && query.fetchStatus === 'paused');
+  if (query.data && (!stale || busy))
+    return <TodayLoaded data={query.data} now={now} recheck={recheck} onBusy={setBusy} />;
+  const offlineNewDay = stale && query.fetchStatus === 'paused';
   return (
     <main className="client-page today">
       <h1 className="font-display text-title">{t('today.title')}</h1>
-      {failed ? (
+      {offlineNewDay || query.isError ? (
         <ErrorState
-          title={t('ui.errorTitle')}
-          body={t('ui.errorBody')}
+          title={offlineNewDay ? t('today.newDayTitle') : t('ui.errorTitle')}
+          body={offlineNewDay ? t('today.newDayBody') : t('ui.errorBody')}
           retryLabel={t('ui.retry')}
           onRetry={() => void query.refetch()}
         />
@@ -86,70 +90,98 @@ export function Today() {
   );
 }
 
+/** An untick kept back on this device while its undo offer shows. */
+interface Held {
+  id: string;
+  itemId: string;
+  day: LocalDate;
+  /** The tick it takes away, to put back if it has gone by the time of Undo. */
+  before: TickStatus;
+}
+
 interface Undo {
   message: string;
-  /** What Undo saves; null when there is nothing to undo (a message only). */
+  /** What Undo saves; null when there is nothing to save. */
   write: QueuedWrite | null;
-  /** Undo takes back the held untick instead of saving anything. */
-  cancelsHeld?: boolean;
+  /** Undo takes this held untick back out of the queue instead. */
+  held?: Held;
   /** The practice to return focus to after Undo (else the heading). */
   itemId?: string;
 }
 
-function TodayLoaded({ data, now, recheck }: { data: TodayData; now: Date; recheck: () => void }) {
+/**
+ * How long a held untick may wait while its offer is paused (a sheet open, the offer focused):
+ * the backstop if the app is closed meanwhile.
+ */
+const HOLD_MAX_MS = 10 * 60_000;
+
+function TodayLoaded({
+  data,
+  now,
+  recheck,
+  onBusy,
+}: {
+  data: TodayData;
+  now: Date;
+  recheck: () => void;
+  onBusy: (busy: boolean) => void;
+}) {
   const { t, i18n } = useTranslation();
   const queue = useWaitingWrites();
-  // "Not done yet" deletes the completion and, with it, the feeling and note logged for it, which
-  // an undo couldn't bring back. So it waits here, shown but unsent, until the undo offer ends.
-  const [held, setHeld] = useState<QueuedWrite | null>(null);
-  const view = todayView(data.items, held ? [...queue, held] : queue, data.day, i18n.language);
-  const [feelFor, setFeelFor] = useState<string | null>(null);
+  const view = todayView(data.items, queue, data.day, i18n.language);
+  const [feelFor, setFeelFor] = useState<{ itemId: string; day: LocalDate } | null>(null);
   const [details, setDetails] = useState<string | null>(null);
   const [undo, setUndo] = useState<Undo | null>(null);
   const [holdUndo, setHoldUndo] = useState(false);
   const sheetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const sheetOpen = feelFor !== null || details !== null;
+  const paused = sheetOpen || holdUndo;
 
-  // The held untick is saved when the offer ends, and if the page goes away first.
-  const heldRef = useRef(held);
+  const busy = sheetOpen || undo !== null;
   useEffect(() => {
-    heldRef.current = held;
-  }, [held]);
+    onBusy(busy);
+  }, [busy, onBusy]);
+
+  // "Not done yet" deletes the completion and, with it, the feeling and note logged for it, which
+  // no undo could bring back. So the untick is stored held (it survives the app closing) and only
+  // sent once its offer ends; Undo takes it back out unsent. Leaving the screen lets it go.
+  const undoRef = useRef(undo);
   useEffect(() => {
-    const flush = () => {
-      if (heldRef.current) save(heldRef.current);
-      heldRef.current = null;
-    };
-    addEventListener('pagehide', flush);
-    return () => {
-      removeEventListener('pagehide', flush);
-      flush();
+    undoRef.current = undo;
+  }, [undo]);
+  useEffect(
+    () => () => {
+      const held = undoRef.current?.held;
+      if (held) hold(held.id, null);
       if (sheetTimer.current) clearTimeout(sheetTimer.current);
-    };
-  }, []);
-  const commitHeld = () => {
-    if (held) save(held);
-    heldRef.current = null;
-    setHeld(null);
-  };
+      onBusy(false);
+    },
+    [onBusy],
+  );
+  // While the offer is paused the untick stays held; once it runs again it has UNDO_MS left.
+  useEffect(() => {
+    const held = undo?.held;
+    if (held) hold(held.id, fromNow(paused ? HOLD_MAX_MS : UNDO_MS));
+  }, [undo, paused]);
 
   // The undo offer lasts UNDO_MS once no sheet covers it and nobody is reaching for it.
   useEffect(() => {
-    if (!undo || sheetOpen || holdUndo) return;
+    if (!undo || paused) return;
     const timer = setTimeout(() => {
-      if (heldRef.current) save(heldRef.current);
-      heldRef.current = null;
-      setHeld(null);
+      if (undo.held) hold(undo.held.id, null);
       setUndo(null);
     }, UNDO_MS);
     return () => {
       clearTimeout(timer);
     };
-  }, [undo, sheetOpen, holdUndo]);
+  }, [undo, paused]);
 
-  const offerUndo = (next: Undo) => {
-    setHoldUndo(false);
+  /** Shows a new offer; one it replaces lets its held untick go. */
+  const offerUndo = (next: Undo | null) => {
+    const prev = undoRef.current;
+    if (prev?.held) hold(prev.held.id, null);
+    undoRef.current = next;
     setUndo(next);
   };
   const cancelSheet = () => {
@@ -162,16 +194,44 @@ function TodayLoaded({ data, now, recheck }: { data: TodayData; now: Date; reche
     recheck();
     return false;
   };
-
   const tz = data.timeZone;
+  /** Takes a held untick back; if it has gone already, ticks the practice again as it was. */
+  const restore = async (held: Held) => {
+    if (await cancel(held.id)) return;
+    const untick: QueuedWrite = { kind: 'untick', id: held.id, itemId: held.itemId, day: held.day };
+    const again = undoOf(untick, held.before, id(), new Date(), tz);
+    if (again) save(again);
+  };
+
   const tick = (card: TodayCard, status: TickStatus) => {
+    const itemId = card.item.item_id;
+    const held = undoRef.current?.held;
+    if (held?.itemId === itemId) {
+      // Taken back moments ago: put it back rather than delete it and add it again.
+      undoRef.current = null;
+      setUndo(null);
+      webHaptics.tick();
+      void restore(held).then(() => {
+        if (status === 'done' && held.before === 'partial')
+          save({
+            kind: 'tick',
+            id: id(),
+            itemId,
+            day: held.day,
+            tz,
+            status,
+            completedAt: new Date().toISOString(),
+            change: true,
+          });
+      });
+      return;
+    }
     if (!sameDay()) return;
-    commitHeld();
     const before = card.status;
     const write: QueuedWrite = {
       kind: 'tick',
       id: id(),
-      itemId: card.item.item_id,
+      itemId,
       day: data.day,
       tz,
       status,
@@ -180,33 +240,44 @@ function TodayLoaded({ data, now, recheck }: { data: TodayData; now: Date; reche
     };
     webHaptics.tick();
     save(write);
-    const itemId = card.item.item_id;
     offerUndo({
       message: t(status === 'done' ? 'today.snackDone' : 'today.snackPartly'),
       write: undoOf(write, before, id(), new Date(), tz),
       itemId,
     });
     cancelSheet();
-    if (before === null)
+    if (before === null) {
+      const day = data.day;
       sheetTimer.current = setTimeout(
         () => {
           sheetTimer.current = null;
-          setFeelFor(itemId);
+          setFeelFor({ itemId, day });
         },
         reducedMotion() ? 0 : SHEET_DELAY_MS,
       );
+    }
   };
   const untick = (card: TodayCard) => {
-    if (!sameDay()) return;
-    commitHeld();
+    if (card.status === null || !sameDay()) return;
     cancelSheet();
     const itemId = card.item.item_id;
-    setHeld({ kind: 'untick', id: id(), itemId, day: data.day });
-    offerUndo({ message: t('today.snackNotDone'), write: null, cancelsHeld: true, itemId });
+    const write: QueuedWrite = {
+      kind: 'untick',
+      id: id(),
+      itemId,
+      day: data.day,
+      holdUntil: fromNow(UNDO_MS).toISOString(),
+    };
+    save(write);
+    offerUndo({
+      message: t('today.snackNotDone'),
+      write: null,
+      held: { id: write.id, itemId, day: data.day, before: card.status },
+      itemId,
+    });
   };
   const setRest = (on: boolean) => {
     if (!sameDay()) return;
-    commitHeld();
     const write: QueuedWrite = { kind: on ? 'rest' : 'unrest', id: id(), day: data.day };
     save(write);
     offerUndo({
@@ -214,21 +285,18 @@ function TodayLoaded({ data, now, recheck }: { data: TodayData; now: Date; reche
       write: undoOf(write, null, id(), new Date(), tz),
     });
   };
-  const feedback = (itemId: string, mood: Mood, note: string | null) => {
-    if (!sameDay()) return;
-    save({ kind: 'feedback', id: id(), itemId, day: data.day, mood, note });
-  };
   const takeBack = () => {
-    if (!undo) return;
-    if (undo.cancelsHeld) {
-      heldRef.current = null;
-      setHeld(null);
-    } else if (undo.write && sameDay()) save(undo.write);
+    const u = undoRef.current;
+    if (!u) return;
+    undoRef.current = null;
+    setUndo(null);
     cancelSheet();
     setFeelFor(null);
-    setUndo(null);
+    // Undo belongs to a write already made, so it goes through even after midnight.
+    if (u.held) void restore(u.held);
+    else if (u.write) save(u.write);
     // The Undo button is going: put focus back where the change was made.
-    const itemId = undo.itemId;
+    const itemId = u.itemId;
     requestAnimationFrame(() => {
       const card = itemId
         ? document.querySelector<HTMLElement>(`[data-item="${CSS.escape(itemId)}"] .practice`)
@@ -339,12 +407,17 @@ function TodayLoaded({ data, now, recheck }: { data: TodayData; now: Date; reche
 
       <Snackbar
         message={undo?.message ?? null}
-        actionLabel={undo?.write || undo?.cancelsHeld ? t('today.undo') : undefined}
+        actionLabel={undo?.write || undo?.held ? t('today.undo') : undefined}
         onAction={takeBack}
         onHold={setHoldUndo}
       />
 
-      <QuietBoundary>
+      <QuietBoundary
+        onError={() => {
+          setFeelFor(null);
+          setDetails(null);
+        }}
+      >
         <Suspense fallback={null}>
           <FeelSheet
             open={feelFor !== null}
@@ -352,13 +425,12 @@ function TodayLoaded({ data, now, recheck }: { data: TodayData; now: Date; reche
               setFeelFor(null);
             }}
             onSave={(mood, note) => {
-              if (feelFor) feedback(feelFor, mood, note);
+              // Feedback belongs to its tick's day, even if midnight has passed since.
+              if (feelFor) save({ kind: 'feedback', id: id(), ...feelFor, mood, note });
               setFeelFor(null);
               // A note gets a word of thanks, unless the tick's undo is still on offer.
-              if (note)
-                setUndo((u) =>
-                  u?.write || u?.cancelsHeld ? u : { message: t('today.noteSaved'), write: null },
-                );
+              if (note && !undoRef.current?.write && !undoRef.current?.held)
+                offerUndo({ message: t('today.noteSaved'), write: null });
             }}
           />
 

@@ -10,6 +10,8 @@ vi.mock('./supabase', () => ({
 }));
 const {
   addWrite,
+  cancelWrite,
+  holdWrite,
   onSent,
   onSynced,
   replay,
@@ -81,13 +83,68 @@ describe('the queue', () => {
     await addOffline(tick('a'));
     await addOffline(tick('b', 'i2'));
     const seen: { id: string; stillWaiting: boolean }[] = [];
-    const off = onSent((w) =>
-      seen.push({ id: w.id, stillWaiting: waitingWrites().some((x) => x.id === w.id) }),
-    );
+    const off = onSent(async (w, userId) => {
+      expect(userId).toBe('u1');
+      await settle(); // the queue waits for the listener before the write leaves
+      seen.push({ id: w.id, stillWaiting: waitingWrites().some((x) => x.id === w.id) });
+    });
     const answers: Answer[] = [{ status: 403, code: '42501' }];
     await replay(() => Promise.resolve(answers.shift() ?? { status: 201 }));
     off();
     expect(seen).toEqual([{ id: 'b', stillWaiting: true }]);
+  });
+
+  it('holds a write until its time, sends others past it, and wakes to send it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    vi.setSystemTime(new Date('2026-11-03T09:00:00Z'));
+    const seen: string[] = [];
+    const ok = (w: QueuedWrite) => {
+      seen.push(w.id);
+      return Promise.resolve<Answer>({ status: 200 });
+    };
+    const held: QueuedWrite = {
+      kind: 'untick',
+      id: 'u',
+      itemId: 'i1',
+      day,
+      holdUntil: '2026-11-03T09:00:05Z',
+    };
+    await addWrite(held, ok);
+    await addWrite(tick('b', 'i2'), ok);
+    await replay(ok);
+    expect(seen).toEqual(['b']);
+    expect(waitingWrites().map((w) => w.id)).toEqual(['u']);
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(seen).toEqual(['b']);
+    await vi.advanceTimersByTimeAsync(1);
+    // IndexedDB answers on real ticks: wait for the woken replay to finish.
+    await vi.waitFor(() => {
+      expect(seen).toEqual(['b', 'u']);
+    });
+    expect(waitingWrites()).toEqual([]);
+  });
+
+  it('cancels or releases a held write, but never one already sent', async () => {
+    const seen: string[] = [];
+    const ok = (w: QueuedWrite) => {
+      seen.push(w.id);
+      return Promise.resolve<Answer>({ status: 200 });
+    };
+    const until = new Date(Date.now() + 60_000).toISOString();
+    await addWrite({ kind: 'untick', id: 'u', itemId: 'i1', day, holdUntil: until }, ok);
+    await addWrite({ kind: 'untick', id: 'v', itemId: 'i2', day, holdUntil: until }, ok);
+    await replay(ok);
+    expect(await cancelWrite('u')).toBe(true);
+    expect(await cancelWrite('u')).toBe(false);
+    await holdWrite('v', new Date(Date.now() + 120_000)); // still held
+    await replay(ok);
+    expect(seen).toEqual([]);
+    await holdWrite('v', null);
+    await replay(ok);
+    expect(seen).toEqual(['v']);
+    expect(await cancelWrite('v')).toBe(false);
+    await holdWrite('v', null); // gone: nothing to do
+    expect(waitingWrites()).toEqual([]);
   });
 
   it('drops what the server refuses for good, stops on auth, and treats a thrown send as offline', async () => {

@@ -1,5 +1,13 @@
 import { get, set } from 'idb-keyval';
-import { afterAttempt, enqueue, outcome, type Answer, type QueuedWrite } from '@/shared/queue';
+import {
+  afterAttempt,
+  enqueue,
+  nextRelease,
+  nextToSend,
+  outcome,
+  type Answer,
+  type QueuedWrite,
+} from '@/shared/queue';
 import { localUserId } from './auth';
 
 /**
@@ -31,7 +39,8 @@ let version = 0;
 let loading: string | null = null;
 const listeners = new Set<() => void>();
 const syncedListeners = new Set<() => void>();
-const sentListeners = new Set<(write: QueuedWrite) => void>();
+type SentListener = (write: QueuedWrite, userId: string) => void | Promise<void>;
+const sentListeners = new Set<SentListener>();
 
 // Other tabs hear about changes, so their "Saved on this device" marks and data stay current.
 const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('grw-queue');
@@ -133,10 +142,11 @@ export function onSynced(listener: () => void): () => void {
 }
 
 /**
- * Called in this tab when the server accepted a write, just before it leaves the queue, so a
- * screen can put it into its cached data first and never flash the state from before the write.
+ * Called in this tab when the server accepted a write, just before it leaves the queue (which
+ * waits for it), so a screen can put it into its cached data first and never flash the state from
+ * before the write.
  */
-export function onSent(listener: (write: QueuedWrite) => void): () => void {
+export function onSent(listener: SentListener): () => void {
   sentListeners.add(listener);
   return () => sentListeners.delete(listener);
 }
@@ -154,26 +164,84 @@ export async function addWrite(write: QueuedWrite, send: Sender): Promise<boolea
   return true;
 }
 
+/**
+ * Takes a waiting write back out of the queue (an undo of a held write). Resolves to false when
+ * it can't: it is on its way or already sent, or nobody is signed in.
+ */
+export async function cancelWrite(id: string): Promise<boolean> {
+  const userId = localUserId();
+  if (!userId) return false;
+  let found = false;
+  await change(userId, (s) => {
+    if (s.sending === id || !s.writes.some((w) => w.id === id)) return s;
+    found = true;
+    return { ...s, writes: s.writes.filter((w) => w.id !== id) };
+  });
+  return found;
+}
+
+/**
+ * Holds a waiting write until `until`, or lets it go now with null. Does nothing once it is on
+ * its way or sent.
+ */
+export async function holdWrite(id: string, until: Date | null): Promise<void> {
+  const userId = localUserId();
+  if (!userId) return;
+  await change(userId, (s) => {
+    if (s.sending === id || !s.writes.some((w) => w.id === id)) return s;
+    const writes = s.writes.map((w) => {
+      if (w.id !== id) return w;
+      const next = { ...w };
+      if (until) next.holdUntil = until.toISOString();
+      else delete next.holdUntil;
+      return next;
+    });
+    return { ...s, writes };
+  });
+  if (latestSend) void replay(latestSend);
+}
+
+// One timer wakes replay when the earliest held write may go.
+let wakeTimer: ReturnType<typeof setTimeout> | null = null;
+function wakeAt(at: number | null) {
+  if (wakeTimer !== null) clearTimeout(wakeTimer);
+  wakeTimer = null;
+  if (at === null) return;
+  wakeTimer = setTimeout(
+    () => {
+      wakeTimer = null;
+      if (latestSend) void replay(latestSend);
+    },
+    Math.max(0, at - Date.now()),
+  );
+}
+
 export type ReplayResult = 'done' | 'later' | 'auth';
 
 /** Sends from the head until the queue is empty, the server asks to wait, or the account changes. */
 async function drain(send: Sender, userId: string): Promise<ReplayResult> {
   let sent = 0;
   let result: ReplayResult = 'done';
+  let held: number | null = null;
   for (;;) {
-    const marked = await change(userId, (s) =>
-      s.writes[0] ? { ...s, sending: s.writes[0].id } : s.sending ? { ...s, sending: null } : s,
-    );
-    const head = marked?.writes[0];
-    if (!head) break;
+    let head: QueuedWrite | undefined;
+    const marked = await change(userId, (s) => {
+      head = nextToSend(s.writes);
+      held = nextRelease(s.writes);
+      return head ? { ...s, sending: head.id } : s.sending ? { ...s, sending: null } : s;
+    });
+    if (!marked || !head) break;
     const answer = await send(head, userId).catch((): Answer => ({ status: 0 }));
     const next = outcome(answer, head);
-    if (next === 'sent') for (const l of sentListeners) l(head);
+    if (next === 'sent')
+      await Promise.all(
+        [...sentListeners].map((l) => Promise.resolve(l(head as QueuedWrite, userId)).catch(() => undefined)),
+      );
     const settled = await change(userId, (s) => {
       const writes =
         next === 'sent' || next === 'drop'
-          ? s.writes.filter((w) => w.id !== head.id)
-          : s.writes.map((w) => (w.id === head.id ? afterAttempt(w, answer) : w));
+          ? s.writes.filter((w) => w.id !== head?.id)
+          : s.writes.map((w) => (w.id === head?.id ? afterAttempt(w, answer) : w));
       return { writes, sending: null };
     });
     if (!settled) break; // signed out meanwhile
@@ -183,6 +251,7 @@ async function drain(send: Sender, userId: string): Promise<ReplayResult> {
     }
     sent++;
   }
+  if (result === 'done') wakeAt(held);
   if (sent > 0) {
     synced();
     channel?.postMessage('synced');

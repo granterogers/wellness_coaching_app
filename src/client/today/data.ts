@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
 import { localUserId } from '@/adapters/auth';
-import { addWrite, onQueueChange, onSent, waitingWrites } from '@/adapters/queue';
+import { addWrite, cancelWrite, holdWrite, onQueueChange, onSent, waitingWrites } from '@/adapters/queue';
 import { supabase } from '@/adapters/supabase';
 import { sendWrite } from '@/adapters/sync';
 import { clientKey, queryClient } from '@/app/queryClient';
@@ -59,9 +59,13 @@ async function loadToday(userId: string): Promise<TodayData> {
 }
 
 // A write the server accepted leaves the queue before the refetch lands: put it into the cached
-// answer first, so the card never flips back to how it was for a moment.
-onSent((write) => {
-  queryClient.setQueryData<TodayData>(clientKey('today'), (data) => data && applySent(data, write));
+// answer first, so the card never flips back for a moment. A read already on its way may predate
+// the write, so it is cancelled (the refetch after the sync replaces it). The key names the account
+// that sent the write, never whoever is signed in by the time it answers.
+onSent(async (write, userId) => {
+  const queryKey = ['client', userId, 'today'];
+  await queryClient.cancelQueries({ queryKey });
+  queryClient.setQueryData<TodayData>(queryKey, (data) => data && applySent(data, write));
 });
 
 export function useToday() {
@@ -84,4 +88,12 @@ export function useWaitingWrites(): QueuedWrite[] {
 /** Saves a write on this device and sends it when it can. */
 export function save(write: QueuedWrite): void {
   void addWrite(write, sendWrite);
+}
+
+/** Takes a held write back (undo). False when it has already gone. */
+export const cancel = cancelWrite;
+
+/** Holds a waiting write until `until`, or lets it go now with null. */
+export function hold(id: string, until: Date | null): void {
+  void holdWrite(id, until);
 }

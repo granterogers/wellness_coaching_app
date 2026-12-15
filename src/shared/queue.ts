@@ -20,7 +20,14 @@ export interface Retry {
   faults?: number;
 }
 
+/** A write kept back for a while (an undo offer still showing). */
+export interface Hold {
+  /** Not sent before this instant (ISO). Stored, so a closed app still sends it later. */
+  holdUntil?: string;
+}
+
 export type QueuedWrite = Retry &
+  Hold &
   (
     | {
         kind: 'tick';
@@ -121,6 +128,34 @@ export function enqueue(
       return was.tried ? [...queue, write] : without(at);
     }
   }
+}
+
+/** What a write is about: its practice and day, or the day's rest. Writes with one key keep order. */
+function keyOf(w: QueuedWrite): string {
+  return w.kind === 'rest' || w.kind === 'unrest' ? `rest:${w.day}` : `item:${w.itemId}:${w.day}`;
+}
+
+const isHeld = (w: QueuedWrite, now: number) => w.holdUntil !== undefined && Date.parse(w.holdUntil) > now;
+
+/**
+ * The write to send next: the first that isn't held, and that no held write about the same thing
+ * comes before (so a held untick never lets its practice's later writes overtake it).
+ */
+export function nextToSend(queue: readonly QueuedWrite[], now: Date = new Date()): QueuedWrite | undefined {
+  const t = now.getTime();
+  const blocked = new Set<string>();
+  for (const w of queue) {
+    if (isHeld(w, t)) blocked.add(keyOf(w));
+    else if (!blocked.has(keyOf(w))) return w;
+  }
+  return undefined;
+}
+
+/** When the earliest held write may go, if any is held. */
+export function nextRelease(queue: readonly QueuedWrite[], now: Date = new Date()): number | null {
+  const t = now.getTime();
+  const times = queue.filter((w) => isHeld(w, t)).map((w) => Date.parse(w.holdUntil as string));
+  return times.length ? Math.min(...times) : null;
 }
 
 /** What an answer to a sent write means for the queue. */

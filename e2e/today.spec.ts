@@ -71,7 +71,7 @@ async function routeToday(
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  const status = new Map<string, string>();
+  const status = new Map<string, string | null>();
   let rest = false;
   await blockBackend(page);
   const log = (req: Request) => {
@@ -88,21 +88,28 @@ async function routeToday(
     if (holdRefetch && seen.days.length > 1) await held;
     await json(
       200,
-      items.map((i) => ({ ...i, status: status.get(i.item_id) ?? i.status, rest_day: rest })),
+      items.map((i) => ({
+        ...i,
+        status: status.has(i.item_id) ? status.get(i.item_id) : i.status,
+        rest_day: rest,
+      })),
     )(route);
   });
   await page.route(`${BACKEND}/rest/v1/rpc/record_completion`, async (route) => {
     log(route.request());
     if (ticks) return ticks(route);
     const body = route.request().postDataJSON() as { item: string; status: string };
-    if (status.get(body.item) !== 'done') status.set(body.item, body.status);
+    const was = status.has(body.item)
+      ? status.get(body.item)
+      : items.find((i) => i.item_id === body.item)?.status;
+    if (was !== 'done') status.set(body.item, body.status);
     await json(200, {})(route);
   });
   await page.route(`${BACKEND}/rest/v1/completions*`, async (route) => {
     log(route.request());
     const itemId = new URL(route.request().url()).searchParams.get('programme_item_id')?.replace('eq.', '');
     if (route.request().method() === 'GET') return json(200, { id: 7 })(route);
-    if (itemId) status.delete(itemId);
+    if (itemId) status.set(itemId, null);
     await route.fulfill({ status: 204 });
   });
   await page.route(`${BACKEND}/rest/v1/feedback*`, async (route) => {
@@ -314,24 +321,21 @@ test.describe('Today @core', () => {
   });
 
   test('“not done yet” is sent once the undo offer ends', async ({ page }) => {
-    const { seen } = await routeToday(page);
+    // The clock is fake from the start, so no real undo timer is left running.
+    await page.clock.install();
+    const { seen } = await routeToday(page, {
+      items: [item('a', { status: 'partial' }), item('b', { title_en: 'Sun salutation' })],
+    });
     await page.goto('/today');
-    await page.getByRole('button', { name: 'About Box breathing' }).click();
-    const details = page.getByRole('dialog', { name: 'Box breathing' });
-    await details.getByRole('button', { name: 'Mark as partly done' }).click();
-    const feel = page.getByRole('dialog', { name: 'How do you feel?' });
-    await expect(feel).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(feel).toBeHidden();
     const box = card(page, 'Box breathing');
     await expect(box).toHaveAttribute('aria-pressed', 'true');
-
-    await page.clock.install();
     await page.getByRole('button', { name: 'About Box breathing' }).click();
+    const details = page.getByRole('dialog', { name: 'Box breathing' });
     await details.getByRole('button', { name: 'Not done yet' }).click();
     await expect(details).toBeHidden();
     await page.mouse.move(0, 0); // a pointer resting on the offer holds it open
     await expect(box).toHaveAttribute('aria-pressed', 'false');
+    await expect(box).toHaveAccessibleDescription('Saved on this device'); // held, but stored
     await page.clock.runFor(4000);
     expect(seen.requests.some((r) => r.method === 'DELETE')).toBe(false);
     await page.clock.runFor(1100);
@@ -340,6 +344,74 @@ test.describe('Today @core', () => {
       .poll(() => seen.requests.some((r) => r.method === 'DELETE' && r.path === '/rest/v1/completions'))
       .toBe(true);
     await expect(box).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('tapping a practice again just after “not done yet” puts it back without deleting it', async ({
+    page,
+  }) => {
+    const { seen } = await routeToday(page, {
+      items: [item('a', { status: 'done' }), item('b', { title_en: 'Sun salutation' })],
+    });
+    await page.goto('/today');
+    const box = card(page, 'Box breathing');
+    await box.click(); // not done…
+    await expect(box).toHaveAttribute('aria-pressed', 'false');
+    await box.click(); // …it was
+    await expect(box).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('dialog', { name: 'How do you feel?' })).toHaveCount(0);
+    await card(page, 'Sun salutation').click();
+    await expect
+      .poll(() => seen.requests.filter((r) => r.path === '/rest/v1/rpc/record_completion').length)
+      .toBe(1);
+    expect(seen.requests.some((r) => r.method === 'DELETE')).toBe(false);
+    expect(seen.requests[0]?.body).toMatchObject({ item: 'b' });
+  });
+
+  test('a held “not done yet” survives the app closing, and is sent later', async ({ page }) => {
+    const { seen } = await routeToday(page, { items: [item('a', { status: 'done' })] });
+    await page.goto('/today');
+    const box = card(page, 'Box breathing');
+    await box.click();
+    await expect(box).toHaveAccessibleDescription('Saved on this device');
+    await page.reload();
+    await expect(card(page, 'Box breathing')).toHaveAttribute('aria-pressed', 'false');
+    await expect
+      .poll(() => seen.requests.some((r) => r.method === 'DELETE' && r.path === '/rest/v1/completions'), {
+        timeout: 15_000,
+      })
+      .toBe(true);
+  });
+
+  test('closing the feeling sheet keeps a picked feeling and its note', async ({ page }) => {
+    const { seen } = await routeToday(page);
+    await page.goto('/today');
+    await card(page, 'Box breathing').click();
+    const sheet = page.getByRole('dialog', { name: 'How do you feel?' });
+    await sheet.getByRole('button', { name: 'Add a note' }).click();
+    const note = sheet.getByRole('textbox', { name: 'Note for Grant' });
+    await expect(note).toBeFocused();
+    await note.fill('Slept badly.');
+    await sheet.getByRole('button', { name: 'Flat' }).click();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    await expect
+      .poll(() => seen.requests.filter((r) => r.path === '/rest/v1/feedback').map((r) => r.body))
+      .toEqual([expect.objectContaining({ mood: 2, note: 'Slept badly.' })]);
+  });
+
+  test('a tap just after midnight logs nothing to the day that has gone', async ({ page }) => {
+    const now = new Date();
+    let start = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 50);
+    if (start > now.getTime()) start -= 24 * 3600 * 1000;
+    const before = new Date(start).toISOString().slice(0, 10);
+    await page.clock.install({ time: start });
+    const { seen } = await routeToday(page, { zone: 'UTC' });
+    await page.goto('/today');
+    await expect(card(page, 'Box breathing')).toBeVisible();
+    await page.clock.runFor(15_000); // past midnight, before the screen's own check
+    await card(page, 'Box breathing').click();
+    await expect.poll(() => seen.days.at(-1)).toBe(plusDays(before, 1));
+    expect(seen.requests.some((r) => r.path === '/rest/v1/rpc/record_completion')).toBe(false);
   });
 
   test('after midnight it loads the new day instead of logging to the old one', async ({ page }) => {
