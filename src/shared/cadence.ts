@@ -36,6 +36,10 @@ export interface Tick {
   scheduledFor: LocalDate;
 }
 
+/**
+ * Everything the rules read. To agree with the server, `items` must include ended versions and
+ * `ticks` must cover the whole ISO week of any day asked about (and the whole range for consistency).
+ */
 export interface Schedule {
   programmes: readonly ScheduleProgramme[];
   items: readonly ScheduleItem[];
@@ -51,12 +55,22 @@ function versionOn(item: ScheduleItem, day: LocalDate): boolean {
   return day >= item.validFrom && (item.validTo === null || day < item.validTo);
 }
 
-/** Ticks of a practice in a programme, any version of its item, from Monday up to (not including) `day`. */
+/** Versions of an item never overlap; an item of the same practice that does is another slot. */
+function overlaps(a: ScheduleItem, b: ScheduleItem): boolean {
+  return (b.validTo === null || a.validFrom < b.validTo) && (a.validTo === null || b.validFrom < a.validTo);
+}
+
+/** Ticks of this item and its other versions, from Monday up to (not including) `day`. */
 function ticksEarlierInWeek(s: Schedule, item: ScheduleItem, day: LocalDate): number {
   const monday = isoWeekStart(day);
   const sameSlot = new Set(
     s.items
-      .filter((i) => i.programmeId === item.programmeId && i.practiceId === item.practiceId)
+      .filter(
+        (i) =>
+          i.programmeId === item.programmeId &&
+          i.practiceId === item.practiceId &&
+          (i.id === item.id || !overlaps(i, item)),
+      )
       .map((i) => i.id),
   );
   return s.ticks.filter((t) => sameSlot.has(t.itemId) && t.scheduledFor >= monday && t.scheduledFor < day)

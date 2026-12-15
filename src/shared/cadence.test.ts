@@ -19,15 +19,39 @@ function must<T>(x: T | undefined): T {
 
 // The worked example supabase/tests/020_today.sql also checks. Week of Monday 2 November 2026; the
 // programme starts on the Tuesday. i4 (twice a week) changes version on Friday; ticks of the old
-// version still count that week.
+// version still count that week; ticks of the same practice in another programme, or in another
+// item running alongside (ix, Tuesdays), don't. An earlier
+// programme ended on the Monday; a draft never shows.
 const programme: ScheduleProgramme = {
   id: 'p',
   status: 'active',
   startsOn: d('2026-11-03'),
   endsOn: d('2026-11-30'),
 };
+const earlier: ScheduleProgramme = {
+  id: 'e',
+  status: 'ended',
+  startsOn: d('2026-11-01'),
+  endsOn: d('2026-11-02'),
+};
+const draft: ScheduleProgramme = {
+  id: 'q',
+  status: 'draft',
+  startsOn: d('2026-11-03'),
+  endsOn: d('2026-11-30'),
+};
 const base = { programmeId: 'p', daysOfWeek: null, timesPerWeek: null, validTo: null } as const;
 const items: ScheduleItem[] = [
+  {
+    ...base,
+    id: 'i0',
+    practiceId: 'x5',
+    cadence: 'specific_days',
+    daysOfWeek: [7],
+    timeOfDay: 'morning',
+    sortOrder: 1,
+    validFrom: d('2026-11-03'),
+  },
   {
     ...base,
     id: 'i1',
@@ -77,15 +101,48 @@ const items: ScheduleItem[] = [
     sortOrder: 2,
     validFrom: d('2026-11-06'),
   },
+  {
+    ...base,
+    id: 'ix',
+    practiceId: 'x4',
+    cadence: 'specific_days',
+    daysOfWeek: [2],
+    timeOfDay: 'anytime',
+    sortOrder: 3,
+    validFrom: d('2026-11-03'),
+  },
+  {
+    ...base,
+    id: 'e4',
+    programmeId: 'e',
+    practiceId: 'x4',
+    cadence: 'daily',
+    timeOfDay: 'morning',
+    sortOrder: 1,
+    validFrom: d('2026-11-01'),
+  },
+  {
+    ...base,
+    id: 'q1',
+    programmeId: 'q',
+    practiceId: 'x1',
+    cadence: 'daily',
+    timeOfDay: 'morning',
+    sortOrder: 1,
+    validFrom: d('2026-11-03'),
+  },
 ];
 const example: Schedule = {
-  programmes: [programme],
+  programmes: [programme, earlier, draft],
   items,
   ticks: [
+    { itemId: 'e4', scheduledFor: d('2026-11-02') },
     { itemId: 'i1', scheduledFor: d('2026-11-03') },
     { itemId: 'i4a', scheduledFor: d('2026-11-03') },
+    { itemId: 'ix', scheduledFor: d('2026-11-03') },
     { itemId: 'i1', scheduledFor: d('2026-11-05') },
     { itemId: 'i4b', scheduledFor: d('2026-11-06') },
+    { itemId: 'i4b', scheduledFor: d('2026-11-08') }, // a third, past the two asked for
   ],
 };
 const ids = (s: Schedule, day: string, includeEnded = false) =>
@@ -93,23 +150,24 @@ const ids = (s: Schedule, day: string, includeEnded = false) =>
 
 describe('dueItems: the worked example', () => {
   it('lists each day morning → evening and follows every cadence', () => {
-    expect(ids(example, '2026-11-02')).toEqual([]); // before the programme starts
-    expect(ids(example, '2026-11-03')).toEqual(['i1', 'i2', 'i4a']);
+    expect(ids(example, '2026-11-02')).toEqual([]); // before it starts; the ended one doesn't show
+    expect(ids(example, '2026-11-03')).toEqual(['i1', 'i2', 'i4a', 'ix']);
     expect(ids(example, '2026-11-04')).toEqual(['i1', 'i3', 'i2', 'i4a']);
     expect(ids(example, '2026-11-05')).toEqual(['i1', 'i2', 'i4a']); // one of two so far
     expect(ids(example, '2026-11-06')).toEqual(['i1', 'i3', 'i2', 'i4b']); // ticked today, so it stays
     expect(ids(example, '2026-11-07')).toEqual(['i1']); // twice already this week
-    expect(ids(example, '2026-11-08')).toEqual(['i1']);
+    expect(ids(example, '2026-11-08')).toEqual(['i0', 'i1', 'i4b']); // ties by id; past the quota but ticked
     expect(ids(example, '2026-11-09')).toEqual(['i1', 'i3', 'i2', 'i4b']); // a new week
     expect(ids(example, '2026-12-01')).toEqual([]); // after it ends
   });
 
   it('leaves out drafts, and ended programmes unless asked', () => {
-    const ended = { ...example, programmes: [{ ...programme, status: 'ended' as const }] };
-    const draft = { ...example, programmes: [{ ...programme, status: 'draft' as const }] };
+    const ended = { ...example, programmes: [{ ...programme, status: 'ended' as const }, earlier, draft] };
+    const drafted = { ...example, programmes: [{ ...programme, status: 'draft' as const }, earlier, draft] };
+    expect(ids(example, '2026-11-02', true)).toEqual(['e4']);
     expect(ids(ended, '2026-11-03')).toEqual([]);
-    expect(ids(ended, '2026-11-03', true)).toEqual(['i1', 'i2', 'i4a']);
-    expect(ids(draft, '2026-11-03', true)).toEqual([]);
+    expect(ids(ended, '2026-11-03', true)).toEqual(['i1', 'i2', 'i4a', 'ix']);
+    expect(ids(drafted, '2026-11-03', true)).toEqual([]);
     expect(ids({ ...example, programmes: [] }, '2026-11-03')).toEqual([]);
   });
 
@@ -117,8 +175,8 @@ describe('dueItems: the worked example', () => {
     const odd: Schedule = {
       programmes: [programme],
       items: [
-        { ...must(items[2]), daysOfWeek: null },
-        { ...must(items[4]), timesPerWeek: null },
+        { ...must(items[3]), daysOfWeek: null },
+        { ...must(items[5]), timesPerWeek: null },
       ],
       ticks: [],
     };
@@ -128,12 +186,12 @@ describe('dueItems: the worked example', () => {
 
 describe('consistency: the worked example', () => {
   it('counts practised of scheduled days, rest days left out', () => {
-    // Scheduled: Tue–Fri and Sun (Mon is before the start, Sat is a rest day). Practised: Tue, Thu, Fri.
+    // Scheduled: Mon (the ended programme) to Fri and Sun; Sat is a rest day. Practised: all but Wed.
     expect(consistency(example, new Set([d('2026-11-07')]), d('2026-11-02'), d('2026-11-08'))).toEqual({
-      practisedDays: 3,
-      scheduledDays: 5,
+      practisedDays: 5,
+      scheduledDays: 6,
     });
-    expect(consistency(example, new Set(), d('2026-11-02'), d('2026-11-02'))).toEqual({
+    expect(consistency(example, new Set(), d('2026-10-31'), d('2026-10-31'))).toEqual({
       practisedDays: 0,
       scheduledDays: 0,
     });
@@ -173,8 +231,13 @@ const arbItem = (n: number) =>
       validTo: r.length === null ? null : addDays(r.validFrom, r.length),
     }));
 const arbSchedule = fc
-  .tuple(fc.array(fc.nat(), { minLength: 1, maxLength: 6 }), arbDay, fc.integer({ min: 0, max: 50 }))
-  .chain(([slots, startsOn, length]) =>
+  .tuple(
+    fc.array(fc.nat(), { minLength: 1, maxLength: 6 }),
+    arbDay,
+    fc.integer({ min: 0, max: 50 }),
+    fc.constantFrom<ScheduleProgramme['status']>('active', 'active', 'ended', 'draft'),
+  )
+  .chain(([slots, startsOn, length, status]) =>
     fc.tuple(...slots.map((_, n) => arbItem(n))).chain((its) =>
       fc
         .array(fc.record({ item: fc.constantFrom(...its.map((i) => i.id)), day: arbDay }), { maxLength: 30 })
@@ -184,7 +247,7 @@ const arbSchedule = fc
             .filter((t) => !seen.has(`${t.item}|${t.day}`) && seen.add(`${t.item}|${t.day}`))
             .map((t) => ({ itemId: t.item, scheduledFor: t.day }));
           return {
-            programmes: [{ id: 'p', status: 'active', startsOn, endsOn: addDays(startsOn, length) }],
+            programmes: [{ id: 'p', status, startsOn, endsOn: addDays(startsOn, length) }],
             items: its,
             ticks,
           };
@@ -199,6 +262,7 @@ describe('dueItems: properties', () => {
         const due = dueItems(s, day);
         const p = must(s.programmes[0]);
         for (const i of due) {
+          expect(p.status).toBe('active');
           expect(day >= p.startsOn && day <= p.endsOn).toBe(true);
           expect(day >= i.validFrom && (i.validTo === null || day < i.validTo)).toBe(true);
           if (i.cadence === 'weekdays') expect(isoDayOfWeek(day)).toBeLessThanOrEqual(5);
@@ -220,12 +284,45 @@ describe('dueItems: properties', () => {
           const item = must(s.items.find((i) => i.id === t.itemId));
           const p = must(s.programmes[0]);
           const live =
+            p.status === 'active' &&
             t.scheduledFor >= p.startsOn &&
             t.scheduledFor <= p.endsOn &&
             t.scheduledFor >= item.validFrom &&
             (item.validTo === null || t.scheduledFor < item.validTo);
           if (live && item.cadence === 'times_per_week')
             expect(dueItems(s, t.scheduledFor).map((i) => i.id)).toContain(item.id);
+        }
+      }),
+    );
+  });
+
+  it('lists every item that should be there', () => {
+    fc.assert(
+      fc.property(arbSchedule, arbDay, (s, day) => {
+        const p = must(s.programmes[0]);
+        const listed = new Set(dueItems(s, day).map((i) => i.id));
+        const dow = isoDayOfWeek(day);
+        const weekTicks = (practiceId: string) =>
+          s.ticks.filter(
+            (t) =>
+              t.scheduledFor >= isoWeekStart(day) &&
+              t.scheduledFor < day &&
+              s.items.some((i) => i.id === t.itemId && i.practiceId === practiceId),
+          ).length;
+        for (const i of s.items) {
+          const on =
+            p.status === 'active' &&
+            day >= p.startsOn &&
+            day <= p.endsOn &&
+            day >= i.validFrom &&
+            (i.validTo === null || day < i.validTo);
+          const due =
+            i.cadence === 'daily' ||
+            (i.cadence === 'weekdays' && dow <= 5) ||
+            (i.cadence === 'specific_days' && (i.daysOfWeek ?? []).includes(dow)) ||
+            (i.cadence === 'times_per_week' && weekTicks(i.practiceId) === 0);
+          if (on && due) expect(listed.has(i.id)).toBe(true);
+          if (!on) expect(listed.has(i.id)).toBe(false);
         }
       }),
     );

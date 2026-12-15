@@ -10,7 +10,31 @@
 --   daily: every day; weekdays: Monday–Friday; specific_days: the listed ISO weekdays;
 --   times_per_week N: every day of the ISO week until N ticks of that practice in that programme
 --   are in (counted before the day, so a practice ticked today stays on today's list). Ticks of
---   earlier versions of the item count, so a mid-week change doesn't reset the week.
+--   earlier and later versions of the item count, so a mid-week change doesn't reset the week;
+--   another item of the same practice running at the same time (its dates overlap this one's) is
+--   a different slot, and its ticks don't.
+
+-- A programme that ends stops being due the day after: ending it early (the coach, or the link
+-- ending) brings ends_on back to the client's today, so days nobody could practise never count as
+-- missed. Fires after programmes_guard (triggers run in name order), so the guard judges the
+-- request as made.
+create function app.programmes_settle_end() returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.status = 'ended' and old.status is distinct from 'ended' then
+    new.ends_on := least(new.ends_on, greatest(new.starts_on, coalesce(
+      (select (now() at time zone pr.timezone)::date from public.profiles pr where pr.id = new.client_id),
+      current_date)));
+  end if;
+  return new;
+end
+$$;
+create trigger programmes_settle_end before update of status on public.programmes
+  for each row execute function app.programmes_settle_end();
+update public.programmes set ends_on = greatest(starts_on, current_date)
+ where status = 'ended' and ends_on > current_date;
 
 create function app.due_items(client uuid, day date, include_ended boolean)
 returns table (item_id uuid, programme_id uuid, practice_id uuid, time_of_day text, sort_order integer,
@@ -34,6 +58,7 @@ as $$
              select count(*) from public.completions c2
                join public.programme_items i2 on i2.id = c2.programme_item_id
               where i2.programme_id = i.programme_id and i2.practice_id = i.practice_id
+                and (i2.id = i.id or not daterange(i2.valid_from, i2.valid_to) && daterange(i.valid_from, i.valid_to))
                 and c2.client_id = due_items.client
                 and c2.scheduled_for >= due_items.day - (extract(isodow from due_items.day)::int - 1)
                 and c2.scheduled_for < due_items.day) < i.times_per_week
@@ -66,6 +91,7 @@ grant execute on function public.todays_items(uuid, date) to authenticated, serv
 -- Consistency in words (brief §8: "5 of the last 7 days"): of the days from..to on which something
 -- was due (live and ended programmes) and that weren't rest days, how many had at least one tick.
 -- Pass to_date no later than today; a day that hasn't happened counts as due and not practised.
+-- Nulls for a caller who can't see the client's ticks.
 create function public.consistency(client uuid, from_date date, to_date date)
 returns table (practised_days integer, scheduled_days integer)
 language plpgsql stable
@@ -75,11 +101,18 @@ begin
   if from_date is null or to_date is null or to_date < from_date or to_date - from_date > 400 then
     raise exception 'pick a range of 1 to 401 days' using errcode = '22023';
   end if;
+  -- Only someone who can see the ticks gets an answer: the client, or their coach with consent.
+  -- Anyone else would read "0 of N", which isn't true.
+  if consistency.client is distinct from (select auth.uid())
+     and not (app.is_coach() and app.coach_reads_health(consistency.client)) then
+    return query select null::integer, null::integer;
+    return;
+  end if;
   return query
   with scheduled as (
-    select g::date as day from pg_catalog.generate_series(from_date, to_date, interval '1 day') g
-     where not exists (select 1 from public.rest_days r where r.client_id = consistency.client and r.local_date = g::date)
-       and exists (select 1 from app.due_items(consistency.client, g::date, true)))
+    select from_date + n as day from pg_catalog.generate_series(0, to_date - from_date) n
+     where not exists (select 1 from public.rest_days r where r.client_id = consistency.client and r.local_date = from_date + n)
+       and exists (select 1 from app.due_items(consistency.client, from_date + n, true)))
   select (count(*) filter (where exists (
            select 1 from public.completions c where c.client_id = consistency.client and c.scheduled_for = s.day)))::int,
          count(*)::int
