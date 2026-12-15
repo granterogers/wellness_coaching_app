@@ -348,6 +348,20 @@ else may cost money without asking first.
   (ticks in an ended programme are history). The coach reads ticks on their own programmes, past the
   invite, with consent.
 
+- 2026-12-15 · Rest days, feedback, voice notes and reflections are health data: the client logs
+  them only while linked with current consent (`app.i_can_log()`), always reads their own, and the
+  coach reads them past the invite with consent. A rest day is for today or the past week (never
+  ahead), within the weekly allowance per ISO week; a per-client lock makes two devices queue, so
+  only one gets the last rest day. Feedback is one per tick, on the client's own tick in an active
+  programme, and goes when the tick is undone; a voice note attached to it stays, on its own.
+  Voice notes never change after upload except `heard_by_coach_at` (`mark_voice_note_heard`, coach
+  at AAL2 with consent). Reflections are one per ISO week (`week_start` a Monday, not ahead).
+- 2026-12-15 · The `voice-notes` bucket is private, 2 MiB per file, `audio/mp4` or `audio/webm`,
+  names `{client_id}/{uuid}.{m4a|webm}`. Clients upload and remove their own while they may log;
+  the coach reads with consent. No update policy, so a file is never overwritten. Storage rows are
+  deleted only through the Storage API (Supabase blocks direct SQL deletes), so `delete-account`
+  removes files first (brief §8).
+
 ## Brand
 
 - 2026-12-14 · Practice tints approved by the coach (in chat with Claude, 2026-12-14: "Tints:

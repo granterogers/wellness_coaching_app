@@ -92,7 +92,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 
 - [x] Practices, programmes, versioned programme items and completions: RLS, lifecycle guards,
       `record_completion` (idempotent upsert), 53 pgTAP tests
-- [ ] Rest days (weekly allowance trigger), feedback, voice notes (+ storage), reflections
+- [x] Rest days (weekly allowance, concurrency-safe), feedback, voice notes (+ private bucket and
+      `mark_voice_note_heard`), reflections: RLS, guards, 65 pgTAP tests, rest-day concurrency test
 - [ ] `todays_items`, `consistency`, `export_my_data`
 - [x] Concurrency test for `record_completion` (parallel replays and two devices,
       `supabase/functions/tests/record_completion_test.ts`)
