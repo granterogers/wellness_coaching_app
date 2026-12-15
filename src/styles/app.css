@@ -738,6 +738,47 @@
     block-size: var(--skeleton-tall);
     inline-size: 60%;
   }
+  /* Client app: the screen scrolls above a fixed bottom tab bar (brief §8). */
+  .client-shell {
+    min-block-size: 100dvh;
+    padding-block-end: calc(var(--tab-bar) + env(safe-area-inset-bottom));
+  }
+  .client-page {
+    display: grid;
+    gap: var(--space-6);
+    max-inline-size: var(--measure);
+    margin-inline: auto;
+    padding: var(--space-8) var(--gutter-mobile);
+  }
+  .tabbar {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    padding-block-end: env(safe-area-inset-bottom);
+    background: var(--color-surface);
+    border-block-start: var(--hairline) solid var(--color-rule);
+  }
+  .tab {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: var(--space-1);
+    min-block-size: max(var(--tab-bar), var(--tap-min));
+    color: var(--color-muted);
+    font-size: var(--text-caption);
+    line-height: var(--leading-caption);
+    text-decoration: none;
+  }
+  .tab[aria-current='page'] {
+    color: var(--color-ink);
+  }
+  .tab:focus-visible {
+    outline: var(--focus-ring) solid var(--color-focus);
+    outline-offset: calc(-1 * var(--focus-ring));
+  }
+
   .state {
     display: grid;
     justify-items: center;

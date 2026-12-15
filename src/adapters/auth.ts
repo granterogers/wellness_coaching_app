@@ -73,6 +73,12 @@ export function hasLocalSession(): boolean {
   return storedSession() !== null;
 }
 
+/** The signed-in account's id as stored on this device, or null. Local and synchronous. */
+export function localUserId(): string | null {
+  const id = storedSession()?.user?.id;
+  return typeof id === 'string' && id !== '' ? id : null;
+}
+
 const activatedKey = (userId: string) => `grw-activated:${userId}`;
 const coachKey = (userId: string) => `grw-coach:${userId}`;
 const coachListeners = new Set<() => void>();

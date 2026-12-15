@@ -167,5 +167,24 @@
     "error": "La invitación no se ha enviado. Inténtalo de nuevo en un momento.",
     "keptDetails": "Ya había entrado antes, así que se han mantenido su nombre e idioma guardados.",
     "unknown": "Aún no hay respuesta, así que puede que se haya enviado o no. Puedes pulsar Invitar otra vez sin problema."
+  },
+  "tabs": {
+    "label": "Principal",
+    "today": "Hoy",
+    "week": "Semana",
+    "sessions": "Sesiones",
+    "me": "Yo"
+  },
+  "week": {
+    "title": "Tu semana",
+    "empty": "Tu semana se irá llenando a medida que practiques."
+  },
+  "sessions": {
+    "title": "Sesiones",
+    "empty": "Aún no tienes sesiones reservadas."
+  },
+  "me": {
+    "title": "Yo",
+    "signOut": "Cerrar sesión"
   }
 }
