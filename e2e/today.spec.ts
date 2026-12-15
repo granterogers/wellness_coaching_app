@@ -39,6 +39,8 @@ const json = (status: number, body: unknown) => (route: Route) =>
 
 interface Seen {
   requests: { method: string; path: string; body: unknown }[];
+  /** The local dates todays_items was asked for, in order. */
+  days: string[];
 }
 
 /**
@@ -53,10 +55,22 @@ async function routeToday(
       item('b', { type: 'yoga', title_en: 'Sun salutation', time_of_day: 'evening', duration_min: 20 }),
     ],
     ticks,
-  }: { items?: ReturnType<typeof item>[]; ticks?: (route: Route) => Promise<void> } = {},
+    zone = ZONE,
+    holdRefetch = false,
+  }: {
+    items?: ReturnType<typeof item>[];
+    ticks?: (route: Route) => Promise<void>;
+    zone?: string;
+    /** Every todays_items read after the first waits until `release()`. */
+    holdRefetch?: boolean;
+  } = {},
 ) {
   const today = isoDay(new Date());
-  const seen: Seen = { requests: [] };
+  const seen: Seen = { requests: [], days: [] };
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   const status = new Map<string, string>();
   let rest = false;
   await blockBackend(page);
@@ -64,17 +78,19 @@ async function routeToday(
     const url = new URL(req.url());
     seen.requests.push({ method: req.method(), path: url.pathname, body: req.postDataJSON() as unknown });
   };
-  await page.route(`${BACKEND}/rest/v1/profiles*`, json(200, { full_name: 'Ana López', timezone: ZONE }));
+  await page.route(`${BACKEND}/rest/v1/profiles*`, json(200, { full_name: 'Ana López', timezone: zone }));
   await page.route(
     `${BACKEND}/rest/v1/programmes*`,
     json(200, [{ starts_on: plusDays(today, -2), ends_on: plusDays(today, 87) }]),
   );
-  await page.route(`${BACKEND}/rest/v1/rpc/todays_items`, (route) =>
-    json(
+  await page.route(`${BACKEND}/rest/v1/rpc/todays_items`, async (route) => {
+    seen.days.push((route.request().postDataJSON() as { local_date: string }).local_date);
+    if (holdRefetch && seen.days.length > 1) await held;
+    await json(
       200,
       items.map((i) => ({ ...i, status: status.get(i.item_id) ?? i.status, rest_day: rest })),
-    )(route),
-  );
+    )(route);
+  });
   await page.route(`${BACKEND}/rest/v1/rpc/record_completion`, async (route) => {
     log(route.request());
     if (ticks) return ticks(route);
@@ -98,7 +114,7 @@ async function routeToday(
     rest = route.request().method() === 'POST';
     await route.fulfill({ status: rest ? 201 : 204 });
   });
-  return { seen, today };
+  return { seen, today, release };
 }
 
 const card = (page: Page, name: RegExp | string) =>
@@ -253,6 +269,93 @@ test.describe('Today @core', () => {
     await expect(sheet).toBeHidden();
     await expect(box).toHaveAttribute('aria-pressed', 'true');
     await expect(box).toHaveAccessibleDescription('Saved on this device');
+  });
+
+  test('a sent tick stays ticked while the list reloads', async ({ page }) => {
+    const { seen, release } = await routeToday(page, { holdRefetch: true });
+    await page.goto('/today');
+    const box = card(page, 'Box breathing');
+    await box.click();
+    const sheet = page.getByRole('dialog', { name: 'How do you feel?' });
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    // Sent, out of the queue, and the reload is on its way but not back.
+    await expect.poll(() => seen.days.length).toBe(2);
+    await expect(box).not.toHaveAccessibleDescription('Saved on this device');
+    await expect(box).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('img', { name: '1 of 2 practices done today' })).toBeVisible();
+    release();
+    await expect(box).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('“not done yet” waits out the undo offer, so undo keeps the feeling logged', async ({ page }) => {
+    const { seen } = await routeToday(page);
+    await page.goto('/today');
+    const box = card(page, 'Box breathing');
+    await box.click();
+    const sheet = page.getByRole('dialog', { name: 'How do you feel?' });
+    await sheet.getByRole('button', { name: 'Steady' }).click();
+    await expect.poll(() => seen.requests.some((r) => r.path === '/rest/v1/feedback')).toBe(true);
+
+    await box.click(); // not done after all…
+    await expect(box).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByRole('status').filter({ hasText: 'Marked as not done' })).toBeVisible();
+    await page.getByRole('button', { name: 'Undo' }).click(); // …it was
+    await expect(box).toHaveAttribute('aria-pressed', 'true');
+    await expect(box).toBeFocused();
+
+    // A later write goes through, and nothing was deleted before it.
+    await card(page, 'Sun salutation').click();
+    await expect
+      .poll(() => seen.requests.filter((r) => r.path === '/rest/v1/rpc/record_completion').length)
+      .toBe(2);
+    expect(seen.requests.some((r) => r.method === 'DELETE')).toBe(false);
+  });
+
+  test('“not done yet” is sent once the undo offer ends', async ({ page }) => {
+    const { seen } = await routeToday(page);
+    await page.goto('/today');
+    await page.getByRole('button', { name: 'About Box breathing' }).click();
+    const details = page.getByRole('dialog', { name: 'Box breathing' });
+    await details.getByRole('button', { name: 'Mark as partly done' }).click();
+    const feel = page.getByRole('dialog', { name: 'How do you feel?' });
+    await expect(feel).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(feel).toBeHidden();
+    const box = card(page, 'Box breathing');
+    await expect(box).toHaveAttribute('aria-pressed', 'true');
+
+    await page.clock.install();
+    await page.getByRole('button', { name: 'About Box breathing' }).click();
+    await details.getByRole('button', { name: 'Not done yet' }).click();
+    await expect(details).toBeHidden();
+    await page.mouse.move(0, 0); // a pointer resting on the offer holds it open
+    await expect(box).toHaveAttribute('aria-pressed', 'false');
+    await page.clock.runFor(4000);
+    expect(seen.requests.some((r) => r.method === 'DELETE')).toBe(false);
+    await page.clock.runFor(1100);
+    await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+    await expect
+      .poll(() => seen.requests.some((r) => r.method === 'DELETE' && r.path === '/rest/v1/completions'))
+      .toBe(true);
+    await expect(box).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('after midnight it loads the new day instead of logging to the old one', async ({ page }) => {
+    // Half a minute before midnight UTC, at most a day ago (the test session stays valid).
+    const now = new Date();
+    let start = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 30);
+    if (start > now.getTime()) start -= 24 * 3600 * 1000;
+    const before = new Date(start).toISOString().slice(0, 10);
+    await page.clock.install({ time: start });
+    const { seen } = await routeToday(page, { zone: 'UTC' });
+    await page.goto('/today');
+    await expect(card(page, 'Box breathing')).toBeVisible();
+    expect(seen.days).toEqual([before]);
+    await page.clock.runFor(61_000);
+    await expect.poll(() => seen.days.at(-1)).toBe(plusDays(before, 1));
+    await expect(card(page, 'Box breathing')).toBeVisible();
   });
 
   test('nothing due reads calmly', async ({ page }) => {

@@ -10,6 +10,7 @@ vi.mock('./supabase', () => ({
 }));
 const {
   addWrite,
+  onSent,
   onSynced,
   replay,
   resetQueueCache,
@@ -74,6 +75,19 @@ describe('the queue', () => {
     expect(seen).toEqual(['a', 'b']);
     expect(waitingWrites()).toEqual([]);
     expect(synced).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells listeners about each accepted write while it is still waiting, and not about others', async () => {
+    await addOffline(tick('a'));
+    await addOffline(tick('b', 'i2'));
+    const seen: { id: string; stillWaiting: boolean }[] = [];
+    const off = onSent((w) =>
+      seen.push({ id: w.id, stillWaiting: waitingWrites().some((x) => x.id === w.id) }),
+    );
+    const answers: Answer[] = [{ status: 403, code: '42501' }];
+    await replay(() => Promise.resolve(answers.shift() ?? { status: 201 }));
+    off();
+    expect(seen).toEqual([{ id: 'b', stillWaiting: true }]);
   });
 
   it('drops what the server refuses for good, stops on auth, and treats a thrown send as offline', async () => {

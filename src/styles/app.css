@@ -864,6 +864,9 @@
     box-shadow: var(--shadow-sheet);
     outline: none;
   }
+  .sheet-inner {
+    display: contents;
+  }
   .sheet-handle {
     justify-self: center;
     inline-size: var(--sheet-handle-w);

@@ -31,6 +31,7 @@ let version = 0;
 let loading: string | null = null;
 const listeners = new Set<() => void>();
 const syncedListeners = new Set<() => void>();
+const sentListeners = new Set<(write: QueuedWrite) => void>();
 
 // Other tabs hear about changes, so their "Saved on this device" marks and data stay current.
 const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('grw-queue');
@@ -132,6 +133,15 @@ export function onSynced(listener: () => void): () => void {
 }
 
 /**
+ * Called in this tab when the server accepted a write, just before it leaves the queue, so a
+ * screen can put it into its cached data first and never flash the state from before the write.
+ */
+export function onSent(listener: (write: QueuedWrite) => void): () => void {
+  sentListeners.add(listener);
+  return () => sentListeners.delete(listener);
+}
+
+/**
  * Adds a write (folding it into what's waiting) and tries to send straight away. Resolves to
  * whether it was saved: false only when nobody is signed in here.
  */
@@ -158,6 +168,7 @@ async function drain(send: Sender, userId: string): Promise<ReplayResult> {
     if (!head) break;
     const answer = await send(head, userId).catch((): Answer => ({ status: 0 }));
     const next = outcome(answer, head);
+    if (next === 'sent') for (const l of sentListeners) l(head);
     const settled = await change(userId, (s) => {
       const writes =
         next === 'sent' || next === 'drop'

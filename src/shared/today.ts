@@ -143,3 +143,32 @@ export function undoOf(
       return null;
   }
 }
+
+/**
+ * Puts a write the server just accepted into the cached server answer, so the screen keeps showing
+ * it while the refetch runs (it leaves the queue first). Writes for another day change nothing.
+ * Done stays done, as on the server.
+ */
+export function applySent<T extends { day: LocalDate; items: readonly TodayItem[] }>(
+  data: T,
+  write: QueuedWrite,
+): T {
+  if (write.day !== data.day) return data;
+  const items = data.items.map((item): TodayItem => {
+    switch (write.kind) {
+      case 'tick':
+        return item.item_id === write.itemId
+          ? { ...item, status: item.status === 'done' ? 'done' : write.status }
+          : item;
+      case 'untick':
+        return item.item_id === write.itemId ? { ...item, status: null } : item;
+      case 'rest':
+        return { ...item, rest_day: true };
+      case 'unrest':
+        return { ...item, rest_day: false };
+      case 'feedback':
+        return item;
+    }
+  });
+  return { ...data, items };
+}

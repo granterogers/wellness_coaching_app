@@ -2,7 +2,16 @@ import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { asLocalDate, addDays } from './time';
 import type { QueuedWrite } from './queue';
-import { firstName, greeting, localHour, programmeDay, todayView, undoOf, type TodayItem } from './today';
+import {
+  applySent,
+  firstName,
+  greeting,
+  localHour,
+  programmeDay,
+  todayView,
+  undoOf,
+  type TodayItem,
+} from './today';
 
 const day = asLocalDate('2026-11-03');
 const item = (id: string, over: Partial<TodayItem> = {}): TodayItem => ({
@@ -162,5 +171,67 @@ describe('undoOf', () => {
     expect(
       undoOf({ kind: 'feedback', id: 'f', itemId: 'a', day, mood: 3, note: null }, null, 'u', now, tz),
     ).toBeNull();
+  });
+});
+
+describe('applySent', () => {
+  const data = { day, items: [item('a'), item('b', { status: 'done' })] };
+  const tick = (itemId: string, status: 'done' | 'partial', on = day): QueuedWrite => ({
+    kind: 'tick',
+    id: `t-${itemId}`,
+    itemId,
+    day: on,
+    tz: 'Europe/London',
+    status,
+    completedAt: 'T',
+  });
+
+  it('puts an accepted write into the server answer, keeping done as done', () => {
+    expect(applySent(data, tick('a', 'partial')).items.map((i) => i.status)).toEqual(['partial', 'done']);
+    expect(applySent(data, tick('b', 'partial')).items.map((i) => i.status)).toEqual([null, 'done']);
+    const unticked = applySent(data, { kind: 'untick', id: 'u', itemId: 'b', day });
+    expect(unticked.items.map((i) => i.status)).toEqual([null, null]);
+    const rested = applySent(data, { kind: 'rest', id: 'r', day });
+    expect(rested.items.every((i) => i.rest_day)).toBe(true);
+    expect(applySent(rested, { kind: 'unrest', id: 'r2', day }).items.some((i) => i.rest_day)).toBe(false);
+    const feedback: QueuedWrite = { kind: 'feedback', id: 'f', itemId: 'a', day, mood: 3, note: null };
+    expect(applySent(data, feedback)).toEqual(data);
+  });
+
+  it('leaves another day alone', () => {
+    expect(applySent(data, tick('a', 'done', addDays(day, -1)))).toBe(data);
+  });
+
+  it('never changes what the screen shows when the head write leaves the queue', () => {
+    const status = fc.constantFrom<'done' | 'partial' | null>('done', 'partial', null);
+    const write = fc.oneof(
+      fc
+        .record({
+          itemId: fc.constantFrom('a', 'b'),
+          status: fc.constantFrom<'done' | 'partial'>('done', 'partial'),
+        })
+        .map(({ itemId, status: s }) => tick(itemId, s)),
+      fc.constantFrom('a', 'b').map((itemId): QueuedWrite => ({ kind: 'untick', id: 'u', itemId, day })),
+      fc.constantFrom<QueuedWrite>({ kind: 'rest', id: 'r', day }, { kind: 'unrest', id: 'r', day }),
+    );
+    fc.assert(
+      fc.property(
+        status,
+        status,
+        fc.boolean(),
+        fc.array(write, { minLength: 1, maxLength: 6 }),
+        (sa, sb, rest, queue) => {
+          const server = {
+            day,
+            items: [item('a', { status: sa, rest_day: rest }), item('b', { status: sb, rest_day: rest })],
+          };
+          const [head, ...rest_] = queue as [QueuedWrite, ...QueuedWrite[]];
+          const before = todayView(server.items, queue, day, 'en');
+          const after = todayView(applySent(server, head).items, rest_, day, 'en');
+          expect(after.cards.map((c) => c.status)).toEqual(before.cards.map((c) => c.status));
+          expect(after.rest).toBe(before.rest);
+        },
+      ),
+    );
   });
 });

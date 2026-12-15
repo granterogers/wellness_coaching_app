@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Drawer } from 'vaul';
 import { MOODS, type Mood } from '@/shared/practice';
@@ -8,11 +8,17 @@ import { Button } from '@/ui/Button';
 /** How long the sheet waits, untouched, before closing itself (brief §8). */
 export const IDLE_CLOSE_MS = 5000;
 
+interface Picked {
+  mood: Mood;
+  note: string;
+}
+
 /**
  * "How do you feel?" after a tick (brief §8). One tap on a mood saves it and closes the sheet.
  * With "Add a note" open, a tap picks the mood instead and "Save note" sends both (every note
- * goes with a mood). The completion is already saved, so closing loses nothing. Closes itself
- * after IDLE_CLOSE_MS untouched; any interaction restarts the wait, and typing holds it open.
+ * goes with a mood). The completion is already saved, so closing early loses nothing; once a mood
+ * is picked, closing in any way saves it with the note so far. Closes itself after IDLE_CLOSE_MS
+ * untouched, until "Add a note" is opened; any interaction restarts the wait.
  */
 export function FeelSheet({
   open,
@@ -23,57 +29,90 @@ export function FeelSheet({
   onClose: () => void;
   onSave: (mood: Mood, note: string | null) => void;
 }) {
+  const picked = useRef<Picked | null>(null);
+  const close = () => {
+    const kept = picked.current;
+    picked.current = null;
+    if (kept) onSave(kept.mood, kept.note.trim() || null);
+    else onClose();
+  };
+  const save = (mood: Mood, note: string | null) => {
+    picked.current = null;
+    onSave(mood, note);
+  };
   return (
     <Drawer.Root
       open={open}
       onOpenChange={(next) => {
-        if (!next) onClose();
+        if (!next) close();
       }}
     >
       <Drawer.Portal>
         <Drawer.Overlay className="sheet-overlay" />
-        {/* The content unmounts when the sheet closes, so each opening starts fresh. */}
-        <FeelContent onClose={onClose} onSave={onSave} />
+        <Drawer.Content className="sheet">
+          {/* The body unmounts once the sheet has closed, so each opening starts fresh. */}
+          <FeelBody picked={picked} onIdle={close} onSave={save} />
+        </Drawer.Content>
       </Drawer.Portal>
     </Drawer.Root>
   );
 }
 
-function FeelContent({
-  onClose,
+function FeelBody({
+  picked: pickedRef,
+  onIdle,
   onSave,
 }: {
-  onClose: () => void;
+  picked: RefObject<Picked | null>;
+  onIdle: () => void;
   onSave: (mood: Mood, note: string | null) => void;
 }) {
   const { t } = useTranslation();
   const [noteOpen, setNoteOpen] = useState(false);
   const [note, setNote] = useState('');
   const [picked, setPicked] = useState<Mood | null>(null);
-  const [typing, setTyping] = useState(false);
   const [touched, setTouched] = useState(0);
   const noteId = useId();
-  const closeRef = useRef(onClose);
+  const noteField = useRef<HTMLTextAreaElement>(null);
+  const idleRef = useRef(onIdle);
   useEffect(() => {
-    closeRef.current = onClose;
-  }, [onClose]);
+    idleRef.current = onIdle;
+  }, [onIdle]);
+
+  // What closing the sheet would save.
+  useEffect(() => {
+    pickedRef.current = picked === null ? null : { mood: picked, note };
+  }, [pickedRef, picked, note]);
 
   useEffect(() => {
-    if (typing) return;
+    if (noteOpen) return;
     const timer = setTimeout(() => {
-      closeRef.current();
+      idleRef.current();
     }, IDLE_CLOSE_MS);
     return () => {
       clearTimeout(timer);
     };
-  }, [typing, touched]);
+  }, [noteOpen, touched]);
 
-  const touch = () => {
-    setTouched((n) => n + 1);
-  };
+  useEffect(() => {
+    if (noteOpen) noteField.current?.focus();
+  }, [noteOpen]);
+
+  // Any interaction inside the sheet restarts the idle wait.
+  const watch = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const touch = () => {
+      setTouched((n) => n + 1);
+    };
+    const events = ['pointerdown', 'keydown', 'focusin'] as const;
+    for (const name of events) el.addEventListener(name, touch);
+    return () => {
+      for (const name of events) el.removeEventListener(name, touch);
+    };
+  }, []);
 
   return (
-    <Drawer.Content className="sheet" onPointerDown={touch} onKeyDown={touch}>
+    <div className="sheet-inner" ref={watch}>
       <div className="sheet-handle" aria-hidden="true" />
       <Drawer.Title className="font-display text-prompt">{t('today.feelTitle')}</Drawer.Title>
       <Drawer.Description className="sheet-body">{t('today.feelBody')}</Drawer.Description>
@@ -107,6 +146,7 @@ function FeelContent({
           </label>
           <textarea
             id={noteId}
+            ref={noteField}
             className="field-input"
             rows={3}
             maxLength={1000}
@@ -114,13 +154,6 @@ function FeelContent({
             value={note}
             onChange={(e) => {
               setNote(e.target.value);
-            }}
-            onFocus={() => {
-              setTyping(true);
-            }}
-            onBlur={() => {
-              setTyping(false);
-              touch();
             }}
           />
           {picked === null && (
@@ -136,7 +169,6 @@ function FeelContent({
         <button
           type="button"
           className="sheet-more"
-          aria-expanded={false}
           onClick={() => {
             setNoteOpen(true);
           }}
@@ -145,6 +177,6 @@ function FeelContent({
           <span>{t('today.addNote')}</span>
         </button>
       )}
-    </Drawer.Content>
+    </div>
   );
 }

@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
 import { localUserId } from '@/adapters/auth';
-import { addWrite, onQueueChange, waitingWrites } from '@/adapters/queue';
+import { addWrite, onQueueChange, onSent, waitingWrites } from '@/adapters/queue';
 import { supabase } from '@/adapters/supabase';
 import { sendWrite } from '@/adapters/sync';
-import { clientKey } from '@/app/queryClient';
+import { clientKey, queryClient } from '@/app/queryClient';
 import type { QueuedWrite } from '@/shared/queue';
 import { localDateIn, type LocalDate } from '@/shared/time';
-import type { ProgrammeDates, TodayItem } from '@/shared/today';
+import { applySent, type ProgrammeDates, type TodayItem } from '@/shared/today';
 
 export interface TodayData {
   name: string;
@@ -57,6 +57,12 @@ async function loadToday(userId: string): Promise<TodayData> {
     programmes: programmes.data,
   };
 }
+
+// A write the server accepted leaves the queue before the refetch lands: put it into the cached
+// answer first, so the card never flips back to how it was for a moment.
+onSent((write) => {
+  queryClient.setQueryData<TodayData>(clientKey('today'), (data) => data && applySent(data, write));
+});
 
 export function useToday() {
   const userId = localUserId();
