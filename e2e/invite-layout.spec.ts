@@ -34,11 +34,18 @@ test('the invite button keeps its width while sending, and the chevron sits in t
   });
 
   await openSignedIn(page, coachSession('aal2', FACTORS));
-  const select = page.getByRole('combobox', { name: 'Time zone' });
-  const chevron = page.locator('.field-select-glyph');
-  const box = await select.boundingBox();
-  const glyph = await chevron.boundingBox();
-  if (!box || !glyph) throw new Error('select or chevron not rendered');
+  await expect(page.getByRole('combobox', { name: 'Time zone' })).toBeVisible();
+  // Both rects from one layout, after the fonts have swapped in.
+  const { box, glyph } = await page.evaluate(async () => {
+    await document.fonts.ready;
+    const rect = (selector: string) => {
+      const el = document.querySelector(selector);
+      if (!el) throw new Error(`${selector} not rendered`);
+      const r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height };
+    };
+    return { box: rect('.field-select > select'), glyph: rect('.field-select-glyph') };
+  });
   expect(glyph.x).toBeGreaterThan(box.x);
   expect(glyph.x + glyph.width).toBeLessThan(box.x + box.width);
   expect(Math.abs(glyph.y + glyph.height / 2 - (box.y + box.height / 2))).toBeLessThanOrEqual(1);
@@ -46,12 +53,14 @@ test('the invite button keeps its width while sending, and the chevron sits in t
   await page.getByRole('textbox', { name: 'Name' }).fill('Ana Ruiz');
   await page.getByRole('textbox', { name: 'Email' }).fill('ana@example.com');
   const button = page.getByRole('button', { name: 'Invite' });
-  const before = await button.boundingBox();
+  // Layout size, not the bounding box: the press animation scales the button for a moment.
+  const size = () => button.evaluate((el: HTMLElement) => [el.offsetWidth, el.offsetHeight]);
+  const before = await size();
   await button.click();
   await expect(button).toHaveAttribute('aria-busy', 'true');
-  const during = await button.boundingBox();
-  expect(during?.width).toBe(before?.width);
-  expect(during?.height).toBe(before?.height);
+  // The label is transparent, not hidden, so it still names the button.
+  await expect(button).toHaveAccessibleName('Invite');
+  expect(await size()).toEqual(before);
 
   release();
   await expect(page.getByText('Invite sent to Ana Ruiz.')).toBeVisible();

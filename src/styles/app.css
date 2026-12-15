@@ -693,6 +693,11 @@
   }
   /* Forced colours drop backgrounds and shadows, so the chosen segment needs an outline. */
   @media (forced-colors: active) {
+    /* Forced colours drop box-shadows, which draw the fields' edges. */
+    .field-input {
+      outline: var(--hairline) solid CanvasText;
+      outline-offset: calc(-1 * var(--hairline));
+    }
     .segment:has(> .segment-input:checked) {
       outline: var(--focus-ring) solid Highlight;
       outline-offset: calc(-1 * var(--focus-ring));
