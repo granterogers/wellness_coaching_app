@@ -113,8 +113,9 @@ Not started. Carried in from Phase 3 decisions:
 - Mark a PR ready **before** pushing to it, not straight after: two runs started in the same second,
   and the push's run (its event still said draft) cancelled the full-lane one (PR #11).
 - The WebKit job installs system libraries from the Ubuntu mirror on every run; a slow mirror once
-  pushed it past its 15-minute limit before any test ran (PR #9, passed on re-run). If it recurs, make
-  that install sturdier in its own PR.
+  pushed it past its 15-minute limit before any test ran (PR #9, passed on re-run). It recurred on
+  PR #17, so the Playwright setup action now keeps apt's downloaded packages in a cached folder
+  (keyed by runner image and Playwright version) with apt retries and timeouts.
 
 ## Diagnoses (failures after 3 attempts)
 
