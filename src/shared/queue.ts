@@ -7,63 +7,108 @@ import type { LocalDate } from './time';
 
 export type TickStatus = 'done' | 'partial';
 
-export type QueuedWrite =
-  | {
-      kind: 'tick';
-      id: string;
-      itemId: string;
-      day: LocalDate;
-      tz: string;
-      status: TickStatus;
-      completedAt: string;
-    }
-  | { kind: 'untick'; id: string; itemId: string; day: LocalDate }
-  | { kind: 'rest'; id: string; day: LocalDate }
-  | { kind: 'unrest'; id: string; day: LocalDate }
-  | { kind: 'feedback'; id: string; itemId: string; day: LocalDate; mood: number; note: string | null };
+/** Set on a write the first time the server answers it with a fault worth retrying. */
+interface Retry {
+  failedSince?: string;
+}
+
+export type QueuedWrite = Retry &
+  (
+    | {
+        kind: 'tick';
+        id: string;
+        itemId: string;
+        day: LocalDate;
+        tz: string;
+        status: TickStatus;
+        completedAt: string;
+        /** It changes a tick the screen already showed (done ⇄ partial), rather than adding one. */
+        change?: boolean;
+      }
+    | { kind: 'untick'; id: string; itemId: string; day: LocalDate }
+    | { kind: 'rest'; id: string; day: LocalDate }
+    | { kind: 'unrest'; id: string; day: LocalDate }
+    | { kind: 'feedback'; id: string; itemId: string; day: LocalDate; mood: number; note: string | null }
+  );
+
+export type TickWrite = Extract<QueuedWrite, { kind: 'tick' }>;
 
 const sameTick = (a: QueuedWrite, itemId: string, day: LocalDate) =>
   (a.kind === 'tick' || a.kind === 'untick' || a.kind === 'feedback') && a.itemId === itemId && a.day === day;
-const sameRest = (a: QueuedWrite, day: LocalDate) =>
-  (a.kind === 'rest' || a.kind === 'unrest') && a.day === day;
 
 /**
  * Adds a write to the queue, folding it into what's already waiting so the server only ever sees
  * what the person meant in the end:
- * - a tick replaces an earlier waiting tick of the same practice and day (the last one wins);
- * - undoing a tick that hasn't been sent yet just removes it, with its feedback; otherwise the
- *   undo waits behind whatever is already queued for that practice and day;
- * - rest days work the same way;
- * - feedback replaces earlier waiting feedback for the same tick.
- * Writes are never reordered, so a later write never overtakes an earlier one.
+ * - a tick replaces an earlier waiting tick of the same practice and day where it stands, so
+ *   feedback queued after it stays after it (the last tick wins);
+ * - undoing a new tick that hasn't been sent yet just removes it, with its feedback; otherwise
+ *   (the tick was sent, or only changed one the server has) the undo is queued too;
+ * - marking a rest day cancels a waiting undo of it (the server still has it); undoing a rest day
+ *   that hasn't been sent removes it;
+ * - feedback replaces earlier waiting feedback for the same tick, where it stands.
+ * `sending` is the write on its way to the server right now: it counts as sent, so nothing folds
+ * into it or removes it. Writes are never reordered, so a later write never overtakes an earlier
+ * one.
+ *
+ * Undoing a tick that has reached the server and then ticking again still sends a delete and a
+ * new tick: the server's status isn't known here, and done can't go back to partial there.
  */
-export function enqueue(queue: readonly QueuedWrite[], write: QueuedWrite): QueuedWrite[] {
+export function enqueue(
+  queue: readonly QueuedWrite[],
+  write: QueuedWrite,
+  sending: string | null = null,
+): QueuedWrite[] {
+  /** Where the latest write matching `match` is, if it is still waiting (not on its way). */
+  const latest = (match: (w: QueuedWrite) => boolean): number => {
+    for (let i = queue.length - 1; i >= 0; i--) {
+      const w = queue[i] as QueuedWrite;
+      if (match(w)) return w.id === sending ? -1 : i;
+    }
+    return -1;
+  };
+  const without = (at: number) => queue.filter((_, i) => i !== at);
+  const put = (at: number, w: QueuedWrite) => queue.map((x, i) => (i === at ? w : x));
+
   switch (write.kind) {
-    case 'tick':
-      return [...queue.filter((w) => !(w.kind === 'tick' && sameTick(w, write.itemId, write.day))), write];
+    case 'tick': {
+      const at = latest(
+        (w) => (w.kind === 'tick' || w.kind === 'untick') && sameTick(w, write.itemId, write.day),
+      );
+      const was = queue[at];
+      if (was?.kind !== 'tick') return [...queue, write];
+      // Changing an unsent new tick is still a new tick; changing an unsent change is a change.
+      // Done stays done, as on the server, so the screen never shows what the server won't keep.
+      return put(at, {
+        ...write,
+        status: was.status === 'done' ? 'done' : write.status,
+        change: was.change ?? false,
+      });
+    }
     case 'untick': {
-      const waiting = queue.some((w) => w.kind === 'tick' && sameTick(w, write.itemId, write.day));
-      if (!waiting) return [...queue, write];
-      // Everything for this tick goes, and so does an older undo it was waiting behind: the server
-      // still has to lose the tick that undo was for.
-      const olderUndo = queue.find((w) => w.kind === 'untick' && sameTick(w, write.itemId, write.day));
-      const rest = queue.filter((w) => !sameTick(w, write.itemId, write.day));
-      return olderUndo ? [...rest, olderUndo] : rest;
+      const at = latest(
+        (w) => (w.kind === 'tick' || w.kind === 'untick') && sameTick(w, write.itemId, write.day),
+      );
+      const was = queue[at];
+      if (was?.kind !== 'tick') return [...queue, write];
+      // The unsent tick goes, with the feedback queued after it. If it only changed a tick the
+      // server has, the server still has to lose that one.
+      const kept = queue.filter(
+        (w, i) => !(i === at || (i > at && w.kind === 'feedback' && sameTick(w, write.itemId, write.day))),
+      );
+      return was.change ? [...kept, write] : kept;
+    }
+    case 'feedback': {
+      const at = latest((w) => sameTick(w, write.itemId, write.day));
+      return queue[at]?.kind === 'feedback' ? put(at, write) : [...queue, write];
     }
     case 'rest':
-      return [...queue.filter((w) => !(w.kind === 'rest' && w.day === write.day)), write];
     case 'unrest': {
-      const waiting = queue.some((w) => w.kind === 'rest' && w.day === write.day);
-      if (!waiting) return [...queue, write];
-      const olderUndo = queue.find((w) => w.kind === 'unrest' && w.day === write.day);
-      const rest = queue.filter((w) => !sameRest(w, write.day));
-      return olderUndo ? [...rest, olderUndo] : rest;
+      const at = latest((w) => (w.kind === 'rest' || w.kind === 'unrest') && w.day === write.day);
+      const was = queue[at];
+      if (!was) return [...queue, write];
+      // Undoing a waiting write cancels it; repeating one replaces it.
+      return was.kind === write.kind ? put(at, write) : without(at);
     }
-    case 'feedback':
-      return [
-        ...queue.filter((w) => !(w.kind === 'feedback' && w.itemId === write.itemId && w.day === write.day)),
-        write,
-      ];
   }
 }
 
@@ -81,15 +126,44 @@ export type Outcome =
 export interface Answer {
   /** HTTP status, or 0 when the request never got an answer. */
   status: number;
-  /** Postgres error code, when there is one. */
+  /** Postgres or PostgREST error code, when there is one. */
   code?: string | null;
 }
 
-export function outcome({ status, code }: Answer): Outcome {
+/** How long a write the server keeps failing on may hold up the queue before it is dropped. */
+export const GIVE_UP_AFTER_MS = 3 * 24 * 60 * 60 * 1000;
+
+/**
+ * The server answered, but with a fault that may clear: busy, down, or an API that doesn't match
+ * this copy of the app yet (PostgREST's PGRST2xx schema errors, e.g. after a release while an old
+ * shell is still open).
+ */
+export function serverFault({ status, code }: Answer): boolean {
+  if (status === 0) return false;
+  return (
+    status === 408 ||
+    status === 425 ||
+    status === 429 ||
+    status >= 500 ||
+    (code?.startsWith('PGRST2') ?? false)
+  );
+}
+
+/**
+ * Reads an answer. A fault that may clear is retried, but once the server has kept failing on the
+ * same write for GIVE_UP_AFTER_MS it is dropped, so one bad write can't hold back every later one
+ * for good. No answer at all (offline) is always retried.
+ */
+export function outcome(answer: Answer, failedSince?: string, now: Date = new Date()): Outcome {
+  const { status, code } = answer;
   if (status >= 200 && status < 300) return 'sent';
   if (code === '23505') return 'sent'; // a replay of something the server already has
-  if (status === 0 || status === 408 || status === 425 || status === 429 || status >= 500) return 'later';
+  if (status === 0) return 'later';
   if (status === 401) return 'auth';
+  if (serverFault(answer)) {
+    const since = failedSince ? Date.parse(failedSince) : now.getTime();
+    return now.getTime() - since >= GIVE_UP_AFTER_MS ? 'drop' : 'later';
+  }
   return 'drop';
 }
 

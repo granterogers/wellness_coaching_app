@@ -24,9 +24,10 @@ createRoot(root).render(
 
 registerServiceWorker();
 
-// Writes saved on this device go out when the app opens, comes back online or is visible again;
+// Writes saved on this device go out when the app opens, comes back online or is visible again
+// (with nobody signed in this does nothing, and a sign-in later in this page load is covered);
 // once some have, the client's screens refetch to show the server's view.
-if (hasLocalSession()) startReplaying((write) => sendWrite(write));
+startReplaying((write, userId) => sendWrite(write, userId));
 onSynced(() => void queryClient.invalidateQueries({ queryKey: ['client'] }));
 
 // A client whose activation hasn't gone through yet (offline, a slow network, an invite re-sent

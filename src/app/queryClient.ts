@@ -6,10 +6,13 @@ import { localUserId } from '@/adapters/auth';
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
- * One query client. The client's own screens ("client" query keys) are kept in IndexedDB, so an
- * installed app opened offline shows the last known Today (docs/ARCHITECTURE.md). Coach data is
- * never written to disk. The cache belongs to one account (the buster) and goes on sign-out with
- * every other local store.
+ * One query client. The client's own screens are kept in IndexedDB, so an installed app opened
+ * offline shows the last known Today (docs/ARCHITECTURE.md). Coach data is never written to disk.
+ *
+ * Everything is per account: client query keys carry the user id (`clientKey`), only the signed-in
+ * account's queries are saved, and they are saved under that account's own key. So a session
+ * that ends without sign-out (revoked elsewhere) never shows its data to the next person to sign
+ * in on the device. Sign-out also clears every local store.
  */
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -17,20 +20,36 @@ export const queryClient = new QueryClient({
   },
 });
 
-export const persistOptions = {
-  persister: createAsyncStoragePersister({
-    key: 'grw-query-cache',
-    storage: {
-      getItem: (key: string) => get<string>(key).then((v) => v ?? null),
-      setItem: (key: string, value: string) => set(key, value),
-      removeItem: (key: string) => del(key),
-    },
-  }),
-  maxAge: WEEK_MS,
-  buster: localUserId() ?? '',
-  dehydrateOptions: { shouldDehydrateQuery: (q: Query) => persistable(q.queryKey, q.state.status) },
+/** The key for one of the signed-in client's queries: `['client', userId, ...parts]`. */
+export function clientKey(...parts: unknown[]): unknown[] {
+  return ['client', localUserId(), ...parts];
+}
+
+/** Saved under `grw-query-cache:<user id>`, and nothing saved or restored with nobody signed in. */
+export const perUserStorage = {
+  getItem: (key: string) => {
+    const userId = localUserId();
+    return userId ? get<string>(`${key}:${userId}`).then((v) => v ?? null) : Promise.resolve(null);
+  },
+  setItem: async (key: string, value: string) => {
+    const userId = localUserId();
+    if (userId) await set(`${key}:${userId}`, value);
+  },
+  removeItem: async (key: string) => {
+    const userId = localUserId();
+    if (userId) await del(`${key}:${userId}`);
+  },
 };
 
-export function persistable(key: readonly unknown[], status: string): boolean {
-  return status === 'success' && key[0] === 'client';
+export const persistOptions = {
+  persister: createAsyncStoragePersister({ key: 'grw-query-cache', storage: perUserStorage }),
+  maxAge: WEEK_MS,
+  dehydrateOptions: {
+    shouldDehydrateQuery: (q: Query) => persistable(q.queryKey, q.state.status, localUserId()),
+  },
+};
+
+/** Only the signed-in client's own answered queries are written to disk. */
+export function persistable(key: readonly unknown[], status: string, userId: string | null): boolean {
+  return status === 'success' && userId !== null && key[0] === 'client' && key[1] === userId;
 }

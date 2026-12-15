@@ -9,27 +9,39 @@ interface Reply {
 }
 const answer = ({ error, status }: Reply): Answer => ({ status, code: error?.code ?? null });
 
-/** Sends one queued write to Supabase and reports the answer. RLS decides what is allowed. */
-export async function sendWrite(write: QueuedWrite, client?: SupabaseClient): Promise<Answer> {
+/** A request that hasn't answered by then counts as no answer (status 0), so the queue moves on. */
+export const SEND_TIMEOUT_MS = 15_000;
+
+/**
+ * Sends one queued write to Supabase for `userId`, the account whose queue it is, and reports the
+ * answer. RLS decides what is allowed. If someone else is signed in by now, nothing is sent.
+ */
+export async function sendWrite(
+  write: QueuedWrite,
+  userId: string,
+  client?: SupabaseClient,
+): Promise<Answer> {
   let sb: SupabaseClient;
   try {
     sb = client ?? (await supabase());
   } catch {
     return { status: 0 };
   }
-  const userId = localUserId();
-  if (!userId) return { status: 401 };
+  if (localUserId() !== userId) return { status: 401 };
+  const signal = AbortSignal.timeout(SEND_TIMEOUT_MS);
   switch (write.kind) {
     case 'tick':
       return answer(
-        await sb.rpc('record_completion', {
-          item: write.itemId,
-          local_date: write.day,
-          tz: write.tz,
-          status: write.status,
-          completed_at: write.completedAt,
-          client_generated_id: write.id,
-        }),
+        await sb
+          .rpc('record_completion', {
+            item: write.itemId,
+            local_date: write.day,
+            tz: write.tz,
+            status: write.status,
+            completed_at: write.completedAt,
+            client_generated_id: write.id,
+          })
+          .abortSignal(signal),
       );
     case 'untick':
       return answer(
@@ -37,35 +49,43 @@ export async function sendWrite(write: QueuedWrite, client?: SupabaseClient): Pr
           .from('completions')
           .delete()
           .eq('programme_item_id', write.itemId)
-          .eq('scheduled_for', write.day),
+          .eq('scheduled_for', write.day)
+          .abortSignal(signal),
       );
     case 'rest':
-      return answer(await sb.from('rest_days').insert({ client_id: userId, local_date: write.day }));
+      return answer(
+        await sb.from('rest_days').insert({ client_id: userId, local_date: write.day }).abortSignal(signal),
+      );
     case 'unrest':
-      return answer(await sb.from('rest_days').delete().eq('local_date', write.day));
+      return answer(await sb.from('rest_days').delete().eq('local_date', write.day).abortSignal(signal));
     case 'feedback': {
       const found = await sb
         .from('completions')
         .select('id')
         .eq('programme_item_id', write.itemId)
         .eq('scheduled_for', write.day)
+        .abortSignal(signal)
         .maybeSingle<{ id: number }>();
       if (found.error) return answer(found);
       if (!found.data) return { status: 404 }; // the tick never made it: nothing to attach to
-      const inserted = await sb.from('feedback').insert({
-        completion_id: found.data.id,
-        client_id: userId,
-        mood: write.mood,
-        note: write.note,
-        client_generated_id: write.id,
-      });
+      const inserted = await sb
+        .from('feedback')
+        .insert({
+          completion_id: found.data.id,
+          client_id: userId,
+          mood: write.mood,
+          note: write.note,
+          client_generated_id: write.id,
+        })
+        .abortSignal(signal);
       if (inserted.error?.code !== '23505') return answer(inserted);
       // Feedback for this tick already exists (a replay, or another device): this one wins.
       return answer(
         await sb
           .from('feedback')
           .update({ mood: write.mood, note: write.note })
-          .eq('completion_id', found.data.id),
+          .eq('completion_id', found.data.id)
+          .abortSignal(signal),
       );
     }
   }

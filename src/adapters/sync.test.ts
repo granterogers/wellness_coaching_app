@@ -16,7 +16,7 @@ function fake(replies: Reply[]) {
   const calls: unknown[][] = [];
   const builder = (): Record<string, unknown> => {
     const b: Record<string, unknown> = {};
-    for (const m of ['delete', 'insert', 'update', 'select', 'eq', 'maybeSingle'])
+    for (const m of ['delete', 'insert', 'update', 'select', 'eq', 'maybeSingle', 'abortSignal'])
       b[m] = (...args: unknown[]) => {
         calls.push([m, ...args]);
         return b;
@@ -48,6 +48,7 @@ describe('sendWrite', () => {
     const { client, calls } = fake([{ error: null, status: 200 }]);
     const a = await sendWrite(
       { kind: 'tick', id: 'c1', itemId: 'i1', day, tz: 'Europe/London', status: 'partial', completedAt: 'T' },
+      'u1',
       client,
     );
     expect(a).toEqual({ status: 200, code: null });
@@ -71,12 +72,18 @@ describe('sendWrite', () => {
       { error: { code: '23505' }, status: 409 },
       { error: null, status: 204 },
     ]);
-    expect(await sendWrite({ kind: 'untick', id: 'x', itemId: 'i1', day }, client)).toEqual({
+    expect(await sendWrite({ kind: 'untick', id: 'x', itemId: 'i1', day }, 'u1', client)).toEqual({
       status: 204,
       code: null,
     });
-    expect(await sendWrite({ kind: 'rest', id: 'r', day }, client)).toEqual({ status: 409, code: '23505' });
-    expect(await sendWrite({ kind: 'unrest', id: 'r', day }, client)).toEqual({ status: 204, code: null });
+    expect(await sendWrite({ kind: 'rest', id: 'r', day }, 'u1', client)).toEqual({
+      status: 409,
+      code: '23505',
+    });
+    expect(await sendWrite({ kind: 'unrest', id: 'r', day }, 'u1', client)).toEqual({
+      status: 204,
+      code: null,
+    });
     expect(calls).toContainEqual(['insert', { client_id: 'u1', local_date: day }]);
     expect(calls).toContainEqual(['eq', 'programme_item_id', 'i1']);
   });
@@ -87,7 +94,7 @@ describe('sendWrite', () => {
       { data: { id: 7 }, error: null, status: 200 },
       { error: null, status: 201 },
     ]);
-    expect(await sendWrite(f, fresh.client)).toEqual({ status: 201, code: null });
+    expect(await sendWrite(f, 'u1', fresh.client)).toEqual({ status: 201, code: null });
     expect(fresh.calls).toContainEqual([
       'insert',
       { completion_id: 7, client_id: 'u1', mood: 4, note: null, client_generated_id: 'f1' },
@@ -97,17 +104,31 @@ describe('sendWrite', () => {
       { error: { code: '23505' }, status: 409 },
       { error: null, status: 204 },
     ]);
-    expect(await sendWrite(f, again.client)).toEqual({ status: 204, code: null });
+    expect(await sendWrite(f, 'u1', again.client)).toEqual({ status: 204, code: null });
     expect(again.calls).toContainEqual(['update', { mood: 4, note: null }]);
     const noTick = fake([{ data: null, error: null, status: 200 }]);
-    expect(await sendWrite(f, noTick.client)).toEqual({ status: 404 });
+    expect(await sendWrite(f, 'u1', noTick.client)).toEqual({ status: 404 });
     const failed = fake([{ data: null, error: { code: '' }, status: 0 }]);
-    expect(await sendWrite(f, failed.client)).toEqual({ status: 0, code: '' });
+    expect(await sendWrite(f, 'u1', failed.client)).toEqual({ status: 0, code: '' });
   });
 
   it("reports offline when the client can't load, and auth when signed out", async () => {
-    expect(await sendWrite({ kind: 'rest', id: 'r', day })).toEqual({ status: 0 });
+    expect(await sendWrite({ kind: 'rest', id: 'r', day }, 'u1')).toEqual({ status: 0 });
     localStorage.clear();
-    expect(await sendWrite({ kind: 'rest', id: 'r', day }, fake([]).client)).toEqual({ status: 401 });
+    expect(await sendWrite({ kind: 'rest', id: 'r', day }, 'u1', fake([]).client)).toEqual({ status: 401 });
+  });
+
+  it('sends nothing for a queue that belongs to someone no longer signed in', async () => {
+    const { client, calls } = fake([]);
+    localStorage.setItem('grw-auth', JSON.stringify({ refresh_token: 'r', user: { id: 'u2' } }));
+    expect(await sendWrite({ kind: 'rest', id: 'r', day }, 'u1', client)).toEqual({ status: 401 });
+    expect(calls).toEqual([]);
+  });
+
+  it('gives every request a time limit', async () => {
+    const { client, calls } = fake([]);
+    await sendWrite({ kind: 'unrest', id: 'r', day }, 'u1', client);
+    const limit = calls.find((c) => c[0] === 'abortSignal');
+    expect(limit?.[1]).toBeInstanceOf(AbortSignal);
   });
 });

@@ -1,12 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { asLocalDate, type LocalDate } from './time';
-import { enqueue, outcome, restView, tickView, type QueuedWrite, type TickStatus } from './queue';
+import {
+  enqueue,
+  GIVE_UP_AFTER_MS,
+  outcome,
+  restView,
+  serverFault,
+  tickView,
+  type QueuedWrite,
+  type TickStatus,
+  type TickWrite,
+} from './queue';
 
 const d = asLocalDate;
 const day1 = d('2026-11-03');
 const day2 = d('2026-11-04');
-const tick = (id: string, itemId: string, day: LocalDate, status: TickStatus = 'done'): QueuedWrite => ({
+const tick = (id: string, itemId: string, day: LocalDate, status: TickStatus = 'done'): TickWrite => ({
   kind: 'tick',
   id,
   itemId,
@@ -18,7 +28,7 @@ const tick = (id: string, itemId: string, day: LocalDate, status: TickStatus = '
 
 describe('enqueue', () => {
   it('lets the last tick of a practice and day win', () => {
-    const q = enqueue(enqueue([], tick('a', 'i1', day1, 'done')), tick('b', 'i1', day1, 'partial'));
+    const q = enqueue(enqueue([], tick('a', 'i1', day1, 'partial')), tick('b', 'i1', day1, 'done'));
     expect(q.map((w) => w.id)).toEqual(['b']);
   });
 
@@ -42,19 +52,43 @@ describe('enqueue', () => {
     expect(q.map((w) => w.id)).toEqual(['u1']);
   });
 
-  it('folds rest days the same way, and replaces feedback', () => {
+  it('changes a waiting tick where it stands, so its feedback still follows it', () => {
+    let q: QueuedWrite[] = [];
+    q = enqueue(q, tick('a', 'i1', day1, 'partial'));
+    q = enqueue(q, { kind: 'feedback', id: 'f', itemId: 'i1', day: day1, mood: 3, note: null });
+    q = enqueue(q, tick('b', 'i1', day1, 'done'));
+    expect(q.map((w) => w.id)).toEqual(['b', 'f']);
+  });
+
+  it('keeps done as done when a waiting tick changes, as the server does', () => {
+    const q = enqueue([tick('a', 'i1', day1, 'done')], tick('b', 'i1', day1, 'partial'));
+    expect(q).toEqual([{ ...tick('b', 'i1', day1, 'done'), change: false }]);
+  });
+
+  it('undoing an unsent change of a tick the server has still undoes that tick', () => {
+    let q: QueuedWrite[] = [{ ...tick('a', 'i1', day1, 'done'), change: true }];
+    q = enqueue(q, { kind: 'feedback', id: 'f', itemId: 'i1', day: day1, mood: 3, note: null });
+    q = enqueue(q, { kind: 'untick', id: 'u', itemId: 'i1', day: day1 });
+    expect(q.map((w) => w.id)).toEqual(['u']);
+    // A change of an unsent new tick is still new: undoing it leaves nothing to send.
+    q = enqueue([tick('b', 'i1', day1, 'partial')], { ...tick('c', 'i1', day1, 'done'), change: true });
+    expect(q).toEqual([{ ...tick('c', 'i1', day1, 'done'), change: false }]);
+    expect(enqueue(q, { kind: 'untick', id: 'u2', itemId: 'i1', day: day1 })).toEqual([]);
+  });
+
+  it('folds rest days: a waiting undo is cancelled, an unsent one removed', () => {
     let q: QueuedWrite[] = [];
     q = enqueue(q, { kind: 'rest', id: 'r1', day: day1 });
     q = enqueue(q, { kind: 'rest', id: 'r2', day: day1 });
     expect(q.map((w) => w.id)).toEqual(['r2']);
     expect(enqueue(q, { kind: 'unrest', id: 'x', day: day1 })).toEqual([]);
-    const withUndo = enqueue([{ kind: 'unrest', id: 'x1', day: day1 }], {
-      kind: 'rest',
-      id: 'r3',
-      day: day1,
-    });
-    expect(enqueue(withUndo, { kind: 'unrest', id: 'x2', day: day1 }).map((w) => w.id)).toEqual(['x1']);
-    expect(enqueue([], { kind: 'unrest', id: 'x3', day: day1 }).map((w) => w.id)).toEqual(['x3']);
+    // The server has the rest day: undo then redo sends nothing, so it can't be refused later.
+    const undone = enqueue([], { kind: 'unrest', id: 'x1', day: day1 });
+    expect(undone.map((w) => w.id)).toEqual(['x1']);
+    expect(enqueue(undone, { kind: 'rest', id: 'r3', day: day1 })).toEqual([]);
+  });
+
+  it('replaces waiting feedback where it stands', () => {
     const f = (id: string, mood: number): QueuedWrite => ({
       kind: 'feedback',
       id,
@@ -63,7 +97,20 @@ describe('enqueue', () => {
       mood,
       note: null,
     });
-    expect(enqueue([f('f1', 2)], f('f2', 5)).map((w) => w.id)).toEqual(['f2']);
+    const q = enqueue([f('f1', 2), { kind: 'rest', id: 'r', day: day2 }], f('f2', 5));
+    expect(q.map((w) => w.id)).toEqual(['f2', 'r']);
+  });
+
+  it('never folds into the write being sent', () => {
+    const sending = tick('a', 'i1', day1, 'partial');
+    expect(enqueue([sending], tick('b', 'i1', day1), 'a').map((w) => w.id)).toEqual(['a', 'b']);
+    expect(
+      enqueue([sending], { kind: 'untick', id: 'u', itemId: 'i1', day: day1 }, 'a').map((w) => w.id),
+    ).toEqual(['a', 'u']);
+    const rest: QueuedWrite = { kind: 'rest', id: 'r', day: day1 };
+    expect(enqueue([rest], { kind: 'unrest', id: 'x', day: day1 }, 'r').map((w) => w.id)).toEqual(['r', 'x']);
+    const unrest: QueuedWrite = { kind: 'unrest', id: 'x', day: day1 };
+    expect(enqueue([unrest], { kind: 'rest', id: 'r', day: day1 }, 'x').map((w) => w.id)).toEqual(['x', 'r']);
   });
 });
 
@@ -76,9 +123,31 @@ describe('outcome', () => {
     expect(outcome({ status: 503 })).toBe('later');
     expect(outcome({ status: 429 })).toBe('later');
     expect(outcome({ status: 408 })).toBe('later');
+    expect(outcome({ status: 425 })).toBe('later');
+    expect(outcome({ status: 404, code: 'PGRST202' })).toBe('later');
     expect(outcome({ status: 401 })).toBe('auth');
     expect(outcome({ status: 403, code: '42501' })).toBe('drop');
     expect(outcome({ status: 400, code: '23514' })).toBe('drop');
+    expect(outcome({ status: 404 })).toBe('drop');
+  });
+
+  it('gives up on a write the server keeps failing on, but never on being offline', () => {
+    const now = new Date('2026-11-10T12:00:00Z');
+    const justUnder = new Date(now.getTime() - GIVE_UP_AFTER_MS + 1).toISOString();
+    const over = new Date(now.getTime() - GIVE_UP_AFTER_MS).toISOString();
+    expect(outcome({ status: 500, code: 'XX000' }, justUnder, now)).toBe('later');
+    expect(outcome({ status: 500, code: 'XX000' }, over, now)).toBe('drop');
+    expect(outcome({ status: 404, code: 'PGRST202' }, over, now)).toBe('drop');
+    expect(outcome({ status: 0 }, over, now)).toBe('later');
+    expect(outcome({ status: 500 }, undefined, now)).toBe('later');
+  });
+
+  it('tells a server fault from no answer', () => {
+    expect(serverFault({ status: 0 })).toBe(false);
+    expect(serverFault({ status: 502 })).toBe(true);
+    expect(serverFault({ status: 400, code: 'PGRST204' })).toBe(true);
+    expect(serverFault({ status: 400, code: '23514' })).toBe(false);
+    expect(serverFault({ status: 400 })).toBe(false);
   });
 });
 
@@ -109,20 +178,27 @@ describe('views', () => {
   });
 });
 
-// Model check: whatever someone does on the screen, offline, replaying the folded queue against the
-// server leaves the server where the screen said it was, and the screen shows that all along.
+// Model check: whatever someone does on the screen, offline or while writes are going out, the
+// server ends up where the screen said it was, and the screen shows that all along. Writes go out
+// one at a time from the head of the queue; an action can land while the head is on its way.
 type Key = string;
 interface Server {
   ticks: Map<Key, TickStatus>;
   rests: Set<LocalDate>;
+  moods: Map<Key, number>;
 }
 const key = (itemId: string, day: LocalDate) => `${itemId}|${day}`;
+/** What the server does with a write, as the real one does (feedback needs its tick). */
 function apply(s: Server, w: QueuedWrite): void {
   const k = 'itemId' in w ? key(w.itemId, w.day) : '';
   if (w.kind === 'tick') s.ticks.set(k, s.ticks.get(k) === 'done' ? 'done' : w.status);
-  if (w.kind === 'untick') s.ticks.delete(k);
+  if (w.kind === 'untick') {
+    s.ticks.delete(k);
+    s.moods.delete(k); // feedback goes with its completion
+  }
   if (w.kind === 'rest') s.rests.add(w.day);
   if (w.kind === 'unrest') s.rests.delete(w.day);
+  if (w.kind === 'feedback' && s.ticks.has(k)) s.moods.set(k, w.mood);
 }
 const items = ['i1', 'i2'];
 const days = [day1, day2];
@@ -137,62 +213,83 @@ const arbStart = fc.record({
   rests: fc.subarray(days),
 });
 const arbAction = fc.record({
+  what: fc.constantFrom('tick', 'change', 'feedback', 'rest', 'send'),
   item: fc.constantFrom(...items),
   day: fc.constantFrom(...days),
   status: fc.constantFrom<TickStatus>('done', 'partial'),
-  rest: fc.boolean(),
   mood: fc.integer({ min: 1, max: 5 }),
-  feedback: fc.boolean(),
+  // The head of the queue is on its way while this action lands, then arrives or is lost (and
+  // stays at the head, to be sent again).
+  inFlight: fc.boolean(),
+  lost: fc.boolean(),
 });
 
 describe('enqueue: model', () => {
   it('replaying the queue lands the server where the screen showed', () => {
     fc.assert(
-      fc.property(arbStart, fc.array(arbAction, { maxLength: 25 }), (start, actions) => {
-        const server: Server = { ticks: new Map(), rests: new Set(start.rests) };
+      fc.property(arbStart, fc.array(arbAction, { maxLength: 30 }), (start, actions) => {
+        const server: Server = { ticks: new Map(), rests: new Set(start.rests), moods: new Map() };
         for (const [i, dd, st] of start.ticks) server.ticks.set(key(i, dd), st);
-        const intended: Server = { ticks: new Map(server.ticks), rests: new Set(server.rests) };
+        const intended: Server = {
+          ticks: new Map(server.ticks),
+          rests: new Set(server.rests),
+          moods: new Map(),
+        };
+        const view = (i: string, dd: LocalDate) =>
+          tickView(server.ticks.get(key(i, dd)) ?? null, queue, i, dd).status;
+        const sendHead = (id?: string) => {
+          const head = queue[0];
+          if (!head || (id && head.id !== id)) return;
+          apply(server, head);
+          queue = queue.slice(1);
+        };
         let queue: QueuedWrite[] = [];
         let n = 0;
         for (const a of actions) {
           const id = `w${n++}`;
-          if (a.rest) {
+          const k = key(a.item, a.day);
+          if (a.what === 'send') {
+            sendHead();
+            continue;
+          }
+          const sending = a.inFlight ? (queue[0]?.id ?? null) : null;
+          let write: QueuedWrite | null = null;
+          if (a.what === 'rest') {
             const on = restView(server.rests.has(a.day), queue, a.day).rest;
-            queue = enqueue(
-              queue,
-              on ? { kind: 'unrest', id, day: a.day } : { kind: 'rest', id, day: a.day },
-            );
+            write = on ? { kind: 'unrest', id, day: a.day } : { kind: 'rest', id, day: a.day };
             if (on) intended.rests.delete(a.day);
             else intended.rests.add(a.day);
-          } else if (a.feedback) {
-            if (tickView(server.ticks.get(key(a.item, a.day)) ?? null, queue, a.item, a.day).status)
-              queue = enqueue(queue, {
-                kind: 'feedback',
-                id,
-                itemId: a.item,
-                day: a.day,
-                mood: a.mood,
-                note: null,
-              });
-          } else {
-            const seen = tickView(server.ticks.get(key(a.item, a.day)) ?? null, queue, a.item, a.day).status;
+          } else if (a.what === 'feedback') {
+            if (view(a.item, a.day)) {
+              write = { kind: 'feedback', id, itemId: a.item, day: a.day, mood: a.mood, note: null };
+              intended.moods.set(k, a.mood);
+            }
+          } else if (a.what === 'change') {
+            // Long-press on a ticked practice: pick done or partial again (done stays done).
+            const seen = view(a.item, a.day);
             if (seen) {
-              queue = enqueue(queue, { kind: 'untick', id, itemId: a.item, day: a.day });
-              intended.ticks.delete(key(a.item, a.day));
-            } else {
-              queue = enqueue(queue, tick(id, a.item, a.day, a.status));
-              intended.ticks.set(key(a.item, a.day), a.status);
+              write = { ...tick(id, a.item, a.day, a.status), change: true };
+              intended.ticks.set(k, seen === 'done' ? 'done' : a.status);
             }
+          } else if (view(a.item, a.day)) {
+            write = { kind: 'untick', id, itemId: a.item, day: a.day };
+            intended.ticks.delete(k);
+            intended.moods.delete(k);
+          } else {
+            write = tick(id, a.item, a.day, a.status);
+            intended.ticks.set(k, a.status);
           }
+          if (write) queue = enqueue(queue, write, sending);
+          if (sending && !a.lost) sendHead(sending);
           for (const i of items)
-            for (const dd of days) {
-              const view = tickView(server.ticks.get(key(i, dd)) ?? null, queue, i, dd).status;
-              expect(view).toBe(intended.ticks.get(key(i, dd)) ?? null);
-            }
+            for (const dd of days) expect(view(i, dd)).toBe(intended.ticks.get(key(i, dd)) ?? null);
+          for (const dd of days)
+            expect(restView(server.rests.has(dd), queue, dd).rest).toBe(intended.rests.has(dd));
         }
-        for (const w of queue) apply(server, w);
+        while (queue.length > 0) sendHead();
         expect([...server.ticks].sort()).toEqual([...intended.ticks].sort());
         expect([...server.rests].sort()).toEqual([...intended.rests].sort());
+        expect([...server.moods].sort()).toEqual([...intended.moods].sort());
       }),
     );
   });
