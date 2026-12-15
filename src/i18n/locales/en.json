@@ -157,13 +157,15 @@
     "resent": "Invite sent again to {{name}}.",
     "emailFailed": "{{name}} is invited, but the email didn’t send. Press Invite again to resend it.",
     "refused": {
-      "active": "{{email}} is already coaching with you.",
+      "active": "{{email}} is already one of your clients.",
       "ended": "Coaching with {{email}} has ended, so they can’t be invited again from here.",
       "not_client": "{{email}} belongs to a coach account, not a client.",
       "linked_elsewhere": "{{email}} is already working with another coach."
     },
-    "invalid": "The invite couldn’t be saved. Check the email address and time zone.",
+    "invalid": "The invite couldn’t be saved. Check the name, email address and time zone.",
     "offline": "We couldn’t connect. Check your connection and try again.",
-    "error": "The invite didn’t go through. Try again in a moment."
+    "error": "The invite didn’t go through. Try again in a moment.",
+    "keptDetails": "They’ve signed in before, so their saved name and language were kept.",
+    "unknown": "No answer yet, so it may or may not have gone through. Pressing Invite again is safe."
   }
 }

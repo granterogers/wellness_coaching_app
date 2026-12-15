@@ -59,7 +59,13 @@ Deno.test('a new client: account created after Postgres allows it, then invited 
   ]);
   const res = await handleInvite(post(BODY), deps);
   assertEquals(res.status, 200);
-  assertEquals(await res.json(), { result: 'invited', client_id: INVITED.client_id, email: 'sent' });
+  assertEquals(await res.json(), {
+    result: 'invited',
+    client_id: INVITED.client_id,
+    full_name: INVITED.full_name,
+    locale: INVITED.locale,
+    email: 'sent',
+  });
   assertEquals(calls.create, ['nia@example.test']);
   assertEquals(calls.rpc.length, 2);
   assertEquals(calls.rpc[0]!.email, 'nia@example.test');

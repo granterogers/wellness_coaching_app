@@ -119,3 +119,8 @@ any such line exists.
   check that a new table gets none of those, nor MAINTAIN, and that a new identity sequence gives
   no API role `setval`. A self-test plants a TRUNCATE grant and expects the guard to catch it. The
   only existing line that changes is the plan count, 26 → 31; every earlier assertion is untouched.
+- 2026-12-15 · `supabase/functions/_shared/invite_test.ts` (PR `claude/p3-invite-form`, reviewer
+  note on the invite form). The function's 200 reply now also carries `full_name` and `locale`, the
+  details the email used (the saved ones for someone who has signed in before), so the coach's
+  screen can say when what they typed was not applied. The one exact-match assertion on the reply
+  body gains those two fields; every other assertion is unchanged and nothing is removed.

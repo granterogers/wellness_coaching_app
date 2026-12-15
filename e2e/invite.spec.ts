@@ -23,17 +23,21 @@ test.describe('inviting a client', () => {
     await page.route(`${BACKEND}/rest/v1/coach_clients*`, json(200, []));
     const calls: { body: unknown; authorization?: string; method: string }[] = [];
     await page.route(INVITE, async (route: Route) => {
+      // Playwright answers the CORS preflight itself, so only the POST arrives here; the function's
+      // CORS is covered by its Deno tests.
       const request = route.request();
-      if (request.method() === 'OPTIONS') {
-        await route.fulfill({ status: 204 });
-        return;
-      }
       calls.push({
         method: request.method(),
         body: request.postDataJSON(),
         authorization: (await request.allHeaders()).authorization,
       });
-      await json(200, { result: 'invited', client_id: 'c-ana', email: 'sent' })(route);
+      await json(200, {
+        result: 'invited',
+        client_id: 'c-ana',
+        full_name: 'Ana Ruiz',
+        locale: 'es',
+        email: 'sent',
+      })(route);
     });
 
     await openSignedIn(page, coach);
@@ -87,9 +91,10 @@ test.describe('inviting a client', () => {
 
     await ana.goto(`/join#email=${encodeURIComponent('ana@example.com')}`);
     // In Safari on an iPhone the Home Screen guide comes first (brief §5); elsewhere, the email step.
-    const first = ana.getByRole('heading', { level: 1 });
-    await expect(first).toBeVisible();
-    if ((await first.textContent()) === 'First, add the app to your Home Screen') {
+    if (testInfo.project.name === 'iphone-15-webkit') {
+      await expect(
+        ana.getByRole('heading', { level: 1, name: 'First, add the app to your Home Screen' }),
+      ).toBeVisible();
       await ana.getByRole('button', { name: 'Continue in the browser instead' }).click();
     }
     await expect(ana.getByRole('textbox', { name: 'Email' })).toHaveValue('ana@example.com');
@@ -121,7 +126,13 @@ test.describe('inviting a client', () => {
         await route.abort('internetdisconnected');
         return;
       }
-      await json(200, { result: 'resent', client_id: 'c-ana', email: 'sent' })(route);
+      await json(200, {
+        result: 'resent',
+        client_id: 'c-ana',
+        full_name: 'Ana Ruiz',
+        locale: 'en',
+        email: 'sent',
+      })(route);
     });
     await openSignedIn(page, coachSession('aal2', FACTORS));
     await page.getByRole('textbox', { name: 'Name' }).fill('Ana Ruiz');

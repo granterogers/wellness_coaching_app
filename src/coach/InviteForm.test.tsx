@@ -20,6 +20,7 @@ vi.mock('@/adapters/auth', async (importOriginal) => ({
 }));
 
 const { InviteForm } = await import('./InviteForm');
+const { toCoachSignIn } = await import('./CoachGate');
 
 beforeEach(async () => {
   vi.clearAllMocks();
@@ -62,6 +63,12 @@ describe('InviteForm', () => {
     expect(screen.getByLabelText('Name')).toHaveValue('');
     expect(screen.getByLabelText('Email')).toHaveValue('');
     expect(screen.getByLabelText('Name')).toHaveFocus();
+    // The next person starts from the defaults, not from Ana's language and time zone.
+    expect(screen.getByRole('radio', { name: 'English' })).toBeChecked();
+    expect(screen.getByLabelText('Time zone')).toHaveValue('Europe/London');
+    // The old answer goes once the coach starts on the next person.
+    await user.type(screen.getByLabelText('Name'), 'B');
+    expect(result('status')).toBeEmptyDOMElement();
   });
 
   it('defaults to English and London', () => {
@@ -100,12 +107,15 @@ describe('InviteForm', () => {
   });
 
   it.each([
-    [{ kind: 'refused', reason: 'active' }, 'ana@example.com is already coaching with you.'],
+    [{ kind: 'refused', reason: 'active' }, 'ana@example.com is already one of your clients.'],
     [
       { kind: 'refused', reason: 'linked_elsewhere' },
       'ana@example.com is already working with another coach.',
     ],
+    [{ kind: 'refused', reason: 'ended' }, 'Coaching with ana@example.com has ended'],
+    [{ kind: 'refused', reason: 'not_client' }, 'ana@example.com belongs to a coach account'],
     [{ kind: 'invalid' }, 'The invite couldn’t be saved.'],
+    [{ kind: 'unknown' }, 'No answer yet, so it may or may not have gone through.'],
     [{ kind: 'offline' }, 'We couldn’t connect.'],
     [{ kind: 'error' }, 'The invite didn’t go through.'],
   ] as const)('explains %o', async (outcome, text) => {
@@ -127,6 +137,7 @@ describe('InviteForm', () => {
     await vi.waitFor(() => {
       expect(signOut).toHaveBeenCalledOnce();
     });
+    expect(signOut).toHaveBeenCalledWith(toCoachSignIn);
     expect(result('alert')).toBeEmptyDOMElement();
   });
 
@@ -147,5 +158,85 @@ describe('InviteForm', () => {
     await vi.waitFor(() => {
       expect(result('status')).toHaveTextContent('Invite sent to Ana.');
     });
+  });
+
+  it('puts focus back where the coach can act after an answer', async () => {
+    inviteClient.mockResolvedValue({ kind: 'refused', reason: 'active' });
+    render(<InviteForm />);
+    const user = await fill('Ana', 'ana@example.com');
+    await user.click(screen.getByRole('button', { name: 'Invite' }));
+    // A refusal is about the address.
+    await vi.waitFor(() => {
+      expect(screen.getByLabelText('Email')).toHaveFocus();
+    });
+    inviteClient.mockResolvedValue({ kind: 'offline' });
+    await user.click(screen.getByRole('button', { name: 'Invite' }));
+    // Offline: trying again is the next step.
+    await vi.waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Invite' })).toHaveFocus();
+    });
+  });
+
+  it('announces the same message again by emptying the region while sending', async () => {
+    let finish: (o: InviteOutcome) => void = () => undefined;
+    inviteClient.mockResolvedValueOnce({ kind: 'offline' });
+    render(<InviteForm />);
+    const user = await fill('Ana', 'ana@example.com');
+    await user.click(screen.getByRole('button', { name: 'Invite' }));
+    await vi.waitFor(() => {
+      expect(result('alert')).toHaveTextContent('We couldn’t connect.');
+    });
+    inviteClient.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Invite' }));
+    expect(result('alert')).toBeEmptyDOMElement();
+    finish({ kind: 'offline' });
+    await vi.waitFor(() => {
+      expect(result('alert')).toHaveTextContent('We couldn’t connect.');
+    });
+  });
+
+  it('says when the saved name and language were kept, and uses the saved name', async () => {
+    inviteClient.mockResolvedValue({ kind: 'resent', email: 'sent', name: 'Ana María Ruiz', locale: 'es' });
+    render(<InviteForm />);
+    const user = await fill('Ana', 'ana@example.com');
+    await user.click(screen.getByRole('button', { name: 'Invite' }));
+    await vi.waitFor(() => {
+      expect(result('status')).toHaveTextContent(
+        'Invite sent again to Ana María Ruiz. They’ve signed in before, so their saved name and language were kept.',
+      );
+    });
+  });
+
+  it('says nothing extra when the server used what the coach typed', async () => {
+    inviteClient.mockResolvedValue({ kind: 'invited', email: 'sent', name: 'Ana', locale: 'en' });
+    render(<InviteForm />);
+    const user = await fill('Ana', 'ana@example.com');
+    await user.click(screen.getByRole('button', { name: 'Invite' }));
+    await vi.waitFor(() => {
+      expect(result('status')).toHaveTextContent(/^Invite sent to Ana\.$/);
+    });
+  });
+
+  it('stops the name at the length the server accepts', () => {
+    render(<InviteForm />);
+    expect(screen.getByLabelText('Name')).toHaveAttribute('maxLength', '120');
+    expect(screen.getByLabelText('Email')).toHaveAttribute('maxLength', '254');
+  });
+
+  it('clears an old answer when the next submit fails its own checks', async () => {
+    inviteClient.mockResolvedValue({ kind: 'invited', email: 'sent' });
+    render(<InviteForm />);
+    const user = await fill('Ana', 'ana@example.com');
+    await user.click(screen.getByRole('button', { name: 'Invite' }));
+    await vi.waitFor(() => {
+      expect(result('status')).toHaveTextContent('Invite sent to Ana.');
+    });
+    await user.click(screen.getByRole('button', { name: 'Invite' }));
+    expect(result('status')).toBeEmptyDOMElement();
+    expect(screen.getByLabelText('Name')).toHaveAccessibleDescription('Add the client’s name.');
   });
 });
