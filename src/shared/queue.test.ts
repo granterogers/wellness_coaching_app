@@ -3,7 +3,9 @@ import fc from 'fast-check';
 import { asLocalDate, type LocalDate } from './time';
 import {
   enqueue,
+  GIVE_UP_AFTER_FAULTS,
   GIVE_UP_AFTER_MS,
+  afterAttempt,
   outcome,
   restView,
   serverFault,
@@ -76,6 +78,21 @@ describe('enqueue', () => {
     expect(enqueue(q, { kind: 'untick', id: 'u2', itemId: 'i1', day: day1 })).toEqual([]);
   });
 
+  it('still sends the undo of a write that may have reached the server', () => {
+    const tried = { ...tick('a', 'i1', day1), tried: true };
+    expect(enqueue([tried], { kind: 'untick', id: 'u', itemId: 'i1', day: day1 }).map((w) => w.id)).toEqual([
+      'u',
+    ]);
+    expect(enqueue([tried], tick('b', 'i1', day1, 'partial'))).toEqual([
+      { ...tick('b', 'i1', day1, 'done'), change: true },
+    ]);
+    const rest: QueuedWrite = { kind: 'rest', id: 'r', day: day1, tried: true };
+    expect(enqueue([rest], { kind: 'unrest', id: 'x', day: day1 }).map((w) => w.id)).toEqual(['r', 'x']);
+    const unrest: QueuedWrite = { kind: 'unrest', id: 'x', day: day1, tried: true };
+    expect(enqueue([unrest], { kind: 'rest', id: 'r', day: day1 }).map((w) => w.id)).toEqual(['x', 'r']);
+    expect(enqueue([rest], { kind: 'rest', id: 'r2', day: day1 }).map((w) => w.id)).toEqual(['r2']);
+  });
+
   it('folds rest days: a waiting undo is cancelled, an unsent one removed', () => {
     let q: QueuedWrite[] = [];
     q = enqueue(q, { kind: 'rest', id: 'r1', day: day1 });
@@ -135,11 +152,30 @@ describe('outcome', () => {
     const now = new Date('2026-11-10T12:00:00Z');
     const justUnder = new Date(now.getTime() - GIVE_UP_AFTER_MS + 1).toISOString();
     const over = new Date(now.getTime() - GIVE_UP_AFTER_MS).toISOString();
-    expect(outcome({ status: 500, code: 'XX000' }, justUnder, now)).toBe('later');
-    expect(outcome({ status: 500, code: 'XX000' }, over, now)).toBe('drop');
-    expect(outcome({ status: 404, code: 'PGRST202' }, over, now)).toBe('drop');
-    expect(outcome({ status: 0 }, over, now)).toBe('later');
-    expect(outcome({ status: 500 }, undefined, now)).toBe('later');
+    const enough = GIVE_UP_AFTER_FAULTS - 1; // this answer is the last fault needed
+    const fault = { status: 500, code: 'XX000' };
+    expect(outcome(fault, { failedSince: justUnder, faults: enough }, now)).toBe('later');
+    expect(outcome(fault, { failedSince: over, faults: enough }, now)).toBe('drop');
+    // A single blip after days offline drops nothing.
+    expect(outcome(fault, { failedSince: over, faults: 1 }, now)).toBe('later');
+    expect(outcome({ status: 404, code: 'PGRST202' }, { failedSince: over, faults: enough }, now)).toBe(
+      'drop',
+    );
+    expect(outcome({ status: 0 }, { failedSince: over, faults: 99 }, now)).toBe('later');
+    expect(outcome({ status: 500 }, {}, now)).toBe('later');
+    expect(outcome({ status: 500 })).toBe('later');
+  });
+
+  it('remembers what an attempt that left a write waiting tells us', () => {
+    const now = new Date('2026-11-10T12:00:00Z');
+    const t = tick('a', 'i1', day1);
+    expect(afterAttempt(t, { status: 401 }, now)).toBe(t);
+    expect(afterAttempt(t, { status: 0 }, now)).toEqual({ ...t, tried: true });
+    const once = afterAttempt(t, { status: 503 }, now);
+    expect(once).toEqual({ ...t, tried: true, failedSince: now.toISOString(), faults: 1 });
+    const later = new Date('2026-11-11T12:00:00Z');
+    expect(afterAttempt(once, { status: 503 }, later)).toEqual({ ...once, faults: 2 });
+    expect(afterAttempt(t, { status: 503 }).faults).toBe(1);
   });
 
   it('tells a server fault from no answer', () => {
@@ -218,10 +254,11 @@ const arbAction = fc.record({
   day: fc.constantFrom(...days),
   status: fc.constantFrom<TickStatus>('done', 'partial'),
   mood: fc.integer({ min: 1, max: 5 }),
-  // The head of the queue is on its way while this action lands, then arrives or is lost (and
-  // stays at the head, to be sent again).
+  // The head of the queue is on its way while this action lands. Then it arrives; or it is lost on
+  // the way; or it arrives but its answer is lost. The last two look the same on the device: it
+  // stays at the head, marked as tried, to be sent again.
   inFlight: fc.boolean(),
-  lost: fc.boolean(),
+  fate: fc.constantFrom('arrives', 'lost', 'answerLost'),
 });
 
 describe('enqueue: model', () => {
@@ -280,7 +317,11 @@ describe('enqueue: model', () => {
             intended.ticks.set(k, a.status);
           }
           if (write) queue = enqueue(queue, write, sending);
-          if (sending && !a.lost) sendHead(sending);
+          if (sending && a.fate === 'arrives') sendHead(sending);
+          else if (sending && queue[0]?.id === sending) {
+            if (a.fate === 'answerLost') apply(server, queue[0]);
+            queue = [afterAttempt(queue[0], { status: 0 }), ...queue.slice(1)];
+          }
           for (const i of items)
             for (const dd of days) expect(view(i, dd)).toBe(intended.ticks.get(key(i, dd)) ?? null);
           for (const dd of days)
@@ -291,6 +332,8 @@ describe('enqueue: model', () => {
         expect([...server.rests].sort()).toEqual([...intended.rests].sort());
         expect([...server.moods].sort()).toEqual([...intended.moods].sort());
       }),
+      // Writes in flight with a lost answer are rare in random runs; enough runs to reach them.
+      { numRuns: 5000 },
     );
   });
 });

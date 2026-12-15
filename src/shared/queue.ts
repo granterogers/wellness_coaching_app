@@ -7,9 +7,17 @@ import type { LocalDate } from './time';
 
 export type TickStatus = 'done' | 'partial';
 
-/** Set on a write the first time the server answers it with a fault worth retrying. */
-interface Retry {
+/** What earlier attempts to send a write left behind. */
+export interface Retry {
+  /**
+   * It was sent at least once without a clear answer (none, or a server fault), so the server may
+   * have it: an undo must still be sent, never just cancel it.
+   */
+  tried?: boolean;
+  /** When the server first answered it with a fault worth retrying. */
   failedSince?: string;
+  /** How many such faults so far. */
+  faults?: number;
 }
 
 export type QueuedWrite = Retry &
@@ -76,12 +84,13 @@ export function enqueue(
       );
       const was = queue[at];
       if (was?.kind !== 'tick') return [...queue, write];
-      // Changing an unsent new tick is still a new tick; changing an unsent change is a change.
-      // Done stays done, as on the server, so the screen never shows what the server won't keep.
+      // Changing an unsent new tick is still a new tick; changing a change, or a tick the server
+      // may already have, is a change. Done stays done, as on the server, so the screen never
+      // shows what the server won't keep.
       return put(at, {
         ...write,
         status: was.status === 'done' ? 'done' : write.status,
-        change: was.change ?? false,
+        change: (was.change ?? false) || (was.tried ?? false),
       });
     }
     case 'untick': {
@@ -91,11 +100,11 @@ export function enqueue(
       const was = queue[at];
       if (was?.kind !== 'tick') return [...queue, write];
       // The unsent tick goes, with the feedback queued after it. If it only changed a tick the
-      // server has, the server still has to lose that one.
+      // server has, or may have reached the server already, the server still has to lose it.
       const kept = queue.filter(
         (w, i) => !(i === at || (i > at && w.kind === 'feedback' && sameTick(w, write.itemId, write.day))),
       );
-      return was.change ? [...kept, write] : kept;
+      return was.change || was.tried ? [...kept, write] : kept;
     }
     case 'feedback': {
       const at = latest((w) => sameTick(w, write.itemId, write.day));
@@ -106,8 +115,10 @@ export function enqueue(
       const at = latest((w) => (w.kind === 'rest' || w.kind === 'unrest') && w.day === write.day);
       const was = queue[at];
       if (!was) return [...queue, write];
-      // Undoing a waiting write cancels it; repeating one replaces it.
-      return was.kind === write.kind ? put(at, write) : without(at);
+      // Repeating a waiting write replaces it. Undoing one cancels it, unless it may have reached
+      // the server already: then the undo is sent too.
+      if (was.kind === write.kind) return put(at, write);
+      return was.tried ? [...queue, write] : without(at);
     }
   }
 }
@@ -149,22 +160,39 @@ export function serverFault({ status, code }: Answer): boolean {
   );
 }
 
+/** How many server faults a write must have met before it can be dropped. */
+export const GIVE_UP_AFTER_FAULTS = 5;
+
 /**
- * Reads an answer. A fault that may clear is retried, but once the server has kept failing on the
- * same write for GIVE_UP_AFTER_MS it is dropped, so one bad write can't hold back every later one
- * for good. No answer at all (offline) is always retried.
+ * Reads an answer. A fault that may clear is retried, but once the server has failed on the same
+ * write GIVE_UP_AFTER_FAULTS times over at least GIVE_UP_AFTER_MS it is dropped, so one bad write
+ * can't hold back every later one for good (and a single blip after days offline drops nothing).
+ * No answer at all (offline) is always retried.
  */
-export function outcome(answer: Answer, failedSince?: string, now: Date = new Date()): Outcome {
+export function outcome(answer: Answer, retry: Retry = {}, now: Date = new Date()): Outcome {
   const { status, code } = answer;
   if (status >= 200 && status < 300) return 'sent';
   if (code === '23505') return 'sent'; // a replay of something the server already has
   if (status === 0) return 'later';
   if (status === 401) return 'auth';
   if (serverFault(answer)) {
-    const since = failedSince ? Date.parse(failedSince) : now.getTime();
-    return now.getTime() - since >= GIVE_UP_AFTER_MS ? 'drop' : 'later';
+    const since = retry.failedSince ? Date.parse(retry.failedSince) : now.getTime();
+    const faults = (retry.faults ?? 0) + 1;
+    return faults >= GIVE_UP_AFTER_FAULTS && now.getTime() - since >= GIVE_UP_AFTER_MS ? 'drop' : 'later';
   }
   return 'drop';
+}
+
+/** What a write remembers after an attempt that left it waiting (`later`). */
+export function afterAttempt(write: QueuedWrite, answer: Answer, now: Date = new Date()): QueuedWrite {
+  if (answer.status === 401) return write; // refused before it could do anything
+  if (!serverFault(answer)) return { ...write, tried: true };
+  return {
+    ...write,
+    tried: true,
+    failedSince: write.failedSince ?? now.toISOString(),
+    faults: (write.faults ?? 0) + 1,
+  };
 }
 
 /** The view of a practice's day once waiting writes are applied on top of the server's answer. */

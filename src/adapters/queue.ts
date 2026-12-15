@@ -1,5 +1,5 @@
 import { get, set } from 'idb-keyval';
-import { enqueue, outcome, serverFault, type Answer, type QueuedWrite } from '@/shared/queue';
+import { afterAttempt, enqueue, outcome, type Answer, type QueuedWrite } from '@/shared/queue';
 import { localUserId } from './auth';
 
 /**
@@ -63,7 +63,13 @@ function loadInBackground(userId: string) {
   const started = version;
   void read(userId).then((stored) => {
     if (loading === userId) loading = null;
-    if (version !== started || localUserId() !== userId) return;
+    if (localUserId() !== userId) return;
+    if (version !== started) {
+      // Something changed meanwhile: this answer may be stale. Load again if nothing newer
+      // landed in memory (another tab's change only clears it), or this tab would stay empty.
+      if (cache?.userId !== userId) loadInBackground(userId);
+      return;
+    }
     cache = { userId, writes: stored.writes };
     version++;
     notify();
@@ -151,13 +157,12 @@ async function drain(send: Sender, userId: string): Promise<ReplayResult> {
     const head = marked?.writes[0];
     if (!head) break;
     const answer = await send(head, userId).catch((): Answer => ({ status: 0 }));
-    const next = outcome(answer, head.failedSince);
-    const now = new Date().toISOString();
+    const next = outcome(answer, head);
     const settled = await change(userId, (s) => {
-      let writes = s.writes;
-      if (next === 'sent' || next === 'drop') writes = writes.filter((w) => w.id !== head.id);
-      else if (serverFault(answer) && !head.failedSince)
-        writes = writes.map((w) => (w.id === head.id ? { ...w, failedSince: now } : w));
+      const writes =
+        next === 'sent' || next === 'drop'
+          ? s.writes.filter((w) => w.id !== head.id)
+          : s.writes.map((w) => (w.id === head.id ? afterAttempt(w, answer) : w));
       return { writes, sending: null };
     });
     if (!settled) break; // signed out meanwhile
@@ -176,6 +181,8 @@ async function drain(send: Sender, userId: string): Promise<ReplayResult> {
 
 let running: Promise<ReplayResult> | null = null;
 let again = false;
+/** The running replay has made its last check for another round. */
+let finishing = false;
 let latestSend: Sender | null = null;
 /** The sender from the latest replay call (rounds asked for later use the newest). */
 function latestSender(fallback: Sender): Sender {
@@ -197,21 +204,29 @@ function anotherRound(): boolean {
 export function replay(send: Sender): Promise<ReplayResult> {
   latestSend = send;
   if (running) {
+    // Past its last check for another round: start a fresh replay once it has ended.
+    if (finishing) return running.then(() => replay(send));
     again = true;
     return running;
   }
   again = false;
+  finishing = false;
   running = (async () => {
-    let result: ReplayResult = 'done';
-    do {
-      const userId = localUserId();
-      if (!userId) break;
-      const sender = latestSender(send);
-      result = await withLock('grw-replay', () => drain(sender, userId));
-    } while (anotherRound());
-    return result;
+    try {
+      let result: ReplayResult = 'done';
+      do {
+        const userId = localUserId();
+        if (!userId) break;
+        const sender = latestSender(send);
+        result = await withLock('grw-replay', () => drain(sender, userId));
+      } while (anotherRound());
+      return result;
+    } finally {
+      finishing = true;
+    }
   })().finally(() => {
     running = null;
+    finishing = false;
   });
   return running;
 }

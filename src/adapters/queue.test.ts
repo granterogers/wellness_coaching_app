@@ -19,6 +19,7 @@ const {
   onQueueChange,
 } = await import('./queue');
 const { get } = await import('idb-keyval');
+const { GIVE_UP_AFTER_FAULTS, GIVE_UP_AFTER_MS } = await import('@/shared/queue');
 
 const day = asLocalDate('2026-11-03');
 const tick = (id: string, itemId = 'i1'): QueuedWrite => ({
@@ -89,8 +90,14 @@ describe('the queue', () => {
   it('folds writes as it adds them, and tells listeners', async () => {
     const changed = vi.fn();
     const off = onQueueChange(changed);
-    await addOffline(tick('a'));
-    await addOffline({ kind: 'untick', id: 'u', itemId: 'i1', day });
+    // Refused before it could do anything (the session needs renewing), so never tried: the
+    // undo just cancels it.
+    const expired = () => Promise.resolve<Answer>({ status: 401 });
+    expect(await addWrite(tick('a'), expired)).toBe(true);
+    expect(await replay(expired)).toBe('auth');
+    expect(waitingWrites()[0]?.tried).toBeUndefined();
+    expect(await addWrite({ kind: 'untick', id: 'u', itemId: 'i1', day }, expired)).toBe(true);
+    await replay(expired);
     off();
     expect(waitingWrites()).toEqual([]);
     expect(changed).toHaveBeenCalled();
@@ -152,17 +159,25 @@ describe('the queue', () => {
     expect(waitingWrites()).toEqual([]);
   });
 
-  it('notes when the server first failed on a write, and drops it once it has failed for days', async () => {
+  it('counts server faults on a write, and drops it once they have gone on for days', async () => {
     await addOffline(tick('a'));
-    expect(await replay(() => Promise.resolve({ status: 500, code: 'XX000' }))).toBe('later');
-    const first = waitingWrites()[0]?.failedSince;
-    expect(first).toEqual(expect.any(String));
-    expect(await replay(() => Promise.resolve({ status: 500, code: 'XX000' }))).toBe('later');
-    expect(waitingWrites()[0]?.failedSince).toBe(first);
-    vi.useFakeTimers({ now: Date.parse(first ?? '') + 4 * 24 * 60 * 60 * 1000, toFake: ['Date'] });
-    expect(await replay(() => Promise.resolve({ status: 500, code: 'XX000' }))).toBe('done');
+    const fault = () => Promise.resolve<Answer>({ status: 500, code: 'XX000' });
+    for (let i = 1; i < GIVE_UP_AFTER_FAULTS; i++) expect(await replay(fault)).toBe('later');
+    const [waiting] = waitingWrites();
+    expect(waiting?.faults).toBe(GIVE_UP_AFTER_FAULTS - 1);
+    expect(waiting?.tried).toBe(true);
+    const first = waiting?.failedSince ?? '';
+    vi.useFakeTimers({ now: Date.parse(first) + GIVE_UP_AFTER_MS, toFake: ['Date'] });
+    expect(await replay(fault)).toBe('done');
     vi.useRealTimers();
     expect(waitingWrites()).toEqual([]);
+  });
+
+  it('marks a write that got no answer as tried, so undoing it is still sent', async () => {
+    await addOffline(tick('a')); // sent once, no answer: the server may have it
+    expect(waitingWrites()[0]?.tried).toBe(true);
+    await addOffline({ kind: 'untick', id: 'u', itemId: 'i1', day });
+    expect(waitingWrites().map((w) => w.id)).toEqual(['u']);
   });
 
   it('stops, and writes nothing back, when the account signs out mid-replay', async () => {
