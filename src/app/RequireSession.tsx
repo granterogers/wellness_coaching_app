@@ -1,14 +1,18 @@
-import type { ReactNode } from 'react';
+import { useSyncExternalStore, type ReactNode } from 'react';
 import { Navigate } from 'react-router';
-import { hasLocalSession } from '@/adapters/auth';
+import { hasLocalSession, isKnownCoach, onCoachKnown } from '@/adapters/auth';
 import { afterSignIn } from '@/shared/join';
 
 /**
- * Client screens need a signed-in client; anyone else goes to /join. The check is local and
- * synchronous (no network), so an installed app opened offline still shows its screens.
+ * Client screens need a signed-in client: no session goes to /join, and the coach goes to the coach
+ * area (at once when the device already knows, or as soon as activation reads the coach role).
+ * The checks are local and synchronous (no network), so an installed app opened offline still
+ * shows its screens.
  */
 export function RequireSession({ children }: { children: ReactNode }) {
-  return hasLocalSession() ? children : <Navigate to="/join" replace />;
+  const coach = useSyncExternalStore(onCoachKnown, isKnownCoach, () => false);
+  if (!hasLocalSession()) return <Navigate to="/join" replace />;
+  return coach ? <Navigate to="/coach" replace /> : children;
 }
 
 /**

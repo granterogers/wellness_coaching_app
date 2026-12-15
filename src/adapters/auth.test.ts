@@ -12,8 +12,16 @@ const sb = {
 const supabaseMock = vi.fn(() => Promise.resolve(sb));
 vi.mock('./supabase', () => ({ AUTH_STORAGE_KEY: 'grw-auth', supabase: () => supabaseMock() }));
 
-const { activateMembership, clearLocalData, hasLocalSession, sendCode, signOut, verifyCode } =
-  await import('./auth');
+const {
+  activateMembership,
+  clearLocalData,
+  hasLocalSession,
+  isKnownCoach,
+  onCoachKnown,
+  sendCode,
+  signOut,
+  verifyCode,
+} = await import('./auth');
 
 function openDb(name: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -299,5 +307,56 @@ describe('sendCode', () => {
 
     supabaseMock.mockImplementationOnce(() => Promise.reject(new TypeError('Failed to fetch')));
     await expect(sendCode('ana@example.com')).resolves.toBe('offline');
+  });
+});
+
+describe('isKnownCoach', () => {
+  const b64url = (value: object) =>
+    btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const withToken = (aal: string | null, userId = 'u1') =>
+    JSON.stringify({
+      access_token:
+        aal === null ? 'not-a-jwt' : `${b64url({ alg: 'HS256' })}.${b64url({ sub: userId, aal })}.sig`,
+      refresh_token: 'r',
+      user: { id: userId },
+    });
+
+  it('is false with no session, and for a client at AAL1', () => {
+    expect(isKnownCoach()).toBe(false);
+    localStorage.setItem('grw-auth', withToken('aal1'));
+    expect(isKnownCoach()).toBe(false);
+    localStorage.setItem('grw-auth', withToken(null));
+    expect(isKnownCoach()).toBe(false);
+  });
+
+  it('is true for a session at AAL2 (only the coach enrols an authenticator)', () => {
+    localStorage.setItem('grw-auth', withToken('aal2'));
+    expect(isKnownCoach()).toBe(true);
+  });
+
+  it('is true once activation has read the coach role, and tells listeners', async () => {
+    localStorage.setItem('grw-auth', withToken('aal1', 'c2'));
+    const heard = vi.fn();
+    const stop = onCoachKnown(heard);
+    sb.rpc.mockResolvedValue({ error: null });
+    linkRead
+      .mockResolvedValueOnce({ data: [], error: null })
+      .mockResolvedValueOnce({ data: [{ role: 'coach' }], error: null });
+    await activateMembership();
+    expect(isKnownCoach()).toBe(true);
+    expect(heard).toHaveBeenCalledOnce();
+    stop();
+  });
+
+  it('a client whose link is accepted is never taken for the coach', async () => {
+    localStorage.setItem('grw-auth', withToken('aal1', 'u9'));
+    const heard = vi.fn();
+    const stop = onCoachKnown(heard);
+    sb.rpc.mockResolvedValue({ error: null });
+    linkRead.mockResolvedValueOnce({ data: [{ status: 'active' }], error: null });
+    await activateMembership();
+    expect(isKnownCoach()).toBe(false);
+    expect(heard).not.toHaveBeenCalled();
+    stop();
   });
 });
