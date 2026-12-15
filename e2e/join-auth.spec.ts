@@ -177,6 +177,38 @@ test.describe('checking the code @core', () => {
     );
   });
 
+  test('offline on the code step keeps the code and never marks it invalid', async ({ page }) => {
+    await page.route(`${BACKEND}/auth/v1/verify*`, (route) => route.abort('internetdisconnected'));
+    await sendCodeTo(page, 'ana@example.com');
+    const code = page.getByRole('textbox', { name: '6-digit code' });
+    await code.fill('123456');
+    const shown = page.getByRole('alert').filter({ hasText: /\S/ });
+    await expect(shown).toHaveText('We couldn’t connect. Check your connection and try again.');
+    await expect(code).toHaveAccessibleDescription(/We couldn’t connect/);
+    await expect(code).not.toHaveAttribute('aria-invalid', 'true');
+    await expect(code).toHaveValue('123456');
+    await expect(code).toBeFocused();
+    // Typing again clears the message.
+    await code.press('Backspace');
+    await expect(shown).toHaveCount(0);
+  });
+
+  test('a resend that cannot connect says so without marking the code invalid', async ({ page }) => {
+    await page.clock.install();
+    await sendCodeTo(page, 'ana@example.com');
+    await page.route(`${BACKEND}/auth/v1/otp*`, (route) => route.abort('internetdisconnected'));
+    await page.clock.runFor(61_000);
+    await page.getByRole('button', { name: 'Send a new code' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toHaveText(
+      'We couldn’t connect. Check your connection and try again.',
+    );
+    await expect(page.getByRole('textbox', { name: '6-digit code' })).not.toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    await expect(page.getByRole('status')).toHaveText('');
+  });
+
   test('a good code signs in, activates the membership and lands on Today', async ({ page }) => {
     const verify: unknown[] = [];
     const rpcCalls: string[] = [];
