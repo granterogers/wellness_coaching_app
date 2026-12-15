@@ -3,7 +3,7 @@
 -- Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(55);
+select plan(58);
 
 -- Coach C, unlinked coach C2. A and B active with consent, N active without, W active and withdrew
 -- consent, I invited, E ended (consent), U unlinked.
@@ -206,15 +206,27 @@ values ('00000000-0000-4000-8000-0000000005d9', '00000000-0000-4000-8000-0000000
 insert into public.completions (client_id, programme_item_id, scheduled_for, tz, status, completed_at, client_generated_id)
 values ('00000000-0000-4000-8000-0000000005b3', '00000000-0000-4000-8000-0000000005d9', '2026-11-03', 'UTC', 'done',
         '2026-11-03 09:00Z', gen_random_uuid());
+create function pg_temp.reads(rel regclass) returns bigint language sql as $$
+  select seq_scan + coalesce(idx_scan, 0) from pg_stat_xact_user_tables where relid = rel
+$$;
+grant execute on function pg_temp.reads(regclass) to public;
 create temp table reads0 on commit drop as
-  select seq_scan + coalesce(idx_scan, 0) as n from pg_stat_xact_user_tables where relid = 'public.completions'::regclass;
+  select pg_temp.reads('public.completions') as ticks, pg_temp.reads('public.rest_days') as rests;
 grant select on reads0 to public;
 select pg_temp.login('00000000-0000-4000-8000-0000000005c0', 'aal2');
 select is(pg_temp.today('00000000-0000-4000-8000-0000000005b3', '2026-11-04'), '{d8,d9}'::text[],
           'without consent a met twice-a-week quota isn''t revealed');
+select pg_temp.today('00000000-0000-4000-8000-0000000005b3', '2026-11-03');
 reset role;
-select is((select seq_scan + coalesce(idx_scan, 0) from pg_stat_xact_user_tables where relid = 'public.completions'::regclass)
-            - (select n from reads0), 0::bigint, 'and the client''s ticks are never read');
+select is((select row(pg_temp.reads('public.completions') - ticks, pg_temp.reads('public.rest_days') - rests)::text from reads0),
+          '(0,0)', 'and the client''s ticks and rest days are never read');
+-- The counters do move when the coach may read them, so the check above means something.
+update reads0 set ticks = pg_temp.reads('public.completions'), rests = pg_temp.reads('public.rest_days');
+select pg_temp.login('00000000-0000-4000-8000-0000000005c0', 'aal2');
+select pg_temp.today('00000000-0000-4000-8000-0000000005b1', '2026-11-03');
+reset role;
+select ok((select pg_temp.reads('public.completions') > ticks and pg_temp.reads('public.rest_days') > rests from reads0),
+          'with consent the same call reads both');
 
 reset role;
 select pg_temp.login('00000000-0000-4000-8000-0000000005c0');
@@ -275,6 +287,17 @@ select is((select ends_on from public.programmes where id = '00000000-0000-4000-
           (now() at time zone 'Europe/London')::date + 1, 'or to their last tick, if a device ahead already logged it');
 select is((select ends_on from public.programmes where id = '00000000-0000-4000-8000-0000000005e1'),
           '2026-11-30'::date, 'a programme past its end keeps it');
+insert into public.programmes (id, coach_id, client_id, title, starts_on, ends_on, status) values
+  ('00000000-0000-4000-8000-0000000005ef', '00000000-0000-4000-8000-0000000005c0', '00000000-0000-4000-8000-0000000005b1',
+   'Later', current_date + 10, current_date + 40, 'active');
+insert into public.programme_items (id, programme_id, practice_id, cadence, time_of_day, sort_order, valid_from) values
+  ('00000000-0000-4000-8000-0000000005df', '00000000-0000-4000-8000-0000000005ef', '00000000-0000-4000-8000-0000000005f1',
+   'daily', 'morning', 1, current_date + 10);
+select pg_temp.login('00000000-0000-4000-8000-0000000005c0', 'aal2');
+update public.programmes set status = 'ended' where id = '00000000-0000-4000-8000-0000000005ef';
+reset role;
+select is((select count(*) from app.due_items('00000000-0000-4000-8000-0000000005b1', current_date + 10, current_date + 10, true)),
+          0::bigint, 'a programme ended before it started is never due');
 
 -- ---------------------------------------------------------------------------------------------
 -- Privileges
@@ -287,21 +310,24 @@ select ok(has_function_privilege('authenticated', 'public.export_my_data()', 'ex
   and has_function_privilege('authenticated', 'public.todays_items(uuid, date)', 'execute')
   and has_function_privilege('authenticated', 'public.consistency(uuid, date, date)', 'execute')
   and not exists (select 1 from pg_proc p, aclexplode(p.proacl) a
-                   where p.proname in ('export_my_data', 'todays_items', 'consistency', 'due_items', 'sees_logs', 'programme_end_day')
+                   where p.proname in ('export_my_data', 'todays_items', 'consistency', 'due_items', 'sees_logs')
                      and a.grantee = 0), 'signed-in people run them; PUBLIC runs none');
 select ok(not exists (select 1 from pg_proc where proname in ('export_my_data', 'todays_items', 'consistency', 'due_items',
-                                                             'sees_logs', 'programme_end_day', 'programmes_settle_end')
+                                                             'sees_logs', 'programmes_settle_end')
                        and prosecdef), 'all run as the caller, under their RLS');
 select ok((select bool_and('search_path=""' = any (proconfig)) from pg_proc
             where oid in ('app.due_items(uuid,date,date,boolean)'::regprocedure, 'public.todays_items(uuid,date)'::regprocedure,
                           'public.consistency(uuid,date,date)'::regprocedure, 'public.export_my_data()'::regprocedure,
-                          'app.sees_logs(uuid)'::regprocedure, 'app.programme_end_day(uuid,uuid,date)'::regprocedure,
+                          'app.sees_logs(uuid)'::regprocedure,
                           'app.programmes_settle_end()'::regprocedure)), 'all with an empty search_path');
 select ok(not has_function_privilege('service_role', 'public.export_my_data()', 'execute')
   and not has_function_privilege('service_role', 'public.todays_items(uuid, date)', 'execute')
   and not has_function_privilege('service_role', 'public.consistency(uuid, date, date)', 'execute')
   and not has_function_privilege('service_role', 'app.due_items(uuid, date, date, boolean)', 'execute'),
           'nothing that bypasses RLS runs them');
+select ok(not exists (select 1 from pg_proc p, aclexplode(p.proacl) a
+                       where p.oid = 'app.programmes_settle_end()'::regprocedure and a.grantee <> p.proowner),
+          'the end-day rule is the trigger''s alone (nobody can call it to read ticks)');
 
 select * from finish();
 rollback;

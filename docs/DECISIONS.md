@@ -387,7 +387,7 @@ else may cost money without asking first.
   and its ticks don't count. Ending a
   programme early brings `ends_on` back to the client's today, so the days after never count as
   missed (or to their last tick in it, if a device ahead of their profile's zone already logged the
-  next day). Ticks and rest days are read only when the caller may see them (`app.sees_logs`, once
+  next day); one ended before it started ends the day before its start, so it's never due). Ticks and rest days are read only when the caller may see them (`app.sees_logs`, once
   per call), so a coach without consent can't tell from the response time whether any exist. The
   rules live twice, `app.due_items` for online and `src/shared/cadence.ts` for offline
   (whose cache must hold ended item versions and the whole week's ticks), and one worked example is
