@@ -134,10 +134,8 @@ test.describe('Today @core', () => {
     await page.goto('/today');
     const box = card(page, 'Box breathing');
     await box.click();
-    await expect(box).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('img', { name: '1 of 2 practices done today' })).toBeVisible();
-    await expect(page.getByRole('status').filter({ hasText: 'Marked as done' })).toBeVisible();
 
+    // The sheet rises 150 ms after the tap and, being modal, hides the page behind it.
     const sheet = page.getByRole('dialog', { name: 'How do you feel?' });
     await expect(sheet).toBeVisible();
     const axe = await new AxeBuilder({ page })
@@ -149,6 +147,9 @@ test.describe('Today @core', () => {
     ).toEqual([]);
     await sheet.getByRole('button', { name: 'Steady' }).click();
     await expect(sheet).toBeHidden();
+    await expect(box).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('img', { name: '1 of 2 practices done today' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Marked as done' })).toBeVisible();
 
     await expect
       .poll(() => seen.requests.map((r) => `${r.method} ${r.path}`))
@@ -246,6 +247,10 @@ test.describe('Today @core', () => {
     await page.goto('/today');
     const box = card(page, 'Box breathing');
     await box.click();
+    const sheet = page.getByRole('dialog', { name: 'How do you feel?' });
+    await expect(sheet).toBeVisible(); // modal: the page is hidden behind it until it closes
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
     await expect(box).toHaveAttribute('aria-pressed', 'true');
     await expect(box).toHaveAccessibleDescription('Saved on this device');
   });
