@@ -386,12 +386,16 @@ else may cost money without asking first.
   list. Another item of the same practice running alongside (overlapping dates) is a separate slot
   and its ticks don't count. Ending a
   programme early brings `ends_on` back to the client's today, so the days after never count as
-  missed. The rules live twice, `app.due_items` for online and `src/shared/cadence.ts` for offline
+  missed (or to their last tick in it, if a device ahead of their profile's zone already logged the
+  next day). Ticks and rest days are read only when the caller may see them (`app.sees_logs`, once
+  per call), so a coach without consent can't tell from the response time whether any exist. The
+  rules live twice, `app.due_items` for online and `src/shared/cadence.ts` for offline
   (whose cache must hold ended item versions and the whole week's ticks), and one worked example is
   checked on both sides.
 - 2026-12-15 · Consistency is "practised days of scheduled days", never a streak: a scheduled day
   had something due (live or ended programmes) and wasn't a rest day; practised means at least one
-  tick. Ranges are 1–401 days. Anyone who can't see the client's ticks (a coach without health-data
+  tick. Ranges are 1–91 days (13 weeks of history), worked out in one set-based pass. Anyone who
+  can't see the client's ticks (a coach without health-data
   consent) gets nulls rather than a false "0 of N"; such a coach still sees the programme's items,
   with no tick status.
 - 2026-12-15 · `export_my_data()` returns the caller's own rows as JSON (profile, settings, links,

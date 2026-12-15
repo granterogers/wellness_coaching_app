@@ -131,7 +131,7 @@ export function consistency(
   to: LocalDate,
 ): Consistency {
   const span = daysBetween(from, to);
-  if (span < 0 || span > 400) throw new RangeError('pick a range of 1 to 401 days');
+  if (span < 0 || span > 90) throw new RangeError('pick a range of 1 to 91 days');
   const tickDays = new Set(s.ticks.map((t) => t.scheduledFor));
   let practisedDays = 0;
   let scheduledDays = 0;

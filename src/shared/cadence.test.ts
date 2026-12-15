@@ -199,8 +199,8 @@ describe('consistency: the worked example', () => {
 
   it('refuses a backwards or over-long range', () => {
     expect(() => consistency(example, new Set(), d('2026-11-08'), d('2026-11-02'))).toThrow(RangeError);
-    expect(() => consistency(example, new Set(), d('2026-01-01'), d('2027-02-06'))).toThrow(RangeError);
-    expect(() => consistency(example, new Set(), d('2026-01-01'), d('2027-02-05'))).not.toThrow();
+    expect(() => consistency(example, new Set(), d('2026-08-09'), d('2026-11-08'))).toThrow(RangeError);
+    expect(() => consistency(example, new Set(), d('2026-08-10'), d('2026-11-08'))).not.toThrow();
   });
 });
 
