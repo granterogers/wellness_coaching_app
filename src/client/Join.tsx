@@ -79,6 +79,9 @@ export function Join() {
 
   function goToEmail() {
     setResent(false);
+    // Messages about the last try don't carry over to a later visit to the code step.
+    setCodeError(undefined);
+    setCodeNotice(undefined);
     focusEmailNext.current = true;
     setStep('email');
   }
@@ -104,8 +107,13 @@ export function Join() {
   async function requestCode({ resend }: { resend: boolean }) {
     const address = normaliseEmail(email);
     setSending(true);
-    // Empty the live region first, so a second "New code sent." is a change and gets announced.
+    // Empty the live regions first, so a second "New code sent." or offline message is a change and
+    // gets announced; and an earlier "code didn't work" never hides what this resend reports.
     setResent(false);
+    if (resend) {
+      setCodeError(undefined);
+      setCodeNotice(undefined);
+    }
     // Same outcome whatever the server says, so nobody can find out who is a client (brief §5);
     // only a request that never left the device is reported, and nothing is pretended sent.
     const result = await sendCode(address);

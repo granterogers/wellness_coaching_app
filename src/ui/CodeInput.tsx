@@ -24,7 +24,8 @@ export function CodeInput({
   onComplete: (code: string) => void;
   error?: string | undefined;
   /** A message that isn't about the code (offline): shown and announced in the same place as an
-   * error, but the field is not marked invalid and the code stays as typed. An error wins. */
+   * error, but the field is not marked invalid, the code stays as typed and focus is left alone
+   * (an error takes focus and selects the code). An error wins. */
   notice?: string | undefined;
   hint?: string | undefined;
   /** Checking the code: read-only rather than disabled, so iOS keeps the field focused and the

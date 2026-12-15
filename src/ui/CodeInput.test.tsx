@@ -110,6 +110,40 @@ describe('CodeInput notice', () => {
     expect(screen.queryByText('Check your spam')).toBeNull();
   });
 
+  it('leaves focus alone and gives the hint back once cleared', () => {
+    const props = {
+      label: '6-digit code',
+      hint: 'Check your spam',
+      value: '123456',
+      onChange: () => {},
+      onComplete: () => {},
+    };
+    const { rerender } = render(
+      <>
+        <button type="button">Elsewhere</button>
+        <CodeInput {...props} />
+      </>,
+    );
+    const elsewhere = screen.getByRole('button', { name: 'Elsewhere' });
+    elsewhere.focus();
+    rerender(
+      <>
+        <button type="button">Elsewhere</button>
+        <CodeInput {...props} notice="We couldn’t connect." />
+      </>,
+    );
+    expect(elsewhere).toHaveFocus();
+    rerender(
+      <>
+        <button type="button">Elsewhere</button>
+        <CodeInput {...props} />
+      </>,
+    );
+    expect(screen.getByRole('textbox', { name: '6-digit code' })).toHaveAccessibleDescription(
+      'Check your spam',
+    );
+  });
+
   it('lets an error win over a notice', () => {
     render(
       <CodeInput
