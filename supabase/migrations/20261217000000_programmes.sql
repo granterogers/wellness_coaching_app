@@ -51,8 +51,7 @@ comment on table public.programmes is 'A client''s programme. Written by the coa
 create table public.programme_items (
   id uuid primary key default gen_random_uuid(),
   programme_id uuid not null references public.programmes (id) on delete cascade,
-  -- NO ACTION (checked at the end of the statement), so deleting an account cascades cleanly while
-  -- a practice in use can't be deleted on its own.
+  -- A practice in use can't be deleted on its own (archive it instead).
   practice_id uuid not null references public.practices (id),
   cadence text not null check (cadence in ('daily', 'weekdays', 'specific_days', 'times_per_week')),
   -- ISO weekdays, Monday = 1.
@@ -74,7 +73,7 @@ create table public.programme_items (
 create index programme_items_programme_id_idx on public.programme_items (programme_id);
 create index programme_items_practice_id_idx on public.programme_items (practice_id);
 comment on table public.programme_items is
-  'A practice in a programme. Once completed, only end-dated (valid_to) or reordered; changes are new rows.';
+  'A practice in a programme. Once started, only end-dated (valid_to) or reordered; changes are new rows.';
 
 create table public.completions (
   id bigint generated always as identity primary key,
@@ -152,20 +151,46 @@ grant execute on function app.my_link_status(uuid), app.coach_writes_programme(u
 -- ---------------------------------------------------------------------------------------------
 -- Triggers. API roles (authenticated, service_role) follow the lifecycle; migrations, seed and
 -- tests run as the owner and may set up any state the constraints allow. Cascades from account
--- deletion run as the table owner.
+-- deletion run as the table owner. The guards run as the caller (SECURITY INVOKER), so
+-- current_user names the API role and a guard only ever reads what its caller could read: no
+-- error can tell a coach about ticks that withdrawn consent hides. When the caller's write would
+-- be refused by RLS anyway, a guard steps aside first, so its messages never describe rows the
+-- caller can't see.
 -- ---------------------------------------------------------------------------------------------
+
+-- The client's local date for a programme: what "started" and "today" mean for its items.
+-- SECURITY DEFINER to read the client's time zone; answers only the programme's coach, its client
+-- and the service role (the guards below call it as the caller).
+create function app.programme_today(programme uuid) returns date
+language sql stable security definer
+set search_path = ''
+as $$
+  select (now() at time zone pr.timezone)::date
+    from public.programmes p join public.profiles pr on pr.id = p.client_id
+   where p.id = programme_today.programme
+     and ((select auth.uid()) in (p.coach_id, p.client_id) or (select auth.role()) = 'service_role')
+$$;
+comment on function app.programme_today(uuid) is 'rpc: guard helper (client''s local date for a programme)';
+revoke all on function app.programme_today(uuid) from public;
+grant execute on function app.programme_today(uuid) to authenticated, service_role;
 
 -- A practice and a programme are always the coach's, and a programme is for a client.
 create function app.check_coach_and_client() returns trigger
-language plpgsql security definer
+language plpgsql
 set search_path = ''
 as $$
 begin
+  if current_user = 'authenticated' and new.coach_id is distinct from (select auth.uid()) then
+    return new; -- RLS refuses it.
+  end if;
   if not exists (select 1 from public.profiles where id = new.coach_id and role = 'coach') then
     raise exception 'only a coach owns practices and programmes' using errcode = '23514';
   end if;
   -- Nested: PL/pgSQL resolves new.client_id even when the first test is false.
   if tg_table_name = 'programmes' then
+    if current_user = 'authenticated' and app.coach_link_status(new.client_id) is null then
+      return new; -- RLS refuses it.
+    end if;
     if not exists (select 1 from public.profiles where id = new.client_id and role = 'client') then
       raise exception 'a programme is for a client' using errcode = '23514';
     end if;
@@ -173,12 +198,13 @@ begin
   return new;
 end
 $$;
-revoke execute on function app.check_coach_and_client() from public;
 create trigger practices_check_coach before insert or update of coach_id on public.practices
   for each row execute function app.check_coach_and_client();
 create trigger programmes_check_people before insert or update of coach_id, client_id on public.programmes
   for each row execute function app.check_coach_and_client();
 
+-- A practice stays with its coach. Once a started programme uses it, its type and duration are
+-- fixed (they feed the coach's figures); titles, instructions and media can still be corrected.
 create function app.practices_guard() returns trigger
 language plpgsql
 set search_path = ''
@@ -187,19 +213,28 @@ begin
   if new.coach_id <> old.coach_id then
     raise exception 'a practice stays with its coach' using errcode = '23514';
   end if;
+  if current_user in ('authenticated', 'service_role')
+     and (new.type, new.duration_min) is distinct from (old.type, old.duration_min)
+     and exists (select 1 from public.programme_items i join public.programmes p on p.id = i.programme_id
+                  where i.practice_id = old.id and p.status <> 'draft') then
+    raise exception 'this practice is in use: add a new practice for a different type or length'
+      using errcode = '23514';
+  end if;
   return new;
 end
 $$;
 create trigger practices_guard before update on public.practices
   for each row execute function app.practices_guard();
 
--- draft → active → ended. Only drafts are deleted; an ended programme doesn't change.
+-- draft → active → ended. Only drafts are deleted; an ended programme doesn't change; once an
+-- active programme has started, its start date stays and its end can't move into the past.
 create function app.programmes_guard() returns trigger
 language plpgsql
 set search_path = ''
 as $$
 declare
   api boolean := current_user in ('authenticated', 'service_role');
+  today date;
 begin
   if tg_op = 'INSERT' then
     if api and new.status = 'ended' then
@@ -216,12 +251,24 @@ begin
   if new.coach_id <> old.coach_id or new.client_id <> old.client_id then
     raise exception 'a programme cannot be re-pointed' using errcode = '23514';
   end if;
-  if api and old.status = 'ended' and row(new.*) is distinct from row(old.*) then
+  if not api then
+    return new;
+  end if;
+  if old.status = 'ended' and row(new.*) is distinct from row(old.*) then
     raise exception 'an ended programme does not change' using errcode = '23514';
   end if;
-  if api and new.status is distinct from old.status and not (
+  if new.status is distinct from old.status and not (
        (old.status = 'draft' and new.status = 'active') or (old.status = 'active' and new.status = 'ended')) then
     raise exception 'programme cannot go from % to %', old.status, new.status using errcode = '23514';
+  end if;
+  if old.status = 'active' then
+    today := app.programme_today(old.id);
+    if old.starts_on <= today and new.starts_on <> old.starts_on then
+      raise exception 'a started programme keeps its start date' using errcode = '23514';
+    end if;
+    if new.ends_on <> old.ends_on and new.ends_on < today then
+      raise exception 'a programme can''t end before today' using errcode = '23514';
+    end if;
   end if;
   return new;
 end
@@ -229,52 +276,69 @@ $$;
 create trigger programmes_guard before insert or update or delete on public.programmes
   for each row execute function app.programmes_guard();
 
--- Items: the practice is the programme coach's own and not archived when chosen; an item never
--- moves to another programme; once it has a completion, only valid_to and sort_order change, and
--- valid_to can't cut off a completion it already has (brief §6: end-date it and insert a new one).
--- SECURITY DEFINER so the check sees every completion, not only those the caller may read.
+-- Items: the practice is the programme coach's own and not archived when chosen, and an item
+-- never moves to another programme. Versioning (brief §6) is by date, never by reading ticks: once
+-- an item in a live programme has started (valid_from on or before the client's today), only
+-- valid_to and sort_order change, valid_to only to a day after today (so today's ticks stay inside
+-- it), an ended version doesn't change, and the item is end-dated rather than deleted. A change
+-- is a new version from tomorrow: old.valid_to = new.valid_from.
 create function app.programme_items_guard() returns trigger
-language plpgsql security definer
+language plpgsql
 set search_path = ''
 as $$
 declare
-  last_done date;
+  api boolean := current_user in ('authenticated', 'service_role');
+  item public.programme_items := case when tg_op = 'DELETE' then old else new end;
+  today date;
 begin
+  if current_user = 'authenticated' and not app.coach_writes_programme(item.programme_id) then
+    return case when tg_op = 'DELETE' then old else new end; -- RLS refuses it.
+  end if;
   if tg_op = 'UPDATE' and new.programme_id <> old.programme_id then
     raise exception 'an item stays in its programme' using errcode = '23514';
   end if;
-  if tg_op = 'INSERT' or new.practice_id <> old.practice_id then
+  if tg_op <> 'DELETE' and (tg_op = 'INSERT' or new.practice_id <> old.practice_id) then
     if not exists (
       select 1 from public.practices pr join public.programmes p on p.coach_id = pr.coach_id
        where pr.id = new.practice_id and p.id = new.programme_id and pr.archived_at is null) then
       raise exception 'choose one of the coach''s own current practices' using errcode = '23514';
     end if;
   end if;
-  if tg_op = 'UPDATE' then
-    select max(c.scheduled_for) into last_done from public.completions c where c.programme_item_id = old.id;
-    if last_done is not null then
-      if (new.practice_id, new.cadence, new.days_of_week, new.times_per_week, new.time_of_day, new.valid_from)
-         is distinct from
-         (old.practice_id, old.cadence, old.days_of_week, old.times_per_week, old.time_of_day, old.valid_from) then
-        raise exception 'this item has completions: end-date it and add a new version' using errcode = '23514';
-      end if;
-      if new.valid_to is not null and new.valid_to <= last_done then
-        raise exception 'valid_to must come after the item''s last completion (%)', last_done using errcode = '23514';
-      end if;
+  if not api or tg_op = 'INSERT'
+     or not exists (select 1 from public.programmes p where p.id = old.programme_id and p.status <> 'draft') then
+    return case when tg_op = 'DELETE' then old else new end;
+  end if;
+  today := app.programme_today(old.programme_id);
+  if old.valid_from > today then
+    return case when tg_op = 'DELETE' then old else new end;
+  end if;
+  if tg_op = 'DELETE' then
+    raise exception 'a started item is end-dated, not deleted' using errcode = '23514';
+  end if;
+  if (new.practice_id, new.cadence, new.days_of_week, new.times_per_week, new.time_of_day, new.valid_from)
+     is distinct from
+     (old.practice_id, old.cadence, old.days_of_week, old.times_per_week, old.time_of_day, old.valid_from) then
+    raise exception 'a started item doesn''t change: end-date it and add a new version' using errcode = '23514';
+  end if;
+  if new.valid_to is distinct from old.valid_to then
+    if old.valid_to is not null and old.valid_to <= today then
+      raise exception 'an ended version doesn''t change' using errcode = '23514';
+    end if;
+    if new.valid_to is null or new.valid_to <= today then
+      raise exception 'valid_to cannot be before today' using errcode = '23514';
     end if;
   end if;
   return new;
 end
 $$;
-revoke execute on function app.programme_items_guard() from public;
-create trigger programme_items_guard before insert or update on public.programme_items
+create trigger programme_items_guard before insert or update or delete on public.programme_items
   for each row execute function app.programme_items_guard();
 
--- Completions: the item is in the client's own active programme and applies on that date; the
--- zone is real; an API caller can't tick a day that hasn't started where they are, or a time in
--- the future. Identity columns never change, and done never goes back to partial (a late replay
--- of a partial tick leaves done as it is). SECURITY INVOKER, so current_user names the API role;
--- the item must also be one the caller can see.
+-- Completions: the item is in the client's own active programme, from a coach they're linked to
+-- now, and applies on that date; the zone is real; an API caller can't tick a day that hasn't
+-- started where they are, or record a time in the future or long before that day. Identity
+-- columns never change, and done never goes back to partial (a late replay of a partial tick
+-- leaves done as it is).
 create function app.completions_guard() returns trigger
 language plpgsql
 set search_path = ''
@@ -298,7 +362,10 @@ begin
     if not exists (
       select 1 from public.programme_items i join public.programmes p on p.id = i.programme_id
        where i.id = new.programme_item_id and p.client_id = new.client_id
-         and (not api or p.status = 'active')
+         and (not api or (p.status = 'active' and exists (
+               select 1 from public.coach_clients cc
+                where cc.coach_id = p.coach_id and cc.client_id = p.client_id
+                  and cc.status in ('invited', 'active', 'paused'))))
          and new.scheduled_for between p.starts_on and p.ends_on
          and new.scheduled_for >= i.valid_from and (i.valid_to is null or new.scheduled_for < i.valid_to)) then
       raise exception 'that practice isn''t in your programme on %', new.scheduled_for using errcode = '23514';
@@ -307,8 +374,9 @@ begin
       raise exception 'that day hasn''t started yet' using errcode = '23514';
     end if;
   end if;
-  if api and new.completed_at > now() + interval '5 minutes' then
-    raise exception 'completed_at is in the future' using errcode = '23514';
+  if api and (new.completed_at > now() + interval '5 minutes'
+              or new.completed_at < (new.scheduled_for::timestamp at time zone new.tz) - interval '1 day') then
+    raise exception 'completed_at is outside that day' using errcode = '23514';
   end if;
   return new;
 end
@@ -395,21 +463,32 @@ create policy completions_select_self on public.completions for select to authen
 create policy completions_insert_self on public.completions for insert to authenticated
   with check (client_id = (select auth.uid()) and (select app.i_have_health_consent())
               and (select app.i_am_linked()));
+-- Changing or undoing a tick only while its programme is active: ticks in an ended programme are
+-- history.
 create policy completions_update_self on public.completions for update to authenticated
-  using (client_id = (select auth.uid()) and (select app.i_have_health_consent()) and (select app.i_am_linked()))
+  using (client_id = (select auth.uid()) and (select app.i_have_health_consent()) and (select app.i_am_linked())
+         and exists (select 1 from public.programme_items i join public.programmes p on p.id = i.programme_id
+                      where i.id = completions.programme_item_id and p.status = 'active'))
   with check (client_id = (select auth.uid()));
 create policy completions_delete_self on public.completions for delete to authenticated
-  using (client_id = (select auth.uid()) and (select app.i_have_health_consent()) and (select app.i_am_linked()));
+  using (client_id = (select auth.uid()) and (select app.i_have_health_consent()) and (select app.i_am_linked())
+         and exists (select 1 from public.programme_items i join public.programmes p on p.id = i.programme_id
+                      where i.id = completions.programme_item_id and p.status = 'active'));
+-- The coach reads ticks on their own programmes only.
 create policy completions_select_coach on public.completions for select to authenticated
-  using ((select app.is_coach()) and app.coach_reads_health(client_id));
+  using ((select app.is_coach()) and app.coach_reads_health(client_id)
+         and exists (select 1 from public.programme_items i join public.programmes p on p.id = i.programme_id
+                      where i.id = completions.programme_item_id and p.coach_id = (select auth.uid())));
 
 -- ---------------------------------------------------------------------------------------------
 -- RPC
 -- ---------------------------------------------------------------------------------------------
 
 -- Record a tick (brief §8): insert, or move partial → done; never a duplicate. Replaying the same
--- client_generated_id (a retry after a lost response) returns the row it made, unchanged. A tick
--- from another device for the same practice and day merges into one row. SECURITY INVOKER: the
+-- client_generated_id (a retry after a lost response) returns the row it made, unchanged; reusing
+-- it for another practice or day is refused. A tick from another device for the same practice and
+-- day merges into one row, which keeps the first device's client_generated_id: the queue matches
+-- replies by row id. SECURITY INVOKER: the
 -- policies and the guard above decide everything.
 create function public.record_completion(item uuid, local_date date, tz text, status text,
   completed_at timestamptz, client_generated_id uuid) returns public.completions
@@ -423,6 +502,9 @@ begin
   select * into result from public.completions c
    where c.client_id = me and c.client_generated_id = record_completion.client_generated_id;
   if found then
+    if (result.programme_item_id, result.scheduled_for) is distinct from (item, local_date) then
+      raise exception 'that client_generated_id belongs to another tick' using errcode = '22023';
+    end if;
     return result;
   end if;
   begin
@@ -440,6 +522,9 @@ begin
     if not found then
       raise;
     end if;
+    if (result.programme_item_id, result.scheduled_for) is distinct from (item, local_date) then
+      raise exception 'that client_generated_id belongs to another tick' using errcode = '22023';
+    end if;
   end;
   return result;
 end
@@ -449,3 +534,64 @@ comment on function public.record_completion(uuid, date, text, text, timestamptz
 revoke all on function public.record_completion(uuid, date, text, text, timestamptz, uuid) from public;
 grant execute on function public.record_completion(uuid, date, text, text, timestamptz, uuid)
   to authenticated, service_role;
+
+-- ---------------------------------------------------------------------------------------------
+-- Ending coaching ends the active programme, so an ended client never sees a programme that
+-- claims to be running and can't take a tick. Drafts stay as the coach left them.
+-- ---------------------------------------------------------------------------------------------
+
+create or replace function public.set_client_status(client uuid, new_status text) returns void
+language plpgsql volatile security definer
+set search_path = ''
+as $$
+declare
+  link public.coach_clients%rowtype;
+  today date;
+begin
+  if not app.is_coach() then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  select * into link from public.coach_clients
+   where coach_id = (select auth.uid()) and client_id = client
+     for update;
+  if not found then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  if new_status is null or not (
+       (link.status = 'invited' and new_status = 'withdrawn')
+    or (link.status = 'active' and new_status in ('paused', 'ended'))
+    or (link.status = 'paused' and new_status in ('active', 'ended'))) then
+    raise exception 'invalid status change: % -> %', link.status, new_status using errcode = '22023';
+  end if;
+  -- The client's local date, never before the start date (the client may have moved west since).
+  select (now() at time zone p.timezone)::date into today from public.profiles p where p.id = client;
+  update public.coach_clients
+     set status = new_status,
+         ends_on = case when new_status = 'ended' then greatest(today, link.started_on) end
+   where coach_id = link.coach_id and client_id = link.client_id;
+  if new_status = 'ended' then
+    update public.programmes set status = 'ended'
+     where coach_id = link.coach_id and client_id = link.client_id and status = 'active';
+  end if;
+end
+$$;
+
+-- ---------------------------------------------------------------------------------------------
+-- The coach's account is never removed by a cascade: deleting it would take every client's
+-- programmes and history with it. Offboarding the coach is a deliberate script that sets
+-- app.allow_coach_deletion for its own transaction.
+-- ---------------------------------------------------------------------------------------------
+
+create function app.profiles_keep_coach() returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if old.role = 'coach' and coalesce(current_setting('app.allow_coach_deletion', true), '') <> 'on' then
+    raise exception 'the coach account is offboarded by script, not deleted' using errcode = '42501';
+  end if;
+  return old;
+end
+$$;
+create trigger profiles_keep_coach before delete on public.profiles
+  for each row execute function app.profiles_keep_coach();

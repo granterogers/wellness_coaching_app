@@ -315,18 +315,32 @@ else may cost money without asking first.
   programme references the coach and client profiles, not the link, so retention removing a link
   never deletes a client's history.
 - 2026-12-15 · `programme_items.valid_to` is exclusive: a new version starts on the day the old one
-  stops (`old.valid_to = new.valid_from`). Once an item has a completion, only `valid_to` and
-  `sort_order` change (reordering is presentation, not history), and `valid_to` cannot fall on or
-  before its last completion. The guard reads completions as the table owner, so it holds even
-  when withdrawn consent hides them from the coach. `time_of_day` is a slot
-  (`morning | afternoon | evening | anytime`), shown on the card.
+  stops (`old.valid_to = new.valid_from`). Versioning is by date, never by reading ticks (rls-auditor
+  H1 on the programmes PR: a lock that read completions told the coach about ticks that withdrawn
+  consent hides). Once an item in a live programme has started (`valid_from` on or before the
+  client's local today), only `valid_to` and `sort_order` change, `valid_to` only to a day after
+  today, an ended version doesn't change, and the item is end-dated rather than deleted. So a
+  change takes effect from tomorrow. The guards run as the caller and step aside when RLS would
+  refuse the write anyway, so no message describes rows the caller can't see. `time_of_day` is a
+  slot (`morning | afternoon | evening | anytime`), shown on the card.
+- 2026-12-15 · A started programme keeps its start date and can't end before today. Once a started
+  programme uses a practice, its type and duration are fixed (they feed the coach's figures);
+  titles, instructions and media can still be corrected. Ending coaching (`set_client_status`)
+  ends the active programme; drafts stay.
+- 2026-12-15 · The coach's account is never deleted by a cascade (that would remove every client's
+  programmes and history). Offboarding the coach is a deliberate script that sets
+  `app.allow_coach_deletion = on` for its own transaction (written when it's needed).
 - 2026-12-15 · Ticks go through `record_completion` (SECURITY INVOKER): a replayed
-  `client_generated_id` returns its row unchanged; a tick for the same practice and day from
-  another device merges; done never goes back to partial. `client_generated_id` is unique per
+  `client_generated_id` returns its row unchanged, and reusing it for another practice or day is
+  refused; a tick for the same practice and day from another device merges into the first row (which
+  keeps the first device's id, so the queue matches replies by row id); done never goes back to
+  partial. `client_generated_id` is unique per
   client, like consents. `completed_at` is when the client ticked (an offline replay sends it
-  later), never in the future. A client can't tick a day that hasn't started in the zone they send.
-  Logging (insert, change, undo) needs a linked client with current health-data consent; the coach
-  reads ticks past the invite with consent.
+  later), never in the future nor more than a day before the day ticked. A client can't tick a day
+  that hasn't started in the zone they send. Logging needs an open link to the programme's coach and
+  current health-data consent; changing or undoing a tick also needs its programme to be active
+  (ticks in an ended programme are history). The coach reads ticks on their own programmes, past the
+  invite, with consent.
 
 ## Brand
 
