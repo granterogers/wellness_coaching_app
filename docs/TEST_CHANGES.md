@@ -103,3 +103,9 @@ any such line exists.
   `signIn(page)` line (`e2e/session.ts`) and lose nothing; `e2e/join.spec.ts` gains a `beforeEach`
   that aborts back-end calls and refuses codes, so its assertions hold now that the tested build has
   a (placeholder) back end.
+- 2026-12-15 · `supabase/tests/000_security_guards.sql` (PR #14, rls-auditor L3 and N1): only
+  additions. A new guard counts tables, views and other relations in `public`/`app` on which `anon`,
+  `authenticated` or `service_role` holds TRUNCATE, TRIGGER or REFERENCES (must be 0). Canaries
+  check that a new table gets none of those, nor MAINTAIN, and that a new identity sequence gives
+  no API role `setval`. A self-test plants a TRUNCATE grant and expects the guard to catch it. The
+  only existing line that changes is the plan count, 26 → 31; every earlier assertion is untouched.
