@@ -4,6 +4,7 @@ import { signOut } from '@/adapters/auth';
 import { Brand } from '@/ui/Brand';
 import { Button } from '@/ui/Button';
 import { CoachGate, toCoachSignIn } from './CoachGate';
+import { InviteForm } from './InviteForm';
 
 export default function CoachApp() {
   return (
@@ -32,6 +33,7 @@ function CoachHome() {
         <h1 ref={heading} tabIndex={-1} className="font-display text-title">
           {t('coach.title')}
         </h1>
+        <InviteForm />
       </main>
     </>
   );

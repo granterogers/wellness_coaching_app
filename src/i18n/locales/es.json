@@ -143,5 +143,29 @@
     "start": "Empezar práctica",
     "later": "Ahora no",
     "emptyBody": "Tu próxima práctica aparecerá aquí cuando toque."
+  },
+  "invite": {
+    "title": "Invitar a un cliente",
+    "nameLabel": "Nombre",
+    "emailLabel": "Correo electrónico",
+    "languageLabel": "Idioma",
+    "timezoneLabel": "Zona horaria",
+    "submit": "Invitar",
+    "nameMissing": "Añade el nombre.",
+    "emailInvalid": "Parece que falta algo en el correo.",
+    "sent": "Invitación enviada a {{name}}.",
+    "resent": "Invitación enviada de nuevo a {{name}}.",
+    "emailFailed": "Hemos invitado a {{name}}, pero el correo no se ha enviado. Pulsa Invitar otra vez para reenviarlo.",
+    "refused": {
+      "active": "{{email}} ya trabaja contigo.",
+      "ended": "El coaching con {{email}} ha terminado, así que no se puede invitar de nuevo desde aquí.",
+      "not_client": "{{email}} es una cuenta de coach, no de cliente.",
+      "linked_elsewhere": "{{email}} ya trabaja con otro coach."
+    },
+    "invalid": "No se ha podido guardar la invitación. Revisa el nombre, el correo y la zona horaria.",
+    "offline": "No hemos podido conectar. Revisa tu conexión e inténtalo de nuevo.",
+    "error": "La invitación no se ha enviado. Inténtalo de nuevo en un momento.",
+    "keptDetails": "Ya había entrado antes, así que se han mantenido su nombre e idioma guardados.",
+    "unknown": "Aún no hay respuesta, así que puede que se haya enviado o no. Puedes pulsar Invitar otra vez sin problema."
   }
 }

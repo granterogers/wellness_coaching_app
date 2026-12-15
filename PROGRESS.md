@@ -69,7 +69,22 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] Design-critic minors on PR #16, app-wide so left for their own PR: code-box digits in Plex
       Mono (data), and the 15/22 px label and error leading on the 4 px grid (check /join baselines)
 - [ ] configure-auth live run (needs credentials)
-- [ ] e2e: invite → code → onboarding
+- [x] Coach invite form (name, email, language, time zone) on the coach home, calling
+      `invite-client` with the coach's own session; refusals, a failed email, offline and a lapsed
+      session each explained; e2e: coach invites → client opens the `/join` link → code → Today
+      (WebKit runs in CI only)
+- [ ] Extend the invite e2e through onboarding once Phase 4's onboarding screens exist
+- [ ] Staging `invite-client`: add the PR preview origins to `ALLOWED_ORIGINS`, or a refused CORS
+      check reads as "We couldn't connect" on every preview (reviewer note on the invite form)
+- [ ] rls-auditor (on the invite form PR, pre-existing): `profiles_select_coach` allows any link
+      status, so a withdrawn invite keeps reading the person's profile even after they are active
+      with another coach (low with one coach). Narrow it (e.g. withdrawn only while the person has
+      no open link elsewhere, and only profile + status while invited), with the auditor's failing
+      pgTAP case; add pgTAP pinning the RPC's refusal payload to `{result}` only; record in
+      DECISIONS that refusals reveal whether an account exists (accepted with one coach)
+- [ ] Invite form minors (design critic): draw the select's chevron from a glyph token so it lines
+      up with the inputs; keep the shared Button's width while it shows the spinner; give the
+      "coaching has ended" refusal a next step once ending/re-opening exists
 - [x] `/join` follow-ups from the PR #13 review: the offline message on the email step no longer
       marks the field invalid (it is the field's description); activation stops retrying for a coach;
       the retry e2e waits for the link request instead of a fixed 200 ms (PR #15)

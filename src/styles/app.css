@@ -463,9 +463,53 @@
   }
 
   .coach-main {
+    display: grid;
+    gap: var(--space-8);
+    align-content: start;
     max-inline-size: var(--coach-max);
     margin-inline: auto;
     padding: 0 var(--space-6) var(--space-12);
+  }
+
+  /* Coach home: one panel per task, in a readable column on wide screens. */
+  /* The page heading takes focus on arrival for screen readers; it is not a control, so no ring. */
+  .coach-main > h1[tabindex='-1']:focus-visible {
+    outline: none;
+  }
+  .coach-panel {
+    display: grid;
+    gap: var(--space-4);
+    max-inline-size: var(--measure-coach-gate);
+  }
+  .coach-panel-title {
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    font-weight: 600;
+  }
+  .invite-form {
+    display: grid;
+    gap: var(--space-6);
+    justify-items: start;
+  }
+  .invite-form > .field {
+    justify-self: stretch;
+  }
+  /* Desktop: name beside email, language beside time zone, Invite below. */
+  @media (min-width: 64rem) {
+    .invite-form {
+      grid-template-columns: 1fr 1fr;
+      column-gap: var(--space-6);
+    }
+    .invite-form > .btn {
+      grid-column: 1 / -1;
+    }
+  }
+  .invite-result {
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+  }
+  .invite-result:empty {
+    position: absolute;
   }
 
   /* 6-digit code: one transparent input over six drawn boxes */
