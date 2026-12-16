@@ -3,7 +3,7 @@
 -- Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(25);
+select plan(29);
 
 -- Coach C, unlinked coach C2. A and B active with consent, N active without, W active and withdrew
 -- consent, I invited, E ended (consent), U unlinked.
@@ -51,10 +51,8 @@ insert into public.practices (id, coach_id, type, title_en, title_es, duration_m
   ('00000000-0000-4000-8000-0000000005f3', '00000000-0000-4000-8000-0000000005c0', 'mobility', 'Walk', 'Caminar', 20),
   ('00000000-0000-4000-8000-0000000005f4', '00000000-0000-4000-8000-0000000005c0', 'mantra', 'Chant', 'Cantar', 10),
   ('00000000-0000-4000-8000-0000000005f5', '00000000-0000-4000-8000-0000000005c0', 'strength', 'Lift', 'Levantar', 15),
-  -- Only in A's draft, and only in the coach's library: neither is A's to export.
+  -- Only in A's draft.
   ('00000000-0000-4000-8000-0000000005f6', '00000000-0000-4000-8000-0000000005c0', 'yoga', 'Draft only', 'Solo borrador', 15);
-insert into public.practices (id, coach_id, type, title_en, title_es, duration_min, is_template) values
-  ('00000000-0000-4000-8000-0000000005f9', '00000000-0000-4000-8000-0000000005c0', 'yoga', 'Library', 'Biblioteca', 15, true);
 -- The worked example: week of Monday 2 November 2026. A's programme starts on the Tuesday; an
 -- earlier one, with the same practice, ended on the Monday; a draft never shows. da runs alongside
 -- 4a/4b with the same practice on Tuesdays: a separate slot, so its ticks don't count for them.
@@ -108,8 +106,6 @@ insert into public.rest_days (client_id, local_date) values
   ('00000000-0000-4000-8000-0000000005b4', '2026-11-03'),
   ('00000000-0000-4000-8000-0000000005b5', '2026-11-03'),
   ('00000000-0000-4000-8000-0000000005b7', '2026-11-03');
-insert into public.reflections (client_id, week_start, mood) values
-  ('00000000-0000-4000-8000-0000000005b2', '2026-11-02', 4);
 
 create function pg_temp.login(uid uuid, aal text default 'aal1') returns void language sql as $$
   select set_config('request.jwt.claims',
@@ -159,6 +155,10 @@ select throws_ok($$select * from public.week_items('00000000-0000-4000-8000-0000
   '22023', 'pick a range of 1 to 31 days', 'a missing date is refused');
 select throws_ok($$select * from public.week_items('00000000-0000-4000-8000-0000000005b1', '-infinity', '2026-11-02')$$,
   '22023', 'pick a range of 1 to 31 days', 'an endless range is refused');
+select throws_ok($$select * from public.week_items('00000000-0000-4000-8000-0000000005b1', '2026-11-02', null)$$,
+  '22023', 'pick a range of 1 to 31 days', 'a missing end is refused');
+select throws_ok($$select * from public.week_items('00000000-0000-4000-8000-0000000005b1', '2026-11-02', 'infinity')$$,
+  '22023', 'pick a range of 1 to 31 days', 'an endless end is refused');
 
 -- ---------------------------------------------------------------------------------------------
 -- The coach
@@ -183,7 +183,6 @@ select is(pg_temp.week('00000000-0000-4000-8000-0000000005b1', '2026-11-03', '20
 
 -- ---------------------------------------------------------------------------------------------
 -- Without consent nothing hidden is read; other kinds of link
--- PROPOSED additions (run as owner after the fixtures)
 reset role;
 insert into public.programme_items (id, programme_id, practice_id, cadence, times_per_week, time_of_day, sort_order, valid_from)
 values ('00000000-0000-4000-8000-0000000005d9', '00000000-0000-4000-8000-0000000005e3', '00000000-0000-4000-8000-0000000005f2',
@@ -219,6 +218,29 @@ select is(pg_temp.week('00000000-0000-4000-8000-0000000005b7', '2026-11-03', '20
           '{2026-11-03:de:-:true,2026-11-04:de:done:false}'::text[], 'an ended client with consent: read-only history');
 select is(pg_temp.week('00000000-0000-4000-8000-0000000005b6', '2026-11-03', '2026-11-30'), '{}'::text[],
           'an unlinked client: nothing');
+reset role;
+
+-- ---------------------------------------------------------------------------------------------
+-- The coach ends B's programme early, today: its last day is today. Today lists nothing from it;
+-- the Week keeps only what B ticked that day, never points that can no longer be ticked.
+reset role;
+insert into public.programme_items (id, programme_id, practice_id, cadence, time_of_day, sort_order, valid_from)
+values ('00000000-0000-4000-8000-0000000005df', '00000000-0000-4000-8000-0000000005e2', '00000000-0000-4000-8000-0000000005f2',
+        'daily', 'evening', 2, '2026-11-03');
+create temp table b_today on commit drop as
+  select (now() at time zone pr.timezone)::date as day from public.profiles pr
+   where pr.id = '00000000-0000-4000-8000-0000000005b2';
+grant select on b_today to public;
+insert into public.completions (client_id, programme_item_id, scheduled_for, tz, status, completed_at, client_generated_id)
+select '00000000-0000-4000-8000-0000000005b2', '00000000-0000-4000-8000-0000000005d7', day, 'UTC', 'done', now(), gen_random_uuid()
+  from b_today;
+update public.programmes set status = 'ended' where id = '00000000-0000-4000-8000-0000000005e2';
+select pg_temp.login('00000000-0000-4000-8000-0000000005b2');
+select is((select pg_temp.days('00000000-0000-4000-8000-0000000005b2', day, day) from b_today), '{}'::text[],
+          'Today lists nothing from a programme ended today');
+select is((select pg_temp.week('00000000-0000-4000-8000-0000000005b2', day, day) from b_today),
+          (select array[day || ':d7:done:false'] from b_today),
+          'the Week keeps the tick from its last day and drops what can''t be ticked any more');
 reset role;
 
 -- ---------------------------------------------------------------------------------------------

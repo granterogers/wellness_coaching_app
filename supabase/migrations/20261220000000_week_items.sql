@@ -4,7 +4,10 @@
 -- own week, the coach sees the plan (and ticks and rest days only with consent at AAL2), and
 -- nobody sees anyone else's. Built on app.due_items, so each day's rows are what todays_items lists
 -- that day (the pgTAP test pins that), plus programmes that have since ended, for the days they
--- ran: as in consistency, a programme ended early still counts on its last day, today.
+-- ran. On an ended programme's last day (today, when the coach ends it early) only what was ticked
+-- shows: the rest can no longer be ticked, so it isn't drawn as an unlit point.
+-- Not listed: ticks on a day the item wasn't due (consistency still counts that day as practised),
+-- and rest days on days with nothing due (no row to carry the flag; the app reads rest_days).
 
 create function public.week_items(client uuid, from_date date, to_date date)
 returns table (day date, item_id uuid, practice_id uuid, type text, title_en text, title_es text,
@@ -23,6 +26,8 @@ begin
                     and r.client_id = week_items.client and r.local_date = d.day)
     from app.due_items(week_items.client, from_date, to_date, true) d
     join public.practices pr on pr.id = d.practice_id
+    join public.programmes p on p.id = d.programme_id
+   where not (p.status = 'ended' and d.day = p.ends_on and d.status is null)
    order by d.day, array_position(array['morning', 'afternoon', 'evening', 'anytime'], d.time_of_day), d.sort_order,
             d.item_id;
 end
