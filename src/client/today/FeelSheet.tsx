@@ -4,6 +4,7 @@ import { Drawer } from 'vaul';
 import { MOODS, type Mood } from '@/shared/practice';
 import { MoodGlyph, UiGlyph } from '@/ui/Glyph';
 import { Button } from '@/ui/Button';
+import { VoiceRecorder, type VoiceUse } from './VoiceRecorder';
 
 /** How long the sheet waits, untouched, before closing itself (brief §8). */
 export const IDLE_CLOSE_MS = 5000;
@@ -18,18 +19,27 @@ interface Picked {
  * With "Add a note" open, a tap picks the mood instead and "Save note" sends both (every note
  * goes with a mood). The completion is already saved, so closing early loses nothing; once a mood
  * is picked, closing in any way saves it with the note so far. Closes itself after IDLE_CLOSE_MS
- * untouched, until "Add a note" is opened; any interaction restarts the wait.
+ * untouched, until "Add a note" or the voice recorder is opened; any interaction restarts the
+ * wait. A voice note stands on its own (it isn't tied to the mood); once sent, the sheet says so
+ * and the client can still pick how they feel. While a recording is under way only Send or Cancel
+ * ends it: the sheet can't be dismissed, and a mood tap only picks, as with a note open.
  */
 export function FeelSheet({
   open,
   onClose,
   onSave,
+  voice = false,
 }: {
   open: boolean;
   onClose: () => void;
   onSave: (mood: Mood, note: string | null) => void;
+  /** Whether the client may send voice notes (consent given, and this browser can record). */
+  voice?: boolean;
 }) {
   const picked = useRef<Picked | null>(null);
+  // A recording in progress holds the sheet open: no swipe, tap outside or Escape closes it, so
+  // only Send or Cancel ends it.
+  const [voiceUse, setVoiceUse] = useState<VoiceUse>('none');
   const close = () => {
     const kept = picked.current;
     picked.current = null;
@@ -43,6 +53,7 @@ export function FeelSheet({
   return (
     <Drawer.Root
       open={open}
+      dismissible={voiceUse !== 'live'}
       onOpenChange={(next) => {
         if (!next) close();
       }}
@@ -51,7 +62,14 @@ export function FeelSheet({
         <Drawer.Overlay className="sheet-overlay" />
         <Drawer.Content className="sheet">
           {/* The body unmounts once the sheet has closed, so each opening starts fresh. */}
-          <FeelBody picked={picked} onIdle={close} onSave={save} />
+          <FeelBody
+            picked={picked}
+            onIdle={close}
+            onSave={save}
+            voice={voice}
+            voiceUse={voiceUse}
+            onVoiceUse={setVoiceUse}
+          />
         </Drawer.Content>
       </Drawer.Portal>
     </Drawer.Root>
@@ -62,10 +80,16 @@ function FeelBody({
   picked: pickedRef,
   onIdle,
   onSave,
+  voice,
+  voiceUse,
+  onVoiceUse,
 }: {
   picked: RefObject<Picked | null>;
   onIdle: () => void;
   onSave: (mood: Mood, note: string | null) => void;
+  voice: boolean;
+  voiceUse: VoiceUse;
+  onVoiceUse: (use: VoiceUse) => void;
 }) {
   const { t } = useTranslation();
   const [noteOpen, setNoteOpen] = useState(false);
@@ -85,14 +109,15 @@ function FeelBody({
   }, [pickedRef, picked, note]);
 
   useEffect(() => {
-    if (noteOpen) return;
+    // An open note or recorder holds the sheet open.
+    if (noteOpen || voiceUse !== 'none') return;
     const timer = setTimeout(() => {
       idleRef.current();
     }, IDLE_CLOSE_MS);
     return () => {
       clearTimeout(timer);
     };
-  }, [noteOpen, touched]);
+  }, [noteOpen, voiceUse, touched]);
 
   useEffect(() => {
     if (noteOpen) noteField.current?.focus();
@@ -111,6 +136,11 @@ function FeelBody({
     };
   }, []);
 
+  // While a recording is under way a mood tap only picks the mood (saved when the sheet closes),
+  // so nothing but Send or Cancel ends the recording.
+  const live = voiceUse === 'live';
+  const picking = noteOpen || live;
+
   return (
     <div className="sheet-inner" ref={watch}>
       <div className="sheet-handle" aria-hidden="true" />
@@ -122,9 +152,9 @@ function FeelBody({
             key={mood}
             type="button"
             className="mood"
-            aria-pressed={noteOpen ? picked === mood : undefined}
+            aria-pressed={picking ? picked === mood : undefined}
             onClick={() => {
-              if (noteOpen) setPicked(mood);
+              if (picking) setPicked(mood);
               else onSave(mood, null);
             }}
           >
@@ -138,7 +168,7 @@ function FeelBody({
           className="sheet-note"
           onSubmit={(e) => {
             e.preventDefault();
-            if (picked !== null) onSave(picked, note.trim() || null);
+            if (picked !== null && !live) onSave(picked, note.trim() || null);
           }}
         >
           <label htmlFor={noteId} className="field-label">
@@ -161,7 +191,7 @@ function FeelBody({
               {t('today.pickMood')}
             </p>
           )}
-          <Button type="submit" variant="secondary" disabled={picked === null}>
+          <Button type="submit" variant="secondary" disabled={picked === null || live}>
             {t('today.saveNote')}
           </Button>
         </form>
@@ -177,6 +207,7 @@ function FeelBody({
           <span>{t('today.addNote')}</span>
         </button>
       )}
+      {voice && <VoiceRecorder onUse={onVoiceUse} />}
     </div>
   );
 }

@@ -1113,6 +1113,65 @@
     color: var(--color-accent);
     font-weight: 600;
   }
+  /* The voice recorder: a ring that breathes while it listens, the time, Send and Cancel. */
+  .voice {
+    display: grid;
+    gap: var(--space-3);
+    justify-items: start;
+  }
+  .voice-why {
+    color: var(--color-ink);
+  }
+  .voice-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+  .voice-meter {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+  }
+  .voice-ring {
+    display: grid;
+    place-items: center;
+    inline-size: var(--voice-ring);
+    block-size: var(--voice-ring);
+    border: var(--hairline) solid var(--color-rule-strong);
+    border-radius: 50%;
+    color: var(--color-muted);
+  }
+  .voice-ring[data-live] {
+    border-color: var(--color-accent);
+    color: var(--color-accent);
+    animation: voice-breathe var(--dur-breath) var(--ease-breath) infinite;
+  }
+  .voice-clock {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+  }
+  @keyframes voice-breathe {
+    0%,
+    100% {
+      transform: scale(1);
+    }
+    40% {
+      transform: scale(var(--breath-scale));
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    @keyframes voice-breathe {
+      0%,
+      100% {
+        opacity: 1;
+      }
+      40% {
+        opacity: var(--breath-dim-opacity);
+      }
+    }
+  }
   .moods {
     display: grid;
     grid-template-columns: repeat(5, 1fr);
