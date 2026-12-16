@@ -5,7 +5,7 @@ import { syncPreferences } from '@/app/preferences';
 import { UiGlyph, type UiGlyphName } from '@/ui/Glyph';
 import { Loading } from '@/app/Loading';
 import { useMe } from './me/data';
-import { markOnboarded, useOnboarding } from './onboarding/data';
+import { useOnboarding } from './onboarding/data';
 
 const TABS: { path: string; key: 'today' | 'week' | 'sessions' | 'me'; glyph: UiGlyphName }[] = [
   { path: '/today', key: 'today', glyph: 'today' },
@@ -25,9 +25,9 @@ export function ClientShell() {
   // Once the screens are showing, a later reload (a retry while offline) never hides them again.
   const [open, setOpen] = useState(false);
   if (!open && (onboarding === 'done' || onboarding === 'unknown')) setOpen(true);
-  useEffect(() => {
-    if (onboarding === 'done') markOnboarded();
-  }, [onboarding]);
+  // Once known to be done this session, a later change (consent given in Me) waits for next time.
+  const [settled, setSettled] = useState(false);
+  if (!settled && onboarding === 'done') setSettled(true);
   // A slow answer (the client library retries a failed request for a while) never holds the app
   // for long: it opens, and moves to onboarding if the answer, when it comes, says so.
   useEffect(() => {
@@ -40,7 +40,7 @@ export function ClientShell() {
     };
   }, [open]);
   // A client who hasn't onboarded goes there first; can't tell (offline): the app opens anyway.
-  if (onboarding !== 'done' && onboarding !== 'unknown' && onboarding !== 'loading') {
+  if (!settled && onboarding !== 'done' && onboarding !== 'unknown' && onboarding !== 'loading') {
     return <Navigate to="/welcome" replace />;
   }
   if (!open) return <Loading />;

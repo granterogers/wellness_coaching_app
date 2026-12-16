@@ -326,8 +326,8 @@
     "screeningTitle": "Antes de empezar",
     "screeningBody": "Para que Grant pueda adaptar tus prácticas con seguridad.",
     "injury": "¿Tienes alguna lesión o dolor que limite tu movimiento?",
-    "condition": "¿Tienes alguna condición de salud que Grant deba conocer?",
-    "pregnant": "¿Estás embarazada?",
+    "condition": "¿Tienes algún problema de salud que Grant deba conocer?",
+    "pregnant": "¿Estás en periodo de embarazo?",
     "yes": "Sí",
     "no": "No",
     "details": "¿Algo más que Grant deba saber? (opcional)",
@@ -338,9 +338,10 @@
     "installWhy": "Se abre como cualquier otra app, funciona sin conexión y puede enviarte recordatorios suaves.",
     "installStep3": "Abre GR Wellness desde tu pantalla de inicio e inicia sesión allí una vez más.",
     "installOther": "Abre el menú del navegador y elige «Instalar aplicación» o «Añadir a pantalla de inicio».",
-    "installLater": "Ahora no",
     "remindersTitle": "Recordatorios suaves",
     "remindersBody": "Un aviso breve a tu hora de recordatorio los días con prácticas pendientes. Puedes desactivarlos cuando quieras en Yo.",
-    "remindersOn": "Activar recordatorios suaves"
+    "remindersOn": "Activar recordatorios suaves",
+    "later": "Ahora no",
+    "loadFailedBody": "Revisa tu conexión e inténtalo de nuevo."
   }
 }

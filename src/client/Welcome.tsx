@@ -1,8 +1,11 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useNavigate } from 'react-router';
+import { localUserId } from '@/adapters/auth';
 import { Loading } from '@/app/Loading';
+import { clientKey, queryClient } from '@/app/queryClient';
 import type { Locale } from '@/i18n';
+import { CONSENT_POLICY_VERSION } from '@/shared/consent';
 import { nextStep, type OnboardingStep } from '@/shared/onboarding';
 import { BrandMark } from '@/ui/Brand';
 import { Button } from '@/ui/Button';
@@ -12,7 +15,7 @@ import { ErrorState } from '@/ui/States';
 import { TextField } from '@/ui/TextField';
 import { usePreferences } from './ClientShell';
 import { saveMe, setConsent, useMe, type MeData, type SaveResult } from './me/data';
-import { markOnboarded, saveScreening, useOnboarding } from './onboarding/data';
+import { onboardLater, saveScreening, screeningSaved, useOnboarding } from './onboarding/data';
 import { detectPlatform, isStandalone } from './platform';
 
 /** A save that didn't land: offline (or no answer), or refused. */
@@ -39,8 +42,17 @@ export default function Welcome() {
   // Decided once: later answers (a declined consent) mustn't end the walk-through early.
   if (step === null && start !== 'loading' && start !== 'unknown' && start !== 'done') setStep(start);
 
+  // Done: the device remembers once consent and the screening are both saved (useOnboarding).
   const finish = () => {
-    markOnboarded();
+    // The installed app asks the browser to keep its saved data under storage pressure.
+    if (isStandalone() && 'storage' in navigator && 'persist' in navigator.storage) {
+      void navigator.storage.persist().catch(() => false);
+    }
+    void navigate('/today', { replace: true });
+  };
+  // "Not now": the app opens, and onboarding picks up again next time. Never a dead end.
+  const later = () => {
+    onboardLater();
     void navigate('/today', { replace: true });
   };
   const next = (from: OnboardingStep) => {
@@ -52,7 +64,13 @@ export default function Welcome() {
 
   if (step === null) {
     if (start === 'done') return <Navigate to="/today" replace />;
-    if (start === 'unknown') return <CannotLoad onRetry={() => void me.refetch()} />;
+    if (start === 'unknown') {
+      return (
+        <CannotLoad
+          onRetry={() => void queryClient.invalidateQueries({ queryKey: ['client', localUserId()] })}
+        />
+      );
+    }
     return <Loading />;
   }
   if (!me.data) return <Loading />;
@@ -70,6 +88,7 @@ export default function Welcome() {
       {step === 'you' && (
         <You
           data={me.data}
+          onLater={later}
           onNext={() => {
             next('you');
           }}
@@ -77,6 +96,7 @@ export default function Welcome() {
       )}
       {step === 'consent' && (
         <Consent
+          onLater={later}
           onNext={(agreed) => {
             setHealth(agreed);
             next('consent');
@@ -85,6 +105,7 @@ export default function Welcome() {
       )}
       {step === 'screening' && (
         <Screening
+          onLater={later}
           asks={health ?? me.data.consents.some((c) => c.kind === 'health_data' && c.granted)}
           onNext={() => {
             next('screening');
@@ -104,7 +125,7 @@ function CannotLoad({ onRetry }: { onRetry: () => void }) {
       <ErrorState
         heading
         title={t('welcome.loadFailed')}
-        body={t('me.errorBody')}
+        body={t('welcome.loadFailedBody')}
         retryLabel={t('ui.retry')}
         onRetry={onRetry}
       />
@@ -151,20 +172,33 @@ function Hello({ name, onNext }: { name: string; onNext: () => void }) {
   );
 }
 
-function Status({ result }: { result: Exclude<SaveResult, 'saved'> | null }) {
+/** What happened to the last save; when the server said no, a way on without it. */
+function Status({ result, onLater }: { result: Exclude<SaveResult, 'saved'> | null; onLater: () => void }) {
   const { t } = useTranslation();
   return (
-    <p className="field-hint" role="status">
-      {result && t(SAVE_MESSAGE[result])}
-    </p>
+    <>
+      <p className="field-hint" role="status">
+        {result && t(SAVE_MESSAGE[result])}
+      </p>
+      {result === 'refused' && (
+        <Button type="button" variant="quiet" onClick={onLater}>
+          {t('welcome.later')}
+        </Button>
+      )}
+    </>
   );
 }
 
-function You({ data, onNext }: { data: MeData; onNext: () => void }) {
+function You({ data, onNext, onLater }: { data: MeData; onNext: () => void; onLater: () => void }) {
   const { t } = useTranslation();
   const reminderId = useId();
   const [name, setName] = useState(data.fullName);
   const [nameError, setNameError] = useState<string>();
+  const nameField = useRef<HTMLInputElement>(null);
+  // Focus goes to the field once its error has rendered, so both are read together.
+  useEffect(() => {
+    if (nameError) nameField.current?.focus();
+  }, [nameError]);
   const [reminder, setReminder] = useState(data.reminderTime ?? '08:00');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<'failed' | 'refused' | null>(null);
@@ -194,6 +228,7 @@ function You({ data, onNext }: { data: MeData; onNext: () => void }) {
   return (
     <Step title={t('welcome.youTitle')} onSubmit={() => void go()}>
       <TextField
+        ref={nameField}
         label={t('welcome.name')}
         hint={t('welcome.nameHint')}
         error={nameError}
@@ -240,12 +275,12 @@ function You({ data, onNext }: { data: MeData; onNext: () => void }) {
       <Button type="submit" loading={busy}>
         {t('welcome.continue')}
       </Button>
-      <Status result={result} />
+      <Status result={result} onLater={onLater} />
     </Step>
   );
 }
 
-function Consent({ onNext }: { onNext: (agreed: boolean) => void }) {
+function Consent({ onNext, onLater }: { onNext: (agreed: boolean) => void; onLater: () => void }) {
   const { t } = useTranslation();
   const [health, setHealth] = useState(false);
   const [voice, setVoice] = useState(false);
@@ -267,7 +302,14 @@ function Consent({ onNext }: { onNext: (agreed: boolean) => void }) {
     ];
     for (const [kind, field, value] of steps) {
       if (saved.current[field] === value) continue;
-      const outcome = await setConsent(kind, value);
+      // An earlier try that got no answer may have landed: the reload since then shows it.
+      const current = queryClient
+        .getQueryData<MeData>(clientKey('me'))
+        ?.consents.find((c) => c.kind === kind);
+      const outcome =
+        current?.granted === value && current.policy_version === CONSENT_POLICY_VERSION
+          ? 'saved'
+          : await setConsent(kind, value);
       if (outcome !== 'saved') {
         setBusy(false);
         setResult(outcome);
@@ -285,6 +327,7 @@ function Consent({ onNext }: { onNext: (agreed: boolean) => void }) {
         <input
           type="checkbox"
           checked={health}
+          disabled={busy}
           onChange={(e) => {
             setHealth(e.target.checked);
             if (!e.target.checked) setVoice(false);
@@ -296,7 +339,7 @@ function Consent({ onNext }: { onNext: (agreed: boolean) => void }) {
         <input
           type="checkbox"
           checked={voice}
-          disabled={!health}
+          disabled={!health || busy}
           onChange={(e) => {
             setVoice(e.target.checked);
           }}
@@ -307,14 +350,14 @@ function Consent({ onNext }: { onNext: (agreed: boolean) => void }) {
       <Button type="submit" loading={busy}>
         {t('welcome.continue')}
       </Button>
-      <Status result={result} />
+      <Status result={result} onLater={onLater} />
     </Step>
   );
 }
 
 type YesNo = 'yes' | 'no' | '';
 
-function Screening({ asks, onNext }: { asks: boolean; onNext: () => void }) {
+function Screening({ asks, onNext, onLater }: { asks: boolean; onNext: () => void; onLater: () => void }) {
   const { t } = useTranslation();
   const detailsId = useId();
   const [injury, setInjury] = useState<YesNo>('');
@@ -342,9 +385,14 @@ function Screening({ asks, onNext }: { asks: boolean; onNext: () => void }) {
       isPregnant: pregnant === 'yes',
       details,
     });
+    // Not "saved" may still mean a copy landed (an answer lost, or another device first): ask.
+    if (outcome === 'saved' || (await screeningSaved())) {
+      setBusy(false);
+      onNext();
+      return;
+    }
     setBusy(false);
-    if (outcome === 'saved') onNext();
-    else setResult(outcome);
+    setResult(outcome);
   };
   const question = (label: string, value: YesNo, set: (v: YesNo) => void) => (
     <div className="welcome-row">
@@ -388,9 +436,16 @@ function Screening({ asks, onNext }: { asks: boolean; onNext: () => void }) {
         </>
       )}
       <p className="welcome-note">{t('welcome.disclaimer')}</p>
-      <Button type="submit" loading={busy}>
-        {t('welcome.understood')}
-      </Button>
+      <div className="welcome-actions">
+        <Button type="submit" loading={busy}>
+          {t('welcome.understood')}
+        </Button>
+        {asks && (
+          <Button type="button" variant="quiet" disabled={busy} onClick={onLater}>
+            {t('welcome.later')}
+          </Button>
+        )}
+      </div>
       <p className="field-hint" role="status">
         {missing ? t('welcome.answerAll') : result && t(SAVE_MESSAGE[result])}
       </p>
@@ -423,7 +478,7 @@ function Install({ onNext }: { onNext: () => void }) {
         <p>{t('welcome.installOther')}</p>
       )}
       <Button type="submit" variant="secondary">
-        {t('welcome.installLater')}
+        {t('welcome.later')}
       </Button>
     </Step>
   );
@@ -450,7 +505,7 @@ function Reminders({ onNext }: { onNext: () => void }) {
           {t('welcome.remindersOn')}
         </Button>
         <Button type="button" variant="quiet" disabled={busy} onClick={onNext}>
-          {t('welcome.installLater')}
+          {t('welcome.later')}
         </Button>
       </div>
     </Step>

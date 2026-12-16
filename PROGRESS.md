@@ -157,8 +157,14 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       time, health-data consent (not pre-ticked; voice notes separate and optional), the screening
       with the "coaching, not medical treatment" note, then the install guide in a browser or the
       reminders question in the installed app; lands on Today. Shown when no health-data answer
-      exists, or after consent with no screening; remembered on the device
+      exists, or after consent with no screening; remembered on the device once complete;
+      "Not now" on a refused save opens the app for the session
 - [ ] Onboarding: the coach's own photograph for the welcome screen (the mark stands in)
+- [ ] Onboarding: a client who agrees, closes the app and resumes at the screening loses an
+      unsaved voice-notes choice only if they never pressed Continue (each choice saves on
+      Continue); `/welcome` relies on `RequireSession` sending the coach to `/coach` once the
+      device knows the role, and a withdrawn client signing in again would reach it: check both
+      when re-invites land
 - [ ] Phase 6: subscribe to push once permission is granted (onboarding asks; nothing subscribes
       yet), and offer "Turn on gentle reminders" in Me for clients who onboarded in a browser
 - [ ] Voice recorder

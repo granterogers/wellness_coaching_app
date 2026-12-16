@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { localUserId } from '@/adapters/auth';
 import { supabase } from '@/adapters/supabase';
@@ -6,8 +7,14 @@ import { CONSENT_POLICY_VERSION } from '@/shared/consent';
 import { onboardingStart, type OnboardingStep } from '@/shared/onboarding';
 import { outcomeOf, SAVE_TIMEOUT_MS, useMe, type SaveResult } from '../me/data';
 
-/** Set on this device once onboarding is done, so the app never waits on the network to open. */
+/**
+ * Set on this device once onboarding is complete (consent given and the screening saved), so the
+ * app never waits on the network to open. A client who declined isn't marked: agreeing later in Me
+ * brings the screening up the next time the app opens.
+ */
 const onboardedKey = (userId: string) => `grw-onboarded:${userId}`;
+/** "Not now": the rest of onboarding waits until the app is next opened. */
+const laterKey = (userId: string) => `grw-onboarding-later:${userId}`;
 
 export function onboardedHere(): boolean {
   const id = localUserId();
@@ -17,6 +24,34 @@ export function onboardedHere(): boolean {
 export function markOnboarded(): void {
   const id = localUserId();
   if (id) localStorage.setItem(onboardedKey(id), '1');
+}
+
+/** Leaves onboarding for now: the app opens, and asks again next time. Never a dead end. */
+export function onboardLater(): void {
+  const id = localUserId();
+  if (id) sessionStorage.setItem(laterKey(id), '1');
+}
+
+function laterHere(): boolean {
+  const id = localUserId();
+  return id !== null && sessionStorage.getItem(laterKey(id)) === '1';
+}
+
+/** Asks the server whether a screening exists now (after a save that didn't say "saved"). */
+export async function screeningSaved(): Promise<boolean> {
+  try {
+    const sb = await supabase();
+    const { data, error } = await sb
+      .from('screenings')
+      .select('id')
+      .eq('client_id', localUserId() ?? '')
+      .limit(1);
+    if (error) return false;
+    queryClient.setQueryData(clientKey('has-screening'), data.length > 0);
+    return data.length > 0;
+  } catch {
+    return false;
+  }
 }
 
 /** Whether the client has saved a screening (any version). */
@@ -44,18 +79,25 @@ export function useHasScreening(enabled: boolean) {
  * the step to start at.
  */
 export function useOnboarding(): 'loading' | 'unknown' | 'done' | OnboardingStep {
-  const here = onboardedHere();
+  const here = onboardedHere() || laterHere();
   const me = useMe();
   const screening = useHasScreening(!here);
+  const health = me.data?.consents.find((c) => c.kind === 'health_data');
+  const complete = health?.granted === true && screening.data === true;
+  useEffect(() => {
+    if (complete) markOnboarded();
+  }, [complete]);
   if (here) return 'done';
   if (me.data && screening.data !== undefined) {
-    const health = me.data.consents.find((c) => c.kind === 'health_data');
     const start = onboardingStart({
       healthConsent: health ? health.granted : null,
       hasScreening: screening.data,
     });
-    // A saved copy may be from before onboarding on another device: "not done" waits for the server.
-    if (start === 'done' || !(me.isFetching || screening.isFetching)) return start;
+    if (start === 'done') return start;
+    // A saved copy may be from before onboarding on another device: "not done" needs the server's
+    // own answer. Offline (a paused reload), the app opens on what it has instead.
+    if (me.fetchStatus === 'paused' || screening.fetchStatus === 'paused') return 'unknown';
+    if (!(me.isFetching || screening.isFetching)) return start;
   }
   const stuck = (q: { isError: boolean; fetchStatus: string }) => q.isError || q.fetchStatus === 'paused';
   return stuck(me) || stuck(screening) ? 'unknown' : 'loading';

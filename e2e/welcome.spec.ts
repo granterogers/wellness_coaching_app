@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { noSeriousAxeViolations } from './coach';
 import { BACKEND, blockBackend, routeTodayReads, signIn, TEST_USER_ID } from './session';
 
 const answer = (status: number, body: unknown) => (route: Route) =>
@@ -200,6 +201,85 @@ test.describe('Onboarding @core', () => {
     );
     await expect(page.getByRole('heading', { level: 1, name: 'A little about you' })).toBeVisible();
     expect(sent.consents).toEqual([]);
+  });
+});
+
+test.describe('Onboarding never traps a client @core', () => {
+  async function answerScreening(page: Page) {
+    await page
+      .getByRole('group', { name: /injury/ })
+      .getByText('No', { exact: true })
+      .click();
+    await page
+      .getByRole('group', { name: /health condition/ })
+      .getByText('No', { exact: true })
+      .click();
+    await page
+      .getByRole('group', { name: /pregnant/ })
+      .getByText('No', { exact: true })
+      .click();
+    await page.getByRole('button', { name: 'I understand' }).click();
+  }
+
+  test('a screening the server refuses offers "Not now", which opens the app until next time', async ({
+    page,
+  }) => {
+    await newClient(page, { consents: [{ kind: 'health_data', granted: true }] });
+    await page.route(`${BACKEND}/rest/v1/screenings*`, (route) =>
+      route.request().method() === 'POST'
+        ? answer(403, { code: '42501', message: 'denied' })(route)
+        : answer(200, [])(route),
+    );
+    await signIn(page, { onboarded: false });
+    await page.goto('/welcome');
+    await answerScreening(page);
+    await expect(page.getByRole('status')).toHaveText('That couldn’t be saved. Try again in a moment.');
+    await page.getByRole('button', { name: 'Not now' }).click();
+    await expect(page).toHaveURL(/\/today$/);
+    await page.getByRole('link', { name: 'Me' }).click();
+    await expect(page).toHaveURL(/\/me$/);
+    // Not remembered for good: it comes up again the next time the app opens.
+    expect(await onboardedFlag(page)).toBeNull();
+  });
+
+  test('a screening that landed elsewhere first (the save is refused as a copy) counts as done', async ({
+    page,
+  }) => {
+    let saved = false;
+    await newClient(page, { consents: [{ kind: 'health_data', granted: true }] });
+    await page.route(`${BACKEND}/rest/v1/screenings*`, (route) => {
+      if (route.request().method() === 'POST') {
+        saved = true;
+        return answer(409, { code: 'PT409', message: 'a newer version exists' })(route);
+      }
+      return answer(200, saved ? [{ id: 7 }] : [])(route);
+    });
+    await signIn(page, { onboarded: false });
+    await page.goto('/welcome');
+    await answerScreening(page);
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Add the app to your Home Screen' }),
+    ).toBeVisible();
+  });
+
+  test('each step passes an accessibility scan', async ({ page }) => {
+    // Scan settled screens, not the step's 180 ms fade-in.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await newClient(page);
+    await signIn(page, { onboarded: false });
+    await page.goto('/welcome');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await noSeriousAxeViolations(page);
+    await page.getByRole('button', { name: 'Let’s begin' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'A little about you' })).toBeVisible();
+    await noSeriousAxeViolations(page);
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Your health information' })).toBeVisible();
+    await page.getByRole('checkbox', { name: /using my health information/ }).check();
+    await noSeriousAxeViolations(page);
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Before you start' })).toBeVisible();
+    await noSeriousAxeViolations(page);
   });
 });
 
