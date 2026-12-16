@@ -76,6 +76,10 @@ type Change = Partial<Pick<MeData, 'locale' | 'timezone' | 'reminderTime' | 'rem
 
 /** Saves go one after another, so two quick taps reach the server in the order they were made. */
 let queue: Promise<unknown> = Promise.resolve();
+/** Saves not yet answered. The server's view is reloaded once they all are, never between two. */
+let pending = 0;
+/** A saved time zone since the last reload: every screen reloads, not just Me. */
+let zoneMoved = false;
 
 /**
  * Changes the client's own settings: shown at once, then saved. If the server says no (or can't be
@@ -93,7 +97,9 @@ export function saveMe(change: Change): Promise<SaveResult> {
   queryClient.setQueryData<MeData>(key, (d) => d && { ...d, ...change });
   const result = queue.then(() => send(userId, change));
   queue = result;
-  return result.then(async (outcome) => {
+  pending += 1;
+  return result.then((outcome) => {
+    pending -= 1;
     if (outcome !== 'saved' && before) {
       queryClient.setQueryData<MeData>(key, (d) => {
         if (!d) return d;
@@ -103,10 +109,14 @@ export function saveMe(change: Change): Promise<SaveResult> {
         return { ...d, ...back };
       });
     }
+    if (outcome === 'saved' && change.timezone !== undefined) zoneMoved = true;
+    // A reload now could answer before the next save lands and undo it on screen for a moment.
+    if (pending > 0) return outcome;
     // A new time zone moves "today" on every screen; otherwise only Me needs the server's view.
-    await queryClient.invalidateQueries({
-      queryKey: outcome === 'saved' && change.timezone !== undefined ? ['client', userId] : key,
-    });
+    const everything = zoneMoved;
+    zoneMoved = false;
+    // Not awaited: offline, its retry waits for the connection, and the answer is known already.
+    void queryClient.invalidateQueries({ queryKey: everything ? ['client', userId] : key });
     return outcome;
   });
 }
@@ -138,31 +148,62 @@ async function send(userId: string, change: Change): Promise<SaveResult> {
 }
 
 /** No answer (status 0) is offline; any other error, or no row changed, is the server saying no. */
-function outcomeOf(results: { error: unknown; status: number; data?: unknown[] | null }[]): SaveResult {
+export function outcomeOf(
+  results: { error: unknown; status: number; data?: unknown[] | null }[],
+): SaveResult {
   if (results.some((r) => r.error && r.status === 0)) return 'failed';
   if (results.some((r) => r.error || (r.data && r.data.length === 0))) return 'refused';
   return 'saved';
 }
 
-/** Gives or withdraws a consent: a new event, never an edit (the history stays). */
-export async function setConsent(kind: ConsentKind, granted: boolean): Promise<SaveResult> {
+/**
+ * Gives or withdraws a consent: a new event, never an edit (the history stays). `id` belongs to the
+ * change the client means, not to the tap: sent again after an answer that never came, it lands at
+ * most once (the database refuses the second copy, which means the first one landed).
+ */
+export async function setConsent(kind: ConsentKind, granted: boolean, id: string): Promise<SaveResult> {
   const userId = localUserId();
   if (!userId) return 'failed';
+  let outcome: SaveResult;
   try {
     const sb = await supabase();
     const inserted = await sb.from('consents').insert({
       user_id: userId,
-      client_generated_id: crypto.randomUUID(),
+      client_generated_id: id,
       kind,
       granted,
       policy_version: CONSENT_POLICY_VERSION,
     });
-    const outcome = outcomeOf([inserted]);
-    if (outcome !== 'saved') return outcome;
-    // Consent decides what the client can log and what the coach sees: every screen reloads.
-    await queryClient.invalidateQueries({ queryKey: ['client', userId] });
-    return 'saved';
+    outcome = isDuplicate(inserted.error) ? 'saved' : outcomeOf([inserted]);
   } catch {
-    return 'failed';
+    outcome = 'failed';
   }
+  if (outcome === 'saved') {
+    // Shown now; the reload below brings the server's own dates.
+    const at = new Date().toISOString();
+    queryClient.setQueryData<MeData>(clientKey('me'), (d) =>
+      d
+        ? {
+            ...d,
+            consents: [
+              ...d.consents.filter((c) => c.kind !== kind),
+              {
+                kind,
+                granted,
+                policy_version: CONSENT_POLICY_VERSION,
+                granted_at: granted ? at : null,
+                withdrawn_at: granted ? null : at,
+              },
+            ],
+          }
+        : d,
+    );
+  }
+  // Consent decides what the client can log and what the coach sees: every screen reloads. Also
+  // after no answer, since the event may have landed all the same.
+  if (outcome !== 'refused') void queryClient.invalidateQueries({ queryKey: ['client', userId] });
+  return outcome;
 }
+
+const isDuplicate = (error: unknown) =>
+  typeof error === 'object' && error !== null && 'code' in error && error.code === '23505';

@@ -400,6 +400,11 @@ else may cost money without asking first.
   can't see the client's ticks (a coach without health-data
   consent) gets nulls rather than a false "0 of N"; such a coach still sees the programme's items,
   with no tick status.
+- 2026-12-16 · Me shows two consents: health data and voice notes. Reminders depend only on
+  `client_settings.reminders_enabled` (the switch in Me), so they stop as easily as they start;
+  the seeded `reminders` consent row is not shown and `send-reminders` must not read it. Language
+  and theme are kept on the device for the first paint; a copy older than the device's last choice
+  changes nothing, and a choice made in Me drops a `?lang=` link from the address.
 - 2026-12-16 · The Week screen. `week_items` lists what was due each day, including ended
   programmes for the days they ran. While an ended programme's last day is still the client's today
   (the coach ended it early), only what was ticked that day shows: nothing else can be ticked any

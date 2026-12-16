@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router';
 import { signOut } from '@/adapters/auth';
 import type { Theme } from '@/app/preferences';
 import { formatLocale, type Locale } from '@/i18n';
@@ -44,14 +45,23 @@ export function Me() {
 
 function MeLoaded({ data }: { data: MeData }) {
   const { t } = useTranslation();
-  // Kept as a key, so the message follows a switch of language.
-  const [status, setStatus] = useState<SaveResult | null>(null);
+  // Kept as a key, so the message follows a switch of language. `n` gives each answer a new node,
+  // so a second "Saved" is announced too.
+  const [status, setStatus] = useState<{ result: SaveResult; n: number } | null>(null);
   const report = (result: SaveResult) => {
-    setStatus(result);
+    setStatus((s) => ({ result, n: (s?.n ?? 0) + 1 }));
   };
   const zoneId = useId();
   const reminderId = useId();
+  const zoneSelect = useRef<HTMLSelectElement>(null);
+  const [params, setParams] = useSearchParams();
+  // The reminder field follows the server's time (another device, a reload) until the client edits it.
   const [reminder, setReminder] = useState(data.reminderTime ?? '');
+  const [reminderBase, setReminderBase] = useState(data.reminderTime);
+  if (data.reminderTime !== reminderBase) {
+    setReminderBase(data.reminderTime);
+    if ((reminder || null) === reminderBase) setReminder(data.reminderTime ?? '');
+  }
   const device = deviceZone();
 
   return (
@@ -68,7 +78,18 @@ function MeLoaded({ data }: { data: MeData }) {
           <Segmented<Locale>
             label={t('me.language')}
             value={data.locale}
-            onChange={(locale) => void saveMe({ locale }).then(report)}
+            onChange={(locale) => {
+              // A choice made here outranks the ?lang= link the page was opened with.
+              if (params.has('lang'))
+                setParams(
+                  (p) => {
+                    p.delete('lang');
+                    return p;
+                  },
+                  { replace: true },
+                );
+              void saveMe({ locale }).then(report);
+            }}
             options={[
               { value: 'en', label: 'English' },
               { value: 'es', label: 'Español' },
@@ -97,6 +118,7 @@ function MeLoaded({ data }: { data: MeData }) {
             {t('me.timezone')}
           </label>
           <select
+            ref={zoneSelect}
             id={zoneId}
             className="field-input"
             value={data.timezone}
@@ -109,7 +131,14 @@ function MeLoaded({ data }: { data: MeData }) {
             ))}
           </select>
           {device && device !== data.timezone && (
-            <Button variant="secondary" onClick={() => void saveMe({ timezone: device }).then(report)}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                void saveMe({ timezone: device }).then(report);
+                // This button goes once the zone matches: focus stays in the same place.
+                zoneSelect.current?.focus();
+              }}
+            >
               {t('me.useDeviceZone', { zone: device.replaceAll('_', ' ') })}
             </Button>
           )}
@@ -154,7 +183,7 @@ function MeLoaded({ data }: { data: MeData }) {
         </label>
 
         <p className="field-hint" role="status">
-          {status ? t(MESSAGE[status]) : ''}
+          {status && <span key={status.n}>{t(MESSAGE[status.result])}</span>}
         </p>
       </section>
 
@@ -183,11 +212,15 @@ function ConsentRow({ kind, consent }: { kind: ConsentKind; consent: Consent | n
   const question = useRef<HTMLParagraphElement>(null);
   const action = useRef<HTMLDivElement>(null);
   const opened = useRef(false);
+  const wasBusy = useRef(false);
   useEffect(() => {
     if (confirming) question.current?.focus();
-    else if (opened.current) action.current?.querySelector('button')?.focus();
+    else if (opened.current || (wasBusy.current && !busy)) action.current?.querySelector('button')?.focus();
     opened.current = confirming;
-  }, [confirming]);
+    wasBusy.current = busy;
+  }, [confirming, busy]);
+  // One id per change the client means: a retry after no answer can't record it twice.
+  const intent = useRef<{ granted: boolean; id: string } | null>(null);
   const day = new Intl.DateTimeFormat(formatLocale(i18n.language), {
     day: 'numeric',
     month: 'long',
@@ -203,7 +236,9 @@ function ConsentRow({ kind, consent }: { kind: ConsentKind; consent: Consent | n
   const change = async (next: boolean) => {
     setBusy(true);
     setOutcome(null);
-    const result = await setConsent(kind, next);
+    if (intent.current?.granted !== next) intent.current = { granted: next, id: crypto.randomUUID() };
+    const result = await setConsent(kind, next, intent.current.id);
+    if (result !== 'failed') intent.current = null;
     setBusy(false);
     setConfirming(false);
     setOutcome(result);

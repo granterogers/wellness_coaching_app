@@ -282,7 +282,7 @@
       "voice_notes": {
         "title": "Voice notes",
         "body": "You can send Grant voice notes. Only Grant hears them.",
-        "withdrawEffect": "You won’t be able to send voice notes until you give consent again."
+        "withdrawEffect": "Voice notes you’ve already sent will be deleted within a day, and you won’t be able to send new ones until you give consent again."
       }
     },
     "refused": "That didn’t save. Try again later, and let Grant know if it keeps happening."

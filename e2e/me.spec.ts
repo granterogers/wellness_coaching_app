@@ -230,4 +230,20 @@ test.describe('Me @core', () => {
     await page.goto('/today', { waitUntil: 'domcontentloaded' });
     expect(await page.evaluate(() => document.documentElement.lang)).toBe('es');
   });
+
+  test('withdrawing voice-note consent says the notes already sent will be deleted', async ({ page }) => {
+    const { server } = await routeMe(page);
+    server.consents.push({
+      kind: 'voice_notes',
+      granted: true,
+      policy_version: '2026-12',
+      granted_at: '2026-12-02T09:00:00Z',
+      withdrawn_at: null,
+    });
+    await page.goto('/me');
+    const voice = page.getByRole('listitem', { name: 'Voice notes' });
+    await voice.getByRole('button', { name: 'Withdraw' }).click();
+    await expect(voice.getByRole('group')).toContainText('already sent will be deleted within a day');
+    await expect(voice.getByRole('group').locator('p')).toBeFocused();
+  });
 });

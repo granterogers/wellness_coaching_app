@@ -266,7 +266,7 @@
     "notSaved": "No se ha guardado. Revisa tu conexión e inténtalo de nuevo.",
     "privacy": "Privacidad",
     "privacyBody": "Lo que has aceptado y cuándo. Puedes cambiar de opinión cuando quieras.",
-    "consentNone": "No dado",
+    "consentNone": "Sin dar",
     "consentGiven": "Dado el {{date}}",
     "consentWithdrawn": "Retirado el {{date}}",
     "withdraw": "Retirar",
@@ -282,7 +282,7 @@
       "voice_notes": {
         "title": "Notas de voz",
         "body": "Puedes enviar notas de voz a Grant. Solo Grant las escucha.",
-        "withdrawEffect": "No podrás enviar notas de voz hasta que vuelvas a dar tu consentimiento."
+        "withdrawEffect": "Las notas de voz que ya enviaste se borrarán en un día, y no podrás enviar nuevas hasta que vuelvas a dar tu consentimiento."
       }
     },
     "refused": "No se ha guardado. Inténtalo más tarde y avisa a Grant si sigue pasando."
