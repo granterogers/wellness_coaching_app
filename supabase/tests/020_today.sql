@@ -108,6 +108,8 @@ insert into public.rest_days (client_id, local_date) values
   ('00000000-0000-4000-8000-0000000005b4', '2026-11-03'),
   ('00000000-0000-4000-8000-0000000005b5', '2026-11-03'),
   ('00000000-0000-4000-8000-0000000005b7', '2026-11-03');
+-- An ended link's coach reads only what was recorded while they coached: date that row inside the link.
+update public.rest_days set created_at = '2026-11-03 07:00Z' where client_id = '00000000-0000-4000-8000-0000000005b7';
 insert into public.reflections (client_id, week_start, mood) values
   ('00000000-0000-4000-8000-0000000005b2', '2026-11-02', 4);
 

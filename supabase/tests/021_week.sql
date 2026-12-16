@@ -106,6 +106,8 @@ insert into public.rest_days (client_id, local_date) values
   ('00000000-0000-4000-8000-0000000005b4', '2026-11-03'),
   ('00000000-0000-4000-8000-0000000005b5', '2026-11-03'),
   ('00000000-0000-4000-8000-0000000005b7', '2026-11-03');
+-- An ended link's coach reads only what was recorded while they coached: date that row inside the link.
+update public.rest_days set created_at = '2026-11-03 07:00Z' where client_id = '00000000-0000-4000-8000-0000000005b7';
 
 create function pg_temp.login(uid uuid, aal text default 'aal1') returns void language sql as $$
   select set_config('request.jwt.claims',

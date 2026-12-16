@@ -188,7 +188,7 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       sent, or dropped if refused, the next time the app is online)
 - [x] Voice notes in the app: create the row, then upload to its path
 - [ ] Phase 5: the coach's player handles a row whose upload hasn't landed yet
-- [ ] Phase 5: `voice-note-url` Edge Function (AAL2, consent, expiry ≤ 600 s) and drop the coach's
+- [ ] Phase 5: `voice-note-url` Edge Function (AAL2, consent, `app.coach_hears_voice_note` so an ended link gets only notes from its time, expiry ≤ 600 s) and drop the coach's
       direct `storage.objects` read policy (DECISIONS)
 - [ ] When a session ends without the app's own sign-out (the account deleted on another device, a
       revoked session), clear this device's local data too (`onAuthStateChange` → SIGNED_OUT)
@@ -213,6 +213,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       explained in TESTING
 - [ ] Realtime (Phase 5): DELETE events skip RLS, so keep `feedback`/`voice_notes` deletes out of
       the publication or carry no data in them
+- [x] A former coach reads only health data recorded while they coached (found by the RLS fuzz;
+      `20261223000000_ended_link_window.sql`, pgTAP `025`, DECISIONS 2026-12-16)
 - [x] Seed data (brief §18): 14 practices, programmes (active, ended, draft, a versioned item),
       six weeks of ticks with a gap, rest days, feedback, voice notes (both formats, rows only),
       reflections. Sessions and the reschedule chain come with Phase 5
