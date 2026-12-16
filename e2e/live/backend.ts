@@ -30,7 +30,7 @@ export function applyFixture(): void {
 const b64url = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
 /** A real session for `userId`, signed with the local JWT secret: PostgREST accepts it. */
-function session(userId: string, email: string) {
+function session(userId: string, email: string, aal: 'aal1' | 'aal2' = 'aal1') {
   const now = Math.floor(Date.now() / 1000);
   const exp = now + 3600;
   const head = b64url({ alg: 'HS256', typ: 'JWT' });
@@ -39,7 +39,7 @@ function session(userId: string, email: string) {
     email,
     role: 'authenticated',
     aud: 'authenticated',
-    aal: 'aal1',
+    aal,
     iat: now,
     exp,
     session_id: '00000000-0000-4000-8000-00000000e2e1',
@@ -83,6 +83,20 @@ export async function signInLive(context: BrowserContext, client = CLIENT): Prom
     [AUTH_STORAGE_KEY, value, client.id] as const,
   );
   await context.route(`${BACKEND}/**`, (route) => route.continue({ headers: withKey(route.request()) }));
+}
+
+/** Reads PostgREST as `userId` (a signed local session, at `aal`), as the app would. */
+export async function readAs<T>(
+  path: string,
+  userId: string,
+  email: string,
+  aal: 'aal1' | 'aal2',
+): Promise<T> {
+  const response = await fetch(`${BACKEND}/rest/v1/${path}`, {
+    headers: { apikey: ANON(), authorization: `Bearer ${session(userId, email, aal).access_token}` },
+  });
+  if (!response.ok) throw new Error(`GET ${path}: ${response.status} ${await response.text()}`);
+  return (await response.json()) as T;
 }
 
 async function rest(path: string, method = 'GET'): Promise<Response> {

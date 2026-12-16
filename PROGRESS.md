@@ -231,6 +231,26 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] Consistency: decide whether days while logging is paused (consent withdrawn) or the link is
       paused should leave the count, as rest days do (today they count as scheduled)
 
+## Phase 5: Coach core
+
+- [x] Attention flags (brief §7) in `src/shared/flags.ts` (unit + property tests), the
+      `coach_client_summary` view (security invoker; pgTAP `031`, added to the RLS fuzz), and a
+      seeded example of every flag (new seed clients Tomás and Mei), checked live
+      (`e2e/live/flags.spec.ts`). DECISIONS 2026-12-16. After the rls-auditor: data subqueries
+      bounded to 28 days and skipped when the caller can't read the data (plus indexes),
+      `health_updated` null for non-coaches, no days rather than zeros without consent, no consent
+      flag on ended links, more negative cases in `031`, and a fuzz check of the view's figures
+- [ ] Follow-up (rls-auditor, pre-existing): `feedback_select_coach` isn't limited to the coach's
+      own programmes, unlike `completions_select_coach`, so a client who moves coaches shows the
+      new coach their feelings on the old coach's ticks (not the ticks). Decide with the coach
+      whether a new coach should see any history from before their link
+- [ ] Follow-up (reviewer): "low week" counts a times-per-week practice as due every day until its
+      count is met, so a client spreading a 3-a-week practice (done Monday, due again Tuesday and
+      Wednesday) can show under half on Thursday while on track. Ask the coach; the fix would count
+      such a practice as due at most its weekly number of times
+- [ ] Roster (sparklines, realtime), client detail, programme editor, practice library, client
+      management, usage panel; coach e2e + axe
+
 ## Phase 5–7
 
 - [ ] Seed sessions, including a reschedule chain (brief §18)

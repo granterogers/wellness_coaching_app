@@ -12,7 +12,9 @@ from (values
   ('11111111-1111-4111-8111-000000000102'::uuid, 'lucia.madrid@example.test'),
   ('11111111-1111-4111-8111-000000000103'::uuid, 'invited@example.test'),
   ('11111111-1111-4111-8111-000000000104'::uuid, 'priya.goa@example.test'),
-  ('11111111-1111-4111-8111-000000000105'::uuid, 'nuno.mindelo@example.test')
+  ('11111111-1111-4111-8111-000000000105'::uuid, 'nuno.mindelo@example.test'),
+  ('11111111-1111-4111-8111-000000000106'::uuid, 'tomas.sevilla@example.test'),
+  ('11111111-1111-4111-8111-000000000107'::uuid, 'mei.leeds@example.test')
 ) as people(id, email);
 
 insert into auth.identities (id, user_id, provider, provider_id, identity_data, created_at, updated_at, last_sign_in_at)
@@ -25,7 +27,9 @@ insert into public.profiles (id, role, full_name, locale, timezone) values
   ('11111111-1111-4111-8111-000000000102', 'client', 'Lucía Martín', 'es', 'Europe/Madrid'),
   ('11111111-1111-4111-8111-000000000103', 'client', 'Sam Invited', 'en', 'Europe/London'),
   ('11111111-1111-4111-8111-000000000104', 'client', 'Priya Naik', 'en', 'Asia/Kolkata'),
-  ('11111111-1111-4111-8111-000000000105', 'client', 'Nuno Lopes', 'es', 'Atlantic/Cape_Verde');
+  ('11111111-1111-4111-8111-000000000105', 'client', 'Nuno Lopes', 'es', 'Atlantic/Cape_Verde'),
+  ('11111111-1111-4111-8111-000000000106', 'client', 'Tomás Ortega', 'es', 'Europe/Madrid'),
+  ('11111111-1111-4111-8111-000000000107', 'client', 'Mei Chen', 'en', 'Europe/London');
 
 insert into public.coach_clients (coach_id, client_id, status, invited_at, started_on)
 select '11111111-1111-4111-8111-000000000001', id,
@@ -40,6 +44,11 @@ insert into public.consents (user_id, kind, granted, policy_version)
 select id, kind, true, '2026-12'
 from public.profiles, unnest(array['health_data', 'voice_notes', 'reminders']) as kind
 where role = 'client' and id <> '11111111-1111-4111-8111-000000000103';
+
+-- Mei has withdrawn her health-data consent (roster flag "consent withdrawn"): her data is hidden
+-- from the coach and logging is paused.
+insert into public.consents (user_id, kind, granted, policy_version)
+values ('11111111-1111-4111-8111-000000000107', 'health_data', false, '2026-12');
 
 insert into public.screenings (client_id, has_injury, has_condition, is_pregnant, details, policy_version, created_at)
 select id, id = '11111111-1111-4111-8111-000000000104', false, false,
@@ -88,7 +97,9 @@ from (values
   ('33333333-3333-4333-8333-000000000103', '11111111-1111-4111-8111-000000000103', 'First steps', 3, 60, 'draft'),
   ('33333333-3333-4333-8333-000000000104', '11111111-1111-4111-8111-000000000104', 'Gentle strength', -42, 48, 'active'),
   ('33333333-3333-4333-8333-000000000115', '11111111-1111-4111-8111-000000000105', 'Primer ciclo', -42, -22, 'ended'),
-  ('33333333-3333-4333-8333-000000000105', '11111111-1111-4111-8111-000000000105', 'Segundo ciclo', -21, 69, 'active')
+  ('33333333-3333-4333-8333-000000000105', '11111111-1111-4111-8111-000000000105', 'Segundo ciclo', -21, 69, 'active'),
+  ('33333333-3333-4333-8333-000000000106', '11111111-1111-4111-8111-000000000106', 'Raíces', -42, 48, 'active'),
+  ('33333333-3333-4333-8333-000000000107', '11111111-1111-4111-8111-000000000107', 'Steady ground', -42, 48, 'active')
 ) as g(id, client, title, s, e, status)
 cross join lateral (select (now() at time zone pr.timezone)::date as day from public.profiles pr where pr.id = g.client::uuid) lt;
 
@@ -118,7 +129,10 @@ from (values
   ('000000011502', '115', 5, 'daily', null, null, 'morning', 1, -42, null),
   ('000000010501', '105', 3, 'daily', null, null, 'morning', 1, -21, null),
   ('000000010502', '105', 2, 'times_per_week', null, 3, 'anytime', 1, -21, null),
-  ('000000010503', '105', 11, 'weekdays', null, null, 'evening', 1, -21, null)
+  ('000000010503', '105', 11, 'weekdays', null, null, 'evening', 1, -21, null),
+  ('000000010601', '106', 3, 'daily', null, null, 'morning', 1, -42, null),
+  ('000000010602', '106', 8, 'daily', null, null, 'evening', 2, -42, null),
+  ('000000010701', '107', 5, 'daily', null, null, 'morning', 1, -42, null)
 ) as i(item, prog, practice, cadence, days, tpw, slot, sort, vf, vt)
 cross join lateral (
   select (now() at time zone pr.timezone)::date as day
@@ -183,6 +197,35 @@ select c.id, c.client_id, 3 + (hashtext(c.programme_item_id::text || c.scheduled
   from public.completions c
   join public.profiles pr on pr.id = c.client_id
  where (hashtext(c.programme_item_id::text || '/' || c.scheduled_for::text) & 2147483647) % 5 = 0;
+
+-- Tomás has gone quiet (roster flags "no activity", "mood dropping" and, from Wednesday, "low
+-- week"): nothing for the last two days, only his morning sit (not the evening one) on the four
+-- days before that, each felt as Heavy, after weeks of feeling steady or better. That keeps every
+-- Wednesday-to-Sunday week under half: 0 of 4, 1 of 6, 2 of 8, 3 of 10, 4 of 12. No rest days in
+-- the week, so none is left out of it.
+delete from public.completions c
+ using public.profiles pr
+ where pr.id = c.client_id and c.client_id = '11111111-1111-4111-8111-000000000106'
+   and (c.scheduled_for >= (now() at time zone pr.timezone)::date - 2
+        or (c.scheduled_for >= (now() at time zone pr.timezone)::date - 6
+            and c.programme_item_id = '44444444-4444-4444-8444-000000010602'));
+delete from public.rest_days r
+ using public.profiles pr
+ where pr.id = r.client_id and r.client_id = '11111111-1111-4111-8111-000000000106'
+   and r.local_date >= (now() at time zone pr.timezone)::date - 7;
+insert into public.completions (client_id, programme_item_id, scheduled_for, tz, status, completed_at, client_generated_id)
+select '11111111-1111-4111-8111-000000000106', '44444444-4444-4444-8444-000000010601', lt.day - n, 'Europe/Madrid', 'done',
+       (lt.day - n + time '07:40') at time zone 'Europe/Madrid', gen_random_uuid()
+  from (select (now() at time zone 'Europe/Madrid')::date as day) lt, generate_series(3, 6) n
+on conflict do nothing;
+delete from public.feedback f
+ where f.client_id = '11111111-1111-4111-8111-000000000106' and f.created_at >= now() - interval '7 days';
+insert into public.feedback (completion_id, client_id, mood, note, client_generated_id, created_at)
+select c.id, c.client_id, 1, case when c.scheduled_for = lt.day - 3 then 'Me cuesta mucho esta semana.' end,
+       gen_random_uuid(), c.completed_at
+  from public.completions c, (select (now() at time zone 'Europe/Madrid')::date as day) lt
+ where c.client_id = '11111111-1111-4111-8111-000000000106' and c.programme_item_id = '44444444-4444-4444-8444-000000010601'
+   and c.scheduled_for between lt.day - 6 and lt.day - 3;
 
 -- Voice notes in both formats (rows only: the audio files aren't seeded, so players show them as
 -- unavailable locally). One heard, two not yet.
