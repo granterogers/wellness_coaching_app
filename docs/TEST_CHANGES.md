@@ -138,6 +138,11 @@ any such line exists.
   activation…", a new `routeTodayReads(page)` line (`e2e/session.ts`) answers Today's three reads
   with an empty day, so `attempted` stays empty and still catches any other unrouted call. The
   join-auth import gains that name. No assertion is removed or loosened otherwise.
+- 2026-12-16 · `e2e/today.spec.ts` (PR `claude/e2e-undo-clock`). In "undo takes the tick back",
+  `page.clock.install()` moves from after the feeling sheet opens to the start of the test, as in
+  the other undo tests. Installed midway, timers already running on the real clock could fire
+  during the test: on WebKit the snackbar re-rendered under the Undo click (detached, timeout).
+  Every step and assertion is unchanged; nothing is removed or loosened.
 - 2026-12-16 · `src/shared/queue.test.ts` (PR `claude/p4-week-screen`). The queue gains a sixth
   write kind, the weekly reflection. In the existing property test of held writes, the kind
   generator also draws `'reflection'` (built with a mood and no text), and `about`, which names the

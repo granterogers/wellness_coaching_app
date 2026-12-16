@@ -128,11 +128,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] Week: across devices the last reflection sent wins, not the last written (a device coming
       back online late can replace a newer one)
 - [x] `week_items(client, from, to)` (invoker, ≤ 31 days): each day's due items with ticks and the
-      rest-day flag, ended programmes included for the days they ran; pgTAP pins it to
-      `todays_items` day by day (`021_week.sql`)
+      rest-day flag, ended programmes included for the days they ran (while an early-ended
+      programme's last day is still today, only what was ticked); pgTAP pins it to `todays_items` day by day (`021_week.sql`)
 - [x] Week: seven rings and a day-by-day grid (done, partly, not ticked, still to come, rest; never
       red), consistency over the last seven days and the month so far, "welcome back" after 3+
-      days away, and the weekly reflection from Friday (offline queue, one per week)
+      missed practice days, and the weekly reflection from Friday (offline queue, one per week)
 - [ ] Onboarding, voice recorder, Me (settings, consents, export, delete)
 - [ ] Voice notes in the app: create the row, then upload to its path; the player handles a row
       whose upload hasn't landed
