@@ -99,8 +99,8 @@
   --spark-h: 24px;
   --spark-stroke: 1.5px;
   --flag-dot: 6px;
-  --roster-min: 880px; /* the roster table's narrowest; below it, it scrolls sideways */
-  --roster-client-narrow: 168px; /* the roster's client column while the table scrolls */
+  --roster-min: 1000px; /* the roster table's narrowest; below it, it scrolls sideways */
+  --roster-client-narrow: 136px; /* the roster's client column while the table scrolls */
   --measure-roster: 1120px; /* the roster's widest */
   --spark-dash: 1.5px; /* a rest day's dashed ring in the completion spark */
   --practice-min: 80px;

@@ -598,8 +598,9 @@ client and no row. The triggers are per statement, so a bulk write sends one pul
 update that changes nothing (besides `updated_at`) sends none. A pulse goes only to coaches who could
 read the change: an active or paused link, health consent for health rows, and for voice notes also
 voice-note consent and a note recorded outside a withdrawn voice consent; consent changes reach
-coaches of open links, link changes the link's coach. An invite's or an ended link's coach gets no
-health pulse. Only that coach at AAL2 may receive on the topic (a policy on `realtime.messages`
+coaches of open and ended links (a withdrawal hides the client's data from either roster), profile
+changes (name, time zone) also an invite's coach, link changes the link's coach. An invite's or an
+ended link's coach gets no health pulse, and a coach whose invite was withdrawn hears nothing. Only that coach at AAL2 may receive on the topic (a policy on `realtime.messages`
 that also checks the topic being joined is the coach's own), and nobody may send on it. Pulses are
 debounced by 600 ms on the coach's side; rejoining after a drop also refetches, focus refetches as
 usual and a 15-minute interval backs that up, so a missed pulse is caught up.
@@ -608,6 +609,12 @@ Realtime's "Allow public access" setting is on by default, which lets any signed
 public channels (nothing here uses them). At deploy (Phase 7) it is turned off in the staging and
 production Realtime settings, so only private channels with a policy can be joined. Broadcast rows
 stay in `realtime.messages` until Supabase drops the day's partition; they hold only `{}`.
+
+Pulses are not throttled: a throttle would drop the last change of a burst (a tick, then its
+feeling seconds later) until the 15-minute refetch. A linked client writing in a tight loop could
+spend the monthly message quota (about 50 statements a second for half a day). That can only
+restrict Realtime (the roster falls back to refetching), costs nothing and exposes nothing, and the
+person is one the coach invited; accepted, and revisited if the usage panel (Phase 5) shows it.
 
 Free-plan Realtime limits (checked 2026-12-16 on supabase.com: 200 concurrent connections, 100
 messages a second, 2 million messages a month; a project far over quota can be restricted, never

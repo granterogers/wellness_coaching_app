@@ -254,6 +254,7 @@ test.describe('roster', () => {
     expect(join?.topic).toBe(`realtime:roster:${COACH_ID}`);
     expect(join?.payload.config?.private).toBe(true);
     // Joining doesn't refetch: the roster has just loaded.
+    expect(asked).toHaveLength(1);
     const before = asked.length;
 
     // Ana sends a voice note: the database pulses, the roster refetches through RLS and she moves up.

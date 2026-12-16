@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { EmptyState, ErrorState, OfflineBadge, Skeleton } from '@/ui/States';
 import type { FlagKind } from '@/shared/flags';
@@ -67,10 +67,11 @@ export function RosterPanel() {
 
 /** Whether the element's content is wider than the element itself (it scrolls sideways). */
 function useOverflows() {
-  const ref = useRef<HTMLDivElement>(null);
+  // A callback ref, so the observer starts whenever the element appears (a table first rendered
+  // empty gets rows later).
+  const [el, ref] = useState<HTMLDivElement | null>(null);
   const [overflows, setOverflows] = useState(false);
   useLayoutEffect(() => {
-    const el = ref.current;
     if (el === null || typeof ResizeObserver === 'undefined') return;
     const check = () => {
       setOverflows(el.scrollWidth > el.clientWidth);
@@ -81,7 +82,7 @@ function useOverflows() {
     return () => {
       observer.disconnect();
     };
-  }, []);
+  }, [el]);
   return [ref, overflows] as const;
 }
 
@@ -99,6 +100,7 @@ function RosterTable({ entries, caption }: { entries: readonly RosterEntry[]; ca
         <thead>
           <tr>
             <th scope="col">{t('coach.roster.colClient')}</th>
+            <th scope="col">{t('coach.roster.flagsLabel')}</th>
             <th scope="col">{t('coach.roster.colProgramme')}</th>
             <th scope="col">{t('coach.roster.colDone', { days: SPARK_DAYS })}</th>
             <th scope="col">{t('coach.roster.colFeeling')}</th>
@@ -140,11 +142,14 @@ function Row({ entry: e }: { entry: RosterEntry }) {
 
   return (
     <tr>
+      {/* Only the name heads the row: a screen reader repeats the row header before every cell. */}
       <th scope="row" className="roster-client">
         <span className="roster-name">{e.name ?? t('coach.roster.unnamed')}</span>
-        {showStatus && <span className="roster-status">{t(`coach.roster.status.${status}`)}</span>}
-        {e.flags.length > 0 && <FlagList flags={e.flags} />}
       </th>
+      <td>
+        {showStatus && <span className="roster-status">{t(`coach.roster.status.${status}`)}</span>}
+        {e.flags.length > 0 ? <FlagList flags={e.flags} /> : !showStatus && <Dash />}
+      </td>
       <td>
         <Programme entry={e} />
       </td>
@@ -231,7 +236,7 @@ function LastActive({ entry: e }: { entry: RosterEntry }) {
 function FlagList({ flags }: { flags: readonly FlagKind[] }) {
   const { t } = useTranslation();
   return (
-    <ul className="roster-flags" aria-label={t('coach.roster.flagsLabel')}>
+    <ul className="roster-flags">
       {flags.map((f) => (
         <li key={f} className="roster-flag">
           {t(`coach.roster.flag.${f}`)}

@@ -1,36 +1,51 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PULSE_SETTLE_MS, joinRosterChannel } from './data';
+import { PULSE_SETTLE_MS, REJOIN_MAX_MS, joinRosterChannel } from './data';
 
-// The live roster's channel logic against a stand-in for supabase-js's realtime client.
+// The live roster's channel logic against a stand-in for supabase-js's realtime client. Like
+// realtime-js, removing a channel reports CLOSED to it, and a close from the server removes the
+// channel without rejoining.
 
 type Status = 'SUBSCRIBED' | 'CHANNEL_ERROR' | 'TIMED_OUT' | 'CLOSED';
 
-function fakeRealtime(existing: { topic: string }[] = []) {
+interface FakeChannel {
+  topic: string;
+  onPulse?: () => void;
+  onStatus?: (s: Status) => void;
+}
+
+function fakeRealtime(existing: FakeChannel[] = []) {
   const channels = [...existing];
-  let onPulse = () => {};
-  let onStatus: (s: Status) => void = () => {};
   const made: { topic: string; opts: unknown; event: unknown }[] = [];
-  const removed: { topic: string }[] = [];
+  const joined: FakeChannel[] = [];
+  const removed: FakeChannel[] = [];
   const setAuth = vi.fn(() => Promise.resolve());
+  const drop = (c: FakeChannel) => {
+    const at = channels.indexOf(c);
+    if (at >= 0) channels.splice(at, 1);
+  };
   const sb = {
     realtime: { setAuth },
     getChannels: () => channels,
-    removeChannel: (c: { topic: string }) => {
+    removeChannel: (c: FakeChannel) => {
       removed.push(c);
-      const at = channels.indexOf(c);
-      if (at >= 0) channels.splice(at, 1);
+      drop(c);
+      c.onStatus?.('CLOSED');
       return Promise.resolve('ok' as const);
     },
     channel: (topic: string, opts: unknown) => {
-      const ch = {
+      const ch: FakeChannel & {
+        on: (type: string, event: unknown, cb: () => void) => typeof ch;
+        subscribe: (cb: (s: Status) => void) => typeof ch;
+      } = {
         topic: `realtime:${topic}`,
-        on: (_type: string, event: unknown, cb: () => void) => {
+        on: (_type, event, cb) => {
           made.push({ topic, opts, event });
-          onPulse = cb;
+          ch.onPulse = cb;
           return ch;
         },
-        subscribe: (cb: (s: Status) => void) => {
-          onStatus = cb;
+        subscribe: (cb) => {
+          ch.onStatus = cb;
+          joined.push(ch);
           return ch;
         },
       };
@@ -38,17 +53,26 @@ function fakeRealtime(existing: { topic: string }[] = []) {
       return ch;
     },
   };
+  const latest = () => joined.at(-1);
   return {
     // The stand-in covers only what joinRosterChannel touches.
     sb: sb as unknown as Parameters<typeof joinRosterChannel>[0],
     setAuth,
     made,
+    joined,
     removed,
     pulse: () => {
-      onPulse();
+      latest()?.onPulse?.();
     },
     status: (s: Status) => {
-      onStatus(s);
+      latest()?.onStatus?.(s);
+    },
+    /** The server closes the channel (an expired token): realtime-js drops it and reports CLOSED. */
+    closeFromServer: () => {
+      const ch = latest();
+      if (ch === undefined) return;
+      drop(ch);
+      ch.onStatus?.('CLOSED');
     },
   };
 }
@@ -85,25 +109,68 @@ describe('joinRosterChannel', () => {
     expect(onChange).toHaveBeenCalledOnce();
   });
 
-  it('the first join does not refetch (the roster has just loaded); a rejoin after a drop does, once', async () => {
+  it('the first join does not refetch (the roster has just loaded); a rejoin after an error does, once', async () => {
     const rt = fakeRealtime();
     const onChange = vi.fn();
     await joinRosterChannel(rt.sb, 'coach-1', onChange);
     rt.status('SUBSCRIBED');
     vi.runAllTimers();
     expect(onChange).not.toHaveBeenCalled();
-    // Retrying after a drop reports errors over and over: none of them refetches.
+    // realtime-js retries errors itself and reports each one: none of them refetches or rejoins.
     rt.status('CHANNEL_ERROR');
     rt.status('TIMED_OUT');
     rt.status('CHANNEL_ERROR');
+    await vi.runAllTimersAsync();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(rt.joined).toHaveLength(1);
+    rt.status('SUBSCRIBED');
     vi.runAllTimers();
+    expect(onChange).toHaveBeenCalledOnce();
+    rt.status('SUBSCRIBED');
+    vi.runAllTimers();
+    expect(onChange).toHaveBeenCalledOnce();
+  });
+
+  it('a close from the server joins afresh, with a fresh token, then catches up once', async () => {
+    const rt = fakeRealtime();
+    const onChange = vi.fn();
+    await joinRosterChannel(rt.sb, 'coach-1', onChange);
+    rt.status('SUBSCRIBED');
+    rt.closeFromServer();
+    await vi.advanceTimersByTimeAsync(999);
+    expect(rt.joined).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(rt.joined).toHaveLength(2);
+    expect(rt.setAuth).toHaveBeenCalledTimes(2);
     expect(onChange).not.toHaveBeenCalled();
     rt.status('SUBSCRIBED');
-    vi.runAllTimers();
+    vi.advanceTimersByTime(PULSE_SETTLE_MS);
     expect(onChange).toHaveBeenCalledOnce();
+    // Pulses now come on the new channel.
+    rt.pulse();
+    vi.advanceTimersByTime(PULSE_SETTLE_MS);
+    expect(onChange).toHaveBeenCalledTimes(2);
+  });
+
+  it('closes again and again: the waits double, up to a ceiling, and reset once joined', async () => {
+    const rt = fakeRealtime();
+    await joinRosterChannel(rt.sb, 'coach-1', vi.fn());
+    const waits: number[] = [];
+    for (let i = 0; i < 7; i++) {
+      rt.closeFromServer();
+      const before = rt.joined.length;
+      let waited = 0;
+      while (rt.joined.length === before) {
+        await vi.advanceTimersByTimeAsync(1000);
+        waited += 1000;
+      }
+      waits.push(waited);
+    }
+    expect(waits).toEqual([1000, 2000, 4000, 8000, 16000, REJOIN_MAX_MS, REJOIN_MAX_MS]);
     rt.status('SUBSCRIBED');
-    vi.runAllTimers();
-    expect(onChange).toHaveBeenCalledOnce();
+    rt.closeFromServer();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(rt.joined).toHaveLength(9);
   });
 
   it('removes a channel left on the same topic first, and only that one', async () => {
@@ -114,18 +181,38 @@ describe('joinRosterChannel', () => {
     expect(rt.removed).toEqual([stale]);
   });
 
-  it('after leaving, nothing calls back: not a pending pulse, not a late one', async () => {
+  it('after leaving, nothing calls back and nothing rejoins', async () => {
     const rt = fakeRealtime();
     const onChange = vi.fn();
     const leave = await joinRosterChannel(rt.sb, 'coach-1', onChange);
     rt.status('SUBSCRIBED');
     rt.pulse();
-    leave();
+    leave(); // reports CLOSED to the channel, as realtime-js does
     rt.pulse();
-    rt.status('CLOSED');
     rt.status('SUBSCRIBED');
-    vi.runAllTimers();
+    await vi.runAllTimersAsync();
     expect(onChange).not.toHaveBeenCalled();
     expect(rt.removed).toHaveLength(1);
+    expect(rt.joined).toHaveLength(1);
+  });
+
+  it('leaving while a rejoin waits cancels it', async () => {
+    const rt = fakeRealtime();
+    const leave = await joinRosterChannel(rt.sb, 'coach-1', vi.fn());
+    rt.closeFromServer();
+    leave();
+    await vi.runAllTimersAsync();
+    expect(rt.joined).toHaveLength(1);
+  });
+
+  it('a rejoin that fails (no token yet) is tried again later', async () => {
+    const rt = fakeRealtime();
+    await joinRosterChannel(rt.sb, 'coach-1', vi.fn());
+    rt.setAuth.mockRejectedValueOnce(new Error('offline'));
+    rt.closeFromServer();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(rt.joined).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(rt.joined).toHaveLength(2);
   });
 });

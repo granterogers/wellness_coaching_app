@@ -3,7 +3,7 @@
 -- Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(30);
+select plan(39);
 
 -- Coach X: A (active, both consents), P (paused), B (active, health consent withdrawn),
 -- C (invited), E (ended), V (active, no voice-note consent), W (active, voice-note consent withdrawn
@@ -47,6 +47,15 @@ insert into public.consents (user_id, kind, granted, withdrawn_at, policy_versio
   ('00000000-0000-4000-8000-0000000032a7', 'voice_notes', false, now() - interval '1 hour', '2026-12');
 insert into public.consents (user_id, kind, granted, granted_at, policy_version) values
   ('00000000-0000-4000-8000-0000000032a7', 'voice_notes', true, now() - interval '30 minutes', '2026-12');
+-- The consents trigger stamps each row with now(); backdate W's withdrawal and new grant (triggers
+-- off), so a note recorded now falls after the withdrawal.
+set local session_replication_role = replica;
+update public.consents set withdrawn_at = now() - interval '1 hour'
+ where user_id = '00000000-0000-4000-8000-0000000032a7' and kind = 'voice_notes' and not granted;
+update public.consents set granted_at = now() - interval '30 minutes'
+ where user_id = '00000000-0000-4000-8000-0000000032a7' and kind = 'voice_notes' and granted
+   and id = (select max(id) from public.consents where user_id = '00000000-0000-4000-8000-0000000032a7' and kind = 'voice_notes');
+set local session_replication_role = origin;
 -- W's note from before the withdrawal (as a purge would find it), and A's programme for a tick.
 insert into public.voice_notes (id, client_id, storage_path, duration_sec, mime_type, client_generated_id, created_at)
 overriding system value values
@@ -112,6 +121,11 @@ select is(pg_temp.pulses($$ insert into public.rest_days (client_id, local_date)
   ('00000000-0000-4000-8000-0000000032a4', current_date - 3) $$), 1::bigint,
   'several rows, for two of the coach''s clients, in one statement: one pulse');
 select is(pg_temp.pulses($$ delete from public.rest_days $$), 1::bigint, 'a bulk delete: one pulse');
+-- The reflection's touch trigger moves updated_at on every update; backdate it first (triggers off),
+-- so an update to the same values still changes updated_at and only the exclusion keeps it quiet.
+set local session_replication_role = replica;
+update public.reflections set updated_at = now() - interval '1 day' where client_id = '00000000-0000-4000-8000-0000000032a1';
+set local session_replication_role = origin;
 select is(pg_temp.pulses($$ update public.reflections set mood = mood where client_id = '00000000-0000-4000-8000-0000000032a1' $$,
   '00000000-0000-4000-8000-0000000032a1'), 0::bigint, 'an update that changes nothing sends nothing');
 select is(pg_temp.pulses($$ update public.reflections set mood = 2 where client_id = '00000000-0000-4000-8000-0000000032a1' $$,
@@ -122,11 +136,18 @@ select is(pg_temp.pulses($$ insert into public.rest_days (client_id, local_date)
   ('00000000-0000-4000-8000-0000000032a4', current_date) $$), 1::bigint, 'a paused link: a pulse');
 select is(pg_temp.pulses($$ insert into public.rest_days (client_id, local_date) values
   ('00000000-0000-4000-8000-0000000032a2', current_date) $$), 0::bigint, 'health consent withdrawn: no pulse for health rows');
+select is(array[pg_temp.pulses($$ update public.rest_days set local_date = current_date - 6
+                                  where client_id = '00000000-0000-4000-8000-0000000032a2' $$),
+                pg_temp.pulses($$ delete from public.rest_days where client_id = '00000000-0000-4000-8000-0000000032a2' $$)],
+  array[0, 0]::bigint[], 'health consent withdrawn: no pulse for changing or deleting rows either');
 select is(pg_temp.pulses($$ insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type, client_generated_id) values
   ('00000000-0000-4000-8000-0000000032a6', '00000000-0000-4000-8000-0000000032a6/' || gen_random_uuid() || '.m4a', 5, 'audio/mp4',
    gen_random_uuid()) $$), 0::bigint, 'no voice-note consent: no pulse for a voice note');
 select is(pg_temp.pulses($$ delete from public.voice_notes where id = 3270 $$), 0::bigint,
   'a voice note from before a withdrawal (hidden from the coach): no pulse, even after consent is given again');
+select is(pg_temp.pulses($$ insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type, client_generated_id) values
+  ('00000000-0000-4000-8000-0000000032a7', '00000000-0000-4000-8000-0000000032a7/' || gen_random_uuid() || '.m4a', 5, 'audio/mp4',
+   gen_random_uuid()) $$), 1::bigint, 'a voice note recorded after consent was given again pulses');
 select is(pg_temp.pulses($$ insert into public.rest_days (client_id, local_date) values
   ('00000000-0000-4000-8000-0000000032a5', current_date) $$), 0::bigint, 'an ended link: no pulse');
 select is(pg_temp.pulses($$ update public.rest_days set local_date = current_date - 5
@@ -144,13 +165,67 @@ select is(pg_temp.pulses($$ insert into public.rest_days (client_id, local_date)
 select is(pg_temp.pulses($$ insert into public.consents (user_id, kind, granted, withdrawn_at, policy_version) values
   ('00000000-0000-4000-8000-0000000032a1', 'reminders', false, now(), '2026-12') $$),
   1::bigint, 'a coached client''s consent change pulses their coach');
+select is(pg_temp.pulses($$ update public.profiles set timezone = 'Europe/Madrid'
+  where id = '00000000-0000-4000-8000-0000000032a1' $$), 1::bigint, 'a coached client''s profile change pulses their coach');
+select is(pg_temp.pulses($$ update public.profiles set full_name = 'Cee'
+  where id = '00000000-0000-4000-8000-0000000032a3' $$), 1::bigint, 'an invite''s profile change pulses its coach');
 select is(pg_temp.pulses($$ update public.coach_clients set status = 'paused'
   where client_id = '00000000-0000-4000-8000-0000000032a1' $$), 1::bigint, 'a change to the link pulses its coach');
+
+-- G: an invite coach X withdrew, now coached by Y. X reads nothing of G's any more, so hears nothing.
+insert into auth.users (id, email) values ('00000000-0000-4000-8000-0000000032a8', 'g@pulse.example.test');
+insert into public.profiles (id, role, full_name, timezone) values
+  ('00000000-0000-4000-8000-0000000032a8', 'client', 'G', 'Europe/London');
+insert into public.coach_clients (coach_id, client_id, status, invited_at) values
+  ('00000000-0000-4000-8000-0000000032c0', '00000000-0000-4000-8000-0000000032a8', 'withdrawn', now() - interval '20 days');
+insert into public.coach_clients (coach_id, client_id, status, invited_at, started_on) values
+  ('00000000-0000-4000-8000-0000000032c1', '00000000-0000-4000-8000-0000000032a8', 'active', now() - interval '5 days',
+   current_date - 4);
+insert into public.consents (user_id, kind, granted, policy_version) values
+  ('00000000-0000-4000-8000-0000000032a8', 'health_data', true, '2026-12');
+select is(array[pg_temp.pulses($$ insert into public.rest_days (client_id, local_date) values
+                                  ('00000000-0000-4000-8000-0000000032a8', current_date) $$),
+                pg_temp.pulses($$ insert into public.consents (user_id, kind, granted, policy_version) values
+                                  ('00000000-0000-4000-8000-0000000032a8', 'reminders', true, '2026-12') $$),
+                pg_temp.pulses($$ update public.profiles set full_name = 'Gee' where id = '00000000-0000-4000-8000-0000000032a8' $$),
+                pg_temp.pulses($$ update public.coach_clients set status = 'paused'
+                                  where coach_id = '00000000-0000-4000-8000-0000000032c1'
+                                    and client_id = '00000000-0000-4000-8000-0000000032a8' $$)],
+  array[0, 0, 0, 0]::bigint[], 'a coach who withdrew an invite hears nothing about the person once another coach has them');
+select is(pg_temp.pulses($$ insert into public.rest_days (client_id, local_date) values
+  ('00000000-0000-4000-8000-0000000032a8', current_date - 1) $$, null, 'roster:00000000-0000-4000-8000-0000000032c1'),
+  1::bigint, 'control: their new coach does');
+
+-- One statement over two coaches' clients: one pulse to each.
+create function pg_temp.pulses_each(stmt text, topics text[]) returns bigint[] language plpgsql as $$
+declare before bigint[] := array(select pg_temp.sent(t) from unnest(topics) t);
+begin
+  execute stmt;
+  return array(select pg_temp.sent(topics[i]) - before[i] from generate_subscripts(topics, 1) i order by i);
+end $$;
+select is(pg_temp.pulses_each($$ insert into public.rest_days (client_id, local_date) values
+  ('00000000-0000-4000-8000-0000000032a1', current_date - 7), ('00000000-0000-4000-8000-0000000032a4', current_date - 7),
+  ('00000000-0000-4000-8000-0000000032a8', current_date - 7) $$,
+  array['roster:00000000-0000-4000-8000-0000000032c0', 'roster:00000000-0000-4000-8000-0000000032c1']),
+  array[1, 1]::bigint[], 'one statement over two coaches'' clients: one pulse to each coach');
+
+-- An ended link's coach reads the client's consents and profile, so hears those (a withdrawal hides
+-- the client's data from that roster), and still no health rows (above).
+select is(array[pg_temp.pulses($$ insert into public.consents (user_id, kind, granted, policy_version) values
+                                  ('00000000-0000-4000-8000-0000000032a5', 'health_data', false, '2026-12') $$,
+                                '00000000-0000-4000-8000-0000000032a5'),
+                pg_temp.pulses($$ update public.profiles set full_name = 'Eve' where id = '00000000-0000-4000-8000-0000000032a5' $$,
+                                '00000000-0000-4000-8000-0000000032a5')],
+  array[1, 1]::bigint[], 'an ended link''s coach hears a consent withdrawal and a profile change');
 
 -- Receiving: only the coach, at AAL2, on their own topic.
 create function pg_temp.receives(claims jsonb, topic text, as_role text default 'authenticated') returns boolean language plpgsql as $$
 declare n bigint;
 begin
+  -- As Realtime's own join check does: a message on the topic, then read it back as the caller. So
+  -- a refusal means the policy refused, not that nothing was there.
+  insert into realtime.messages (topic, extension, event, payload, private)
+  values (topic, 'broadcast', 'probe', '{}', true);
   perform set_config('request.jwt.claims', claims::text, true);
   perform set_config('realtime.topic', topic, true);
   execute format('set local role %I', as_role);
@@ -174,6 +249,18 @@ select is(array[pg_temp.receives(pg_temp.claims('00000000-0000-4000-8000-0000000
 select is(array[pg_temp.receives('{"role":"anon"}', 'roster:00000000-0000-4000-8000-0000000032c0', 'anon'),
                 pg_temp.receives(pg_temp.claims('00000000-0000-4000-8000-0000003200dd', 'aal2'), 'roster:00000000-0000-4000-8000-0000003200dd')],
   array[false, false], 'anonymous callers, and a token whose account is gone, receive nothing');
+
+-- Joined to their own topic, the coach reads no other topic's messages and nothing but broadcasts.
+insert into realtime.messages (topic, extension, event, payload, private) values
+  ('roster:00000000-0000-4000-8000-0000000032c1', 'broadcast', 'probe', '{}', true),
+  ('roster:00000000-0000-4000-8000-0000000032c0', 'presence', 'probe', '{}', true);
+select set_config('request.jwt.claims', pg_temp.claims('00000000-0000-4000-8000-0000000032c0', 'aal2')::text, true);
+select set_config('realtime.topic', 'roster:00000000-0000-4000-8000-0000000032c0', true);
+set local role authenticated;
+select is((select count(*) from realtime.messages
+            where topic <> 'roster:00000000-0000-4000-8000-0000000032c0' or extension <> 'broadcast'),
+  0::bigint, 'joined to their own topic, the coach reads no other topic and no presence');
+reset role;
 
 -- Sending: nobody through the API.
 select set_config('request.jwt.claims', pg_temp.claims('00000000-0000-4000-8000-0000000032c0', 'aal2')::text, true);

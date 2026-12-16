@@ -89,8 +89,10 @@ describe('buildRoster', () => {
   });
 
   it('names sort in the language given', () => {
-    const rows = [row({ client_id: 'n', full_name: 'Ñuria' }), row({ client_id: 'o', full_name: 'Olga' })];
-    expect(buildRoster(rows, NOW, 'es').current.map((e) => e.id)).toEqual(['n', 'o']);
+    // Spanish files Ñ after N; English sorts it with N.
+    const rows = [row({ client_id: 'z', full_name: 'Nz' }), row({ client_id: 'n', full_name: 'Ña' })];
+    expect(buildRoster(rows, NOW, 'es').current.map((e) => e.id)).toEqual(['z', 'n']);
+    expect(buildRoster(rows, NOW, 'en').current.map((e) => e.id)).toEqual(['n', 'z']);
   });
 
   it('gives the programme day, last activity and the last 14 days', () => {

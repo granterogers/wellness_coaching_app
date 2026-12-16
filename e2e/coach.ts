@@ -50,13 +50,17 @@ export async function openSignedIn(page: Page, session: object, path = '/coach')
 
 /**
  * The routes every coach test needs: who the user is, their factors and their role, and the
- * roster on the coach home (empty unless a test routes its own: later routes win).
+ * roster on the coach home and its live channel (empty unless a test routes its own: later routes
+ * win).
  */
 export async function routeCoach(page: Page, { role = 'coach', factors = [] as Factor[] } = {}) {
   const attempted = await blockBackend(page);
   await page.route(`${BACKEND}/auth/v1/user`, json(200, { ...coachSession('aal1').user, factors }));
   await page.route(`${BACKEND}/rest/v1/profiles*`, json(200, [{ role }]));
   await page.route(`${BACKEND}/rest/v1/coach_client_summary*`, json(200, []));
+  // The roster's live channel: page.route doesn't see WebSockets, so without this the socket would
+  // reach a real local Supabase if one runs. Held open and never answered (later routes win).
+  await page.routeWebSocket(/\/realtime\/v1\/websocket/, () => {});
   return attempted;
 }
 

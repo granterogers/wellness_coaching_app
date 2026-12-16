@@ -59,53 +59,87 @@ type Realtime = Pick<SupabaseClient, 'channel' | 'getChannels' | 'removeChannel'
   realtime: Pick<SupabaseClient['realtime'], 'setAuth'>;
 };
 
+/** After the server closes the channel, rejoin after 1 s, 2 s, 4 s … at most 30 s apart. */
+export const REJOIN_MAX_MS = 30_000;
+
 /**
  * Joins the coach's private channel, `roster:<coach id>`, on which the database sends an empty
  * "roster" broadcast whenever something the coach may read changes
  * (supabase/migrations/20261225000000_roster_pulse.sql), and calls `onChange` once a burst of
- * pulses settles. After a drop (error, time-out, closed) the next successful join also calls it,
- * catching up on anything missed meanwhile; the first join doesn't, as the roster has just loaded.
- * Returns a function that leaves the channel; nothing is called after it.
+ * pulses settles.
+ *
+ * Errors and time-outs are retried by realtime-js itself; a close from the server (an expired or
+ * refused token) is not, so the channel is joined afresh, with a fresh token, after a backoff.
+ * After any drop, the next successful join calls `onChange`, catching up on anything missed; the
+ * first join doesn't, as the roster has just loaded. Returns a function that leaves the channel;
+ * nothing is called after it.
  */
 export async function joinRosterChannel(
   sb: Realtime,
   coach: string,
   onChange: () => void,
 ): Promise<() => void> {
-  let live = true;
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  const left = new AbortController();
+  let settleTimer: ReturnType<typeof setTimeout> | undefined;
+  let rejoinTimer: ReturnType<typeof setTimeout> | undefined;
+  let attempts = 0;
+  let dropped = false;
+  let current: ReturnType<Realtime['channel']> | undefined;
+  const topic = `roster:${coach}`;
+
   const settle = () => {
-    if (!live) return;
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      if (live) onChange();
+    if (left.signal.aborted) return;
+    clearTimeout(settleTimer);
+    settleTimer = setTimeout(() => {
+      if (!left.signal.aborted) onChange();
     }, PULSE_SETTLE_MS);
   };
-  // Private channels authorise with the signed-in user's token.
-  await sb.realtime.setAuth();
-  // One channel per topic: a channel left over (a remount before its removal finished) would
-  // otherwise be handed back by `channel()` already joined, and never call back.
-  const topic = `roster:${coach}`;
-  await Promise.all(
-    sb
-      .getChannels()
-      .filter((c) => c.topic === `realtime:${topic}`)
-      .map((c) => sb.removeChannel(c)),
-  );
-  let dropped = false;
-  const channel = sb
-    .channel(topic, { config: { private: true } })
-    .on('broadcast', { event: 'roster' }, settle)
-    .subscribe((status) => {
+
+  const join = async () => {
+    // Private channels authorise with the signed-in user's (current) token.
+    await sb.realtime.setAuth();
+    // One channel per topic: a channel left over (a remount before its removal finished) would
+    // otherwise be handed back by `channel()` already joined, and never call back.
+    await Promise.all(
+      sb
+        .getChannels()
+        .filter((c) => c.topic === `realtime:${topic}`)
+        .map((c) => sb.removeChannel(c)),
+    );
+    if (left.signal.aborted) return;
+    const channel = sb
+      .channel(topic, { config: { private: true } })
+      .on('broadcast', { event: 'roster' }, settle);
+    current = channel;
+    channel.subscribe((status) => {
+      // A channel replaced or left says nothing more.
+      if (left.signal.aborted || channel !== current) return;
       if (status === REALTIME_SUBSCRIBE_STATES.SUBSCRIBED) {
+        attempts = 0;
         if (dropped) settle();
         dropped = false;
-      } else dropped = true;
+        return;
+      }
+      dropped = true;
+      if (status === REALTIME_SUBSCRIBE_STATES.CLOSED) rejoin();
     });
+  };
+
+  const rejoin = () => {
+    clearTimeout(rejoinTimer);
+    const delay = Math.min(REJOIN_MAX_MS, 1000 * 2 ** attempts);
+    attempts += 1;
+    rejoinTimer = setTimeout(() => {
+      join().catch(rejoin);
+    }, delay);
+  };
+
+  await join();
   return () => {
-    live = false;
-    clearTimeout(timer);
-    void sb.removeChannel(channel);
+    left.abort();
+    clearTimeout(settleTimer);
+    clearTimeout(rejoinTimer);
+    if (current) void sb.removeChannel(current);
   };
 }
 

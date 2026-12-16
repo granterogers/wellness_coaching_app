@@ -652,18 +652,22 @@
   .roster-table td.roster-num {
     text-align: end;
   }
+  /* Client, attention, programme, the two sparks (their own width), last active, to hear. */
   .roster-table th[scope='col']:nth-child(1) {
-    inline-size: 26%;
+    inline-size: 16%;
   }
   .roster-table th[scope='col']:nth-child(2) {
-    inline-size: 14%;
+    inline-size: 20%;
   }
-  .roster-table th[scope='col']:nth-child(3),
-  .roster-table th[scope='col']:nth-child(4) {
+  .roster-table th[scope='col']:nth-child(3) {
+    inline-size: 11%;
+  }
+  .roster-table th[scope='col']:nth-child(4),
+  .roster-table th[scope='col']:nth-child(5) {
     inline-size: calc(var(--spark-w) + var(--space-3) * 2);
   }
-  .roster-table th[scope='col']:nth-child(6) {
-    inline-size: 10%;
+  .roster-table th[scope='col']:nth-child(7) {
+    inline-size: 8%;
   }
   /* On narrower screens the table scrolls; the client column stays in view. */
   @media (width < 64rem) {
@@ -691,7 +695,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-1) var(--space-3);
-    margin-block-start: var(--space-1);
   }
   .roster-flag {
     display: inline-flex;
