@@ -176,8 +176,13 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       direct `storage.objects` read policy (DECISIONS)
 - [ ] When a session ends without the app's own sign-out (the account deleted on another device, a
       revoked session), clear this device's local data too (`onAuthStateChange` → SIGNED_OUT)
-- [ ] Phase 6/7: delete voice notes within 24 h of voice-note consent being withdrawn (brief §15);
-      sweep folders without a profile (also catches an upload that lands while the account is being deleted:
+- [x] Delete voice notes within 24 h of voice-note consent being withdrawn (brief §15): hourly
+      pg_cron → `purge-voice-notes` (shared secret, no user token), files then rows; pgTAP +
+      integration test
+- [ ] Deploy (Phase 7): per project, generate a random `CRON_SECRET` (≥ 32 chars), set it as a
+      function secret and in Vault as `cron_secret`, with `project_url`; until then the hourly job
+      does nothing (it returns early without both)
+- [ ] Phase 6/7: sweep folders without a profile (also catches an upload that lands while the account is being deleted:
       Auth's check can't see an upload not yet committed)
 - [ ] Realtime (Phase 5): DELETE events skip RLS, so keep `feedback`/`voice_notes` deletes out of
       the publication or carry no data in them

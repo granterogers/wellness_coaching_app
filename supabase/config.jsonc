@@ -466,6 +466,14 @@
     // },
   },
 
+  // Per-function settings. purge-voice-notes is called by pg_cron with a shared secret, not a
+  // user's JWT, so the gateway doesn't check one; the function refuses without the secret.
+  "functions": {
+    "purge-voice-notes": {
+      "verify_jwt": false,
+    },
+  },
+
   "analytics": {
     "enabled": true,
     "port": 54327,
