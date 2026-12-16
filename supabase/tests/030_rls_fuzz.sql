@@ -21,7 +21,7 @@
 -- refusal is the database saying no, not a broken query. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(21);
+select plan(23);
 
 select setseed(0.20261216);
 -- Storage blocks deletes from SQL unless the Storage API's flag is set: set it, so storage deletes
@@ -682,7 +682,59 @@ insert into fuzz_rpc
     cross join (values ('status'), ('rest'), ('seen'), ('heard'), ('tick')) w(what)
     join public.profiles p on p.role = 'client';
 
+-- 5. The roster's figures, as each actor reads them, against the rows the oracle lets that actor
+-- see: unheard voice notes, last activity (the last 28 days) and feelings in the days. A view
+-- that counted rows its reader can't see would leak them through a number, not a row.
+create function pg_temp.summary_as(a fuzz_actor, aal text) returns jsonb language plpgsql as $$
+declare got jsonb;
+begin
+  begin
+    perform pg_temp.act_as(a, aal);
+    select coalesce(jsonb_agg(jsonb_build_object(
+             'client', s.client_id, 'unheard', s.unheard_voice_notes, 'last', s.last_active_at,
+             'moods', (select coalesce(sum((d ->> 'mood_count')::int), 0) from jsonb_array_elements(s.days) d))), '[]')
+      into got from public.coach_client_summary s;
+    raise exception using errcode = 'FZ006', message = got::text;
+  exception
+    when sqlstate 'FZ006' then got := sqlerrm::jsonb;
+    when insufficient_privilege then got := '[]';
+  end;
+  return got;
+end $$;
+create function pg_temp.summary_want(a fuzz_actor, client uuid) returns jsonb language sql stable as $$
+  with seen as (select f.* from fuzz_row f where f.owner = client and pg_temp.may_see(a, f)),
+       win as (select (now() at time zone p.timezone)::date as today, p.timezone as tz
+                 from public.profiles p where p.id = client)
+  select jsonb_build_object(
+    'client', client,
+    'unheard', (select count(*) from seen where rel = 'public.voice_notes' and row_data ->> 'heard_by_coach_at' is null),
+    'last', (select max(at) from win, seen cross join lateral (select (row_data ->> case rel
+                 when 'public.completions' then 'completed_at' when 'public.reflections' then 'updated_at'
+                 else 'created_at' end)::timestamptz as at) x
+              where rel in ('public.completions', 'public.feedback', 'public.voice_notes', 'public.rest_days',
+                            'public.reflections')
+                and at >= ((win.today - 28)::timestamp at time zone win.tz)),
+    'moods', (select count(*) from win, seen fb join seen tick on tick.rel = 'public.completions'
+                and tick.row_data ->> 'id' = fb.row_data ->> 'completion_id'
+              where fb.rel = 'public.feedback'
+                and (tick.row_data ->> 'scheduled_for')::date between win.today - 27 and win.today))
+$$;
+create temp table fuzz_figures (kind text, actor uuid, aal text, client uuid, got jsonb, want jsonb);
+insert into fuzz_figures
+  select a.kind, a.id, l.aal, (g ->> 'client')::uuid, g - 'client', pg_temp.summary_want(a, (g ->> 'client')::uuid) - 'client'
+    from fuzz_actor a cross join lateral (select coalesce(a.aal, 'aal1') as aal) l(aal)
+    cross join lateral jsonb_array_elements(pg_temp.summary_as(a, l.aal)) g;
+
 -- ------------------------------------------------------------------------------------ assertions
+select is(
+  (select array_agg(format('%s %s %s: got %s, want %s', kind, actor, client, got, want)) from fuzz_figures
+    where got is distinct from want),
+  null, 'the roster''s figures count exactly the rows each reader may see');
+select is(
+  (select array[count(*) filter (where (got ->> 'unheard')::int > 0), count(*) filter (where got ->> 'last' is not null),
+                count(*) filter (where (got ->> 'moods')::int > 0), count(distinct kind)] >= array[1, 2, 1, 2]::bigint[]
+     from fuzz_figures),
+  true, 'control: the roster''s figures were compared on rows with voice notes, activity and feelings, for coaches and clients');
 select is(
   (select array_agg(r.rel order by r.rel) from fuzz_rel r
     where (select count(distinct coalesce(f.owner, f.coach)) from fuzz_row f where f.rel = r.rel) < 2),

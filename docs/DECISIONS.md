@@ -574,7 +574,8 @@ it holds). Where the brief leaves room:
 - **Low week**: from Wednesday, done ÷ due over Monday to yesterday (today isn't over), rest days
   left out; partly done counts as done.
 - **Health info updated** (from the Phase 3 decision) joins the list. Data flags never show while
-  the coach can't read the data (consent withdrawn); "consent withdrawn" shows instead.
+  the coach can't read the data (consent withdrawn); "consent withdrawn" shows instead, while the
+  link is active or paused (an ended link has nothing left to act on, so it shows no consent flag).
 - Order: consent, voice note, no activity, mood, low week, health, invite. The roster sorts by the
   most urgent flag, then the number of flags, then name.
 

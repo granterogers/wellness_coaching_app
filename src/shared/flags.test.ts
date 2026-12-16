@@ -57,7 +57,9 @@ describe('attention flags', () => {
         flags({ healthConsent: false, seesLogs: false, lastActiveAt: null, healthUpdated: true }),
       ).toEqual(['consent']);
       expect(flags({ status: 'paused', healthConsent: false, seesLogs: false })).toEqual(['consent']);
-      expect(flags({ status: 'ended', healthConsent: false, seesLogs: false })).toEqual(['consent']);
+    });
+    it('is not shown once the coaching has ended', () => {
+      expect(flags({ status: 'ended', healthConsent: false, seesLogs: false })).toEqual([]);
     });
     it('is not shown before coaching starts', () => {
       expect(flags({ status: 'invited', healthConsent: false, seesLogs: false })).not.toContain('consent');

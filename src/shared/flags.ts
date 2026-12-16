@@ -12,7 +12,8 @@ import {
  * Attention flags on the coach's roster (brief §7). Worked out here from the facts
  * `coach_client_summary` returns, so each rule has a unit test.
  *
- * - `consent`: health-data consent withdrawn (the client's data is hidden, logging paused).
+ * - `consent`: health-data consent withdrawn while coaching is open (the client's data is hidden,
+ *   logging paused). Not on an ended link: there is nothing left to act on.
  * - `voice`: a voice note not yet heard.
  * - `inactive`: no activity (a tick, a feeling, a voice note, a rest day or a reflection) for 2 or
  *   more of the client's local days, while coaching is active with a live programme.
@@ -116,7 +117,7 @@ export function attentionFlags(s: ClientSummary, now: Date): FlagKind[] {
   const flags = new Set<FlagKind>();
   const open = s.status === 'active' || s.status === 'paused';
   const coached = open || s.status === 'ended';
-  if (coached && !s.healthConsent) flags.add('consent');
+  if (open && !s.healthConsent) flags.add('consent');
   if (s.unheardVoiceNotes > 0) flags.add('voice');
   if (s.status === 'invited' && now.getTime() - new Date(s.invitedAt).getTime() >= INVITE_STALE_DAYS * DAY_MS)
     flags.add('invite');

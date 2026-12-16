@@ -236,7 +236,14 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Attention flags (brief §7) in `src/shared/flags.ts` (unit + property tests), the
       `coach_client_summary` view (security invoker; pgTAP `031`, added to the RLS fuzz), and a
       seeded example of every flag (new seed clients Tomás and Mei), checked live
-      (`e2e/live/flags.spec.ts`). DECISIONS 2026-12-16
+      (`e2e/live/flags.spec.ts`). DECISIONS 2026-12-16. After the rls-auditor: data subqueries
+      bounded to 28 days and skipped when the caller can't read the data (plus indexes),
+      `health_updated` null for non-coaches, no days rather than zeros without consent, no consent
+      flag on ended links, more negative cases in `031`, and a fuzz check of the view's figures
+- [ ] Follow-up (rls-auditor, pre-existing): `feedback_select_coach` isn't limited to the coach's
+      own programmes, unlike `completions_select_coach`, so a client who moves coaches shows the
+      new coach their feelings on the old coach's ticks (not the ticks). Decide with the coach
+      whether a new coach should see any history from before their link
 - [ ] Roster (sparklines, realtime), client detail, programme editor, practice library, client
       management, usage panel; coach e2e + axe
 
