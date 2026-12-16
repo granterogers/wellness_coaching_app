@@ -18,6 +18,7 @@ import {
   type JoinPlatform,
 } from '@/shared/join';
 import { sendCode, verifyCode } from '@/adapters/auth';
+import { takeDeletedFlag } from './me/deleteAccount';
 
 type Step = 'install' | 'email' | 'code';
 
@@ -54,10 +55,10 @@ export function Join() {
   const navigate = useNavigate();
   // The coach signs in on a computer, and comes here from /coach: no install guide for them.
   const next = afterSignIn(location.search);
-  // Arrived here straight after deleting an account (Me): say it's done.
-  const [deleted] = useState(() => new URLSearchParams(location.search).has('deleted'));
+  // Straight after deleting an account on this device (Me): say it's done, before anything else.
+  const [deleted] = useState(takeDeletedFlag);
   const [step, setStep] = useState<Step>(() =>
-    next === '/today' && detectPlatform() === 'ios-browser' ? 'install' : 'email',
+    !deleted && next === '/today' && detectPlatform() === 'ios-browser' ? 'install' : 'email',
   );
   const [email, setEmail] = useState(() => emailFromHash(location.hash) ?? '');
   const [emailError, setEmailError] = useState<string>();
@@ -228,14 +229,17 @@ export function Join() {
             {t('join.title')}
           </h1>
           {deleted && (
-            <p className="text-muted" role="status">
+            <p id="join-deleted" className="text-muted" role="status">
               {t('join.deleted')}
             </p>
           )}
           <p>{t('join.emailTitle')}</p>
           <TextField
             ref={emailRef}
-            aria-describedby={emailNotice ? 'join-email-notice' : undefined}
+            aria-describedby={
+              [deleted && 'join-deleted', emailNotice && 'join-email-notice'].filter(Boolean).join(' ') ||
+              undefined
+            }
             label={t('join.emailLabel')}
             hint={t('join.emailHint')}
             error={emailError}

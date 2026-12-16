@@ -299,7 +299,8 @@
     "deleteKeep": "Keep my account",
     "deleteFinal": "This can’t be undone. Delete your account and everything in it now?",
     "deleteConfirm": "Yes, delete everything",
-    "deleteFailed": "Your account wasn’t deleted. Check your connection and try again.",
-    "deleteRefused": "This account can’t be deleted here."
+    "deleteFailed": "Your account wasn’t deleted. Try again in a moment.",
+    "deleteRefused": "This account can’t be deleted here.",
+    "deleteUnknown": "We couldn’t confirm your account was deleted. Check your connection and try again."
   }
 }

@@ -150,3 +150,13 @@ Deno.test('when Auth keeps refusing, the client is asked to try again (and no da
   assertEquals(calls.deleted, [ME, ME]);
   assertEquals(calls.logs, ['delete-account: the account could not be deleted']);
 });
+
+Deno.test('files that cannot be removed stop the sweep at once, and the account stays', async () => {
+  const { deps, calls } = fakes({ files: [`${ME}/a.m4a`] });
+  deps.removeFiles = (paths) => {
+    calls.removed.push(paths);
+    return Promise.resolve();
+  };
+  assertEquals((await handleDeleteAccount(request(), deps)).status, 500);
+  assertEquals([calls.list, calls.removed.length, calls.deleted.length], [2, 1, 0]);
+});

@@ -32,9 +32,14 @@ const MAX_PAGES = 200;
 
 /** Removes every file under the person's folder, page by page, until the listing is empty. */
 async function removeAllFiles(id: string, deps: DeleteDeps): Promise<boolean> {
+  let before = '';
   for (let page = 0; page < MAX_PAGES; page++) {
     const paths = await deps.listFiles(id);
     if (paths.length === 0) return true;
+    // Storage answers 200 even when nothing could be removed: the same listing twice means stuck.
+    const listing = paths.join('\n');
+    if (listing === before) return false;
+    before = listing;
     // Never anything outside this person's own folder, whatever the listing says.
     if (!paths.every((p) => p.startsWith(`${id}/`) && !p.includes('..'))) return false;
     await deps.removeFiles(paths);

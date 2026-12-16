@@ -349,6 +349,13 @@ function SignOut() {
  * Delete my account, confirmed twice (brief §8): what goes and the offer to download first, then
  * that it can't be undone. Focus moves to each question, and back to the button when kept.
  */
+const CONFIRM_GUARD_MS = 700;
+const DELETE_MESSAGE = {
+  refused: 'me.deleteRefused',
+  failed: 'me.deleteFailed',
+  unknown: 'me.deleteUnknown',
+} as const;
+
 function DeleteAccount() {
   const { t } = useTranslation();
   const [step, setStep] = useState<'idle' | 'explain' | 'final'>('idle');
@@ -357,8 +364,12 @@ function DeleteAccount() {
   const titleId = useId();
   const question = useRef<HTMLParagraphElement>(null);
   const area = useRef<HTMLDivElement>(null);
+  const message = useRef<HTMLParagraphElement>(null);
   const shown = useRef(false);
+  // When the last question appeared: a second tap of a double tap on Continue must not answer it.
+  const finalAt = useRef(0);
   useEffect(() => {
+    if (step === 'final') finalAt.current = performance.now();
     if (step !== 'idle') question.current?.focus();
     else if (shown.current) area.current?.querySelector('button')?.focus();
     shown.current = step !== 'idle';
@@ -368,6 +379,7 @@ function DeleteAccount() {
     setResult(null);
   };
   const confirm = async () => {
+    if (performance.now() - finalAt.current < CONFIRM_GUARD_MS) return;
     setBusy(true);
     setResult(null);
     const r = await deleteMyAccount();
@@ -377,6 +389,8 @@ function DeleteAccount() {
     }
     setBusy(false);
     setResult(r);
+    // The button was disabled while it worked: focus goes to what happened.
+    message.current?.focus();
   };
 
   return (
@@ -399,28 +413,37 @@ function DeleteAccount() {
             <p id={`${titleId}-q`} ref={question} tabIndex={-1}>
               {t(step === 'explain' ? 'me.deleteExplain' : 'me.deleteFinal')}
             </p>
+            {/* The last step swaps the order: where Continue was, Keep is, so a repeated tap keeps. */}
             {step === 'explain' ? (
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  setStep('final');
-                }}
-              >
-                {t('me.deleteContinue')}
-              </Button>
+              <>
+                <Button
+                  key="continue"
+                  variant="secondary"
+                  onClick={() => {
+                    setStep('final');
+                  }}
+                >
+                  {t('me.deleteContinue')}
+                </Button>
+                <Button key="keep" variant="quiet" onClick={keep}>
+                  {t('me.deleteKeep')}
+                </Button>
+              </>
             ) : (
-              <Button variant="secondary" loading={busy} onClick={() => void confirm()}>
-                {t('me.deleteConfirm')}
-              </Button>
+              <>
+                <Button key="keep" variant="quiet" disabled={busy} onClick={keep}>
+                  {t('me.deleteKeep')}
+                </Button>
+                <Button key="confirm" variant="secondary" loading={busy} onClick={() => void confirm()}>
+                  {t('me.deleteConfirm')}
+                </Button>
+              </>
             )}
-            <Button variant="quiet" disabled={busy} onClick={keep}>
-              {t('me.deleteKeep')}
-            </Button>
           </div>
         )}
       </div>
-      <p className="field-hint" role="status">
-        {result && result !== 'deleted' && t(result === 'refused' ? 'me.deleteRefused' : 'me.deleteFailed')}
+      <p ref={message} className="field-hint" role="status" tabIndex={-1}>
+        {result && result !== 'deleted' && t(DELETE_MESSAGE[result])}
       </p>
     </section>
   );

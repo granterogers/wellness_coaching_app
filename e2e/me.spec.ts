@@ -443,7 +443,7 @@ test.describe('Delete my account @core', () => {
     expect(sent).toEqual([]);
     await section.getByRole('button', { name: 'Yes, delete everything' }).click();
 
-    await expect(page).toHaveURL(/\/join\?deleted=1$/);
+    await expect(page).toHaveURL(/\/join$/);
     await expect(page.getByText('Your account and everything in it have been deleted.')).toBeVisible();
     expect(sent).toEqual([{ confirm: 'delete my account' }]);
     expect(await page.evaluate((key) => localStorage.getItem(key), AUTH_STORAGE_KEY)).toBeNull();
@@ -453,13 +453,41 @@ test.describe('Delete my account @core', () => {
     await signInUntilLeaving(page);
     await routeMe(page);
     await page.route(`${BACKEND}/functions/v1/delete-account`, json(500, { error: 'try_again' }));
+    // Asked afterwards whether the account is still there: it is.
+    await page.route(`${BACKEND}/rest/v1/rpc/my_account*`, json(200, [{ id: 'me', role: 'client' }]));
     await page.goto('/me');
     const section = page.getByRole('region', { name: 'Deleting your account' });
     await section.getByRole('button', { name: 'Delete my account' }).click();
     await section.getByRole('button', { name: 'Continue' }).click();
     await section.getByRole('button', { name: 'Yes, delete everything' }).click();
-    await expect(section).toContainText('Your account wasn’t deleted. Check your connection and try again.');
+    const message = section.getByRole('status');
+    await expect(message).toHaveText('Your account wasn’t deleted. Try again in a moment.');
+    await expect(message).toBeFocused();
     await expect(page).toHaveURL(/\/me$/);
     await expect(section.getByRole('button', { name: 'Yes, delete everything' })).toBeEnabled();
+  });
+
+  test('a double tap on Continue never answers the last question', async ({ page }) => {
+    await signInUntilLeaving(page);
+    await routeMe(page);
+    const sent: unknown[] = [];
+    await page.route(`${BACKEND}/functions/v1/delete-account`, async (route) => {
+      sent.push(route.request().postDataJSON());
+      await json(200, { deleted: true })(route);
+    });
+    await page.goto('/me');
+    const section = page.getByRole('region', { name: 'Deleting your account' });
+    await section.getByRole('button', { name: 'Delete my account' }).click();
+    await section.getByRole('button', { name: 'Continue' }).dblclick();
+    await expect(section.getByRole('group').locator('p')).toContainText('This can’t be undone');
+    await page.waitForTimeout(1000);
+    expect(sent).toEqual([]);
+    await expect(page).toHaveURL(/\/me$/);
+  });
+
+  test('a link to sign-in never claims an account was deleted', async ({ page }) => {
+    await page.goto('/join?deleted=1');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByText('have been deleted')).toHaveCount(0);
   });
 });

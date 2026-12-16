@@ -158,6 +158,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       promises it)
 - [ ] Phase 5: `voice-note-url` Edge Function (AAL2, consent, expiry ≤ 600 s) and drop the coach's
       direct `storage.objects` read policy (DECISIONS)
+- [ ] When a session ends without the app's own sign-out (the account deleted on another device, a
+      revoked session), clear this device's local data too (`onAuthStateChange` → SIGNED_OUT)
 - [ ] Phase 6/7: delete voice notes within 24 h of voice-note consent being withdrawn (brief §15);
       sweep folders without a profile
 - [ ] Realtime (Phase 5): DELETE events skip RLS, so keep `feedback`/`voice_notes` deletes out of

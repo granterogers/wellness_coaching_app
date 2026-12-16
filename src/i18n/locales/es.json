@@ -299,7 +299,8 @@
     "deleteKeep": "Mantener mi cuenta",
     "deleteFinal": "Esto no se puede deshacer. ¿Eliminar ahora tu cuenta y todo su contenido?",
     "deleteConfirm": "Sí, eliminar todo",
-    "deleteFailed": "Tu cuenta no se ha eliminado. Revisa tu conexión e inténtalo de nuevo.",
-    "deleteRefused": "Esta cuenta no se puede eliminar aquí."
+    "deleteFailed": "Tu cuenta no se ha eliminado. Inténtalo de nuevo en un momento.",
+    "deleteRefused": "Esta cuenta no se puede eliminar aquí.",
+    "deleteUnknown": "No hemos podido confirmar que tu cuenta se haya eliminado. Revisa tu conexión e inténtalo de nuevo."
   }
 }

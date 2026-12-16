@@ -409,7 +409,11 @@ else may cost money without asking first.
   mid-way makes Auth refuse (the profile keeps its files), so the function sweeps again and retries
   once. Sessions aren't revoked separately: deleting the user ends them, and an access token that
   outlives it finds no account. The request must carry `{"confirm": "delete my account"}`, sent
-  only from the second confirmation in Me.
+  only from the second confirmation in Me, where the confirm button never sits where Continue was
+  and ignores taps for 0.7 s. Only the function's own `no_account` 404 counts as "already
+  deleted"; after no answer or a server error the app asks `my_account` whether the account is
+  still there before saying anything. Sign-in shows "deleted" only from a one-time flag the app
+  sets after the local clean-up, never from the address.
 - 2026-12-16 · Download my data fetches each voice note's audio with the client's own session (the
   storage policies let a client read their own folder) instead of the signed URLs the brief
   mentions: nothing shareable is created, and the result is the same. A note whose upload never
