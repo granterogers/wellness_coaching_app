@@ -1,146 +1,131 @@
-import { describe, expect, it } from 'vitest';
-import { addDays, asLocalDate } from '@/shared/time';
-import { SPARK_DAYS, buildRoster, sparkTotals, type RosterRow, type SparkDay } from './roster';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PULSE_SETTLE_MS, joinRosterChannel } from './data';
 
-const TODAY = asLocalDate('2026-12-16'); // a Wednesday
-const NOW = new Date('2026-12-16T12:00:00Z');
+// The live roster's channel logic against a stand-in for supabase-js's realtime client.
 
-function row(over: Partial<RosterRow> = {}): RosterRow {
+type Status = 'SUBSCRIBED' | 'CHANNEL_ERROR' | 'TIMED_OUT' | 'CLOSED';
+
+function fakeRealtime(existing: { topic: string }[] = []) {
+  const channels = [...existing];
+  let onPulse = () => {};
+  let onStatus: (s: Status) => void = () => {};
+  const made: { topic: string; opts: unknown; event: unknown }[] = [];
+  const removed: { topic: string }[] = [];
+  const setAuth = vi.fn(() => Promise.resolve());
+  const sb = {
+    realtime: { setAuth },
+    getChannels: () => channels,
+    removeChannel: (c: { topic: string }) => {
+      removed.push(c);
+      const at = channels.indexOf(c);
+      if (at >= 0) channels.splice(at, 1);
+      return Promise.resolve('ok' as const);
+    },
+    channel: (topic: string, opts: unknown) => {
+      const ch = {
+        topic: `realtime:${topic}`,
+        on: (_type: string, event: unknown, cb: () => void) => {
+          made.push({ topic, opts, event });
+          onPulse = cb;
+          return ch;
+        },
+        subscribe: (cb: (s: Status) => void) => {
+          onStatus = cb;
+          return ch;
+        },
+      };
+      channels.push(ch);
+      return ch;
+    },
+  };
   return {
-    client_id: 'c',
-    full_name: 'Client',
-    timezone: 'Europe/London',
-    status: 'active',
-    invited_at: '2026-11-01T09:00:00Z',
-    started_on: '2026-11-02',
-    today: TODAY,
-    programme_id: 'p',
-    programme_starts_on: '2026-11-02',
-    programme_ends_on: '2027-01-30',
-    health_consent: true,
-    sees_logs: true,
-    last_active_at: '2026-12-16T08:00:00Z',
-    days: Array.from({ length: 28 }, (_, i) => ({
-      day: addDays(TODAY, i - 27),
-      due: 2,
-      done: 2,
-      rest: false,
-      mood_sum: 4,
-      mood_count: 1,
-    })),
-    unheard_voice_notes: 0,
-    health_updated: false,
-    ...over,
+    // The stand-in covers only what joinRosterChannel touches.
+    sb: sb as unknown as Parameters<typeof joinRosterChannel>[0],
+    setAuth,
+    made,
+    removed,
+    pulse: () => {
+      onPulse();
+    },
+    status: (s: Status) => {
+      onStatus(s);
+    },
   };
 }
 
-describe('buildRoster', () => {
-  it('sorts current clients by flag urgency, then name, and keeps past ones apart', () => {
-    const roster = buildRoster(
-      [
-        row({ client_id: 'b', full_name: 'Bea' }),
-        row({ client_id: 'a', full_name: 'Ana' }),
-        row({ client_id: 'v', full_name: 'Vic', unheard_voice_notes: 1 }),
-        row({ client_id: 'k', full_name: 'Kit', health_consent: false, sees_logs: false, days: [] }),
-        row({ client_id: 'z', full_name: 'Zoe', status: 'ended' }),
-        row({ client_id: 'y', full_name: 'Yan', status: 'ended' }),
-        row({ client_id: 'w', full_name: 'Wes', status: 'withdrawn' }),
-      ],
-      NOW,
-    );
-    expect(roster.current.map((e) => e.id)).toEqual(['k', 'v', 'a', 'b']);
-    expect(roster.past.map((e) => e.id)).toEqual(['y', 'z']);
-    expect(roster.current[0]?.flags).toEqual(['consent']);
-  });
-
-  it('a client without a name sorts as an empty name', () => {
-    const roster = buildRoster(
-      [row({ client_id: 'n', full_name: 'Nia' }), row({ client_id: 'x', full_name: null })],
-      NOW,
-    );
-    expect(roster.current.map((e) => e.id)).toEqual(['x', 'n']);
-    const past = buildRoster(
-      [
-        row({ client_id: 'n', full_name: 'Nia', status: 'ended' }),
-        row({ client_id: 'x', full_name: null, status: 'ended' }),
-      ],
-      NOW,
-    );
-    expect(past.past.map((e) => e.id)).toEqual(['x', 'n']);
-  });
-
-  it('gives the programme day, idle days and the last 14 days', () => {
-    const [entry] = buildRoster([row({ last_active_at: '2026-12-13T08:00:00Z' })], NOW).current;
-    expect(entry?.programme).toEqual({ day: 45, length: 90 });
-    expect(entry?.idleDays).toBe(3);
-    expect(entry?.spark).toHaveLength(SPARK_DAYS);
-    expect(entry?.spark[0]?.day).toBe(addDays(TODAY, -13));
-    expect(entry?.spark.at(-1)).toEqual({
-      day: TODAY,
-      due: 2,
-      done: 2,
-      rest: false,
-      mood: 4,
-      moodSum: 4,
-      moodCount: 1,
-    });
-  });
-
-  it('no programme, no activity yet, no data: nothing made up', () => {
-    const [entry] = buildRoster(
-      [
-        row({
-          programme_id: null,
-          programme_starts_on: null,
-          programme_ends_on: null,
-          last_active_at: null,
-          days: [],
-        }),
-      ],
-      NOW,
-    ).current;
-    expect(entry?.programme).toBeNull();
-    expect(entry?.idleDays).toBeNull();
-    expect(entry?.spark).toEqual([]);
-  });
-
-  it('caps done at due and averages a day’s feelings', () => {
-    const days = row().days.map((d, i) =>
-      i === 27 ? { ...d, due: 1, done: 3, mood_sum: 7, mood_count: 2 } : d,
-    );
-    const [entry] = buildRoster([row({ days })], NOW).current;
-    expect(entry?.spark.at(-1)).toMatchObject({ due: 1, done: 1, mood: 3.5 });
-  });
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
-describe('sparkTotals', () => {
-  const day = (over: Partial<SparkDay>): SparkDay => ({
-    day: TODAY,
-    due: 2,
-    done: 1,
-    rest: false,
-    mood: null,
-    moodSum: 0,
-    moodCount: 0,
-    ...over,
+describe('joinRosterChannel', () => {
+  it('joins the coach’s private topic, authorised, for "roster" broadcasts only', async () => {
+    const rt = fakeRealtime();
+    await joinRosterChannel(rt.sb, 'coach-1', vi.fn());
+    expect(rt.setAuth).toHaveBeenCalledOnce();
+    expect(rt.made).toEqual([
+      { topic: 'roster:coach-1', opts: { config: { private: true } }, event: { event: 'roster' } },
+    ]);
   });
 
-  it('adds done and due, leaving rest days out', () => {
-    expect(sparkTotals([day({}), day({ done: 2 }), day({ rest: true, due: 2, done: 0 })])).toEqual({
-      done: 3,
-      due: 4,
-      mood: null,
-    });
+  it('a burst of pulses refetches once, after it settles', async () => {
+    const rt = fakeRealtime();
+    const onChange = vi.fn();
+    await joinRosterChannel(rt.sb, 'coach-1', onChange);
+    rt.status('SUBSCRIBED');
+    rt.pulse();
+    vi.advanceTimersByTime(PULSE_SETTLE_MS / 2);
+    rt.pulse();
+    rt.pulse();
+    vi.advanceTimersByTime(PULSE_SETTLE_MS - 1);
+    expect(onChange).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(onChange).toHaveBeenCalledOnce();
   });
 
-  it('averages feelings, not days', () => {
-    expect(
-      sparkTotals([day({ mood: 2, moodSum: 4, moodCount: 2 }), day({ mood: 5, moodSum: 5, moodCount: 1 })])
-        .mood,
-    ).toBe(3);
+  it('the first join does not refetch (the roster has just loaded); a rejoin after a drop does, once', async () => {
+    const rt = fakeRealtime();
+    const onChange = vi.fn();
+    await joinRosterChannel(rt.sb, 'coach-1', onChange);
+    rt.status('SUBSCRIBED');
+    vi.runAllTimers();
+    expect(onChange).not.toHaveBeenCalled();
+    // Retrying after a drop reports errors over and over: none of them refetches.
+    rt.status('CHANNEL_ERROR');
+    rt.status('TIMED_OUT');
+    rt.status('CHANNEL_ERROR');
+    vi.runAllTimers();
+    expect(onChange).not.toHaveBeenCalled();
+    rt.status('SUBSCRIBED');
+    vi.runAllTimers();
+    expect(onChange).toHaveBeenCalledOnce();
+    rt.status('SUBSCRIBED');
+    vi.runAllTimers();
+    expect(onChange).toHaveBeenCalledOnce();
   });
 
-  it('nothing at all: zeros and no mood', () => {
-    expect(sparkTotals([])).toEqual({ done: 0, due: 0, mood: null });
+  it('removes a channel left on the same topic first, and only that one', async () => {
+    const stale = { topic: 'realtime:roster:coach-1' };
+    const other = { topic: 'realtime:something-else' };
+    const rt = fakeRealtime([stale, other]);
+    await joinRosterChannel(rt.sb, 'coach-1', vi.fn());
+    expect(rt.removed).toEqual([stale]);
+  });
+
+  it('after leaving, nothing calls back: not a pending pulse, not a late one', async () => {
+    const rt = fakeRealtime();
+    const onChange = vi.fn();
+    const leave = await joinRosterChannel(rt.sb, 'coach-1', onChange);
+    rt.status('SUBSCRIBED');
+    rt.pulse();
+    leave();
+    rt.pulse();
+    rt.status('CLOSED');
+    rt.status('SUBSCRIBED');
+    vi.runAllTimers();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(rt.removed).toHaveLength(1);
   });
 });

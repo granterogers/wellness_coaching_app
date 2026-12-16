@@ -594,11 +594,21 @@ no RLS to delete events: every subscriber to a table gets the old row's key. Ins
 each table the roster reads (ticks, feelings, voice notes, rest days, reflections, screenings,
 consents and the link itself) sends an empty private broadcast, `roster`, on `roster:<coach id>`,
 and the roster refetches `coach_client_summary` through the coach's RLS. The message names no
-client and no row, and it goes only to coaches who could read the change (an open link, health
-consent, and voice-note consent for voice notes; consent and link changes also to an invite's
-coach). Only that coach at AAL2 may receive on the topic (a policy on `realtime.messages`), and
-nobody may send on it. Changes are debounced by 600 ms on the coach's side; joining or rejoining
-the channel also refetches, and focus refetches as usual, so a missed pulse is caught up.
+client and no row. The triggers are per statement, so a bulk write sends one pulse per coach, and an
+update that changes nothing (besides `updated_at`) sends none. A pulse goes only to coaches who could
+read the change: an active or paused link, health consent for health rows, and for voice notes also
+voice-note consent and a note recorded outside a withdrawn voice consent; consent changes reach
+coaches of open links, link changes the link's coach. An invite's or an ended link's coach gets no
+health pulse. Only that coach at AAL2 may receive on the topic (a policy on `realtime.messages`
+that also checks the topic being joined is the coach's own), and nobody may send on it. Pulses are
+debounced by 600 ms on the coach's side; rejoining after a drop also refetches, focus refetches as
+usual and a 15-minute interval backs that up, so a missed pulse is caught up.
+
+Realtime's "Allow public access" setting is on by default, which lets any signed-in user join
+public channels (nothing here uses them). At deploy (Phase 7) it is turned off in the staging and
+production Realtime settings, so only private channels with a policy can be joined. Broadcast rows
+stay in `realtime.messages` until Supabase drops the day's partition; they hold only `{}`.
+
 Free-plan Realtime limits (checked 2026-12-16 on supabase.com: 200 concurrent connections, 100
 messages a second, 2 million messages a month; a project far over quota can be restricted, never
 billed) are far above one coach's needs: a pulse per client write, a few dozen a day. The roster's "next session" column waits for sessions (Phase 6).

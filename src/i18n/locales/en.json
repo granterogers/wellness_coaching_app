@@ -118,10 +118,10 @@
       "emptyBody": "Invite your first client below.",
       "colClient": "Client",
       "colProgramme": "Programme",
-      "colDone": "Last {{days}} days",
+      "colDone": "Practice, last {{days}} days",
       "colFeeling": "Feeling",
       "colLastActive": "Last active",
-      "colVoice": "Voice notes",
+      "colVoice": "To hear",
       "unnamed": "No name yet",
       "status": {
         "invited": "Invited",
@@ -132,13 +132,13 @@
       },
       "programmeDay": "D{{day}}/{{length}}",
       "programmeDayLabel": "Day {{day}} of {{length}}",
-      "none": "None",
+      "none": "Nothing to show",
       "notStarted": "Not started yet",
-      "notShared": "Not shared (consent withdrawn)",
+      "notShared": "Not shared",
       "never": "Not yet",
       "flagsLabel": "Needs attention",
       "flag": {
-        "consent": "Consent withdrawn",
+        "consent": "No health-data consent",
         "voice": "Voice note to hear",
         "inactive": "No activity",
         "mood": "Mood dropping",
@@ -146,13 +146,20 @@
         "health": "Health info updated",
         "invite": "Invite not accepted"
       },
-      "sparkDone": "{{done}} of {{due}} practices done in the last {{days}} days",
       "sparkNothingDue": "Nothing due in the last {{days}} days",
       "sparkMood": "Average feeling {{mood}} out of 5 in the last {{days}} days",
       "sparkNoMood": "No feelings shared in the last {{days}} days",
       "dayDone": "{{done}} of {{due}} done",
       "dayRest": "rest day",
-      "dayMood": "feeling {{mood}}"
+      "dayMood": "feeling {{mood}}",
+      "beyond": "Nothing in the last {{days}} days",
+      "programmeUpcoming_one": "Starts in {{count}} day",
+      "programmeUpcoming_other": "Starts in {{count}} days",
+      "programmeFinished": "Finished",
+      "offlineTitle": "You’re offline",
+      "offlineBody": "Your clients will load when you’re back online.",
+      "sparkDone_one": "{{done}} of {{count}} practice done in the last {{days}} days",
+      "sparkDone_other": "{{done}} of {{count}} practices done in the last {{days}} days"
     }
   },
   "styleguide": {

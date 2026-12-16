@@ -1,8 +1,15 @@
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { EmptyState, ErrorState, Skeleton } from '@/ui/States';
+import { EmptyState, ErrorState, OfflineBadge, Skeleton } from '@/ui/States';
 import type { FlagKind } from '@/shared/flags';
+import {
+  ACTIVITY_WINDOW_DAYS,
+  SPARK_DAYS,
+  sparkTotals,
+  type RosterEntry,
+  type SparkDay,
+} from '@/shared/roster';
 import { useRoster, useRosterLive } from './data';
-import { SPARK_DAYS, sparkTotals, type RosterEntry, type SparkDay } from './roster';
 import { CompletionSpark, MoodSpark } from './Spark';
 
 /**
@@ -14,45 +21,79 @@ export function RosterPanel() {
   const { t } = useTranslation();
   const roster = useRoster();
   useRosterLive();
+  const offline = roster.fetchStatus === 'paused';
+
+  let body: ReactNode;
+  if (roster.isPending)
+    body = offline ? (
+      <EmptyState title={t('coach.roster.offlineTitle')} body={t('coach.roster.offlineBody')} />
+    ) : (
+      <Skeleton lines={3} label={t('coach.roster.loading')} />
+    );
+  else if (roster.isError)
+    body = (
+      <ErrorState
+        title={t('coach.roster.errorTitle')}
+        body={t('coach.roster.errorBody')}
+        retryLabel={t('coach.retry')}
+        onRetry={() => void roster.refetch()}
+      />
+    );
+  else if (roster.data.current.length + roster.data.past.length === 0)
+    body = <EmptyState title={t('coach.roster.emptyTitle')} body={t('coach.roster.emptyBody')} />;
+  else
+    body = (
+      <>
+        {offline && <OfflineBadge label={t('coach.roster.offlineTitle')} />}
+        <RosterTable entries={roster.data.current} caption={t('coach.roster.caption')} />
+        {roster.data.past.length > 0 && (
+          <>
+            <h3 className="roster-subtitle">{t('coach.roster.past')}</h3>
+            <RosterTable entries={roster.data.past} caption={t('coach.roster.pastCaption')} />
+          </>
+        )}
+      </>
+    );
 
   return (
     <section className="roster" aria-labelledby="roster-title">
       <h2 id="roster-title" className="coach-panel-title">
         {t('coach.roster.title')}
       </h2>
-      {roster.isPending ? (
-        <Skeleton lines={3} label={t('coach.roster.loading')} />
-      ) : roster.isError ? (
-        <ErrorState
-          title={t('coach.roster.errorTitle')}
-          body={t('coach.roster.errorBody')}
-          retryLabel={t('coach.retry')}
-          onRetry={() => void roster.refetch()}
-        />
-      ) : roster.data.current.length + roster.data.past.length === 0 ? (
-        <EmptyState title={t('coach.roster.emptyTitle')} body={t('coach.roster.emptyBody')} />
-      ) : (
-        <>
-          <RosterTable entries={roster.data.current} caption={t('coach.roster.caption')} />
-          {roster.data.past.length > 0 && (
-            <>
-              <h3 className="roster-subtitle">{t('coach.roster.past')}</h3>
-              <RosterTable entries={roster.data.past} caption={t('coach.roster.pastCaption')} />
-            </>
-          )}
-        </>
-      )}
+      {body}
     </section>
   );
 }
 
+/** Whether the element's content is wider than the element itself (it scrolls sideways). */
+function useOverflows() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [overflows, setOverflows] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el === null || typeof ResizeObserver === 'undefined') return;
+    const check = () => {
+      setOverflows(el.scrollWidth > el.clientWidth);
+    };
+    const observer = new ResizeObserver(check);
+    observer.observe(el);
+    check();
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+  return [ref, overflows] as const;
+}
+
 function RosterTable({ entries, caption }: { entries: readonly RosterEntry[]; caption: string }) {
   const { t } = useTranslation();
+  const [ref, overflows] = useOverflows();
   if (entries.length === 0) return null;
+  // Only when it scrolls sideways does the table's frame take focus (to be scrolled by keyboard),
+  // and then it is a named region; otherwise the table's own caption names it once.
+  const scroller = overflows ? { role: 'region', 'aria-label': caption, tabIndex: 0 } : {};
   return (
-    // Scrolls sideways on narrow screens, so it can take focus and be scrolled by keyboard.
-    // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-    <div className="roster-scroll" role="region" aria-label={caption} tabIndex={0}>
+    <div ref={ref} className="roster-scroll" {...scroller}>
       <table className="roster-table">
         <caption className="sr-only">{caption}</caption>
         <thead>
@@ -82,6 +123,8 @@ function Row({ entry: e }: { entry: RosterEntry }) {
   const locale = i18n.language;
   const status = e.summary.status;
   const coached = status === 'active' || status === 'paused' || status === 'ended';
+  // The status shows unless it is the usual one, or a flag already says it.
+  const showStatus = status !== 'active' && !(status === 'invited' && e.flags.includes('invite'));
   const totals = sparkTotals(e.spark);
   const dayName = (d: SparkDay) =>
     new Intl.DateTimeFormat(locale, {
@@ -99,17 +142,11 @@ function Row({ entry: e }: { entry: RosterEntry }) {
     <tr>
       <th scope="row" className="roster-client">
         <span className="roster-name">{e.name ?? t('coach.roster.unnamed')}</span>
-        {status !== 'active' && <span className="roster-status">{t(`coach.roster.status.${status}`)}</span>}
+        {showStatus && <span className="roster-status">{t(`coach.roster.status.${status}`)}</span>}
         {e.flags.length > 0 && <FlagList flags={e.flags} />}
       </th>
-      <td className="roster-mono">
-        {e.programme ? (
-          <span aria-label={t('coach.roster.programmeDayLabel', e.programme)}>
-            {t('coach.roster.programmeDay', e.programme)}
-          </span>
-        ) : (
-          <span className="roster-none">{t('coach.roster.none')}</span>
-        )}
+      <td>
+        <Programme entry={e} />
       </td>
       {!coached ? (
         <td colSpan={2} className="roster-none">
@@ -128,7 +165,7 @@ function Row({ entry: e }: { entry: RosterEntry }) {
               label={
                 totals.due === 0
                   ? t('coach.roster.sparkNothingDue', { days: SPARK_DAYS })
-                  : t('coach.roster.sparkDone', { done: totals.done, due: totals.due, days: SPARK_DAYS })
+                  : t('coach.roster.sparkDone', { done: totals.done, count: totals.due, days: SPARK_DAYS })
               }
             />
           </td>
@@ -145,12 +182,50 @@ function Row({ entry: e }: { entry: RosterEntry }) {
           </td>
         </>
       )}
-      <td>{lastActive(e, locale, t) ?? <Dash />}</td>
-      <td className="roster-mono roster-num">
-        {e.summary.seesLogs ? e.summary.unheardVoiceNotes : <Dash />}
+      <td>
+        <LastActive entry={e} />
+      </td>
+      <td className="roster-num">
+        {e.summary.seesLogs ? (
+          <span className={e.summary.unheardVoiceNotes === 0 ? 'roster-data roster-none' : 'roster-data'}>
+            {e.summary.unheardVoiceNotes}
+          </span>
+        ) : (
+          <Dash />
+        )}
       </td>
     </tr>
   );
+}
+
+function Programme({ entry: e }: { entry: RosterEntry }) {
+  const { t } = useTranslation();
+  const p = e.programme;
+  if (p === null) return <Dash />;
+  if (p.phase === 'upcoming')
+    return <span className="roster-none">{t('coach.roster.programmeUpcoming', { count: p.startsIn })}</span>;
+  if (p.phase === 'finished')
+    return <span className="roster-none">{t('coach.roster.programmeFinished')}</span>;
+  // The short form is for the eye; a screen reader hears it in words.
+  return (
+    <>
+      <span aria-hidden="true" className="roster-data">
+        {t('coach.roster.programmeDay', p)}
+      </span>
+      <span className="sr-only">{t('coach.roster.programmeDayLabel', p)}</span>
+    </>
+  );
+}
+
+function LastActive({ entry: e }: { entry: RosterEntry }) {
+  const { t, i18n } = useTranslation();
+  const a = e.lastActive;
+  if (a === null) return <Dash />;
+  if (a.kind === 'never') return <>{t('coach.roster.never')}</>;
+  if (a.kind === 'beyond') return <>{t('coach.roster.beyond', { days: ACTIVITY_WINDOW_DAYS })}</>;
+  const locale = i18n.language;
+  const text = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(-a.days, 'day');
+  return <>{text.charAt(0).toLocaleUpperCase(locale) + text.slice(1)}</>;
 }
 
 function FlagList({ flags }: { flags: readonly FlagKind[] }) {
@@ -169,7 +244,7 @@ function FlagList({ flags }: { flags: readonly FlagKind[] }) {
 const formatMood = (mood: number, locale: string) =>
   new Intl.NumberFormat(locale, { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(mood);
 
-/** A cell with nothing to show: a quiet dash, read out as "none". */
+/** A cell with nothing to show: a quiet dash, read out in words. */
 function Dash() {
   const { t } = useTranslation();
   return (
@@ -180,11 +255,4 @@ function Dash() {
       <span className="sr-only">{t('coach.roster.none')}</span>
     </>
   );
-}
-
-function lastActive(e: RosterEntry, locale: string, t: (key: string) => string): string | null {
-  if (!e.summary.seesLogs || e.summary.status === 'invited') return null;
-  if (e.idleDays === null) return t('coach.roster.never');
-  const text = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(-e.idleDays, 'day');
-  return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1);
 }

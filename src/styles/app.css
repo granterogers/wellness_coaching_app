@@ -591,10 +591,12 @@
     position: absolute;
   }
 
-  /* Coach roster: a dense table (desktop-first), those needing attention first. */
+  /* Coach roster: a dense table (desktop-first), those needing attention first. Two type sizes:
+     names in body, everything else secondary. */
   .roster {
     display: grid;
     gap: var(--space-4);
+    max-inline-size: var(--measure-roster);
   }
   .roster-subtitle {
     margin-block-start: var(--space-4);
@@ -602,9 +604,15 @@
     line-height: var(--leading-secondary);
     font-weight: 600;
   }
+  /* Positioned, so the screen-reader-only text inside is placed within it and never widens the page. */
   .roster-scroll {
+    position: relative;
     overflow-x: auto;
     overscroll-behavior-x: contain;
+  }
+  .roster-scroll:focus-visible {
+    outline: var(--focus-ring) solid var(--color-accent);
+    outline-offset: var(--focus-offset);
   }
   /* Fixed layout and shared column widths, so the current and past tables line up; below its
      minimum width the table scrolls sideways in its own region. */
@@ -616,79 +624,93 @@
     font-size: var(--text-secondary);
     line-height: var(--leading-secondary);
   }
-  .roster-table th[scope='col'] {
-    padding: var(--space-2) var(--space-3);
-    border-block-end: var(--hairline) solid var(--color-rule-strong);
+  .roster-table th,
+  .roster-table td {
+    padding: var(--space-3);
     text-align: start;
-    font-size: var(--text-caption);
-    line-height: var(--leading-caption);
+    vertical-align: baseline;
     font-weight: 400;
+  }
+  .roster-table th[scope='col'] {
+    vertical-align: bottom;
+    padding-block: var(--space-2);
+    border-block-end: var(--hairline) solid var(--color-rule-strong);
     color: var(--color-muted);
-    white-space: nowrap;
   }
   .roster-table td,
   .roster-table th[scope='row'] {
-    padding: var(--space-3);
     border-block-end: var(--hairline) solid var(--color-rule);
-    text-align: start;
-    vertical-align: middle;
-    font-weight: 400;
   }
-  .roster-table .roster-num {
+  /* The table's edges line up with the page's. */
+  .roster-table tr > :first-child {
+    padding-inline-start: 0;
+  }
+  .roster-table tr > :last-child {
+    padding-inline-end: 0;
+  }
+  .roster-table th.roster-num,
+  .roster-table td.roster-num {
     text-align: end;
   }
   .roster-table th[scope='col']:nth-child(1) {
-    inline-size: 32%;
+    inline-size: 26%;
   }
-  .roster-table th[scope='col']:nth-child(2),
-  .roster-table th[scope='col']:nth-child(6) {
-    inline-size: 10%;
+  .roster-table th[scope='col']:nth-child(2) {
+    inline-size: 14%;
   }
   .roster-table th[scope='col']:nth-child(3),
   .roster-table th[scope='col']:nth-child(4) {
-    inline-size: 16%;
+    inline-size: calc(var(--spark-w) + var(--space-3) * 2);
   }
-  .roster-scroll:focus-visible {
-    outline: var(--focus-ring) solid var(--color-accent);
-    outline-offset: var(--focus-offset);
+  .roster-table th[scope='col']:nth-child(6) {
+    inline-size: 10%;
+  }
+  /* On narrower screens the table scrolls; the client column stays in view. */
+  @media (width < 64rem) {
+    .roster-table th[scope='col']:nth-child(1) {
+      inline-size: var(--roster-client-narrow);
+    }
+    .roster-table tr > :first-child {
+      position: sticky;
+      inset-inline-start: 0;
+      z-index: 1;
+      background: var(--color-bg);
+    }
   }
   .roster-name {
+    display: block;
     font-size: var(--text-body);
     line-height: var(--leading-body);
     font-weight: 600;
   }
   .roster-status {
     display: block;
-    font-size: var(--text-caption);
-    line-height: var(--leading-caption);
     color: var(--color-muted);
   }
   .roster-flags {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1) var(--space-2);
+    gap: var(--space-1) var(--space-3);
     margin-block-start: var(--space-1);
   }
   .roster-flag {
     display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    padding-inline: var(--space-2);
-    border: var(--hairline) solid var(--color-rule-strong);
-    border-radius: var(--radius-pill);
-    font-size: var(--text-caption);
-    line-height: var(--leading-caption);
-    white-space: nowrap;
+    align-items: flex-start;
+    gap: var(--space-2);
   }
   /* A warm mark, never the signal on its own: the words carry it. */
   .roster-flag::before {
     content: '';
+    flex: none;
     inline-size: var(--flag-dot);
     block-size: var(--flag-dot);
     border-radius: var(--radius-pill);
     background: var(--color-warm);
+    /* Centred on the first line when the words wrap. */
+    margin-block-start: calc((1lh - var(--flag-dot)) / 2);
   }
-  .roster-mono {
+  /* Figures (programme day, voice notes) in Plex Mono, at the table's size. */
+  .roster-data {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -697,30 +719,39 @@
     color: var(--color-muted);
   }
 
-  /* Roster sparklines: viewBox units are pixels at --spark-w; strokes stay at their token width. */
+  /* Roster sparklines: viewBox units are pixels at --spark-w; strokes stay at their token width.
+     The completion spark speaks the orbit's language: lit, partly lit, unlit, rest. */
   .spark {
     display: block;
     inline-size: var(--spark-w);
     block-size: var(--spark-h);
     overflow: visible;
   }
-  .spark-base,
   .spark-mid {
     stroke: var(--color-rule);
     stroke-width: var(--hairline);
     vector-effect: non-scaling-stroke;
   }
-  .spark-bar {
+  .spark-done {
     fill: var(--color-accent-fill);
   }
-  .spark-miss {
-    fill: var(--color-rule-strong);
-  }
+  .spark-ring,
   .spark-rest {
     fill: none;
     stroke: var(--color-rule-strong);
     stroke-width: var(--hairline);
     vector-effect: non-scaling-stroke;
+  }
+  .spark-rest {
+    stroke-dasharray: var(--spark-dash) var(--spark-dash);
+  }
+  .spark-arc {
+    fill: none;
+    stroke: var(--color-accent);
+    stroke-width: var(--spark-stroke);
+  }
+  .spark-free {
+    fill: var(--color-rule-strong);
   }
   .spark-hit {
     fill: transparent;
