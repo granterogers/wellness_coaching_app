@@ -222,7 +222,29 @@
   },
   "week": {
     "title": "Your week",
-    "empty": "Your week will fill in as you practise."
+    "empty": "Your week will fill in as you practise.",
+    "range": "{{from}} – {{to}}",
+    "rangeLong": "The week of {{from}} to {{to}}",
+    "welcomeBack": "Welcome back. Today’s practice is ready.",
+    "toToday": "Go to Today",
+    "lastSeven_one": "{{practised}} of {{count}} practice day in the last week",
+    "lastSeven_other": "{{practised}} of {{count}} practice days in the last week",
+    "month": "{{percent}}% this month",
+    "gridCaption": "Your practices this week, day by day",
+    "cell": {
+      "done": "Done",
+      "partial": "Partly done",
+      "open": "Not ticked",
+      "ahead": "Still to come",
+      "rest": "Rest day"
+    },
+    "reflectTitle": "How was your week?",
+    "reflectBody": "A few words for Grant, if you like. Only Grant reads them.",
+    "reflectMood": "How the week felt",
+    "reflectLabel": "Your reflection",
+    "reflectSave": "Save reflection",
+    "reflectUpdate": "Update reflection",
+    "reflectSaved": "Saved"
   },
   "sessions": {
     "title": "Sessions",

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { webHaptics } from '@/adapters/haptics';
 import type { QueuedWrite, TickStatus } from '@/shared/queue';
@@ -20,6 +20,7 @@ import { QuietBoundary } from '@/ui/QuietBoundary';
 import { Snackbar } from '@/ui/Snackbar';
 import { EmptyState, ErrorState, Skeleton } from '@/ui/States';
 import { cancel, hold, save, useToday, useWaitingWrites, type TodayData } from './today/data';
+import { useNow } from './useNow';
 
 // The sheets (and Vaul) load after the first paint, so they stay out of the initial bundle.
 const FeelSheet = lazy(() => import('./today/FeelSheet').then((m) => ({ default: m.FeelSheet })));
@@ -35,26 +36,6 @@ const id = () => crypto.randomUUID();
 const fromNow = (ms: number) => new Date(Date.now() + ms);
 const reducedMotion = () =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-/** How often the screen checks whether the client's day has turned over (and the greeting). */
-const CLOCK_MS = 30_000;
-
-/** The current time, updated every CLOCK_MS and whenever the app becomes visible again. */
-function useNow(): [Date, () => void] {
-  const [now, setNow] = useState(() => new Date());
-  const update = useCallback(() => {
-    setNow(new Date());
-  }, []);
-  useEffect(() => {
-    const timer = setInterval(update, CLOCK_MS);
-    document.addEventListener('visibilitychange', update);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', update);
-    };
-  }, [update]);
-  return [now, update];
-}
 
 export function Today() {
   const { t } = useTranslation();
