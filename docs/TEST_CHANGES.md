@@ -148,3 +148,8 @@ any such line exists.
   generator also draws `'reflection'` (built with a mood and no text), and `about`, which names the
   thing a write is about, gains a `week/<day>` branch for it. Every existing assertion is unchanged
   and nothing is removed; the property now covers one more kind. New reflection tests are added.
+- 2026-12-16 · `e2e/session.ts` (PR `claude/p4-me-settings`). The client shell now reads the
+  client's settings and consents on every screen, to apply their saved language and theme.
+  `routeTodayReads` also answers those two reads (`client_settings`, `current_consents`) with
+  defaults, so tests that use it and check `attempted` still catch any other unrouted call. The
+  helper only gains two routes; no test or assertion changes.

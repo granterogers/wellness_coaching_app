@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatLocale } from '@/i18n';
 import { Link } from 'react-router';
 import { MOODS, type Mood } from '@/shared/practice';
 import { localDateIn, type LocalDate } from '@/shared/time';
@@ -59,7 +60,7 @@ function WeekLoaded({ data, onWriting }: { data: WeekData; onWriting: (writing: 
   const { t, i18n } = useTranslation();
   const queue = useWaitingWrites();
   const view = weekView(data.items, queue, data.today, i18n.language, data.restDays);
-  const lang = i18n.language;
+  const lang = formatLocale(i18n.language);
   const short = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', timeZone: 'UTC' });
   const weekday = new Intl.DateTimeFormat(lang, { weekday: 'long', timeZone: 'UTC' });
   const narrow = new Intl.DateTimeFormat(lang, { weekday: 'narrow', timeZone: 'UTC' });

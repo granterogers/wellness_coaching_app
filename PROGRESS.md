@@ -133,9 +133,21 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Week: seven rings and a day-by-day grid (done, partly, not ticked, still to come, rest; never
       red), consistency over the last seven days and the month so far, "welcome back" after 3+
       missed practice days, and the weekly reflection from Friday (offline queue, one per week)
-- [ ] Onboarding, voice recorder, Me (settings, consents, export, delete)
+- [x] Me: language, theme, time zone, daily reminder time, reminders on/off, privacy consents
+      (view, withdraw with a confirmation, give again), sign-out. The language and theme apply
+      on every screen and are kept on the device for the first paint; dates are British English
+- [ ] Me: a reminder time that didn't save is put back, so it has to be typed again (as every
+      other setting is put back); keep what was typed if clients find that annoying
+- [ ] Me: a chosen dark theme on a light device shows one light frame before the app script runs
+      (the CSP allows no inline script); fix with a hashed inline script or accept it
+- [ ] Me: download my data (ZIP with fflate) and delete my account (`delete-account`)
+- [ ] Me: language flags (the brief asks for UK and Spanish flags; text labels for now, as the
+      design bans emoji: hand-drawn SVG flags need the coach's go-ahead)
+- [ ] Onboarding, voice recorder
 - [ ] Voice notes in the app: create the row, then upload to its path; the player handles a row
       whose upload hasn't landed
+      (ship with the job that deletes sent notes within 24 h of withdrawn consent: Me already
+      promises it)
 - [ ] Phase 5: `voice-note-url` Edge Function (AAL2, consent, expiry ≤ 600 s) and drop the coach's
       direct `storage.objects` read policy (DECISIONS)
 - [ ] Phase 6/7: delete voice notes within 24 h of voice-note consent being withdrawn (brief §15);

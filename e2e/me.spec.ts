@@ -1,0 +1,341 @@
+import { expect, test, type Page, type Route } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { BACKEND, blockBackend, signIn } from './session';
+
+// Me (brief §8): language, theme, time zone, reminder, privacy consents and sign-out, against
+// routed Supabase answers. Every call is routed; anything else is refused.
+
+test.use({ serviceWorkers: 'block' });
+
+const json = (status: number, body: unknown) => (route: Route) =>
+  route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+
+interface Server {
+  profile: { full_name: string; locale: string; timezone: string; reminder_time: string | null };
+  settings: { reminders_enabled: boolean; theme: string };
+  consents: {
+    kind: string;
+    granted: boolean;
+    policy_version: string;
+    granted_at: string | null;
+    withdrawn_at: string | null;
+  }[];
+}
+
+/**
+ * Routes Me's reads and writes, keeping the server's state. `fail: 'refused'` answers every write
+ * with an error; `fail: 'offline'` drops it as if the connection were gone.
+ */
+async function routeMe(page: Page, { fail }: { fail?: 'refused' | 'offline' } = {}) {
+  const refuse = (route: Route) =>
+    fail === 'offline' ? route.abort('internetdisconnected') : json(503, { message: 'unavailable' })(route);
+  const server: Server = {
+    profile: { full_name: 'Ana López', locale: 'en', timezone: 'Europe/London', reminder_time: '08:00:00' },
+    settings: { reminders_enabled: true, theme: 'system' },
+    consents: [
+      {
+        kind: 'health_data',
+        granted: true,
+        policy_version: '2026-12',
+        granted_at: '2026-12-01T09:00:00Z',
+        withdrawn_at: null,
+      },
+    ],
+  };
+  const writes: { path: string; method: string; body: unknown }[] = [];
+  await blockBackend(page);
+  await page.route(`${BACKEND}/rest/v1/profiles*`, async (route) => {
+    const req = route.request();
+    if (req.method() === 'GET') return json(200, server.profile)(route);
+    writes.push({ path: 'profiles', method: req.method(), body: req.postDataJSON() });
+    if (fail) return refuse(route);
+    Object.assign(server.profile, req.postDataJSON());
+    await json(200, [{ id: 'me' }])(route);
+  });
+  await page.route(`${BACKEND}/rest/v1/client_settings*`, async (route) => {
+    const req = route.request();
+    if (req.method() === 'GET') return json(200, server.settings)(route);
+    writes.push({ path: 'client_settings', method: req.method(), body: req.postDataJSON() });
+    if (fail) return refuse(route);
+    Object.assign(server.settings, req.postDataJSON());
+    await json(200, [{ client_id: 'me' }])(route);
+  });
+  await page.route(`${BACKEND}/rest/v1/current_consents*`, (route) => json(200, server.consents)(route));
+  await page.route(`${BACKEND}/rest/v1/consents*`, async (route) => {
+    const body = route.request().postDataJSON() as { kind: string; granted: boolean; policy_version: string };
+    writes.push({ path: 'consents', method: 'POST', body });
+    if (fail) return refuse(route);
+    const at = new Date().toISOString();
+    server.consents = [
+      ...server.consents.filter((c) => c.kind !== body.kind),
+      {
+        kind: body.kind,
+        granted: body.granted,
+        policy_version: body.policy_version,
+        granted_at: body.granted ? at : null,
+        withdrawn_at: body.granted ? null : at,
+      },
+    ];
+    await route.fulfill({ status: 201 });
+  });
+  return { server, writes };
+}
+
+test.describe('Me @core', () => {
+  test.beforeEach(async ({ page }) => {
+    await signIn(page);
+  });
+
+  test('shows the settings and what the client has agreed to', async ({ page }) => {
+    await routeMe(page);
+    await page.goto('/me');
+    await expect(page.getByRole('heading', { level: 1, name: 'Me' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Language' }).getByLabel('English')).toBeChecked();
+    await expect(page.getByRole('group', { name: 'Appearance' }).getByLabel('Device')).toBeChecked();
+    await expect(page.getByLabel('Time zone')).toHaveValue('Europe/London');
+    await expect(page.getByLabel('Daily reminder')).toHaveValue('08:00');
+    const health = page.getByRole('listitem', { name: 'Your practice and how it felt' });
+    await expect(health).toContainText('Given on 1 December 2026');
+    await expect(page.getByRole('listitem', { name: 'Voice notes' })).toContainText('Not given');
+
+    const axe = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(axe.violations).toEqual([]);
+  });
+
+  test('switching to Spanish changes the app at once, saves it, and keeps it on this device', async ({
+    page,
+  }) => {
+    const { writes } = await routeMe(page);
+    await page.goto('/me');
+    await page.getByRole('group', { name: 'Language' }).getByText('Español').click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Yo' })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+    await expect(page.getByRole('status').first()).toHaveText('Guardado');
+    expect(writes).toContainEqual({ path: 'profiles', method: 'PATCH', body: { locale: 'es' } });
+    // Opened again offline: Spanish from the first paint, before anything loads.
+    await page.route(`${BACKEND}/rest/v1/profiles*`, (route) => route.abort('internetdisconnected'));
+    await page.goto('/today');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+  });
+
+  test('a chosen theme applies at once and is saved', async ({ page }) => {
+    const { writes } = await routeMe(page);
+    await page.goto('/me');
+    await page.getByRole('group', { name: 'Appearance' }).getByText('Dark').click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect
+      .poll(() => writes)
+      .toContainEqual({ path: 'client_settings', method: 'PATCH', body: { theme: 'dark' } });
+    await page.getByRole('group', { name: 'Appearance' }).getByText('Device').click();
+    await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.+/);
+  });
+
+  test('time zone, reminder time and reminders are saved', async ({ page }) => {
+    const { writes } = await routeMe(page);
+    await page.goto('/me');
+    await page.getByLabel('Time zone').selectOption('Europe/Madrid');
+    await expect
+      .poll(() => writes)
+      .toContainEqual({
+        path: 'profiles',
+        method: 'PATCH',
+        body: { timezone: 'Europe/Madrid' },
+      });
+    const save = page.getByRole('button', { name: 'Save reminder time' });
+    await expect(save).toBeDisabled();
+    await page.getByLabel('Daily reminder').fill('07:30');
+    await save.click();
+    await expect
+      .poll(() => writes)
+      .toContainEqual({ path: 'profiles', method: 'PATCH', body: { reminder_time: '07:30' } });
+    const reminders = page.getByLabel('Gentle reminders');
+    await reminders.click();
+    await expect(reminders).not.toBeChecked();
+    await expect
+      .poll(() => writes)
+      .toContainEqual({
+        path: 'client_settings',
+        method: 'PATCH',
+        body: { reminders_enabled: false },
+      });
+  });
+
+  test('withdrawing consent asks first, then records it; it can be given again', async ({ page }) => {
+    const { writes } = await routeMe(page);
+    await page.goto('/me');
+    const health = page.getByRole('listitem', { name: 'Your practice and how it felt' });
+    await health.getByRole('button', { name: 'Withdraw' }).click();
+    await expect(health).toContainText('logging pauses until you give consent again');
+    await health.getByRole('button', { name: 'Keep it' }).click();
+    expect(writes).toEqual([]);
+
+    await health.getByRole('button', { name: 'Withdraw' }).click();
+    await health.getByRole('button', { name: 'Yes, withdraw' }).click();
+    await expect(health).toContainText('Withdrawn on');
+    expect(writes).toContainEqual({
+      path: 'consents',
+      method: 'POST',
+      body: expect.objectContaining({
+        kind: 'health_data',
+        granted: false,
+        policy_version: '2026-12',
+      }) as unknown,
+    });
+
+    await health.getByRole('button', { name: 'Give consent' }).click();
+    await expect(health).toContainText('Given on');
+  });
+
+  test('a change the server refuses is put back, and the client is told', async ({ page }) => {
+    const { writes } = await routeMe(page, { fail: 'refused' });
+    await page.goto('/me');
+    await page.getByRole('group', { name: 'Appearance' }).getByText('Dark').click();
+    await expect(
+      page.getByText('That didn’t save. Try again later, and let Grant know if it keeps happening.').first(),
+    ).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Appearance' }).getByLabel('Device')).toBeChecked();
+    await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.+/);
+    expect(writes.map((w) => w.path)).toEqual(['client_settings']);
+
+    const voice = page.getByRole('listitem', { name: 'Voice notes' });
+    await voice.getByRole('button', { name: 'Give consent' }).click();
+    await expect(voice).toContainText('That didn’t save');
+    await expect(voice).toContainText('Not given');
+  });
+
+  test('a change that cannot reach the server is put back, and the client is told to check the connection', async ({
+    page,
+  }) => {
+    await routeMe(page, { fail: 'offline' });
+    await page.goto('/me');
+    await page.getByRole('group', { name: 'Appearance' }).getByText('Dark').click();
+    await expect(
+      page.getByText('That didn’t save. Check your connection and try again.').first(),
+    ).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Appearance' }).getByLabel('Device')).toBeChecked();
+    await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.+/);
+  });
+
+  test('the language chosen on this device is there from the first paint, before anything loads', async ({
+    page,
+  }) => {
+    await routeMe(page);
+    await page.goto('/me');
+    await page.getByRole('group', { name: 'Language' }).getByText('Español').click();
+    await expect(page.getByRole('status').first()).toHaveText('Guardado');
+    // Nothing answers now: whatever the page shows comes from this device alone.
+    await page.route(`${BACKEND}/**`, (route) => route.abort('internetdisconnected'));
+    await page.goto('/today', { waitUntil: 'domcontentloaded' });
+    expect(await page.evaluate(() => document.documentElement.lang)).toBe('es');
+  });
+
+  test('withdrawing voice-note consent says the notes already sent will be deleted', async ({ page }) => {
+    const { server } = await routeMe(page);
+    server.consents.push({
+      kind: 'voice_notes',
+      granted: true,
+      policy_version: '2026-12',
+      granted_at: '2026-12-02T09:00:00Z',
+      withdrawn_at: null,
+    });
+    await page.goto('/me');
+    const voice = page.getByRole('listitem', { name: 'Voice notes' });
+    await voice.getByRole('button', { name: 'Withdraw' }).click();
+    await expect(voice.getByRole('group')).toContainText('already sent will be deleted within a day');
+    await expect(voice.getByRole('group').locator('p')).toBeFocused();
+  });
+
+  test('opened from a ?lang= link, the language on screen is shown as chosen and the account’s own can be picked', async ({
+    page,
+  }) => {
+    const { writes } = await routeMe(page);
+    await page.goto('/me?lang=es');
+    await expect(page.getByRole('heading', { level: 1, name: 'Yo' })).toBeVisible();
+    const language = page.getByRole('group', { name: 'Idioma' });
+    await expect(language.getByLabel('Español')).toBeChecked();
+    await language.getByText('English').click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Me' })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.getByRole('group', { name: 'Language' }).getByLabel('English')).toBeChecked();
+    expect(new URL(page.url()).searchParams.has('lang')).toBe(false);
+    await expect
+      .poll(() => writes)
+      .toContainEqual({ path: 'profiles', method: 'PATCH', body: { locale: 'en' } });
+  });
+
+  test('giving consent again after no answer sends the same change, so it is recorded once', async ({
+    page,
+  }) => {
+    const { writes } = await routeMe(page);
+    const lost: unknown[] = [];
+    // The first attempt reaches no one; later ones go to the routed server above.
+    await page.route(`${BACKEND}/rest/v1/consents*`, async (route) => {
+      if (lost.length > 0) return route.fallback();
+      lost.push(route.request().postDataJSON());
+      await route.abort('internetdisconnected');
+    });
+    await page.goto('/me');
+    const voice = page.getByRole('listitem', { name: 'Voice notes' });
+    const give = voice.getByRole('button', { name: 'Give consent' });
+    await give.click();
+    await expect(voice).toContainText('Check your connection');
+    await expect(give).toBeFocused();
+    await give.click();
+    await expect(voice).toContainText('Given on');
+    // Focus stays on the row's button, now offering to withdraw.
+    await expect(voice.getByRole('button', { name: 'Withdraw' })).toBeFocused();
+    const sentAgain = writes.find((w) => w.path === 'consents')?.body as { client_generated_id: string };
+    expect(sentAgain.client_generated_id).toBe(
+      (lost[0] as { client_generated_id: string }).client_generated_id,
+    );
+  });
+
+  test('the reminder field follows the server until the client edits it', async ({ page }) => {
+    const { server } = await routeMe(page);
+    await page.goto('/me');
+    const field = page.getByLabel('Daily reminder');
+    const reminders = page.getByLabel('Gentle reminders');
+    await expect(field).toHaveValue('08:00');
+    // Changed on another device; any save here reloads Me.
+    server.profile.reminder_time = '07:00:00';
+    await reminders.click();
+    await expect(field).toHaveValue('07:00');
+    await expect(page.getByRole('button', { name: 'Save reminder time' })).toBeDisabled();
+    await field.fill('06:45');
+    server.profile.reminder_time = '09:00:00';
+    await reminders.click();
+    await expect(reminders).toBeChecked();
+    await expect(page.getByRole('status').first()).toHaveText('Saved');
+    await expect(field).toHaveValue('06:45');
+  });
+
+  test('every save is announced, even a second "Saved" in a row', async ({ page }) => {
+    await routeMe(page);
+    await page.goto('/me');
+    const status = page.getByRole('status').first();
+    await page.getByRole('group', { name: 'Appearance' }).getByText('Dark').click();
+    await expect(status).toHaveText('Saved');
+    const first = await status.locator('span').elementHandle();
+    await page.getByRole('group', { name: 'Appearance' }).getByText('Light').click();
+    await expect.poll(() => first.evaluate((n) => n.isConnected)).toBe(false);
+    await expect(status).toHaveText('Saved');
+  });
+});
+
+test.describe('Me on a device in another time zone', () => {
+  test.use({ timezoneId: 'Europe/Madrid' });
+
+  test('using the device’s time zone saves it and keeps focus on the time zone', async ({ page }) => {
+    await signIn(page);
+    const { writes } = await routeMe(page);
+    await page.goto('/me');
+    await page.getByRole('button', { name: 'Use this device’s time zone (Europe/Madrid)' }).click();
+    await expect(page.getByLabel('Time zone')).toHaveValue('Europe/Madrid');
+    await expect(page.getByLabel('Time zone')).toBeFocused();
+    await expect
+      .poll(() => writes)
+      .toContainEqual({ path: 'profiles', method: 'PATCH', body: { timezone: 'Europe/Madrid' } });
+  });
+});

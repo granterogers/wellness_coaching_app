@@ -1,6 +1,9 @@
+import { useEffect } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { syncPreferences } from '@/app/preferences';
 import { UiGlyph, type UiGlyphName } from '@/ui/Glyph';
+import { useMe } from './me/data';
 
 const TABS: { path: string; key: 'today' | 'week' | 'sessions' | 'me'; glyph: UiGlyphName }[] = [
   { path: '/today', key: 'today', glyph: 'today' },
@@ -12,6 +15,7 @@ const TABS: { path: string; key: 'today' | 'week' | 'sessions' | 'me'; glyph: Ui
 /** The client app: one screen at a time above the bottom tabs Today · Week · Sessions · Me (brief §8). */
 export function ClientShell() {
   const { t } = useTranslation();
+  usePreferences();
   return (
     <div className="client-shell">
       <div className="client-screen">
@@ -27,4 +31,14 @@ export function ClientShell() {
       </nav>
     </div>
   );
+}
+
+/** The client's language and theme, as saved on their account, on every screen (and this device). */
+function usePreferences() {
+  const { data, dataUpdatedAt } = useMe();
+  const locale = data?.locale;
+  const theme = data?.theme;
+  useEffect(() => {
+    if (locale && theme) syncPreferences({ locale, theme }, dataUpdatedAt);
+  }, [locale, theme, dataUpdatedAt]);
 }
