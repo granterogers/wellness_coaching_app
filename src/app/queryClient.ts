@@ -42,7 +42,13 @@ export const perUserStorage = {
 };
 
 export const persistOptions = {
-  persister: createAsyncStoragePersister({ key: 'grw-query-cache', storage: perUserStorage }),
+  // Written straight after each change (the default waits a second), so an app closed just after
+  // a sync reopens on what it last showed, not a copy from before the sync.
+  persister: createAsyncStoragePersister({
+    key: 'grw-query-cache',
+    storage: perUserStorage,
+    throttleTime: 0,
+  }),
   maxAge: WEEK_MS,
   dehydrateOptions: {
     shouldDehydrateQuery: (q: Query) => persistable(q.queryKey, q.state.status, localUserId()),

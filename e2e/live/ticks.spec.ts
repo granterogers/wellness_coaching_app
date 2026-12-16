@@ -66,12 +66,24 @@ test('a double tap ticks once', async ({ context }) => {
   await signInLive(context);
   const watch = watchTicks(context);
   const page = await openToday(context);
-  // Two taps 120 ms apart, as a finger does (before the feeling sheet rises at 150 ms).
-  const box = await cards(page).first().boundingBox();
-  if (!box) throw new Error('no card');
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.waitForTimeout(120);
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  // Two taps 80 ms apart, as a finger does, timed inside the page (the feeling sheet rises 150 ms
+  // after the first). Both must reach the card, or the test proves nothing.
+  const reached = await cards(page)
+    .first()
+    .evaluate(async (card) => {
+      let clicks = 0;
+      card.addEventListener('click', () => (clicks += 1), true);
+      const tap = () => {
+        for (const type of ['pointerdown', 'pointerup'])
+          card.dispatchEvent(new PointerEvent(type, { bubbles: true, isPrimary: true }));
+        card.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      };
+      tap();
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      tap();
+      return clicks;
+    });
+  expect(reached).toBe(2);
   await expect(feelSheet(page)).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(cards(page).first()).toHaveAttribute('aria-pressed', 'true');
@@ -167,17 +179,26 @@ test('a flaky network (calls failing, the connection dropping) loses nothing and
     return seed / 2 ** 32;
   };
   let flaky = true;
-  let lostAnswers = 0;
+  let forced = false;
+  let lostTicks = 0;
   await context.route(`${BACKEND}/**`, async (route) => {
-    const firstTick = lostAnswers === 0 && route.request().url().includes('/rpc/record_completion');
-    const roll = !flaky ? 1 : firstTick ? 0.2 : draw();
-    if (roll < 0.15) return route.abort('connectionreset');
-    if (roll < 0.3) {
-      await route.fetch({ headers: withKey(route.request()) });
-      lostAnswers += 1;
-      return route.abort('connectionreset');
+    const isTick = route.request().url().includes('/rpc/record_completion');
+    const first = isTick && !forced;
+    if (first) forced = true;
+    const roll = !flaky ? 1 : first ? 0.2 : draw();
+    try {
+      if (roll < 0.15) {
+        await route.abort('connectionreset');
+      } else if (roll < 0.3) {
+        await route.fetch({ headers: withKey(route.request()) });
+        if (isTick) lostTicks += 1;
+        await route.abort('connectionreset');
+      } else {
+        await route.fallback();
+      }
+    } catch {
+      // The page went offline or reloaded while the call was out: nothing left to answer.
     }
-    return route.fallback();
   });
   await tick(page, 0);
   await context.setOffline(true);
@@ -195,7 +216,7 @@ test('a flaky network (calls failing, the connection dropping) loses nothing and
   await context.setOffline(false);
   await settled(page);
   await expect.poll(counts).toEqual([1, 1, 1]);
-  expect(lostAnswers).toBeGreaterThan(0);
+  expect(lostTicks).toBeGreaterThan(0);
   await storedAsSent(watch);
   await showsDone(page, [0, 1, 2]);
 });

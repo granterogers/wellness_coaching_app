@@ -89,7 +89,8 @@ export function PracticeCard({
           return;
         }
         const now = Date.now();
-        if (now - tickedAt.current < DOUBLE_TAP_MS) return;
+        const since = now - tickedAt.current;
+        if (since >= 0 && since < DOUBLE_TAP_MS) return; // a clock set back never locks the card
         tickedAt.current = done ? Number.NEGATIVE_INFINITY : now;
         onToggle?.();
       }}

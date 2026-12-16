@@ -6,7 +6,7 @@ const CI = !!process.env.CI;
 const CORE_ONLY = process.env.E2E_CHROMIUM_SCOPE === 'core';
 // Live tests (e2e/live) run against the local Supabase stack, only when asked (CI's e2e-live job).
 const LIVE = !!process.env.E2E_LIVE;
-const LIVE_TESTS = /\/live\/.*\.spec\.ts$/;
+const LIVE_TESTS = /[\\/]e2e[\\/]live[\\/][^\\/]+\.spec\.ts$/;
 
 export default defineConfig({
   testDir: './e2e',

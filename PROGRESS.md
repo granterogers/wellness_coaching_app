@@ -216,7 +216,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       reconnect (one and two devices) and a flaky network each make exactly one tick per practice.
       It found two bugs, both fixed: a double tap ticked and then took the tick back (a tap within
       400 ms of a tick is now ignored), and an app reopened straight after a sync could show a
-      ticked practice as not done (the saved screens now load afresh after restoring)
+      ticked practice as not done (the query cache is now written to the device straight away,
+      not a second later)
 - [ ] Realtime (Phase 5): DELETE events skip RLS, so keep `feedback`/`voice_notes` deletes out of
       the publication or carry no data in them
 - [x] A former coach reads only health data recorded while they coached (found by the RLS fuzz;
