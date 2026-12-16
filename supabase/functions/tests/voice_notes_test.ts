@@ -11,6 +11,8 @@ const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
 const COACH = '11111111-1111-4111-8111-000000000001';
 // Seeded, active, with health-data consent.
 const CLIENT = '11111111-1111-4111-8111-000000000102';
+// Another seeded client.
+const OTHER_CLIENT = '11111111-1111-4111-8111-000000000101';
 
 function headers(token: string, extra: Record<string, string> = {}) {
   return { authorization: `Bearer ${token}`, apikey: ANON_KEY, ...extra };
@@ -84,6 +86,15 @@ Deno.test('a voice note through the Storage API', async (t) => {
       });
       assertEquals(res.status, 200);
       assertEquals((await res.arrayBuffer()).byteLength, audio.byteLength);
+    });
+
+    await t.step('the client downloads their own file, as Download my data does', async () => {
+      const own = await fetch(object, { headers: headers(client) });
+      assertEquals(own.status, 200);
+      assertEquals((await own.arrayBuffer()).byteLength, audio.byteLength);
+      const other = await fetch(object, { headers: headers(await jwt(OTHER_CLIENT, 'aal1')) });
+      await other.body?.cancel();
+      assert(other.status >= 400, `another client got status ${other.status}`);
     });
 
     await t.step('the row stays while its file does; then both go', async () => {

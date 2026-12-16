@@ -1,4 +1,6 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { strFromU8, unzipSync } from 'fflate';
 import AxeBuilder from '@axe-core/playwright';
 import { BACKEND, blockBackend, signIn } from './session';
 
@@ -337,5 +339,61 @@ test.describe('Me on a device in another time zone', () => {
     await expect
       .poll(() => writes)
       .toContainEqual({ path: 'profiles', method: 'PATCH', body: { timezone: 'Europe/Madrid' } });
+  });
+});
+
+test.describe('Download my data @core', () => {
+  test.beforeEach(async ({ page }) => {
+    await signIn(page);
+  });
+
+  test('saves one ZIP with the data and the audio of each voice note', async ({ page }) => {
+    await routeMe(page);
+    const exported = {
+      profile: { full_name: 'Ana López' },
+      voice_notes: [
+        { id: 1, storage_path: 'me/a1.m4a' },
+        { id: 2, storage_path: 'me/a2.webm' },
+      ],
+    };
+    await page.route(`${BACKEND}/rest/v1/rpc/export_my_data*`, json(200, exported));
+    const fetched: string[] = [];
+    await page.route(`${BACKEND}/storage/v1/object/**`, (route) => {
+      const url = route.request().url();
+      fetched.push(url);
+      // The second upload never landed.
+      if (url.includes('a2.webm'))
+        return route.fulfill({
+          status: 400,
+          contentType: 'application/json',
+          body: JSON.stringify({ statusCode: '404', error: 'not_found', message: 'Object not found' }),
+        });
+      return route.fulfill({ status: 200, contentType: 'audio/mp4', body: Buffer.from('first note') });
+    });
+    await page.goto('/me');
+    const saved = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download my data' }).click();
+    const download = await saved;
+    expect(download.suggestedFilename()).toMatch(/^gr-wellness-my-data-\d{4}-\d{2}-\d{2}\.zip$/);
+    const zip = unzipSync(new Uint8Array(await readFile(await download.path())));
+    expect(Object.keys(zip).sort()).toEqual(['my-data.json', 'voice-notes/a1.m4a']);
+    expect(JSON.parse(strFromU8(zip['my-data.json'] as Uint8Array))).toEqual(exported);
+    expect(strFromU8(zip['voice-notes/a1.m4a'] as Uint8Array)).toBe('first note');
+    await expect(page.getByText('Your download has started.')).toBeVisible();
+    // Fetched with the client's own session: no signed link is made.
+    expect(fetched.every((u) => !u.includes('/object/sign/'))).toBe(true);
+  });
+
+  test('says so calmly when the download cannot be put together', async ({ page }) => {
+    await routeMe(page);
+    await page.route(`${BACKEND}/rest/v1/rpc/export_my_data*`, (route) =>
+      route.abort('internetdisconnected'),
+    );
+    await page.goto('/me');
+    await page.getByRole('button', { name: 'Download my data' }).click();
+    await expect(
+      page.getByText('We couldn’t put your download together. Check your connection and try again.'),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Download my data' })).toBeEnabled();
   });
 });
