@@ -181,7 +181,12 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       integration test
 - [ ] Deploy (Phase 7): per project, generate a random `CRON_SECRET` (≥ 32 chars), set it as a
       function secret and in Vault as `cron_secret`, with `project_url`; until then the hourly job
-      does nothing (it returns early without both)
+      does nothing (it returns early without both). The release smoke checks both secrets exist and
+      that a POST with the secret answers 200; a recurring check fails if a withdrawal over 2 h old
+      still has notes due (pg_net reports no failures, so a broken job is otherwise silent)
+- [ ] Voice outbox: a note recorded before a withdrawal but sent after agreeing again gets a fresh
+      row date, so it escapes the purge; send `recordedAt` and refuse it server-side, or drop such
+      notes on the device
 - [ ] Phase 6/7: sweep folders without a profile (also catches an upload that lands while the account is being deleted:
       Auth's check can't see an upload not yet committed)
 - [ ] Realtime (Phase 5): DELETE events skip RLS, so keep `feedback`/`voice_notes` deletes out of

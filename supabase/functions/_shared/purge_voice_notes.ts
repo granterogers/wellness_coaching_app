@@ -71,7 +71,10 @@ export async function handlePurge(
     if (result.removed > 0) console.log(`purge-voice-notes: removed ${result.removed}`);
     return reply(200, result);
   } catch (e) {
-    console.error(`purge-voice-notes: ${e instanceof Error ? e.message : 'error'}`);
+    // Only this file's own messages (a step and a status); anything else by name, since a fetch
+    // error's message carries the request's address (note ids).
+    const own = e instanceof Error && /^(list|remove|delete) \d{3}$|^rows not deleted$/.test(e.message);
+    console.error(`purge-voice-notes: ${own ? e.message : e instanceof Error ? e.name : 'error'}`);
     return reply(500, { error: 'try_again' });
   }
 }

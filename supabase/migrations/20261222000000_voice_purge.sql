@@ -7,6 +7,56 @@
 create extension if not exists pg_cron;
 create extension if not exists pg_net with schema extensions;
 
+-- pg_net comes with grants on its `net` schema to the API roles, made by Supabase's own admin
+-- role, which this migration can't take back. They're out of reach while the API exposes only
+-- `public` (config `api.schemas`): never expose `net` (rls-auditor L4).
+
+-- Whether a client's voice note was recorded at or before their latest voice-note withdrawal.
+-- Such a note is on its way out: agreeing again doesn't bring it back, so nobody reaches it (the
+-- coach's reads, mark heard, a late upload of its file) while it waits for the hourly purge, or if
+-- the purge is failing. The purge picks its notes by the same rule.
+create function app.voice_note_withdrawn(client uuid, recorded timestamptz) returns boolean
+language sql stable security definer
+set search_path = ''
+as $$
+  select coalesce(recorded <= (select max(c.withdrawn_at) from public.consents c
+                                where c.user_id = client and c.kind = 'voice_notes' and not c.granted),
+                  false)
+$$;
+comment on function app.voice_note_withdrawn(uuid, timestamptz) is
+  'rpc: policy helper (voice note recorded before the latest voice-note withdrawal)';
+revoke all on function app.voice_note_withdrawn(uuid, timestamptz) from public, anon;
+grant execute on function app.voice_note_withdrawn(uuid, timestamptz) to authenticated, service_role;
+
+alter policy voice_notes_select_coach on public.voice_notes
+  using ((select app.is_coach()) and app.coach_reads_voice_notes(client_id)
+         and not app.voice_note_withdrawn(client_id, created_at));
+-- The coach's file reads go through the row (voice_notes_objects_select_coach), so they follow.
+alter policy voice_notes_objects_insert_self on storage.objects
+  with check (bucket_id = 'voice-notes' and app.voice_note_owner(name) = (select auth.uid())
+              and (select app.i_can_send_voice_notes())
+              and exists (select 1 from public.voice_notes v
+                           where v.storage_path = name and v.client_id = (select auth.uid())
+                             and v.heard_by_coach_at is null and v.created_at > now() - interval '1 hour'
+                             and not app.voice_note_withdrawn(v.client_id, v.created_at)));
+
+create or replace function public.mark_voice_note_heard(note_id bigint) returns void
+language plpgsql volatile security definer
+set search_path = ''
+as $$
+declare
+  owner uuid;
+  recorded timestamptz;
+begin
+  select v.client_id, v.created_at into owner, recorded from public.voice_notes v where v.id = note_id;
+  if owner is null or not app.is_coach() or not app.coach_reads_voice_notes(owner)
+     or app.voice_note_withdrawn(owner, recorded) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  update public.voice_notes set heard_by_coach_at = now() where id = note_id and heard_by_coach_at is null;
+end
+$$;
+
 -- The notes to remove, oldest first, at most `max_rows` (1–1000). Invoker rights: only the
 -- service role may call it, and it reads every client's notes and consents by its own grants.
 create function public.voice_notes_to_purge(max_rows integer default 200)
@@ -16,9 +66,7 @@ set search_path = ''
 as $$
   select v.id, v.client_id, v.storage_path
     from public.voice_notes v
-   where v.created_at <= (
-           select max(c.withdrawn_at) from public.consents c
-            where c.user_id = v.client_id and c.kind = 'voice_notes' and not c.granted)
+   where app.voice_note_withdrawn(v.client_id, v.created_at)
    order by v.id
    limit greatest(1, least(coalesce(max_rows, 200), 1000))
 $$;
@@ -29,10 +77,10 @@ grant execute on function public.voice_notes_to_purge(integer) to service_role;
 
 -- Hourly, at a quiet minute. The function's address and the shared secret live in Vault
 -- (`project_url`, `cron_secret`; set at deploy, docs/SETUP.md). Without them the request isn't made,
--- so a project that hasn't been set up yet does nothing rather than fail every hour.
+-- so a project that hasn't been set up yet does nothing (the release smoke checks they're there).
+-- Invoker rights: pg_cron runs it as postgres, its owner, the only role allowed to call it.
 create function app.call_purge_voice_notes() returns void
 language plpgsql
-security definer
 set search_path = ''
 as $$
 declare

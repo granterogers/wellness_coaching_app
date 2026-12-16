@@ -129,4 +129,19 @@ Deno.test('the handler purges with the secret and reports a failure without deta
     console.error = original;
   }
   assertEquals(errors, ['purge-voice-notes: remove 503']);
+
+  // A network error's message names the request's address: only its name is logged.
+  const offline = fakes(2);
+  offline.deps.deleteRows = () =>
+    Promise.reject(
+      new TypeError('error sending request for url (https://x.test/rest/v1/voice_notes?id=in.(1,2))'),
+    );
+  errors.length = 0;
+  console.error = (m: string) => errors.push(m);
+  try {
+    assertEquals((await handlePurge(post(SECRET), { secret: SECRET, deps: offline.deps })).status, 500);
+  } finally {
+    console.error = original;
+  }
+  assertEquals(errors, ['purge-voice-notes: TypeError']);
 });

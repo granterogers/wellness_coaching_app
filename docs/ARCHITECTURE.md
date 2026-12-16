@@ -33,7 +33,8 @@ src/
   policies require `(auth.jwt()->>'aal') = 'aal2'`.
 - Edge Functions: `invite-client` (Postgres decides via `invite_client` with the coach's JWT;
   service key only for creating the sign-in account), `delete-account`, `send-reminders`, `session-reminders`,
-  `calendly-webhook` (HMAC), `sync-calendly`, `ics` (hashed token).
+  `calendly-webhook` (HMAC), `sync-calendly`, `ics` (hashed token), `purge-voice-notes` (cron
+  secret; voice notes after a withdrawn consent).
 - pg_cron + pg_net drive scheduled functions; the shared secret lives in Vault.
 - Storage: private `voice-notes` bucket, `{client_id}/{uuid}.{ext}`; signed URLs ≤10 min.
 

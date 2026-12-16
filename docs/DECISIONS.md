@@ -492,5 +492,11 @@ else may cost money without asking first.
   only: notes created at or before the client's latest withdrawal, so re-consenting later doesn't
   save older notes), removes their files, then their rows, 200 at a time within a 20 s budget, and
   logs only counts and error codes. A note whose file removal fails keeps its row and is retried
-  next hour. Without both Vault secrets (`project_url`, `cron_secret`) the job does nothing, so a
-  project not yet configured fails quietly rather than calling out with no secret.
+  next hour. The same rule (`app.voice_note_withdrawn`) is in the access rules, so a due note is out
+  of reach at once, not only once purged: the coach can't read it, open its file or mark it heard,
+  and the client can't upload its file, even after agreeing again. Without both Vault secrets
+  (`project_url`, `cron_secret`) the job sends nothing; since pg_net reports no failures, the
+  release smoke must check the secrets and the function's answer (PROGRESS). pg_net's grants on
+  its `net` schema to the API roles come from Supabase's admin role and can't be revoked by
+  migrations; they're unreachable while the API exposes only `public`, so `net` must never be
+  exposed.
