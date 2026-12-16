@@ -1,8 +1,7 @@
-import i18n, { pickLocale, type Locale } from '@/i18n';
+import i18n, { PREFS_KEY, pickLocale, type Locale } from '@/i18n';
 
 export type Theme = 'system' | 'light' | 'dark';
 
-const KEY = 'grw-prefs';
 const THEMES: readonly Theme[] = ['system', 'light', 'dark'];
 
 /** The theme-color meta tags as index.html ships them (one per colour scheme). */
@@ -37,10 +36,10 @@ export function applyLocale(locale: Locale): void {
  * Kept on this device too, so the app opens in the client's language and theme before anything
  * loads (offline included). The server copy wins once it arrives.
  */
-export function rememberPreferences(prefs: { locale?: Locale; theme?: Theme }): void {
+export function rememberPreferences(prefs: { locale?: Locale; theme?: Theme }, at = Date.now()): void {
   try {
-    const next = { ...readPreferences(), ...prefs };
-    localStorage.setItem(KEY, JSON.stringify(next));
+    const next = { ...readPreferences(), ...prefs, at };
+    localStorage.setItem(PREFS_KEY, JSON.stringify(next));
   } catch {
     // Storage full or blocked: the preference still applies for this visit.
   }
@@ -48,24 +47,31 @@ export function rememberPreferences(prefs: { locale?: Locale; theme?: Theme }): 
   if (prefs.theme) applyTheme(prefs.theme);
 }
 
-function readPreferences(): { locale?: Locale; theme?: Theme } {
+function readPreferences(): { locale?: Locale; theme?: Theme; at?: number } {
   try {
-    const raw: unknown = JSON.parse(localStorage.getItem(KEY) ?? '{}');
+    const raw: unknown = JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}');
     if (typeof raw !== 'object' || raw === null) return {};
-    const { locale, theme } = raw as Record<string, unknown>;
+    const { locale, theme, at } = raw as Record<string, unknown>;
     return {
       ...(typeof locale === 'string' ? { locale: pickLocale([locale]) } : {}),
       ...(THEMES.includes(theme as Theme) ? { theme: theme as Theme } : {}),
+      ...(typeof at === 'number' ? { at } : {}),
     };
   } catch {
     return {};
   }
 }
 
-/** At start-up: the language and theme this device last used (a ?lang= link still wins). */
+/**
+ * When this device's language and theme were last set (0 if never). A copy of the account's
+ * settings older than that, such as the one kept for offline use, must not undo a newer choice.
+ */
+export function rememberedAt(): number {
+  return readPreferences().at ?? 0;
+}
+
+/** At start-up: the theme this device last used (src/i18n starts in its language). */
 export function restorePreferences(): void {
   const prefs = readPreferences();
-  const linked = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('lang');
-  if (prefs.locale && !linked) applyLocale(prefs.locale);
   if (prefs.theme) applyTheme(prefs.theme);
 }

@@ -81,7 +81,9 @@ export async function saveMe(
   const userId = localUserId();
   if (!userId) return 'failed';
   const key = clientKey('me');
-  await queryClient.cancelQueries({ queryKey: key });
+  // Shown in the same tick as the tap (a controlled checkbox needs that); a load on its way is
+  // stopped without putting its old state back over this change.
+  void queryClient.cancelQueries({ queryKey: key }, { revert: false });
   const before = queryClient.getQueryData<MeData>(key);
   queryClient.setQueryData<MeData>(key, (d) => d && { ...d, ...change });
   try {

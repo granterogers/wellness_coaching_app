@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { signOut } from '@/adapters/auth';
 import type { Theme } from '@/app/preferences';
-import type { Locale } from '@/i18n';
+import { formatLocale, type Locale } from '@/i18n';
 import { consentsByKind, type Consent, type ConsentKind } from '@/shared/consent';
 import { Button } from '@/ui/Button';
 import { Segmented } from '@/ui/Segmented';
@@ -42,9 +42,10 @@ export function Me() {
 
 function MeLoaded({ data }: { data: MeData }) {
   const { t } = useTranslation();
-  const [status, setStatus] = useState('');
+  // Kept as a key, so the message follows a switch of language.
+  const [status, setStatus] = useState<'me.saved' | 'me.notSaved' | null>(null);
   const report = (result: SaveResult) => {
-    setStatus(result === 'saved' ? t('me.saved') : t('me.notSaved'));
+    setStatus(result === 'saved' ? 'me.saved' : 'me.notSaved');
   };
   const zoneId = useId();
   const reminderId = useId();
@@ -151,7 +152,7 @@ function MeLoaded({ data }: { data: MeData }) {
         </label>
 
         <p className="field-hint" role="status">
-          {status}
+          {status ? t(status) : ''}
         </p>
       </section>
 
@@ -176,7 +177,11 @@ function ConsentRow({ kind, consent }: { kind: ConsentKind; consent: Consent | n
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const titleId = useId();
-  const day = new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'long', year: 'numeric' });
+  const day = new Intl.DateTimeFormat(formatLocale(i18n.language), {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
   const granted = consent?.granted ?? false;
   const when = granted ? consent?.granted_at : consent?.withdrawn_at;
   const state = !consent

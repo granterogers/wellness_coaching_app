@@ -1,0 +1,202 @@
+import { expect, test, type Page, type Route } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { BACKEND, blockBackend, signIn } from './session';
+
+// Me (brief §8): language, theme, time zone, reminder, privacy consents and sign-out, against
+// routed Supabase answers. Every call is routed; anything else is refused.
+
+test.use({ serviceWorkers: 'block' });
+
+const json = (status: number, body: unknown) => (route: Route) =>
+  route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+
+interface Server {
+  profile: { full_name: string; locale: string; timezone: string; reminder_time: string | null };
+  settings: { reminders_enabled: boolean; theme: string };
+  consents: {
+    kind: string;
+    granted: boolean;
+    policy_version: string;
+    granted_at: string | null;
+    withdrawn_at: string | null;
+  }[];
+}
+
+/** Routes Me's reads and writes, keeping the server's state. `fail` refuses every write. */
+async function routeMe(page: Page, { fail = false }: { fail?: boolean } = {}) {
+  const server: Server = {
+    profile: { full_name: 'Ana López', locale: 'en', timezone: 'Europe/London', reminder_time: '08:00:00' },
+    settings: { reminders_enabled: true, theme: 'system' },
+    consents: [
+      {
+        kind: 'health_data',
+        granted: true,
+        policy_version: '2026-12',
+        granted_at: '2026-12-01T09:00:00Z',
+        withdrawn_at: null,
+      },
+    ],
+  };
+  const writes: { path: string; method: string; body: unknown }[] = [];
+  await blockBackend(page);
+  await page.route(`${BACKEND}/rest/v1/profiles*`, async (route) => {
+    const req = route.request();
+    if (req.method() === 'GET') return json(200, server.profile)(route);
+    writes.push({ path: 'profiles', method: req.method(), body: req.postDataJSON() });
+    if (fail) return json(503, { message: 'unavailable' })(route);
+    Object.assign(server.profile, req.postDataJSON());
+    await json(200, [{ id: 'me' }])(route);
+  });
+  await page.route(`${BACKEND}/rest/v1/client_settings*`, async (route) => {
+    const req = route.request();
+    if (req.method() === 'GET') return json(200, server.settings)(route);
+    writes.push({ path: 'client_settings', method: req.method(), body: req.postDataJSON() });
+    if (fail) return json(503, { message: 'unavailable' })(route);
+    Object.assign(server.settings, req.postDataJSON());
+    await json(200, [{ client_id: 'me' }])(route);
+  });
+  await page.route(`${BACKEND}/rest/v1/current_consents*`, (route) => json(200, server.consents)(route));
+  await page.route(`${BACKEND}/rest/v1/consents*`, async (route) => {
+    const body = route.request().postDataJSON() as { kind: string; granted: boolean; policy_version: string };
+    writes.push({ path: 'consents', method: 'POST', body });
+    if (fail) return json(503, { message: 'unavailable' })(route);
+    const at = new Date().toISOString();
+    server.consents = [
+      ...server.consents.filter((c) => c.kind !== body.kind),
+      {
+        kind: body.kind,
+        granted: body.granted,
+        policy_version: body.policy_version,
+        granted_at: body.granted ? at : null,
+        withdrawn_at: body.granted ? null : at,
+      },
+    ];
+    await route.fulfill({ status: 201 });
+  });
+  return { server, writes };
+}
+
+test.describe('Me @core', () => {
+  test.beforeEach(async ({ page }) => {
+    await signIn(page);
+  });
+
+  test('shows the settings and what the client has agreed to', async ({ page }) => {
+    await routeMe(page);
+    await page.goto('/me');
+    await expect(page.getByRole('heading', { level: 1, name: 'Me' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Language' }).getByLabel('English')).toBeChecked();
+    await expect(page.getByRole('group', { name: 'Appearance' }).getByLabel('Device')).toBeChecked();
+    await expect(page.getByLabel('Time zone')).toHaveValue('Europe/London');
+    await expect(page.getByLabel('Daily reminder')).toHaveValue('08:00');
+    const health = page.getByRole('listitem', { name: 'Your practice and how it felt' });
+    await expect(health).toContainText('Given on 1 December 2026');
+    await expect(page.getByRole('listitem', { name: 'Voice notes' })).toContainText('Not given');
+
+    const axe = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(axe.violations).toEqual([]);
+  });
+
+  test('switching to Spanish changes the app at once, saves it, and keeps it on this device', async ({
+    page,
+  }) => {
+    const { writes } = await routeMe(page);
+    await page.goto('/me');
+    await page.getByRole('group', { name: 'Language' }).getByText('Español').click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Yo' })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+    await expect(page.getByRole('status').first()).toHaveText('Guardado');
+    expect(writes).toContainEqual({ path: 'profiles', method: 'PATCH', body: { locale: 'es' } });
+    // Opened again offline: Spanish from the first paint, before anything loads.
+    await page.route(`${BACKEND}/rest/v1/profiles*`, (route) => route.abort('internetdisconnected'));
+    await page.goto('/today');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+  });
+
+  test('a chosen theme applies at once and is saved', async ({ page }) => {
+    const { writes } = await routeMe(page);
+    await page.goto('/me');
+    await page.getByRole('group', { name: 'Appearance' }).getByText('Dark').click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect
+      .poll(() => writes)
+      .toContainEqual({ path: 'client_settings', method: 'PATCH', body: { theme: 'dark' } });
+    await page.getByRole('group', { name: 'Appearance' }).getByText('Device').click();
+    await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.+/);
+  });
+
+  test('time zone, reminder time and reminders are saved', async ({ page }) => {
+    const { writes } = await routeMe(page);
+    await page.goto('/me');
+    await page.getByLabel('Time zone').selectOption('Europe/Madrid');
+    await expect
+      .poll(() => writes)
+      .toContainEqual({
+        path: 'profiles',
+        method: 'PATCH',
+        body: { timezone: 'Europe/Madrid' },
+      });
+    const save = page.getByRole('button', { name: 'Save reminder time' });
+    await expect(save).toBeDisabled();
+    await page.getByLabel('Daily reminder').fill('07:30');
+    await save.click();
+    await expect
+      .poll(() => writes)
+      .toContainEqual({ path: 'profiles', method: 'PATCH', body: { reminder_time: '07:30' } });
+    const reminders = page.getByLabel('Gentle reminders');
+    await reminders.click();
+    await expect(reminders).not.toBeChecked();
+    await expect
+      .poll(() => writes)
+      .toContainEqual({
+        path: 'client_settings',
+        method: 'PATCH',
+        body: { reminders_enabled: false },
+      });
+  });
+
+  test('withdrawing consent asks first, then records it; it can be given again', async ({ page }) => {
+    const { writes } = await routeMe(page);
+    await page.goto('/me');
+    const health = page.getByRole('listitem', { name: 'Your practice and how it felt' });
+    await health.getByRole('button', { name: 'Withdraw' }).click();
+    await expect(health).toContainText('logging pauses until you give consent again');
+    await health.getByRole('button', { name: 'Keep it' }).click();
+    expect(writes).toEqual([]);
+
+    await health.getByRole('button', { name: 'Withdraw' }).click();
+    await health.getByRole('button', { name: 'Yes, withdraw' }).click();
+    await expect(health).toContainText('Withdrawn on');
+    expect(writes).toContainEqual({
+      path: 'consents',
+      method: 'POST',
+      body: expect.objectContaining({
+        kind: 'health_data',
+        granted: false,
+        policy_version: '2026-12',
+      }) as unknown,
+    });
+
+    await health.getByRole('button', { name: 'Give consent' }).click();
+    await expect(health).toContainText('Given on');
+  });
+
+  test('a change the server refuses is put back, and the client is told', async ({ page }) => {
+    const { writes } = await routeMe(page, { fail: true });
+    await page.goto('/me');
+    await page.getByRole('group', { name: 'Appearance' }).getByText('Dark').click();
+    await expect(
+      page.getByText('That didn’t save. Check your connection and try again.').first(),
+    ).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Appearance' }).getByLabel('Device')).toBeChecked();
+    await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.+/);
+    expect(writes.map((w) => w.path)).toEqual(['client_settings']);
+
+    const voice = page.getByRole('listitem', { name: 'Voice notes' });
+    await voice.getByRole('button', { name: 'Give consent' }).click();
+    await expect(voice).toContainText('That didn’t save');
+    await expect(voice).toContainText('Not given');
+  });
+});

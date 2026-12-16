@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { rememberPreferences } from '@/app/preferences';
+import { rememberedAt, rememberPreferences } from '@/app/preferences';
 import { UiGlyph, type UiGlyphName } from '@/ui/Glyph';
 import { useMe } from './me/data';
 
@@ -35,10 +35,12 @@ export function ClientShell() {
 
 /** The client's language and theme, as saved on their account, on every screen (and this device). */
 function usePreferences() {
-  const { data } = useMe();
+  const { data, dataUpdatedAt } = useMe();
   const locale = data?.locale;
   const theme = data?.theme;
   useEffect(() => {
-    if (locale && theme) rememberPreferences({ locale, theme });
-  }, [locale, theme]);
+    // A copy older than this device's last choice (the one kept offline) changes nothing.
+    if (locale && theme && dataUpdatedAt >= rememberedAt())
+      rememberPreferences({ locale, theme }, dataUpdatedAt);
+  }, [locale, theme, dataUpdatedAt]);
 }
