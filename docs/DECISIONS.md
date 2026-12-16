@@ -400,6 +400,13 @@ else may cost money without asking first.
   can't see the client's ticks (a coach without health-data
   consent) gets nulls rather than a false "0 of N"; such a coach still sees the programme's items,
   with no tick status.
+- 2026-12-16 · Download my data fetches each voice note's audio with the client's own session (the
+  storage policies let a client read their own folder) instead of the signed URLs the brief
+  mentions: nothing shareable is created, and the result is the same. A note whose upload never
+  landed has no file (Storage answers `NoSuchKey`), so the ZIP leaves it out while the data still
+  lists it; any other failed file (a refused session gets the same HTTP 400 and "404", with another
+  code) stops the download rather than handing over an incomplete copy without saying so. The ZIP
+  is built as the files arrive and named by the client's own date.
 - 2026-12-16 · Me shows two consents: health data and voice notes. Reminders depend only on
   `client_settings.reminders_enabled` (the switch in Me), so they stop as easily as they start;
   the seeded `reminders` consent row is not shown and `send-reminders` must not read it. Language

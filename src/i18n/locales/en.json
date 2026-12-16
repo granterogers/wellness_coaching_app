@@ -285,6 +285,11 @@
         "withdrawEffect": "Voice notes you’ve already sent will be deleted within a day, and you won’t be able to send new ones until you give consent again."
       }
     },
-    "refused": "That didn’t save. Try again later, and let Grant know if it keeps happening."
+    "refused": "That didn’t save. Try again later, and let Grant know if it keeps happening.",
+    "data": "Your data",
+    "dataBody": "A copy of everything you’ve shared here, with your voice notes, in one ZIP file.",
+    "download": "Download my data",
+    "downloadStarted": "Your download has started.",
+    "downloadFailed": "We couldn’t put your download together. Check your connection and try again."
   }
 }

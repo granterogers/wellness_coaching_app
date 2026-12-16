@@ -285,6 +285,11 @@
         "withdrawEffect": "Las notas de voz que ya enviaste se borrarán en menos de un día, y no podrás enviar nuevas hasta que vuelvas a dar tu consentimiento."
       }
     },
-    "refused": "No se ha guardado. Inténtalo más tarde y avisa a Grant si sigue pasando."
+    "refused": "No se ha guardado. Inténtalo más tarde y avisa a Grant si sigue pasando.",
+    "data": "Tus datos",
+    "dataBody": "Una copia de todo lo que has compartido aquí, con tus notas de voz, en un archivo ZIP.",
+    "download": "Descargar mis datos",
+    "downloadStarted": "Tu descarga ha comenzado.",
+    "downloadFailed": "No pudimos preparar tu descarga. Revisa tu conexión e inténtalo de nuevo."
   }
 }

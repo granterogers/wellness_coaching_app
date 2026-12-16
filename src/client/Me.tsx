@@ -9,6 +9,7 @@ import { Button } from '@/ui/Button';
 import { Segmented } from '@/ui/Segmented';
 import { ErrorState, Skeleton } from '@/ui/States';
 import { saveMe, setConsent, useMe, type MeData, type SaveResult } from './me/data';
+import { downloadMyData, type ExportResult } from './me/export';
 
 /** Every IANA zone the browser knows, or just the current one where it can't list them. */
 function timeZones(current: string): string[] {
@@ -200,7 +201,42 @@ function MeLoaded({ data }: { data: MeData }) {
           ))}
         </ul>
       </section>
+
+      <YourData headingId={`${zoneId}-data`} timeZone={data.timezone} />
     </>
+  );
+}
+
+function YourData({ headingId, timeZone }: { headingId: string; timeZone: string }) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<ExportResult | null>(null);
+  return (
+    <section className="me-section" aria-labelledby={headingId}>
+      <h2 id={headingId} className="font-display text-prompt">
+        {t('me.data')}
+      </h2>
+      <p className="sheet-body">{t('me.dataBody')}</p>
+      <div className="me-consent-action">
+        <Button
+          variant="secondary"
+          loading={busy}
+          onClick={() => {
+            setBusy(true);
+            setResult(null);
+            void downloadMyData(timeZone).then((r) => {
+              setBusy(false);
+              setResult(r);
+            });
+          }}
+        >
+          {t('me.download')}
+        </Button>
+      </div>
+      <p className="field-hint" role="status">
+        {result && t(result === 'done' ? 'me.downloadStarted' : 'me.downloadFailed')}
+      </p>
+    </section>
   );
 }
 
