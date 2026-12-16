@@ -145,7 +145,12 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] Me: try Download my data on an iPhone from the Home Screen app (add it to the 10-minute
       check). If the save sheet doesn't appear, fall back to the share sheet with the ZIP as a file
       (`navigator.share`), which needs a second tap
-- [ ] Me: delete my account (`delete-account`), confirmed twice
+- [x] Me: delete my account, confirmed twice. `delete-account` asks Postgres who the caller is
+      (`my_account`), refuses the coach, removes the `{client_id}/` files with the client's own
+      token, then deletes the auth user with the service key (every row goes by cascade); tested
+      end to end against the local stack (export ⇒ delete ⇒ files gone, no sign-in)
+- [ ] Phase 7: turn off Auth's database audit log in production (it keeps a deleted client's email
+      and IP: DECISIONS), and check a deleted test client leaves nothing in `auth.*`
 - [ ] Me: language flags (the brief asks for UK and Spanish flags; text labels for now, as the
       design bans emoji: hand-drawn SVG flags need the coach's go-ahead)
 - [ ] Onboarding, voice recorder
@@ -155,9 +160,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       promises it)
 - [ ] Phase 5: `voice-note-url` Edge Function (AAL2, consent, expiry ≤ 600 s) and drop the coach's
       direct `storage.objects` read policy (DECISIONS)
+- [ ] When a session ends without the app's own sign-out (the account deleted on another device, a
+      revoked session), clear this device's local data too (`onAuthStateChange` → SIGNED_OUT)
 - [ ] Phase 6/7: delete voice notes within 24 h of voice-note consent being withdrawn (brief §15);
-      sweep folders without a profile; `delete-account` revokes the user's sessions, removes the
-      `{client_id}/` files, then deletes the user (GoTrue answers 500 while files remain)
+      sweep folders without a profile (also catches an upload that lands while the account is being deleted:
+      Auth's check can't see an upload not yet committed)
 - [ ] Realtime (Phase 5): DELETE events skip RLS, so keep `feedback`/`voice_notes` deletes out of
       the publication or carry no data in them
 - [x] Seed data (brief §18): 14 practices, programmes (active, ended, draft, a versioned item),

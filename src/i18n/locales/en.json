@@ -77,7 +77,8 @@
     "codeIncomplete": "Enter all 6 digits.",
     "resent": "New code sent.",
     "offline": "We couldn’t connect. Check your connection and try again.",
-    "anotherIn": "Another in {{s}} s"
+    "anotherIn": "Another in {{s}} s",
+    "deleted": "Your account and everything in it have been deleted."
   },
   "coach": {
     "title": "Coach",
@@ -290,6 +291,16 @@
     "dataBody": "A copy of everything you’ve shared here, with your voice notes, in one ZIP file.",
     "download": "Download my data",
     "downloadStarted": "Your download has started.",
-    "downloadFailed": "We couldn’t put your download together. Check your connection and try again."
+    "downloadFailed": "We couldn’t put your download together. Check your connection and try again.",
+    "deleteTitle": "Deleting your account",
+    "deleteStart": "Delete my account",
+    "deleteExplain": "This deletes your account and everything in it: your practice history, how it felt, your notes, voice notes and settings. Grant won’t see any of it any more. If you’d like a copy, download your data first.",
+    "deleteContinue": "Continue",
+    "deleteKeep": "Keep my account",
+    "deleteFinal": "This can’t be undone. Delete your account and everything in it now?",
+    "deleteConfirm": "Yes, delete everything",
+    "deleteFailed": "Your account wasn’t deleted. Try again in a moment.",
+    "deleteRefused": "This account can’t be deleted here.",
+    "deleteUnknown": "We couldn’t confirm your account was deleted. Check your connection and try again."
   }
 }

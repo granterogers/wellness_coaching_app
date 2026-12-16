@@ -153,3 +153,6 @@ any such line exists.
   `routeTodayReads` also answers those two reads (`client_settings`, `current_consents`) with
   defaults, so tests that use it and check `attempted` still catch any other unrouted call. The
   helper only gains two routes; no test or assertion changes.
+- 2026-12-16 · `e2e/me.spec.ts` (PR `claude/p4-delete-account`). The import line gains
+  `AUTH_STORAGE_KEY` and `fakeSession` for the new delete-account tests; no existing test or
+  assertion changes.
