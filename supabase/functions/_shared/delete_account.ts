@@ -15,11 +15,19 @@ export interface Account {
 export interface DeleteDeps {
   /** The caller, as Postgres sees their JWT: null when they have no profile, 'unauthorised' when refused. */
   whoAmI(): Promise<Account | null | 'unauthorised'>;
-  /** Up to a page of file paths under `{id}/` in the voice-notes bucket. Throws when it can't tell. */
+  /**
+   * The caller's sign-in account id, as Auth sees their JWT: null when the account no longer
+   * exists, 'unauthorised' when its session has ended.
+   */
+  authUserId(): Promise<string | null | 'unauthorised'>;
+  /**
+   * Up to a page of paths under `{id}/` in the voice-notes bucket; a folder ends in `/`. Throws
+   * when it can't tell.
+   */
   listFiles(id: string): Promise<string[]>;
   /** Removes these paths. Throws on failure. */
   removeFiles(paths: string[]): Promise<void>;
-  /** Deletes the auth user (and, by cascade, every row). False when Auth refused. */
+  /** Deletes the auth user (and, by cascade, every row). True when it's gone; false when refused. */
   deleteUser(id: string): Promise<boolean>;
   allowedOrigins: string[];
   log?: (message: string) => void;
@@ -31,11 +39,16 @@ export const CONFIRM = 'delete my account';
 const MAX_PAGES = 200;
 
 /** Removes every file under the person's folder, page by page, until the listing is empty. */
-async function removeAllFiles(id: string, deps: DeleteDeps): Promise<boolean> {
+async function removeAllFiles(id: string, deps: DeleteDeps, log: (m: string) => void): Promise<boolean> {
   let before = '';
   for (let page = 0; page < MAX_PAGES; page++) {
     const paths = await deps.listFiles(id);
     if (paths.length === 0) return true;
+    // The app never makes folders inside a person's folder; one made by hand needs removing by hand.
+    if (paths.some((p) => p.endsWith('/'))) {
+      log('delete-account: a folder inside the voice-notes folder needs removing by hand');
+      return false;
+    }
     // Storage answers 200 even when nothing could be removed: the same listing twice means stuck.
     const listing = paths.join('\n');
     if (listing === before) return false;
@@ -60,14 +73,23 @@ export async function handleDeleteAccount(req: Request, deps: DeleteDeps): Promi
 
   const me = await deps.whoAmI();
   if (me === 'unauthorised') return json(401, { error: 'unauthorised' }, origin);
-  if (me === null) return json(404, { error: 'no_account' }, origin);
+  if (me === null) {
+    // No profile: either the account is already gone, or a sign-in account was made but its invite
+    // never landed. That one has no files (they need a profile) and is still this person's: delete it.
+    const id = await deps.authUserId();
+    if (id === null) return json(404, { error: 'no_account' }, origin);
+    if (id === 'unauthorised') return json(401, { error: 'unauthorised' }, origin);
+    if (await deps.deleteUser(id)) return json(200, { deleted: true }, origin);
+    log('delete-account: the account could not be deleted');
+    return json(500, { error: 'try_again' }, origin);
+  }
   if (me.role !== 'client') return json(403, { error: 'forbidden' }, origin);
 
   // Twice at most: a voice note sent from another device between the sweep and the deletion
   // makes Auth refuse (the profile keeps its files), so sweep again and retry once.
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      if (!(await removeAllFiles(me.id, deps))) {
+      if (!(await removeAllFiles(me.id, deps, log))) {
         log('delete-account: files could not all be removed');
         return json(500, { error: 'try_again' }, origin);
       }

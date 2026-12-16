@@ -107,6 +107,7 @@ async function makeClient() {
 Deno.test('delete-account: export, then delete, then nothing is left', async (t) => {
   assert(ANON_KEY && SERVICE_KEY && Deno.env.get('SUPABASE_JWT_SECRET'), 'set the local stack keys');
   const { id, email, token, path } = await makeClient();
+  const other = await makeClient();
 
   await t.step('the export holds the voice note, and its file downloads', async () => {
     const exported = await rpc(token, 'export_my_data');
@@ -125,6 +126,18 @@ Deno.test('delete-account: export, then delete, then nothing is left', async (t)
     const res = await remove(await jwt(COACH, 'aal2'));
     assertEquals(res.status, 403);
     assertEquals((await asService(`auth/v1/admin/users/${COACH}`)).status, 200);
+  });
+
+  await t.step('without a signed-in client, or by GET, nothing happens', async () => {
+    const none = await call(FUNCTION, {
+      method: 'POST',
+      headers: { apikey: ANON_KEY, 'content-type': 'application/json' },
+      body: JSON.stringify(CONFIRM),
+    });
+    assertEquals(none.status, 401);
+    assertEquals((await remove(ANON_KEY)).status, 401);
+    assertEquals((await call(FUNCTION, { headers: headers(token) })).status, 405);
+    assertEquals((await asService(`auth/v1/admin/users/${id}`)).status, 200);
   });
 
   await t.step('without the confirmation nothing happens', async () => {
@@ -161,6 +174,16 @@ Deno.test('delete-account: export, then delete, then nothing is left', async (t)
     }
   });
 
+  await t.step('another client keeps their account, rows and files', async () => {
+    assertEquals((await asService(`auth/v1/admin/users/${other.id}`)).status, 200);
+    const rows = await asService(`rest/v1/voice_notes?client_id=eq.${other.id}&select=storage_path`);
+    assertEquals(rows.body, [{ storage_path: other.path }]);
+    const file = await fetch(`${API}/storage/v1/object/voice-notes/${other.path}`, {
+      headers: headers(other.token),
+    });
+    assertEquals([file.status, (await file.arrayBuffer()).byteLength], [200, 1024]);
+  });
+
   await t.step('they cannot sign in again', async () => {
     const otp = await call(`${API}/auth/v1/otp`, {
       method: 'POST',
@@ -174,3 +197,38 @@ Deno.test('delete-account: export, then delete, then nothing is left', async (t)
     assertEquals((await remove(token)).status, 404);
   });
 });
+
+Deno.test(
+  'delete-account: a sign-in account with no profile (its invite never landed) is deleted',
+  async () => {
+    const created = await call(`${API}/auth/v1/admin/users`, {
+      method: 'POST',
+      headers: service({ 'content-type': 'application/json' }),
+      body: JSON.stringify({
+        email: `orphan-${crypto.randomUUID()}@account.example.test`,
+        email_confirm: true,
+      }),
+    });
+    assertEquals(created.status, 200, JSON.stringify(created.body));
+    const { id, email } = created.body as { id: string; email: string };
+    // A real session (Auth checks it, unlike a minted token): a magic link, verified.
+    const link = await call(`${API}/auth/v1/admin/generate_link`, {
+      method: 'POST',
+      headers: service({ 'content-type': 'application/json' }),
+      body: JSON.stringify({ type: 'magiclink', email }),
+    });
+    assertEquals(link.status, 200, JSON.stringify(link.body));
+    const verified = await call(`${API}/auth/v1/verify`, {
+      method: 'POST',
+      headers: { apikey: ANON_KEY, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        type: 'magiclink',
+        token_hash: (link.body as { hashed_token: string }).hashed_token,
+      }),
+    });
+    assertEquals(verified.status, 200, JSON.stringify(verified.body));
+    const res = await remove((verified.body as { access_token: string }).access_token);
+    assertEquals([res.status, res.body], [200, { deleted: true }]);
+    assertEquals((await asService(`auth/v1/admin/users/${id}`)).status, 404);
+  },
+);

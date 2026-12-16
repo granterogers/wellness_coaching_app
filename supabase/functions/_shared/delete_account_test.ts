@@ -14,6 +14,8 @@ function fakes(
     listFails?: boolean;
     /** How many deleteUser calls fail before one works (Infinity: never). */
     authRefusals?: number;
+    /** The sign-in account Auth still has for the token, when there's no profile. */
+    authUser?: string | null | 'unauthorised';
   } = {},
 ) {
   const folder = new Set(opts.files ?? []);
@@ -21,6 +23,7 @@ function fakes(
   let refusals = opts.authRefusals ?? 0;
   const deps: DeleteDeps = {
     whoAmI: () => Promise.resolve(opts.me === undefined ? CLIENT : opts.me),
+    authUserId: () => Promise.resolve(opts.authUser ?? null),
     listFiles: (id) => {
       calls.list++;
       if (opts.listFails) return Promise.reject(new TypeError('network'));
@@ -159,4 +162,29 @@ Deno.test('files that cannot be removed stop the sweep at once, and the account 
   };
   assertEquals((await handleDeleteAccount(request(), deps)).status, 500);
   assertEquals([calls.list, calls.removed.length, calls.deleted.length], [2, 1, 0]);
+});
+
+Deno.test('a sign-in account whose invite never landed (no profile) is still deleted', async () => {
+  const orphan = '00000000-0000-4000-8000-0000000000c9';
+  const { deps, calls } = fakes({ me: null, authUser: orphan });
+  const res = await handleDeleteAccount(request(), deps);
+  assertEquals([res.status, await res.json()], [200, { deleted: true }]);
+  assertEquals([calls.list, calls.deleted], [0, [orphan]]);
+});
+
+Deno.test('a folder made by hand inside the person’s folder stops the sweep with its own log', async () => {
+  const { deps, calls } = fakes({ files: [`${ME}/a.webm`, `${ME}/stray/`] });
+  const res = await handleDeleteAccount(request(), deps);
+  assertEquals([res.status, await res.json()], [500, { error: 'try_again' }]);
+  assertEquals([calls.removed.length, calls.deleted.length], [0, 0]);
+  assertEquals(calls.logs, [
+    'delete-account: a folder inside the voice-notes folder needs removing by hand',
+    'delete-account: files could not all be removed',
+  ]);
+});
+
+Deno.test('no profile and an ended session: refused, nothing deleted', async () => {
+  const { deps, calls } = fakes({ me: null, authUser: 'unauthorised' });
+  assertEquals((await handleDeleteAccount(request(), deps)).status, 401);
+  assertEquals(calls.deleted, []);
 });

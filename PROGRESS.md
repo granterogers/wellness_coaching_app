@@ -149,6 +149,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       (`my_account`), refuses the coach, removes the `{client_id}/` files with the client's own
       token, then deletes the auth user with the service key (every row goes by cascade); tested
       end to end against the local stack (export ⇒ delete ⇒ files gone, no sign-in)
+- [ ] Phase 7: turn off Auth's database audit log in production (it keeps a deleted client's email
+      and IP: DECISIONS), and check a deleted test client leaves nothing in `auth.*`
 - [ ] Me: language flags (the brief asks for UK and Spanish flags; text labels for now, as the
       design bans emoji: hand-drawn SVG flags need the coach's go-ahead)
 - [ ] Onboarding, voice recorder

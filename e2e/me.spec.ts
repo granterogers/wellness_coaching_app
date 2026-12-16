@@ -441,6 +441,10 @@ test.describe('Delete my account @core', () => {
     await expect(question).toContainText('This can’t be undone');
     await expect(question).toBeFocused();
     expect(sent).toEqual([]);
+    // A tap the moment the question appears is ignored (it would be the end of a double tap).
+    await section.getByRole('button', { name: 'Yes, delete everything' }).click();
+    expect(sent).toEqual([]);
+    await page.waitForTimeout(800);
     await section.getByRole('button', { name: 'Yes, delete everything' }).click();
 
     await expect(page).toHaveURL(/\/join$/);
@@ -459,6 +463,7 @@ test.describe('Delete my account @core', () => {
     const section = page.getByRole('region', { name: 'Deleting your account' });
     await section.getByRole('button', { name: 'Delete my account' }).click();
     await section.getByRole('button', { name: 'Continue' }).click();
+    await page.waitForTimeout(800);
     await section.getByRole('button', { name: 'Yes, delete everything' }).click();
     const message = section.getByRole('status');
     await expect(message).toHaveText('Your account wasn’t deleted. Try again in a moment.');
@@ -478,8 +483,8 @@ test.describe('Delete my account @core', () => {
     await page.goto('/me');
     const section = page.getByRole('region', { name: 'Deleting your account' });
     await section.getByRole('button', { name: 'Delete my account' }).click();
+    // The second tap lands on Keep (side by side) or on nothing that answers (stacked on a phone).
     await section.getByRole('button', { name: 'Continue' }).dblclick();
-    await expect(section.getByRole('group').locator('p')).toContainText('This can’t be undone');
     await page.waitForTimeout(1000);
     expect(sent).toEqual([]);
     await expect(page).toHaveURL(/\/me$/);

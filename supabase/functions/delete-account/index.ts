@@ -50,10 +50,10 @@ function asCaller(authorization: string) {
     });
     const body = await res.json().catch(() => null);
     if (!res.ok || !Array.isArray(body)) throw new Error(`list ${res.status}`);
-    // Files only (a folder has no id); names are relative to the prefix.
+    // Names are relative to the prefix; a folder has no id.
     return body
-      .filter((o) => o && typeof o.name === 'string' && o.id)
-      .map((o) => `${id}/${o.name as string}`);
+      .filter((o) => o && typeof o.name === 'string')
+      .map((o) => `${id}/${o.name as string}${o.id ? '' : '/'}`);
   }
 
   async function removeFiles(paths: string[]): Promise<void> {
@@ -67,7 +67,21 @@ function asCaller(authorization: string) {
     if (!res.ok) throw new Error(`remove ${res.status}`);
   }
 
-  return { whoAmI, listFiles, removeFiles };
+  async function authUserId(): Promise<string | null | 'unauthorised'> {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+      headers,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    const body = await res.json().catch(() => null);
+    if (res.ok && body && typeof body.id === 'string') return body.id as string;
+    // A deleted user's token is refused with user_not_found, an ended session's with
+    // session_not_found; anything else is an outage, not "gone".
+    if (body?.error_code === 'user_not_found') return null;
+    if (body?.error_code === 'session_not_found') return 'unauthorised';
+    throw new Error(`user ${res.status}`);
+  }
+
+  return { whoAmI, authUserId, listFiles, removeFiles };
 }
 
 async function deleteUser(id: string): Promise<boolean> {
@@ -77,7 +91,8 @@ async function deleteUser(id: string): Promise<boolean> {
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   await res.body?.cancel();
-  return res.ok;
+  // 404: already gone (another device finished first).
+  return res.ok || res.status === 404;
 }
 
 Deno.serve(async (req) => {
