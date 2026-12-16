@@ -215,13 +215,15 @@ test.describe('Today @core', () => {
   });
 
   test('undo takes the tick back', async ({ page }) => {
+    // The clock is fake from the start (the undo offer waits for the sheet to close, then lasts
+    // 5 s), so no real timer started before it can fire in the middle of the test.
+    await page.clock.install();
     const { seen } = await routeToday(page);
     await page.goto('/today');
     const box = card(page, 'Box breathing');
     await box.click();
     const sheet = page.getByRole('dialog', { name: 'How do you feel?' });
     await expect(sheet).toBeVisible();
-    await page.clock.install(); // the undo offer waits for the sheet to close, then lasts 5 s
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
     await page.clock.runFor(4000);
