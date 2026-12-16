@@ -211,6 +211,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       the database. It found a real leak (a former coach reading later health data), fixed in
       `20261223000000_ended_link_window.sql`. 27 of 30 planted mistakes fail it; the rest are
       explained in TESTING
+- [x] Concurrency and offline e2e (Phase 4 exit, brief §19.5): `e2e/live/ticks.spec.ts` runs the
+      built app against local Supabase on Chromium and WebKit; double tap, two devices, offline
+      reconnect (one and two devices) and a flaky network each make exactly one tick per practice
 - [ ] Realtime (Phase 5): DELETE events skip RLS, so keep `feedback`/`voice_notes` deletes out of
       the publication or carry no data in them
 - [x] A former coach reads only health data recorded while they coached (found by the RLS fuzz;

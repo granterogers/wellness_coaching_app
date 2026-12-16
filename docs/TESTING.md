@@ -77,6 +77,25 @@ caught only if the guard regresses too. Planted mistakes (2026-12-16): 30, of wh
 The other three are the two guarded inserts above and a practices policy change that the programme
 policies still contain.
 
+## Live e2e (ticks against the real back end)
+
+Most e2e tests route the Supabase calls they expect. `e2e/live/` instead runs the built app against
+local Supabase (brief §19.5): a double tap, two devices, offline ticks then reconnecting, and a flaky
+network (30% of back-end calls aborted on a fixed seed, offline toggles, a reload) each end with
+exactly one completion per practice, counted in the database. The tests sign a real local session
+for the seeded client Priya (local JWT secret), send the local anon key with each request, and
+clear Priya's recent ticks before each test, so they run one at a time. The service worker is
+blocked so every request is visible to the test. They run only with `E2E_LIVE=1` (projects
+`live-chromium` and `live-webkit`; the other projects ignore `e2e/live/`), in the `e2e-live` job of
+the full lane.
+
+Locally (after `pnpm db:start && pnpm db:reset` and `pnpm build:e2e`):
+
+```bash
+eval "$(pnpm exec supabase status -o env | sed -n 's/^\(ANON_KEY\|JWT_SECRET\|SERVICE_ROLE_KEY\)=/export SUPABASE_\1=/p')"
+E2E_LIVE=1 pnpm exec playwright test --project=live-chromium --workers=1
+```
+
 ## Concurrency checks (manual)
 
 pgTAP runs in one session, so races are checked by hand with two `psql` sessions against local
