@@ -4,6 +4,7 @@ import { Drawer } from 'vaul';
 import { MOODS, type Mood } from '@/shared/practice';
 import { MoodGlyph, UiGlyph } from '@/ui/Glyph';
 import { Button } from '@/ui/Button';
+import { VoiceRecorder } from './VoiceRecorder';
 
 /** How long the sheet waits, untouched, before closing itself (brief §8). */
 export const IDLE_CLOSE_MS = 5000;
@@ -18,16 +19,21 @@ interface Picked {
  * With "Add a note" open, a tap picks the mood instead and "Save note" sends both (every note
  * goes with a mood). The completion is already saved, so closing early loses nothing; once a mood
  * is picked, closing in any way saves it with the note so far. Closes itself after IDLE_CLOSE_MS
- * untouched, until "Add a note" is opened; any interaction restarts the wait.
+ * untouched, until "Add a note" or the voice recorder is opened; any interaction restarts the
+ * wait. A voice note stands on its own (it isn't tied to the mood); once sent, the sheet says so and
+ * the client can still pick how they feel.
  */
 export function FeelSheet({
   open,
   onClose,
   onSave,
+  voice = false,
 }: {
   open: boolean;
   onClose: () => void;
   onSave: (mood: Mood, note: string | null) => void;
+  /** Whether the client may send voice notes (consent given, and this browser can record). */
+  voice?: boolean;
 }) {
   const picked = useRef<Picked | null>(null);
   const close = () => {
@@ -51,7 +57,7 @@ export function FeelSheet({
         <Drawer.Overlay className="sheet-overlay" />
         <Drawer.Content className="sheet">
           {/* The body unmounts once the sheet has closed, so each opening starts fresh. */}
-          <FeelBody picked={picked} onIdle={close} onSave={save} />
+          <FeelBody picked={picked} onIdle={close} onSave={save} voice={voice} />
         </Drawer.Content>
       </Drawer.Portal>
     </Drawer.Root>
@@ -62,16 +68,20 @@ function FeelBody({
   picked: pickedRef,
   onIdle,
   onSave,
+  voice,
 }: {
   picked: RefObject<Picked | null>;
   onIdle: () => void;
   onSave: (mood: Mood, note: string | null) => void;
+  voice: boolean;
 }) {
   const { t } = useTranslation();
   const [noteOpen, setNoteOpen] = useState(false);
   const [note, setNote] = useState('');
   const [picked, setPicked] = useState<Mood | null>(null);
   const [touched, setTouched] = useState(0);
+  // Recording (or deciding to) holds the sheet open, as an open note does.
+  const [recording, setRecording] = useState(false);
   const noteId = useId();
   const noteField = useRef<HTMLTextAreaElement>(null);
   const idleRef = useRef(onIdle);
@@ -85,14 +95,14 @@ function FeelBody({
   }, [pickedRef, picked, note]);
 
   useEffect(() => {
-    if (noteOpen) return;
+    if (noteOpen || recording) return;
     const timer = setTimeout(() => {
       idleRef.current();
     }, IDLE_CLOSE_MS);
     return () => {
       clearTimeout(timer);
     };
-  }, [noteOpen, touched]);
+  }, [noteOpen, recording, touched]);
 
   useEffect(() => {
     if (noteOpen) noteField.current?.focus();
@@ -177,6 +187,7 @@ function FeelBody({
           <span>{t('today.addNote')}</span>
         </button>
       )}
+      {voice && <VoiceRecorder onActive={setRecording} />}
     </div>
   );
 }

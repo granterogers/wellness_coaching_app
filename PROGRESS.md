@@ -121,7 +121,10 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] Today: offline, "not done yet" on a tick that never reached the server removes the unsent
       tick and its unsent feeling; Undo puts the tick back but not the feeling
 - [ ] Today: another open tab flashes the old state briefly when this tab's write is sent
-- [ ] Today: microphone button in the feeling sheet (with the voice-note recorder)
+- [ ] Today e2e: under heavy local load (8 workers, repeated runs) a few undo and "partly done" steps
+      time out, on main as on branches (their 5 s undo window runs in real time); give them the
+      voice spec's still clock
+- [x] Today: microphone button in the feeling sheet (with the voice-note recorder)
 - [ ] Week: the reflection form shows for clients whose logging is closed (ended link, consent
       withdrawn); the server refuses and the queue drops it, so the status stays blank. Hide it
       with the same signal Today needs for refused writes
@@ -167,16 +170,20 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       when re-invites land
 - [ ] Phase 6: subscribe to push once permission is granted (onboarding asks; nothing subscribes
       yet), and offer "Turn on gentle reminders" in Me for clients who onboarded in a browser
-- [ ] Voice recorder
-- [ ] Voice notes in the app: create the row, then upload to its path; the player handles a row
-      whose upload hasn't landed
-      (ship with the job that deletes sent notes within 24 h of withdrawn consent: Me already
-      promises it)
+- [x] Voice recorder: the first tap explains who hears it, then the browser asks; a breathing ring,
+      timer, Cancel and Send, a two-minute cap that sends what there is; AAC/MP4 first, else
+      Opus/WebM; kept on the device and sent in the background (row, then file) on open, online and
+      visible, every 30 s while some wait
+- [ ] Voice notes: Me's "Download my data" leaves out notes still waiting on the device (they are
+      sent, or dropped if refused, the next time the app is online)
+- [x] Voice notes in the app: create the row, then upload to its path
+- [ ] Phase 5: the coach's player handles a row whose upload hasn't landed yet
 - [ ] Phase 5: `voice-note-url` Edge Function (AAL2, consent, expiry ≤ 600 s) and drop the coach's
       direct `storage.objects` read policy (DECISIONS)
 - [ ] When a session ends without the app's own sign-out (the account deleted on another device, a
       revoked session), clear this device's local data too (`onAuthStateChange` → SIGNED_OUT)
-- [ ] Phase 6/7: delete voice notes within 24 h of voice-note consent being withdrawn (brief §15);
+- [ ] Next (voice notes now send; Me promises this): delete voice notes within 24 h of voice-note
+      consent being withdrawn (brief §15);
       sweep folders without a profile (also catches an upload that lands while the account is being deleted:
       Auth's check can't see an upload not yet committed)
 - [ ] Realtime (Phase 5): DELETE events skip RLS, so keep `feedback`/`voice_notes` deletes out of

@@ -343,5 +343,22 @@
     "remindersOn": "Turn on gentle reminders",
     "later": "Not now",
     "loadFailedBody": "Check your connection and try again."
+  },
+  "voice": {
+    "record": "Record a voice note",
+    "why": "Only Grant hears this. Your browser will ask to use the microphone.",
+    "allow": "Use the microphone",
+    "cancel": "Cancel",
+    "close": "Close",
+    "denied": "The microphone is off for this app. You can turn it on in your browser or phone settings.",
+    "unsupported": "This browser can’t record voice notes. A note in words works just as well.",
+    "recording": "Recording a voice note",
+    "elapsed": "{{time}} recorded",
+    "cap": "Up to 2 minutes.",
+    "send": "Send to Grant",
+    "short": "That was a little short to send. Try again when you’re ready.",
+    "failed": "The recording didn’t start. Try again in a moment.",
+    "saveFailed": "That couldn’t be kept on this device. Try again in a moment.",
+    "sent": "Voice note saved. Grant will hear it soon."
   }
 }

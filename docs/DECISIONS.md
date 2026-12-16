@@ -438,6 +438,20 @@ else may cost money without asking first.
   fresh answer, so onboarding on one device isn't repeated on another. The reminders question asks
   for notification permission and persistent storage on the tap; subscribing to push comes with
   `send-reminders` (Phase 6).
+- 2026-12-16 · Voice notes record AAC in MP4 where `MediaRecorder` can, else Opus in WebM, at
+  48 kbps, and store the type the recorder reports (the bare container when its codecs wouldn't
+  pass the database check). A note is kept on the device (IndexedDB, as an ArrayBuffer: Blobs in
+  IndexedDB have been unreliable on iOS) and sent in the background: the row first (its
+  `client_generated_id` makes a resend land once), then the file, because the storage policy only
+  takes a file for the client's own row less than an hour old. A resent row older than 45 minutes
+  without its file is deleted and made again (the delete policy keeps a row whose file arrived, so
+  "nothing deleted" means it's there). A note the server refuses for good (consent withdrawn,
+  logging closed, the 20-a-day cap) leaves the device with its row; Storage answers HTTP 400 with
+  the real status in `statusCode` ("409" already there, "403" refused, checked against local
+  Supabase). A voice note stands on its own (no `feedback_id`): the feeling's feedback may still be
+  queued, and the coach's feed shows both by time. The explanation ("Only Grant hears this.") shows
+  before the browser's first microphone prompt on each device; the microphone only shows to clients
+  who agreed to voice notes, on a browser that records.
 - 2026-12-16 · Download my data fetches each voice note's audio with the client's own session (the
   storage policies let a client read their own folder) instead of the signed URLs the brief
   mentions: nothing shareable is created, and the result is the same. A note whose upload never

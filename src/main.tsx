@@ -8,6 +8,7 @@ import { router } from '@/app/routes';
 import { registerServiceWorker } from '@/app/sw-register';
 import { activateMembership, hasLocalSession } from '@/adapters/auth';
 import { onSynced, startReplaying } from '@/adapters/queue';
+import { startSendingVoiceNotes } from '@/adapters/voiceOutbox';
 import { sendWrite } from '@/adapters/sync';
 import { persistOptions, queryClient } from '@/app/queryClient';
 import { restorePreferences } from '@/app/preferences';
@@ -33,6 +34,8 @@ registerServiceWorker();
 // once some have, the client's screens refetch to show the server's view.
 startReplaying((write, userId) => sendWrite(write, userId));
 onSynced(() => void queryClient.invalidateQueries({ queryKey: ['client'] }));
+// Voice notes saved on this device go up the same way, each once it lands removed from the device.
+startSendingVoiceNotes();
 
 // A client whose activation hasn't gone through yet (offline, a slow network, an invite re-sent
 // after a withdrawal) is activated on a later start, when back online, or back in the foreground.
