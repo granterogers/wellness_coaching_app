@@ -166,3 +166,7 @@ false })` gives a client who hasn't been through it. No test or assertion change
   health data recorded while the link was open. These fixtures ended links months ago but created
   the ended client's screening or rest day today, which no real client could do (an ended client is
   read-only). Each gains one line dating that row inside the link; no test or assertion changes.
+- 2026-12-16 · `playwright.config.ts` (PR `claude/p4-live-e2e`). Adds the `live-chromium` and
+  `live-webkit` projects for `e2e/live/*.spec.ts`, present only with `E2E_LIVE=1`; the existing
+  projects ignore those files and are otherwise unchanged (same devices, retries, timeouts and
+  test files).
