@@ -7,7 +7,8 @@ what to paste where. **Never paste a secret into chat**; add it as a GitHub secr
 _Status: steps are written out in full as each phase reaches them._
 
 1. **Cloudflare account + Pages project** (needed for PR previews, Phase 1).
-2. **Supabase account with `prod` and `staging` projects in London** (Phase 3).
+2. **Supabase account with `prod` and `staging` projects in London** (Phase 3). Claude sets the scheduled
+   jobs' shared secret (`CRON_SECRET` and its Vault copy) itself at deploy; nothing for you to do.
 3. **Resend + DNS records at GoDaddy for `mail.grantrogerswellness.com`** (Phase 3). The
    `invite-client` function then needs the Supabase secrets `RESEND_API_KEY` and, optionally,
    `EMAIL_REPLY_TO` (where client replies go); Claude sets `APP_URL` and `EMAIL_FROM`.

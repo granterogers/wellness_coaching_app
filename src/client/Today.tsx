@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { webHaptics } from '@/adapters/haptics';
+import { canRecord } from '@/adapters/recording';
 import type { QueuedWrite, TickStatus } from '@/shared/queue';
 import { localDateIn, type LocalDate } from '@/shared/time';
 import {
@@ -21,6 +22,7 @@ import { Snackbar } from '@/ui/Snackbar';
 import { EmptyState, ErrorState, Skeleton } from '@/ui/States';
 import { cancel, hold, save, useToday, useWaitingWrites, type TodayData } from './today/data';
 import { useNow } from './useNow';
+import { useMe } from './me/data';
 
 // The sheets (and Vaul) load after the first paint, so they stay out of the initial bundle.
 const FeelSheet = lazy(() => import('./today/FeelSheet').then((m) => ({ default: m.FeelSheet })));
@@ -112,6 +114,9 @@ function TodayLoaded({
   recheck: () => void;
   onBusy: (busy: boolean) => void;
 }) {
+  // The microphone shows only to a client who agreed to send voice notes, on a browser that records.
+  const voiceConsent = useMe().data?.consents.find((c) => c.kind === 'voice_notes')?.granted === true;
+  const [recordable] = useState(canRecord);
   const { t, i18n } = useTranslation();
   const queue = useWaitingWrites();
   const view = todayView(data.items, queue, data.day, i18n.language);
@@ -438,6 +443,7 @@ function TodayLoaded({
             onClose={() => {
               setFeelFor(null);
             }}
+            voice={voiceConsent && recordable}
             onSave={(mood, note) => {
               // Feedback belongs to its tick's day, even if midnight has passed since.
               if (feelFor) save({ kind: 'feedback', id: id(), ...feelFor, mood, note });
