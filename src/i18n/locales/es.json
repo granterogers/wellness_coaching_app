@@ -343,5 +343,25 @@
     "remindersOn": "Activar recordatorios suaves",
     "later": "Ahora no",
     "loadFailedBody": "Revisa tu conexión e inténtalo de nuevo."
+  },
+  "voice": {
+    "record": "Grabar una nota de voz",
+    "why": "Solo Grant la escucha. Tu navegador te pedirá usar el micrófono.",
+    "allow": "Usar el micrófono",
+    "cancel": "Cancelar",
+    "close": "Cerrar",
+    "denied": "El micrófono está desactivado para esta app. Puedes activarlo en los ajustes del navegador o del teléfono.",
+    "unsupported": "Este navegador no puede grabar notas de voz. Una nota escrita sirve igual.",
+    "recording": "Grabando una nota de voz",
+    "elapsed": "{{time}} grabado",
+    "cap": "Hasta 2 minutos.",
+    "send": "Enviar a Grant",
+    "short": "Ha sido un poco corta para enviarla. Vuelve a intentarlo cuando quieras.",
+    "failed": "La grabación no ha empezado. Inténtalo de nuevo en un momento.",
+    "saveFailed": "No se ha podido guardar en este dispositivo. Inténtalo de nuevo en un momento.",
+    "sent": "Nota de voz guardada. Grant la escuchará pronto.",
+    "interrupted": "La grabación se ha detenido. Puedes enviar lo que hay o cancelar.",
+    "empty": "No se ha grabado nada. Inténtalo de nuevo en un momento.",
+    "tooLarge": "Esa nota es demasiado grande para enviarla. Prueba con una más corta."
   }
 }

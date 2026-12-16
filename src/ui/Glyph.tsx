@@ -164,6 +164,13 @@ const UI = {
       <path d="M5 20c1.2-3.6 3.8-5.5 7-5.5s5.8 1.9 7 5.5" />
     </>
   ),
+  // A voice note: a microphone on its stand.
+  mic: (
+    <>
+      <rect x="9" y="3.5" width="6" height="11" rx="3" />
+      <path d="M6 11.5a6 6 0 0 0 12 0M12 17.5v3" />
+    </>
+  ),
   // More: three points in a row, for a practice's details.
   more: (
     <>
