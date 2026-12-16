@@ -408,12 +408,18 @@ test.describe('Delete my account @core', () => {
   async function signInUntilLeaving(page: Page) {
     const session = fakeSession();
     await page.addInitScript(
-      ([key, value, activatedKey]) => {
+      ([key, value, activatedKey, onboardedKey]) => {
         if (location.pathname === '/join') return;
         localStorage.setItem(key, value);
         localStorage.setItem(activatedKey, '1');
+        localStorage.setItem(onboardedKey, '1');
       },
-      [AUTH_STORAGE_KEY, JSON.stringify(session), `grw-activated:${session.user.id}`] as const,
+      [
+        AUTH_STORAGE_KEY,
+        JSON.stringify(session),
+        `grw-activated:${session.user.id}`,
+        `grw-onboarded:${session.user.id}`,
+      ] as const,
     );
   }
 

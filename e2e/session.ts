@@ -30,17 +30,27 @@ export function fakeSession(userId = TEST_USER_ID) {
 }
 
 /**
- * A signed-in, already activated client: what an installed app holds after the first sign-in.
- * Set `activated: false` for a client whose activation never got through.
+ * A signed-in, already activated and onboarded client: what an installed app holds after the first
+ * sign-in. Set `activated: false` for a client whose activation never got through, and
+ * `onboarded: false` for one who hasn't been through onboarding on this device.
  */
-export async function signIn(page: Page, { activated = true }: { activated?: boolean } = {}) {
+export async function signIn(
+  page: Page,
+  { activated = true, onboarded = true }: { activated?: boolean; onboarded?: boolean } = {},
+) {
   const session = fakeSession();
   await page.addInitScript(
-    ([key, value, activatedKey]) => {
+    ([key, value, activatedKey, onboardedKey]) => {
       localStorage.setItem(key, value);
       if (activatedKey) localStorage.setItem(activatedKey, '1');
+      if (onboardedKey) localStorage.setItem(onboardedKey, '1');
     },
-    [AUTH_STORAGE_KEY, JSON.stringify(session), activated ? `grw-activated:${session.user.id}` : ''] as const,
+    [
+      AUTH_STORAGE_KEY,
+      JSON.stringify(session),
+      activated ? `grw-activated:${session.user.id}` : '',
+      onboarded ? `grw-onboarded:${session.user.id}` : '',
+    ] as const,
   );
 }
 

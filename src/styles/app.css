@@ -313,6 +313,59 @@
     justify-items: start;
     animation: step-in var(--dur-quick) var(--ease-standard) both;
   }
+  /* Onboarding: one question per screen, set like sign-in. */
+  .welcome {
+    display: grid;
+    align-content: start;
+  }
+  .welcome > * {
+    inline-size: 100%;
+    max-inline-size: var(--measure);
+    margin-inline: auto;
+  }
+  .welcome-step {
+    display: grid;
+    gap: var(--space-6);
+    justify-items: start;
+    animation: step-in var(--dur-quick) var(--ease-standard) both;
+  }
+  .welcome-step > .field,
+  .welcome-row {
+    justify-self: stretch;
+  }
+  .welcome-step h1:focus {
+    outline: none;
+  }
+  .welcome-row {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .welcome-photo {
+    display: grid;
+    place-items: center;
+    inline-size: var(--welcome-photo);
+    block-size: var(--welcome-photo);
+    border-radius: 50%;
+    background: var(--color-bg-alt);
+    color: var(--color-accent);
+  }
+  .welcome-photo-mark {
+    inline-size: 50%;
+    block-size: 50%;
+  }
+  .welcome-details {
+    resize: vertical;
+    min-block-size: calc(3 * var(--leading-body) + 2 * var(--space-3));
+  }
+  .welcome-note {
+    padding-inline-start: var(--space-4);
+    border-inline-start: var(--hairline) solid var(--color-rule-strong);
+  }
+  .welcome-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
   .join-step > .field {
     justify-self: stretch;
   }
