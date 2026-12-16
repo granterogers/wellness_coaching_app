@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import i18n, { PREFS_KEY } from '@/i18n';
-import { applyTheme, rememberedAt, rememberPreferences, restorePreferences } from './preferences';
+import {
+  applyTheme,
+  rememberedAt,
+  rememberPreferences,
+  restorePreferences,
+  syncPreferences,
+} from './preferences';
 
 const metas = () => [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')];
 
@@ -63,5 +69,33 @@ describe('preferences', () => {
     localStorage.setItem('grw-prefs', 'null');
     restorePreferences();
     expect(document.documentElement.dataset.theme).toBeUndefined();
+  });
+
+  it('an older copy of the account settings never undoes a newer choice on this device', () => {
+    rememberPreferences({ locale: 'es', theme: 'dark' }, 2000);
+    syncPreferences({ locale: 'en', theme: 'light' }, 1000);
+    expect(i18n.language).toBe('es');
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    syncPreferences({ locale: 'en', theme: 'light' }, 3000);
+    expect(i18n.language).toBe('en');
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(rememberedAt()).toBe(3000);
+  });
+
+  it('with a ?lang= link open, the account language does not replace it (the theme still applies)', async () => {
+    await i18n.changeLanguage('es');
+    history.replaceState(null, '', '/today?lang=es');
+    syncPreferences({ locale: 'en', theme: 'dark' }, 5000);
+    expect(i18n.language).toBe('es');
+    expect(document.documentElement.dataset.theme).toBe('dark');
+  });
+
+  it('finds the status-bar tags again when the page has replaced them', () => {
+    applyTheme('dark');
+    document.head.innerHTML = '<meta name="theme-color" content="fresh">';
+    applyTheme('system');
+    expect(metas().map((m) => m.content)).toEqual(['fresh']);
+    applyTheme('dark');
+    expect(metas().map((m) => m.content)).toEqual(['forced-bg']);
   });
 });

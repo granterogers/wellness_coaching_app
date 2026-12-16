@@ -69,23 +69,49 @@ export function useMe() {
   });
 }
 
-export type SaveResult = 'saved' | 'failed';
+/** Saved; refused by the server (it answered no); or not sent (offline, or no answer). */
+export type SaveResult = 'saved' | 'refused' | 'failed';
+
+type Change = Partial<Pick<MeData, 'locale' | 'timezone' | 'reminderTime' | 'remindersEnabled' | 'theme'>>;
+
+/** Saves go one after another, so two quick taps reach the server in the order they were made. */
+let queue: Promise<unknown> = Promise.resolve();
 
 /**
- * Changes the client's own settings: shown at once, then saved; put back if the server says no
- * (offline included). Profile fields and client settings live in two tables.
+ * Changes the client's own settings: shown at once, then saved. If the server says no (or can't be
+ * reached), only the fields this change set are put back, and only where nothing newer has
+ * replaced them. Profile fields and client settings live in two tables.
  */
-export async function saveMe(
-  change: Partial<Pick<MeData, 'locale' | 'timezone' | 'reminderTime' | 'remindersEnabled' | 'theme'>>,
-): Promise<SaveResult> {
+export function saveMe(change: Change): Promise<SaveResult> {
   const userId = localUserId();
-  if (!userId) return 'failed';
+  if (!userId) return Promise.resolve('failed');
   const key = clientKey('me');
-  // Shown in the same tick as the tap (a controlled checkbox needs that); a load on its way is
-  // stopped without putting its old state back over this change.
-  void queryClient.cancelQueries({ queryKey: key }, { revert: false });
+  // Shown in the same tick as the tap (a controlled checkbox needs that). A load on its way is
+  // cancelled first: that puts its earlier state back at once, and this change goes on top.
+  void queryClient.cancelQueries({ queryKey: key });
   const before = queryClient.getQueryData<MeData>(key);
   queryClient.setQueryData<MeData>(key, (d) => d && { ...d, ...change });
+  const result = queue.then(() => send(userId, change));
+  queue = result;
+  return result.then(async (outcome) => {
+    if (outcome !== 'saved' && before) {
+      queryClient.setQueryData<MeData>(key, (d) => {
+        if (!d) return d;
+        const back: Change = {};
+        for (const field of Object.keys(change) as (keyof Change)[])
+          if (d[field] === change[field]) Object.assign(back, { [field]: before[field] });
+        return { ...d, ...back };
+      });
+    }
+    // A new time zone moves "today" on every screen; otherwise only Me needs the server's view.
+    await queryClient.invalidateQueries({
+      queryKey: outcome === 'saved' && change.timezone !== undefined ? ['client', userId] : key,
+    });
+    return outcome;
+  });
+}
+
+async function send(userId: string, change: Change): Promise<SaveResult> {
   try {
     const sb = await supabase();
     const profile = {
@@ -105,12 +131,17 @@ export async function saveMe(
         ? sb.from('client_settings').update(settings).eq('client_id', userId).select('client_id')
         : null,
     ]);
-    if (results.some((r) => r && (r.error || r.data.length === 0))) throw new Error('not saved');
-    return 'saved';
+    return outcomeOf(results.filter((r) => r !== null));
   } catch {
-    queryClient.setQueryData(key, before);
     return 'failed';
   }
+}
+
+/** No answer (status 0) is offline; any other error, or no row changed, is the server saying no. */
+function outcomeOf(results: { error: unknown; status: number; data?: unknown[] | null }[]): SaveResult {
+  if (results.some((r) => r.error && r.status === 0)) return 'failed';
+  if (results.some((r) => r.error || (r.data && r.data.length === 0))) return 'refused';
+  return 'saved';
 }
 
 /** Gives or withdraws a consent: a new event, never an edit (the history stays). */
@@ -119,14 +150,15 @@ export async function setConsent(kind: ConsentKind, granted: boolean): Promise<S
   if (!userId) return 'failed';
   try {
     const sb = await supabase();
-    const { error } = await sb.from('consents').insert({
+    const inserted = await sb.from('consents').insert({
       user_id: userId,
       client_generated_id: crypto.randomUUID(),
       kind,
       granted,
       policy_version: CONSENT_POLICY_VERSION,
     });
-    if (error) return 'failed';
+    const outcome = outcomeOf([inserted]);
+    if (outcome !== 'saved') return outcome;
     // Consent decides what the client can log and what the coach sees: every screen reloads.
     await queryClient.invalidateQueries({ queryKey: ['client', userId] });
     return 'saved';

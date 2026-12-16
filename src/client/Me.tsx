@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { signOut } from '@/adapters/auth';
 import type { Theme } from '@/app/preferences';
@@ -16,6 +16,8 @@ function timeZones(current: string): string[] {
 }
 
 const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+const MESSAGE = { saved: 'me.saved', refused: 'me.refused', failed: 'me.notSaved' } as const;
 
 export function Me() {
   const { t } = useTranslation();
@@ -43,9 +45,9 @@ export function Me() {
 function MeLoaded({ data }: { data: MeData }) {
   const { t } = useTranslation();
   // Kept as a key, so the message follows a switch of language.
-  const [status, setStatus] = useState<'me.saved' | 'me.notSaved' | null>(null);
+  const [status, setStatus] = useState<SaveResult | null>(null);
   const report = (result: SaveResult) => {
-    setStatus(result === 'saved' ? 'me.saved' : 'me.notSaved');
+    setStatus(result);
   };
   const zoneId = useId();
   const reminderId = useId();
@@ -152,7 +154,7 @@ function MeLoaded({ data }: { data: MeData }) {
         </label>
 
         <p className="field-hint" role="status">
-          {status ? t(status) : ''}
+          {status ? t(MESSAGE[status]) : ''}
         </p>
       </section>
 
@@ -175,8 +177,17 @@ function ConsentRow({ kind, consent }: { kind: ConsentKind; consent: Consent | n
   const { t, i18n } = useTranslation();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [outcome, setOutcome] = useState<SaveResult | null>(null);
   const titleId = useId();
+  // Focus follows the step: the question when it opens, the row's button when it closes.
+  const question = useRef<HTMLParagraphElement>(null);
+  const action = useRef<HTMLDivElement>(null);
+  const opened = useRef(false);
+  useEffect(() => {
+    if (confirming) question.current?.focus();
+    else if (opened.current) action.current?.querySelector('button')?.focus();
+    opened.current = confirming;
+  }, [confirming]);
   const day = new Intl.DateTimeFormat(formatLocale(i18n.language), {
     day: 'numeric',
     month: 'long',
@@ -191,11 +202,11 @@ function ConsentRow({ kind, consent }: { kind: ConsentKind; consent: Consent | n
       });
   const change = async (next: boolean) => {
     setBusy(true);
-    setFailed(false);
+    setOutcome(null);
     const result = await setConsent(kind, next);
     setBusy(false);
     setConfirming(false);
-    setFailed(result === 'failed');
+    setOutcome(result);
   };
 
   return (
@@ -205,37 +216,42 @@ function ConsentRow({ kind, consent }: { kind: ConsentKind; consent: Consent | n
       </h3>
       <p className="sheet-body">{t(`me.consent.${kind}.body`)}</p>
       <p className="me-consent-state">{state}</p>
-      {granted && confirming ? (
-        <div className="me-confirm" role="group" aria-labelledby={`${titleId}-confirm`}>
-          <p id={`${titleId}-confirm`}>{t(`me.consent.${kind}.withdrawEffect`)}</p>
-          <Button variant="secondary" loading={busy} onClick={() => void change(false)}>
-            {t('me.withdrawConfirm')}
-          </Button>
+      <div ref={action} className="me-consent-action">
+        {granted && confirming ? (
+          <div className="me-confirm" role="group" aria-labelledby={`${titleId}-confirm`}>
+            <p id={`${titleId}-confirm`} ref={question} tabIndex={-1}>
+              {t(`me.consent.${kind}.withdrawEffect`)}
+            </p>
+            <Button variant="secondary" loading={busy} onClick={() => void change(false)}>
+              {t('me.withdrawConfirm')}
+            </Button>
+            <Button
+              variant="quiet"
+              disabled={busy}
+              onClick={() => {
+                setConfirming(false);
+              }}
+            >
+              {t('me.keep')}
+            </Button>
+          </div>
+        ) : granted ? (
           <Button
-            variant="quiet"
+            variant="secondary"
             onClick={() => {
-              setConfirming(false);
+              setConfirming(true);
             }}
           >
-            {t('me.keep')}
+            {t('me.withdraw')}
           </Button>
-        </div>
-      ) : granted ? (
-        <Button
-          variant="secondary"
-          onClick={() => {
-            setConfirming(true);
-          }}
-        >
-          {t('me.withdraw')}
-        </Button>
-      ) : (
-        <Button variant="secondary" loading={busy} onClick={() => void change(true)}>
-          {t('me.give')}
-        </Button>
-      )}
+        ) : (
+          <Button variant="secondary" loading={busy} onClick={() => void change(true)}>
+            {t('me.give')}
+          </Button>
+        )}
+      </div>
       <p className="field-hint" role="status">
-        {failed ? t('me.notSaved') : ''}
+        {outcome && outcome !== 'saved' ? t(MESSAGE[outcome]) : ''}
       </p>
     </li>
   );

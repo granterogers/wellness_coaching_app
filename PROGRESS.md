@@ -136,6 +136,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Me: language, theme, time zone, daily reminder time, reminders on/off, privacy consents
       (view, withdraw with a confirmation, give again), sign-out. The language and theme apply
       on every screen and are kept on the device for the first paint; dates are British English
+- [ ] Me: a chosen dark theme on a light device shows one light frame before the app script runs
+      (the CSP allows no inline script); fix with a hashed inline script or accept it
 - [ ] Me: download my data (ZIP with fflate) and delete my account (`delete-account`)
 - [ ] Me: language flags (the brief asks for UK and Spanish flags; text labels for now, as the
       design bans emoji: hand-drawn SVG flags need the coach's go-ahead)

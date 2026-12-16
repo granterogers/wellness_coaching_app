@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONSENT_KINDS, consentsByKind, type Consent } from './consent';
+import { SHOWN_CONSENTS, consentsByKind, type Consent } from './consent';
 
 const row = (kind: Consent['kind'], granted: boolean): Consent => ({
   kind,
@@ -10,11 +10,15 @@ const row = (kind: Consent['kind'], granted: boolean): Consent => ({
 });
 
 describe('consentsByKind', () => {
-  it('lists every kind in a fixed order, with null for one never answered', () => {
-    const shown = consentsByKind([row('voice_notes', false), row('health_data', true)]);
-    expect(shown.map((s) => s.kind)).toEqual([...CONSENT_KINDS]);
+  it('lists the shown kinds in a fixed order, with null for one never answered', () => {
+    const shown = consentsByKind([
+      row('voice_notes', false),
+      row('health_data', true),
+      row('reminders', true),
+    ]);
+    expect(shown.map((s) => s.kind)).toEqual([...SHOWN_CONSENTS]);
     expect(shown[0]?.consent?.granted).toBe(true);
     expect(shown[1]?.consent?.granted).toBe(false);
-    expect(shown[2]?.consent).toBeNull();
+    expect(consentsByKind([])[1]?.consent).toBeNull();
   });
 });

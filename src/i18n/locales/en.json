@@ -257,7 +257,7 @@
     "settings": "Settings",
     "language": "Language",
     "timezone": "Time zone",
-    "useDeviceZone": "Use this device’s: {{zone}}",
+    "useDeviceZone": "Use this device’s time zone ({{zone}})",
     "reminderTime": "Daily reminder",
     "reminderHint": "A gentle nudge at this time on days with practices left.",
     "reminderSave": "Save reminder time",
@@ -283,12 +283,8 @@
         "title": "Voice notes",
         "body": "You can send Grant voice notes. Only Grant hears them.",
         "withdrawEffect": "You won’t be able to send voice notes until you give consent again."
-      },
-      "reminders": {
-        "title": "Reminders",
-        "body": "Gentle reminders on this device on days with practices left.",
-        "withdrawEffect": "Reminders stop until you give consent again."
       }
-    }
+    },
+    "refused": "That didn’t save. Try again later, and let Grant know if it keeps happening."
   }
 }

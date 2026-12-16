@@ -22,8 +22,13 @@ interface Server {
   }[];
 }
 
-/** Routes Me's reads and writes, keeping the server's state. `fail` refuses every write. */
-async function routeMe(page: Page, { fail = false }: { fail?: boolean } = {}) {
+/**
+ * Routes Me's reads and writes, keeping the server's state. `fail: 'refused'` answers every write
+ * with an error; `fail: 'offline'` drops it as if the connection were gone.
+ */
+async function routeMe(page: Page, { fail }: { fail?: 'refused' | 'offline' } = {}) {
+  const refuse = (route: Route) =>
+    fail === 'offline' ? route.abort('internetdisconnected') : json(503, { message: 'unavailable' })(route);
   const server: Server = {
     profile: { full_name: 'Ana López', locale: 'en', timezone: 'Europe/London', reminder_time: '08:00:00' },
     settings: { reminders_enabled: true, theme: 'system' },
@@ -43,7 +48,7 @@ async function routeMe(page: Page, { fail = false }: { fail?: boolean } = {}) {
     const req = route.request();
     if (req.method() === 'GET') return json(200, server.profile)(route);
     writes.push({ path: 'profiles', method: req.method(), body: req.postDataJSON() });
-    if (fail) return json(503, { message: 'unavailable' })(route);
+    if (fail) return refuse(route);
     Object.assign(server.profile, req.postDataJSON());
     await json(200, [{ id: 'me' }])(route);
   });
@@ -51,7 +56,7 @@ async function routeMe(page: Page, { fail = false }: { fail?: boolean } = {}) {
     const req = route.request();
     if (req.method() === 'GET') return json(200, server.settings)(route);
     writes.push({ path: 'client_settings', method: req.method(), body: req.postDataJSON() });
-    if (fail) return json(503, { message: 'unavailable' })(route);
+    if (fail) return refuse(route);
     Object.assign(server.settings, req.postDataJSON());
     await json(200, [{ client_id: 'me' }])(route);
   });
@@ -59,7 +64,7 @@ async function routeMe(page: Page, { fail = false }: { fail?: boolean } = {}) {
   await page.route(`${BACKEND}/rest/v1/consents*`, async (route) => {
     const body = route.request().postDataJSON() as { kind: string; granted: boolean; policy_version: string };
     writes.push({ path: 'consents', method: 'POST', body });
-    if (fail) return json(503, { message: 'unavailable' })(route);
+    if (fail) return refuse(route);
     const at = new Date().toISOString();
     server.consents = [
       ...server.consents.filter((c) => c.kind !== body.kind),
@@ -184,11 +189,11 @@ test.describe('Me @core', () => {
   });
 
   test('a change the server refuses is put back, and the client is told', async ({ page }) => {
-    const { writes } = await routeMe(page, { fail: true });
+    const { writes } = await routeMe(page, { fail: 'refused' });
     await page.goto('/me');
     await page.getByRole('group', { name: 'Appearance' }).getByText('Dark').click();
     await expect(
-      page.getByText('That didn’t save. Check your connection and try again.').first(),
+      page.getByText('That didn’t save. Try again later, and let Grant know if it keeps happening.').first(),
     ).toBeVisible();
     await expect(page.getByRole('group', { name: 'Appearance' }).getByLabel('Device')).toBeChecked();
     await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.+/);
@@ -198,5 +203,31 @@ test.describe('Me @core', () => {
     await voice.getByRole('button', { name: 'Give consent' }).click();
     await expect(voice).toContainText('That didn’t save');
     await expect(voice).toContainText('Not given');
+  });
+
+  test('a change that cannot reach the server is put back, and the client is told to check the connection', async ({
+    page,
+  }) => {
+    await routeMe(page, { fail: 'offline' });
+    await page.goto('/me');
+    await page.getByRole('group', { name: 'Appearance' }).getByText('Dark').click();
+    await expect(
+      page.getByText('That didn’t save. Check your connection and try again.').first(),
+    ).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Appearance' }).getByLabel('Device')).toBeChecked();
+    await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.+/);
+  });
+
+  test('the language chosen on this device is there from the first paint, before anything loads', async ({
+    page,
+  }) => {
+    await routeMe(page);
+    await page.goto('/me');
+    await page.getByRole('group', { name: 'Language' }).getByText('Español').click();
+    await expect(page.getByRole('status').first()).toHaveText('Guardado');
+    // Nothing answers now: whatever the page shows comes from this device alone.
+    await page.route(`${BACKEND}/**`, (route) => route.abort('internetdisconnected'));
+    await page.goto('/today', { waitUntil: 'domcontentloaded' });
+    expect(await page.evaluate(() => document.documentElement.lang)).toBe('es');
   });
 });

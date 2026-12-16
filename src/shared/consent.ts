@@ -12,7 +12,13 @@ export interface Consent {
   withdrawn_at: string | null;
 }
 
-/** Each kind's current state, in a fixed order; a kind never answered is null. */
+/**
+ * The consents the client manages in Me (brief §8): health data, and voice notes as a separate
+ * optional one. Reminders have their own on/off switch in settings.
+ */
+export const SHOWN_CONSENTS = ['health_data', 'voice_notes'] as const satisfies readonly ConsentKind[];
+
+/** Each shown kind's current state, in a fixed order; a kind never answered is null. */
 export function consentsByKind(rows: readonly Consent[]): { kind: ConsentKind; consent: Consent | null }[] {
-  return CONSENT_KINDS.map((kind) => ({ kind, consent: rows.find((r) => r.kind === kind) ?? null }));
+  return SHOWN_CONSENTS.map((kind) => ({ kind, consent: rows.find((r) => r.kind === kind) ?? null }));
 }

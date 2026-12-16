@@ -14,6 +14,7 @@ let shipped: { el: HTMLMetaElement; content: string }[] | null = null;
 export function applyTheme(theme: Theme): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
+  if (shipped?.some((m) => !m.el.isConnected)) shipped = null;
   shipped ??= [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')].map((el) => ({
     el,
     content: el.content,
@@ -74,4 +75,14 @@ export function rememberedAt(): number {
 export function restorePreferences(): void {
   const prefs = readPreferences();
   if (prefs.theme) applyTheme(prefs.theme);
+}
+
+/**
+ * The account's language and theme, as last loaded: applied and kept on this device, unless this
+ * device chose since (the copy kept for offline use can be older), or a ?lang= link is open.
+ */
+export function syncPreferences(prefs: { locale: Locale; theme: Theme }, loadedAt: number): void {
+  const linked = typeof location !== 'undefined' && new URLSearchParams(location.search).has('lang');
+  if (loadedAt < rememberedAt()) return;
+  rememberPreferences(linked ? { theme: prefs.theme } : prefs, loadedAt);
 }

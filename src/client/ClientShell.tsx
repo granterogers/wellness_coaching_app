@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { rememberedAt, rememberPreferences } from '@/app/preferences';
+import { syncPreferences } from '@/app/preferences';
 import { UiGlyph, type UiGlyphName } from '@/ui/Glyph';
 import { useMe } from './me/data';
 
@@ -39,8 +39,6 @@ function usePreferences() {
   const locale = data?.locale;
   const theme = data?.theme;
   useEffect(() => {
-    // A copy older than this device's last choice (the one kept offline) changes nothing.
-    if (locale && theme && dataUpdatedAt >= rememberedAt())
-      rememberPreferences({ locale, theme }, dataUpdatedAt);
+    if (locale && theme) syncPreferences({ locale, theme }, dataUpdatedAt);
   }, [locale, theme, dataUpdatedAt]);
 }

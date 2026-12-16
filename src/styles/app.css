@@ -835,17 +835,16 @@
     justify-self: start;
   }
   .me-consent-title {
-    font-size: var(--text-body);
-    line-height: var(--leading-body);
     font-weight: 600;
   }
   .me-consent-state {
-    font-family: var(--font-mono);
-    font-size: var(--text-label);
-    line-height: var(--leading-label);
-    letter-spacing: var(--tracking-label);
-    text-transform: uppercase;
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
     color: var(--color-muted);
+  }
+  .me-consent-action {
+    display: grid;
+    justify-items: start;
   }
   .me-confirm {
     display: flex;

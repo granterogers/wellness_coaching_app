@@ -257,7 +257,7 @@
     "settings": "Ajustes",
     "language": "Idioma",
     "timezone": "Zona horaria",
-    "useDeviceZone": "Usar la de este dispositivo: {{zone}}",
+    "useDeviceZone": "Usar la zona horaria de este dispositivo ({{zone}})",
     "reminderTime": "Recordatorio diario",
     "reminderHint": "Un aviso suave a esta hora los días con prácticas pendientes.",
     "reminderSave": "Guardar la hora del recordatorio",
@@ -266,7 +266,7 @@
     "notSaved": "No se ha guardado. Revisa tu conexión e inténtalo de nuevo.",
     "privacy": "Privacidad",
     "privacyBody": "Lo que has aceptado y cuándo. Puedes cambiar de opinión cuando quieras.",
-    "consentNone": "Sin dar",
+    "consentNone": "No dado",
     "consentGiven": "Dado el {{date}}",
     "consentWithdrawn": "Retirado el {{date}}",
     "withdraw": "Retirar",
@@ -283,12 +283,8 @@
         "title": "Notas de voz",
         "body": "Puedes enviar notas de voz a Grant. Solo Grant las escucha.",
         "withdrawEffect": "No podrás enviar notas de voz hasta que vuelvas a dar tu consentimiento."
-      },
-      "reminders": {
-        "title": "Recordatorios",
-        "body": "Recordatorios suaves en este dispositivo los días con prácticas pendientes.",
-        "withdrawEffect": "Los recordatorios se detienen hasta que vuelvas a dar tu consentimiento."
       }
-    }
+    },
+    "refused": "No se ha guardado. Inténtalo más tarde y avisa a Grant si sigue pasando."
   }
 }
