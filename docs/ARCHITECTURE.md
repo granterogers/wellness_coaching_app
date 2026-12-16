@@ -49,7 +49,7 @@ src/
 
 - Clients: full access to their own rows except coach-only tables.
 - Coach: linked clients by status — invited or withdrawn (profile + status only; withdrawn only
-  while no other coach has the person), active, paused, ended (read-only until retention, and only the health data recorded while they coached: up to the link's last day in the client's zone and before any other coach's invite; a client who deletes their account takes it all with them). Writes programmes, items, practices, sessions, notes.
+  while no other coach has the person), active, paused, ended (read-only until retention, and no health data recorded after the link ended (`ended_at`, fixed when it ends); a client who deletes their account takes it all with them). Writes programmes, items, practices, sessions, notes.
 - Link lifecycle: invited → active (the client's first sign-in, `activate_my_membership`) ⇄ paused
   → ended; invited → withdrawn (coach). Dates follow the status (constraints): invites carry none,
   accepted links a local start date, only ended links an end date. `set_client_status` locks the

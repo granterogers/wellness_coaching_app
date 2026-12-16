@@ -539,10 +539,15 @@ else may cost money without asking first.
 
 Found by the RLS fuzz: an ended link read every health row of the client, so a former coach saw
 their reflections, feedback, screenings, rest days and voice notes from their next coaching too.
-`app.coach_reads_health(client, recorded)` now limits an ended link to rows recorded before the end
-of its last day in the client's profile zone and before any other coach's invite (only one link is
-open at a time, so a later invite means the link had ended). "Recorded" is `created_at`, or
-`updated_at` for reflections, which can be edited later. The coach policies on screenings, rest
-days, feedback, reflections and voice notes, `coach_hears_voice_note`, `mark_voice_note_heard` and
-`mark_health_seen` use it. Ticks need no window: they belong to the coach's own programme, which
-ends with the link. Consent, settings and the profile stay readable, as before.
+Links now carry `ended_at`, stamped by a trigger when the link ends (however it ends) and never
+changed; links that had already ended get the end of their last day in the client's zone. An ended
+link reads rows recorded before `ended_at` (`app.coach_reads_health(client, recorded)`): "recorded"
+is `created_at`, or `updated_at` for reflections, which can be edited later. A fixed moment, so
+neither the next coach resending an invite nor the client changing time zone moves the window (an
+earlier version computed it from those, and the audit showed both could). The coach policies on
+screenings, rest days, feedback, reflections and voice notes, `coach_hears_voice_note`,
+`mark_voice_note_heard` and `mark_health_seen` use it; the unwindowed `coach_reads_voice_notes` is
+gone. Ending or withdrawing a link now ends the coach's live programmes in a trigger, not only in
+`set_client_status`, so ticks and feedback on them can't change afterwards. There is no lower
+bound: a former coach keeps the history they could read while coaching, including what came before
+them. Consent, settings and the profile stay readable, as before.
