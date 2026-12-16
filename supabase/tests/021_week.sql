@@ -3,7 +3,7 @@
 -- Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(29);
+select plan(34);
 
 -- Coach C, unlinked coach C2. A and B active with consent, N active without, W active and withdrew
 -- consent, I invited, E ended (consent), U unlinked.
@@ -221,26 +221,61 @@ select is(pg_temp.week('00000000-0000-4000-8000-0000000005b6', '2026-11-03', '20
 reset role;
 
 -- ---------------------------------------------------------------------------------------------
--- The coach ends B's programme early, today: its last day is today. Today lists nothing from it;
--- the Week keeps only what B ticked that day, never points that can no longer be ticked.
+-- Ended programmes' last days. E's programme ran to its planned end (30 November, unticked): that
+-- day still shows, as consistency counts it.
+select pg_temp.login('00000000-0000-4000-8000-0000000005c0', 'aal2');
+select is(pg_temp.week('00000000-0000-4000-8000-0000000005b7', '2026-11-30', '2026-11-30'),
+          '{2026-11-30:de:-:false}'::text[], 'a programme that ran to its end still shows its unticked last day');
+select is((select count(distinct day)::int from public.week_items('00000000-0000-4000-8000-0000000005b7', '2026-11-24', '2026-11-30')),
+          (select scheduled_days from public.consistency('00000000-0000-4000-8000-0000000005b7', '2026-11-24', '2026-11-30')),
+          'the Week draws every day consistency counts as scheduled');
+-- The coach ends B's and N's current programmes early, today (dated from today, so this never
+-- goes stale). B ticked one of two practices today; N (no consent) too, hidden from the coach.
 reset role;
-insert into public.programme_items (id, programme_id, practice_id, cadence, time_of_day, sort_order, valid_from)
-values ('00000000-0000-4000-8000-0000000005df', '00000000-0000-4000-8000-0000000005e2', '00000000-0000-4000-8000-0000000005f2',
-        'daily', 'evening', 2, '2026-11-03');
-create temp table b_today on commit drop as
-  select (now() at time zone pr.timezone)::date as day from public.profiles pr
-   where pr.id = '00000000-0000-4000-8000-0000000005b2';
-grant select on b_today to public;
+-- One live programme each: the November ones make way (nothing after this reads them).
+delete from public.completions where client_id in ('00000000-0000-4000-8000-0000000005b2', '00000000-0000-4000-8000-0000000005b3');
+delete from public.programmes where id in ('00000000-0000-4000-8000-0000000005e2', '00000000-0000-4000-8000-0000000005e3');
+insert into public.programmes (id, coach_id, client_id, title, starts_on, ends_on, status) values
+  ('00000000-0000-4000-8000-0000000005ea', '00000000-0000-4000-8000-0000000005c0', '00000000-0000-4000-8000-0000000005b2', 'B now', current_date - 5, current_date + 60, 'active'),
+  ('00000000-0000-4000-8000-0000000005eb', '00000000-0000-4000-8000-0000000005c0', '00000000-0000-4000-8000-0000000005b3', 'N now', current_date - 5, current_date + 60, 'active');
+insert into public.programme_items (id, programme_id, practice_id, cadence, time_of_day, sort_order, valid_from) values
+  ('00000000-0000-4000-8000-0000000005a1', '00000000-0000-4000-8000-0000000005ea', '00000000-0000-4000-8000-0000000005f1', 'daily', 'morning', 1, current_date - 5),
+  ('00000000-0000-4000-8000-0000000005a2', '00000000-0000-4000-8000-0000000005ea', '00000000-0000-4000-8000-0000000005f2', 'daily', 'evening', 1, current_date - 5),
+  ('00000000-0000-4000-8000-0000000005a3', '00000000-0000-4000-8000-0000000005eb', '00000000-0000-4000-8000-0000000005f1', 'daily', 'morning', 1, current_date - 5);
+create temp table now_days on commit drop as
+  select pr.id as client, (now() at time zone pr.timezone)::date as day from public.profiles pr
+   where pr.id in ('00000000-0000-4000-8000-0000000005b2', '00000000-0000-4000-8000-0000000005b3');
+grant select on now_days to public;
 insert into public.completions (client_id, programme_item_id, scheduled_for, tz, status, completed_at, client_generated_id)
-select '00000000-0000-4000-8000-0000000005b2', '00000000-0000-4000-8000-0000000005d7', day, 'UTC', 'done', now(), gen_random_uuid()
-  from b_today;
-update public.programmes set status = 'ended' where id = '00000000-0000-4000-8000-0000000005e2';
+select n.client, i.id, n.day, 'UTC', 'done', now(), gen_random_uuid()
+  from now_days n
+  join (values ('00000000-0000-4000-8000-0000000005b2'::uuid, '00000000-0000-4000-8000-0000000005a1'::uuid),
+               ('00000000-0000-4000-8000-0000000005b3'::uuid, '00000000-0000-4000-8000-0000000005a3'::uuid)) i(client, id)
+    on i.client = n.client;
+update public.programmes set status = 'ended'
+ where id in ('00000000-0000-4000-8000-0000000005ea', '00000000-0000-4000-8000-0000000005eb');
 select pg_temp.login('00000000-0000-4000-8000-0000000005b2');
-select is((select pg_temp.days('00000000-0000-4000-8000-0000000005b2', day, day) from b_today), '{}'::text[],
-          'Today lists nothing from a programme ended today');
-select is((select pg_temp.week('00000000-0000-4000-8000-0000000005b2', day, day) from b_today),
-          (select array[day || ':d7:done:false'] from b_today),
-          'the Week keeps the tick from its last day and drops what can''t be ticked any more');
+select is((select pg_temp.week(client, day - 1, day) from now_days where client = '00000000-0000-4000-8000-0000000005b2'),
+          (select array[(day - 1) || ':a1:-:false', (day - 1) || ':a2:-:false', day || ':a1:done:false']
+             from now_days where client = '00000000-0000-4000-8000-0000000005b2'),
+          'ended early today: the Week keeps today''s tick and drops what can''t be ticked any more');
+reset role;
+select pg_temp.login('00000000-0000-4000-8000-0000000005c0', 'aal2');
+select is((select pg_temp.week(client, day - 1, day) from now_days where client = '00000000-0000-4000-8000-0000000005b2'),
+          (select array[(day - 1) || ':a1:-:false', (day - 1) || ':a2:-:false', day || ':a1:done:false']
+             from now_days where client = '00000000-0000-4000-8000-0000000005b2'),
+          'the coach with consent sees the same');
+select is((select pg_temp.week(client, day - 1, day) from now_days where client = '00000000-0000-4000-8000-0000000005b3'),
+          (select array[(day - 1) || ':a3:-:false'] from now_days where client = '00000000-0000-4000-8000-0000000005b3'),
+          'without consent the hidden tick changes nothing: the day reads as if nothing were ticked');
+reset role;
+select pg_temp.login('00000000-0000-4000-8000-0000000005c0');
+select is((select pg_temp.week(client, day - 1, day) from now_days where client = '00000000-0000-4000-8000-0000000005b2'),
+          '{}'::text[], 'the coach without MFA still sees nothing');
+reset role;
+select pg_temp.login('00000000-0000-4000-8000-0000000005c9', 'aal2');
+select is((select pg_temp.week(client, day - 1, day) from now_days where client = '00000000-0000-4000-8000-0000000005b2'),
+          '{}'::text[], 'another coach still sees nothing');
 reset role;
 
 -- ---------------------------------------------------------------------------------------------
