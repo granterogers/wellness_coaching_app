@@ -559,3 +559,24 @@ then took the tick back (held for undo, then sent). The practice card now ignore
 400 ms of a tap that ticked it (`DOUBLE_TAP_MS`), about a double-tap interval and well under the
 pause before anyone deliberately takes a tick back. Taps after "not done yet" are not limited, so
 tapping straight back still restores the tick. Found by the live e2e (`e2e/live/ticks.spec.ts`).
+
+## 2026-12-16 · Attention flags: what each rule reads
+
+The roster's flags (brief §7) are worked out in `src/shared/flags.ts` from the facts the
+`coach_client_summary` view returns (a security-invoker view, so the coach's own RLS decides what
+it holds). Where the brief leaves room:
+
+- **No activity**: a tick, a feeling, a voice note, a rest day or a reflection all count. The flag
+  shows when the client's local today is 2 or more days after their last one (or after coaching
+  started, if nothing yet), only while the link is active and a programme is live.
+- **Mood**: the 7-day mean of individual feelings against the 28-day mean, with at least 3 feelings
+  in the 7 days.
+- **Low week**: from Wednesday, done ÷ due over Monday to yesterday (today isn't over), rest days
+  left out; partly done counts as done.
+- **Health info updated** (from the Phase 3 decision) joins the list. Data flags never show while
+  the coach can't read the data (consent withdrawn); "consent withdrawn" shows instead.
+- Order: consent, voice note, no activity, mood, low week, health, invite. The roster sorts by the
+  most urgent flag, then the number of flags, then name.
+
+Every flag has a seeded example (Sam, Lucía, Priya, Mei, Tomás), checked against the real view by
+`e2e/live/flags.spec.ts`.

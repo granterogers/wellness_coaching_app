@@ -231,6 +231,15 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] Consistency: decide whether days while logging is paused (consent withdrawn) or the link is
       paused should leave the count, as rest days do (today they count as scheduled)
 
+## Phase 5: Coach core
+
+- [x] Attention flags (brief §7) in `src/shared/flags.ts` (unit + property tests), the
+      `coach_client_summary` view (security invoker; pgTAP `031`, added to the RLS fuzz), and a
+      seeded example of every flag (new seed clients Tomás and Mei), checked live
+      (`e2e/live/flags.spec.ts`). DECISIONS 2026-12-16
+- [ ] Roster (sparklines, realtime), client detail, programme editor, practice library, client
+      management, usage panel; coach e2e + axe
+
 ## Phase 5–7
 
 - [ ] Seed sessions, including a reschedule chain (brief §18)

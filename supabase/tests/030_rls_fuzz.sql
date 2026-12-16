@@ -122,6 +122,7 @@ create temp table fuzz_rel (rel text primary key, owner_sql text not null, coach
                             keys text[] not null, writable boolean not null);
 insert into fuzz_rel values
   ('public.client_settings', 't.client_id', 'null::uuid', '{client_id}', true),
+  ('public.coach_client_summary', 't.client_id', 't.coach_id', '{coach_id,client_id}', false),
   ('public.coach_clients', 't.client_id', 't.coach_id', '{coach_id,client_id}', true),
   ('public.coach_health_reviews', 't.client_id', 't.coach_id', '{coach_id,client_id}', true),
   ('public.completions', 't.client_id',
@@ -226,6 +227,11 @@ begin
     return f.coach = a.id;
   end if;
   st := pg_temp.link(a.id, f.owner);
+  if f.rel = 'public.coach_client_summary' then
+    -- The roster: the coach's own links whose client's profile they may see (rule below).
+    if f.coach <> a.id then return false; end if;
+    f.rel := 'public.profiles';
+  end if;
   if f.rel = 'public.profiles' then
     -- Invited or withdrawn: profile and status only; withdrawn only while no other coach has them.
     return st in ('invited', 'active', 'paused', 'ended')
