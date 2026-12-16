@@ -1,0 +1,256 @@
+import { expect, test, type Page, type Route } from '@playwright/test';
+import { BACKEND, blockBackend, routeTodayReads, signIn, TEST_USER_ID } from './session';
+
+const answer = (status: number, body: unknown) => (route: Route) =>
+  route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+
+interface Sent {
+  profile: unknown[];
+  consents: { kind: string; granted: boolean; policy_version: string }[];
+  screenings: Record<string, unknown>[];
+}
+
+/**
+ * A new client's back end: the profile from the invite, no consent and no screening yet. Writes
+ * are recorded and reflected in later reads, as the database would.
+ */
+async function newClient(
+  page: Page,
+  { consents = [] as { kind: string; granted: boolean }[], screened = false } = {},
+): Promise<Sent> {
+  const sent: Sent = { profile: [], consents: [], screenings: [] };
+  const profile = { full_name: 'Ana López', locale: 'en', timezone: 'Europe/London', reminder_time: null };
+  await blockBackend(page);
+  await routeTodayReads(page);
+  await page.route(`${BACKEND}/rest/v1/profiles*`, async (route) => {
+    if (route.request().method() === 'PATCH') {
+      const change = route.request().postDataJSON() as Record<string, unknown>;
+      sent.profile.push(change);
+      Object.assign(profile, change);
+      return answer(200, [{ id: TEST_USER_ID }])(route);
+    }
+    return answer(200, profile)(route);
+  });
+  const current = consents.map((c) => ({
+    ...c,
+    policy_version: '2026-12',
+    granted_at: c.granted ? '2026-12-16T09:00:00Z' : null,
+    withdrawn_at: c.granted ? null : '2026-12-16T09:00:00Z',
+  }));
+  await page.route(`${BACKEND}/rest/v1/current_consents*`, (route) => answer(200, current)(route));
+  await page.route(`${BACKEND}/rest/v1/consents*`, async (route) => {
+    const row = route.request().postDataJSON() as Sent['consents'][number];
+    sent.consents.push(row);
+    current.splice(0, current.length, ...current.filter((c) => c.kind !== row.kind), {
+      ...row,
+      granted_at: null,
+      withdrawn_at: null,
+    });
+    return route.fulfill({ status: 201 });
+  });
+  await page.route(`${BACKEND}/rest/v1/screenings*`, async (route) => {
+    if (route.request().method() === 'POST') {
+      sent.screenings.push(route.request().postDataJSON() as Record<string, unknown>);
+      return route.fulfill({ status: 201 });
+    }
+    return answer(200, screened || sent.screenings.length > 0 ? [{ id: 1 }] : [])(route);
+  });
+  return sent;
+}
+
+const onboardedFlag = (page: Page) =>
+  page.evaluate((id) => localStorage.getItem(`grw-onboarded:${id}`), TEST_USER_ID);
+
+test.describe('Onboarding @core', () => {
+  test('a new client is welcomed, answers each step and lands on Today', async ({ page }) => {
+    const sent = await newClient(page);
+    await signIn(page, { onboarded: false });
+    await page.goto('/today');
+
+    await expect(page).toHaveURL(/\/welcome$/);
+    const hello = page.getByRole('heading', { level: 1, name: 'Welcome, Ana López' });
+    await expect(hello).toBeFocused();
+    await expect(page.getByRole('img', { name: 'Grant' })).toBeVisible();
+    await page.getByRole('button', { name: 'Let’s begin' }).click();
+
+    await expect(page.getByRole('heading', { level: 1, name: 'A little about you' })).toBeFocused();
+    await page.getByRole('textbox', { name: 'Your name' }).fill('Ana');
+    await page.getByLabel('Daily reminder').fill('07:30');
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Your health information' })).toBeFocused();
+    const health = page.getByRole('checkbox', { name: /using my health information/ });
+    const voice = page.getByRole('checkbox', { name: /voice notes/ });
+    await expect(health).not.toBeChecked();
+    await expect(voice).toBeDisabled();
+    await health.check();
+    await voice.check();
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Before you start' })).toBeFocused();
+    await expect(page.getByText('This is coaching, not medical treatment.')).toBeVisible();
+    await page.getByRole('button', { name: 'I understand' }).click();
+    await expect(page.getByText('Answer each question to carry on.')).toBeVisible();
+    expect(sent.screenings).toEqual([]);
+    const ask = (q: RegExp) => page.getByRole('group', { name: q });
+    await ask(/injury/)
+      .getByText('Yes', { exact: true })
+      .click();
+    await ask(/health condition/)
+      .getByText('No', { exact: true })
+      .click();
+    await ask(/pregnant/)
+      .getByText('No', { exact: true })
+      .click();
+    await page.getByRole('textbox', { name: /Anything else/ }).fill('Left knee, after running');
+    await page.getByRole('button', { name: 'I understand' }).click();
+
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Add the app to your Home Screen' }),
+    ).toBeFocused();
+    await page.getByRole('button', { name: 'Not now' }).click();
+
+    await expect(page).toHaveURL(/\/today$/);
+    await expect(page.getByRole('navigation')).toBeVisible();
+    expect(sent.profile).toEqual([{ full_name: 'Ana', reminder_time: '07:30' }]);
+    expect(sent.consents.map((c) => [c.kind, c.granted, c.policy_version])).toEqual([
+      ['health_data', true, '2026-12'],
+      ['voice_notes', true, '2026-12'],
+    ]);
+    expect(sent.screenings).toEqual([
+      expect.objectContaining({
+        client_id: TEST_USER_ID,
+        has_injury: true,
+        has_condition: false,
+        is_pregnant: false,
+        details: 'Left knee, after running',
+        policy_version: '2026-12',
+      }),
+    ]);
+    expect(await onboardedFlag(page)).toBe('1');
+    // Back to Today next time, with no detour.
+    await page.goto('/welcome');
+    await expect(page).toHaveURL(/\/today$/);
+  });
+
+  test('declining health consent records it, asks no health questions, and still lands on Today', async ({
+    page,
+  }) => {
+    const sent = await newClient(page);
+    await signIn(page, { onboarded: false });
+    await page.goto('/welcome');
+    await page.getByRole('button', { name: 'Let’s begin' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByText('Without this you can look around')).toBeVisible();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Before you start' })).toBeVisible();
+    await expect(page.getByRole('group', { name: /injury/ })).toHaveCount(0);
+    await page.getByRole('button', { name: 'I understand' }).click();
+    await page.getByRole('button', { name: 'Not now' }).click();
+    await expect(page).toHaveURL(/\/today$/);
+    // Only the suggested reminder time, kept as it was offered.
+    expect(sent.profile).toEqual([{ reminder_time: '08:00' }]);
+    expect(sent.consents.map((c) => [c.kind, c.granted])).toEqual([['health_data', false]]);
+    expect(sent.screenings).toEqual([]);
+  });
+
+  test('a client who agreed but closed the app before the screening picks up there', async ({ page }) => {
+    await newClient(page, { consents: [{ kind: 'health_data', granted: true }] });
+    await signIn(page, { onboarded: false });
+    await page.goto('/today');
+    await expect(page).toHaveURL(/\/welcome$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Before you start' })).toBeVisible();
+    await expect(page.getByRole('group', { name: /injury/ })).toBeVisible();
+  });
+
+  test('a client already onboarded (on another device) stays on Today, and this device remembers', async ({
+    page,
+  }) => {
+    await newClient(page, { consents: [{ kind: 'health_data', granted: true }], screened: true });
+    await signIn(page, { onboarded: false });
+    await page.goto('/today');
+    await expect(page.getByRole('navigation')).toBeVisible();
+    await expect.poll(() => onboardedFlag(page)).toBe('1');
+    await expect(page).toHaveURL(/\/today$/);
+  });
+
+  test('a name is needed, and a save that fails says so and stays on the step', async ({ page }) => {
+    const sent = await newClient(page);
+    await page.route(`${BACKEND}/rest/v1/profiles*`, async (route) => {
+      if (route.request().method() === 'PATCH') return route.abort('internetdisconnected');
+      return answer(200, {
+        full_name: 'Ana López',
+        locale: 'en',
+        timezone: 'Europe/London',
+        reminder_time: null,
+      })(route);
+    });
+    await signIn(page, { onboarded: false });
+    await page.goto('/welcome');
+    await page.getByRole('button', { name: 'Let’s begin' }).click();
+    const name = page.getByRole('textbox', { name: 'Your name' });
+    await name.fill('  ');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByText('Add your name to carry on.')).toBeVisible();
+    await expect(name).toHaveAttribute('aria-invalid', 'true');
+    await name.fill('Ana');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByRole('status')).toHaveText(
+      'That didn’t save. Check your connection and try again.',
+    );
+    await expect(page.getByRole('heading', { level: 1, name: 'A little about you' })).toBeVisible();
+    expect(sent.consents).toEqual([]);
+  });
+});
+
+test.describe('Onboarding in the installed app', () => {
+  test('ends by asking about reminders, which asks the browser on the tap', async ({ page }) => {
+    await page.addInitScript(() => {
+      const real = window.matchMedia.bind(window);
+      window.matchMedia = (q: string) =>
+        q === '(display-mode: standalone)'
+          ? ({
+              matches: true,
+              media: q,
+              onchange: null,
+              addEventListener: () => undefined,
+              removeEventListener: () => undefined,
+              dispatchEvent: () => false,
+            } as unknown as MediaQueryList)
+          : real(q);
+      const asked: string[] = [];
+      Object.assign(window, { __asked: asked });
+      Object.defineProperty(window, 'Notification', {
+        value: {
+          permission: 'default',
+          requestPermission: () => {
+            asked.push('notifications');
+            return Promise.resolve('granted');
+          },
+        },
+      });
+    });
+    await newClient(page, { consents: [{ kind: 'health_data', granted: true }] });
+    await signIn(page, { onboarded: false });
+    await page.goto('/welcome');
+    await page
+      .getByRole('group', { name: /injury/ })
+      .getByText('No', { exact: true })
+      .click();
+    await page
+      .getByRole('group', { name: /health condition/ })
+      .getByText('No', { exact: true })
+      .click();
+    await page
+      .getByRole('group', { name: /pregnant/ })
+      .getByText('No', { exact: true })
+      .click();
+    await page.getByRole('button', { name: 'I understand' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Gentle reminders' })).toBeFocused();
+    await page.getByRole('button', { name: 'Turn on gentle reminders' }).click();
+    await expect(page).toHaveURL(/\/today$/);
+    expect(await page.evaluate(() => (window as unknown as { __asked: string[] }).__asked)).toEqual([
+      'notifications',
+    ]);
+  });
+});

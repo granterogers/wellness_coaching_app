@@ -422,6 +422,17 @@ else may cost money without asking first.
   own audit log (`auth.audit_log_entries`, no link to the user) keeps sign-in events with the email
   address and IP, and Resend keeps its log of the invite email. Production turns off Auth's
   database audit log (Phase 7 checklist) and relies on Resend's own retention.
+- 2026-12-16 · Onboarding needs no new column: it is due while the client has never answered the
+  health-data consent, or agreed but has no screening (the app closed between the two, so it picks
+  up at the screening). Declining is allowed and recorded (`granted = false`): the client can look
+  around, can't log, and can agree later in Me; the screening, being health data, waits for
+  consent. The answer is remembered on the device (`grw-onboarded:<id>`), so the installed app
+  never waits on the network to open; without it, client screens wait at most 2 s for the server
+  (the client library retries a failed request for several seconds) and then open, moving to
+  onboarding if the answer, when it comes, says so. A saved "not done" waits for the server's
+  fresh answer, so onboarding on one device isn't repeated on another. The reminders question asks
+  for notification permission and persistent storage on the tap; subscribing to push comes with
+  `send-reminders` (Phase 6).
 - 2026-12-16 · Download my data fetches each voice note's audio with the client's own session (the
   storage policies let a client read their own folder) instead of the signed URLs the brief
   mentions: nothing shareable is created, and the result is the same. A note whose upload never

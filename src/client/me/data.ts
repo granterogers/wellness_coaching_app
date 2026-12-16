@@ -72,7 +72,9 @@ export function useMe() {
 /** Saved; refused by the server (it answered no); or not sent (offline, or no answer). */
 export type SaveResult = 'saved' | 'refused' | 'failed';
 
-type Change = Partial<Pick<MeData, 'locale' | 'timezone' | 'reminderTime' | 'remindersEnabled' | 'theme'>>;
+type Change = Partial<
+  Pick<MeData, 'fullName' | 'locale' | 'timezone' | 'reminderTime' | 'remindersEnabled' | 'theme'>
+>;
 
 /** A save with no answer by then counts as not sent, so one stalled request can't hold the rest. */
 export const SAVE_TIMEOUT_MS = 15_000;
@@ -135,6 +137,7 @@ async function send(userId: string, change: Change): Promise<SaveResult> {
   try {
     const sb = await supabase();
     const profile = {
+      ...(change.fullName !== undefined && { full_name: change.fullName }),
       ...(change.locale !== undefined && { locale: change.locale }),
       ...(change.timezone !== undefined && { timezone: change.timezone }),
       ...(change.reminderTime !== undefined && { reminder_time: change.reminderTime }),

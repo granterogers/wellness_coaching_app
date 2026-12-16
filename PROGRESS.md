@@ -153,7 +153,15 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       and IP: DECISIONS), and check a deleted test client leaves nothing in `auth.*`
 - [ ] Me: language flags (the brief asks for UK and Spanish flags; text labels for now, as the
       design bans emoji: hand-drawn SVG flags need the coach's go-ahead)
-- [ ] Onboarding, voice recorder
+- [x] Onboarding (`/welcome`): welcome with the coach's photo slot, name / language / reminder
+      time, health-data consent (not pre-ticked; voice notes separate and optional), the screening
+      with the "coaching, not medical treatment" note, then the install guide in a browser or the
+      reminders question in the installed app; lands on Today. Shown when no health-data answer
+      exists, or after consent with no screening; remembered on the device
+- [ ] Onboarding: the coach's own photograph for the welcome screen (the mark stands in)
+- [ ] Phase 6: subscribe to push once permission is granted (onboarding asks; nothing subscribes
+      yet), and offer "Turn on gentle reminders" in Me for clients who onboarded in a browser
+- [ ] Voice recorder
 - [ ] Voice notes in the app: create the row, then upload to its path; the player handles a row
       whose upload hasn't landed
       (ship with the job that deletes sent notes within 24 h of withdrawn consent: Me already

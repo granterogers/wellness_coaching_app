@@ -11,25 +11,15 @@ import {
   CODE_LENGTH,
   emailFromHash,
   isPlausibleEmail,
-  joinPlatform,
   normaliseEmail,
   RESEND_COOLDOWN_S,
   resendRemaining,
-  type JoinPlatform,
 } from '@/shared/join';
 import { sendCode, verifyCode } from '@/adapters/auth';
 import { takeDeletedFlag } from './me/deleteAccount';
+import { detectPlatform } from './platform';
 
 type Step = 'install' | 'email' | 'code';
-
-function detectPlatform(): JoinPlatform {
-  const nav = navigator as Navigator & { standalone?: boolean };
-  return joinPlatform({
-    userAgent: nav.userAgent,
-    maxTouchPoints: nav.maxTouchPoints,
-    standalone: nav.standalone === true || matchMedia('(display-mode: standalone)').matches,
-  });
-}
 
 /** Ticks once a second until `until` (a timestamp) has passed, then stops. */
 function useNow(until: number | null) {

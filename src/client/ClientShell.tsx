@@ -1,9 +1,11 @@
-import { useEffect } from 'react';
-import { NavLink, Outlet } from 'react-router';
+import { useEffect, useState } from 'react';
+import { Navigate, NavLink, Outlet } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { syncPreferences } from '@/app/preferences';
 import { UiGlyph, type UiGlyphName } from '@/ui/Glyph';
+import { Loading } from '@/app/Loading';
 import { useMe } from './me/data';
+import { markOnboarded, useOnboarding } from './onboarding/data';
 
 const TABS: { path: string; key: 'today' | 'week' | 'sessions' | 'me'; glyph: UiGlyphName }[] = [
   { path: '/today', key: 'today', glyph: 'today' },
@@ -12,10 +14,36 @@ const TABS: { path: string; key: 'today' | 'week' | 'sessions' | 'me'; glyph: Ui
   { path: '/me', key: 'me', glyph: 'me' },
 ];
 
+/** How long a client screen waits to learn whether onboarding comes first. */
+const GATE_WAIT_MS = 2000;
+
 /** The client app: one screen at a time above the bottom tabs Today · Week · Sessions · Me (brief §8). */
 export function ClientShell() {
   const { t } = useTranslation();
   usePreferences();
+  const onboarding = useOnboarding();
+  // Once the screens are showing, a later reload (a retry while offline) never hides them again.
+  const [open, setOpen] = useState(false);
+  if (!open && (onboarding === 'done' || onboarding === 'unknown')) setOpen(true);
+  useEffect(() => {
+    if (onboarding === 'done') markOnboarded();
+  }, [onboarding]);
+  // A slow answer (the client library retries a failed request for a while) never holds the app
+  // for long: it opens, and moves to onboarding if the answer, when it comes, says so.
+  useEffect(() => {
+    if (open) return;
+    const id = setTimeout(() => {
+      setOpen(true);
+    }, GATE_WAIT_MS);
+    return () => {
+      clearTimeout(id);
+    };
+  }, [open]);
+  // A client who hasn't onboarded goes there first; can't tell (offline): the app opens anyway.
+  if (onboarding !== 'done' && onboarding !== 'unknown' && onboarding !== 'loading') {
+    return <Navigate to="/welcome" replace />;
+  }
+  if (!open) return <Loading />;
   return (
     <div className="client-shell">
       <div className="client-screen">
@@ -34,7 +62,7 @@ export function ClientShell() {
 }
 
 /** The client's language and theme, as saved on their account, on every screen (and this device). */
-function usePreferences() {
+export function usePreferences() {
   const { data, dataUpdatedAt } = useMe();
   const locale = data?.locale;
   const theme = data?.theme;

@@ -156,3 +156,8 @@ any such line exists.
 - 2026-12-16 · `e2e/me.spec.ts` (PR `claude/p4-delete-account`). The import line gains
   `AUTH_STORAGE_KEY` and `fakeSession` for the new delete-account tests; no existing test or
   assertion changes.
+- 2026-12-16 · `e2e/session.ts` and `e2e/me.spec.ts` (PR `claude/p4-onboarding`). Client screens
+  now send a client who hasn't onboarded to `/welcome`. `signIn` (and the delete-account tests' own
+  sign-in) also record the client as onboarded on the device, as an installed app holds after its
+  first sign-in, so tests about other screens land where they did; `signIn(page, { onboarded:
+false })` gives a client who hasn't been through it. No test or assertion changes.

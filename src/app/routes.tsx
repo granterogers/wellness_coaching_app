@@ -13,6 +13,8 @@ import { RequireSession, SignedOutOnly } from '@/app/RequireSession';
 // Coach and styleguide code is lazy-loaded so it never ships in the client's initial bundle.
 const CoachApp = lazy(() => import('@/coach/CoachApp'));
 const Styleguide = lazy(() => import('@/app/Styleguide'));
+// Onboarding shows once per client, so it loads only when needed.
+const Welcome = lazy(() => import('@/client/Welcome'));
 
 export const router = createBrowserRouter([
   { path: '/', element: <Navigate to="/today" replace /> },
@@ -28,6 +30,16 @@ export const router = createBrowserRouter([
       { path: '/sessions', element: <Sessions /> },
       { path: '/me', element: <Me /> },
     ],
+  },
+  {
+    path: '/welcome',
+    element: (
+      <RequireSession>
+        <Suspense fallback={<Loading />}>
+          <Welcome />
+        </Suspense>
+      </RequireSession>
+    ),
   },
   {
     path: '/join',

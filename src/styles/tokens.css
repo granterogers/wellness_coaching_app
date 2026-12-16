@@ -90,6 +90,7 @@
   --code-box: 40px; /* 6 × 40 + 5 × 8 = 280: fits a 320 px screen inside 20 px gutters */
   --code-gap: 32px;
   --brand-mark: 28px;
+  --welcome-photo: 112px; /* the coach's photograph on the first onboarding screen */
   --join-top-desktop: 96px; /* /join on wide screens: a fixed top, so steps don't shift */
   --qr-size: 192px; /* coach authenticator QR code */
   --qr-quiet: 16px; /* the light margin a QR reader needs around the code */
