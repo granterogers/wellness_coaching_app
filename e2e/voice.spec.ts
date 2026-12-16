@@ -3,7 +3,8 @@ import { BACKEND, blockBackend, signIn, TEST_USER_ID } from './session';
 
 // Voice notes from the feeling sheet (brief §8), with a stand-in microphone and recorder so the
 // same tests run in Chromium and WebKit: who hears it, recording, the cap, cancel, a refused
-// microphone, and a note that waits on the device until the connection is back.
+// microphone, an interrupted recording, a sheet that can't be swiped away mid-recording, and a
+// note that waits on the device until the connection is back.
 
 test.use({ serviceWorkers: 'block' });
 
@@ -15,15 +16,17 @@ interface Mic {
   types?: string[];
   /** The microphone's answer. */
   permission?: 'granted' | 'denied';
+  /** How many bytes a recording comes to. */
+  bytes?: number;
 }
 
 /** Replaces the browser's microphone and MediaRecorder before the app loads. */
 async function standInMic(
   page: Page,
-  { types = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4'], permission = 'granted' }: Mic = {},
+  { types = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4'], permission = 'granted', bytes = 2048 }: Mic = {},
 ) {
   await page.addInitScript(
-    ({ types, permission }) => {
+    ({ types, permission, bytes }) => {
       const w = window as unknown as Record<string, unknown>;
       w.__micOpen = 0;
       Object.defineProperty(navigator, 'mediaDevices', {
@@ -32,15 +35,19 @@ async function standInMic(
           getUserMedia: () => {
             if (permission === 'denied') return Promise.reject(new DOMException('no', 'NotAllowedError'));
             w.__micOpen = (w.__micOpen as number) + 1;
-            return Promise.resolve({
-              getTracks: () => [
-                {
-                  stop: () => {
-                    w.__micOpen = (w.__micOpen as number) - 1;
-                  },
-                },
-              ],
+            let live = true;
+            const track = Object.assign(new EventTarget(), {
+              stop: () => {
+                if (!live) return;
+                live = false;
+                w.__micOpen = (w.__micOpen as number) - 1;
+              },
             });
+            // Something else taking the microphone (a call, the screen locking) ends the track.
+            w.__interrupt = () => {
+              track.dispatchEvent(new Event('ended'));
+            };
+            return Promise.resolve({ getTracks: () => [track] });
           },
         },
       });
@@ -58,16 +65,17 @@ async function standInMic(
           this.state = 'recording';
         }
         stop() {
+          if (this.state === 'inactive') return;
           this.state = 'inactive';
           const data = new Event('dataavailable') as Event & { data: Blob };
-          data.data = new Blob([new Uint8Array(2048)], { type: this.mimeType });
+          data.data = new Blob([new Uint8Array(bytes)], { type: this.mimeType });
           this.dispatchEvent(data);
           this.dispatchEvent(new Event('stop'));
         }
       }
       w.MediaRecorder = StandInRecorder;
     },
-    { types, permission },
+    { types, permission, bytes },
   );
 }
 
@@ -334,5 +342,89 @@ test.describe('Voice notes @core', () => {
     // Sent again, the row was already there (23505): the same row, and its file.
     expect(sent.rows).toHaveLength(1);
     expect(sent.uploads[0]?.path).toBe(sent.rows[0]?.storage_path);
+  });
+
+  test('a recording something else stops can still be sent, as far as it got', async ({ page }) => {
+    await standInMic(page);
+    const { sent } = await routeVoice(page);
+    await page.addInitScript(() => {
+      localStorage.setItem('grw-mic-asked', '1');
+    });
+    const sheet = await openSheet(page);
+    await sheet.getByRole('button', { name: 'Record a voice note' }).click();
+    await expect(sheet.getByRole('button', { name: 'Send to Grant' })).toBeEnabled();
+    await page.clock.runFor(6200);
+    await page.evaluate(() => {
+      (window as unknown as { __interrupt: () => void }).__interrupt();
+    });
+    await expect(sheet.getByRole('status')).toHaveText(
+      'The recording stopped. You can send what there is, or cancel.',
+    );
+    expect(await micOpen(page)).toBe(0);
+    await page.clock.runFor(10_000); // the clock stays where the recording stopped
+    await expect(sheet.getByText('0:06')).toBeVisible();
+    await sheet.getByRole('button', { name: 'Send to Grant' }).click();
+    await expect(sheet.getByRole('status')).toHaveText('Voice note saved. Grant will hear it soon.');
+    await expect.poll(() => sent.uploads.length).toBe(1);
+    expect(sent.rows[0]).toMatchObject({ duration_sec: 6 });
+  });
+
+  test('mid-recording, Escape or a tap outside leaves the sheet and the recording alone', async ({
+    page,
+  }) => {
+    await standInMic(page);
+    await routeVoice(page);
+    await page.addInitScript(() => {
+      localStorage.setItem('grw-mic-asked', '1');
+    });
+    const sheet = await openSheet(page);
+    await sheet.getByRole('button', { name: 'Record a voice note' }).click();
+    await expect(sheet.getByRole('button', { name: 'Send to Grant' })).toBeEnabled();
+    await page.keyboard.press('Escape');
+    await page.mouse.click(10, 10);
+    await page.clock.runFor(1000);
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByRole('button', { name: 'Send to Grant' })).toBeEnabled();
+    expect(await micOpen(page)).toBe(1);
+
+    await sheet.getByRole('button', { name: 'Cancel' }).click();
+    expect(await micOpen(page)).toBe(0);
+    await page.keyboard.press('Escape');
+    // The page's clock is still: move it on until the sheet's closing has run.
+    await expect
+      .poll(async () => {
+        await page.clock.runFor(500);
+        return sheet.isVisible();
+      })
+      .toBe(false);
+  });
+
+  test('a recording that captured nothing is not kept', async ({ page }) => {
+    await standInMic(page, { bytes: 0 });
+    const { sent } = await routeVoice(page);
+    await page.addInitScript(() => {
+      localStorage.setItem('grw-mic-asked', '1');
+    });
+    const sheet = await openSheet(page);
+    await sheet.getByRole('button', { name: 'Record a voice note' }).click();
+    await page.clock.runFor(3000);
+    await sheet.getByRole('button', { name: 'Send to Grant' }).click();
+    await expect(sheet.getByRole('status')).toHaveText('Nothing was recorded. Try again in a moment.');
+    expect(await micOpen(page)).toBe(0);
+    expect(sent.rows).toEqual([]);
+  });
+
+  test('a note bigger than the bucket takes is not kept', async ({ page }) => {
+    await standInMic(page, { bytes: 2 * 1024 * 1024 + 1 });
+    const { sent } = await routeVoice(page);
+    await page.addInitScript(() => {
+      localStorage.setItem('grw-mic-asked', '1');
+    });
+    const sheet = await openSheet(page);
+    await sheet.getByRole('button', { name: 'Record a voice note' }).click();
+    await page.clock.runFor(3000);
+    await sheet.getByRole('button', { name: 'Send to Grant' }).click();
+    await expect(sheet.getByRole('status')).toHaveText('That note is too big to send. Try a shorter one.');
+    expect(sent.rows).toEqual([]);
   });
 });

@@ -7,6 +7,8 @@
 export const MAX_VOICE_SECONDS = 120;
 /** Shorter than this is a slip of the finger, not a note (`duration_sec ≥ 1`). */
 export const MIN_VOICE_MS = 1000;
+/** The voice-notes bucket's limit per file (2 MiB). */
+export const MAX_VOICE_BYTES = 2 * 1024 * 1024;
 /** Within the brief's 32–64 kbps: 2 minutes stays under 1 MB (the bucket allows 2 MB). */
 export const VOICE_BITS_PER_SECOND = 48_000;
 

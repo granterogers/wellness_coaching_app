@@ -359,6 +359,9 @@
     "short": "That was a little short to send. Try again when you’re ready.",
     "failed": "The recording didn’t start. Try again in a moment.",
     "saveFailed": "That couldn’t be kept on this device. Try again in a moment.",
-    "sent": "Voice note saved. Grant will hear it soon."
+    "sent": "Voice note saved. Grant will hear it soon.",
+    "interrupted": "The recording stopped. You can send what there is, or cancel.",
+    "empty": "Nothing was recorded. Try again in a moment.",
+    "tooLarge": "That note is too big to send. Try a shorter one."
   }
 }

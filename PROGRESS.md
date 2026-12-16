@@ -174,6 +174,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       timer, Cancel and Send, a two-minute cap that sends what there is; AAC/MP4 first, else
       Opus/WebM; kept on the device and sent in the background (row, then file) on open, online and
       visible, every 30 s while some wait
+- [x] Voice recorder review fixes: offline isn't a fault, a refused file renews its row once, the
+      recording survives interruptions and size/empty checks, the sheet holds while recording,
+      per-note audio keys
+- [ ] Voice notes: after a note is refused for good, its row delete is best-effort (one try; a
+      failure leaves a row without a file for the coach's player to handle, see Phase 5 below)
 - [ ] Voice notes: Me's "Download my data" leaves out notes still waiting on the device (they are
       sent, or dropped if refused, the next time the app is online)
 - [x] Voice notes in the app: create the row, then upload to its path

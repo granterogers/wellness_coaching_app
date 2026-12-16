@@ -452,6 +452,17 @@ else may cost money without asking first.
   queued, and the coach's feed shows both by time. The explanation ("Only Grant hears this.") shows
   before the browser's first microphone prompt on each device; the microphone only shows to clients
   who agreed to voice notes, on a browser that records.
+- 2026-12-16 · Voice-note sending, after review: only real server faults (5xx, 408/425/429, PostgREST
+  connection errors) count towards giving up on a note; being offline never does. A refused file
+  (403) renews the row once on the server's word before giving up, because the 45-minute freshness
+  check uses the device clock and a wrong clock would otherwise lose the note; the row's own policy
+  re-checks consent and logging. Each note's audio has its own IndexedDB key (the list holds only
+  metadata), so changing the list never rewrites every recording, and a listed note whose audio is
+  gone is dropped. Recordings over 2 MiB (the bucket's limit) or empty aren't kept, and the screen
+  says why. If something else takes the microphone (a call, the screen locking, the recorder
+  failing) the recording stops, the screen says so and the client can send what there is. While
+  the microphone is on or a note is being kept, the feeling sheet can't be swiped, tapped or
+  Escaped away: only Send or Cancel ends it.
 - 2026-12-16 · Download my data fetches each voice note's audio with the client's own session (the
   storage policies let a client read their own folder) instead of the signed URLs the brief
   mentions: nothing shareable is created, and the result is the same. A note whose upload never

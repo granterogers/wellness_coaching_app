@@ -9,45 +9,60 @@ import { UiGlyph } from '@/ui/Glyph';
 /** Remembered once the client has allowed the microphone here, so the explanation shows once. */
 const ASKED_KEY = 'grw-mic-asked';
 
+type Message = 'sent' | 'short' | 'failed' | 'saveFailed' | 'empty' | 'tooLarge';
 type State =
-  | { kind: 'idle'; message?: 'sent' | 'short' | 'failed' | 'saveFailed' }
+  | { kind: 'idle'; message?: Message }
   | { kind: 'ask' }
   | { kind: 'starting' }
-  | { kind: 'recording'; recorder: Recorder }
+  /** `interrupted`: something else took the microphone; what was recorded can still be sent. */
+  | { kind: 'recording'; recorder: Recorder; interrupted?: boolean }
+  | { kind: 'saving' }
   | { kind: 'denied' }
   | { kind: 'unsupported' };
 
 /**
  * A voice note to Grant (brief §8), inside the feeling sheet. The first tap explains who hears it
  * before the browser asks for the microphone; then a breathing ring, a timer, Cancel and Send,
- * with a two-minute cap that sends what there is. A sent note is saved on the device and goes up
- * in the background, and the sheet says so. `onActive` tells the sheet to stop its idle timer while this is open.
+ * with a two-minute cap that sends what there is. If something else takes the microphone (a call,
+ * the screen locking) the recording stops and the client chooses to send what there is or not.
+ * A sent note is saved on the device and goes up in the background, and the sheet says so.
+ * `onUse` tells the sheet how it's in use: open at all ('open': no idle close) or with the
+ * microphone on or a note being kept ('live': nothing but Send or Cancel may end it).
  */
-export function VoiceRecorder({ onActive }: { onActive: (active: boolean) => void }) {
+export type VoiceUse = 'none' | 'open' | 'live';
+
+export function VoiceRecorder({ onUse }: { onUse: (use: VoiceUse) => void }) {
   const { t } = useTranslation();
   const [state, setState] = useState<State>({ kind: 'idle' });
   const [elapsed, setElapsed] = useState(0);
   const recorderRef = useRef<Recorder | null>(null);
   const sendRef = useRef<() => void>(() => undefined);
+  const interruptRef = useRef<() => void>(() => undefined);
   // Bumped by Cancel and closing, so a microphone that answers afterwards is let go at once.
   const attempt = useRef(0);
-  const active = state.kind !== 'idle';
+  const use: VoiceUse =
+    state.kind === 'idle'
+      ? 'none'
+      : state.kind === 'starting' || state.kind === 'recording' || state.kind === 'saving'
+        ? 'live'
+        : 'open';
 
   useEffect(() => {
-    onActive(active);
-  }, [active, onActive]);
+    onUse(use);
+  }, [use, onUse]);
 
-  // Closing the sheet mid-recording throws the recording away and frees the microphone.
+  // Unmounting (the sheet closed from outside) throws the recording away and frees the microphone.
   useEffect(
     () => () => {
       attempt.current++;
       recorderRef.current?.cancel();
+      onUse('none');
     },
-    [],
+    [onUse],
   );
 
   useEffect(() => {
-    if (state.kind !== 'recording') return;
+    if (state.kind !== 'recording' || state.interrupted) return;
     const { startedAt } = state.recorder;
     const id = setInterval(() => {
       setElapsed(performance.now() - startedAt);
@@ -61,21 +76,28 @@ export function VoiceRecorder({ onActive }: { onActive: (active: boolean) => voi
     const mine = ++attempt.current;
     setState({ kind: 'starting' });
     setElapsed(0);
+    let recorder: Recorder;
     try {
-      const recorder = await startRecording(() => {
-        sendRef.current();
+      recorder = await startRecording((why) => {
+        if (why === 'cap') sendRef.current();
+        else interruptRef.current();
       });
-      localStorage.setItem(ASKED_KEY, '1');
-      if (mine !== attempt.current) {
-        recorder.cancel();
-        return;
-      }
-      recorderRef.current = recorder;
-      setState({ kind: 'recording', recorder });
     } catch (error) {
       if (mine !== attempt.current) return;
       const problem = error instanceof RecordingError ? error.problem : 'failed';
       setState(problem === 'failed' ? { kind: 'idle', message: 'failed' } : { kind: problem });
+      return;
+    }
+    if (mine !== attempt.current) {
+      recorder.cancel();
+      return;
+    }
+    recorderRef.current = recorder;
+    setState({ kind: 'recording', recorder });
+    try {
+      localStorage.setItem(ASKED_KEY, '1');
+    } catch {
+      // Storage full or off: the explanation just shows again next time.
     }
   };
 
@@ -83,6 +105,8 @@ export function VoiceRecorder({ onActive }: { onActive: (active: boolean) => voi
     const recorder = recorderRef.current;
     if (!recorder) return;
     recorderRef.current = null;
+    // Nothing can be cancelled from here on: the buttons wait while the note is kept.
+    setState({ kind: 'saving' });
     const recorded = await recorder.stop();
     const durationSec = voiceSeconds(recorded.elapsedMs);
     if (durationSec === null) {
@@ -90,14 +114,17 @@ export function VoiceRecorder({ onActive }: { onActive: (active: boolean) => voi
       return;
     }
     const saved = await saveVoiceNote({ blob: recorded.blob, mimeType: recorded.mimeType, durationSec });
-    if (!saved) {
-      setState({ kind: 'idle', message: 'saveFailed' });
-      return;
-    }
-    setState({ kind: 'idle', message: 'sent' });
+    setState({
+      kind: 'idle',
+      message: saved === 'saved' ? 'sent' : saved === 'failed' ? 'saveFailed' : saved,
+    });
   };
   useEffect(() => {
     sendRef.current = () => void send();
+    interruptRef.current = () => {
+      setState((s) => (s.kind === 'recording' ? { ...s, interrupted: true } : s));
+      if (recorderRef.current) setElapsed(performance.now() - recorderRef.current.startedAt);
+    };
   });
 
   const cancel = () => {
@@ -155,14 +182,13 @@ export function VoiceRecorder({ onActive }: { onActive: (active: boolean) => voi
       );
     case 'starting':
     case 'recording':
+    case 'saving': {
+      const live = state.kind === 'recording' && !state.interrupted;
+      const stopped = state.kind === 'recording' && state.interrupted === true;
       return (
         <div className="voice voice-live" role="group" aria-label={t('voice.recording')}>
           <div className="voice-meter">
-            <span
-              className="voice-ring"
-              aria-hidden="true"
-              data-live={state.kind === 'recording' || undefined}
-            >
+            <span className="voice-ring" aria-hidden="true" data-live={live || undefined}>
               <UiGlyph name="mic" />
             </span>
             {/* Read out by assistive tech only when asked: a ticking clock would talk over the client. */}
@@ -170,16 +196,24 @@ export function VoiceRecorder({ onActive }: { onActive: (active: boolean) => voi
               {clockOf(elapsed)}
             </span>
           </div>
-          <p className="field-hint">{t('voice.cap')}</p>
+          <p className="field-hint" role={stopped ? 'status' : undefined}>
+            {stopped ? t('voice.interrupted') : t('voice.cap')}
+          </p>
           <div className="voice-actions">
-            <Button type="button" disabled={state.kind !== 'recording'} onClick={() => void send()}>
+            <Button
+              type="button"
+              disabled={state.kind !== 'recording'}
+              loading={state.kind === 'saving'}
+              onClick={() => void send()}
+            >
               {t('voice.send')}
             </Button>
-            <Button type="button" variant="quiet" onClick={cancel}>
+            <Button type="button" variant="quiet" disabled={state.kind === 'saving'} onClick={cancel}>
               {t('voice.cancel')}
             </Button>
           </div>
         </div>
       );
+    }
   }
 }

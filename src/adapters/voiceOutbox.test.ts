@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { clear } from 'idb-keyval';
+import { clear, del } from 'idb-keyval';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -9,8 +9,17 @@ vi.mock('./supabase', () => ({
 }));
 import type { VoiceNote } from './voiceOutbox';
 
-const { saveVoiceNote, sendVoiceNote, sendVoiceNotes, storageStatus, waitingVoiceNotes } =
-  await import('./voiceOutbox');
+const {
+  saveVoiceNote,
+  sendVoiceNote,
+  sendVoiceNotes,
+  startSendingVoiceNotes,
+  storageStatus,
+  voiceNoteAudio,
+  waitingVoiceNotes,
+  VOICE_RETRY_MS,
+} = await import('./voiceOutbox');
+const { MAX_VOICE_BYTES } = await import('@/shared/voice');
 
 const USER = '11111111-1111-4111-8111-000000000104';
 const signIn = (id: string) => {
@@ -85,10 +94,12 @@ const note = (over: Partial<VoiceNote> = {}): VoiceNote => ({
   fileId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
   mimeType: 'audio/mp4;codecs=mp4a.40.2',
   durationSec: 7,
-  audio: new Uint8Array([1, 2, 3]).buffer,
   recordedAt: '2026-12-16T09:00:00Z',
   ...over,
 });
+const AUDIO = new Uint8Array([1, 2, 3]).buffer;
+const send = (n: VoiceNote, sb: SupabaseClient) => sendVoiceNote(n, AUDIO, USER, sb);
+const SENT = { result: 'sent', fault: false };
 const PATH = `${USER}/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.m4a`;
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 
@@ -103,7 +114,7 @@ afterEach(async () => {
 describe('sendVoiceNote', () => {
   it('creates the row, then uploads the file to its path', async () => {
     const { sb, ops, uploads } = fakeClient(() => ({ status: 201 }));
-    expect(await sendVoiceNote(note(), USER, sb)).toBe('sent');
+    expect(await send(note(), sb)).toEqual(SENT);
     expect(ops).toEqual([
       {
         table: 'voice_notes',
@@ -129,7 +140,7 @@ describe('sendVoiceNote', () => {
           : { status: 200, data: { created_at: minutesAgo(5) } },
       () => ({ error: { status: 400, statusCode: '409' } }),
     );
-    expect(await sendVoiceNote(note(), USER, sb)).toBe('sent');
+    expect(await send(note(), sb)).toEqual(SENT);
     expect(uploads).toHaveLength(1);
   });
 
@@ -141,7 +152,7 @@ describe('sendVoiceNote', () => {
       if (op.action === 'delete') return { status: 200, data: [{ id: 3 }] };
       return { status: 200, data: { created_at: minutesAgo(50) } };
     });
-    expect(await sendVoiceNote(note(), USER, sb)).toBe('sent');
+    expect(await send(note(), sb)).toEqual(SENT);
     expect(ops.map((o) => o.action)).toEqual(['insert', 'select', 'delete', 'insert']);
     expect(ops[2]?.filters).toEqual([['client_generated_id', note().id]]);
     expect(uploads).toHaveLength(1);
@@ -153,41 +164,97 @@ describe('sendVoiceNote', () => {
       if (op.action === 'delete') return { status: 200, data: [] };
       return { status: 200, data: { created_at: minutesAgo(90) } };
     });
-    expect(await sendVoiceNote(note(), USER, sb)).toBe('sent');
+    expect(await send(note(), sb)).toEqual(SENT);
     expect(uploads).toEqual([]);
   });
 
   it('a row the server refuses (no consent, logging closed, the daily cap) is dropped', async () => {
     for (const error of [{ code: '42501' }, { code: '23514' }]) {
       const { sb, uploads } = fakeClient(() => ({ status: error.code === '42501' ? 403 : 400, error }));
-      expect(await sendVoiceNote(note(), USER, sb)).toBe('drop');
+      expect(await send(note(), sb)).toEqual({ result: 'drop', fault: false });
       expect(uploads).toEqual([]);
     }
   });
 
   it('no answer (offline) waits for later', async () => {
     const { sb } = fakeClient(() => ({ status: 0, error: {} }));
-    expect(await sendVoiceNote(note(), USER, sb)).toBe('later');
+    expect(await send(note(), sb)).toEqual({ result: 'later', fault: false });
     const offlineUpload = fakeClient(
       () => ({ status: 201 }),
       () => ({ error: { name: 'StorageUnknownError' } }),
     );
-    expect(await sendVoiceNote(note(), USER, offlineUpload.sb)).toBe('later');
+    expect(await send(note(), offlineUpload.sb)).toEqual({ result: 'later', fault: false });
   });
 
-  it('a file refused for good takes its row with it, so the coach never gets a silent note', async () => {
-    const { sb, ops } = fakeClient(
+  it('a server fault waits for later and counts as one', async () => {
+    const { sb } = fakeClient(() => ({ status: 503, error: {} }));
+    expect(await send(note(), sb)).toEqual({ result: 'later', fault: true });
+    const failingUpload = fakeClient(
       () => ({ status: 201 }),
+      () => ({ error: { status: 400, statusCode: '500' } }),
+    );
+    expect(await send(note(), failingUpload.sb)).toEqual({ result: 'later', fault: true });
+  });
+
+  it('a refused file renews the row once on the server’s word (a wrong device clock), then goes up', async () => {
+    let tries = 0;
+    const { sb, ops, uploads } = fakeClient(
+      (op) => (op.action === 'delete' ? { status: 200, data: [{ id: 3 }] } : { status: 201 }),
+      () => (++tries === 1 ? { error: { status: 400, statusCode: '403' } } : { error: null }),
+    );
+    expect(await send(note(), sb)).toEqual(SENT);
+    expect(ops.map((o) => o.action)).toEqual(['insert', 'delete', 'insert']);
+    expect(uploads).toHaveLength(2);
+  });
+
+  it('a renewal another tab beat waits for later', async () => {
+    let inserts = 0;
+    const { sb, uploads } = fakeClient(
+      (op) => {
+        if (op.action === 'delete') return { status: 200, data: [{ id: 3 }] };
+        return ++inserts === 1 ? { status: 201 } : { status: 409, error: { code: '23505' } };
+      },
       () => ({ error: { status: 400, statusCode: '403' } }),
     );
-    expect(await sendVoiceNote(note(), USER, sb)).toBe('drop');
-    expect(ops.map((o) => o.action)).toEqual(['insert', 'delete']);
-    expect(ops[1]?.filters).toEqual([['client_generated_id', note().id]]);
+    expect(await send(note(), sb)).toEqual({ result: 'later', fault: false });
+    expect(uploads).toHaveLength(1);
+  });
+
+  it('a renewal the server refuses (consent withdrawn meanwhile) is dropped', async () => {
+    let inserts = 0;
+    const { sb, uploads } = fakeClient(
+      (op) => {
+        if (op.action === 'delete') return { status: 200, data: [{ id: 3 }] };
+        return ++inserts === 1 ? { status: 201 } : { status: 403, error: { code: '42501' } };
+      },
+      () => ({ error: { status: 400, statusCode: '403' } }),
+    );
+    expect(await send(note(), sb)).toEqual({ result: 'drop', fault: false });
+    expect(uploads).toHaveLength(1);
+  });
+
+  it('a file refused again after renewing takes its row with it, so the coach never gets a silent note', async () => {
+    const { sb, ops, uploads } = fakeClient(
+      (op) => (op.action === 'delete' ? { status: 200, data: [{ id: 3 }] } : { status: 201 }),
+      () => ({ error: { status: 400, statusCode: '403' } }),
+    );
+    expect(await send(note(), sb)).toEqual({ result: 'drop', fault: false });
+    expect(ops.map((o) => o.action)).toEqual(['insert', 'delete', 'insert', 'delete']);
+    expect(ops[3]?.filters).toEqual([['client_generated_id', note().id]]);
+    expect(uploads).toHaveLength(2);
+  });
+
+  it('a lookup that fails after a duplicate row waits for later', async () => {
+    const { sb, uploads } = fakeClient((op) =>
+      op.action === 'insert' ? { status: 409, error: { code: '23505' } } : { status: 0, error: {} },
+    );
+    expect(await send(note(), sb)).toEqual({ result: 'later', fault: false });
+    expect(uploads).toEqual([]);
   });
 
   it('drops a type the bucket would refuse without asking the server', async () => {
     const { sb, ops } = fakeClient(() => ({ status: 201 }));
-    expect(await sendVoiceNote(note({ mimeType: 'audio/ogg' }), USER, sb)).toBe('drop');
+    expect(await send(note({ mimeType: 'audio/ogg' }), sb)).toEqual({ result: 'drop', fault: false });
     expect(ops).toEqual([]);
   });
 });
@@ -202,22 +269,43 @@ describe('the outbox', () => {
         { blob: blob('audio/webm'), mimeType: 'audio/webm;codecs=opus', durationSec: 4 },
         send,
       ),
-    ).toBe(true);
+    ).toBe('saved');
     expect(send).toHaveBeenCalledOnce();
     const [saved] = await waitingVoiceNotes();
     expect(saved).toMatchObject({ mimeType: 'audio/webm;codecs=opus', durationSec: 4 });
-    expect(saved?.audio.byteLength).toBe(2);
+    expect(saved).not.toHaveProperty('audio');
+    expect((await voiceNoteAudio(saved?.id ?? ''))?.byteLength).toBe(2);
+  });
+
+  it('keeps nothing when nothing was captured, or more than the bucket takes', async () => {
+    const send = vi.fn(() => Promise.resolve('done'));
+    const empty = new Blob([], { type: 'audio/mp4' });
+    expect(await saveVoiceNote({ blob: empty, mimeType: 'audio/mp4', durationSec: 4 }, send)).toBe('empty');
+    const huge = new Blob([new Uint8Array(MAX_VOICE_BYTES + 1)], { type: 'audio/mp4' });
+    expect(await saveVoiceNote({ blob: huge, mimeType: 'audio/mp4', durationSec: 4 }, send)).toBe('tooLarge');
+    const most = new Blob([new Uint8Array(MAX_VOICE_BYTES)], { type: 'audio/mp4' });
+    expect(await saveVoiceNote({ blob: most, mimeType: 'audio/mp4', durationSec: 4 }, send)).toBe('saved');
+    expect(send).toHaveBeenCalledOnce();
+    expect(await waitingVoiceNotes()).toHaveLength(1);
+  });
+
+  it('a save the send rejects is still saved', async () => {
+    const send = vi.fn(() => Promise.reject(new Error('boom')));
+    expect(
+      await saveVoiceNote({ blob: blob('audio/mp4'), mimeType: 'audio/mp4', durationSec: 4 }, send),
+    ).toBe('saved');
+    expect(await waitingVoiceNotes()).toHaveLength(1);
   });
 
   it('keeps nothing for a type the bucket refuses, or with nobody signed in', async () => {
     const send = vi.fn(() => Promise.resolve('done'));
     expect(
       await saveVoiceNote({ blob: blob('audio/ogg'), mimeType: 'audio/ogg', durationSec: 4 }, send),
-    ).toBe(false);
+    ).toBe('failed');
     localStorage.clear();
     expect(
       await saveVoiceNote({ blob: blob('audio/mp4'), mimeType: 'audio/mp4', durationSec: 4 }, send),
-    ).toBe(false);
+    ).toBe('failed');
     expect(send).not.toHaveBeenCalled();
     signIn(USER);
     expect(await waitingVoiceNotes()).toEqual([]);
@@ -234,8 +322,18 @@ describe('the outbox', () => {
     expect(uploads).toHaveLength(1);
     const left = await waitingVoiceNotes();
     expect(left.map((n) => n.durationSec)).toEqual([5, 8]);
-    expect(left[0]).toMatchObject({ faults: 1 });
-    expect(left[0]?.failedSince).toEqual(expect.any(String));
+    // Being offline is no fault: it never counts towards giving up.
+    expect(left[0]).not.toHaveProperty('faults');
+    expect(left[0]).not.toHaveProperty('failedSince');
+
+    const failing = fakeClient(() => ({ status: 503, error: {} }));
+    expect(await sendVoiceNotes(failing.sb)).toBe('later');
+    const [first] = await waitingVoiceNotes();
+    expect(first).toMatchObject({ faults: 1 });
+    expect(first?.failedSince).toEqual(expect.any(String));
+    const since = first?.failedSince;
+    expect(await sendVoiceNotes(failing.sb)).toBe('later');
+    expect((await waitingVoiceNotes())[0]).toMatchObject({ faults: 2, failedSince: since });
 
     const online = fakeClient(() => ({ status: 201 }));
     expect(await sendVoiceNotes(online.sb)).toBe('done');
@@ -291,11 +389,98 @@ describe('the outbox', () => {
     expect(await waitingVoiceNotes()).toEqual([]);
   });
 
+  it('drops a listed note whose audio the device lost, and sends the rest', async () => {
+    const quiet = () => Promise.resolve('done' as const);
+    for (const d of [3, 5])
+      await saveVoiceNote({ blob: blob('audio/mp4'), mimeType: 'audio/mp4', durationSec: d }, quiet);
+    const [lost] = await waitingVoiceNotes();
+    await del(`grw-voice-audio:${USER}:${lost?.id ?? ''}`);
+    const { sb, ops } = fakeClient(() => ({ status: 201 }));
+    expect(await sendVoiceNotes(sb)).toBe('done');
+    expect(ops.map((o) => (o.body as { duration_sec: number }).duration_sec)).toEqual([5]);
+    expect(await waitingVoiceNotes()).toEqual([]);
+  });
+
+  it('a send that throws waits for later', async () => {
+    await saveVoiceNote({ blob: blob('audio/mp4'), mimeType: 'audio/mp4', durationSec: 3 }, () =>
+      Promise.resolve('done' as const),
+    );
+    const broken = {
+      from: () => {
+        throw new Error('boom');
+      },
+    } as unknown as SupabaseClient;
+    expect(await sendVoiceNotes(broken)).toBe('later');
+    expect(await waitingVoiceNotes()).toHaveLength(1);
+  });
+
+  it('forgets a sent note’s audio too', async () => {
+    await saveVoiceNote({ blob: blob('audio/mp4'), mimeType: 'audio/mp4', durationSec: 3 }, () =>
+      Promise.resolve('done' as const),
+    );
+    const [saved] = await waitingVoiceNotes();
+    const { sb } = fakeClient(() => ({ status: 201 }));
+    expect(await sendVoiceNotes(sb)).toBe('done');
+    expect(await voiceNoteAudio(saved?.id ?? '')).toBeUndefined();
+  });
+
   it('does nothing with nobody signed in', async () => {
     localStorage.clear();
     const { sb, ops } = fakeClient(() => ({ status: 201 }));
     expect(await sendVoiceNotes(sb)).toBe('done');
     expect(ops).toEqual([]);
+  });
+});
+
+describe('startSendingVoiceNotes', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+  };
+
+  it('sends now, when back online and when visible, and retries while notes wait', async () => {
+    vi.useFakeTimers();
+    const results: ('done' | 'later')[] = ['later', 'done', 'done', 'done'];
+    const send = vi.fn(() => Promise.resolve(results.shift() ?? 'done'));
+    const stop = startSendingVoiceNotes(send);
+    expect(send).toHaveBeenCalledTimes(1);
+    await settle();
+    await vi.advanceTimersByTimeAsync(VOICE_RETRY_MS);
+    expect(send).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(VOICE_RETRY_MS * 3);
+    expect(send).toHaveBeenCalledTimes(2); // nothing waiting: no more retries
+    dispatchEvent(new Event('online'));
+    expect(send).toHaveBeenCalledTimes(3);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(send).toHaveBeenCalledTimes(4);
+    stop();
+    dispatchEvent(new Event('online'));
+    expect(send).toHaveBeenCalledTimes(4);
+  });
+
+  it('a send that rejects is retried later', async () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    const send = vi.fn(() =>
+      ++calls === 1 ? Promise.reject(new Error('boom')) : Promise.resolve('done' as const),
+    );
+    const stop = startSendingVoiceNotes(send);
+    await settle();
+    await vi.advanceTimersByTimeAsync(VOICE_RETRY_MS);
+    expect(send).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it('stopping cancels a pending retry', async () => {
+    vi.useFakeTimers();
+    const send = vi.fn(() => Promise.resolve('later' as const));
+    const stop = startSendingVoiceNotes(send);
+    await settle();
+    stop();
+    await vi.advanceTimersByTimeAsync(VOICE_RETRY_MS * 2);
+    expect(send).toHaveBeenCalledTimes(1);
   });
 });
 
