@@ -172,3 +172,9 @@ false })` gives a client who hasn't been through it. No test or assertion change
   test files). With `E2E_LIVE=1` the run uses one worker, as the live tests share one client.
 - 2026-12-16 · `src/ui/PracticeCard.test.tsx` (PR `claude/p4-live-e2e`). The import line gains
   `DOUBLE_TAP_MS` for the new double-tap tests; no existing test or assertion changes.
+- 2026-12-16 · `e2e/today.spec.ts`, "undo takes the tick back" (PR `claude/p4-live-e2e`). Flaky on
+  WebKit under load, on main too (failed in 4 of 5 local loops of 25 runs; once in CI on this PR):
+  an installed fake clock keeps moving with real time, so a slow runner could let the 5 s undo offer
+  lapse before the tap. The clock is now paused once Today shows and stepped by hand (the sheet,
+  its closing, then 3.5 s into the offer), and resumed after the tap. Same steps and assertions;
+  315 of 315 runs pass.
