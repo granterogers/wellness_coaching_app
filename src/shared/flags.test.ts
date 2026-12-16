@@ -33,6 +33,8 @@ function summary(over: Partial<ClientSummary> = {}): ClientSummary {
     today: TODAY,
     timeZone: 'Europe/London',
     programmeId: 'p1',
+    programmeStartsOn: asLocalDate('2026-11-02'),
+    programmeEndsOn: asLocalDate('2027-01-31'),
     startedOn: asLocalDate('2026-11-02'),
     healthConsent: true,
     seesLogs: true,
@@ -91,6 +93,15 @@ describe('attention flags', () => {
       expect(flags({ ...idle, status: 'ended' })).toEqual([]);
       expect(flags({ ...idle, programmeId: null })).toEqual([]);
     });
+    it('needs the programme to be running today (started, and not past its end)', () => {
+      const idle = { lastActiveAt: '2026-12-01T08:00:00Z' };
+      expect(flags({ ...idle, programmeEndsOn: asLocalDate('2026-12-15') })).toEqual([]);
+      expect(flags({ ...idle, programmeStartsOn: asLocalDate('2026-12-17') })).toEqual([]);
+      expect(flags({ ...idle, programmeEndsOn: TODAY })).toEqual(['inactive']);
+      expect(flags({ ...idle, programmeStartsOn: TODAY, startedOn: asLocalDate('2026-11-02') })).toEqual([
+        'inactive',
+      ]);
+    });
   });
 
   describe('mood drop', () => {
@@ -112,6 +123,19 @@ describe('attention flags', () => {
     it('does not flag a drop of exactly 1.0 or less', () => {
       // Month: 21 × 3 + 7 × 2 = 77 over 28 = 2.75; week 2: a drop of 0.75.
       expect(flags({ days: moods([2, 2, 2, 2, 2, 2, 2]) })).toEqual([]);
+    });
+    it('does not flag a drop of exactly 1.0', () => {
+      // Before the week: four feelings of 4. The week: four of 2. Month 24 / 8 = 3, week 2.
+      const exact = days((_day, i) =>
+        i === 0 ? { moodSum: 16, moodCount: 4 } : i === 27 ? { moodSum: 8, moodCount: 4 } : {},
+      );
+      expect(moodAverage(exact, addDays(TODAY, -27), TODAY).average).toBe(3);
+      expect(moodAverage(exact, addDays(TODAY, -6), TODAY).average).toBe(2);
+      expect(flags({ days: exact })).toEqual([]);
+      const over = days((_day, i) =>
+        i === 0 ? { moodSum: 17, moodCount: 4 } : i === 27 ? { moodSum: 8, moodCount: 4 } : {},
+      );
+      expect(flags({ days: over })).toEqual(['mood']);
     });
     it('averages feelings, not days', () => {
       expect(
@@ -194,6 +218,14 @@ const arbSummary: fc.Arbitrary<ClientSummary> = fc.record({
   today: fc.constant(TODAY),
   timeZone: fc.constantFrom('Europe/London', 'Europe/Madrid', 'Asia/Kolkata', 'America/Los_Angeles'),
   programmeId: fc.option(fc.constant('p1'), { nil: null }),
+  programmeStartsOn: fc.option(
+    fc.integer({ min: -40, max: 5 }).map((n) => addDays(TODAY, n)),
+    { nil: null },
+  ),
+  programmeEndsOn: fc.option(
+    fc.integer({ min: -5, max: 90 }).map((n) => addDays(TODAY, n)),
+    { nil: null },
+  ),
   startedOn: fc.option(
     fc.integer({ min: 0, max: 40 }).map((n) => addDays(TODAY, -n)),
     { nil: null },
@@ -332,6 +364,8 @@ describe('summaryFromRow', () => {
       started_on: '2026-11-02',
       today: '2026-12-16',
       programme_id: 'p1',
+      programme_starts_on: '2026-11-02',
+      programme_ends_on: '2027-01-31',
       health_consent: true,
       sees_logs: true,
       last_active_at: null,
@@ -345,6 +379,8 @@ describe('summaryFromRow', () => {
       today: TODAY,
       timeZone: 'Europe/London',
       programmeId: 'p1',
+      programmeStartsOn: asLocalDate('2026-11-02'),
+      programmeEndsOn: asLocalDate('2027-01-31'),
       startedOn: asLocalDate('2026-11-02'),
       healthConsent: true,
       seesLogs: true,
@@ -354,5 +390,13 @@ describe('summaryFromRow', () => {
       healthUpdated: false,
     });
     expect(summaryFromRow({ ...row, started_on: null }).startedOn).toBeNull();
+    const none = summaryFromRow({
+      ...row,
+      programme_id: null,
+      programme_starts_on: null,
+      programme_ends_on: null,
+    });
+    expect([none.programmeStartsOn, none.programmeEndsOn]).toEqual([null, null]);
+    expect(summaryFromRow({ ...row, health_updated: null }).healthUpdated).toBe(false);
   });
 });

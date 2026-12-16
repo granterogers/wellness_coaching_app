@@ -60,8 +60,10 @@ export interface ClientSummary {
   /** The client's local date now, in their profile's zone. */
   today: LocalDate;
   timeZone: string;
-  /** The live programme, if any. */
+  /** The client's active programme, if any, and its dates (it may not have started, or be past them). */
   programmeId: string | null;
+  programmeStartsOn: LocalDate | null;
+  programmeEndsOn: LocalDate | null;
   /** When coaching started (the first sign-in), as a local date. */
   startedOn: LocalDate | null;
   healthConsent: boolean;
@@ -113,6 +115,17 @@ export function daysInactive(s: ClientSummary): number | null {
   return last === null ? null : daysBetween(last, s.today);
 }
 
+/** Whether the active programme runs today: something can be due. */
+export function programmeLive(s: ClientSummary): boolean {
+  return (
+    s.programmeId !== null &&
+    s.programmeStartsOn !== null &&
+    s.programmeEndsOn !== null &&
+    s.programmeStartsOn <= s.today &&
+    s.today <= s.programmeEndsOn
+  );
+}
+
 export function attentionFlags(s: ClientSummary, now: Date): FlagKind[] {
   const flags = new Set<FlagKind>();
   const open = s.status === 'active' || s.status === 'paused';
@@ -124,7 +137,7 @@ export function attentionFlags(s: ClientSummary, now: Date): FlagKind[] {
   if (coached && s.seesLogs && s.healthUpdated) flags.add('health');
   if (s.status === 'active' && s.seesLogs) {
     const idle = daysInactive(s);
-    if (s.programmeId !== null && idle !== null && idle >= INACTIVE_DAYS) flags.add('inactive');
+    if (programmeLive(s) && idle !== null && idle >= INACTIVE_DAYS) flags.add('inactive');
     const week = moodAverage(s.days, addDays(s.today, -6), s.today);
     const month = moodAverage(s.days, addDays(s.today, -27), s.today);
     if (
@@ -174,12 +187,15 @@ export interface SummaryRow {
   started_on: string | null;
   today: string;
   programme_id: string | null;
+  programme_starts_on: string | null;
+  programme_ends_on: string | null;
   health_consent: boolean;
   sees_logs: boolean;
   last_active_at: string | null;
   days: { day: string; due: number; done: number; rest: boolean; mood_sum: number; mood_count: number }[];
   unheard_voice_notes: number;
-  health_updated: boolean;
+  /** Null for anyone but the coach (it is the coach's own review state). */
+  health_updated: boolean | null;
 }
 
 /** The facts the flags need, from a view row. */
@@ -190,6 +206,8 @@ export function summaryFromRow(row: SummaryRow): ClientSummary {
     today: asLocalDate(row.today),
     timeZone: row.timezone,
     programmeId: row.programme_id,
+    programmeStartsOn: row.programme_starts_on === null ? null : asLocalDate(row.programme_starts_on),
+    programmeEndsOn: row.programme_ends_on === null ? null : asLocalDate(row.programme_ends_on),
     startedOn: row.started_on === null ? null : asLocalDate(row.started_on),
     healthConsent: row.health_consent,
     seesLogs: row.sees_logs,
@@ -203,6 +221,6 @@ export function summaryFromRow(row: SummaryRow): ClientSummary {
       moodCount: d.mood_count,
     })),
     unheardVoiceNotes: row.unheard_voice_notes,
-    healthUpdated: row.health_updated,
+    healthUpdated: row.health_updated === true,
   };
 }

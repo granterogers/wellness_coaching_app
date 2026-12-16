@@ -181,4 +181,6 @@ false })` gives a client who hasn't been through it. No test or assertion change
 - 2026-12-16 · `supabase/tests/030_rls_fuzz.sql` (PR `claude/p5-flags`). The new
   `coach_client_summary` view joins the fuzzed relations (its own test checks every relation is
   fuzzed): one line in the relation table and its rule in the oracle (a coach's own links whose
-  client's profile they may see). No test or assertion changes.
+  client's profile they may see). Lines only added: also a new section 5 and two assertions (plan 21
+  → 23) checking the view's figures against the oracle for every actor. No existing assertion
+  changes.

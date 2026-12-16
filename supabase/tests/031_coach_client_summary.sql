@@ -2,7 +2,7 @@
 -- the attention flags and sparklines. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(26);
+select plan(27);
 
 -- Coach X: A (active, Kolkata), B (active, health consent withdrawn), C (invited), E (ended two days
 -- ago), F (active for 9 days; before that Y's, ended 10 days ago), G (invite withdrawn), H (paused),
@@ -181,6 +181,23 @@ reset role;
 select pg_temp.login('00000000-0000-4000-8000-0000000031c0', 'aal2');
 select is((select today from public.coach_client_summary where client_id = '00000000-0000-4000-8000-0000000031a1'),
   pg_temp.kday(0), 'today is the client''s own local date');
+-- Kiritimati (UTC+14) and Pago Pago (UTC−11) are never on the same date, so a view that used any
+-- one fixed zone gets at least one of them wrong, whatever the time of day.
+reset role;
+update public.profiles set timezone = 'Pacific/Kiritimati' where id = '00000000-0000-4000-8000-0000000031a3';
+select pg_temp.login('00000000-0000-4000-8000-0000000031c0', 'aal2');
+select set_config('summary.kiritimati',
+  (select today::text from public.coach_client_summary where client_id = '00000000-0000-4000-8000-0000000031a3'), true);
+reset role;
+update public.profiles set timezone = 'Pacific/Pago_Pago' where id = '00000000-0000-4000-8000-0000000031a3';
+select pg_temp.login('00000000-0000-4000-8000-0000000031c0', 'aal2');
+select is(array[current_setting('summary.kiritimati'),
+                (select today::text from public.coach_client_summary where client_id = '00000000-0000-4000-8000-0000000031a3')],
+  array[(now() at time zone 'Pacific/Kiritimati')::date::text, (now() at time zone 'Pacific/Pago_Pago')::date::text],
+  'today follows each client''s own zone, a day apart across the date line');
+reset role;
+update public.profiles set timezone = 'Europe/London' where id = '00000000-0000-4000-8000-0000000031a3';
+select pg_temp.login('00000000-0000-4000-8000-0000000031c0', 'aal2');
 select is((select array[jsonb_array_length(days)::text, days -> 0 ->> 'day', days -> 27 ->> 'day']
              from public.coach_client_summary where client_id = '00000000-0000-4000-8000-0000000031a1'),
   array['28', pg_temp.kday(-27)::text, pg_temp.kday(0)::text], 'days are the last 28, oldest first, ending today');
@@ -193,9 +210,8 @@ select is(pg_temp.a_day(-4) - 'day', '{"due": 1, "done": 0, "rest": false, "mood
 select is((select array[programme_title, programme_starts_on::text, programme_ends_on::text]
              from public.coach_client_summary where client_id = '00000000-0000-4000-8000-0000000031a1'),
   array['Steady', pg_temp.kday(-30)::text, pg_temp.kday(59)::text], 'the live programme and its dates');
-select is((select last_active_at > now() - interval '19 hours 1 minute' and last_active_at < now() - interval '17 hours'
-             from public.coach_client_summary where client_id = '00000000-0000-4000-8000-0000000031a1'),
-  true, 'last active is the latest thing the client did (the voice note, 18 hours ago)');
+select is((select last_active_at from public.coach_client_summary where client_id = '00000000-0000-4000-8000-0000000031a1'),
+  now() - interval '18 hours', 'last active is the latest thing the client did (the voice note, 18 hours ago)');
 select is((select unheard_voice_notes from public.coach_client_summary where client_id = '00000000-0000-4000-8000-0000000031a1'),
   1, 'voice notes not yet heard are counted');
 select is((select health_updated from public.coach_client_summary where client_id = '00000000-0000-4000-8000-0000000031a1'),

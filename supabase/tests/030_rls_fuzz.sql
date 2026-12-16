@@ -713,7 +713,7 @@ create function pg_temp.summary_want(a fuzz_actor, client uuid) returns jsonb la
                  else 'created_at' end)::timestamptz as at) x
               where rel in ('public.completions', 'public.feedback', 'public.voice_notes', 'public.rest_days',
                             'public.reflections')
-                and at >= ((win.today - 28)::timestamp at time zone win.tz)),
+                and (at at time zone win.tz)::date >= win.today - 28),
     'moods', (select count(*) from win, seen fb join seen tick on tick.rel = 'public.completions'
                 and tick.row_data ->> 'id' = fb.row_data ->> 'completion_id'
               where fb.rel = 'public.feedback'

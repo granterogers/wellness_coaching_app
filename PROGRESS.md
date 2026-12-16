@@ -244,6 +244,10 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       own programmes, unlike `completions_select_coach`, so a client who moves coaches shows the
       new coach their feelings on the old coach's ticks (not the ticks). Decide with the coach
       whether a new coach should see any history from before their link
+- [ ] Follow-up (reviewer): "low week" counts a times-per-week practice as due every day until its
+      count is met, so a client spreading a 3-a-week practice (done Monday, due again Tuesday and
+      Wednesday) can show under half on Thursday while on track. Ask the coach; the fix would count
+      such a practice as due at most its weekly number of times
 - [ ] Roster (sparklines, realtime), client detail, programme editor, practice library, client
       management, usage panel; coach e2e + axe
 

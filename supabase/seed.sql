@@ -199,12 +199,20 @@ select c.id, c.client_id, 3 + (hashtext(c.programme_item_id::text || c.scheduled
  where (hashtext(c.programme_item_id::text || '/' || c.scheduled_for::text) & 2147483647) % 5 = 0;
 
 -- Tomás has gone quiet (roster flags "no activity", "mood dropping" and, from Wednesday, "low
--- week"): nothing for the last two days, his morning sit done on the four days before that, each
--- felt as Heavy, after weeks of feeling steady or better.
+-- week"): nothing for the last two days, only his morning sit (not the evening one) on the four
+-- days before that, each felt as Heavy, after weeks of feeling steady or better. That keeps every
+-- Wednesday-to-Sunday week under half: 0 of 4, 1 of 6, 2 of 8, 3 of 10, 4 of 12. No rest days in
+-- the week, so none is left out of it.
 delete from public.completions c
  using public.profiles pr
  where pr.id = c.client_id and c.client_id = '11111111-1111-4111-8111-000000000106'
-   and c.scheduled_for >= (now() at time zone pr.timezone)::date - 2;
+   and (c.scheduled_for >= (now() at time zone pr.timezone)::date - 2
+        or (c.scheduled_for >= (now() at time zone pr.timezone)::date - 6
+            and c.programme_item_id = '44444444-4444-4444-8444-000000010602'));
+delete from public.rest_days r
+ using public.profiles pr
+ where pr.id = r.client_id and r.client_id = '11111111-1111-4111-8111-000000000106'
+   and r.local_date >= (now() at time zone pr.timezone)::date - 7;
 insert into public.completions (client_id, programme_item_id, scheduled_for, tz, status, completed_at, client_generated_id)
 select '11111111-1111-4111-8111-000000000106', '44444444-4444-4444-8444-000000010601', lt.day - n, 'Europe/Madrid', 'done',
        (lt.day - n + time '07:40') at time zone 'Europe/Madrid', gen_random_uuid()

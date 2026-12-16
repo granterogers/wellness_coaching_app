@@ -568,14 +568,18 @@ it holds). Where the brief leaves room:
 
 - **No activity**: a tick, a feeling, a voice note, a rest day or a reflection all count. The flag
   shows when the client's local today is 2 or more days after their last one (or after coaching
-  started, if nothing yet), only while the link is active and a programme is live.
+  started, if nothing yet), only while the link is active and the active programme runs today
+  (started and not past its end date: nothing ends a programme automatically when its dates pass).
 - **Mood**: the 7-day mean of individual feelings against the 28-day mean, with at least 3 feelings
   in the 7 days.
 - **Low week**: from Wednesday, done ÷ due over Monday to yesterday (today isn't over), rest days
   left out; partly done counts as done.
 - **Health info updated** (from the Phase 3 decision) joins the list. Data flags never show while
   the coach can't read the data (consent withdrawn); "consent withdrawn" shows instead, while the
-  link is active or paused (an ended link has nothing left to act on, so it shows no consent flag).
+  link is active or paused.
+- **Ended links** keep the flags for things from the coaching still to review (an unheard voice
+  note, unopened health information, both recorded before the end) and drop the ones about the
+  coaching going on (consent, no activity, mood, low week).
 - Order: consent, voice note, no activity, mood, low week, health, invite. The roster sorts by the
   most urgent flag, then the number of flags, then name.
 
