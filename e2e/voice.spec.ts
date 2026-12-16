@@ -80,6 +80,7 @@ async function standInMic(
 }
 
 interface Sent {
+  feedback: Record<string, unknown>[];
   rows: Record<string, unknown>[];
   uploads: { path: string; type: string | null }[];
 }
@@ -89,7 +90,7 @@ async function routeVoice(
   page: Page,
   { voiceConsent = true, upload = 'ok' }: { voiceConsent?: boolean; upload?: 'ok' | 'offline' } = {},
 ): Promise<{ sent: Sent; goOnline: () => void }> {
-  const sent: Sent = { rows: [], uploads: [] };
+  const sent: Sent = { feedback: [], rows: [], uploads: [] };
   let uploads: 'ok' | 'offline' = upload;
   await blockBackend(page);
   await page.route(
@@ -121,7 +122,11 @@ async function routeVoice(
   );
   await page.route(`${BACKEND}/rest/v1/rpc/record_completion`, json(200, {}));
   await page.route(`${BACKEND}/rest/v1/completions*`, json(200, { id: 7 }));
-  await page.route(`${BACKEND}/rest/v1/feedback*`, (route) => route.fulfill({ status: 201 }));
+  await page.route(`${BACKEND}/rest/v1/feedback*`, (route) => {
+    if (route.request().method() === 'POST')
+      sent.feedback.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ status: 201 });
+  });
   await page.route(
     `${BACKEND}/rest/v1/client_settings*`,
     json(200, { reminders_enabled: true, theme: 'system' }),
@@ -426,5 +431,39 @@ test.describe('Voice notes @core', () => {
     await sheet.getByRole('button', { name: 'Send to Grant' }).click();
     await expect(sheet.getByRole('status')).toHaveText('That note is too big to send. Try a shorter one.');
     expect(sent.rows).toEqual([]);
+  });
+
+  test('a mood tapped mid-recording is picked, not saved: the recording carries on, then both go', async ({
+    page,
+  }) => {
+    await standInMic(page);
+    const { sent } = await routeVoice(page);
+    await page.addInitScript(() => {
+      localStorage.setItem('grw-mic-asked', '1');
+    });
+    const sheet = await openSheet(page);
+    await sheet.getByRole('button', { name: 'Record a voice note' }).click();
+    await expect(sheet.getByRole('button', { name: 'Send to Grant' })).toBeEnabled();
+    await page.clock.runFor(2000);
+    const steady = sheet.getByRole('button', { name: 'Steady' });
+    await steady.click();
+    await expect(steady).toHaveAttribute('aria-pressed', 'true');
+    await page.clock.runFor(1000);
+    await expect(sheet).toBeVisible();
+    expect(await micOpen(page)).toBe(1);
+    expect(sent.feedback).toEqual([]);
+
+    await sheet.getByRole('button', { name: 'Send to Grant' }).click();
+    await expect(sheet.getByRole('status')).toHaveText('Voice note saved. Grant will hear it soon.');
+    await expect.poll(() => sent.uploads.length).toBe(1);
+    // Closing now saves the mood picked.
+    await page.keyboard.press('Escape');
+    await expect
+      .poll(async () => {
+        await page.clock.runFor(500);
+        return sent.feedback.length;
+      })
+      .toBe(1);
+    expect(sent.feedback[0]).toMatchObject({ mood: 3 });
   });
 });

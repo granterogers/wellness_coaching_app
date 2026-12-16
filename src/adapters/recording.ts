@@ -1,4 +1,10 @@
-import { MAX_VOICE_SECONDS, pickRecordingType, VOICE_BITS_PER_SECOND } from '@/shared/voice';
+import {
+  MAX_VOICE_SECONDS,
+  pickRecordingType,
+  VOICE_BITS_PER_SECOND,
+  VOICE_STOP_BYTES,
+  VOICE_STOP_WAIT_MS,
+} from '@/shared/voice';
 
 /**
  * Recording adapter (brief §2, §8). Web: getUserMedia + MediaRecorder; Capacitor can swap in a
@@ -40,7 +46,7 @@ export function canRecord(): boolean {
   );
 }
 
-/** Why a recording ended without Send or Cancel. */
+/** Why a recording ended without Send or Cancel ('cap': two minutes, or as big as a note may be). */
 export type RecordingEnd = 'cap' | 'interrupted';
 
 /**
@@ -81,8 +87,18 @@ function begin(
     audioBitsPerSecond: VOICE_BITS_PER_SECOND,
   });
   const chunks: Blob[] = [];
+  let bytes = 0;
+  let full = false;
   recorder.addEventListener('dataavailable', (e) => {
-    if (e.data.size > 0) chunks.push(e.data);
+    if (e.data.size === 0) return;
+    chunks.push(e.data);
+    bytes += e.data.size;
+    // A browser that records well above the asked bitrate stops here rather than past the limit.
+    if (bytes >= VOICE_STOP_BYTES && !asked && !full) {
+      full = true;
+      end();
+      onEnded('cap');
+    }
   });
   const startedAt = performance.now();
   let endedAt: number | null = null;
@@ -109,7 +125,8 @@ function begin(
       recorder.stop();
     }
   };
-  // Something else stopped it: the recorder failed, or the microphone went away.
+  // Something else stopped it: the recorder failed, or the microphone went away or was muted (iOS
+  // mutes rather than ends the track for a call or Siri).
   const lost = () => {
     if (recorder.state !== 'inactive') {
       endedAt = performance.now();
@@ -117,7 +134,10 @@ function begin(
     }
   };
   recorder.addEventListener('error', lost);
-  for (const track of stream.getTracks()) track.addEventListener('ended', lost);
+  for (const track of stream.getTracks()) {
+    track.addEventListener('ended', lost);
+    track.addEventListener('mute', lost);
+  }
   try {
     recorder.start(1000);
   } catch (error) {
@@ -128,7 +148,18 @@ function begin(
     startedAt,
     async stop() {
       end();
-      await stopped;
+      // A recorder that never says it stopped keeps what it handed over, and the microphone goes.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        stopped,
+        new Promise<void>((resolve) => {
+          timer = setTimeout(() => {
+            release();
+            resolve();
+          }, VOICE_STOP_WAIT_MS);
+        }),
+      ]);
+      clearTimeout(timer);
       const mimeType = recorder.mimeType || type || chunks[0]?.type || '';
       return {
         blob: new Blob(chunks, { type: mimeType }),

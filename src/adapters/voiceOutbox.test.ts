@@ -1,8 +1,13 @@
 import 'fake-indexeddb/auto';
-import { clear, del } from 'idb-keyval';
+import { clear, del, get } from 'idb-keyval';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+// The real store (fake-indexeddb), with reads that a test can make fail once.
+vi.mock('idb-keyval', async (original) => {
+  const real = await original<typeof import('idb-keyval')>();
+  return { ...real, get: vi.fn(real.get) };
+});
 vi.mock('./supabase', () => ({
   AUTH_STORAGE_KEY: 'grw-auth',
   supabase: () => Promise.reject(new Error('unused')),
@@ -18,6 +23,7 @@ const {
   voiceNoteAudio,
   waitingVoiceNotes,
   VOICE_RETRY_MS,
+  VOICE_SEND_TIMEOUT_MS,
 } = await import('./voiceOutbox');
 const { MAX_VOICE_BYTES } = await import('@/shared/voice');
 
@@ -259,6 +265,44 @@ describe('sendVoiceNote', () => {
   });
 });
 
+describe('a send that never answers', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('times out to later, and a retry while the file is still going does not send it twice', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let finish: (answer: { error: null }) => void = () => undefined;
+    const { sb, uploads } = fakeClient(() => ({ status: 201 }));
+    const hanging = {
+      from: sb.from.bind(sb),
+      storage: {
+        from: () => ({
+          upload: (path: string, blob: Blob, options: { contentType: string }) => {
+            uploads.push({ path, contentType: options.contentType, size: blob.size });
+            return new Promise((resolve) => {
+              finish = resolve;
+            });
+          },
+        }),
+      },
+    } as unknown as SupabaseClient;
+    const first = send(note(), hanging);
+    await vi.advanceTimersByTimeAsync(VOICE_SEND_TIMEOUT_MS);
+    expect(await first).toEqual({ result: 'later', fault: false });
+    // The first upload is still going: the retry waits instead of starting another.
+    const second = send(note(), hanging);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await second).toEqual({ result: 'later', fault: false });
+    expect(uploads).toHaveLength(1);
+    // Once it has landed, the next try uploads again (and would hear "already there").
+    finish({ error: null });
+    await vi.advanceTimersByTimeAsync(0);
+    const third = send(note(), fakeClient(() => ({ status: 201 })).sb);
+    expect(await third).toEqual(SENT);
+  });
+});
+
 describe('the outbox', () => {
   const blob = (type: string) => new Blob([new Uint8Array([9, 9])], { type });
 
@@ -399,6 +443,33 @@ describe('the outbox', () => {
     expect(await sendVoiceNotes(sb)).toBe('done');
     expect(ops.map((o) => (o.body as { duration_sec: number }).duration_sec)).toEqual([5]);
     expect(await waitingVoiceNotes()).toEqual([]);
+  });
+
+  it('a failed read of a note’s audio keeps the note for later', async () => {
+    await saveVoiceNote({ blob: blob('audio/mp4'), mimeType: 'audio/mp4', durationSec: 3 }, () =>
+      Promise.resolve('done' as const),
+    );
+    const real = await vi.importActual<typeof import('idb-keyval')>('idb-keyval');
+    // The list reads; the audio's read fails this time.
+    vi.mocked(get)
+      .mockImplementationOnce((key) => real.get(key))
+      .mockRejectedValueOnce(new Error('connection lost'));
+    const { sb, ops } = fakeClient(() => ({ status: 201 }));
+    expect(await sendVoiceNotes(sb)).toBe('later');
+    expect(ops).toEqual([]);
+    expect(await waitingVoiceNotes()).toHaveLength(1);
+    expect(await sendVoiceNotes(sb)).toBe('done');
+  });
+
+  it('a failed read of the list never writes over it', async () => {
+    const quiet = () => Promise.resolve('done' as const);
+    for (const d of [3, 5])
+      await saveVoiceNote({ blob: blob('audio/mp4'), mimeType: 'audio/mp4', durationSec: d }, quiet);
+    vi.mocked(get).mockRejectedValueOnce(new Error('connection lost'));
+    expect(
+      await saveVoiceNote({ blob: blob('audio/mp4'), mimeType: 'audio/mp4', durationSec: 8 }, quiet),
+    ).toBe('failed');
+    expect((await waitingVoiceNotes()).map((n) => n.durationSec)).toEqual([3, 5]);
   });
 
   it('a send that throws waits for later', async () => {

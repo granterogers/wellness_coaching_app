@@ -9,6 +9,13 @@ export const MAX_VOICE_SECONDS = 120;
 export const MIN_VOICE_MS = 1000;
 /** The voice-notes bucket's limit per file (2 MiB). */
 export const MAX_VOICE_BYTES = 2 * 1024 * 1024;
+/**
+ * The recorder stops itself once it has this much, leaving room for its last chunk (up to a second
+ * of audio, even at a bitrate far above the one asked for), so a note never ends up too big.
+ */
+export const VOICE_STOP_BYTES = MAX_VOICE_BYTES - 256 * 1024;
+/** How long to wait for the recorder's own stop before keeping what it has handed over. */
+export const VOICE_STOP_WAIT_MS = 3000;
 /** Within the brief's 32–64 kbps: 2 minutes stays under 1 MB (the bucket allows 2 MB). */
 export const VOICE_BITS_PER_SECOND = 48_000;
 

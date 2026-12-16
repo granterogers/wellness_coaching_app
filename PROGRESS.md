@@ -177,6 +177,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Voice recorder review fixes: offline isn't a fault, a refused file renews its row once, the
       recording survives interruptions and size/empty checks, the sheet holds while recording,
       per-note audio keys
+- [ ] Voice notes on a real iPhone: confirm a call mutes (not ends) the track, and the bitrate
+      Safari records at (DECISIONS)
+- [ ] Voice notes: back off retries during a long server outage (now every 30 s while notes wait)
+- [ ] Ask the coach: a backlog over the 20-a-day cap sent at once after days offline drops the
+      extras (the cap's 23514 is a refusal); keep, or retry them the next day?
 - [ ] Voice notes: after a note is refused for good, its row delete is best-effort (one try; a
       failure leaves a row without a file for the coach's player to handle, see Phase 5 below)
 - [ ] Voice notes: Me's "Download my data" leaves out notes still waiting on the device (they are

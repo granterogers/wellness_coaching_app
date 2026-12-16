@@ -37,6 +37,8 @@ const listKey = (userId: string) => `grw-voice:${userId}`;
 const audioKey = (userId: string, id: string) => `grw-voice-audio:${userId}:${id}`;
 /** A request that hasn't answered by then counts as no answer, so the outbox tries again later. */
 export const VOICE_SEND_TIMEOUT_MS = 30_000;
+/** Uploads still running in this tab (one that timed out may yet land): never two of one file. */
+const uploading = new Set<string>();
 export const VOICE_RETRY_MS = 30_000;
 
 function withLock<T>(name: string, task: () => Promise<T>): Promise<T> {
@@ -45,15 +47,20 @@ function withLock<T>(name: string, task: () => Promise<T>): Promise<T> {
     : task();
 }
 
+/** The stored list; a failed read throws, so nothing is ever written over a list not seen. */
+async function readList(userId: string): Promise<VoiceNote[]> {
+  return (await get<VoiceNote[]>(listKey(userId))) ?? [];
+}
+
 async function read(userId: string): Promise<VoiceNote[]> {
-  return (await get<VoiceNote[]>(listKey(userId)).catch(() => undefined)) ?? [];
+  return readList(userId).catch(() => []);
 }
 
 /** Changes the stored list under a lock shared by every tab. */
 function change(userId: string, edit: (notes: VoiceNote[]) => VoiceNote[]): Promise<void> {
   return withLock('grw-voice', async () => {
     if (localUserId() !== userId) return;
-    await set(listKey(userId), edit(await read(userId)));
+    await set(listKey(userId), edit(await readList(userId)));
   });
 }
 
@@ -142,7 +149,8 @@ export async function sendVoiceNote(
   const container = containerOf(note.mimeType);
   if (!container) return { result: 'drop', fault: false };
   const path = voiceNotePath(userId, note.fileId, container);
-  const signal = AbortSignal.timeout(VOICE_SEND_TIMEOUT_MS);
+  /** Each request gets its own time, so a slow first step doesn't starve the next. */
+  const timeout = () => AbortSignal.timeout(VOICE_SEND_TIMEOUT_MS);
   const read = (a: Answer): Attempt => ({ result: outcome(a, note), fault: serverFault(a) });
   const sent: Attempt = { result: 'sent', fault: false };
   const insert = async () =>
@@ -156,7 +164,7 @@ export async function sendVoiceNote(
           mime_type: note.mimeType,
           client_generated_id: note.id,
         })
-        .abortSignal(signal),
+        .abortSignal(timeout()),
     );
   /** Deletes the row; true when one went (the delete policy keeps a row whose file is there). */
   const removeRow = async (): Promise<Answer | boolean> => {
@@ -165,7 +173,7 @@ export async function sendVoiceNote(
       .delete()
       .eq('client_generated_id', note.id)
       .select('id')
-      .abortSignal(signal);
+      .abortSignal(timeout());
     return removed.error ? answerOf(removed) : removed.data.length > 0;
   };
   /** Replaces a row too old for its file with a fresh one. */
@@ -178,21 +186,36 @@ export async function sendVoiceNote(
     const r = read(again);
     return r.result === 'sent' ? null : r;
   };
-  const upload = async () => {
-    // Storage takes no abort signal: a send that hasn't answered in time is tried again later (a
-    // copy that landed meanwhile then answers "already there").
-    const answered = await Promise.race([
-      sb.storage.from('voice-notes').upload(path, new Blob([audio], { type: `audio/${container}` }), {
+  const upload = async (): Promise<number> => {
+    // Still going from an earlier try: wait for it rather than send the file twice at once.
+    if (uploading.has(path)) return 0;
+    uploading.add(path);
+    const going = sb.storage
+      .from('voice-notes')
+      .upload(path, new Blob([audio], { type: `audio/${container}` }), {
         contentType: `audio/${container}`,
         upsert: false,
-      }),
-      new Promise<{ error: object }>((resolve) => {
-        signal.addEventListener('abort', () => {
-          resolve({ error: { status: 0 } });
-        });
-      }),
-    ]);
-    return answered.error ? storageStatus(answered.error) : 200;
+      })
+      .then(
+        (answered) => (answered.error ? storageStatus(answered.error) : 200),
+        () => 0,
+      )
+      .finally(() => {
+        uploading.delete(path);
+      });
+    // Storage takes no abort signal: one that hasn't answered in time is tried again later (a copy
+    // that landed meanwhile then answers "already there").
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<number>((resolve) => {
+      timer = setTimeout(() => {
+        resolve(0);
+      }, VOICE_SEND_TIMEOUT_MS);
+    });
+    try {
+      return await Promise.race([going, late]);
+    } finally {
+      clearTimeout(timer);
+    }
   };
 
   const inserted = await insert();
@@ -202,7 +225,7 @@ export async function sendVoiceNote(
       .from('voice_notes')
       .select('created_at')
       .eq('client_generated_id', note.id)
-      .abortSignal(signal)
+      .abortSignal(timeout())
       .maybeSingle<{ created_at: string }>();
     if (found.error) return read(answerOf(found));
     if (found.data && !rowIsFresh(found.data.created_at)) {
@@ -273,7 +296,12 @@ async function sendAll(client?: SupabaseClient): Promise<'done' | 'later'> {
   }
   for (const note of notes) {
     if (localUserId() !== userId) return 'done';
-    const audio = await get<ArrayBuffer>(audioKey(userId, note.id)).catch(() => undefined);
+    let audio: ArrayBuffer | undefined;
+    try {
+      audio = await get<ArrayBuffer>(audioKey(userId, note.id));
+    } catch {
+      return 'later'; // the device's storage failed this time: the audio may well be there
+    }
     let attempt: Attempt;
     if (!audio)
       attempt = { result: 'drop', fault: false }; // nothing to send: the device lost it

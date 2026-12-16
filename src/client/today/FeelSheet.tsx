@@ -20,8 +20,9 @@ interface Picked {
  * goes with a mood). The completion is already saved, so closing early loses nothing; once a mood
  * is picked, closing in any way saves it with the note so far. Closes itself after IDLE_CLOSE_MS
  * untouched, until "Add a note" or the voice recorder is opened; any interaction restarts the
- * wait. While a recording is under way the sheet can't be dismissed; Send or Cancel ends it. A voice note stands on its own (it isn't tied to the mood); once sent, the sheet says so and
- * the client can still pick how they feel.
+ * wait. A voice note stands on its own (it isn't tied to the mood); once sent, the sheet says so
+ * and the client can still pick how they feel. While a recording is under way only Send or Cancel
+ * ends it: the sheet can't be dismissed, and a mood tap only picks, as with a note open.
  */
 export function FeelSheet({
   open,
@@ -135,6 +136,11 @@ function FeelBody({
     };
   }, []);
 
+  // While a recording is under way a mood tap only picks the mood (saved when the sheet closes),
+  // so nothing but Send or Cancel ends the recording.
+  const live = voiceUse === 'live';
+  const picking = noteOpen || live;
+
   return (
     <div className="sheet-inner" ref={watch}>
       <div className="sheet-handle" aria-hidden="true" />
@@ -146,9 +152,9 @@ function FeelBody({
             key={mood}
             type="button"
             className="mood"
-            aria-pressed={noteOpen ? picked === mood : undefined}
+            aria-pressed={picking ? picked === mood : undefined}
             onClick={() => {
-              if (noteOpen) setPicked(mood);
+              if (picking) setPicked(mood);
               else onSave(mood, null);
             }}
           >
@@ -162,7 +168,7 @@ function FeelBody({
           className="sheet-note"
           onSubmit={(e) => {
             e.preventDefault();
-            if (picked !== null) onSave(picked, note.trim() || null);
+            if (picked !== null && !live) onSave(picked, note.trim() || null);
           }}
         >
           <label htmlFor={noteId} className="field-label">
@@ -185,7 +191,7 @@ function FeelBody({
               {t('today.pickMood')}
             </p>
           )}
-          <Button type="submit" variant="secondary" disabled={picked === null}>
+          <Button type="submit" variant="secondary" disabled={picked === null || live}>
             {t('today.saveNote')}
           </Button>
         </form>

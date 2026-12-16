@@ -462,7 +462,12 @@ else may cost money without asking first.
   says why. If something else takes the microphone (a call, the screen locking, the recorder
   failing) the recording stops, the screen says so and the client can send what there is. While
   the microphone is on or a note is being kept, the feeling sheet can't be swiped, tapped or
-  Escaped away: only Send or Cancel ends it.
+  Escaped away and a mood tap only picks the mood (saved when the sheet closes): only Send or
+  Cancel ends it. A muted track counts as taken (iOS is reported to mute, not end, the track for a
+  call or Siri; to confirm on a device). The recorder stops itself at 1.75 MiB as well as at two
+  minutes, in case a browser ignores the 48 kbps asked for (Safari's handling unconfirmed). A
+  failed IndexedDB read never rewrites the list or drops a note; each request has its own 30 s
+  limit, and a file still uploading in this tab isn't sent again alongside it.
 - 2026-12-16 · Download my data fetches each voice note's audio with the client's own session (the
   storage policies let a client read their own folder) instead of the signed URLs the brief
   mentions: nothing shareable is created, and the result is the same. A note whose upload never

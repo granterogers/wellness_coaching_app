@@ -107,17 +107,19 @@ export function VoiceRecorder({ onUse }: { onUse: (use: VoiceUse) => void }) {
     recorderRef.current = null;
     // Nothing can be cancelled from here on: the buttons wait while the note is kept.
     setState({ kind: 'saving' });
-    const recorded = await recorder.stop();
-    const durationSec = voiceSeconds(recorded.elapsedMs);
-    if (durationSec === null) {
-      setState({ kind: 'idle', message: 'short' });
-      return;
+    let message: Message;
+    try {
+      const recorded = await recorder.stop();
+      const durationSec = voiceSeconds(recorded.elapsedMs);
+      if (durationSec === null) message = 'short';
+      else {
+        const saved = await saveVoiceNote({ blob: recorded.blob, mimeType: recorded.mimeType, durationSec });
+        message = saved === 'saved' ? 'sent' : saved === 'failed' ? 'saveFailed' : saved;
+      }
+    } catch {
+      message = 'saveFailed';
     }
-    const saved = await saveVoiceNote({ blob: recorded.blob, mimeType: recorded.mimeType, durationSec });
-    setState({
-      kind: 'idle',
-      message: saved === 'saved' ? 'sent' : saved === 'failed' ? 'saveFailed' : saved,
-    });
+    setState({ kind: 'idle', message });
   };
   useEffect(() => {
     sendRef.current = () => void send();
