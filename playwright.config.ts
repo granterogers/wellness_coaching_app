@@ -14,7 +14,8 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: true,
   retries: thresholds.retries.playwright,
-  workers: CI ? 2 : undefined,
+  // The live tests share one client, so they run one at a time.
+  workers: LIVE ? 1 : CI ? 2 : undefined,
   reporter: CI ? [['github'], ['html', { open: 'never' }]] : [['list'], ['html', { open: 'never' }]],
   expect: {
     toHaveScreenshot: { maxDiffPixelRatio: thresholds.visual.maxDiffPixelRatio, animations: 'disabled' },

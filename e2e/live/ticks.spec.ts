@@ -1,12 +1,26 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { BACKEND } from '../session';
-import { cards, clearTicks, settled, signInLive, ticks } from './backend';
+import {
+  applyFixture,
+  cards,
+  clearTicks,
+  counts,
+  settled,
+  signInLive,
+  tickRows,
+  watchTicks,
+  withKey,
+} from './backend';
 
 // Brief §19.5 against the real back end (local Supabase): a double tap, two devices, offline ticks
 // then reconnecting, and a flaky network each end with exactly one completion per practice. The
-// tests share one seeded client, so they run one at a time (`--workers=1`), each from an unticked day.
+// database keeps one tick per practice and day whatever arrives, so each test also checks the
+// devices: one write per tick, the stored tick is the device's write, and nothing they sent was
+// refused. The tests share one client, so they run one at a time, each from an unticked day.
 
-test.describe.configure({ mode: 'serial' });
+test.beforeAll(() => {
+  applyFixture();
+});
 
 test.beforeEach(async () => {
   await clearTicks();
@@ -17,32 +31,54 @@ async function openToday(context: BrowserContext): Promise<Page> {
   await page.goto('/today');
   await expect(cards(page)).toHaveCount(3);
   await expect(cards(page).first()).toHaveAttribute('aria-pressed', 'false');
+  // The sheets load after the first paint; let them arrive before any test goes offline.
+  await page.waitForLoadState('networkidle');
   return page;
 }
+
+const feelSheet = (page: Page) => page.getByRole('dialog', { name: 'How do you feel?' });
 
 /** Taps a practice and closes the feeling sheet without a feeling (the tick stays). */
 async function tick(page: Page, index: number): Promise<void> {
   await cards(page).nth(index).click();
-  const sheet = page.getByRole('dialog', { name: 'How do you feel?' });
-  await expect(sheet).toBeVisible();
+  await expect(feelSheet(page)).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(sheet).toBeHidden();
+  await expect(feelSheet(page)).toBeHidden();
   await expect(cards(page).nth(index)).toHaveAttribute('aria-pressed', 'true');
 }
 
-const counts = async () => Object.values(await ticks()).sort();
+/** After a reload, every listed practice shows done. */
+async function showsDone(page: Page, indexes: number[]): Promise<void> {
+  await page.reload();
+  for (const index of indexes) await expect(cards(page).nth(index)).toHaveAttribute('aria-pressed', 'true');
+}
+
+/** One write id per practice from this device, and each stored tick is that write. */
+async function storedAsSent(watch: ReturnType<typeof watchTicks>): Promise<void> {
+  const ids = watch.idsByItem();
+  const rows = await tickRows();
+  expect(Object.keys(ids).sort()).toEqual(rows.map((r) => r.programme_item_id).sort());
+  for (const row of rows) expect(ids[row.programme_item_id]).toEqual([row.client_generated_id]);
+  expect(watch.refused).toEqual([]);
+}
 
 test('a double tap ticks once', async ({ context }) => {
   await signInLive(context);
+  const watch = watchTicks(context);
   const page = await openToday(context);
-  await cards(page).first().dblclick();
-  const sheet = page.getByRole('dialog', { name: 'How do you feel?' });
-  if (await sheet.isVisible()) await page.keyboard.press('Escape');
-  await expect(sheet).toBeHidden();
+  // Two taps 120 ms apart, as a finger does (before the feeling sheet rises at 150 ms).
+  const box = await cards(page).first().boundingBox();
+  if (!box) throw new Error('no card');
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.waitForTimeout(120);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(feelSheet(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(cards(page).first()).toHaveAttribute('aria-pressed', 'true');
   await settled(page);
-  const pressed = await cards(page).evaluateAll((all) => all.filter((c) => c.ariaPressed === 'true').length);
-  await expect.poll(counts).toEqual(Array(pressed).fill(1));
-  expect(pressed).toBe(1);
+  await expect.poll(counts).toEqual([1]);
+  await storedAsSent(watch);
+  await showsDone(page, [0]);
 });
 
 test('two devices ticking the same practice make one tick', async ({ browser }) => {
@@ -50,21 +86,29 @@ test('two devices ticking the same practice make one tick', async ({ browser }) 
   const tablet = await browser.newContext();
   await signInLive(phone);
   await signInLive(tablet);
+  const phoneSent = watchTicks(phone);
+  const tabletSent = watchTicks(tablet);
   const a = await openToday(phone);
   const b = await openToday(tablet); // loaded before the phone's tick: it still shows it undone
   await tick(a, 0);
   await settled(a);
+  await expect.poll(counts).toEqual([1]);
+  const first = await tickRows();
   await tick(b, 0);
   await settled(b);
-  await expect.poll(counts).toEqual([1]);
-  await b.reload();
-  await expect(cards(b).first()).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => tabletSent.sent.length).toBe(1);
+  // The tablet's tick was accepted, and the stored tick is still the phone's: same write, same time.
+  expect(await tickRows()).toEqual(first);
+  await storedAsSent(phoneSent);
+  expect(tabletSent.refused).toEqual([]);
+  await showsDone(b, [0]);
   await phone.close();
   await tablet.close();
 });
 
 test('ticks made offline are sent once back online: one each', async ({ context }) => {
   await signInLive(context);
+  const watch = watchTicks(context);
   const page = await openToday(context);
   await context.setOffline(true);
   for (const index of [0, 1, 2]) await tick(page, index);
@@ -73,6 +117,8 @@ test('ticks made offline are sent once back online: one each', async ({ context 
   await context.setOffline(false);
   await settled(page);
   await expect.poll(counts).toEqual([1, 1, 1]);
+  await storedAsSent(watch);
+  await showsDone(page, [0, 1, 2]);
 });
 
 test('two devices tick the same practice offline, then reconnect: one tick', async ({ browser }) => {
@@ -80,6 +126,8 @@ test('two devices tick the same practice offline, then reconnect: one tick', asy
   const tablet = await browser.newContext();
   await signInLive(phone);
   await signInLive(tablet);
+  const phoneSent = watchTicks(phone);
+  const tabletSent = watchTicks(tablet);
   const a = await openToday(phone);
   const b = await openToday(tablet);
   await phone.setOffline(true);
@@ -90,6 +138,16 @@ test('two devices tick the same practice offline, then reconnect: one tick', asy
   await settled(a);
   await settled(b);
   await expect.poll(counts).toEqual([1]);
+  // Each device sent one write and both were accepted; the stored tick is one of them.
+  const phoneIds = [...new Set(phoneSent.sent.map((s) => s.id))];
+  const tabletIds = [...new Set(tabletSent.sent.map((s) => s.id))];
+  expect(phoneIds).toHaveLength(1);
+  expect(tabletIds).toHaveLength(1);
+  const rows = await tickRows();
+  expect([...phoneIds, ...tabletIds]).toContain(rows[0]?.client_generated_id);
+  expect([...phoneSent.refused, ...tabletSent.refused]).toEqual([]);
+  await showsDone(a, [1]);
+  await showsDone(b, [1]);
   await phone.close();
   await tablet.close();
 });
@@ -98,19 +156,29 @@ test('a flaky network (calls failing, the connection dropping) loses nothing and
   context,
 }) => {
   await signInLive(context);
-  // A fixed sequence, so a failure replays: 30% of calls to the back end fail.
+  const watch = watchTicks(context);
+  const page = await openToday(context);
+  // From here 30% of calls to the back end fail, on a fixed sequence: half never reach the server,
+  // half reach it and commit but the answer is lost, so the device must send them again. The first
+  // tick is always one of the second kind, so that case is never left to chance.
   let seed = 20261216;
-  const unlucky = () => {
-    seed = (seed * 1103515245 + 12345) % 2 ** 31;
-    return seed / 2 ** 31 < 0.3;
+  const draw = () => {
+    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+    return seed / 2 ** 32;
   };
   let flaky = true;
-  await context.route(`${BACKEND}/**`, (route) =>
-    flaky && unlucky() ? route.abort('connectionreset') : route.fallback(),
-  );
-  const page = await context.newPage();
-  await page.goto('/today');
-  await expect(cards(page)).toHaveCount(3, { timeout: 30_000 });
+  let lostAnswers = 0;
+  await context.route(`${BACKEND}/**`, async (route) => {
+    const firstTick = lostAnswers === 0 && route.request().url().includes('/rpc/record_completion');
+    const roll = !flaky ? 1 : firstTick ? 0.2 : draw();
+    if (roll < 0.15) return route.abort('connectionreset');
+    if (roll < 0.3) {
+      await route.fetch({ headers: withKey(route.request()) });
+      lostAnswers += 1;
+      return route.abort('connectionreset');
+    }
+    return route.fallback();
+  });
   await tick(page, 0);
   await context.setOffline(true);
   await tick(page, 1);
@@ -127,6 +195,7 @@ test('a flaky network (calls failing, the connection dropping) loses nothing and
   await context.setOffline(false);
   await settled(page);
   await expect.poll(counts).toEqual([1, 1, 1]);
-  await page.reload();
-  for (const index of [0, 1, 2]) await expect(cards(page).nth(index)).toHaveAttribute('aria-pressed', 'true');
+  expect(lostAnswers).toBeGreaterThan(0);
+  await storedAsSent(watch);
+  await showsDone(page, [0, 1, 2]);
 });

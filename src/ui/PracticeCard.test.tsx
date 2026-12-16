@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LONG_PRESS_MS, PracticeCard } from './PracticeCard';
+import { DOUBLE_TAP_MS, LONG_PRESS_MS, PracticeCard } from './PracticeCard';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -71,5 +71,51 @@ describe('PracticeCard long press', () => {
       vi.advanceTimersByTime(LONG_PRESS_MS * 2);
     });
     expect(onLongPress).not.toHaveBeenCalled();
+  });
+});
+
+describe('PracticeCard double tap', () => {
+  it('ignores a tap within DOUBLE_TAP_MS of a tick, then toggles again', () => {
+    const { card, onToggle } = setup();
+    fireEvent.click(card);
+    act(() => {
+      vi.advanceTimersByTime(DOUBLE_TAP_MS - 1);
+    });
+    fireEvent.click(card);
+    expect(onToggle).toHaveBeenCalledOnce();
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    fireEvent.click(card);
+    expect(onToggle).toHaveBeenCalledTimes(2);
+  });
+
+  it('measures from the tick, not from an ignored tap', () => {
+    const { card, onToggle } = setup();
+    fireEvent.click(card);
+    act(() => {
+      vi.advanceTimersByTime(DOUBLE_TAP_MS - 100);
+    });
+    fireEvent.click(card); // ignored
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    fireEvent.click(card);
+    expect(onToggle).toHaveBeenCalledTimes(2);
+  });
+
+  it('lets a quick tap after taking a tick back put it back', () => {
+    const onToggle = vi.fn();
+    const { rerender } = render(
+      <PracticeCard type="yoga" title="Yoga" detail="20 minutes" done onToggle={onToggle} />,
+    );
+    const card = screen.getByRole('button', { name: /Yoga/ });
+    fireEvent.click(card); // not done
+    rerender(<PracticeCard type="yoga" title="Yoga" detail="20 minutes" done={false} onToggle={onToggle} />);
+    act(() => {
+      vi.advanceTimersByTime(50);
+    });
+    fireEvent.click(card); // back
+    expect(onToggle).toHaveBeenCalledTimes(2);
   });
 });

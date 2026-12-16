@@ -19,9 +19,17 @@ restorePreferences();
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root');
 
+// The saved screens show at once, then load afresh: the copy on disk is written a moment after each
+// change, so an app closed straight after a sync can hold a slightly older Today than the server.
+const refreshRestored = () => void queryClient.invalidateQueries({ queryKey: ['client'] });
+
 createRoot(root).render(
   <StrictMode>
-    <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
+    <PersistQueryClientProvider
+      client={queryClient}
+      persistOptions={persistOptions}
+      onSuccess={refreshRestored}
+    >
       <RouterProvider router={router} />
     </PersistQueryClientProvider>
   </StrictMode>,

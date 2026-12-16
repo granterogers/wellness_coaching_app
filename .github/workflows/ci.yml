@@ -275,10 +275,11 @@ jobs:
           browsers: chromium webkit
       - name: Local keys
         run: |
-          # Local development keys only (from the local stack), masked anyway. The tests send the
-          # anon key, sign a session with the JWT secret and count ticks with the service key.
+          # Local development values only (from the local stack), masked anyway. The tests send the
+          # anon key, sign a session with the JWT secret, count ticks with the service key and add
+          # their fixture client through the database URL.
           status=$(pnpm exec supabase status -o env)
-          for name in ANON_KEY SERVICE_ROLE_KEY JWT_SECRET; do
+          for name in ANON_KEY SERVICE_ROLE_KEY JWT_SECRET DB_URL; do
             value=$(printf '%s\n' "$status" | sed -n "s/^$name=\"\{0,1\}\([^\"]*\)\"\{0,1\}\$/\1/p")
             [ -n "$value" ] || { echo "no local $name"; exit 1; }
             echo "::add-mask::$value"

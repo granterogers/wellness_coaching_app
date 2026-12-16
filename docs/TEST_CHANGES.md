@@ -169,4 +169,4 @@ false })` gives a client who hasn't been through it. No test or assertion change
 - 2026-12-16 · `playwright.config.ts` (PR `claude/p4-live-e2e`). Adds the `live-chromium` and
   `live-webkit` projects for `e2e/live/*.spec.ts`, present only with `E2E_LIVE=1`; the existing
   projects ignore those files and are otherwise unchanged (same devices, retries, timeouts and
-  test files).
+  test files). With `E2E_LIVE=1` the run uses one worker, as the live tests share one client.
