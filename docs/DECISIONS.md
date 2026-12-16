@@ -551,3 +551,11 @@ gone. Ending or withdrawing a link now ends the coach's live programmes in a tri
 `set_client_status`, so ticks and feedback on them can't change afterwards. There is no lower
 bound: a former coach keeps the history they could read while coaching, including what came before
 them. Consent, settings and the profile stay readable, as before.
+
+## 2026-12-16 · A double tap ticks once
+
+Brief §19.5 asks that a double tap make exactly one completion. Until now a second tap ticked and
+then took the tick back (held for undo, then sent). The practice card now ignores a tap within
+400 ms of a tap that ticked it (`DOUBLE_TAP_MS`), about a double-tap interval and well under the
+pause before anyone deliberately takes a tick back. Taps after "not done yet" are not limited, so
+tapping straight back still restores the tick. Found by the live e2e (`e2e/live/ticks.spec.ts`).

@@ -253,6 +253,51 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
 
+  e2e-live:
+    name: e2e live (ticks against local Supabase)
+    needs: static
+    if: needs.static.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      # First, so a miss fails before minutes go on browser installs.
+      - uses: actions/cache/restore@v6
+        with:
+          path: dist
+          key: dist-e2e-${{ github.run_id }}
+          fail-on-cache-miss: true
+      - uses: ./.github/actions/setup
+      - name: Start local Supabase
+        run: pnpm db:start
+      - uses: ./.github/actions/playwright
+        with:
+          browsers: chromium webkit
+      - name: Local keys
+        run: |
+          # Local development values only (from the local stack), masked anyway. The tests send the
+          # anon key, sign a session with the JWT secret, count ticks with the service key and add
+          # their fixture client through the database URL.
+          status=$(pnpm exec supabase status -o env)
+          for name in ANON_KEY SERVICE_ROLE_KEY JWT_SECRET DB_URL; do
+            value=$(printf '%s\n' "$status" | sed -n "s/^$name=\"\{0,1\}\([^\"]*\)\"\{0,1\}\$/\1/p")
+            [ -n "$value" ] || { echo "no local $name"; exit 1; }
+            echo "::add-mask::$value"
+            echo "SUPABASE_$name=$value" >> "$GITHUB_ENV"
+          done
+      - run: pnpm exec playwright test --project=live-chromium --project=live-webkit --workers=1
+        env:
+          E2E_LIVE: '1'
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-live
+          path: |
+            playwright-report
+            test-results
+          retention-days: 3
+          if-no-files-found: ignore
+
   lighthouse:
     name: Lighthouse
     needs: static
@@ -295,7 +340,7 @@ jobs:
     # The lane is part of the check name so the merge script can require "ci-gate (full)".
     name: ci-gate (${{ needs.static.outputs.full == 'true' && 'full' || 'fast' }})
     if: always()
-    needs: [static, integrity, db, e2e-webkit, e2e-chromium, lighthouse]
+    needs: [static, integrity, db, e2e-webkit, e2e-chromium, e2e-live, lighthouse]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

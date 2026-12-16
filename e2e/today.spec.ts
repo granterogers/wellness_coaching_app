@@ -216,18 +216,25 @@ test.describe('Today @core', () => {
 
   test('undo takes the tick back', async ({ page }) => {
     // The clock is fake from the start (the undo offer waits for the sheet to close, then lasts
-    // 5 s), so no real timer started before it can fire in the middle of the test.
+    // 5 s), so no real timer started before it can fire in the middle of the test. It is paused and
+    // stepped by hand: a running fake clock still moves with real time, so on a slow runner the
+    // offer could lapse before the tap lands.
     await page.clock.install();
     const { seen } = await routeToday(page);
     await page.goto('/today');
     const box = card(page, 'Box breathing');
+    await expect(box).toBeVisible();
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
     await box.click();
+    await page.clock.runFor(500); // the sheet rises after 150 ms
     const sheet = page.getByRole('dialog', { name: 'How do you feel?' });
     await expect(sheet).toBeVisible();
     await page.keyboard.press('Escape');
+    await page.clock.runFor(1000); // the sheet's closing timers
     await expect(sheet).toBeHidden();
-    await page.clock.runFor(4000);
+    await page.clock.runFor(2500); // 3.5 s into the offer
     await page.getByRole('button', { name: 'Undo' }).click();
+    await page.clock.resume();
     await expect(box).toHaveAttribute('aria-pressed', 'false');
     await expect
       .poll(() => seen.requests.some((r) => r.method === 'DELETE' && r.path === '/rest/v1/completions'))

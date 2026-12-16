@@ -8,9 +8,12 @@ import { PracticeGlyph } from './Glyph';
  * `aria-pressed` carries the done state and the queued note is the description, so the accessible
  * name never changes when it is ticked, online or offline. A long press (LONG_PRESS_MS) calls
  * `onLongPress` instead (brief §8: "Partial" by long-press); the same choice is also offered in
- * the practice's details, so nothing depends on the gesture.
+ * the practice's details, so nothing depends on the gesture. A tap within DOUBLE_TAP_MS of a tap that
+ * ticked the practice is ignored: a double tap ticks once (brief §19.5) rather than ticking and
+ * taking it back. A quick tap after taking a tick back still puts it back.
  */
 export const LONG_PRESS_MS = 500;
+export const DOUBLE_TAP_MS = 400;
 
 export function PracticeCard({
   type,
@@ -38,6 +41,7 @@ export function PracticeCard({
   const queuedId = useId();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pressed = useRef(false);
+  const tickedAt = useRef(Number.NEGATIVE_INFINITY);
   useEffect(
     () => () => {
       if (timer.current !== null) clearTimeout(timer.current);
@@ -84,6 +88,10 @@ export function PracticeCard({
           pressed.current = false;
           return;
         }
+        const now = Date.now();
+        const since = now - tickedAt.current;
+        if (since >= 0 && since < DOUBLE_TAP_MS) return; // a clock set back never locks the card
+        tickedAt.current = done ? Number.NEGATIVE_INFINITY : now;
         onToggle?.();
       }}
     >

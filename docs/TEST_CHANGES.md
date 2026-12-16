@@ -166,3 +166,15 @@ false })` gives a client who hasn't been through it. No test or assertion change
   health data recorded while the link was open. These fixtures ended links months ago but created
   the ended client's screening or rest day today, which no real client could do (an ended client is
   read-only). Each gains one line dating that row inside the link; no test or assertion changes.
+- 2026-12-16 · `playwright.config.ts` (PR `claude/p4-live-e2e`). Adds the `live-chromium` and
+  `live-webkit` projects for `e2e/live/*.spec.ts`, present only with `E2E_LIVE=1`; the existing
+  projects ignore those files and are otherwise unchanged (same devices, retries, timeouts and
+  test files). With `E2E_LIVE=1` the run uses one worker, as the live tests share one client.
+- 2026-12-16 · `src/ui/PracticeCard.test.tsx` (PR `claude/p4-live-e2e`). The import line gains
+  `DOUBLE_TAP_MS` for the new double-tap tests; no existing test or assertion changes.
+- 2026-12-16 · `e2e/today.spec.ts`, "undo takes the tick back" (PR `claude/p4-live-e2e`). Flaky on
+  WebKit under load, on main too (failed in 4 of 5 local loops of 25 runs; once in CI on this PR):
+  an installed fake clock keeps moving with real time, so a slow runner could let the 5 s undo offer
+  lapse before the tap. The clock is now paused once Today shows and stepped by hand (the sheet,
+  its closing, then 3.5 s into the offer), and resumed after the tap. Same steps and assertions;
+  315 of 315 runs pass.

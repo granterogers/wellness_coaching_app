@@ -77,6 +77,35 @@ caught only if the guard regresses too. Planted mistakes (2026-12-16): 30, of wh
 The other three are the two guarded inserts above and a practices policy change that the programme
 policies still contain.
 
+## Live e2e (ticks against the real back end)
+
+Most e2e tests route the Supabase calls they expect. `e2e/live/` instead runs the built app against
+local Supabase (brief §19.5): a double tap, two devices, offline ticks then reconnecting, and a flaky
+network (30% of back-end calls failing on a fixed sequence, half before reaching the server and half
+after it committed, plus offline toggles and a reload) each end with exactly one completion per
+practice. The database keeps one tick per practice and day whatever arrives, so the tests also
+check the devices: one write id per tick, the stored tick is that write, and no answer was refused.
+
+- They add their own client (`e2e/live/fixture.sql`: three practices due every day, Europe/London)
+  as postgres, sign a real local session for it with the local JWT secret, send the local anon key
+  with each request, and clear its ticks before each test, so they run one worker at a time.
+- The service worker is blocked so every request is visible to the test.
+- They run only with `E2E_LIVE=1` (projects `live-chromium` and `live-webkit`; the other projects
+  ignore `e2e/live/`), in the `e2e-live` job of the full lane.
+
+Locally (after `pnpm db:start` and `pnpm build:e2e`; stop any `vite preview` left from another
+checkout first, as Playwright reuses a running one):
+
+```bash
+eval "$(pnpm exec supabase status -o env | grep -E '^(ANON_KEY|JWT_SECRET|SERVICE_ROLE_KEY|DB_URL)=' | sed 's/^/export SUPABASE_/')"
+```
+
+```bash
+E2E_LIVE=1 pnpm exec playwright test --project=live-chromium
+```
+
+The fixture client stays in the local database until `pnpm db:reset`; reset before `pnpm db:test`.
+
 ## Concurrency checks (manual)
 
 pgTAP runs in one session, so races are checked by hand with two `psql` sessions against local
