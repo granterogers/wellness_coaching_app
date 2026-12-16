@@ -202,12 +202,12 @@ function MeLoaded({ data }: { data: MeData }) {
         </ul>
       </section>
 
-      <YourData headingId={`${zoneId}-data`} />
+      <YourData headingId={`${zoneId}-data`} timeZone={data.timezone} />
     </>
   );
 }
 
-function YourData({ headingId }: { headingId: string }) {
+function YourData({ headingId, timeZone }: { headingId: string; timeZone: string }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ExportResult | null>(null);
@@ -224,7 +224,7 @@ function YourData({ headingId }: { headingId: string }) {
           onClick={() => {
             setBusy(true);
             setResult(null);
-            void downloadMyData().then((r) => {
+            void downloadMyData(timeZone).then((r) => {
               setBusy(false);
               setResult(r);
             });

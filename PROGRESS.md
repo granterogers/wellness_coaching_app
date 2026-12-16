@@ -142,6 +142,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       (the CSP allows no inline script); fix with a hashed inline script or accept it
 - [x] Me: download my data: one ZIP built in the browser (fflate, loaded only when asked) with
       `export_my_data()` as JSON and each voice note's audio, fetched with the client's own session
+- [ ] Me: try Download my data on an iPhone from the Home Screen app (add it to the 10-minute
+      check). If the save sheet doesn't appear, fall back to the share sheet with the ZIP as a file
+      (`navigator.share`), which needs a second tap
 - [ ] Me: delete my account (`delete-account`), confirmed twice
 - [ ] Me: language flags (the brief asks for UK and Spanish flags; text labels for now, as the
       design bans emoji: hand-drawn SVG flags need the coach's go-ahead)

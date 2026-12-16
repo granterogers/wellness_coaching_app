@@ -1,7 +1,7 @@
 import { strFromU8, unzipSync } from 'fflate';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-type Download = { data: Blob | null; error: { status?: number; statusCode?: string } | null };
+type Download = { data: Blob | null; error: { status?: number; statusCode?: string; code?: string } | null };
 const rpc = vi.fn<(name: string) => Promise<{ data: unknown; error: unknown }>>();
 const download = vi.fn<(path: string) => Promise<Download>>();
 vi.mock('@/adapters/supabase', () => ({
@@ -9,17 +9,17 @@ vi.mock('@/adapters/supabase', () => ({
   supabase: () => Promise.resolve({ rpc, storage: { from: () => ({ download }) } }),
 }));
 
-const { buildArchive, downloadMyData } = await import('./export');
+const { downloadMyData, isMissing, startArchive } = await import('./export');
 
+const notes = (n: number) => Array.from({ length: n }, (_, i) => ({ id: i, storage_path: `u1/n${i}.m4a` }));
 const EXPORTED = {
   exported_at: '2026-12-16T10:00:00Z',
   profile: { full_name: 'Ana' },
-  voice_notes: [
-    { id: 1, storage_path: 'u1/aaa.m4a' },
-    { id: 2, storage_path: 'u1/bbb.webm' },
-  ],
+  voice_notes: notes(6),
 };
 const audio = (text: string) => new Blob([text], { type: 'audio/mp4' });
+/** What Storage answers for a file that was never uploaded (see voice_notes_test.ts). */
+const NEVER_LANDED: Download = { data: null, error: { status: 400, statusCode: '404', code: 'NoSuchKey' } };
 
 /** The ZIP handed to the browser to save, and the name it was given. */
 let saved: { zip: Record<string, Uint8Array>; name: string } | null;
@@ -31,7 +31,7 @@ beforeEach(() => {
   URL.createObjectURL = createUrl;
   URL.revokeObjectURL = vi.fn();
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
-    const blob = createUrl.mock.calls[0]?.[0] as Blob;
+    const blob = createUrl.mock.calls.at(-1)?.[0] as Blob;
     const name = this.download;
     void blob.arrayBuffer().then((b) => {
       saved = { zip: unzipSync(new Uint8Array(b)), name };
@@ -39,55 +39,81 @@ beforeEach(() => {
   });
 });
 
-describe('buildArchive', () => {
+const savedZip = async () => {
+  await vi.waitFor(() => {
+    expect(saved).not.toBeNull();
+  });
+  return saved as NonNullable<typeof saved>;
+};
+
+describe('startArchive', () => {
   it('holds the data as readable JSON and each file under voice-notes/', async () => {
-    const zip = unzipSync(await buildArchive({ a: 1 }, { 'u1/aaa.m4a': new Uint8Array([1, 2, 3]) }));
+    const archive = await startArchive();
+    archive.addData({ a: 1 });
+    archive.addVoiceNote('u1/aaa.m4a', new Uint8Array([1, 2, 3]));
+    const zip = unzipSync(new Uint8Array(await archive.finish().arrayBuffer()));
     expect(Object.keys(zip).sort()).toEqual(['my-data.json', 'voice-notes/aaa.m4a']);
     expect(strFromU8(zip['my-data.json'] as Uint8Array)).toBe('{\n  "a": 1\n}');
     expect([...(zip['voice-notes/aaa.m4a'] as Uint8Array)]).toEqual([1, 2, 3]);
   });
 });
 
+describe('isMissing', () => {
+  it('is true only for a file that was never uploaded, not for a refused session', () => {
+    expect(isMissing(NEVER_LANDED.error)).toBe(true);
+    expect(isMissing({ status: 404 })).toBe(true);
+    // An expired or refused token gets the same 400 and "404", but a different code.
+    expect(isMissing({ status: 400, statusCode: '404', code: 'NoSuchBucket' })).toBe(false);
+    expect(isMissing({ status: 400, statusCode: '403' })).toBe(false);
+    expect(isMissing({ status: 500 })).toBe(false);
+    expect(isMissing(null)).toBe(false);
+  });
+});
+
 describe('downloadMyData', () => {
-  it('saves the data and every voice note that has a file, named for the day', async () => {
+  it('saves the data and every voice note that has a file, in batches, named for the client’s day', async () => {
     rpc.mockResolvedValue({ data: EXPORTED, error: null });
     download.mockImplementation((path) =>
-      Promise.resolve(
-        path === 'u1/aaa.m4a'
-          ? { data: audio('first'), error: null }
-          : // An upload that never landed.
-            { data: null, error: { status: 400, statusCode: '404' } },
-      ),
+      Promise.resolve(path === 'u1/n4.m4a' ? NEVER_LANDED : { data: audio(`audio ${path}`), error: null }),
     );
-    expect(await downloadMyData(new Date('2026-12-16T10:00:00Z'))).toBe('done');
+    // 00:30 in Madrid on the 17th is still the 16th in UTC: the name follows the client's day.
+    expect(await downloadMyData('Europe/Madrid', new Date('2026-12-16T23:30:00Z'))).toBe('done');
     expect(rpc).toHaveBeenCalledWith('export_my_data');
-    expect(download.mock.calls.map((c) => c[0])).toEqual(['u1/aaa.m4a', 'u1/bbb.webm']);
-    await vi.waitFor(() => {
-      expect(saved).not.toBeNull();
-    });
-    expect(saved?.name).toBe('gr-wellness-my-data-2026-12-16.zip');
-    expect(Object.keys(saved?.zip ?? {}).sort()).toEqual(['my-data.json', 'voice-notes/aaa.m4a']);
-    expect(JSON.parse(strFromU8(saved?.zip['my-data.json'] as Uint8Array))).toEqual(EXPORTED);
-    expect(strFromU8(saved?.zip['voice-notes/aaa.m4a'] as Uint8Array)).toBe('first');
+    expect(download).toHaveBeenCalledTimes(6);
+    const { zip, name } = await savedZip();
+    expect(name).toBe('gr-wellness-my-data-2026-12-17.zip');
+    expect(Object.keys(zip).sort()).toEqual([
+      'my-data.json',
+      'voice-notes/n0.m4a',
+      'voice-notes/n1.m4a',
+      'voice-notes/n2.m4a',
+      'voice-notes/n3.m4a',
+      'voice-notes/n5.m4a',
+    ]);
+    expect(JSON.parse(strFromU8(zip['my-data.json'] as Uint8Array))).toEqual(EXPORTED);
+    expect(strFromU8(zip['voice-notes/n5.m4a'] as Uint8Array)).toBe('audio u1/n5.m4a');
   });
 
   it('saves nothing when the data cannot be fetched', async () => {
     rpc.mockResolvedValue({ data: null, error: { message: 'Failed to fetch' } });
-    expect(await downloadMyData()).toBe('failed');
+    expect(await downloadMyData('Europe/London')).toBe('failed');
     expect(download).not.toHaveBeenCalled();
     expect(createUrl).not.toHaveBeenCalled();
   });
 
   it('saves nothing when a file that exists cannot be fetched, rather than a download missing it', async () => {
     rpc.mockResolvedValue({ data: EXPORTED, error: null });
-    download.mockResolvedValue({ data: null, error: { status: 500 } });
-    expect(await downloadMyData()).toBe('failed');
+    for (const error of [{ status: 500 }, { status: 400, statusCode: '404', code: 'NoSuchBucket' }]) {
+      download.mockResolvedValue({ data: null, error });
+      expect(await downloadMyData('Europe/London')).toBe('failed');
+    }
     expect(createUrl).not.toHaveBeenCalled();
   });
 
-  it('works for someone with no voice notes', async () => {
+  it('works for someone with no voice notes: the data alone', async () => {
     rpc.mockResolvedValue({ data: { profile: {}, voice_notes: [] }, error: null });
-    expect(await downloadMyData()).toBe('done');
+    expect(await downloadMyData('Europe/London')).toBe('done');
     expect(download).not.toHaveBeenCalled();
+    expect(Object.keys((await savedZip()).zip)).toEqual(['my-data.json']);
   });
 });

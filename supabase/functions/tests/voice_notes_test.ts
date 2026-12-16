@@ -88,6 +88,22 @@ Deno.test('a voice note through the Storage API', async (t) => {
       assertEquals((await res.arrayBuffer()).byteLength, audio.byteLength);
     });
 
+    await t.step('a file never uploaded answers NoSuchKey; a refused token does not', async () => {
+      // Download my data leaves out only the first (src/client/me/export.ts, isMissing).
+      const missing = await fetch(
+        `${API}/storage/v1/object/voice-notes/${CLIENT}/${crypto.randomUUID()}.m4a`,
+        {
+          headers: headers(client),
+        },
+      );
+      assertEquals((await missing.json()).code, 'NoSuchKey');
+      const refused = await fetch(object, {
+        headers: { authorization: 'Bearer not-a-token', apikey: ANON_KEY },
+      });
+      const body = await refused.json();
+      assert(refused.status >= 400 && body.code !== 'NoSuchKey', JSON.stringify(body));
+    });
+
     await t.step('the client downloads their own file, as Download my data does', async () => {
       const own = await fetch(object, { headers: headers(client) });
       assertEquals(own.status, 200);

@@ -366,7 +366,12 @@ test.describe('Download my data @core', () => {
         return route.fulfill({
           status: 400,
           contentType: 'application/json',
-          body: JSON.stringify({ statusCode: '404', error: 'not_found', message: 'Object not found' }),
+          body: JSON.stringify({
+            statusCode: '404',
+            error: 'not_found',
+            message: 'Object not found',
+            code: 'NoSuchKey',
+          }),
         });
       return route.fulfill({ status: 200, contentType: 'audio/mp4', body: Buffer.from('first note') });
     });
