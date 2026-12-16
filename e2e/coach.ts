@@ -48,11 +48,15 @@ export async function openSignedIn(page: Page, session: object, path = '/coach')
   await page.goto(path);
 }
 
-/** The routes every coach test needs: who the user is, their factors and their role. */
+/**
+ * The routes every coach test needs: who the user is, their factors and their role, and the
+ * roster on the coach home (empty unless a test routes its own: later routes win).
+ */
 export async function routeCoach(page: Page, { role = 'coach', factors = [] as Factor[] } = {}) {
   const attempted = await blockBackend(page);
   await page.route(`${BACKEND}/auth/v1/user`, json(200, { ...coachSession('aal1').user, factors }));
   await page.route(`${BACKEND}/rest/v1/profiles*`, json(200, [{ role }]));
+  await page.route(`${BACKEND}/rest/v1/coach_client_summary*`, json(200, []));
   return attempted;
 }
 

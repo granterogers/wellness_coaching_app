@@ -184,3 +184,7 @@ false })` gives a client who hasn't been through it. No test or assertion change
   client's profile they may see). Lines only added: also a new section 5 and two assertions (plan 21
   → 23) checking the view's figures against the oracle for every actor. No existing assertion
   changes.
+- 2026-12-16 · `e2e/coach.ts` (PR `claude/p5-roster`). The shared `routeCoach` helper now also
+  answers the roster's `coach_client_summary` read with no rows, as the coach home loads the roster;
+  without it the specs that check no unrouted call was made would see one. Lines only added; tests
+  that need rows route their own.

@@ -585,3 +585,20 @@ it holds). Where the brief leaves room:
 
 Every flag has a seeded example (Sam, Lucía, Priya, Mei, Tomás), checked against the real view by
 `e2e/live/flags.spec.ts`.
+
+## 2026-12-16 · The roster stays live through an empty pulse, not Postgres Changes
+
+The brief asks for realtime on completions, feedback and voice notes over one channel. Postgres
+Changes would send row contents through the `supabase_realtime` publication, and Supabase applies
+no RLS to delete events: every subscriber to a table gets the old row's key. Instead, a trigger on
+each table the roster reads (ticks, feelings, voice notes, rest days, reflections, screenings,
+consents and the link itself) sends an empty private broadcast, `roster`, on `roster:<coach id>`,
+and the roster refetches `coach_client_summary` through the coach's RLS. The message names no
+client and no row, and it goes only to coaches who could read the change (an open link, health
+consent, and voice-note consent for voice notes; consent and link changes also to an invite's
+coach). Only that coach at AAL2 may receive on the topic (a policy on `realtime.messages`), and
+nobody may send on it. Changes are debounced by 600 ms on the coach's side; joining or rejoining
+the channel also refetches, and focus refetches as usual, so a missed pulse is caught up.
+Free-plan Realtime limits (checked 2026-12-16 on supabase.com: 200 concurrent connections, 100
+messages a second, 2 million messages a month; a project far over quota can be restricted, never
+billed) are far above one coach's needs: a pulse per client write, a few dozen a day. The roster's "next session" column waits for sessions (Phase 6).

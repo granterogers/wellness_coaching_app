@@ -248,8 +248,13 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       count is met, so a client spreading a 3-a-week practice (done Monday, due again Tuesday and
       Wednesday) can show under half on Thursday while on track. Ask the coach; the fix would count
       such a practice as due at most its weekly number of times
-- [ ] Roster (sparklines, realtime), client detail, programme editor, practice library, client
-      management, usage panel; coach e2e + axe
+- [x] Roster on the coach home (`src/coach/roster`): flags in words, programme day, 14-day
+      practice and feeling sparklines, last active, voice notes to hear, past clients apart; live
+      through an empty private broadcast per coach (migration `roster_pulse`, pgTAP `032`);
+      e2e `roster.spec.ts` (both languages, dark, axe). DECISIONS 2026-12-16. Next session column
+      waits for Phase 6
+- [ ] Client detail, programme editor, practice library, client management, usage panel; coach
+      e2e + axe
 
 ## Phase 5–7
 
