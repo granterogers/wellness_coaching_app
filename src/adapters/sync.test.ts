@@ -112,6 +112,39 @@ describe('sendWrite', () => {
     expect(await sendWrite(f, 'u1', failed.client)).toEqual({ status: 0, code: '' });
   });
 
+  it("changes the week's reflection, adds it when there is none, and changes it after a race", async () => {
+    const monday = asLocalDate('2026-11-02');
+    const r = { kind: 'reflection' as const, id: 'w1', day: monday, mood: 3, text: 'Calm week' };
+    const existing = fake([{ data: [{ id: 5 }], error: null, status: 200 }]);
+    expect(await sendWrite(r, 'u1', existing.client)).toEqual({ status: 200, code: null });
+    expect(existing.calls).toContainEqual(['update', { mood: 3, text: 'Calm week' }]);
+    expect(existing.calls).toContainEqual(['eq', 'client_id', 'u1']);
+    expect(existing.calls).toContainEqual(['eq', 'week_start', monday]);
+    expect(existing.calls.some((c) => c[0] === 'insert')).toBe(false);
+
+    const none = fake([
+      { data: [], error: null, status: 200 },
+      { error: null, status: 201 },
+    ]);
+    expect(await sendWrite(r, 'u1', none.client)).toEqual({ status: 201, code: null });
+    expect(none.calls).toContainEqual([
+      'insert',
+      { client_id: 'u1', week_start: monday, mood: 3, text: 'Calm week' },
+    ]);
+
+    const raced = fake([
+      { data: [], error: null, status: 200 },
+      { error: { code: '23505' }, status: 409 },
+      { data: [{ id: 6 }], error: null, status: 200 },
+    ]);
+    expect(await sendWrite(r, 'u1', raced.client)).toEqual({ status: 200, code: null });
+    expect(raced.calls.filter((c) => c[0] === 'update')).toHaveLength(2);
+
+    const refused = fake([{ data: null, error: { code: '42501' }, status: 403 }]);
+    expect(await sendWrite(r, 'u1', refused.client)).toEqual({ status: 403, code: '42501' });
+    expect(refused.calls.some((c) => c[0] === 'insert')).toBe(false);
+  });
+
   it("reports offline when the client can't load, and auth when signed out", async () => {
     expect(await sendWrite({ kind: 'rest', id: 'r', day }, 'u1')).toEqual({ status: 0 });
     localStorage.clear();

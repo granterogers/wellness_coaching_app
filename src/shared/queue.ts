@@ -44,6 +44,8 @@ export type QueuedWrite = Retry &
     | { kind: 'rest'; id: string; day: LocalDate }
     | { kind: 'unrest'; id: string; day: LocalDate }
     | { kind: 'feedback'; id: string; itemId: string; day: LocalDate; mood: number; note: string | null }
+    /** The weekly reflection; `day` is the Monday of the week it is about. */
+    | { kind: 'reflection'; id: string; day: LocalDate; mood: number | null; text: string | null }
   );
 
 export type TickWrite = Extract<QueuedWrite, { kind: 'tick' }>;
@@ -60,7 +62,8 @@ const sameTick = (a: QueuedWrite, itemId: string, day: LocalDate) =>
  *   (the tick was sent, or only changed one the server has) the undo is queued too;
  * - marking a rest day cancels a waiting undo of it (the server still has it); undoing a rest day
  *   that hasn't been sent removes it;
- * - feedback replaces earlier waiting feedback for the same tick, where it stands.
+ * - feedback replaces earlier waiting feedback for the same tick, where it stands;
+ * - a reflection replaces an earlier waiting one for the same week, where it stands.
  * `sending` is the write on its way to the server right now: it counts as sent, so nothing folds
  * into it or removes it. Writes are never reordered here; when sending, a write may only pass a
  * held one about something else (nextToSend), so nothing overtakes a write it depends on.
@@ -117,6 +120,10 @@ export function enqueue(
       const at = latest((w) => sameTick(w, write.itemId, write.day));
       return queue[at]?.kind === 'feedback' ? put(at, write) : [...queue, write];
     }
+    case 'reflection': {
+      const at = latest((w) => w.kind === 'reflection' && w.day === write.day);
+      return at === -1 ? [...queue, write] : put(at, write);
+    }
     case 'rest':
     case 'unrest': {
       const at = latest((w) => (w.kind === 'rest' || w.kind === 'unrest') && w.day === write.day);
@@ -130,9 +137,11 @@ export function enqueue(
   }
 }
 
-/** What a write is about: its practice and day, or the day's rest. Writes with one key keep order. */
+/** What a write is about: a practice's day, a day's rest or a week's reflection. One key keeps order. */
 function keyOf(w: QueuedWrite): string {
-  return w.kind === 'rest' || w.kind === 'unrest' ? `rest:${w.day}` : `item:${w.itemId}:${w.day}`;
+  if (w.kind === 'rest' || w.kind === 'unrest') return `rest:${w.day}`;
+  if (w.kind === 'reflection') return `reflection:${w.day}`;
+  return `item:${w.itemId}:${w.day}`;
 }
 
 const isHeld = (w: QueuedWrite, now: number) => w.holdUntil !== undefined && Date.parse(w.holdUntil) > now;

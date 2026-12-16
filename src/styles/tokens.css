@@ -119,6 +119,11 @@
   --orbit-point: 3px;
   --orbit-day: 168px;
   --orbit-week: 288px;
+  --week-col: 32px; /* one day in the Week grid (7 fit beside a title on a 320 px phone) */
+  --week-mark: 12px;
+  --week-mark-inner: 6px;
+  --week-dash: 10px;
+  --week-dash-h: 2px;
   --orbit-mini: 40px;
   /* Orbit stroke in viewBox units (100 wide) so it renders at --orbit-stroke (1.25) at each size
      above: 1.25 × 100 / size. Change a size and its stroke here together (brand-consistency test). */

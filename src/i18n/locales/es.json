@@ -222,7 +222,29 @@
   },
   "week": {
     "title": "Tu semana",
-    "empty": "Tu semana se irá llenando a medida que practiques."
+    "empty": "Tu semana se irá llenando a medida que practiques.",
+    "range": "{{from}} – {{to}}",
+    "rangeLong": "La semana del {{from}} al {{to}}",
+    "welcomeBack": "Bienvenido de nuevo. La práctica de hoy te espera.",
+    "toToday": "Ir a Hoy",
+    "lastSeven_one": "{{practised}} de {{count}} día de práctica en la última semana",
+    "lastSeven_other": "{{practised}} de {{count}} días de práctica en la última semana",
+    "month": "{{percent}} % este mes",
+    "gridCaption": "Tus prácticas de esta semana, día a día",
+    "cell": {
+      "done": "Hecha",
+      "partial": "Hecha en parte",
+      "open": "Sin marcar",
+      "ahead": "Por llegar",
+      "rest": "Día de descanso"
+    },
+    "reflectTitle": "¿Qué tal tu semana?",
+    "reflectBody": "Unas palabras para Grant, si quieres. Solo Grant las lee.",
+    "reflectMood": "Cómo se sintió la semana",
+    "reflectLabel": "Tu reflexión",
+    "reflectSave": "Guardar reflexión",
+    "reflectUpdate": "Actualizar reflexión",
+    "reflectSaved": "Guardada"
   },
   "sessions": {
     "title": "Sesiones",

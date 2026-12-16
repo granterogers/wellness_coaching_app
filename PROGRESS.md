@@ -125,7 +125,10 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] `week_items(client, from, to)` (invoker, ≤ 31 days): each day's due items with ticks and the
       rest-day flag, ended programmes included for the days they ran; pgTAP pins it to
       `todays_items` day by day (`021_week.sql`)
-- [ ] Onboarding, Week, voice recorder, Me (settings, consents, export, delete)
+- [x] Week: seven rings and a day-by-day grid (done, partly, not ticked, still to come, rest; never
+      red), consistency over the last seven days and the month so far, "welcome back" after 3+
+      days away, and the weekly reflection from Friday (offline queue, one per week)
+- [ ] Onboarding, voice recorder, Me (settings, consents, export, delete)
 - [ ] Voice notes in the app: create the row, then upload to its path; the player handles a row
       whose upload hasn't landed
 - [ ] Phase 5: `voice-note-url` Edge Function (AAL2, consent, expiry ≤ 600 s) and drop the coach's
