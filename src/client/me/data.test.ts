@@ -9,13 +9,16 @@ interface Call {
   table: string;
   op: 'update' | 'insert';
   body: Record<string, unknown>;
+  signal: AbortSignal;
   answer: (a: Answer) => void;
 }
 
 /** Every write waits until the test answers it, so the order of answers is the test's to choose. */
 const calls: Call[] = [];
-const write = (table: string, op: Call['op'], body: Record<string, unknown>) =>
-  new Promise<Answer>((answer) => calls.push({ table, op, body, answer }));
+const write = (table: string, op: Call['op'], body: Record<string, unknown>) => ({
+  abortSignal: (signal: AbortSignal) =>
+    new Promise<Answer>((answer) => calls.push({ table, op, body, signal, answer })),
+});
 const from = (table: string) => ({
   update: (body: Record<string, unknown>) => ({
     eq: () => ({ select: () => write(table, 'update', body) }),
@@ -28,9 +31,13 @@ vi.mock('@/adapters/supabase', () => ({
 }));
 vi.mock('@/adapters/auth', () => ({ localUserId: () => 'u1' }));
 
-const { outcomeOf, saveMe, setConsent } = await import('./data');
-const { queryClient } = await import('@/app/queryClient');
+type Data = typeof import('./data');
 type MeData = import('./data').MeData;
+// A fresh copy of the module (and its queue) for every test, so one test can't hold up the next.
+let outcomeOf: Data['outcomeOf'];
+let saveMe: Data['saveMe'];
+let setConsent: Data['setConsent'];
+let queryClient: (typeof import('@/app/queryClient'))['queryClient'];
 
 const KEY = ['client', 'u1', 'me'];
 const base: MeData = {
@@ -54,7 +61,10 @@ const sent = async (n: number) => {
   return calls[n] as Call;
 };
 
-beforeEach(() => {
+beforeEach(async () => {
+  vi.resetModules();
+  ({ outcomeOf, saveMe, setConsent } = await import('./data'));
+  ({ queryClient } = await import('@/app/queryClient'));
   calls.length = 0;
   queryClient.clear();
   queryClient.setQueryData(KEY, base);
@@ -150,15 +160,16 @@ describe('saveMe', () => {
 });
 
 describe('setConsent', () => {
-  it('records the event under the id it is given and shows it at once', async () => {
+  it('records the event and shows it at once', async () => {
     const reload = vi.spyOn(queryClient, 'invalidateQueries');
-    const saved = setConsent('voice_notes', true, 'id-1');
+    const saved = setConsent('voice_notes', true);
     const call = await sent(0);
     expect(call).toMatchObject({
       table: 'consents',
       op: 'insert',
-      body: { user_id: 'u1', client_generated_id: 'id-1', kind: 'voice_notes', granted: true },
+      body: { user_id: 'u1', kind: 'voice_notes', granted: true },
     });
+    expect(call.body.client_generated_id).toMatch(/^[0-9a-f-]{36}$/);
     call.answer({ error: null, status: 201, data: null });
     expect(await saved).toBe('saved');
     expect(shown()?.consents).toEqual([expect.objectContaining({ kind: 'voice_notes', granted: true })]);
@@ -166,22 +177,73 @@ describe('setConsent', () => {
   });
 
   it('counts a second copy of the same change as saved (the first one landed)', async () => {
-    const saved = setConsent('health_data', false, 'id-1');
+    const saved = setConsent('health_data', false);
     (await sent(0)).answer({ error: { code: '23505', message: 'duplicate key' }, status: 409 });
     expect(await saved).toBe('saved');
   });
 
   it("reloads after no answer, since the event may have landed; not after the server's no", async () => {
     const reload = vi.spyOn(queryClient, 'invalidateQueries');
-    const lost = setConsent('health_data', false, 'id-1');
+    const lost = setConsent('health_data', false);
     (await sent(0)).answer({ error: { message: 'Failed to fetch' }, status: 0 });
     expect(await lost).toBe('failed');
     expect(reload).toHaveBeenCalledWith({ queryKey: ['client', 'u1'] });
     reload.mockClear();
-    const refused = setConsent('health_data', false, 'id-2');
+    const refused = setConsent('health_data', false);
     (await sent(1)).answer({ error: { code: '42501', message: 'denied' }, status: 403 });
     expect(await refused).toBe('refused');
-    expect(reload).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalledWith({ queryKey: ['client', 'u1'] });
     expect(shown()?.consents).toEqual([]);
+  });
+
+  it('sends the same change again under the same id after no answer, and a new change under a new one', async () => {
+    const id = (n: number) => calls[n]?.body.client_generated_id;
+    const lost = setConsent('health_data', false);
+    (await sent(0)).answer({ error: { message: 'Failed to fetch' }, status: 0 });
+    expect(await lost).toBe('failed');
+    const again = setConsent('health_data', false);
+    (await sent(1)).answer({ error: null, status: 201, data: null });
+    expect(await again).toBe('saved');
+    expect(id(1)).toBe(id(0));
+    // Landed: a change of mind, or the next withdrawal, is a new event.
+    const give = setConsent('health_data', true);
+    (await sent(2)).answer({ error: { message: 'Failed to fetch' }, status: 0 });
+    await give;
+    const withdraw = setConsent('health_data', false);
+    (await sent(3)).answer({ error: { code: '42501', message: 'denied' }, status: 403 });
+    expect(await withdraw).toBe('refused');
+    const withdrawAgain = setConsent('health_data', false);
+    (await sent(4)).answer({ error: null, status: 201, data: null });
+    await withdrawAgain;
+    expect(new Set([id(1), id(2), id(3), id(4)]).size).toBe(4);
+  });
+
+  it("waits for a settings save on its way before reloading, so the reload can't undo it", async () => {
+    const reload = vi.spyOn(queryClient, 'invalidateQueries');
+    const theme = saveMe({ theme: 'dark' });
+    const consent = setConsent('voice_notes', true);
+    await sent(1);
+    const byTable = (table: string) => calls.find((c) => c.table === table) as Call;
+    const settingsWrite = byTable('client_settings');
+    byTable('consents').answer({ error: null, status: 201, data: null });
+    expect(await consent).toBe('saved');
+    expect(reload).not.toHaveBeenCalled();
+    settingsWrite.answer(ok);
+    await theme;
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(reload).toHaveBeenCalledWith({ queryKey: ['client', 'u1'] });
+  });
+});
+
+describe('a stalled request', () => {
+  it('every write carries a time limit, so one stall cannot hold every later save', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    const settings = saveMe({ theme: 'dark', locale: 'es' });
+    const consent = setConsent('voice_notes', true);
+    const writes = [await sent(0), await sent(1), await sent(2)];
+    expect(timeout).toHaveBeenCalledWith(15_000);
+    for (const w of writes) expect(w.signal).toBeInstanceOf(AbortSignal);
+    for (const w of writes) w.answer(ok);
+    await Promise.all([settings, consent]);
   });
 });

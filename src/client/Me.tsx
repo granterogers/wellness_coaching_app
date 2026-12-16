@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { signOut } from '@/adapters/auth';
 import type { Theme } from '@/app/preferences';
-import { formatLocale, type Locale } from '@/i18n';
+import { formatLocale, pickLocale, type Locale } from '@/i18n';
 import { consentsByKind, type Consent, type ConsentKind } from '@/shared/consent';
 import { Button } from '@/ui/Button';
 import { Segmented } from '@/ui/Segmented';
@@ -44,7 +44,7 @@ export function Me() {
 }
 
 function MeLoaded({ data }: { data: MeData }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   // Kept as a key, so the message follows a switch of language. `n` gives each answer a new node,
   // so a second "Saved" is announced too.
   const [status, setStatus] = useState<{ result: SaveResult; n: number } | null>(null);
@@ -77,7 +77,9 @@ function MeLoaded({ data }: { data: MeData }) {
           </span>
           <Segmented<Locale>
             label={t('me.language')}
-            value={data.locale}
+            // Opened from a ?lang= link, the language on screen is the one shown as chosen, so
+            // the account's own language can be picked to leave the link's.
+            value={params.has('lang') ? pickLocale([i18n.language]) : data.locale}
             onChange={(locale) => {
               // A choice made here outranks the ?lang= link the page was opened with.
               if (params.has('lang'))
@@ -219,8 +221,6 @@ function ConsentRow({ kind, consent }: { kind: ConsentKind; consent: Consent | n
     opened.current = confirming;
     wasBusy.current = busy;
   }, [confirming, busy]);
-  // One id per change the client means: a retry after no answer can't record it twice.
-  const intent = useRef<{ granted: boolean; id: string } | null>(null);
   const day = new Intl.DateTimeFormat(formatLocale(i18n.language), {
     day: 'numeric',
     month: 'long',
@@ -236,9 +236,7 @@ function ConsentRow({ kind, consent }: { kind: ConsentKind; consent: Consent | n
   const change = async (next: boolean) => {
     setBusy(true);
     setOutcome(null);
-    if (intent.current?.granted !== next) intent.current = { granted: next, id: crypto.randomUUID() };
-    const result = await setConsent(kind, next, intent.current.id);
-    if (result !== 'failed') intent.current = null;
+    const result = await setConsent(kind, next);
     setBusy(false);
     setConfirming(false);
     setOutcome(result);

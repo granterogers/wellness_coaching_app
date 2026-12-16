@@ -74,12 +74,29 @@ export type SaveResult = 'saved' | 'refused' | 'failed';
 
 type Change = Partial<Pick<MeData, 'locale' | 'timezone' | 'reminderTime' | 'remindersEnabled' | 'theme'>>;
 
+/** A save with no answer by then counts as not sent, so one stalled request can't hold the rest. */
+export const SAVE_TIMEOUT_MS = 15_000;
+
 /** Saves go one after another, so two quick taps reach the server in the order they were made. */
 let queue: Promise<unknown> = Promise.resolve();
-/** Saves not yet answered. The server's view is reloaded once they all are, never between two. */
+/** Writes not yet answered. The server's view is reloaded once they all are, never between two. */
 let pending = 0;
-/** A saved time zone since the last reload: every screen reloads, not just Me. */
-let zoneMoved = false;
+/** Something since the last reload changes more than Me (a time zone, a consent). */
+let widen = false;
+
+/**
+ * Called as each write is answered. A reload while another write is on its way could answer
+ * before that write lands and undo it on screen for a moment, so only the last one reloads. Not
+ * awaited: offline, its retry waits for the connection, and the write's answer is known already.
+ */
+function answered(userId: string, everything: boolean) {
+  pending -= 1;
+  widen ||= everything;
+  if (pending > 0) return;
+  const key = widen ? ['client', userId] : clientKey('me');
+  widen = false;
+  void queryClient.invalidateQueries({ queryKey: key });
+}
 
 /**
  * Changes the client's own settings: shown at once, then saved. If the server says no (or can't be
@@ -99,7 +116,6 @@ export function saveMe(change: Change): Promise<SaveResult> {
   queue = result;
   pending += 1;
   return result.then((outcome) => {
-    pending -= 1;
     if (outcome !== 'saved' && before) {
       queryClient.setQueryData<MeData>(key, (d) => {
         if (!d) return d;
@@ -109,14 +125,8 @@ export function saveMe(change: Change): Promise<SaveResult> {
         return { ...d, ...back };
       });
     }
-    if (outcome === 'saved' && change.timezone !== undefined) zoneMoved = true;
-    // A reload now could answer before the next save lands and undo it on screen for a moment.
-    if (pending > 0) return outcome;
     // A new time zone moves "today" on every screen; otherwise only Me needs the server's view.
-    const everything = zoneMoved;
-    zoneMoved = false;
-    // Not awaited: offline, its retry waits for the connection, and the answer is known already.
-    void queryClient.invalidateQueries({ queryKey: everything ? ['client', userId] : key });
+    answered(userId, outcome === 'saved' && change.timezone !== undefined);
     return outcome;
   });
 }
@@ -133,12 +143,18 @@ async function send(userId: string, change: Change): Promise<SaveResult> {
       ...(change.remindersEnabled !== undefined && { reminders_enabled: change.remindersEnabled }),
       ...(change.theme !== undefined && { theme: change.theme }),
     };
+    const signal = AbortSignal.timeout(SAVE_TIMEOUT_MS);
     const results = await Promise.all([
       Object.keys(profile).length > 0
-        ? sb.from('profiles').update(profile).eq('id', userId).select('id')
+        ? sb.from('profiles').update(profile).eq('id', userId).select('id').abortSignal(signal)
         : null,
       Object.keys(settings).length > 0
-        ? sb.from('client_settings').update(settings).eq('client_id', userId).select('client_id')
+        ? sb
+            .from('client_settings')
+            .update(settings)
+            .eq('client_id', userId)
+            .select('client_id')
+            .abortSignal(signal)
         : null,
     ]);
     return outcomeOf(results.filter((r) => r !== null));
@@ -157,29 +173,42 @@ export function outcomeOf(
 }
 
 /**
- * Gives or withdraws a consent: a new event, never an edit (the history stays). `id` belongs to the
- * change the client means, not to the tap: sent again after an answer that never came, it lands at
- * most once (the database refuses the second copy, which means the first one landed).
+ * The change the client means, per consent, with its id. Sent again after an answer that never
+ * came (even from a screen opened again since), it lands at most once: the database refuses the
+ * second copy, which means the first one landed. A new direction, or an answer, starts a new one.
  */
-export async function setConsent(kind: ConsentKind, granted: boolean, id: string): Promise<SaveResult> {
+const intents = new Map<ConsentKind, { granted: boolean; id: string }>();
+
+/** Gives or withdraws a consent: a new event, never an edit (the history stays). */
+export async function setConsent(kind: ConsentKind, granted: boolean): Promise<SaveResult> {
   const userId = localUserId();
   if (!userId) return 'failed';
+  let intent = intents.get(kind);
+  if (intent?.granted !== granted) {
+    intent = { granted, id: crypto.randomUUID() };
+    intents.set(kind, intent);
+  }
+  pending += 1;
   let outcome: SaveResult;
   try {
     const sb = await supabase();
-    const inserted = await sb.from('consents').insert({
-      user_id: userId,
-      client_generated_id: id,
-      kind,
-      granted,
-      policy_version: CONSENT_POLICY_VERSION,
-    });
+    const inserted = await sb
+      .from('consents')
+      .insert({
+        user_id: userId,
+        client_generated_id: intent.id,
+        kind,
+        granted,
+        policy_version: CONSENT_POLICY_VERSION,
+      })
+      .abortSignal(AbortSignal.timeout(SAVE_TIMEOUT_MS));
     outcome = isDuplicate(inserted.error) ? 'saved' : outcomeOf([inserted]);
   } catch {
     outcome = 'failed';
   }
+  if (outcome !== 'failed') intents.delete(kind);
   if (outcome === 'saved') {
-    // Shown now; the reload below brings the server's own dates.
+    // Shown now; the reload brings the server's own dates.
     const at = new Date().toISOString();
     queryClient.setQueryData<MeData>(clientKey('me'), (d) =>
       d
@@ -201,7 +230,7 @@ export async function setConsent(kind: ConsentKind, granted: boolean, id: string
   }
   // Consent decides what the client can log and what the coach sees: every screen reloads. Also
   // after no answer, since the event may have landed all the same.
-  if (outcome !== 'refused') void queryClient.invalidateQueries({ queryKey: ['client', userId] });
+  answered(userId, outcome !== 'refused');
   return outcome;
 }
 
