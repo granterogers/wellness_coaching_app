@@ -9,6 +9,7 @@ import { Button } from '@/ui/Button';
 import { Segmented } from '@/ui/Segmented';
 import { ErrorState, Skeleton } from '@/ui/States';
 import { saveMe, setConsent, useMe, type MeData, type SaveResult } from './me/data';
+import { deleteMyAccount, leaveDeleted, type DeleteResult } from './me/deleteAccount';
 import { downloadMyData, type ExportResult } from './me/export';
 
 /** Every IANA zone the browser knows, or just the current one where it can't list them. */
@@ -40,6 +41,7 @@ export function Me() {
         <Skeleton lines={4} label={t('ui.loading')} />
       )}
       <SignOut />
+      <DeleteAccount />
     </main>
   );
 }
@@ -340,5 +342,86 @@ function SignOut() {
     >
       {t('me.signOut')}
     </Button>
+  );
+}
+
+/**
+ * Delete my account, confirmed twice (brief §8): what goes and the offer to download first, then
+ * that it can't be undone. Focus moves to each question, and back to the button when kept.
+ */
+function DeleteAccount() {
+  const { t } = useTranslation();
+  const [step, setStep] = useState<'idle' | 'explain' | 'final'>('idle');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<DeleteResult | null>(null);
+  const titleId = useId();
+  const question = useRef<HTMLParagraphElement>(null);
+  const area = useRef<HTMLDivElement>(null);
+  const shown = useRef(false);
+  useEffect(() => {
+    if (step !== 'idle') question.current?.focus();
+    else if (shown.current) area.current?.querySelector('button')?.focus();
+    shown.current = step !== 'idle';
+  }, [step]);
+  const keep = () => {
+    setStep('idle');
+    setResult(null);
+  };
+  const confirm = async () => {
+    setBusy(true);
+    setResult(null);
+    const r = await deleteMyAccount();
+    if (r === 'deleted') {
+      await leaveDeleted();
+      return;
+    }
+    setBusy(false);
+    setResult(r);
+  };
+
+  return (
+    <section className="me-section" aria-labelledby={titleId}>
+      <h2 id={titleId} className="font-display text-prompt">
+        {t('me.deleteTitle')}
+      </h2>
+      <div ref={area} className="me-consent-action">
+        {step === 'idle' ? (
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setStep('explain');
+            }}
+          >
+            {t('me.deleteStart')}
+          </Button>
+        ) : (
+          <div className="me-confirm" role="group" aria-labelledby={`${titleId}-q`}>
+            <p id={`${titleId}-q`} ref={question} tabIndex={-1}>
+              {t(step === 'explain' ? 'me.deleteExplain' : 'me.deleteFinal')}
+            </p>
+            {step === 'explain' ? (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setStep('final');
+                }}
+              >
+                {t('me.deleteContinue')}
+              </Button>
+            ) : (
+              <Button variant="secondary" loading={busy} onClick={() => void confirm()}>
+                {t('me.deleteConfirm')}
+              </Button>
+            )}
+            <Button variant="quiet" disabled={busy} onClick={keep}>
+              {t('me.deleteKeep')}
+            </Button>
+          </div>
+        )}
+      </div>
+      <p className="field-hint" role="status">
+        {result && result !== 'deleted' && t(result === 'refused' ? 'me.deleteRefused' : 'me.deleteFailed')}
+      </p>
+    </section>
   );
 }

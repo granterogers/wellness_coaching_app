@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import AxeBuilder from '@axe-core/playwright';
-import { BACKEND, blockBackend, signIn } from './session';
+import { AUTH_STORAGE_KEY, BACKEND, blockBackend, fakeSession, signIn } from './session';
 
 // Me (brief §8): language, theme, time zone, reminder, privacy consents and sign-out, against
 // routed Supabase answers. Every call is routed; anything else is refused.
@@ -400,5 +400,66 @@ test.describe('Download my data @core', () => {
       page.getByText('We couldn’t put your download together. Check your connection and try again.'),
     ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Download my data' })).toBeEnabled();
+  });
+});
+
+test.describe('Delete my account @core', () => {
+  /** Signed in on every page but sign-in, so leaving after the deletion is seen as it happens. */
+  async function signInUntilLeaving(page: Page) {
+    const session = fakeSession();
+    await page.addInitScript(
+      ([key, value, activatedKey]) => {
+        if (location.pathname === '/join') return;
+        localStorage.setItem(key, value);
+        localStorage.setItem(activatedKey, '1');
+      },
+      [AUTH_STORAGE_KEY, JSON.stringify(session), `grw-activated:${session.user.id}`] as const,
+    );
+  }
+
+  test('asks twice, can be kept at either step, then deletes and signs out', async ({ page }) => {
+    await signInUntilLeaving(page);
+    await routeMe(page);
+    const sent: unknown[] = [];
+    await page.route(`${BACKEND}/functions/v1/delete-account`, async (route) => {
+      sent.push(route.request().postDataJSON());
+      await json(200, { deleted: true })(route);
+    });
+    await page.goto('/me');
+    const section = page.getByRole('region', { name: 'Deleting your account' });
+    const start = section.getByRole('button', { name: 'Delete my account' });
+
+    await start.click();
+    const question = section.getByRole('group').locator('p');
+    await expect(question).toContainText('download your data first');
+    await expect(question).toBeFocused();
+    await section.getByRole('button', { name: 'Keep my account' }).click();
+    await expect(start).toBeFocused();
+
+    await start.click();
+    await section.getByRole('button', { name: 'Continue' }).click();
+    await expect(question).toContainText('This can’t be undone');
+    await expect(question).toBeFocused();
+    expect(sent).toEqual([]);
+    await section.getByRole('button', { name: 'Yes, delete everything' }).click();
+
+    await expect(page).toHaveURL(/\/join\?deleted=1$/);
+    await expect(page.getByText('Your account and everything in it have been deleted.')).toBeVisible();
+    expect(sent).toEqual([{ confirm: 'delete my account' }]);
+    expect(await page.evaluate((key) => localStorage.getItem(key), AUTH_STORAGE_KEY)).toBeNull();
+  });
+
+  test('when it cannot be done, the client stays signed in and is told to try again', async ({ page }) => {
+    await signInUntilLeaving(page);
+    await routeMe(page);
+    await page.route(`${BACKEND}/functions/v1/delete-account`, json(500, { error: 'try_again' }));
+    await page.goto('/me');
+    const section = page.getByRole('region', { name: 'Deleting your account' });
+    await section.getByRole('button', { name: 'Delete my account' }).click();
+    await section.getByRole('button', { name: 'Continue' }).click();
+    await section.getByRole('button', { name: 'Yes, delete everything' }).click();
+    await expect(section).toContainText('Your account wasn’t deleted. Check your connection and try again.');
+    await expect(page).toHaveURL(/\/me$/);
+    await expect(section.getByRole('button', { name: 'Yes, delete everything' })).toBeEnabled();
   });
 });

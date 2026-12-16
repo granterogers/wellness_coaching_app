@@ -400,6 +400,16 @@ else may cost money without asking first.
   can't see the client's ticks (a coach without health-data
   consent) gets nulls rather than a false "0 of N"; such a coach still sees the programme's items,
   with no tick status.
+- 2026-12-16 · `delete-account` never takes an id from the request: Postgres names the caller from
+  their own JWT (`public.my_account()`, invoker rights), and only a client may continue (the coach
+  is offboarded by script). The voice-note files go first, listed and removed with the client's
+  own token (their storage policies allow it), so the service key is used for one call: deleting
+  the auth user, whose cascade removes every row in one transaction. That is the brief's "files,
+  then rows, then the auth user" with the last two as one step. A note sent from another device
+  mid-way makes Auth refuse (the profile keeps its files), so the function sweeps again and retries
+  once. Sessions aren't revoked separately: deleting the user ends them, and an access token that
+  outlives it finds no account. The request must carry `{"confirm": "delete my account"}`, sent
+  only from the second confirmation in Me.
 - 2026-12-16 · Download my data fetches each voice note's audio with the client's own session (the
   storage policies let a client read their own folder) instead of the signed URLs the brief
   mentions: nothing shareable is created, and the result is the same. A note whose upload never

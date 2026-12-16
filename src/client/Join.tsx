@@ -54,6 +54,8 @@ export function Join() {
   const navigate = useNavigate();
   // The coach signs in on a computer, and comes here from /coach: no install guide for them.
   const next = afterSignIn(location.search);
+  // Arrived here straight after deleting an account (Me): say it's done.
+  const [deleted] = useState(() => new URLSearchParams(location.search).has('deleted'));
   const [step, setStep] = useState<Step>(() =>
     next === '/today' && detectPlatform() === 'ios-browser' ? 'install' : 'email',
   );
@@ -225,6 +227,11 @@ export function Join() {
           <h1 id="join-email-title" className="text-title font-display">
             {t('join.title')}
           </h1>
+          {deleted && (
+            <p className="text-muted" role="status">
+              {t('join.deleted')}
+            </p>
+          )}
           <p>{t('join.emailTitle')}</p>
           <TextField
             ref={emailRef}

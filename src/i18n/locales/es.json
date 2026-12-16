@@ -77,7 +77,8 @@
     "codeIncomplete": "Escribe los 6 dígitos.",
     "resent": "Nuevo código enviado.",
     "offline": "No hemos podido conectar. Revisa tu conexión e inténtalo de nuevo.",
-    "anotherIn": "Otro en {{s}} s"
+    "anotherIn": "Otro en {{s}} s",
+    "deleted": "Tu cuenta y todo su contenido se han eliminado."
   },
   "coach": {
     "title": "Coach",
@@ -290,6 +291,15 @@
     "dataBody": "Una copia de todo lo que has compartido aquí, con tus notas de voz, en un archivo ZIP.",
     "download": "Descargar mis datos",
     "downloadStarted": "Tu descarga ha comenzado.",
-    "downloadFailed": "No pudimos preparar tu descarga. Revisa tu conexión e inténtalo de nuevo."
+    "downloadFailed": "No pudimos preparar tu descarga. Revisa tu conexión e inténtalo de nuevo.",
+    "deleteTitle": "Eliminar tu cuenta",
+    "deleteStart": "Eliminar mi cuenta",
+    "deleteExplain": "Esto elimina tu cuenta y todo su contenido: tu historial de práctica, cómo te sentiste, tus notas, notas de voz y ajustes. Grant ya no verá nada de esto. Si quieres una copia, descarga tus datos antes.",
+    "deleteContinue": "Continuar",
+    "deleteKeep": "Mantener mi cuenta",
+    "deleteFinal": "Esto no se puede deshacer. ¿Eliminar ahora tu cuenta y todo su contenido?",
+    "deleteConfirm": "Sí, eliminar todo",
+    "deleteFailed": "Tu cuenta no se ha eliminado. Revisa tu conexión e inténtalo de nuevo.",
+    "deleteRefused": "Esta cuenta no se puede eliminar aquí."
   }
 }
