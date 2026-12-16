@@ -10,7 +10,8 @@
 -- which end with the link (now whoever ends it), so they can't change after it either.
 alter table public.coach_clients add column ended_at timestamptz;
 
--- Links that ended before this: the end of their last day in the client's zone.
+-- Links that ended before this: the end of their last day in the client's zone (none in
+-- production yet; an approximation that could reach a few hours past the real end).
 alter table public.coach_clients disable trigger coach_clients_guard;
 update public.coach_clients cc
    set ended_at = (cc.ends_on + 1)::timestamp at time zone coalesce(
@@ -60,6 +61,11 @@ revoke all on function app.coach_clients_end_programmes() from public, anon, aut
 create trigger coach_clients_end_programmes after update of status on public.coach_clients
   for each row when (new.status in ('ended', 'withdrawn') and old.status is distinct from new.status)
   execute function app.coach_clients_end_programmes();
+-- And for links that ended or were withdrawn before this.
+update public.programmes p set status = 'ended'
+  from public.coach_clients cc
+ where cc.coach_id = p.coach_id and cc.client_id = p.client_id and cc.status in ('ended', 'withdrawn')
+   and p.status = 'active';
 
 create function app.coach_reads_health(client uuid, recorded timestamptz) returns boolean
 language sql stable security definer

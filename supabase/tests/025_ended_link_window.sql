@@ -3,7 +3,7 @@
 -- Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(24);
+select plan(25);
 
 -- Coach E coached client K from 2025-01-06 to 2025-06-30; coach N has coached K since 2025-08-01.
 -- Coach E's link with client L ended 90 minutes ago, and coach N invited L an hour ago.
@@ -192,6 +192,10 @@ select is((select array_agg(coalesce(ended_at::text, '-') order by coach_id, cli
             where client_id in ('00000000-0000-4000-8000-0000000025a1', '00000000-0000-4000-8000-0000000025b2')),
   array[now()::text, '-', '2025-06-30 23:00:00+00', (now() - interval '90 minutes')::text],
   'nobody else writes it: an end never moves, an open link has none');
+
+select is((select count(*) from public.programmes p join public.coach_clients cc using (coach_id, client_id)
+            where cc.status in ('ended', 'withdrawn') and p.status = 'active'), 0::bigint,
+  'no ended or withdrawn link has a live programme');
 
 select * from finish();
 rollback;
