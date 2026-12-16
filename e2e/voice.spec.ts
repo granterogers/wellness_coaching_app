@@ -394,6 +394,10 @@ test.describe('Voice notes @core', () => {
 
     await sheet.getByRole('button', { name: 'Cancel' }).click();
     expect(await micOpen(page)).toBe(0);
+    // Back to the record button, focus in the sheet (Cancel's button has gone): now Escape closes it.
+    const record = sheet.getByRole('button', { name: 'Record a voice note' });
+    await expect(record).toBeVisible();
+    await record.focus();
     await page.keyboard.press('Escape');
     // The page's clock is still: move it on until the sheet's closing has run.
     await expect
