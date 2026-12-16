@@ -122,6 +122,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       tick and its unsent feeling; Undo puts the tick back but not the feeling
 - [ ] Today: another open tab flashes the old state briefly when this tab's write is sent
 - [ ] Today: microphone button in the feeling sheet (with the voice-note recorder)
+- [x] `week_items(client, from, to)` (invoker, ≤ 31 days): each day's due items with ticks and the
+      rest-day flag, ended programmes included for the days they ran (while an early-ended
+      programme's last day is still today, only what was ticked); pgTAP pins it to `todays_items` day by day (`021_week.sql`)
 - [ ] Onboarding, Week, voice recorder, Me (settings, consents, export, delete)
 - [ ] Voice notes in the app: create the row, then upload to its path; the player handles a row
       whose upload hasn't landed
