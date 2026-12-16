@@ -381,7 +381,7 @@ describe('held writes', () => {
     const days = [day1, day2];
     const write = fc
       .record({
-        kind: fc.constantFrom('tick', 'untick', 'feedback', 'rest', 'unrest'),
+        kind: fc.constantFrom('tick', 'untick', 'feedback', 'rest', 'unrest', 'reflection'),
         item: fc.constantFrom('a', 'b'),
         day: fc.constantFrom(...days),
         hold: fc.constantFrom<string | undefined>(undefined, later, past),
@@ -392,11 +392,16 @@ describe('held writes', () => {
         if (kind === 'tick') return { ...tick(base.id, item, day), ...base };
         if (kind === 'untick') return { kind, itemId: item, ...base };
         if (kind === 'feedback') return { kind, itemId: item, mood: 3, note: null, ...base };
+        if (kind === 'reflection') return { kind, mood: 4, text: null, ...base };
         return { kind, ...base };
       });
     // Written apart from the module's own key, so a key that forgets the day or a kind fails here.
     const about = (w: QueuedWrite) =>
-      w.kind === 'rest' || w.kind === 'unrest' ? `rest/${w.day}` : `${w.itemId}/${w.day}`;
+      w.kind === 'rest' || w.kind === 'unrest'
+        ? `rest/${w.day}`
+        : w.kind === 'reflection'
+          ? `week/${w.day}`
+          : `${w.itemId}/${w.day}`;
     const heldNow = (w: QueuedWrite) => w.holdUntil === later;
     fc.assert(
       fc.property(fc.array(write, { maxLength: 10 }), (queue) => {
@@ -406,5 +411,46 @@ describe('held writes', () => {
         expect(nextToSend(queue, now)).toBe(expected);
       }),
     );
+  });
+});
+
+describe('reflections in the queue', () => {
+  const reflection = (
+    id: string,
+    day: LocalDate,
+    mood: number | null,
+    text: string | null = null,
+  ): QueuedWrite => ({
+    kind: 'reflection',
+    id,
+    day,
+    mood,
+    text,
+  });
+
+  it('a later reflection for the same week replaces a waiting one where it stands', () => {
+    const queue = enqueue(
+      [reflection('r1', day1, 3), tick('t', 'a', day1)],
+      reflection('r2', day1, 4, 'Good'),
+    );
+    expect(queue.map((w) => w.id)).toEqual(['r2', 't']);
+    expect(queue[0]).toMatchObject({ mood: 4, text: 'Good' });
+  });
+
+  it('another week’s is kept apart, and one on its way is never replaced', () => {
+    expect(enqueue([reflection('r1', day1, 3)], reflection('r2', day2, 4)).map((w) => w.id)).toEqual([
+      'r1',
+      'r2',
+    ]);
+    expect(enqueue([reflection('r1', day1, 3)], reflection('r2', day1, 4), 'r1').map((w) => w.id)).toEqual([
+      'r1',
+      'r2',
+    ]);
+  });
+
+  it('leaves ticks and rest days as they are', () => {
+    const queue = [reflection('r', day1, 2)];
+    expect(tickView(null, queue, 'a', day1)).toEqual({ status: null, queued: false });
+    expect(restView(false, queue, day1)).toEqual({ rest: false, queued: false });
   });
 });

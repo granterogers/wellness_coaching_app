@@ -791,6 +791,105 @@
     color: var(--color-muted);
   }
 
+  /* Week */
+  .week .orbit-week {
+    justify-self: center;
+  }
+  .week-back {
+    color: var(--color-ink);
+  }
+  .week-back a {
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .week-words {
+    display: grid;
+    gap: var(--space-1);
+    text-align: center;
+    color: var(--color-muted);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .week-grid-wrap {
+    overflow-x: auto;
+    overscroll-behavior: contain;
+  }
+  .week-grid {
+    inline-size: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .week-grid th,
+  .week-grid td {
+    padding-block: var(--space-2);
+    border-block-end: var(--hairline) solid var(--color-rule);
+  }
+  .week-grid thead th {
+    inline-size: var(--week-col);
+    font-family: var(--font-mono);
+    font-size: var(--text-label);
+    line-height: var(--leading-label);
+    letter-spacing: var(--tracking-label);
+    font-weight: normal;
+    color: var(--color-muted);
+    text-align: center;
+  }
+  .week-grid thead th[data-today] {
+    color: var(--color-ink);
+  }
+  .week-grid tbody th {
+    text-align: start;
+    font-weight: normal;
+    padding-inline-end: var(--space-2);
+  }
+  .week-grid tbody td {
+    text-align: center;
+  }
+  .week-mark {
+    display: inline-grid;
+    place-items: center;
+    inline-size: var(--week-mark);
+    block-size: var(--week-mark);
+    border-radius: var(--radius-pill);
+    vertical-align: middle;
+  }
+  .week-mark[data-cell='done'] {
+    background: var(--color-accent-fill);
+    outline: var(--week-halo) solid color-mix(in oklab, var(--color-warm) 35%, transparent);
+  }
+  .week-mark[data-cell='partial'] {
+    border: var(--hairline) solid var(--color-rule-strong);
+  }
+  .week-mark[data-cell='partial']::before {
+    content: '';
+    inline-size: var(--week-mark-inner);
+    block-size: var(--week-mark-inner);
+    border-radius: var(--radius-pill);
+    background: var(--color-accent-fill);
+  }
+  .week-mark[data-cell='open'] {
+    border: var(--hairline) solid var(--color-rule-strong);
+  }
+  .week-mark[data-cell='ahead'] {
+    border: var(--hairline) dashed var(--color-rule-strong);
+  }
+  .week-mark[data-cell='rest'] {
+    inline-size: var(--week-dash);
+    block-size: var(--week-dash-h);
+    background: var(--color-rule-strong);
+  }
+  .week-reflection {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .week-reflection fieldset {
+    border: 0;
+    padding: 0;
+    margin: 0;
+  }
+
   /* Snackbar */
   .snackbar-slot {
     position: fixed;

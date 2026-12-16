@@ -58,6 +58,27 @@ export async function sendWrite(
       );
     case 'unrest':
       return answer(await sb.from('rest_days').delete().eq('local_date', write.day).abortSignal(signal));
+    case 'reflection': {
+      // One per week: change the week's reflection if there is one, otherwise add it. A second
+      // device adding it meanwhile (23505) means it exists now: change that one.
+      const fields = { mood: write.mood, text: write.text };
+      const change = () =>
+        sb
+          .from('reflections')
+          .update(fields)
+          .eq('client_id', userId)
+          .eq('week_start', write.day)
+          .select('id')
+          .abortSignal(signal);
+      const changed = await change();
+      if (changed.error || changed.data.length > 0) return answer(changed);
+      const added = await sb
+        .from('reflections')
+        .insert({ client_id: userId, week_start: write.day, ...fields })
+        .abortSignal(signal);
+      if (added.error?.code !== '23505') return answer(added);
+      return answer(await change());
+    }
     case 'feedback': {
       const found = await sb
         .from('completions')

@@ -140,6 +140,7 @@ export function undoOf(
     case 'unrest':
       return { kind: 'rest', id, day: write.day };
     case 'feedback':
+    case 'reflection':
       return null;
   }
 }
@@ -167,6 +168,7 @@ export function applySent<T extends { day: LocalDate; items: readonly TodayItem[
       case 'unrest':
         return { ...item, rest_day: false };
       case 'feedback':
+      case 'reflection':
         return item;
     }
   });
