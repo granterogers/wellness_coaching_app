@@ -90,9 +90,13 @@ async function deleteUser(id: string): Promise<boolean> {
     headers: { apikey: SERVICE_ROLE_KEY, authorization: `Bearer ${SERVICE_ROLE_KEY}` },
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  await res.body?.cancel();
-  // 404: already gone (another device finished first).
-  return res.ok || res.status === 404;
+  if (res.ok) {
+    await res.body?.cancel();
+    return true;
+  }
+  // Already gone (another device finished first) only when Auth says so, not any 404.
+  const body = await res.json().catch(() => null);
+  return res.status === 404 && body?.error_code === 'user_not_found';
 }
 
 Deno.serve(async (req) => {

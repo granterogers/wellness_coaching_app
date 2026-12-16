@@ -31,17 +31,31 @@ export interface DeleteDeps {
   deleteUser(id: string): Promise<boolean>;
   allowedOrigins: string[];
   log?: (message: string) => void;
+  /** Milliseconds, for the time budget (tests pass a fake clock). */
+  now?: () => number;
 }
 
 /** The body the app sends: a deliberate request, never an accidental one. */
 export const CONFIRM = 'delete my account';
 /** At most this many pages of files (a page is up to 100): far beyond a year of voice notes. */
 const MAX_PAGES = 200;
+/**
+ * No step starts after this long, so with each call's own 10 s limit the function always answers
+ * before the app stops waiting (30 s): an answer of "try again" then means it really stopped.
+ */
+export const BUDGET_MS = 18_000;
+
+class OutOfTime extends Error {
+  override name = 'OutOfTime';
+}
+
+type Log = (message: string) => void;
 
 /** Removes every file under the person's folder, page by page, until the listing is empty. */
-async function removeAllFiles(id: string, deps: DeleteDeps, log: (m: string) => void): Promise<boolean> {
+async function removeAllFiles(id: string, deps: DeleteDeps, log: Log, inTime: () => void): Promise<boolean> {
   let before = '';
   for (let page = 0; page < MAX_PAGES; page++) {
+    inTime();
     const paths = await deps.listFiles(id);
     if (paths.length === 0) return true;
     // The app never makes folders inside a person's folder; one made by hand needs removing by hand.
@@ -55,6 +69,7 @@ async function removeAllFiles(id: string, deps: DeleteDeps, log: (m: string) => 
     before = listing;
     // Never anything outside this person's own folder, whatever the listing says.
     if (!paths.every((p) => p.startsWith(`${id}/`) && !p.includes('..'))) return false;
+    inTime();
     await deps.removeFiles(paths);
   }
   return false;
@@ -71,14 +86,36 @@ export async function handleDeleteAccount(req: Request, deps: DeleteDeps): Promi
   const body = (await req.json().catch(() => null)) as { confirm?: unknown } | null;
   if (body?.confirm !== CONFIRM) return json(400, { error: 'invalid_request' }, origin);
 
+  const now = deps.now ?? (() => Date.now());
+  const deadline = now() + BUDGET_MS;
+  const inTime = () => {
+    if (now() > deadline) throw new OutOfTime();
+  };
+  try {
+    return await deleteCaller(deps, origin, log, inTime);
+  } catch (e) {
+    if (!(e instanceof OutOfTime)) throw e;
+    log('delete-account: out of time');
+    return json(500, { error: 'try_again' }, origin);
+  }
+}
+
+async function deleteCaller(
+  deps: DeleteDeps,
+  origin: string,
+  log: Log,
+  inTime: () => void,
+): Promise<Response> {
   const me = await deps.whoAmI();
   if (me === 'unauthorised') return json(401, { error: 'unauthorised' }, origin);
   if (me === null) {
     // No profile: either the account is already gone, or a sign-in account was made but its invite
     // never landed. That one has no files (they need a profile) and is still this person's: delete it.
+    inTime();
     const id = await deps.authUserId();
     if (id === null) return json(404, { error: 'no_account' }, origin);
     if (id === 'unauthorised') return json(401, { error: 'unauthorised' }, origin);
+    inTime();
     if (await deps.deleteUser(id)) return json(200, { deleted: true }, origin);
     log('delete-account: the account could not be deleted');
     return json(500, { error: 'try_again' }, origin);
@@ -89,14 +126,16 @@ export async function handleDeleteAccount(req: Request, deps: DeleteDeps): Promi
   // makes Auth refuse (the profile keeps its files), so sweep again and retry once.
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      if (!(await removeAllFiles(me.id, deps, log))) {
+      if (!(await removeAllFiles(me.id, deps, log, inTime))) {
         log('delete-account: files could not all be removed');
         return json(500, { error: 'try_again' }, origin);
       }
     } catch (e) {
+      if (e instanceof OutOfTime) throw e;
       log(`delete-account: storage failed (${e instanceof Error ? e.name : 'error'})`);
       return json(500, { error: 'try_again' }, origin);
     }
+    inTime();
     if (await deps.deleteUser(me.id)) return json(200, { deleted: true }, origin);
   }
   log('delete-account: the account could not be deleted');

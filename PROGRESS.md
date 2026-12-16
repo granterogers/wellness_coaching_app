@@ -163,7 +163,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] When a session ends without the app's own sign-out (the account deleted on another device, a
       revoked session), clear this device's local data too (`onAuthStateChange` → SIGNED_OUT)
 - [ ] Phase 6/7: delete voice notes within 24 h of voice-note consent being withdrawn (brief §15);
-      sweep folders without a profile
+      sweep folders without a profile (also catches an upload that lands while the account is being deleted:
+      Auth's check can't see an upload not yet committed)
 - [ ] Realtime (Phase 5): DELETE events skip RLS, so keep `feedback`/`voice_notes` deletes out of
       the publication or carry no data in them
 - [x] Seed data (brief §18): 14 practices, programmes (active, ended, draft, a versioned item),

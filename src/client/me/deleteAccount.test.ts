@@ -2,10 +2,10 @@ import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const invoke = vi.fn();
-const rpc = vi.fn<(name: string) => Promise<{ data: unknown; error: unknown }>>();
+const getUser = vi.fn<() => Promise<{ data: { user: unknown }; error: unknown }>>();
 vi.mock('@/adapters/supabase', () => ({
   AUTH_STORAGE_KEY: 'grw-auth',
-  supabase: () => Promise.resolve({ functions: { invoke }, rpc }),
+  supabase: () => Promise.resolve({ functions: { invoke }, auth: { getUser } }),
 }));
 const signOut = vi.fn<(go: (path: string) => void) => Promise<void>>(() => Promise.resolve());
 vi.mock('@/adapters/auth', () => ({ signOut: (go: (path: string) => void) => signOut(go) }));
@@ -17,6 +17,9 @@ const httpError = (status: number, body: unknown = { error: 'x' }) => ({
   error: new FunctionsHttpError(new Response(JSON.stringify(body), { status })),
 });
 const noAnswer = { data: null, error: new FunctionsFetchError(new TypeError('offline')) };
+const there = { data: { user: { id: 'me' } }, error: null };
+const gone = { data: { user: null }, error: { code: 'user_not_found', status: 403 } };
+const cannotTell = { data: { user: null }, error: { code: undefined, status: 0 } };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -43,29 +46,46 @@ describe('deleteMyAccount', () => {
     invoke.mockResolvedValue(
       httpError(404, { code: 'NOT_FOUND', message: 'Requested function was not found' }),
     );
-    expect(await deleteMyAccount()).toBe('failed');
-    expect(rpc).not.toHaveBeenCalled();
+    getUser.mockResolvedValue(there);
+    expect(await deleteMyAccount()).toBe('unknown');
+    getUser.mockResolvedValue(gone);
+    expect(await deleteMyAccount()).toBe('deleted');
+  });
+
+  it('counts a success only when the function says so', async () => {
+    invoke.mockResolvedValue({ data: 'ok', error: null });
+    getUser.mockResolvedValue(there);
+    expect(await deleteMyAccount()).toBe('unknown');
   });
 
   it('reports a refusal as such', async () => {
-    invoke.mockResolvedValue(httpError(403));
+    invoke.mockResolvedValue(httpError(403, { error: 'forbidden' }));
     expect(await deleteMyAccount()).toBe('refused');
   });
 
-  it('after no answer or a server error, asks whether the account is still there', async () => {
-    for (const reply of [httpError(500), noAnswer]) {
+  it('after anything unclear, asks Auth whether the account is still there', async () => {
+    for (const reply of [httpError(500, { error: 'try_again' }), httpError(401), httpError(502), noAnswer]) {
       invoke.mockResolvedValue(reply);
-      rpc.mockResolvedValue({ data: [], error: null });
+      getUser.mockResolvedValue(gone);
       expect(await deleteMyAccount()).toBe('deleted');
-      rpc.mockResolvedValue({ data: [{ id: 'me', role: 'client' }], error: null });
-      expect(await deleteMyAccount()).toBe('failed');
-      rpc.mockResolvedValue({ data: null, error: { message: 'Failed to fetch' } });
+      getUser.mockResolvedValue(cannotTell);
       expect(await deleteMyAccount()).toBe('unknown');
     }
-    expect(rpc).toHaveBeenCalledWith('my_account');
+    expect(getUser).toHaveBeenCalled();
     invoke.mockRejectedValue(new Error('boom'));
-    rpc.mockRejectedValue(new Error('offline'));
+    getUser.mockRejectedValue(new Error('offline'));
     expect(await deleteMyAccount()).toBe('unknown');
+  });
+
+  it('says "not deleted" only once the function itself has given up', async () => {
+    getUser.mockResolvedValue(there);
+    invoke.mockResolvedValue(httpError(500, { error: 'try_again' }));
+    expect(await deleteMyAccount()).toBe('failed');
+    // No answer, a session the function refused, or a gateway error: it may still be working.
+    for (const reply of [noAnswer, httpError(401), httpError(502)]) {
+      invoke.mockResolvedValue(reply);
+      expect(await deleteMyAccount()).toBe('unknown');
+    }
   });
 });
 

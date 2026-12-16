@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@1';
-import { type Account, CONFIRM, type DeleteDeps, handleDeleteAccount } from './delete_account.ts';
+import { type Account, BUDGET_MS, CONFIRM, type DeleteDeps, handleDeleteAccount } from './delete_account.ts';
 
 const ME = '00000000-0000-4000-8000-0000000000c1';
 const CLIENT: Account = { id: ME, role: 'client' };
@@ -187,4 +187,19 @@ Deno.test('no profile and an ended session: refused, nothing deleted', async () 
   const { deps, calls } = fakes({ me: null, authUser: 'unauthorised' });
   assertEquals((await handleDeleteAccount(request(), deps)).status, 401);
   assertEquals(calls.deleted, []);
+});
+
+Deno.test('a sweep that runs out of time stops before the next step, so the app gets an answer', async () => {
+  let clock = 0;
+  const { deps, calls } = fakes({ files: [`${ME}/a.webm`, `${ME}/b.webm`, `${ME}/c.webm`] });
+  const list = deps.listFiles;
+  deps.listFiles = (id) => {
+    clock += BUDGET_MS + 1; // the first listing takes longer than the whole budget
+    return list(id);
+  };
+  deps.now = () => clock;
+  const res = await handleDeleteAccount(request(), deps);
+  assertEquals([res.status, await res.json()], [500, { error: 'try_again' }]);
+  assertEquals([calls.list, calls.removed.length, calls.deleted.length], [1, 0, 0]);
+  assertEquals(calls.logs, ['delete-account: out of time']);
 });

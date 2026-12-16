@@ -86,6 +86,52 @@ async function makeClient() {
     });
     assertEquals(c.status, 201, JSON.stringify(c.body));
   }
+  // A started programme the client has ticked: rows whose guards refuse deletes from the API.
+  const today = new Date().toISOString().slice(0, 10);
+  const made = async (table: string, row: Record<string, unknown>) => {
+    const res = await call(`${API}/rest/v1/${table}?select=id`, {
+      method: 'POST',
+      headers: headers(coach, {
+        'content-type': 'application/json',
+        prefer: 'return=representation',
+        accept: 'application/vnd.pgrst.object+json',
+      }),
+      body: JSON.stringify(row),
+    });
+    assertEquals(res.status, 201, `${table}: ${JSON.stringify(res.body)}`);
+    return (res.body as { id: string }).id;
+  };
+  const practice = await made('practices', {
+    coach_id: COACH,
+    type: 'breathwork',
+    title_en: 'Box',
+    title_es: 'Caja',
+    duration_min: 5,
+  });
+  const programme = await made('programmes', {
+    coach_id: COACH,
+    client_id: id,
+    title: 'Calm',
+    starts_on: today,
+    ends_on: today,
+    status: 'active',
+  });
+  const item = await made('programme_items', {
+    programme_id: programme,
+    practice_id: practice,
+    cadence: 'daily',
+    valid_from: today,
+  });
+  const tick = await insert(token, 'completions', {
+    client_id: id,
+    programme_item_id: item,
+    scheduled_for: today,
+    tz: 'UTC',
+    status: 'done',
+    completed_at: new Date().toISOString(),
+    client_generated_id: crypto.randomUUID(),
+  });
+  assertEquals(tick.status, 201, JSON.stringify(tick.body));
   const path = `${id}/${crypto.randomUUID()}.m4a`;
   const row = await insert(token, 'voice_notes', {
     client_id: id,
@@ -168,6 +214,8 @@ Deno.test('delete-account: export, then delete, then nothing is left', async (t)
       ['client_settings', 'client_id'],
       ['consents', 'user_id'],
       ['voice_notes', 'client_id'],
+      ['programmes', 'client_id'],
+      ['completions', 'client_id'],
     ]) {
       const rows = await asService(`rest/v1/${table}?${column}=eq.${id}&select=${column}`);
       assertEquals(rows.body, [], table);
@@ -178,6 +226,8 @@ Deno.test('delete-account: export, then delete, then nothing is left', async (t)
     assertEquals((await asService(`auth/v1/admin/users/${other.id}`)).status, 200);
     const rows = await asService(`rest/v1/voice_notes?client_id=eq.${other.id}&select=storage_path`);
     assertEquals(rows.body, [{ storage_path: other.path }]);
+    const ticks = await asService(`rest/v1/completions?client_id=eq.${other.id}&select=status`);
+    assertEquals(ticks.body, [{ status: 'done' }]);
     const file = await fetch(`${API}/storage/v1/object/voice-notes/${other.path}`, {
       headers: headers(other.token),
     });

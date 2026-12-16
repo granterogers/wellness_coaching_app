@@ -16,10 +16,10 @@ export const DELETED_FLAG = 'grw-deleted';
 
 /**
  * Delete my account (brief §8): the `delete-account` Edge Function, with the client's own session.
- * It removes the voice-note files, then the account, which takes every row with it. The function
- * answering "no account" means an earlier attempt finished after its answer was lost: done. With
- * no clear answer (a timeout, a server error: the deletion may have finished anyway), Postgres is
- * asked whether this account still exists before the client is told anything.
+ * It removes the voice-note files, then the account, which takes every row with it. Only the
+ * function's own answers count: `{deleted: true}`, or "no account" (an earlier attempt finished
+ * after its answer was lost). With anything less clear, Auth is asked whether this sign-in account
+ * still exists before the client is told anything.
  */
 export async function deleteMyAccount(): Promise<DeleteResult> {
   let sb: Awaited<ReturnType<typeof supabase>>;
@@ -28,33 +28,43 @@ export async function deleteMyAccount(): Promise<DeleteResult> {
   } catch {
     return 'unknown';
   }
+  // True once the function has answered: it has stopped, so an account still there wasn't deleted.
+  let answered = false;
   try {
-    const reply = await sb.functions.invoke('delete-account', {
+    const reply = await sb.functions.invoke<{ deleted?: unknown }>('delete-account', {
       body: { confirm: CONFIRM },
       timeout: TIMEOUT_MS,
     });
     const error: unknown = reply.error;
-    if (!error) return 'deleted';
-    const context = (error as { context?: unknown }).context;
-    if (context instanceof Response && context.status < 500) {
-      // Only the function's own answer counts: a gateway 404 (no such function) is not a deletion.
+    if (!error && reply.data?.deleted === true) return 'deleted';
+    const context = (error as { context?: unknown } | null)?.context;
+    if (context instanceof Response) {
+      // A gateway 404 (no such function) is not a deletion; a 401 may be a session cleared because
+      // the account is already gone, so it is checked below.
       const body = (await context.json().catch(() => null)) as { error?: unknown } | null;
       if (context.status === 404 && body?.error === 'no_account') return 'deleted';
-      if (context.status === 403) return 'refused';
-      return 'failed';
+      if (context.status === 403 && body?.error === 'forbidden') return 'refused';
+      answered = context.status >= 500 && body?.error === 'try_again';
     }
   } catch {
     // Checked below.
   }
-  return stillThere(sb);
+  return stillThere(sb, answered);
 }
 
-/** After an unclear answer: gone (my_account names nobody), still there, or can't tell. */
-async function stillThere(sb: Awaited<ReturnType<typeof supabase>>): Promise<DeleteResult> {
+/**
+ * After an unclear answer, Auth says whether the sign-in account still exists: gone; still there
+ * (after the function's own failure: not deleted; after no answer it may still be working: can't
+ * tell); or no way to check just now.
+ */
+async function stillThere(
+  sb: Awaited<ReturnType<typeof supabase>>,
+  answered: boolean,
+): Promise<DeleteResult> {
   try {
-    const me = await sb.rpc('my_account');
-    if (me.error) return 'unknown';
-    return Array.isArray(me.data) && me.data.length === 0 ? 'deleted' : 'failed';
+    const { error } = await sb.auth.getUser();
+    if (error) return (error as { code?: unknown }).code === 'user_not_found' ? 'deleted' : 'unknown';
+    return answered ? 'failed' : 'unknown';
   } catch {
     return 'unknown';
   }

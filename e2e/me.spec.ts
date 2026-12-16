@@ -425,6 +425,7 @@ test.describe('Delete my account @core', () => {
       sent.push(route.request().postDataJSON());
       await json(200, { deleted: true })(route);
     });
+    await page.clock.install();
     await page.goto('/me');
     const section = page.getByRole('region', { name: 'Deleting your account' });
     const start = section.getByRole('button', { name: 'Delete my account' });
@@ -442,10 +443,13 @@ test.describe('Delete my account @core', () => {
     await expect(question).toBeFocused();
     expect(sent).toEqual([]);
     // A tap the moment the question appears is ignored (it would be the end of a double tap).
-    await section.getByRole('button', { name: 'Yes, delete everything' }).click();
+    const yes = section.getByRole('button', { name: 'Yes, delete everything' });
+    await yes.click();
+    await expect(yes).toBeEnabled();
+    await expect(yes).not.toHaveAttribute('aria-busy');
     expect(sent).toEqual([]);
-    await page.waitForTimeout(800);
-    await section.getByRole('button', { name: 'Yes, delete everything' }).click();
+    await page.clock.runFor(800);
+    await yes.click();
 
     await expect(page).toHaveURL(/\/join$/);
     await expect(page.getByText('Your account and everything in it have been deleted.')).toBeVisible();
@@ -458,12 +462,13 @@ test.describe('Delete my account @core', () => {
     await routeMe(page);
     await page.route(`${BACKEND}/functions/v1/delete-account`, json(500, { error: 'try_again' }));
     // Asked afterwards whether the account is still there: it is.
-    await page.route(`${BACKEND}/rest/v1/rpc/my_account*`, json(200, [{ id: 'me', role: 'client' }]));
+    await page.route(`${BACKEND}/auth/v1/user`, json(200, { id: 'me', aud: 'authenticated' }));
+    await page.clock.install();
     await page.goto('/me');
     const section = page.getByRole('region', { name: 'Deleting your account' });
     await section.getByRole('button', { name: 'Delete my account' }).click();
     await section.getByRole('button', { name: 'Continue' }).click();
-    await page.waitForTimeout(800);
+    await page.clock.runFor(800);
     await section.getByRole('button', { name: 'Yes, delete everything' }).click();
     const message = section.getByRole('status');
     await expect(message).toHaveText('Your account wasn’t deleted. Try again in a moment.');
