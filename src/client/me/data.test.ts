@@ -182,7 +182,7 @@ describe('setConsent', () => {
     expect(await saved).toBe('saved');
   });
 
-  it("reloads after no answer, since the event may have landed; not after the server's no", async () => {
+  it("reloads every screen after no answer, since the event may have landed; only Me after the server's no", async () => {
     const reload = vi.spyOn(queryClient, 'invalidateQueries');
     const lost = setConsent('health_data', false);
     (await sent(0)).answer({ error: { message: 'Failed to fetch' }, status: 0 });
@@ -192,8 +192,28 @@ describe('setConsent', () => {
     const refused = setConsent('health_data', false);
     (await sent(1)).answer({ error: { code: '42501', message: 'denied' }, status: 403 });
     expect(await refused).toBe('refused');
-    expect(reload).not.toHaveBeenCalledWith({ queryKey: ['client', 'u1'] });
+    expect(reload).toHaveBeenCalledExactlyOnceWith({ queryKey: KEY });
     expect(shown()?.consents).toEqual([]);
+  });
+
+  it('starts a new id when the consent was changed elsewhere since the change that got no answer', async () => {
+    const given = (at: string) => ({
+      kind: 'health_data' as const,
+      granted: true,
+      policy_version: '2026-12',
+      granted_at: at,
+      withdrawn_at: null,
+    });
+    queryClient.setQueryData<MeData>(KEY, { ...base, consents: [given('2026-12-01T09:00:00Z')] });
+    const lost = setConsent('health_data', false);
+    (await sent(0)).answer({ error: { message: 'Failed to fetch' }, status: 0 });
+    expect(await lost).toBe('failed');
+    // It landed after all, and the consent was given again on another device: a new withdrawal.
+    queryClient.setQueryData<MeData>(KEY, { ...base, consents: [given('2026-12-03T09:00:00Z')] });
+    const again = setConsent('health_data', false);
+    (await sent(1)).answer({ error: null, status: 201, data: null });
+    expect(await again).toBe('saved');
+    expect(calls[1]?.body.client_generated_id).not.toBe(calls[0]?.body.client_generated_id);
   });
 
   it('sends the same change again under the same id after no answer, and a new change under a new one', async () => {

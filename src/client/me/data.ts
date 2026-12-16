@@ -175,17 +175,25 @@ export function outcomeOf(
 /**
  * The change the client means, per consent, with its id. Sent again after an answer that never
  * came (even from a screen opened again since), it lands at most once: the database refuses the
- * second copy, which means the first one landed. A new direction, or an answer, starts a new one.
+ * second copy, which means the first one landed. A new direction, an answer, or a newer consent
+ * event than the one it started from (given or withdrawn elsewhere since) starts a new one.
  */
-const intents = new Map<ConsentKind, { granted: boolean; id: string }>();
+const intents = new Map<ConsentKind, { granted: boolean; id: string; basis: string }>();
+
+/** The consent event a change starts from, as last loaded. */
+function basisOf(kind: ConsentKind): string {
+  const c = queryClient.getQueryData<MeData>(clientKey('me'))?.consents.find((x) => x.kind === kind);
+  return c ? `${String(c.granted)}|${c.granted_at ?? ''}|${c.withdrawn_at ?? ''}` : 'none';
+}
 
 /** Gives or withdraws a consent: a new event, never an edit (the history stays). */
 export async function setConsent(kind: ConsentKind, granted: boolean): Promise<SaveResult> {
   const userId = localUserId();
   if (!userId) return 'failed';
+  const basis = basisOf(kind);
   let intent = intents.get(kind);
-  if (intent?.granted !== granted) {
-    intent = { granted, id: crypto.randomUUID() };
+  if (intent?.granted !== granted || intent.basis !== basis) {
+    intent = { granted, id: crypto.randomUUID(), basis };
     intents.set(kind, intent);
   }
   pending += 1;
