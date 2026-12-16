@@ -328,11 +328,15 @@ test.describe('Week @core', () => {
     await page.clock.runFor(60_000); // past midnight, and past the screen's clock tick
     await expect(form.getByLabel('Your reflection')).toHaveValue('A good end to the week.');
     expect(asked.map((a) => a.from_date)).toEqual([monday]);
+    // Coming back to the app reloads in the background: the new week loads, the draft stays.
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })));
+    await expect.poll(() => asked.map((a) => a.from_date)).toContain(plusDays(monday, 7));
+    await expect(form.getByLabel('Your reflection')).toHaveValue('A good end to the week.');
 
     await form.getByRole('button', { name: 'Save reflection' }).click();
     await expect.poll(() => writes.reflections.at(-1)?.body).toMatchObject({ week_start: monday });
-    // Saved: now the new week loads.
-    await expect.poll(() => asked.map((a) => a.from_date)).toContain(plusDays(monday, 7));
+    // Saved: now the new week shows, and Monday has no reflection to write.
+    await expect(form).toHaveCount(0);
   });
 
   test('before Friday there is no reflection to write', async ({ page }) => {

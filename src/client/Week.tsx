@@ -26,8 +26,9 @@ export function Week() {
   const { t } = useTranslation();
   const query = useWeek();
   const [now] = useNow();
-  // A reflection being written keeps its week on screen past midnight until it's saved or undone.
-  const [writing, setWriting] = useState(false);
+  // A reflection being written keeps its week on screen, past midnight and through any reload
+  // (focus, a sync), until it's saved or its edits are undone.
+  const [writing, setWriting] = useState<WeekData | null>(null);
   // After midnight in the client's zone, load the new day (a new week on Monday).
   const stale = query.data !== undefined && localDateIn(now, query.data.timeZone) !== query.data.today;
   const { refetch } = query;
@@ -35,7 +36,8 @@ export function Week() {
     if (stale && !writing) void refetch();
   }, [stale, writing, refetch]);
 
-  if (query.data) return <WeekLoaded data={query.data} onWriting={setWriting} />;
+  const data = writing && query.data && writing.weekStart !== query.data.weekStart ? writing : query.data;
+  if (data) return <WeekLoaded data={data} onWriting={setWriting} />;
   return (
     <main className="client-page week">
       <h1 className="font-display text-title">{t('week.title')}</h1>
@@ -53,7 +55,7 @@ export function Week() {
   );
 }
 
-function WeekLoaded({ data, onWriting }: { data: WeekData; onWriting: (writing: boolean) => void }) {
+function WeekLoaded({ data, onWriting }: { data: WeekData; onWriting: (writing: WeekData | null) => void }) {
   const { t, i18n } = useTranslation();
   const queue = useWaitingWrites();
   const view = weekView(data.items, queue, data.today, i18n.language, data.restDays);
@@ -65,7 +67,8 @@ function WeekLoaded({ data, onWriting }: { data: WeekData; onWriting: (writing: 
   const last = view.days[6] as LocalDate;
   const ring = view.rings[view.todayIndex];
   const back = welcomeBack({
-    missedDays: data.missedDays,
+    // A tick still waiting on this device may be the practice that closes the gap.
+    missedDays: view.queued ? 0 : data.missedDays,
     dueToday: (ring?.practices.length ?? 0) > 0,
     restToday: ring?.rest ?? false,
     practisedToday: ring?.practices.some((p) => p.done) ?? false,
@@ -160,15 +163,27 @@ function Mark({ cell, label }: { cell: WeekCell; label: string }) {
   );
 }
 
-function ReflectionForm({ data, onWriting }: { data: WeekData; onWriting: (writing: boolean) => void }) {
+function ReflectionForm({
+  data,
+  onWriting,
+}: {
+  data: WeekData;
+  onWriting: (writing: WeekData | null) => void;
+}) {
   const { t } = useTranslation();
   const queue = useWaitingWrites();
   const shown = reflectionView(data.reflection, queue, data.weekStart);
   // Until the client edits, the form follows what's saved (a newer copy from the server, or the
   // queue once it has loaded); their edits, and what they saved here, are a draft on top.
-  const [draft, setDraft] = useState<{ mood: Mood | null; text: string } | null>(null);
+  const [edits, setDraft] = useState<{ mood: Mood | null; text: string } | null>(null);
   // What was last saved here: "Saved" only once the server holds exactly that.
   const [submitted, setSubmitted] = useState<{ mood: Mood | null; text: string | null } | null>(null);
+  const server = data.reflection;
+  const landed = submitted !== null && server?.mood === submitted.mood && server.text === submitted.text;
+  // Once what was saved here has landed, the form follows the server again (a newer copy from
+  // another device included).
+  const draft =
+    landed && edits?.mood === submitted.mood && (edits.text.trim() || null) === submitted.text ? null : edits;
   const mood = draft ? draft.mood : ((shown.mood as Mood | null) ?? null);
   const text = draft ? draft.text : (shown.text ?? '');
   const titleId = useId();
@@ -178,23 +193,20 @@ function ReflectionForm({ data, onWriting }: { data: WeekData; onWriting: (writi
   const edit = (next: { mood: Mood | null; text: string }) => {
     setDraft(next);
     setSubmitted(null);
-    onWriting(true);
   };
+  // Writing means unsaved edits: undoing them, or saving, lets the screen move on.
+  const writing = draft !== null && changed;
+  useEffect(() => {
+    onWriting(writing ? data : null);
+  }, [writing, data, onWriting]);
   useEffect(
     () => () => {
-      onWriting(false);
+      onWriting(null);
     },
     [onWriting],
   );
-  const server = data.reflection;
   const status =
-    submitted === null
-      ? ''
-      : shown.queued
-        ? t('ui.queued')
-        : server?.mood === submitted.mood && server.text === submitted.text
-          ? t('week.reflectSaved')
-          : '';
+    submitted === null ? '' : shown.queued ? t('ui.queued') : landed ? t('week.reflectSaved') : '';
 
   return (
     <section className="week-reflection" aria-labelledby={titleId}>
@@ -212,7 +224,6 @@ function ReflectionForm({ data, onWriting }: { data: WeekData; onWriting: (writi
           setSubmitted(saved);
           // Keep showing what was saved while the queue takes it (no flash of the older copy).
           setDraft({ mood, text: trimmed });
-          onWriting(false);
         }}
       >
         <fieldset className="moods">
