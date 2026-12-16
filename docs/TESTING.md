@@ -41,6 +41,15 @@ quarantined test. Changing the protected files themselves needs the coach (label
 the repository owner applied them outside the Claude GitHub App (verified via the API); see
 `docs/SETUP.md` for the coach's steps.
 
+## RLS fuzzing
+
+`supabase/tests/030_rls_fuzz.sql` runs over the seeded data: every client, the coach without 2FA,
+a coach with no clients and an anonymous caller try to read, change, delete and copy other clients'
+rows in every client-owned table, view and the voice-notes bucket, three times in a random order
+(`setseed`, so a failure replays). A new client-owned table goes into its `fuzz_rel` list. Deletes
+and updates also need the row to pass the select policies, so a write-only policy mistake shows up
+only once reads leak too: that is Postgres, not the test.
+
 ## Concurrency checks (manual)
 
 pgTAP runs in one session, so races are checked by hand with two `psql` sessions against local

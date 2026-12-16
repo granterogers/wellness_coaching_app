@@ -179,6 +179,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] Phase 6/7: delete voice notes within 24 h of voice-note consent being withdrawn (brief §15);
       sweep folders without a profile (also catches an upload that lands while the account is being deleted:
       Auth's check can't see an upload not yet committed)
+- [x] RLS fuzzing (Phase 4 exit, brief §19.3): `030_rls_fuzz.sql`, every client (random AAL), the
+      coach at AAL1, a coach with no clients and anon × 16 client-owned relations (incl. the
+      voice-notes bucket) × read/update/delete/insert, three rounds in a seeded random order; zero
+      cross-client access, with controls (own rows visible, every refusal a real refusal). Checked
+      by planting open select, update and insert policies: each is caught
 - [ ] Realtime (Phase 5): DELETE events skip RLS, so keep `feedback`/`voice_notes` deletes out of
       the publication or carry no data in them
 - [x] Seed data (brief §18): 14 practices, programmes (active, ended, draft, a versioned item),
