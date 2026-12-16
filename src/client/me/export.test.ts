@@ -9,7 +9,7 @@ vi.mock('@/adapters/supabase', () => ({
   supabase: () => Promise.resolve({ rpc, storage: { from: () => ({ download }) } }),
 }));
 
-const { downloadMyData, isMissing, startArchive } = await import('./export');
+const { KEEP_URL_MS, downloadMyData, isMissing, startArchive } = await import('./export');
 
 const notes = (n: number) => Array.from({ length: n }, (_, i) => ({ id: i, storage_path: `u1/n${i}.m4a` }));
 const EXPORTED = {
@@ -25,11 +25,15 @@ const NEVER_LANDED: Download = { data: null, error: { status: 400, statusCode: '
 let saved: { zip: Record<string, Uint8Array>; name: string } | null;
 const createUrl = vi.fn<(blob: Blob) => string>(() => 'blob:zip');
 
+const revokeUrl = vi.fn<(url: string) => void>();
+
 beforeEach(() => {
+  // Lets go of any link an earlier test left.
+  window.dispatchEvent(new Event('pagehide'));
   vi.clearAllMocks();
   saved = null;
   URL.createObjectURL = createUrl;
-  URL.revokeObjectURL = vi.fn();
+  URL.revokeObjectURL = revokeUrl;
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
     const blob = createUrl.mock.calls.at(-1)?.[0] as Blob;
     const name = this.download;
@@ -62,6 +66,7 @@ describe('isMissing', () => {
   it('is true only for a file that was never uploaded, not for a refused session', () => {
     expect(isMissing(NEVER_LANDED.error)).toBe(true);
     expect(isMissing({ status: 404 })).toBe(true);
+    expect(isMissing({ status: 404, code: 'NoSuchBucket' })).toBe(false);
     // An expired or refused token gets the same 400 and "404", but a different code.
     expect(isMissing({ status: 400, statusCode: '404', code: 'NoSuchBucket' })).toBe(false);
     expect(isMissing({ status: 400, statusCode: '403' })).toBe(false);
@@ -115,5 +120,28 @@ describe('downloadMyData', () => {
     expect(await downloadMyData('Europe/London')).toBe('done');
     expect(download).not.toHaveBeenCalled();
     expect(Object.keys((await savedZip()).zip)).toEqual(['my-data.json']);
+  });
+
+  it('keeps the link until the next download, the page going, or five minutes', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      rpc.mockResolvedValue({ data: { voice_notes: [] }, error: null });
+      createUrl
+        .mockReturnValueOnce('blob:first')
+        .mockReturnValueOnce('blob:second')
+        .mockReturnValueOnce('blob:third');
+      await downloadMyData('Europe/London');
+      expect(revokeUrl).not.toHaveBeenCalled();
+      await downloadMyData('Europe/London');
+      expect(revokeUrl.mock.calls).toEqual([['blob:first']]);
+      // The first link's timer finds a newer link and leaves it alone.
+      vi.advanceTimersByTime(KEEP_URL_MS);
+      expect(revokeUrl.mock.calls).toEqual([['blob:first'], ['blob:second']]);
+      await downloadMyData('Europe/London');
+      window.dispatchEvent(new Event('pagehide'));
+      expect(revokeUrl.mock.calls.at(-1)).toEqual(['blob:third']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

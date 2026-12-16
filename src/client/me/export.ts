@@ -47,11 +47,13 @@ export async function downloadMyData(timeZone: string, now = new Date()): Promis
 /**
  * A file that was never uploaded is left out; anything else (an expired session, a server fault)
  * stops. Storage answers HTTP 400 with `statusCode: "404"` for both a missing file and a refused
- * token, so only its `NoSuchKey` code tells them apart (pinned in voice_notes_test.ts).
+ * token, so only its `NoSuchKey` code tells them apart (pinned in voice_notes_test.ts). A bare 404
+ * with no code counts too, as storage-js's own `exists()` reads it; a 404 with another code doesn't.
  */
 export function isMissing(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) return false;
-  return ('code' in error && error.code === 'NoSuchKey') || ('status' in error && error.status === 404);
+  const code = 'code' in error ? error.code : undefined;
+  return code === 'NoSuchKey' || ('status' in error && error.status === 404 && code === undefined);
 }
 
 /**
@@ -85,14 +87,24 @@ export async function startArchive() {
   };
 }
 
+/** How long a download's link (and the ZIP behind it) is kept: ample for a slow "Save?" prompt. */
+export const KEEP_URL_MS = 5 * 60_000;
 let lastUrl: string | null = null;
 
-function save(zip: Blob, name: string) {
-  // The last download's link stays until the next one or until the page goes, so a slow "Save?"
-  // prompt (iOS) never finds it gone.
+function release() {
   if (lastUrl) URL.revokeObjectURL(lastUrl);
+  lastUrl = null;
+}
+
+function save(zip: Blob, name: string) {
+  // The link stays until the next download, the page going, or five minutes, whichever is first,
+  // so a slow "Save?" prompt (iOS) never finds it gone and an installed app doesn't hold the ZIP.
+  release();
   const url = URL.createObjectURL(zip);
   lastUrl = url;
+  setTimeout(() => {
+    if (lastUrl === url) release();
+  }, KEEP_URL_MS);
   const a = document.createElement('a');
   a.href = url;
   a.download = name;
@@ -101,8 +113,4 @@ function save(zip: Blob, name: string) {
   a.remove();
 }
 
-if (typeof window !== 'undefined')
-  window.addEventListener('pagehide', () => {
-    if (lastUrl) URL.revokeObjectURL(lastUrl);
-    lastUrl = null;
-  });
+if (typeof window !== 'undefined') window.addEventListener('pagehide', release);
