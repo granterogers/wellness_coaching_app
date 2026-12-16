@@ -206,10 +206,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] Phase 6/7: sweep folders without a profile (also catches an upload that lands while the account is being deleted:
       Auth's check can't see an upload not yet committed)
 - [x] RLS fuzzing (Phase 4 exit, brief §19.3): `030_rls_fuzz.sql` (see `docs/TESTING.md`):
-      exhaustive reads, random and exhaustive coach writes, blind writes (no `WHERE`, so a
-      write-only policy mistake shows), RPCs, against an oracle written from the rules, with
-      controls; relation and bucket lists checked against the database. 15 planted mistakes
-      (write policies, coach reads, consent, a definer RPC) are each caught
+      exhaustive reads, random, exhaustive and forged writes, blind writes, every RPC against an
+      oracle written from the rules, with controls; relation, RPC and bucket lists checked against
+      the database. It found a real leak (a former coach reading later health data), fixed in
+      `20261223000000_ended_link_window.sql`. 27 of 30 planted mistakes fail it; the rest are
+      explained in TESTING
 - [ ] Realtime (Phase 5): DELETE events skip RLS, so keep `feedback`/`voice_notes` deletes out of
       the publication or carry no data in them
 - [x] Seed data (brief §18): 14 practices, programmes (active, ended, draft, a versioned item),

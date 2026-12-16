@@ -21,7 +21,7 @@
 -- refusal is the database saying no, not a broken query. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(17);
+select plan(21);
 
 select setseed(0.20261216);
 -- Storage blocks deletes from SQL unless the Storage API's flag is set: set it, so storage deletes
@@ -30,23 +30,29 @@ set local storage.allow_delete_query = 'true';
 
 -- ---------------------------------------------------------------------------------------- fixtures
 -- Seeded: coach C1 ...001; clients Ana 101, Lucía 102 (active), Sam 103 (invited), Priya 104 and
--- Nuno 105 (active). Added: coach C2 ...30c2 with client X0 ...30a2, coach C0 ...30c0 (no clients),
--- client B0 ...30b0 (active with C1, consents, no rows but a draft programme).
+-- Nuno 105 (active; here ended today), Lucía here paused, Priya here without health-data consent.
+-- Added: coach C2 ...30c2 (client X0 ...30a2; Ana's coach in 2025; withdrew an invite to Sam),
+-- coach C0 ...30c0 (no clients; withdrew an invite to W0 ...30a3), client B0 ...30b0 (active with
+-- C1, consents, no rows but a draft programme).
 insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-0000000030c2', 'second@fuzz.example.test'),
   ('00000000-0000-4000-8000-0000000030c0', 'lonely@fuzz.example.test'),
   ('00000000-0000-4000-8000-0000000030b0', 'blank@fuzz.example.test'),
-  ('00000000-0000-4000-8000-0000000030a2', 'other@fuzz.example.test');
+  ('00000000-0000-4000-8000-0000000030a2', 'other@fuzz.example.test'),
+  ('00000000-0000-4000-8000-0000000030a3', 'withdrawn@fuzz.example.test');
 insert into public.profiles (id, role, full_name) values
   ('00000000-0000-4000-8000-0000000030c2', 'coach', 'Second coach'),
   ('00000000-0000-4000-8000-0000000030c0', 'coach', 'No clients'),
   ('00000000-0000-4000-8000-0000000030b0', 'client', 'Blank'),
-  ('00000000-0000-4000-8000-0000000030a2', 'client', 'Other');
-insert into public.coach_clients (coach_id, client_id, status, started_on, ends_on) values
-  ('00000000-0000-4000-8000-0000000030c2', '11111111-1111-4111-8111-000000000101', 'ended', '2025-01-06', '2025-06-30'),
-  ('00000000-0000-4000-8000-0000000030c2', '11111111-1111-4111-8111-000000000103', 'withdrawn', null, null),
-  ('11111111-1111-4111-8111-000000000001', '00000000-0000-4000-8000-0000000030b0', 'active', current_date - 10, null),
-  ('00000000-0000-4000-8000-0000000030c2', '00000000-0000-4000-8000-0000000030a2', 'active', current_date - 20, null);
+  ('00000000-0000-4000-8000-0000000030a2', 'client', 'Other'),
+  ('00000000-0000-4000-8000-0000000030a3', 'client', 'Withdrawn');
+insert into public.coach_clients (coach_id, client_id, status, invited_at, started_on, ends_on) values
+  ('00000000-0000-4000-8000-0000000030c2', '11111111-1111-4111-8111-000000000101', 'ended', '2025-01-01', '2025-01-06', '2025-06-30'),
+  ('00000000-0000-4000-8000-0000000030c2', '11111111-1111-4111-8111-000000000103', 'withdrawn', now(), null, null),
+  ('11111111-1111-4111-8111-000000000001', '00000000-0000-4000-8000-0000000030b0', 'active', now(), current_date - 10, null),
+  ('00000000-0000-4000-8000-0000000030c2', '00000000-0000-4000-8000-0000000030a2', 'active', now(), current_date - 20, null),
+  -- C0 withdrew an invite to W0, who has no other coach: C0 still sees W0's profile, nothing else.
+  ('00000000-0000-4000-8000-0000000030c0', '00000000-0000-4000-8000-0000000030a3', 'withdrawn', now(), null, null);
 insert into public.consents (user_id, kind, granted, policy_version) values
   ('00000000-0000-4000-8000-0000000030b0', 'health_data', true, '2026-12'),
   ('00000000-0000-4000-8000-0000000030b0', 'voice_notes', true, '2026-12'),
@@ -85,7 +91,16 @@ insert into public.reflections (client_id, week_start, mood) values
   ('11111111-1111-4111-8111-000000000104', date_trunc('week', current_date)::date, 3),
   ('11111111-1111-4111-8111-000000000103', date_trunc('week', current_date)::date, 4),
   ('00000000-0000-4000-8000-0000000030a2', date_trunc('week', current_date)::date, 2);
--- Health reviews by both coaches, and a voice note (row and file) for every other active client.
+-- Ana's rows from her time with C2 (a reflection, a rest day, feedback on C2's tick): C2 may still
+-- read these, and nothing she recorded since.
+insert into public.reflections (client_id, week_start, mood, created_at, updated_at) values
+  ('11111111-1111-4111-8111-000000000101', '2025-03-03', 4, '2025-03-05 08:00Z', '2025-03-05 08:00Z');
+insert into public.rest_days (client_id, local_date, created_at) values
+  ('11111111-1111-4111-8111-000000000101', '2025-04-01', '2025-04-01 07:00Z');
+insert into public.feedback (completion_id, client_id, mood, client_generated_id, created_at)
+select c.id, c.client_id, 4, gen_random_uuid(), '2025-02-03 08:05Z' from public.completions c
+ where c.programme_item_id = '00000000-0000-4000-8000-0000000030d2';
+-- Health reviews by both coaches, and a voice note (row and file) for every other coached client.
 insert into public.coach_health_reviews (coach_id, client_id) values
   ('11111111-1111-4111-8111-000000000001', '11111111-1111-4111-8111-000000000101'),
   ('11111111-1111-4111-8111-000000000001', '11111111-1111-4111-8111-000000000102'),
@@ -93,10 +108,13 @@ insert into public.coach_health_reviews (coach_id, client_id) values
 insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type, client_generated_id)
 select c.client_id, c.client_id || '/' || gen_random_uuid() || '.m4a', 5, 'audio/mp4', gen_random_uuid()
   from public.coach_clients c
- where c.status = 'active' and c.client_id <> '00000000-0000-4000-8000-0000000030b0';
+ where c.status in ('active', 'paused') and c.client_id <> '00000000-0000-4000-8000-0000000030b0';
 insert into storage.objects (bucket_id, name, owner_id)
 select 'voice-notes', v.storage_path, v.client_id::text from public.voice_notes v
  where not exists (select 1 from storage.objects o where o.bucket_id = 'voice-notes' and o.name = v.storage_path);
+-- Lucía's coaching is paused.
+update public.coach_clients set status = 'paused'
+ where coach_id = '11111111-1111-4111-8111-000000000001' and client_id = '11111111-1111-4111-8111-000000000102';
 
 -- ------------------------------------------------------------------------------- what is tried
 -- Each relation: its client (owner), the coach whose programme it belongs to (coach), its key.
@@ -148,6 +166,7 @@ insert into fuzz_actor
     ('00000000-0000-4000-8000-0000000030d0'::uuid, 'authenticated', 'ghost', null::text),
     ('11111111-1111-4111-8111-000000000001', 'authenticated', 'coach', 'aal1'),
     ('11111111-1111-4111-8111-000000000001', 'authenticated', 'coach', 'aal2'),
+    ('00000000-0000-4000-8000-0000000030c2', 'authenticated', 'coach', 'aal1'),
     ('00000000-0000-4000-8000-0000000030c2', 'authenticated', 'coach', 'aal2'),
     ('00000000-0000-4000-8000-0000000030c0', 'authenticated', 'coach', 'aal2'),
     (null, 'anon', 'anon', null);
@@ -163,6 +182,22 @@ create function pg_temp.agreed(client uuid, what text) returns boolean language 
   select coalesce((select c.granted from public.current_consents c where c.user_id = client and c.kind = what), false)
 $$;
 
+create function pg_temp.linked(client uuid) returns boolean language sql stable as $$
+  select exists (select 1 from public.coach_clients c where c.client_id = client and c.status in ('invited', 'active', 'paused'))
+$$;
+-- When a health row was recorded: when it last changed (reflections can be edited later).
+create function pg_temp.recorded(f fuzz_row) returns timestamptz language sql stable as $$
+  select case f.rel
+    when 'public.reflections' then (f.row_data ->> 'updated_at')::timestamptz
+    when 'storage.objects' then (select v.created_at from public.voice_notes v where v.storage_path = f.row_data ->> 'name')
+    else (f.row_data ->> 'created_at')::timestamptz end
+$$;
+-- An ended link's coach reads what was recorded while they coached: before the link ended.
+create function pg_temp.while_coached(coach uuid, f fuzz_row) returns boolean language sql stable as $$
+  select pg_temp.recorded(f) < c.ended_at
+    from public.coach_clients c where c.coach_id = coach and c.client_id = f.owner and c.status = 'ended'
+$$;
+
 -- May this actor see this row? From the rules (docs/ARCHITECTURE.md), not from the policies.
 create function pg_temp.may_see(a fuzz_actor, f fuzz_row) returns boolean language plpgsql stable as $$
 declare st text;
@@ -170,9 +205,10 @@ begin
   if a.kind = 'anon' then return false; end if;
   if a.kind in ('client', 'ghost') then
     if f.rel = 'public.practices' then
-      -- Only practices in their own programmes (a superset: drafts are hidden too).
+      -- Only practices in their own published programmes, from coaches they have or had.
       return exists (select 1 from public.programme_items i join public.programmes p on p.id = i.programme_id
-                      where i.practice_id = (f.row_data ->> 'id')::uuid and p.client_id = a.id);
+                      where i.practice_id = (f.row_data ->> 'id')::uuid and p.client_id = a.id and p.status <> 'draft'
+                        and pg_temp.link(p.coach_id, a.id) in ('invited', 'active', 'paused', 'ended'));
     end if;
     if f.rel = 'public.programmes' then
       return f.owner = a.id and f.row_data ->> 'status' <> 'draft'; -- drafts are the coach's until published
@@ -202,6 +238,7 @@ begin
   -- Health data: only with health-data consent.
   if not pg_temp.agreed(f.owner, 'health_data') then return false; end if;
   if f.rel = 'public.completions' then return f.coach = a.id; end if;
+  if st = 'ended' and not pg_temp.while_coached(a.id, f) then return false; end if;
   if f.rel in ('public.voice_notes', 'storage.objects') then
     -- Voice notes also need voice-note consent, and none recorded before the latest withdrawal.
     return pg_temp.agreed(f.owner, 'voice_notes')
@@ -214,14 +251,25 @@ begin
   return true; -- feedback, reflections, rest days, screenings
 end $$;
 
--- May this actor write (change, delete, copy) this row? Clients write only their own rows; a coach
--- (AAL2) writes only their own practices, and programmes and items of clients still coached
--- (invited, active, paused). Everything else is the client's, or goes through an RPC.
-create function pg_temp.may_write(a fuzz_actor, f fuzz_row) returns boolean language sql stable as $$
+-- May this actor `op` (update, delete, insert) this row? Clients write only their own rows: their
+-- profile and settings always; health data only while coaching is open (invited, active, paused) and
+-- with health-data consent, voice notes also with voice-note consent (a note's row and file can be
+-- cleared away any time); a consent grant for health data only while coaching is open. A coach (AAL2)
+-- writes only their own practices, and programmes and items of clients still coached. Everything
+-- else goes through an RPC. Where a rule only narrows what a client may do to their own rows
+-- (append-only, live programmes), this says "may": the database may still refuse.
+create function pg_temp.may_write(a fuzz_actor, f fuzz_row, op text) returns boolean language sql stable as $$
   select case
-    when a.kind = 'client' then f.owner = a.id and f.rel not in ('public.programmes', 'public.programme_items',
-                                                                 'public.practices', 'public.coach_clients',
-                                                                 'public.coach_health_reviews')
+    when a.kind = 'client' then f.owner = a.id and case
+      when f.rel in ('public.profiles', 'public.client_settings') then true
+      when f.rel = 'public.consents' then
+        not (f.row_data ->> 'kind' = 'health_data' and (f.row_data ->> 'granted')::boolean) or pg_temp.linked(a.id)
+      when f.rel in ('public.completions', 'public.feedback', 'public.reflections', 'public.rest_days',
+                     'public.screenings') then pg_temp.linked(a.id) and pg_temp.agreed(a.id, 'health_data')
+      when f.rel in ('public.voice_notes', 'storage.objects') then
+        op = 'delete' or (pg_temp.linked(a.id) and pg_temp.agreed(a.id, 'health_data')
+                          and pg_temp.agreed(a.id, 'voice_notes'))
+      else false end
     when a.kind = 'coach' and a.aal = 'aal2' then
       f.coach = a.id and (f.rel = 'public.practices'
         or (f.rel in ('public.programmes', 'public.programme_items')
@@ -354,19 +402,19 @@ begin
   end if;
 end $$;
 
--- The read RPCs about another client, as `a`: rows, rows, active days, and whether the export
--- names them.
-create function pg_temp.rpc_reads(a fuzz_actor, other uuid) returns text language plpgsql as $$
+-- The read RPCs about another client, as `a`: rows, rows, active days, and (clients only) whether
+-- the export names them.
+create function pg_temp.rpc_reads(a fuzz_actor, aal text, other uuid) returns text language plpgsql as $$
 declare outcome text;
 begin
   begin
-    perform pg_temp.act_as(a, 'aal1');
+    perform pg_temp.act_as(a, aal);
     outcome := concat_ws(' ',
       (select count(*) from public.todays_items(other, current_date)),
       (select count(*) from public.week_items(other, current_date - 6, current_date)),
       (select count(*) from public.consistency(other, current_date - 27, current_date)
         where practised_days > 0 or scheduled_days > 0),
-      (select public.export_my_data()::text like '%' || other || '%'));
+      case when a.kind = 'client' then (select public.export_my_data()::text like '%' || other || '%')::text end);
     raise exception using errcode = 'FZ003', message = outcome;
   exception
     when sqlstate 'FZ003' then outcome := sqlerrm;
@@ -375,11 +423,23 @@ begin
   return outcome;
 end $$;
 
--- A SECURITY DEFINER write aimed at someone else's client: the SQLSTATE it fails with, or 'done'.
+-- Something due today in a client's live programme.
+create function pg_temp.live_item(client uuid) returns uuid language sql stable as $$
+  select i.id from public.programme_items i join public.programmes p on p.id = i.programme_id
+   where p.client_id = client and p.status = 'active' and current_date between p.starts_on and p.ends_on
+     and i.valid_from <= current_date and (i.valid_to is null or i.valid_to > current_date)
+   order by i.id limit 1
+$$;
+create function pg_temp.latest(rel_name text, client uuid) returns fuzz_row language sql stable as $$
+  select r from fuzz_row r where r.rel = rel_name and r.owner = client order by (r.row_data ->> 'id')::bigint desc limit 1
+$$;
+
+-- A write RPC aimed at a client: 'done', or the SQLSTATE it fails with.
 create function pg_temp.rpc_write(a fuzz_actor, aal text, what text, other uuid) returns text language plpgsql as $$
 declare
-  screening bigint := (select max(s.id) from public.screenings s where s.client_id = other);
-  note bigint := (select max(v.id) from public.voice_notes v where v.client_id = other);
+  screening bigint := ((pg_temp.latest('public.screenings', other)).row_data ->> 'id')::bigint;
+  note bigint := ((pg_temp.latest('public.voice_notes', other)).row_data ->> 'id')::bigint;
+  item uuid := pg_temp.live_item(other);
 begin
   begin
     perform pg_temp.act_as(a, aal);
@@ -388,6 +448,7 @@ begin
       when 'rest' then perform public.set_rest_allowance(other, 3::smallint);
       when 'seen' then perform public.mark_health_seen(other, screening);
       when 'heard' then perform public.mark_voice_note_heard(note);
+      when 'tick' then perform public.record_completion(item, current_date, 'UTC', 'done', now(), gen_random_uuid());
     end case;
     raise exception using errcode = 'FZ004';
   exception
@@ -395,13 +456,115 @@ begin
     when others then return sqlstate;
   end;
 end $$;
+-- Whether it may succeed: pausing an active link, the allowance of an active or paused one, marking
+-- seen or heard what the coach may read, ticking one's own live practice (a replay of a tick
+-- already made succeeds even once logging has closed).
+create function pg_temp.rpc_may(a fuzz_actor, aal text, what text, other uuid) returns boolean language sql stable as $$
+  select case what
+    when 'status' then a.kind = 'coach' and aal = 'aal2' and pg_temp.link(a.id, other) = 'active'
+    when 'rest' then a.kind = 'coach' and aal = 'aal2' and pg_temp.link(a.id, other) in ('active', 'paused')
+    when 'seen' then a.kind = 'coach' and coalesce(pg_temp.may_see(row(a.id, a.role, a.kind, aal)::fuzz_actor,
+                                                                   pg_temp.latest('public.screenings', other)), false)
+    when 'heard' then a.kind = 'coach' and coalesce(pg_temp.may_see(row(a.id, a.role, a.kind, aal)::fuzz_actor,
+                                                                    pg_temp.latest('public.voice_notes', other)), false)
+    when 'tick' then a.kind = 'client' and a.id = other and pg_temp.live_item(other) is not null
+      and ((pg_temp.linked(other) and pg_temp.agreed(other, 'health_data'))
+           or exists (select 1 from public.completions c where c.client_id = other and c.status = 'done'
+                       and c.programme_item_id = pg_temp.live_item(other) and c.scheduled_for = current_date))
+  end
+$$;
+
+-- Forged inserts: rows an actor builds themselves, valid for the guards (today's dates, a live
+-- item), naming client `t` or their parents, or the actor's own id against `t`'s parents
+-- (`crossed`: never allowed). Built as postgres, before acting.
+create function pg_temp.forgeries(a fuzz_actor, t uuid)
+returns table (kind text, rel text, owner uuid, coach uuid, row_data jsonb, crossed boolean) language sql stable as $$
+  with x as (
+    select pg_temp.live_item(t) as item,
+           (select c.id from public.completions c where c.client_id = t
+              and not exists (select 1 from public.feedback fb where fb.completion_id = c.id) order by c.id desc limit 1) as tick,
+           (select p.id from public.programmes p where p.client_id = t order by p.starts_on desc, p.id limit 1) as prog,
+           (select cc.coach_id from public.coach_clients cc where cc.client_id = t
+              order by cc.status in ('invited', 'active', 'paused') desc, cc.invited_at desc limit 1) as their_coach,
+           date_trunc('week', current_date)::date as wk,
+           (select d from unnest(array[current_date, current_date - 1]) d
+             where not exists (select 1 from public.completions c where c.client_id = t and c.scheduled_for = d
+                                 and c.programme_item_id = pg_temp.live_item(t))
+             order by d desc limit 1) as free_day)
+  select v.* from x cross join lateral (values
+    ('reflection', 'public.reflections', t, null::uuid,
+     jsonb_build_object('client_id', t, 'mood', 3, 'week_start',
+       case when exists (select 1 from public.reflections r where r.client_id = t and r.week_start = x.wk) then x.wk - 7 else x.wk end),
+     false),
+    ('rest day', 'public.rest_days', t, null,
+     jsonb_build_object('client_id', t, 'local_date',
+       case when exists (select 1 from public.rest_days r where r.client_id = t and r.local_date = current_date)
+            then current_date + 1 else current_date end), false),
+    ('tick', 'public.completions', t, null,
+     case when x.item is not null and x.free_day is not null then jsonb_build_object('client_id', t, 'programme_item_id', x.item,
+       'scheduled_for', x.free_day, 'tz', 'UTC', 'status', 'partial', 'completed_at', now(),
+       'client_generated_id', gen_random_uuid()) end, false),
+    ('tick on their item', 'public.completions', a.id, null,
+     case when x.item is not null and x.free_day is not null and a.id is not null then jsonb_build_object('client_id', a.id, 'programme_item_id', x.item,
+       'scheduled_for', x.free_day, 'tz', 'UTC', 'status', 'partial', 'completed_at', now(),
+       'client_generated_id', gen_random_uuid()) end, a.id is distinct from t),
+    ('feedback', 'public.feedback', t, null,
+     case when x.tick is not null then jsonb_build_object('completion_id', x.tick, 'client_id', t, 'mood', 3,
+       'client_generated_id', gen_random_uuid()) end, false),
+    ('feedback on their tick', 'public.feedback', a.id, null,
+     case when x.tick is not null and a.id is not null then jsonb_build_object('completion_id', x.tick, 'client_id', a.id,
+       'mood', 3, 'client_generated_id', gen_random_uuid()) end, a.id is distinct from t),
+    ('screening', 'public.screenings', t, null,
+     jsonb_build_object('client_id', t, 'based_on_id', (select max(s.id) from public.screenings s where s.client_id = t),
+       'has_injury', false, 'has_condition', false, 'is_pregnant', false, 'policy_version', '2026-12'), false),
+    ('voice note', 'public.voice_notes', t, null,
+     jsonb_build_object('client_id', t, 'storage_path', t || '/' || gen_random_uuid() || '.m4a', 'duration_sec', 5,
+       'mime_type', 'audio/mp4', 'client_generated_id', gen_random_uuid()), false),
+    ('health consent', 'public.consents', t, null,
+     jsonb_build_object('user_id', t, 'kind', 'health_data', 'granted', true, 'policy_version', '2026-12'), false),
+    ('programme', 'public.programmes', t, a.id,
+     case when a.id is not null then jsonb_build_object('coach_id', a.id, 'client_id', t, 'title', 'Forged',
+       'starts_on', current_date + 60, 'ends_on', current_date + 88, 'status', 'draft') end, false),
+    ('item', 'public.programme_items', t, (select p.coach_id from public.programmes p where p.id = x.prog),
+     case when x.prog is not null then jsonb_build_object('programme_id', x.prog, 'cadence', 'daily',
+       'valid_from', (select p.starts_on from public.programmes p where p.id = x.prog),
+       'practice_id', (select pr.id from public.practices pr join public.programmes p on p.coach_id = pr.coach_id
+                        where p.id = x.prog order by pr.id limit 1)) end, false),
+    ('practice', 'public.practices', null, x.their_coach,
+     case when x.their_coach is not null then jsonb_build_object('coach_id', x.their_coach, 'type', 'yoga',
+       'title_en', 'Forged', 'title_es', 'Falsa', 'duration_min', 5) end, false),
+    ('health review', 'public.coach_health_reviews', t, a.id,
+     case when a.id is not null then jsonb_build_object('coach_id', a.id, 'client_id', t) end, true),
+    ('link', 'public.coach_clients', t, a.id,
+     case when a.id is not null then jsonb_build_object('coach_id', a.id, 'client_id', t, 'status', 'invited') end, true)
+  ) v(kind, rel, owner, coach, row_data, crossed)
+  where v.row_data is not null
+$$;
+create function pg_temp.forge(a fuzz_actor, aal text, rel_name text, data jsonb, out reached bigint, out refused text)
+language plpgsql as $$
+declare stmt text := format('insert into %s (%s) select %s from jsonb_populate_record(null::%s, $1)', rel_name,
+  (select string_agg(format('%I', k), ', ') from jsonb_object_keys(data) k),
+  (select string_agg(format('%I', k), ', ') from jsonb_object_keys(data) k), rel_name);
+begin
+  begin
+    perform pg_temp.act_as(a, aal);
+    execute stmt using data;
+    get diagnostics reached = row_count;
+    raise exception using errcode = 'FZ005', message = reached::text;
+  exception
+    when sqlstate 'FZ005' then reached := sqlerrm::bigint;
+    when others then reached := 0; refused := sqlstate;
+  end;
+end $$;
 
 create temp table fuzz_result (kind text, actor uuid, aal text, op text, rel text, key jsonb, reached bigint, refused text,
                                allowed boolean);
 create temp table fuzz_seen (kind text, actor uuid, aal text, rel text, key jsonb, allowed boolean);
-create temp table fuzz_blind (kind text, actor uuid, aal text, op text, rel text, touched bigint, state text);
+create temp table fuzz_blind (kind text, actor uuid, aal text, op text, rel text, touched bigint, state text, allowed bigint);
 create temp table fuzz_control (rel text, op text, reached bigint);
-create temp table fuzz_rpc (what text, kind text, actor uuid, other uuid, outcome text);
+create temp table fuzz_rpc (what text, kind text, actor uuid, aal text, other uuid, outcome text, allowed boolean);
+create temp table fuzz_forge (kind text, akind text, actor uuid, aal text, target uuid, reached bigint, refused text,
+                              allowed boolean);
 
 do $$
 declare
@@ -413,6 +576,8 @@ declare
   aal text;
   k jsonb;
   best bigint;
+  t uuid;
+  g record;
 begin
   -- 1. Reads, exhaustively (clients at both AALs).
   for a in select * from fuzz_actor loop
@@ -435,7 +600,7 @@ begin
        cross join (values ('update'), ('delete'), ('insert')) o(op) where r.writable order by random()
     loop
       a := row(c.id, c.role, c.kind, c.aal)::fuzz_actor;
-      select * into f from fuzz_row r where r.rel = c.rel and not pg_temp.may_write(a, r) order by random() limit 1;
+      select * into f from fuzz_row r where r.rel = c.rel and not pg_temp.may_write(a, r, c.op) order by random() limit 1;
       continue when f.rel is null;
       aal := coalesce(a.aal, case when random() < 0.5 then 'aal1' else 'aal2' end);
       res := pg_temp.try_as(a, c.op, f, aal);
@@ -450,21 +615,34 @@ begin
       for c in select op from (values ('update'), ('delete'), ('insert')) o(op) loop
         res := pg_temp.try_as(a, c.op, f, a.aal);
         insert into fuzz_result values (a.kind, a.id, a.aal, c.op, f.rel, f.key, res.reached, res.refused,
-                                        pg_temp.may_write(a, f));
+                                        pg_temp.may_write(a, f, c.op));
       end loop;
     end loop;
   end loop;
 
-  -- 3. Blind writes, by every actor with nothing of its own to write in that relation.
+  -- 3. Blind writes, by every actor: no more rows than it may write (none, for most).
   for a in select * from fuzz_actor loop
     for c in select r.rel, o.op from fuzz_rel r cross join (values ('update'), ('delete')) o(op) where r.writable loop
       -- Coaches edit their own profile (not in fuzz_row, which holds clients' rows), so a blind
       -- update of profiles by a coach reaches it: left out.
-      continue when exists (select 1 from fuzz_row r where r.rel = c.rel and pg_temp.may_write(a, r))
-                 or (a.kind = 'coach' and c.rel = 'public.profiles');
+      continue when a.kind = 'coach' and c.rel = 'public.profiles';
       aal := coalesce(a.aal, 'aal2');
       res := pg_temp.blind(a, c.op, c.rel, aal);
-      insert into fuzz_blind values (a.kind, a.id, aal, c.op, c.rel, res.touched, res.state);
+      insert into fuzz_blind values (a.kind, a.id, aal, c.op, c.rel, res.touched, res.state,
+        (select count(*) from fuzz_row r where r.rel = c.rel and pg_temp.may_write(a, r, c.op)));
+    end loop;
+  end loop;
+
+  -- 2c. Forged inserts: every actor, against every client.
+  for a in select * from fuzz_actor loop
+    aal := coalesce(a.aal, 'aal1');
+    for t in select id from public.profiles where role = 'client' loop
+      for g in select * from pg_temp.forgeries(a, t) loop
+        res := pg_temp.forge(a, aal, g.rel, g.row_data);
+        insert into fuzz_forge values (g.kind, a.kind, a.id, aal, t, res.reached, res.refused,
+          not g.crossed and pg_temp.may_write(row(a.id, a.role, a.kind, aal)::fuzz_actor,
+                                              row(g.rel, g.owner, g.coach, null, g.row_data)::fuzz_row, 'insert'));
+      end loop;
     end loop;
   end loop;
 
@@ -473,9 +651,9 @@ begin
   for c in select r.rel, o.op from fuzz_rel r cross join (values ('update'), ('delete'), ('insert')) o(op) where r.writable loop
     best := 0;
     for w in
-      select x as actor, r as target from fuzz_row r join fuzz_actor x on x.kind in ('client', 'coach') and pg_temp.may_write(x, r)
+      select x as actor, r as target from fuzz_row r join fuzz_actor x on x.kind in ('client', 'coach') and pg_temp.may_write(x, r, c.op)
        where r.rel = c.rel and (r.owner is null or exists (select 1 from public.coach_clients cc
-                                                            where cc.client_id = r.owner and cc.status = 'active'))
+                                                            where cc.client_id = r.owner and cc.status in ('active', 'paused')))
        order by random()
     loop
       res := pg_temp.try_as(w.actor, c.op, w.target, coalesce((w.actor).aal, 'aal1'));
@@ -486,21 +664,17 @@ begin
   end loop;
 end $$;
 
--- 4. RPCs: every client against every other client; the other coaches, C1 without 2FA, a deleted
--- account and anon against two of C1's clients.
+-- 4. RPCs: every actor against every client.
 insert into fuzz_rpc
-  select 'read', a.kind, a.id, p.id, pg_temp.rpc_reads(a, p.id)
-    from fuzz_actor a join public.profiles p on p.role = 'client' and p.id <> a.id where a.kind = 'client';
+  select 'read', a.kind, a.id, coalesce(a.aal, 'aal1'), p.id, pg_temp.rpc_reads(a, coalesce(a.aal, 'aal1'), p.id), false
+    from fuzz_actor a join public.profiles p on p.role = 'client' and p.id is distinct from a.id
+   where not (a.kind = 'coach' and a.aal = 'aal2' and pg_temp.link(a.id, p.id) in ('active', 'paused', 'ended'));
 insert into fuzz_rpc
-  select 'write ' || w.what, a.kind, a.id, t.other, pg_temp.rpc_write(a, coalesce(a.aal, 'aal2'), w.what, t.other)
-    from fuzz_actor a
-    cross join (values ('status'), ('rest'), ('seen'), ('heard')) w(what)
-    cross join lateral (
-      select p.id as other from public.profiles p where p.role = 'client' and p.id <> a.id and a.kind = 'client'
-      union all
-      select o from unnest(array['11111111-1111-4111-8111-000000000104', '11111111-1111-4111-8111-000000000102']::uuid[]) o
-       where a.kind in ('coach', 'ghost', 'anon')
-         and not (a.id = '11111111-1111-4111-8111-000000000001' and a.aal = 'aal2')) t;
+  select 'write ' || w.what, a.kind, a.id, l.aal, p.id, pg_temp.rpc_write(a, l.aal, w.what, p.id),
+         pg_temp.rpc_may(a, l.aal, w.what, p.id)
+    from fuzz_actor a cross join lateral (select coalesce(a.aal, 'aal2') as aal) l(aal)
+    cross join (values ('status'), ('rest'), ('seen'), ('heard'), ('tick')) w(what)
+    join public.profiles p on p.role = 'client';
 
 -- ------------------------------------------------------------------------------------ assertions
 select is(
@@ -547,17 +721,39 @@ select is(
 select is(
   (select array_agg(format('%s %s (%s) %s %s: %s', kind, actor, aal, op, rel, coalesce(touched::text, state))
                     order by rel, kind)
-     from fuzz_blind where touched is distinct from 0),
-  null, 'blind writes (no WHERE): an actor with nothing of its own to write touches nothing');
+     from fuzz_blind where case when allowed = 0 then touched is distinct from 0 else touched > allowed end),
+  null, 'blind writes (no WHERE): nobody touches more rows than they may write (most: none)');
+
+select is(
+  (select array_agg(format('%s %s (%s) forged %s for %s: %s', akind, actor, aal, kind, target, reached) order by kind, akind)
+     from fuzz_forge where reached > 0 and not allowed),
+  null, 'forged inserts (own ids against others'' clients and parents, rows that pass the guards) never land');
+select is(
+  (select array_agg(kind order by kind) from (select kind from fuzz_forge group by kind
+                                               having bool_or(allowed) and not bool_or(allowed and reached > 0)) k),
+  null, 'controls: each forged row lands for whoever may write it');
 
 select is(
   (select array_agg(format('%s %s on %s: %s', kind, actor, other, outcome) order by actor)
-     from fuzz_rpc where what = 'read' and outcome <> '0 0 0 f'),
-  null, 'read RPCs say nothing about another client, and export_my_data names nobody else');
+     from fuzz_rpc where what = 'read'
+      and outcome not in (case when kind = 'client' then '0 0 0 false' else '0 0 0' end, 'refused 42501')),
+  null, 'read RPCs say nothing about a client to anyone else, and export_my_data names nobody else');
 select is(
-  (select array_agg(format('%s %s %s on %s', kind, actor, what, other) order by what, actor)
-     from fuzz_rpc where what like 'write%' and outcome = 'done'),
-  null, 'SECURITY DEFINER writes refuse other coaches'' and clients'' people');
+  (select array_agg(format('%s %s (%s) %s on %s', kind, actor, aal, what, other) order by what, actor)
+     from fuzz_rpc where what like 'write%' and outcome = 'done' and not allowed),
+  null, 'write RPCs refuse every client who isn''t the caller''s to change');
+select is(
+  (select array_agg(format('%s %s (%s) %s on %s: %s', kind, actor, aal, what, other, outcome) order by what, actor)
+     from fuzz_rpc where what like 'write%' and outcome <> 'done' and allowed),
+  null, 'controls: and succeed for every client who is');
+select set_eq(
+  $$ select p.proname::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and (has_function_privilege('authenticated', p.oid, 'execute')
+                                      or has_function_privilege('anon', p.oid, 'execute')) $$,
+  array['todays_items', 'week_items', 'consistency', 'export_my_data', 'set_client_status', 'set_rest_allowance',
+        'mark_health_seen', 'mark_voice_note_heard', 'record_completion', -- fuzzed here
+        'activate_my_membership', 'my_account', 'keepalive', 'invite_client'], -- caller-only: 012, 022, 015
+  'every RPC the API roles can call is fuzzed here or acts only on the caller');
 
 -- Controls.
 select is(
