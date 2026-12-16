@@ -24,13 +24,33 @@ as $$
                   false)
 $$;
 comment on function app.voice_note_withdrawn(uuid, timestamptz) is
-  'rpc: policy helper (voice note recorded before the latest voice-note withdrawal)';
-revoke all on function app.voice_note_withdrawn(uuid, timestamptz) from public, anon;
-grant execute on function app.voice_note_withdrawn(uuid, timestamptz) to authenticated, service_role;
+  'Voice note recorded at or before its client''s latest voice-note withdrawal (purge rule).';
+-- It answers about anyone, so signed-in callers reach it only through the two helpers below, each
+-- tied to the caller (rls-auditor: otherwise anyone could find when anyone withdrew).
+revoke all on function app.voice_note_withdrawn(uuid, timestamptz) from public, anon, authenticated;
+grant execute on function app.voice_note_withdrawn(uuid, timestamptz) to service_role;
+
+-- The coach may hear this note: they may hear the client's notes, and it isn't on its way out.
+create function app.coach_hears_voice_note(client uuid, recorded timestamptz) returns boolean
+language sql stable security definer
+set search_path = ''
+as $$ select app.coach_reads_voice_notes(client) and not app.voice_note_withdrawn(client, recorded) $$;
+comment on function app.coach_hears_voice_note(uuid, timestamptz) is
+  'rpc: policy helper (coach may hear this voice note)';
+-- The caller's own note recorded then isn't on its way out (so its file may still go up).
+create function app.my_voice_note_kept(recorded timestamptz) returns boolean
+language sql stable security definer
+set search_path = ''
+as $$ select auth.uid() is not null and not app.voice_note_withdrawn(auth.uid(), recorded) $$;
+comment on function app.my_voice_note_kept(timestamptz) is
+  'rpc: policy helper (the caller''s voice note recorded then isn''t due for deletion)';
+revoke all on function app.coach_hears_voice_note(uuid, timestamptz), app.my_voice_note_kept(timestamptz)
+  from public, anon;
+grant execute on function app.coach_hears_voice_note(uuid, timestamptz), app.my_voice_note_kept(timestamptz)
+  to authenticated;
 
 alter policy voice_notes_select_coach on public.voice_notes
-  using ((select app.is_coach()) and app.coach_reads_voice_notes(client_id)
-         and not app.voice_note_withdrawn(client_id, created_at));
+  using ((select app.is_coach()) and app.coach_hears_voice_note(client_id, created_at));
 -- The coach's file reads go through the row (voice_notes_objects_select_coach), so they follow.
 alter policy voice_notes_objects_insert_self on storage.objects
   with check (bucket_id = 'voice-notes' and app.voice_note_owner(name) = (select auth.uid())
@@ -38,7 +58,7 @@ alter policy voice_notes_objects_insert_self on storage.objects
               and exists (select 1 from public.voice_notes v
                            where v.storage_path = name and v.client_id = (select auth.uid())
                              and v.heard_by_coach_at is null and v.created_at > now() - interval '1 hour'
-                             and not app.voice_note_withdrawn(v.client_id, v.created_at)));
+                             and app.my_voice_note_kept(v.created_at)));
 
 create or replace function public.mark_voice_note_heard(note_id bigint) returns void
 language plpgsql volatile security definer

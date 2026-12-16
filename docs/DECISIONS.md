@@ -499,4 +499,8 @@ else may cost money without asking first.
   release smoke must check the secrets and the function's answer (PROGRESS). pg_net's grants on
   its `net` schema to the API roles come from Supabase's admin role and can't be revoked by
   migrations; they're unreachable while the API exposes only `public`, so `net` must never be
-  exposed.
+  exposed. Signed-in callers reach the rule only through helpers tied to them
+  (`coach_hears_voice_note`, `my_voice_note_kept`), so nobody can learn when another client
+  withdrew. A note inserted in the microseconds while a withdrawal is committing can escape the
+  rule (both are stamped with their transaction's start); it stays hidden while consent is
+  withdrawn. Accepted.

@@ -2,7 +2,7 @@
 -- are due, who may ask, and the hourly job that calls purge-voice-notes. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(26);
+select plan(30);
 
 -- Client A (coached, health data agreed) agreed to voice notes, recorded three notes (one half an
 -- hour before), withdrew, agreed again and recorded a fourth. Client B agreed, never withdrew voice
@@ -58,8 +58,17 @@ select ok(has_function_privilege('service_role', 'public.voice_notes_to_purge(in
 select ok(not has_function_privilege('authenticated', 'public.voice_notes_to_purge(integer)', 'execute')
       and not has_function_privilege('anon', 'public.voice_notes_to_purge(integer)', 'execute'),
   'signed-in and anonymous callers may not');
-select ok(not has_function_privilege('anon', 'app.voice_note_withdrawn(uuid, timestamptz)', 'execute'),
-  'anonymous callers may not use the withdrawal rule');
+select ok(not has_function_privilege('anon', 'app.voice_note_withdrawn(uuid, timestamptz)', 'execute')
+      and not has_function_privilege('authenticated', 'app.voice_note_withdrawn(uuid, timestamptz)', 'execute'),
+  'callers may not use the withdrawal rule directly');
+set local role authenticated;
+select set_config('request.jwt.claims',
+  json_build_object('sub', '00000000-0000-4000-8000-0000000024b2', 'role', 'authenticated')::text, true);
+select throws_ok($$ select app.voice_note_withdrawn('00000000-0000-4000-8000-0000000024a1', now()) $$,
+  '42501', null, 'client B can''t probe when client A withdrew voice notes');
+select ok(not app.coach_hears_voice_note('00000000-0000-4000-8000-0000000024a1', now() + interval '1 minute'),
+  'nor learn anything through the coach''s helper (B coaches nobody)');
+reset role;
 select ok(not (select prosecdef from pg_proc where oid = 'app.call_purge_voice_notes()'::regprocedure),
   'the job runs with its caller''s rights (pg_cron, as postgres)');
 select ok(not has_function_privilege('authenticated', 'app.call_purge_voice_notes()', 'execute')
@@ -117,6 +126,19 @@ select throws_ok($$ select public.mark_voice_note_heard((select id from notes_of
   '42501', null, 'the coach can''t mark a due note heard');
 select lives_ok($$ select public.mark_voice_note_heard((select id from notes_of_a where storage_path like '%000000000003.m4a')) $$,
   'but marks the newer one heard');
+reset role;
+
+-- Withdrawing is as easy as giving: the client still reads a due note, and removes it themselves.
+set local role authenticated;
+select set_config('request.jwt.claims',
+  json_build_object('sub', '00000000-0000-4000-8000-0000000024a1', 'role', 'authenticated', 'aal', 'aal1')::text, true);
+select is((select count(*) from public.voice_notes
+            where storage_path = '00000000-0000-4000-8000-0000000024a1/00000000-0000-4000-8000-000000000005.m4a'),
+  1::bigint, 'the client still sees their own due note');
+with d as (delete from public.voice_notes
+            where storage_path = '00000000-0000-4000-8000-0000000024a1/00000000-0000-4000-8000-000000000005.m4a'
+            returning 1)
+select is((select count(*) from d), 1::bigint, 'and can delete it (it has no file)');
 reset role;
 
 -- The hourly job.

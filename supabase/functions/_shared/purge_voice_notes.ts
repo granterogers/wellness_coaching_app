@@ -2,7 +2,7 @@
 // withdrawn. Called hourly by pg_cron with a shared secret (no user is involved, so no JWT).
 // Postgres names the notes (public.voice_notes_to_purge); each batch's files go first, through the
 // Storage API, then their rows. A failure in between leaves rows that are found again next hour
-// (for an hour the coach may see a note with nothing to play); the other order could leave a file
+// (hidden from the coach meanwhile, by the same rule in RLS); the other order could leave a file
 // with no row pointing at it, which nothing would find again. Logs counts only.
 
 export interface DueNote {
