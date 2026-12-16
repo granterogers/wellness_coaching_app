@@ -36,6 +36,8 @@ src/
   `calendly-webhook` (HMAC), `sync-calendly`, `ics` (hashed token), `purge-voice-notes` (cron
   secret; voice notes after a withdrawn consent).
 - pg_cron + pg_net drive scheduled functions; the shared secret lives in Vault.
+- Realtime: one private broadcast topic per coach, `roster:<coach id>`, carrying an empty pulse from
+  triggers when something the coach may read changes; the roster refetches through RLS.
 - Storage: private `voice-notes` bucket, `{client_id}/{uuid}.{ext}`; signed URLs ≤10 min.
 
 ## Hosting and delivery

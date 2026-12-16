@@ -95,6 +95,14 @@
   --join-top-desktop: 96px; /* /join on wide screens: a fixed top, so steps don't shift */
   --qr-size: 192px; /* coach authenticator QR code */
   --qr-quiet: 16px; /* the light margin a QR reader needs around the code */
+  --spark-w: 112px; /* a roster sparkline: 14 days of 8 */
+  --spark-h: 24px;
+  --spark-stroke: 1.5px;
+  --flag-dot: 6px;
+  --roster-min: 1000px; /* the roster table's narrowest; below it, it scrolls sideways */
+  --roster-client-narrow: 136px; /* the roster's client column while the table scrolls */
+  --measure-roster: 1120px; /* the roster's widest */
+  --spark-dash: 1.5px; /* a rest day's dashed ring in the completion spark */
   --practice-min: 80px;
   --point: 14px;
   --sheet-handle-w: 36px;

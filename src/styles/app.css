@@ -591,6 +591,189 @@
     position: absolute;
   }
 
+  /* Coach roster: a dense table (desktop-first), those needing attention first. Two type sizes:
+     names in body, everything else secondary. */
+  .roster {
+    display: grid;
+    gap: var(--space-4);
+    max-inline-size: var(--measure-roster);
+  }
+  .roster-subtitle {
+    margin-block-start: var(--space-4);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    font-weight: 600;
+  }
+  /* Positioned, so the screen-reader-only text inside is placed within it and never widens the page. */
+  .roster-scroll {
+    position: relative;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+  .roster-scroll:focus-visible {
+    outline: var(--focus-ring) solid var(--color-accent);
+    outline-offset: var(--focus-offset);
+  }
+  /* Fixed layout and shared column widths, so the current and past tables line up; below its
+     minimum width the table scrolls sideways in its own region. */
+  .roster-table {
+    inline-size: 100%;
+    min-inline-size: var(--roster-min);
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .roster-table th,
+  .roster-table td {
+    padding: var(--space-3);
+    text-align: start;
+    vertical-align: baseline;
+    font-weight: 400;
+  }
+  .roster-table th[scope='col'] {
+    vertical-align: bottom;
+    padding-block: var(--space-2);
+    border-block-end: var(--hairline) solid var(--color-rule-strong);
+    color: var(--color-muted);
+  }
+  .roster-table td,
+  .roster-table th[scope='row'] {
+    border-block-end: var(--hairline) solid var(--color-rule);
+  }
+  /* The table's edges line up with the page's. */
+  .roster-table tr > :first-child {
+    padding-inline-start: 0;
+  }
+  .roster-table tr > :last-child {
+    padding-inline-end: 0;
+  }
+  .roster-table th.roster-num,
+  .roster-table td.roster-num {
+    text-align: end;
+  }
+  /* Client, attention, programme, the two sparks (their own width), last active, to hear. */
+  .roster-table th[scope='col']:nth-child(1) {
+    inline-size: 16%;
+  }
+  .roster-table th[scope='col']:nth-child(2) {
+    inline-size: 20%;
+  }
+  .roster-table th[scope='col']:nth-child(3) {
+    inline-size: 11%;
+  }
+  .roster-table th[scope='col']:nth-child(4),
+  .roster-table th[scope='col']:nth-child(5) {
+    inline-size: calc(var(--spark-w) + var(--space-3) * 2);
+  }
+  .roster-table th[scope='col']:nth-child(7) {
+    inline-size: 8%;
+  }
+  /* On narrower screens the table scrolls; the client column stays in view. */
+  @media (width < 64rem) {
+    .roster-table th[scope='col']:nth-child(1) {
+      inline-size: var(--roster-client-narrow);
+    }
+    .roster-table tr > :first-child {
+      position: sticky;
+      inset-inline-start: 0;
+      z-index: 1;
+      background: var(--color-bg);
+    }
+  }
+  .roster-name {
+    display: block;
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    font-weight: 600;
+  }
+  .roster-status {
+    display: block;
+    color: var(--color-muted);
+  }
+  .roster-flags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+  }
+  .roster-flag {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+  }
+  /* A warm mark, never the signal on its own: the words carry it. */
+  .roster-flag::before {
+    content: '';
+    flex: none;
+    inline-size: var(--flag-dot);
+    block-size: var(--flag-dot);
+    border-radius: var(--radius-pill);
+    background: var(--color-warm);
+    /* Centred on the first line when the words wrap. */
+    margin-block-start: calc((1lh - var(--flag-dot)) / 2);
+  }
+  /* Figures (programme day, voice notes) in Plex Mono, at the table's size. */
+  .roster-data {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .roster-none {
+    color: var(--color-muted);
+  }
+
+  /* Roster sparklines: viewBox units are pixels at --spark-w; strokes stay at their token width.
+     The completion spark speaks the orbit's language: lit, partly lit, unlit, rest. */
+  .spark {
+    display: block;
+    inline-size: var(--spark-w);
+    block-size: var(--spark-h);
+    overflow: visible;
+  }
+  .spark-mid {
+    stroke: var(--color-rule);
+    stroke-width: var(--hairline);
+    vector-effect: non-scaling-stroke;
+  }
+  .spark-done {
+    fill: var(--color-accent-fill);
+  }
+  .spark-ring,
+  .spark-rest {
+    fill: none;
+    stroke: var(--color-rule-strong);
+    stroke-width: var(--hairline);
+    vector-effect: non-scaling-stroke;
+  }
+  .spark-rest {
+    stroke-dasharray: var(--spark-dash) var(--spark-dash);
+  }
+  .spark-arc {
+    fill: none;
+    stroke: var(--color-accent);
+    stroke-width: var(--spark-stroke);
+  }
+  .spark-free {
+    fill: var(--color-rule-strong);
+  }
+  .spark-hit {
+    fill: transparent;
+  }
+  .spark-line {
+    fill: none;
+    stroke: var(--color-accent);
+    stroke-width: var(--spark-stroke);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .spark-point {
+    fill: var(--color-accent);
+  }
+  .spark-hit-point {
+    fill: transparent;
+  }
+
   /* 6-digit code: one transparent input over six drawn boxes */
   .code {
     position: relative;
