@@ -230,6 +230,43 @@
   },
   "me": {
     "title": "Yo",
-    "signOut": "Cerrar sesión"
+    "signOut": "Cerrar sesión",
+    "errorBody": "Tus ajustes están a salvo. Revisa tu conexión e inténtalo de nuevo.",
+    "settings": "Ajustes",
+    "language": "Idioma",
+    "timezone": "Zona horaria",
+    "useDeviceZone": "Usar la de este dispositivo: {{zone}}",
+    "reminderTime": "Recordatorio diario",
+    "reminderHint": "Un aviso suave a esta hora los días con prácticas pendientes.",
+    "reminderSave": "Guardar la hora del recordatorio",
+    "reminders": "Recordatorios suaves",
+    "saved": "Guardado",
+    "notSaved": "No se ha guardado. Revisa tu conexión e inténtalo de nuevo.",
+    "privacy": "Privacidad",
+    "privacyBody": "Lo que has aceptado y cuándo. Puedes cambiar de opinión cuando quieras.",
+    "consentNone": "Sin dar",
+    "consentGiven": "Dado el {{date}}",
+    "consentWithdrawn": "Retirado el {{date}}",
+    "withdraw": "Retirar",
+    "withdrawConfirm": "Sí, retirar",
+    "keep": "Mantener",
+    "give": "Dar consentimiento",
+    "consent": {
+      "health_data": {
+        "title": "Tu práctica y cómo te sentiste",
+        "body": "Grant ve las prácticas que registras, cómo te sentiste y tus notas, para acompañarte.",
+        "withdrawEffect": "Grant dejará de ver lo que registras y el registro se pausará hasta que vuelvas a dar tu consentimiento."
+      },
+      "voice_notes": {
+        "title": "Notas de voz",
+        "body": "Puedes enviar notas de voz a Grant. Solo Grant las escucha.",
+        "withdrawEffect": "No podrás enviar notas de voz hasta que vuelvas a dar tu consentimiento."
+      },
+      "reminders": {
+        "title": "Recordatorios",
+        "body": "Recordatorios suaves en este dispositivo los días con prácticas pendientes.",
+        "withdrawEffect": "Los recordatorios se detienen hasta que vuelvas a dar tu consentimiento."
+      }
+    }
   }
 }

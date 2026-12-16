@@ -1,24 +1,254 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { signOut } from '@/adapters/auth';
+import type { Theme } from '@/app/preferences';
+import type { Locale } from '@/i18n';
+import { consentsByKind, type Consent, type ConsentKind } from '@/shared/consent';
 import { Button } from '@/ui/Button';
+import { Segmented } from '@/ui/Segmented';
+import { ErrorState, Skeleton } from '@/ui/States';
+import { saveMe, setConsent, useMe, type MeData, type SaveResult } from './me/data';
+
+/** Every IANA zone the browser knows, or just the current one where it can't list them. */
+function timeZones(current: string): string[] {
+  const all = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [];
+  return all.includes(current) ? all : [current, ...all];
+}
+
+const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 export function Me() {
   const { t } = useTranslation();
+  const query = useMe();
+  return (
+    <main className="client-page me">
+      <h1 className="font-display text-title">{t('me.title')}</h1>
+      {query.data ? (
+        <MeLoaded data={query.data} />
+      ) : query.isError ? (
+        <ErrorState
+          title={t('ui.errorTitle')}
+          body={t('me.errorBody')}
+          retryLabel={t('ui.retry')}
+          onRetry={() => void query.refetch()}
+        />
+      ) : (
+        <Skeleton lines={4} label={t('ui.loading')} />
+      )}
+      <SignOut />
+    </main>
+  );
+}
+
+function MeLoaded({ data }: { data: MeData }) {
+  const { t } = useTranslation();
+  const [status, setStatus] = useState('');
+  const report = (result: SaveResult) => {
+    setStatus(result === 'saved' ? t('me.saved') : t('me.notSaved'));
+  };
+  const zoneId = useId();
+  const reminderId = useId();
+  const [reminder, setReminder] = useState(data.reminderTime ?? '');
+  const device = deviceZone();
+
+  return (
+    <>
+      <section className="me-section" aria-labelledby={`${zoneId}-settings`}>
+        <h2 id={`${zoneId}-settings`} className="font-display text-prompt">
+          {t('me.settings')}
+        </h2>
+
+        <div className="me-row">
+          <span className="field-label" aria-hidden="true">
+            {t('me.language')}
+          </span>
+          <Segmented<Locale>
+            label={t('me.language')}
+            value={data.locale}
+            onChange={(locale) => void saveMe({ locale }).then(report)}
+            options={[
+              { value: 'en', label: 'English' },
+              { value: 'es', label: 'Español' },
+            ]}
+          />
+        </div>
+
+        <div className="me-row">
+          <span className="field-label" aria-hidden="true">
+            {t('ui.theme')}
+          </span>
+          <Segmented<Theme>
+            label={t('ui.theme')}
+            value={data.theme}
+            onChange={(theme) => void saveMe({ theme }).then(report)}
+            options={[
+              { value: 'light', label: t('ui.themeLight') },
+              { value: 'dark', label: t('ui.themeDark') },
+              { value: 'system', label: t('ui.themeDevice') },
+            ]}
+          />
+        </div>
+
+        <div className="me-row">
+          <label htmlFor={zoneId} className="field-label">
+            {t('me.timezone')}
+          </label>
+          <select
+            id={zoneId}
+            className="field-input"
+            value={data.timezone}
+            onChange={(e) => void saveMe({ timezone: e.target.value }).then(report)}
+          >
+            {timeZones(data.timezone).map((z) => (
+              <option key={z} value={z}>
+                {z.replaceAll('_', ' ')}
+              </option>
+            ))}
+          </select>
+          {device && device !== data.timezone && (
+            <Button variant="secondary" onClick={() => void saveMe({ timezone: device }).then(report)}>
+              {t('me.useDeviceZone', { zone: device.replaceAll('_', ' ') })}
+            </Button>
+          )}
+        </div>
+
+        <form
+          className="me-row"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void saveMe({ reminderTime: reminder || null }).then(report);
+          }}
+        >
+          <label htmlFor={reminderId} className="field-label">
+            {t('me.reminderTime')}
+          </label>
+          <p className="field-hint" id={`${reminderId}-hint`}>
+            {t('me.reminderHint')}
+          </p>
+          <input
+            id={reminderId}
+            type="time"
+            step={900}
+            className="field-input"
+            aria-describedby={`${reminderId}-hint`}
+            value={reminder}
+            onChange={(e) => {
+              setReminder(e.target.value);
+            }}
+          />
+          <Button type="submit" variant="secondary" disabled={(reminder || null) === data.reminderTime}>
+            {t('me.reminderSave')}
+          </Button>
+        </form>
+
+        <label className="me-switch">
+          <input
+            type="checkbox"
+            checked={data.remindersEnabled}
+            onChange={(e) => void saveMe({ remindersEnabled: e.target.checked }).then(report)}
+          />
+          <span>{t('me.reminders')}</span>
+        </label>
+
+        <p className="field-hint" role="status">
+          {status}
+        </p>
+      </section>
+
+      <section className="me-section" aria-labelledby={`${zoneId}-privacy`}>
+        <h2 id={`${zoneId}-privacy`} className="font-display text-prompt">
+          {t('me.privacy')}
+        </h2>
+        <p className="sheet-body">{t('me.privacyBody')}</p>
+        <ul className="me-consents">
+          {consentsByKind(data.consents).map(({ kind, consent }) => (
+            <ConsentRow key={kind} kind={kind} consent={consent} />
+          ))}
+        </ul>
+      </section>
+    </>
+  );
+}
+
+function ConsentRow({ kind, consent }: { kind: ConsentKind; consent: Consent | null }) {
+  const { t, i18n } = useTranslation();
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const titleId = useId();
+  const day = new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'long', year: 'numeric' });
+  const granted = consent?.granted ?? false;
+  const when = granted ? consent?.granted_at : consent?.withdrawn_at;
+  const state = !consent
+    ? t('me.consentNone')
+    : t(granted ? 'me.consentGiven' : 'me.consentWithdrawn', {
+        date: when ? day.format(new Date(when)) : '',
+      });
+  const change = async (next: boolean) => {
+    setBusy(true);
+    setFailed(false);
+    const result = await setConsent(kind, next);
+    setBusy(false);
+    setConfirming(false);
+    setFailed(result === 'failed');
+  };
+
+  return (
+    <li className="me-consent" aria-labelledby={titleId}>
+      <h3 id={titleId} className="me-consent-title">
+        {t(`me.consent.${kind}.title`)}
+      </h3>
+      <p className="sheet-body">{t(`me.consent.${kind}.body`)}</p>
+      <p className="me-consent-state">{state}</p>
+      {granted && confirming ? (
+        <div className="me-confirm" role="group" aria-labelledby={`${titleId}-confirm`}>
+          <p id={`${titleId}-confirm`}>{t(`me.consent.${kind}.withdrawEffect`)}</p>
+          <Button variant="secondary" loading={busy} onClick={() => void change(false)}>
+            {t('me.withdrawConfirm')}
+          </Button>
+          <Button
+            variant="quiet"
+            onClick={() => {
+              setConfirming(false);
+            }}
+          >
+            {t('me.keep')}
+          </Button>
+        </div>
+      ) : granted ? (
+        <Button
+          variant="secondary"
+          onClick={() => {
+            setConfirming(true);
+          }}
+        >
+          {t('me.withdraw')}
+        </Button>
+      ) : (
+        <Button variant="secondary" loading={busy} onClick={() => void change(true)}>
+          {t('me.give')}
+        </Button>
+      )}
+      <p className="field-hint" role="status">
+        {failed ? t('me.notSaved') : ''}
+      </p>
+    </li>
+  );
+}
+
+function SignOut() {
+  const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   return (
-    <main className="client-page">
-      <h1 className="font-display text-title">{t('me.title')}</h1>
-      <Button
-        variant="secondary"
-        loading={busy}
-        onClick={() => {
-          setBusy(true);
-          void signOut();
-        }}
-      >
-        {t('me.signOut')}
-      </Button>
-    </main>
+    <Button
+      variant="secondary"
+      loading={busy}
+      onClick={() => {
+        setBusy(true);
+        void signOut();
+      }}
+    >
+      {t('me.signOut')}
+    </Button>
   );
 }

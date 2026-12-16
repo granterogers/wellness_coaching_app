@@ -10,6 +10,10 @@ import { activateMembership, hasLocalSession } from '@/adapters/auth';
 import { onSynced, startReplaying } from '@/adapters/queue';
 import { sendWrite } from '@/adapters/sync';
 import { persistOptions, queryClient } from '@/app/queryClient';
+import { restorePreferences } from '@/app/preferences';
+
+// The language and theme this device last used, before the first paint.
+restorePreferences();
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root');

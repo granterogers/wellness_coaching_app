@@ -230,6 +230,43 @@
   },
   "me": {
     "title": "Me",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "errorBody": "Your settings are safe. Check your connection and try again.",
+    "settings": "Settings",
+    "language": "Language",
+    "timezone": "Time zone",
+    "useDeviceZone": "Use this device’s: {{zone}}",
+    "reminderTime": "Daily reminder",
+    "reminderHint": "A gentle nudge at this time on days with practices left.",
+    "reminderSave": "Save reminder time",
+    "reminders": "Gentle reminders",
+    "saved": "Saved",
+    "notSaved": "That didn’t save. Check your connection and try again.",
+    "privacy": "Privacy",
+    "privacyBody": "What you’ve agreed to, and when. You can change your mind at any time.",
+    "consentNone": "Not given",
+    "consentGiven": "Given on {{date}}",
+    "consentWithdrawn": "Withdrawn on {{date}}",
+    "withdraw": "Withdraw",
+    "withdrawConfirm": "Yes, withdraw",
+    "keep": "Keep it",
+    "give": "Give consent",
+    "consent": {
+      "health_data": {
+        "title": "Your practice and how it felt",
+        "body": "Grant sees the practices you log, how they felt and your notes, to coach you.",
+        "withdrawEffect": "Grant will no longer see what you log, and logging pauses until you give consent again."
+      },
+      "voice_notes": {
+        "title": "Voice notes",
+        "body": "You can send Grant voice notes. Only Grant hears them.",
+        "withdrawEffect": "You won’t be able to send voice notes until you give consent again."
+      },
+      "reminders": {
+        "title": "Reminders",
+        "body": "Gentle reminders on this device on days with practices left.",
+        "withdrawEffect": "Reminders stop until you give consent again."
+      }
+    }
   }
 }
