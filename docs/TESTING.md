@@ -41,6 +41,42 @@ quarantined test. Changing the protected files themselves needs the coach (label
 the repository owner applied them outside the Claude GitHub App (verified via the API); see
 `docs/SETUP.md` for the coach's steps.
 
+## RLS fuzzing
+
+`supabase/tests/030_rls_fuzz.sql` checks zero cross-client access from every side, over the seeded
+data plus fixtures: a second coach with their own client and a link with Ana that ended in 2025 (with
+rows from then), a coach with no clients who withdrew an invite, a client with no rows, an ended link,
+a paused link and withdrawn consent. Actors: every client at both AALs, a token whose account is
+gone, both coaches at AAL1 and AAL2, the coach with no clients and anon. What each may see or write
+comes from an oracle in the test, written from the rules in `ARCHITECTURE.md`, not from the policies:
+link states, consent, an ended link's window, and clients writing health data only while coaching is
+open and with consent.
+
+- Reads are exhaustive: every actor reads every relation; nothing outside the oracle comes back.
+- Writes: three seeded random rounds of actor × relation × update/delete/insert on rows the actor
+  may not write (their own included, when the oracle says no), plus every coach on every programme,
+  item and practice.
+- Forged inserts: rows an actor builds, valid for the guards, naming another client or their parents,
+  or the actor's own id against someone else's tick or item.
+- Blind writes: `UPDATE`/`DELETE` with no `WHERE`, so no column is read and only the write policies
+  decide (a keyed write also passes the select policies, which would hide a write-only mistake).
+  Nobody touches more rows than the oracle lets them write.
+- RPCs: the read RPCs say nothing about a client to anyone not coaching them, and `export_my_data`
+  names nobody else; each write RPC (status, rest allowance, health seen, voice note heard, tick) is
+  tried by every actor on every client and must succeed exactly when the oracle says so.
+- Controls: clients and the coach read their own rows through the same queries; owners and the coach
+  write through the same statements (the list of writes that go only through an RPC, or are
+  append-only, is pinned); allowed forged rows land; every refusal is a permission, constraint or
+  guard error.
+- Lists are checked against the database (every `public` relation and RPC the API roles can reach,
+  every storage bucket), so a new one fails the test until it is fuzzed or listed.
+
+Guard triggers run before the insert policies, so where a guard reads through the caller's own RLS
+(ticks, feedback) it refuses a forged row before the policy is reached: a policy regression there is
+caught only if the guard regresses too. Planted mistakes (2026-12-16): 30, of which 27 fail the test.
+The other three are the two guarded inserts above and a practices policy change that the programme
+policies still contain.
+
 ## Concurrency checks (manual)
 
 pgTAP runs in one session, so races are checked by hand with two `psql` sessions against local

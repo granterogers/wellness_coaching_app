@@ -205,6 +205,12 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       notes on the device
 - [ ] Phase 6/7: sweep folders without a profile (also catches an upload that lands while the account is being deleted:
       Auth's check can't see an upload not yet committed)
+- [x] RLS fuzzing (Phase 4 exit, brief §19.3): `030_rls_fuzz.sql` (see `docs/TESTING.md`):
+      exhaustive reads, random, exhaustive and forged writes, blind writes, every RPC against an
+      oracle written from the rules, with controls; relation, RPC and bucket lists checked against
+      the database. It found a real leak (a former coach reading later health data), fixed in
+      `20261223000000_ended_link_window.sql`. 27 of 30 planted mistakes fail it; the rest are
+      explained in TESTING
 - [ ] Realtime (Phase 5): DELETE events skip RLS, so keep `feedback`/`voice_notes` deletes out of
       the publication or carry no data in them
 - [x] A former coach reads only health data recorded while they coached (found by the RLS fuzz;
