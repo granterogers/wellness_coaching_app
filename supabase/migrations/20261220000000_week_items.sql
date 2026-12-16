@@ -2,9 +2,9 @@
 --
 -- SECURITY INVOKER, like todays_items: it reads through the caller's RLS, so a client sees their
 -- own week, the coach sees the plan (and ticks and rest days only with consent at AAL2), and
--- nobody sees anyone else's. Built on app.due_items, so each day's rows are exactly what
--- todays_items lists that day (the pgTAP test pins that), plus programmes that have since ended,
--- for the days they ran.
+-- nobody sees anyone else's. Built on app.due_items, so each day's rows are what todays_items lists
+-- that day (the pgTAP test pins that), plus programmes that have since ended, for the days they
+-- ran: as in consistency, a programme ended early still counts on its last day, today.
 
 create function public.week_items(client uuid, from_date date, to_date date)
 returns table (day date, item_id uuid, practice_id uuid, type text, title_en text, title_es text,

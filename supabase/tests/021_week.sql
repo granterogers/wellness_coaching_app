@@ -3,7 +3,7 @@
 -- Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(19);
+select plan(25);
 
 -- Coach C, unlinked coach C2. A and B active with consent, N active without, W active and withdrew
 -- consent, I invited, E ended (consent), U unlinked.
@@ -180,6 +180,46 @@ reset role;
 select pg_temp.login('00000000-0000-4000-8000-0000000005c9', 'aal2');
 select is(pg_temp.week('00000000-0000-4000-8000-0000000005b1', '2026-11-03', '2026-11-09'), '{}'::text[],
           'another coach sees nothing');
+
+-- ---------------------------------------------------------------------------------------------
+-- Without consent nothing hidden is read; other kinds of link
+-- PROPOSED additions (run as owner after the fixtures)
+reset role;
+insert into public.programme_items (id, programme_id, practice_id, cadence, times_per_week, time_of_day, sort_order, valid_from)
+values ('00000000-0000-4000-8000-0000000005d9', '00000000-0000-4000-8000-0000000005e3', '00000000-0000-4000-8000-0000000005f2',
+        'times_per_week', 1, 'anytime', 2, '2026-11-03');
+insert into public.completions (client_id, programme_item_id, scheduled_for, tz, status, completed_at, client_generated_id)
+values ('00000000-0000-4000-8000-0000000005b3', '00000000-0000-4000-8000-0000000005d9', '2026-11-03', 'UTC', 'done',
+        '2026-11-03 09:00Z', gen_random_uuid());
+create function pg_temp.reads(rel regclass) returns bigint language sql as $$
+  select seq_scan + coalesce(idx_scan, 0) from pg_stat_xact_user_tables where relid = rel
+$$;
+grant execute on function pg_temp.reads(regclass) to public;
+create temp table reads0 on commit drop as
+  select pg_temp.reads('public.completions') as ticks, pg_temp.reads('public.rest_days') as rests;
+grant select on reads0 to public;
+select pg_temp.login('00000000-0000-4000-8000-0000000005c0', 'aal2');
+select is(pg_temp.week('00000000-0000-4000-8000-0000000005b3', '2026-11-03', '2026-11-09'),
+          (select array_agg(d::date || ':' || i || ':-:false' order by d, i)
+             from generate_series('2026-11-03'::date, '2026-11-09', '1 day') d, unnest(array['d8', 'd9']) i),
+          'without consent a met once-a-week quota stays due all week');
+reset role;
+select is((select row(pg_temp.reads('public.completions') - ticks, pg_temp.reads('public.rest_days') - rests)::text from reads0),
+          '(0,0)', 'and week_items never reads the client''s ticks or rest days');
+update reads0 set ticks = pg_temp.reads('public.completions'), rests = pg_temp.reads('public.rest_days');
+select pg_temp.login('00000000-0000-4000-8000-0000000005c0', 'aal2');
+select pg_temp.week('00000000-0000-4000-8000-0000000005b1', '2026-11-03', '2026-11-09');
+reset role;
+select ok((select pg_temp.reads('public.completions') > ticks and pg_temp.reads('public.rest_days') > rests from reads0),
+          'with consent the same call reads both');
+select pg_temp.login('00000000-0000-4000-8000-0000000005c0', 'aal2');
+select is(pg_temp.week('00000000-0000-4000-8000-0000000005b5', '2026-11-03', '2026-11-04'),
+          '{2026-11-03:dd:-:false,2026-11-04:dd:-:false}'::text[], 'an invited client: the plan, no tick, no rest day');
+select is(pg_temp.week('00000000-0000-4000-8000-0000000005b7', '2026-11-03', '2026-11-04'),
+          '{2026-11-03:de:-:true,2026-11-04:de:done:false}'::text[], 'an ended client with consent: read-only history');
+select is(pg_temp.week('00000000-0000-4000-8000-0000000005b6', '2026-11-03', '2026-11-30'), '{}'::text[],
+          'an unlinked client: nothing');
+reset role;
 
 -- ---------------------------------------------------------------------------------------------
 -- Privileges
