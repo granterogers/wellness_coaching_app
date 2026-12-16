@@ -43,12 +43,31 @@ the repository owner applied them outside the Claude GitHub App (verified via th
 
 ## RLS fuzzing
 
-`supabase/tests/030_rls_fuzz.sql` runs over the seeded data: every client, the coach without 2FA,
-a coach with no clients and an anonymous caller try to read, change, delete and copy other clients'
-rows in every client-owned table, view and the voice-notes bucket, three times in a random order
-(`setseed`, so a failure replays). A new client-owned table goes into its `fuzz_rel` list. Deletes
-and updates also need the row to pass the select policies, so a write-only policy mistake shows up
-only once reads leak too: that is Postgres, not the test.
+`supabase/tests/030_rls_fuzz.sql` checks zero cross-client access from every side, over the seeded
+data plus a few fixtures (a second coach with their own client and an ended link, a coach with no
+clients, a client with no rows, an ended link, withdrawn consent). Actors: every client at both
+AALs, a token whose account is gone, the coach at AAL1 and AAL2, the other coaches and anon. What
+each may see or write comes from an oracle in the test, written from the rules in
+`ARCHITECTURE.md`, not from the policies.
+
+- Reads are exhaustive: every actor reads every relation; nothing outside the oracle comes back.
+- Writes: three seeded random rounds of actor × relation × update/delete/insert on rows the actor
+  may not write, plus every coach on every programme, item and practice.
+- Blind writes: `UPDATE`/`DELETE` with no `WHERE`, so no column is read and only the write
+  policies decide (a keyed write also passes the select policies, which would hide a write-only
+  mistake). Every actor with nothing of its own to write in a relation must touch nothing.
+- RPCs: the read RPCs and `export_my_data` say nothing about another client; the `SECURITY DEFINER`
+  writes refuse other people's clients.
+- Controls: clients and the coach read their own rows through the same queries; owners and the
+  coach write through the same statements (the list of writes that go only through an RPC, or are
+  append-only, is pinned); every refusal is a permission, constraint or guard error.
+- The relation list is checked against the database (every `public` relation the API roles can
+  touch, every storage bucket), so a new table fails the test until it is added to `fuzz_rel` and
+  the oracle.
+
+Planting 15 realistic mistakes (a forgotten `client_id = auth.uid()` in a write policy, an
+uncorrelated coach read, a coach forging ticks, consent ignored, a definer RPC without its link
+check, and so on) fails it every time (2026-12-16).
 
 ## Concurrency checks (manual)
 
