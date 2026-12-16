@@ -122,6 +122,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       tick and its unsent feeling; Undo puts the tick back but not the feeling
 - [ ] Today: another open tab flashes the old state briefly when this tab's write is sent
 - [ ] Today: microphone button in the feeling sheet (with the voice-note recorder)
+- [ ] Week: the reflection form shows for clients whose logging is closed (ended link, consent
+      withdrawn); the server refuses and the queue drops it, so the status stays blank. Hide it
+      with the same signal Today needs for refused writes
+- [ ] Week: across devices the last reflection sent wins, not the last written (a device coming
+      back online late can replace a newer one)
 - [x] `week_items(client, from, to)` (invoker, ≤ 31 days): each day's due items with ticks and the
       rest-day flag, ended programmes included for the days they ran; pgTAP pins it to
       `todays_items` day by day (`021_week.sql`)

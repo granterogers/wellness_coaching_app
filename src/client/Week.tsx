@@ -26,14 +26,16 @@ export function Week() {
   const { t } = useTranslation();
   const query = useWeek();
   const [now] = useNow();
+  // A reflection being written keeps its week on screen past midnight until it's saved or undone.
+  const [writing, setWriting] = useState(false);
   // After midnight in the client's zone, load the new day (a new week on Monday).
   const stale = query.data !== undefined && localDateIn(now, query.data.timeZone) !== query.data.today;
   const { refetch } = query;
   useEffect(() => {
-    if (stale) void refetch();
-  }, [stale, refetch]);
+    if (stale && !writing) void refetch();
+  }, [stale, writing, refetch]);
 
-  if (query.data) return <WeekLoaded data={query.data} />;
+  if (query.data) return <WeekLoaded data={query.data} onWriting={setWriting} />;
   return (
     <main className="client-page week">
       <h1 className="font-display text-title">{t('week.title')}</h1>
@@ -51,7 +53,7 @@ export function Week() {
   );
 }
 
-function WeekLoaded({ data }: { data: WeekData }) {
+function WeekLoaded({ data, onWriting }: { data: WeekData; onWriting: (writing: boolean) => void }) {
   const { t, i18n } = useTranslation();
   const queue = useWaitingWrites();
   const view = weekView(data.items, queue, data.today, i18n.language, data.restDays);
@@ -61,8 +63,13 @@ function WeekLoaded({ data }: { data: WeekData }) {
   const narrow = new Intl.DateTimeFormat(lang, { weekday: 'narrow', timeZone: 'UTC' });
   const first = view.days[0] as LocalDate;
   const last = view.days[6] as LocalDate;
-  const practisedToday = view.rings[view.todayIndex]?.practices.some((p) => p.done) ?? false;
-  const back = welcomeBack(data.lastPractised, data.today, practisedToday);
+  const ring = view.rings[view.todayIndex];
+  const back = welcomeBack({
+    missedDays: data.missedDays,
+    dueToday: (ring?.practices.length ?? 0) > 0,
+    restToday: ring?.rest ?? false,
+    practisedToday: ring?.practices.some((p) => p.done) ?? false,
+  });
   const seven = data.lastSeven;
   const month = percentOf(data.month?.practised_days ?? null, data.month?.scheduled_days ?? null);
 
@@ -114,9 +121,8 @@ function WeekLoaded({ data }: { data: WeekData }) {
                 <td />
                 {view.days.map((day, d) => (
                   <th key={day} scope="col" data-today={d === view.todayIndex || undefined}>
-                    <abbr title={weekday.format(at(day))} aria-label={weekday.format(at(day))}>
-                      {narrow.format(at(day))}
-                    </abbr>
+                    <span aria-hidden="true">{narrow.format(at(day))}</span>
+                    <span className="sr-only">{weekday.format(at(day))}</span>
                   </th>
                 ))}
               </tr>
@@ -139,7 +145,7 @@ function WeekLoaded({ data }: { data: WeekData }) {
 
       {view.queued && <p className="today-queued">{t('ui.queued')}</p>}
 
-      {reflectionOpen(data.today) && <ReflectionForm data={data} />}
+      {reflectionOpen(data.today) && <ReflectionForm data={data} onWriting={onWriting} />}
     </main>
   );
 }
@@ -154,17 +160,41 @@ function Mark({ cell, label }: { cell: WeekCell; label: string }) {
   );
 }
 
-function ReflectionForm({ data }: { data: WeekData }) {
+function ReflectionForm({ data, onWriting }: { data: WeekData; onWriting: (writing: boolean) => void }) {
   const { t } = useTranslation();
   const queue = useWaitingWrites();
   const shown = reflectionView(data.reflection, queue, data.weekStart);
-  const [mood, setMood] = useState<Mood | null>((shown.mood as Mood | null) ?? null);
-  const [text, setText] = useState(shown.text ?? '');
-  const [savedNow, setSavedNow] = useState(false);
+  // Until the client edits, the form follows what's saved (a newer copy from the server, or the
+  // queue once it has loaded); their edits, and what they saved here, are a draft on top.
+  const [draft, setDraft] = useState<{ mood: Mood | null; text: string } | null>(null);
+  // What was last saved here: "Saved" only once the server holds exactly that.
+  const [submitted, setSubmitted] = useState<{ mood: Mood | null; text: string | null } | null>(null);
+  const mood = draft ? draft.mood : ((shown.mood as Mood | null) ?? null);
+  const text = draft ? draft.text : (shown.text ?? '');
   const titleId = useId();
   const textId = useId();
   const trimmed = text.trim();
   const changed = mood !== shown.mood || (trimmed || null) !== shown.text;
+  const edit = (next: { mood: Mood | null; text: string }) => {
+    setDraft(next);
+    setSubmitted(null);
+    onWriting(true);
+  };
+  useEffect(
+    () => () => {
+      onWriting(false);
+    },
+    [onWriting],
+  );
+  const server = data.reflection;
+  const status =
+    submitted === null
+      ? ''
+      : shown.queued
+        ? t('ui.queued')
+        : server?.mood === submitted.mood && server.text === submitted.text
+          ? t('week.reflectSaved')
+          : '';
 
   return (
     <section className="week-reflection" aria-labelledby={titleId}>
@@ -177,14 +207,12 @@ function ReflectionForm({ data }: { data: WeekData }) {
         onSubmit={(e) => {
           e.preventDefault();
           if (mood === null && !trimmed) return;
-          save({
-            kind: 'reflection',
-            id: crypto.randomUUID(),
-            day: data.weekStart,
-            mood,
-            text: trimmed || null,
-          });
-          setSavedNow(true);
+          const saved = { mood, text: trimmed || null };
+          save({ kind: 'reflection', id: crypto.randomUUID(), day: data.weekStart, ...saved });
+          setSubmitted(saved);
+          // Keep showing what was saved while the queue takes it (no flash of the older copy).
+          setDraft({ mood, text: trimmed });
+          onWriting(false);
         }}
       >
         <fieldset className="moods">
@@ -196,8 +224,7 @@ function ReflectionForm({ data }: { data: WeekData }) {
               className="mood"
               aria-pressed={mood === m}
               onClick={() => {
-                setMood(mood === m ? null : m);
-                setSavedNow(false);
+                edit({ mood: mood === m ? null : m, text });
               }}
             >
               <MoodGlyph mood={m} />
@@ -215,15 +242,14 @@ function ReflectionForm({ data }: { data: WeekData }) {
           maxLength={2000}
           value={text}
           onChange={(e) => {
-            setText(e.target.value);
-            setSavedNow(false);
+            edit({ mood, text: e.target.value });
           }}
         />
         <Button type="submit" variant="secondary" disabled={(mood === null && !trimmed) || !changed}>
           {shown.saved ? t('week.reflectUpdate') : t('week.reflectSave')}
         </Button>
         <p className="field-hint" role="status">
-          {savedNow ? (shown.queued ? t('ui.queued') : t('week.reflectSaved')) : ''}
+          {status}
         </p>
       </form>
     </section>

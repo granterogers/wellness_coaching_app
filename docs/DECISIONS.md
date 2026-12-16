@@ -400,6 +400,14 @@ else may cost money without asking first.
   can't see the client's ticks (a coach without health-data
   consent) gets nulls rather than a false "0 of N"; such a coach still sees the programme's items,
   with no tick status.
+- 2026-12-16 · The Week screen. `week_items` lists what was due each day, including ended
+  programmes for the days they ran. While an ended programme's last day is still the client's today
+  (the coach ended it early), only what was ticked that day shows: nothing else can be ticked any
+  more. Consistency still counts that unfinished day as due, as it does every day until it ends.
+  "Welcome back" needs three or more missed practice days since the last one practised (rest days
+  and days with nothing due don't count), something due today, and today not a rest day, so keeping
+  to a sparse plan never triggers it. The reflection opens on Friday; a reflection being written
+  keeps its week on screen past midnight until it's saved.
 - 2026-12-15 · `export_my_data()` returns the caller's own rows as JSON (profile, settings, links,
   consents, screenings, programmes past draft and their items and practices, ticks, rest days,
   feedback, voice-note metadata, reflections). Coach-only tables never appear. The app adds the

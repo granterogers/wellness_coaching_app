@@ -4,7 +4,7 @@ import { onSent } from '@/adapters/queue';
 import { supabase } from '@/adapters/supabase';
 import { clientKey, queryClient } from '@/app/queryClient';
 import { addDays, localDateIn, type LocalDate } from '@/shared/time';
-import { applyWeekSent, weekDays, type Reflection, type WeekItem } from '@/shared/week';
+import { applyWeekSent, gapToCheck, weekDays, type Reflection, type WeekItem } from '@/shared/week';
 
 export interface Consistency {
   practised_days: number | null;
@@ -21,8 +21,8 @@ export interface WeekData {
   reflection: Reflection | null;
   /** This week's rest days, also on days with nothing due. */
   restDays: LocalDate[];
-  /** The latest day before today with a tick, for "welcome back". */
-  lastPractised: LocalDate | null;
+  /** Practice days missed since the last one practised (null: never practised), for "welcome back". */
+  missedDays: number | null;
 }
 
 class LoadFailed extends Error {
@@ -35,8 +35,8 @@ class LoadFailed extends Error {
 /**
  * Everything the Week screen needs, in one query (saved for offline use as one piece): this ISO
  * week's due items with ticks (week_items, under the client's RLS), consistency over the last
- * seven days and this month so far, this week's reflection, its rest days, and the last day
- * practised before today.
+ * seven days and this month so far, this week's reflection, its rest days, and how many
+ * practice days were missed since the last one practised.
  */
 async function loadWeek(userId: string): Promise<WeekData> {
   const sb = await supabase();
@@ -86,6 +86,17 @@ async function loadWeek(userId: string): Promise<WeekData> {
   if (reflection.error) throw new LoadFailed('reflection');
   if (last.error) throw new LoadFailed('last practice');
   if (rests.error) throw new LoadFailed('rest days');
+  // Practice days missed since then: only worth asking when enough calendar days have passed.
+  const lastPractised = last.data?.scheduled_for ?? null;
+  let missedDays = lastPractised === null ? null : 0;
+  const gap = gapToCheck(lastPractised, today);
+  if (gap) {
+    const missed = await sb
+      .rpc('consistency', { client: userId, from_date: gap.from, to_date: gap.to })
+      .maybeSingle<Consistency>();
+    if (missed.error) throw new LoadFailed('consistency');
+    missedDays = missed.data?.scheduled_days ?? 0;
+  }
   return {
     timeZone,
     today,
@@ -95,7 +106,7 @@ async function loadWeek(userId: string): Promise<WeekData> {
     month: month.data,
     reflection: reflection.data,
     restDays: rests.data.map((r) => r.local_date),
-    lastPractised: last.data?.scheduled_for ?? null,
+    missedDays,
   };
 }
 

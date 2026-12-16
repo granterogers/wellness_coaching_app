@@ -122,6 +122,7 @@
   --week-col: 32px; /* one day in the Week grid (7 fit beside a title on a 320 px phone) */
   --week-mark: 12px;
   --week-mark-inner: 6px;
+  --week-halo: 4px; /* the soft warm ring around a done mark */
   --week-dash: 10px;
   --week-dash-h: 2px;
   --orbit-mini: 40px;

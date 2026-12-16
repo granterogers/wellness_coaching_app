@@ -839,9 +839,6 @@
   .week-grid thead th[data-today] {
     color: var(--color-ink);
   }
-  .week-grid abbr {
-    text-decoration: none;
-  }
   .week-grid tbody th {
     text-align: start;
     font-weight: normal;
@@ -860,7 +857,7 @@
   }
   .week-mark[data-cell='done'] {
     background: var(--color-accent-fill);
-    outline: var(--space-1) solid color-mix(in oklab, var(--color-warm) 35%, transparent);
+    outline: var(--week-halo) solid color-mix(in oklab, var(--color-warm) 35%, transparent);
   }
   .week-mark[data-cell='partial'] {
     border: var(--hairline) solid var(--color-rule-strong);
@@ -877,7 +874,6 @@
   }
   .week-mark[data-cell='ahead'] {
     border: var(--hairline) dashed var(--color-rule-strong);
-    opacity: 0.6;
   }
   .week-mark[data-cell='rest'] {
     inline-size: var(--week-dash);

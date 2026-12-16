@@ -76,6 +76,8 @@ async function routeWeek(
     failItems = false,
     offline,
     restDays = [],
+    zone = 'Europe/London',
+    missed = 0,
   }: {
     items?: ReturnType<typeof row>[];
     lastPractised?: string | null;
@@ -85,6 +87,10 @@ async function routeWeek(
     offline?: { now: boolean };
     /** Rest days read straight from rest_days (also days with nothing due). */
     restDays?: string[];
+    /** The client's time zone (`now` is read as a date in UTC: pick zones that agree). */
+    zone?: string;
+    /** Practice days consistency finds between the last practice and today. */
+    missed?: number;
   } = {},
 ) {
   const today = isoDate(now);
@@ -94,22 +100,23 @@ async function routeWeek(
   const asked: Record<string, unknown>[] = [];
   let stored = reflection;
   await blockBackend(page);
-  await page.route(
-    `${BACKEND}/rest/v1/profiles*`,
-    json(200, { full_name: 'Ana López', timezone: 'Europe/London' }),
-  );
+  await page.route(`${BACKEND}/rest/v1/profiles*`, json(200, { full_name: 'Ana López', timezone: zone }));
   await page.route(`${BACKEND}/rest/v1/rpc/week_items`, async (route) => {
     asked.push(route.request().postDataJSON() as Record<string, unknown>);
     if (failItems) return json(500, { code: 'XX000', message: 'boom' })(route);
     await json(200, items ?? sampleWeek(monday))(route);
   });
   await page.route(`${BACKEND}/rest/v1/rpc/consistency`, async (route) => {
-    const { from_date } = route.request().postDataJSON() as { from_date: string };
-    // The last seven days: 5 of 6; this month so far: 9 of 11 (81%, never rounded up).
-    const seven = from_date === plusDays(today, -6);
-    await json(200, [
-      seven ? { practised_days: 5, scheduled_days: 6 } : { practised_days: 9, scheduled_days: 11 },
-    ])(route);
+    const { from_date, to_date } = route.request().postDataJSON() as { from_date: string; to_date: string };
+    // The days since the last practice end yesterday; the last seven days: 5 of 6; this month so
+    // far: 9 of 11 (81%, never rounded up).
+    const answer =
+      to_date !== today
+        ? { practised_days: 0, scheduled_days: missed }
+        : from_date === plusDays(today, -6)
+          ? { practised_days: 5, scheduled_days: 6 }
+          : { practised_days: 9, scheduled_days: 11 };
+    await json(200, [answer])(route);
   });
   await page.route(`${BACKEND}/rest/v1/completions*`, async (route) => {
     const last = lastPractised === undefined ? plusDays(today, -1) : lastPractised;
@@ -136,7 +143,16 @@ async function routeWeek(
     stored = { mood: body.mood, text: body.text };
     await route.fulfill({ status: 201 });
   });
-  return { today, monday, writes, asked };
+  return {
+    today,
+    monday,
+    writes,
+    asked,
+    /** Changes what the server holds for this week's reflection (another device wrote it). */
+    setReflection: (next: { mood: number | null; text: string | null } | null) => {
+      stored = next;
+    },
+  };
 }
 
 const mark = (page: Page, practice: string, day: number) =>
@@ -152,7 +168,9 @@ test.describe('Week @core', () => {
   });
 
   test('shows the week as rings and a day-by-day grid, with the consistency words', async ({ page }) => {
-    const friday = lastWeekday(5);
+    // On the 7th the last seven days are the month so far: pick a Friday where they differ.
+    let friday = lastWeekday(5);
+    if (friday.getUTCDate() === 7) friday = new Date(friday.getTime() - 7 * DAY_MS);
     await page.clock.install({ time: friday });
     const { monday, asked } = await routeWeek(page, friday);
     await page.goto('/week');
@@ -186,11 +204,33 @@ test.describe('Week @core', () => {
   test('welcomes the client back after a few days away, and points to Today', async ({ page }) => {
     const friday = lastWeekday(5);
     await page.clock.install({ time: friday });
-    const { today } = await routeWeek(page, friday, { lastPractised: plusDays(isoDate(friday), -4) });
-    expect(today).toBe(isoDate(friday));
+    const monday = plusDays(isoDate(friday), -4);
+    // Practised on Monday, then three practice days missed; today's breathing is due.
+    await routeWeek(page, friday, {
+      lastPractised: monday,
+      missed: 3,
+      items: [0, 1, 2, 3, 4].map((d) =>
+        row(plusDays(monday, d), 'a', 'breath', d === 0 ? { status: 'done' } : {}),
+      ),
+    });
     await page.goto('/week');
     await expect(page.getByText('Welcome back. Today’s practice is ready.')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Go to Today' })).toHaveAttribute('href', '/today');
+  });
+
+  test('keeping to a sparse schedule is not a gap: no welcome back', async ({ page }) => {
+    const friday = lastWeekday(5);
+    await page.clock.install({ time: friday });
+    const monday = plusDays(isoDate(friday), -4);
+    // Mondays, Wednesdays and Fridays: Monday done, Wednesday missed, Friday due today.
+    await routeWeek(page, friday, {
+      lastPractised: monday,
+      missed: 1,
+      items: [0, 2, 4].map((d) => row(plusDays(monday, d), 'a', 'breath', d === 0 ? { status: 'done' } : {})),
+    });
+    await page.goto('/week');
+    await expect(page.getByRole('table')).toBeVisible();
+    await expect(page.getByText(/Welcome back/)).toHaveCount(0);
   });
 
   test('a new client with nothing practised yet sees no welcome back', async ({ page }) => {
@@ -257,6 +297,42 @@ test.describe('Week @core', () => {
     await page.goto('/week');
     await expect(page.getByRole('table')).toBeVisible();
     await expect(page.getByTestId('orbit-rest')).toHaveCount(1);
+  });
+
+  test('a reflection written on another device fills the form when the week reloads', async ({ page }) => {
+    const friday = lastWeekday(5);
+    await page.clock.install({ time: friday });
+    const { setReflection } = await routeWeek(page, friday);
+    await page.goto('/week');
+    const form = page.getByRole('region', { name: 'How was your week?' });
+    await expect(form.getByRole('button', { name: 'Save reflection' })).toBeVisible();
+    // The week is kept on this device; meanwhile the phone saved a reflection.
+    setReflection({ mood: 3, text: 'Written on my phone' });
+    await page.clock.runFor(60_000); // the kept copy is now old enough to check again on opening
+    await page.reload();
+    await expect(form.getByLabel('Your reflection')).toHaveValue('Written on my phone');
+    await expect(form.getByRole('button', { name: 'Steady' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(form.getByRole('button', { name: 'Update reflection' })).toBeDisabled();
+  });
+
+  test('a reflection being written on Sunday night keeps its week past midnight', async ({ page }) => {
+    // 23:59:30 UTC on the latest Sunday that has passed, read in UTC.
+    let start = lastWeekday(7).getTime() + (13 * 3600 + 59 * 60 + 30) * 1000;
+    if (start > Date.now()) start -= 7 * DAY_MS;
+    const sunday = new Date(start);
+    await page.clock.install({ time: sunday });
+    const { monday, asked, writes } = await routeWeek(page, sunday, { zone: 'UTC' });
+    await page.goto('/week');
+    const form = page.getByRole('region', { name: 'How was your week?' });
+    await form.getByLabel('Your reflection').fill('A good end to the week.');
+    await page.clock.runFor(60_000); // past midnight, and past the screen's clock tick
+    await expect(form.getByLabel('Your reflection')).toHaveValue('A good end to the week.');
+    expect(asked.map((a) => a.from_date)).toEqual([monday]);
+
+    await form.getByRole('button', { name: 'Save reflection' }).click();
+    await expect.poll(() => writes.reflections.at(-1)?.body).toMatchObject({ week_start: monday });
+    // Saved: now the new week loads.
+    await expect.poll(() => asked.map((a) => a.from_date)).toContain(plusDays(monday, 7));
   });
 
   test('before Friday there is no reflection to write', async ({ page }) => {

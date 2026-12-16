@@ -5,6 +5,7 @@ import { addDays, asLocalDate, type LocalDate } from './time';
 import {
   applyWeekSent,
   GAP_DAYS,
+  gapToCheck,
   percentOf,
   reflectionOpen,
   reflectionView,
@@ -141,11 +142,35 @@ describe('consistency and gaps', () => {
     expect(percentOf(null, null)).toBeNull();
   });
 
-  it('welcomes back after a gap, not on a first week or once today is practised', () => {
-    expect(welcomeBack(addDays(wed, -GAP_DAYS), wed, false)).toBe(true);
-    expect(welcomeBack(addDays(wed, -GAP_DAYS + 1), wed, false)).toBe(false);
-    expect(welcomeBack(addDays(wed, -10), wed, true)).toBe(false);
-    expect(welcomeBack(null, wed, false)).toBe(false);
+  it('welcomes back after missed practice days, not on a first week or once today is practised', () => {
+    const day = { dueToday: true, restToday: false, practisedToday: false };
+    expect(welcomeBack({ ...day, missedDays: GAP_DAYS })).toBe(true);
+    expect(welcomeBack({ ...day, missedDays: GAP_DAYS - 1 })).toBe(false);
+    expect(welcomeBack({ ...day, missedDays: 10, practisedToday: true })).toBe(false);
+    expect(welcomeBack({ ...day, missedDays: null })).toBe(false);
+  });
+
+  it('never welcomes back on a rest day or a day with nothing due', () => {
+    const day = { missedDays: 10, practisedToday: false };
+    expect(welcomeBack({ ...day, dueToday: true, restToday: true })).toBe(false);
+    expect(welcomeBack({ ...day, dueToday: false, restToday: false })).toBe(false);
+  });
+
+  it('checks the days in between only when there are enough of them', () => {
+    const monday = asLocalDate('2026-11-09');
+    const friday = asLocalDate('2026-11-06');
+    // Friday to Monday on a Mon/Wed/Fri plan: two days in between, nothing to check.
+    expect(gapToCheck(friday, monday)).toBeNull();
+    expect(gapToCheck(null, monday)).toBeNull();
+    expect(gapToCheck(addDays(monday, -4), monday)).toEqual({
+      from: addDays(monday, -3),
+      to: addDays(monday, -1),
+    });
+    // Capped to the 91 days consistency takes.
+    expect(gapToCheck(addDays(monday, -200), monday)).toEqual({
+      from: addDays(monday, -91),
+      to: addDays(monday, -1),
+    });
   });
 
   it('the reflection opens on Friday', () => {

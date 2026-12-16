@@ -123,21 +123,41 @@ export function percentOf(practised: number | null, scheduled: number | null): n
   return Math.floor((practised / scheduled) * 100);
 }
 
-/** Days without a tick before "Welcome back" shows. */
+/** Practice days missed in a row (rest days and days with nothing due don't count) before "Welcome back". */
 export const GAP_DAYS = 3;
 
 /**
- * "Welcome back. Today's practice is ready." when the client last practised GAP_DAYS or more days
- * ago and hasn't yet today. Never for someone who hasn't practised at all (that's a first week,
- * not a gap).
+ * "Welcome back. Today's practice is ready." when the client has missed GAP_DAYS or more practice
+ * days since they last practised, something is due today, today isn't a rest day, and they haven't
+ * practised yet today. Never for someone who hasn't practised at all (a first week, not a gap), and
+ * never for keeping to a sparse schedule (Monday after a Friday on a Mon/Wed/Fri plan).
  */
-export function welcomeBack(
+export function welcomeBack({
+  missedDays,
+  dueToday,
+  restToday,
+  practisedToday,
+}: {
+  /** Practice days since the last one practised; null when nothing was ever practised. */
+  missedDays: number | null;
+  dueToday: boolean;
+  restToday: boolean;
+  practisedToday: boolean;
+}): boolean {
+  if (missedDays === null || !dueToday || restToday || practisedToday) return false;
+  return missedDays >= GAP_DAYS;
+}
+
+/** The days between the last practice and today that need checking, or null when too few to matter. */
+export function gapToCheck(
   lastPractised: LocalDate | null,
   today: LocalDate,
-  practisedToday: boolean,
-): boolean {
-  if (lastPractised === null || practisedToday) return false;
-  return daysBetween(lastPractised, today) >= GAP_DAYS;
+): { from: LocalDate; to: LocalDate } | null {
+  if (lastPractised === null || daysBetween(lastPractised, today) <= GAP_DAYS) return null;
+  const to = addDays(today, -1);
+  const from = addDays(lastPractised, 1);
+  // consistency takes at most 91 days; anything longer is a gap whatever lies before.
+  return { from: daysBetween(from, to) > 90 ? addDays(to, -90) : from, to };
 }
 
 /** The weekly reflection opens on Friday (brief §8) and stays open to the end of the week. */
