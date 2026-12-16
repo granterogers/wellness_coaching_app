@@ -37,6 +37,8 @@ function laterHere(): boolean {
   return id !== null && sessionStorage.getItem(laterKey(id)) === '1';
 }
 
+const CHECK_TIMEOUT_MS = 5000;
+
 /** Asks the server whether a screening exists now (after a save that didn't say "saved"). */
 export async function screeningSaved(): Promise<boolean> {
   try {
@@ -45,7 +47,9 @@ export async function screeningSaved(): Promise<boolean> {
       .from('screenings')
       .select('id')
       .eq('client_id', localUserId() ?? '')
-      .limit(1);
+      .limit(1)
+      // The client library retries reads; a hanging connection mustn't hold the step.
+      .abortSignal(AbortSignal.timeout(CHECK_TIMEOUT_MS));
     if (error) return false;
     queryClient.setQueryData(clientKey('has-screening'), data.length > 0);
     return data.length > 0;

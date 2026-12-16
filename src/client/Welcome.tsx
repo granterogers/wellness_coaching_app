@@ -172,7 +172,7 @@ function Hello({ name, onNext }: { name: string; onNext: () => void }) {
   );
 }
 
-/** What happened to the last save; when the server said no, a way on without it. */
+/** What happened to the last save, and after one that didn't land, a way on without it. */
 function Status({ result, onLater }: { result: Exclude<SaveResult, 'saved'> | null; onLater: () => void }) {
   const { t } = useTranslation();
   return (
@@ -180,7 +180,7 @@ function Status({ result, onLater }: { result: Exclude<SaveResult, 'saved'> | nu
       <p className="field-hint" role="status">
         {result && t(SAVE_MESSAGE[result])}
       </p>
-      {result === 'refused' && (
+      {result && (
         <Button type="button" variant="quiet" onClick={onLater}>
           {t('welcome.later')}
         </Button>
@@ -440,8 +440,8 @@ function Screening({ asks, onNext, onLater }: { asks: boolean; onNext: () => voi
         <Button type="submit" loading={busy}>
           {t('welcome.understood')}
         </Button>
-        {asks && (
-          <Button type="button" variant="quiet" disabled={busy} onClick={onLater}>
+        {asks && result && (
+          <Button type="button" variant="quiet" onClick={onLater}>
             {t('welcome.later')}
           </Button>
         )}

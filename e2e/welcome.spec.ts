@@ -59,6 +59,28 @@ async function newClient(
   return sent;
 }
 
+/** The query cache this device saved (IndexedDB, written a moment after each change). */
+const savedCache = (page: Page) =>
+  page.evaluate(
+    (id) =>
+      new Promise<string>((resolve) => {
+        const open = indexedDB.open('keyval-store');
+        open.onsuccess = () => {
+          const get = open.result.transaction('keyval').objectStore('keyval').get(`grw-query-cache:${id}`);
+          get.onsuccess = () => {
+            resolve(typeof get.result === 'string' ? get.result : '');
+          };
+          get.onerror = () => {
+            resolve('');
+          };
+        };
+        open.onerror = () => {
+          resolve('');
+        };
+      }),
+    TEST_USER_ID,
+  );
+
 const onboardedFlag = (page: Page) =>
   page.evaluate((id) => localStorage.getItem(`grw-onboarded:${id}`), TEST_USER_ID);
 
@@ -232,6 +254,9 @@ test.describe('Onboarding never traps a client @core', () => {
     );
     await signIn(page, { onboarded: false });
     await page.goto('/welcome');
+    // Skipping the screening is offered only once a save hasn't landed.
+    await expect(page.getByRole('heading', { level: 1, name: 'Before you start' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Not now' })).toHaveCount(0);
     await answerScreening(page);
     await expect(page.getByRole('status')).toHaveText('That couldn’t be saved. Try again in a moment.');
     await page.getByRole('button', { name: 'Not now' }).click();
@@ -240,6 +265,44 @@ test.describe('Onboarding never traps a client @core', () => {
     await expect(page).toHaveURL(/\/me$/);
     // Not remembered for good: it comes up again the next time the app opens.
     expect(await onboardedFlag(page)).toBeNull();
+  });
+
+  test('a client who declined opens the app, and after agreeing in Me is asked the screening next time', async ({
+    page,
+  }) => {
+    await newClient(page, { consents: [{ kind: 'health_data', granted: false }] });
+    await signIn(page, { onboarded: false });
+    await page.goto('/today');
+    await expect(page.getByRole('navigation')).toBeVisible();
+    await page.getByRole('link', { name: 'Me' }).click();
+    const health = page.getByRole('listitem', { name: 'Your practice and how it felt' });
+    await health.getByRole('button', { name: 'Give consent' }).click();
+    await expect(health).toContainText('Given on');
+    // Nothing remembered while the screening is outstanding, so the next open asks for it.
+    expect(await onboardedFlag(page)).toBeNull();
+    // The app is closed once the change is saved on the device, as when it's opened again later.
+    await expect.poll(() => savedCache(page)).toMatch(/"kind":"health_data","granted":true/);
+    await page.reload();
+    await expect(page).toHaveURL(/\/welcome$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Before you start' })).toBeVisible();
+  });
+
+  test('a save the server refuses on the first steps offers "Not now" too', async ({ page }) => {
+    await newClient(page);
+    await page.route(`${BACKEND}/rest/v1/profiles*`, (route) =>
+      route.request().method() === 'PATCH'
+        ? answer(403, { code: '42501', message: 'denied' })(route)
+        : answer(200, { full_name: 'Ana', locale: 'en', timezone: 'Europe/London', reminder_time: null })(
+            route,
+          ),
+    );
+    await signIn(page, { onboarded: false });
+    await page.goto('/welcome');
+    await page.getByRole('button', { name: 'Let’s begin' }).click();
+    await expect(page.getByRole('button', { name: 'Not now' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Not now' }).click();
+    await expect(page).toHaveURL(/\/today$/);
   });
 
   test('a screening that landed elsewhere first (the save is refused as a copy) counts as done', async ({

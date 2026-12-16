@@ -22,12 +22,14 @@ export function ClientShell() {
   const { t } = useTranslation();
   usePreferences();
   const onboarding = useOnboarding();
+  const refreshing = useMe().isFetching;
   // Once the screens are showing, a later reload (a retry while offline) never hides them again.
   const [open, setOpen] = useState(false);
   if (!open && (onboarding === 'done' || onboarding === 'unknown')) setOpen(true);
   // Once known to be done this session, a later change (consent given in Me) waits for next time.
+  // A saved answer counts only once the server's has replaced it (consent given on another device).
   const [settled, setSettled] = useState(false);
-  if (!settled && onboarding === 'done') setSettled(true);
+  if (!settled && onboarding === 'done' && !refreshing) setSettled(true);
   // A slow answer (the client library retries a failed request for a while) never holds the app
   // for long: it opens, and moves to onboarding if the answer, when it comes, says so.
   useEffect(() => {

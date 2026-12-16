@@ -429,7 +429,8 @@ else may cost money without asking first.
   consent. Once a client has agreed and has a screening, that is remembered on the device
   (`grw-onboarded:<id>`), so the installed app never waits on the network to open; a client who
   declined is checked again each time the app opens, so agreeing later in Me brings the screening
-  back. Onboarding never traps anyone: a save the server refuses offers "Not now", which opens the
+  back. Onboarding never traps anyone: a save that fails or is refused offers "Not now" (the
+  screening, which keeps practices safe, offers it only then), which opens the
   app for the rest of that session (sessionStorage), and once a session has opened Today it isn't
   sent back to onboarding by a later refetch; without it, client screens wait at most 2 s for the server
   (the client library retries a failed request for several seconds) and then open, moving to
