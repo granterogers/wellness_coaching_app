@@ -514,3 +514,23 @@ else may cost money without asking first.
   from downloading JSR modules, so that half runs only in CI. A fresh application-server key pair is
   generated per message. Fallback `npm:web-push` is not needed unless the runtime test fails.
   _Result: recorded after the first full-lane run of the Supabase skeleton PR._
+- 2026-12-16 · Voice notes recorded before a client withdraws voice-note consent are deleted within
+  the hour (brief §15 promises 24 h): pg_cron runs `app.call_purge_voice_notes()` at :23 each hour,
+  which posts to the `purge-voice-notes` Edge Function with the shared secret from Vault
+  (`x-cron-secret`, compared in constant time; JWT verification is off for this function only, as
+  no user is involved). The function lists due notes with `voice_notes_to_purge` (service role
+  only: notes created at or before the client's latest withdrawal, so re-consenting later doesn't
+  save older notes), removes their files, then their rows, 200 at a time within a 20 s budget, and
+  logs only counts and error codes. A note whose file removal fails keeps its row and is retried
+  next hour. The same rule (`app.voice_note_withdrawn`) is in the access rules, so a due note is out
+  of reach at once, not only once purged: the coach can't read it, open its file or mark it heard,
+  and the client can't upload its file, even after agreeing again. Without both Vault secrets
+  (`project_url`, `cron_secret`) the job sends nothing; since pg_net reports no failures, the
+  release smoke must check the secrets and the function's answer (PROGRESS). pg_net's grants on
+  its `net` schema to the API roles come from Supabase's admin role and can't be revoked by
+  migrations; they're unreachable while the API exposes only `public`, so `net` must never be
+  exposed. Signed-in callers reach the rule only through helpers tied to them
+  (`coach_hears_voice_note`, `my_voice_note_kept`), so nobody can learn when another client
+  withdrew. A note inserted in the microseconds while a withdrawal is committing can escape the
+  rule (both are stamped with their transaction's start); it stays hidden while consent is
+  withdrawn. Accepted.
