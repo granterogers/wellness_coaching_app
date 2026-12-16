@@ -161,3 +161,8 @@ any such line exists.
   sign-in) also record the client as onboarded on the device, as an installed app holds after its
   first sign-in, so tests about other screens land where they did; `signIn(page, { onboarded:
 false })` gives a client who hasn't been through it. No test or assertion changes.
+- 2026-12-16 · `supabase/tests/011_auth_schema_audit.sql`, `014_link_transitions.sql`,
+  `020_today.sql`, `021_week.sql` (PR `claude/p4-ended-window`). A former coach now reads only
+  health data recorded while the link was open. These fixtures ended links months ago but created
+  the ended client's screening or rest day today, which no real client could do (an ended client is
+  read-only). Each gains one line dating that row inside the link; no test or assertion changes.

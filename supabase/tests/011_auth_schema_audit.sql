@@ -34,6 +34,10 @@ insert into public.consents (user_id, kind, granted, policy_version) values
 insert into public.screenings (client_id, has_injury, has_condition, is_pregnant, policy_version) values
   ('00000000-0000-4000-8000-0000000000b2', true, false, false, '2026-12'),
   ('00000000-0000-4000-8000-0000000000f6', false, false, false, '2026-12');
+-- An ended link's coach reads only what was recorded while they coached: date that row inside the link.
+set local session_replication_role = replica; -- screenings are append-only: dated as postgres
+update public.screenings set created_at = '2026-03-02 09:00Z' where client_id = '00000000-0000-4000-8000-0000000000f6';
+set local session_replication_role = origin;
 
 create function pg_temp.login(uid uuid, aal text default 'aal1') returns void language sql as $$
   select set_config('request.jwt.claims',

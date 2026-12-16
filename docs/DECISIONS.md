@@ -534,3 +534,15 @@ else may cost money without asking first.
   withdrew. A note inserted in the microseconds while a withdrawal is committing can escape the
   rule (both are stamped with their transaction's start); it stays hidden while consent is
   withdrawn. Accepted.
+
+## 2026-12-16 · A former coach reads only what was recorded while they coached
+
+Found by the RLS fuzz: an ended link read every health row of the client, so a former coach saw
+their reflections, feedback, screenings, rest days and voice notes from their next coaching too.
+`app.coach_reads_health(client, recorded)` now limits an ended link to rows recorded before the end
+of its last day in the client's profile zone and before any other coach's invite (only one link is
+open at a time, so a later invite means the link had ended). "Recorded" is `created_at`, or
+`updated_at` for reflections, which can be edited later. The coach policies on screenings, rest
+days, feedback, reflections and voice notes, `coach_hears_voice_note`, `mark_voice_note_heard` and
+`mark_health_seen` use it. Ticks need no window: they belong to the coach's own programme, which
+ends with the link. Consent, settings and the profile stay readable, as before.
