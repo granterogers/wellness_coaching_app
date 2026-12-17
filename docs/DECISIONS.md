@@ -662,10 +662,13 @@ and the rules live in `src/shared` with property tests like the other domain log
   nothing was asked reach the target, so a Monday/Wednesday/Friday plan can reach 5 and an empty
   week never counts. A first week started midweek asks for its share (5 a week, started Thursday: 3
   of its 4 days). Protected daily: each day showed up adds one, a day with nothing asked keeps it
-  without adding, and 2 missed days a calendar month (0–4) are forgiven while there is a streak to
-  keep. Classic daily: the same without forgiven days. Or none. The day or week in progress never
-  breaks a streak; it adds once it counts. A rest day gives its points instead of the full-day
-  bonus.
+  without adding, and up to 2 missed days in each calendar month of a run (0–4) are forgiven: the
+  ones that keep the run going, so showing up on one more day never shortens a streak (2026-12-17:
+  spending them as the misses came let an early start use up a month's pause days). A miss past
+  the month's pause days doesn't take the streak back to nothing: it starts again from the day
+  after that month's earliest miss in the run. Classic daily: the same without forgiven days. Or
+  none. The day or week in progress never breaks a streak; it adds once it counts. A rest day gives
+  its points instead of the full-day bonus.
 - Milestone cards: each new level; weekly streaks of 2, 4, 8, 12, 26, 52 weeks; daily streaks of 7,
   14, 30, 60, 100, 200, 365 days. Each card is shown once ever (kept on the device), so an undo and
   a retick never repeat one, and a mark passed overnight still shows.

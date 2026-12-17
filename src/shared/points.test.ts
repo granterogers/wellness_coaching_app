@@ -134,6 +134,39 @@ const reference = {
     }
     return n;
   },
+  /**
+   * Protected (and classic, with no pause days), by brute force: for each day, the most days shown
+   * over every stretch ending there in which no calendar month has more misses than `pauses`. A
+   * missed today waits (it counts as nothing asked). Current ends today; best ends on any day.
+   */
+  protected(history: ProgressDay[], start: LocalDate, today: LocalDate, pauses: number) {
+    const rows = new Map(history.map((d) => [d.day, d]));
+    const kinds: { day: LocalDate; kind: 'shown' | 'free' | 'missed' }[] = [];
+    for (let d = start; d <= today; d = addDays(d, 1)) {
+      const k = reference.kind(rows.get(d));
+      kinds.push({ day: d, kind: d === today && k === 'missed' ? 'free' : k });
+    }
+    const runEnding = (end: number) => {
+      let most = 0;
+      for (let from = 0; from <= end; from++) {
+        const misses = new Map<string, number>();
+        let shown = 0;
+        let within = true;
+        for (const { day: d, kind } of kinds.slice(from, end + 1)) {
+          if (kind === 'shown') shown += 1;
+          if (kind === 'missed') {
+            const m = d.slice(0, 7);
+            misses.set(m, (misses.get(m) ?? 0) + 1);
+            if ((misses.get(m) ?? 0) > pauses) within = false;
+          }
+        }
+        if (within) most = Math.max(most, shown);
+      }
+      return most;
+    };
+    const runs = kinds.map((_, i) => runEnding(i));
+    return { current: runs.at(-1) ?? 0, best: Math.max(0, ...runs) };
+  },
 };
 
 describe('dayPoints', () => {
@@ -343,12 +376,24 @@ describe('daily streaks', () => {
   });
 
   it('protected: pause days forgive missed days, a fresh allowance each month', () => {
-    // 28 Nov – 6 Dec: two misses in November are forgiven, then two in December; a third is not.
+    // 28 Nov – 6 Dec: two misses in November are forgiven, then two in December; a third is not, so
+    // the run starts again after the first December miss (the misses forgiven are the ones that keep
+    // it going: 3 and 5 December).
     const s = streakOf(days(start, 'x..x' + '..x' + '.x'), start, addDays(start, 8), protectedTwo);
-    expect(s).toMatchObject({ mode: 'protected', current: 1, best: 3 });
+    expect(s).toMatchObject({ mode: 'protected', current: 2, best: 3 });
     expect(streakOf(days(start, 'x..x' + '..x'), start, addDays(start, 6), protectedTwo)).toMatchObject({
       current: 3,
     });
+  });
+
+  it('protected: showing up early in a month never uses up the pause days a longer run needs', () => {
+    const first = asLocalDate('2026-12-01');
+    const one = { ...protectedTwo, pauseDays: 1 };
+    const to = addDays(first, 7);
+    // Missed 1 and 2 December: the run from the 3rd forgives the 4th.
+    expect(streakOf(days(first, '..x.xxxx'), first, to, one)).toMatchObject({ current: 5, best: 5 });
+    // Showing up on the 1st as well takes nothing away (spending the pause day on the 2nd would).
+    expect(streakOf(days(first, 'x.x.xxxx'), first, to, one)).toMatchObject({ current: 5, best: 5 });
   });
 
   it('protected: misses before there is a streak spend no pause days; out-of-range pause days are brought in', () => {
@@ -398,6 +443,22 @@ describe('streak properties', () => {
           reference.weekly(history, start, today, target),
         );
       }),
+    );
+  });
+
+  it('property: protected and classic daily match the brute-force reference, across months', () => {
+    fc.assert(
+      fc.property(arbHistory(start, LENGTH), fc.integer({ min: 0, max: 4 }), (history, pauses) => {
+        const s = streakOf(history, start, today, { ...protectedTwo, pauseDays: pauses }) as Streak;
+        expect({ current: s.current, best: s.best }).toEqual(
+          reference.protected(history, start, today, pauses),
+        );
+        const classic = streakOf(history, start, today, daily) as Streak;
+        expect({ current: classic.current, best: classic.best }).toEqual(
+          reference.protected(history, start, today, 0),
+        );
+      }),
+      { numRuns: 60 },
     );
   });
 
