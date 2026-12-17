@@ -303,3 +303,31 @@
   descent-override: 27.5%;
   line-gap-override: 0%;
 }
+
+/* Printed (the coach's pre-session brief): ink on paper whatever the theme on screen. Browsers
+   leave backgrounds out, so dark-theme ink would print pale on white. */
+@media print {
+  :root,
+  :root:not([data-theme='light']),
+  :root[data-theme='dark'],
+  [data-theme='dark'] {
+    color-scheme: light;
+    --color-bg: #ecede4;
+    --color-bg-alt: #e1e5d6;
+    --color-surface: #f4f2ea;
+    --color-surface-raised: #f4f2ea;
+    --color-ink: #1f2a24;
+    --color-muted: #56615a;
+    --color-rule: #cdd2c2;
+    --color-rule-strong: #79837a;
+    --color-accent: #3f5f4a;
+    --color-accent-fill: #3f5f4a;
+    --color-on-accent: #f4f2ea;
+    --color-focus: #3f5f4a;
+  }
+}
+@media print {
+  @page {
+    margin: 18mm 16mm;
+  }
+}

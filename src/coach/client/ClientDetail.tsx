@@ -83,6 +83,11 @@ export function ClientDetail() {
       <h1 ref={heading} tabIndex={-1} className="font-display text-title">
         {name ?? (detail.isPending ? t('coach.client.loading') : t('coach.client.title'))}
       </h1>
+      {detail.isSuccess && (
+        <Link to={`/coach/clients/${clientId}/brief`} className="client-brief-link">
+          {t('coach.brief.open')}
+        </Link>
+      )}
       {body}
     </main>
   );
@@ -210,7 +215,7 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
   );
 }
 
-const dayFormat = (locale: string, opts: Intl.DateTimeFormatOptions) => {
+export const dayFormat = (locale: string, opts: Intl.DateTimeFormatOptions) => {
   const f = new Intl.DateTimeFormat(locale, { ...opts, timeZone: 'UTC' });
   return (day: LocalDate) => f.format(new Date(`${day}T00:00:00Z`));
 };
