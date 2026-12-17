@@ -260,6 +260,12 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       (DECISIONS 2026-12-16, roster pulse)
 - [ ] Client detail, programme editor, practice library, client management, usage panel; coach
       e2e + axe
+- [ ] Points, levels and a weekly streak (DECISIONS 2026-12-17), straight after client detail:
+      rules in `src/shared` (points per practice, partial, feeling, note, full day, rest day,
+      reflection; levels; streak modes) with property tests; per-client settings the coach edits
+      (streak mode, weekly target; new table with RLS + pgTAP + fuzz); client UI (points as a
+      practice is ticked, level as the orbit's brightness, milestone cards, Week/Me); roster column;
+      design-direction.md updated; both languages
 
 ## Phase 5–7
 

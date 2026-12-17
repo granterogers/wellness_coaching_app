@@ -619,3 +619,29 @@ person is one the coach invited; accepted, and revisited if the usage panel (Pha
 Free-plan Realtime limits (checked 2026-12-16 on supabase.com: 200 concurrent connections, 100
 messages a second, 2 million messages a month; a project far over quota can be restricted, never
 billed) are far above one coach's needs: a pulse per client write, a few dozen a day. The roster's "next session" column waits for sessions (Phase 6).
+
+## 2026-12-17 · Points, levels and a weekly streak (the coach's change to the brief)
+
+The brief said "never gamified" and banned badges, confetti and streak flames. The coach asked for
+a points system in the spirit of Duolingo, so finishing a practice feels like progress rather than a
+chore. His choices (2026-12-17):
+
+- **Streak:** weekly by default: weeks in a row where the client hit a weekly target (for example,
+  practised on 5 of 7 days; a rest day counts as a day). The week in progress never breaks it, and
+  one bad day can't wipe it. The coach can change it per client from the coach area: the streak
+  type (weekly, a daily streak that rest days and a few pause days a month protect, a classic daily
+  streak, or none) and the weekly target.
+- **Private:** each client sees only their own points, level and personal bests; the coach sees
+  everyone's on the roster. No leaderboards or leagues (they would tell clients who else the coach
+  coaches, which is health information).
+- **Calm but rewarding:** points appear as a practice is ticked, levels show as the client's orbit
+  growing brighter, milestones are cards drawn in the line style, with a soft haptic and the
+  optional bell. Still no confetti, flames, badges or emoji, and never guilt: nothing is ever "lost"
+  in words, a streak that ends just starts again ("New week, fresh start").
+- **When:** straight after the coach's client detail page.
+
+So the "never gamified" line and the streak-count ban in `docs/design-direction.md` give way for
+points, levels and the streak; the other bans stand. Points come from what the client already
+records (ticks, feelings, notes, rest days, reflections), so there is no separate ledger to edit,
+and the rules live in `src/shared` with property tests like the other domain logic.
+
