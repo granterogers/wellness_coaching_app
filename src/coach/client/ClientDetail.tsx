@@ -632,7 +632,7 @@ function Voice({ note, clientId, time }: { note: VoiceNote; clientId: string; ti
   return (
     <div className="feed-voice">
       <span>{t('coach.client.voice')}</span>
-      <VoicePlayer noteId={note.id} durationSec={note.durationSec} time={time} />
+      <VoicePlayer noteId={note.id} durationSec={note.durationSec} mimeType={note.mimeType} time={time} />
       {note.heard ? (
         <span ref={heard} tabIndex={-1} className="roster-none feed-heard-done">
           {t('coach.client.heard')}

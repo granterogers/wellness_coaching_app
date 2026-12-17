@@ -250,3 +250,7 @@ false })` gives a client who hasn't been through it. No test or assertion change
   update on such a column checked nothing; it now sets a constant for NOT NULL text columns (still
   reading no column; two changed lines and the comment). `openDetail` routes `coach_notes` and
   returns it (one changed line); five tests added.
+- 2026-12-17 · `e2e/client-detail.spec.ts` (PR `claude/voice-can-play`). Client detail now reads each
+  voice note's `mime_type`, to ask the browser (`canPlayType`) before offering Play, so the voice-note
+  fixtures carry one: the first is now WebM, written over several lines instead of one, and the
+  others MP4 (lines added). Same notes otherwise; every assertion unchanged. One test added.

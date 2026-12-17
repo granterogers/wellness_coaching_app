@@ -261,6 +261,8 @@ export interface VoiceNote {
   id: number;
   createdAt: string;
   durationSec: number;
+  /** As recorded: `audio/mp4` (Safari) or `audio/webm` (most others), maybe with codecs. */
+  mimeType: string;
   heard: boolean;
   /** The feeling it was sent with, if any. */
   feedbackId: number | null;
