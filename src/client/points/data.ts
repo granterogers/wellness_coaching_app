@@ -1,14 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
 import { localUserId } from '@/adapters/auth';
-import { onSent } from '@/adapters/queue';
 import { supabase } from '@/adapters/supabase';
-import { clientKey, queryClient } from '@/app/queryClient';
+import { clientKey } from '@/app/queryClient';
 import { NOTHING_SEEN, type GameSettings, type ProgressDay, type SeenMilestones } from '@/shared/points';
 import { progressRanges, settingsFrom } from '@/shared/progress';
 import { localDateIn, type LocalDate } from '@/shared/time';
 
 export interface PointsData {
+  /** The client's day when these were loaded, and their time zone. */
   today: LocalDate;
+  timeZone: string;
   /** The client's first day of coaching (their earliest accepted link). */
   startedOn: LocalDate;
   settings: GameSettings;
@@ -68,6 +69,7 @@ async function loadPoints(userId: string): Promise<PointsData | null> {
   if (chunks.some((c) => c.error)) throw new LoadFailed('progress');
   return {
     today,
+    timeZone: profile.data.timezone,
     startedOn,
     settings: settingsFrom(settings.data),
     days: chunks.flatMap((c) => (c.data ?? []) as ProgressDay[]),
@@ -76,12 +78,8 @@ async function loadPoints(userId: string): Promise<PointsData | null> {
 }
 
 // Whatever the server accepts (a tick, a feeling, a rest day, a reflection) can change the points:
-// read them again, without holding up the queue (it waits for its listeners). Today's own row is
-// worked out on the device meanwhile, so nothing waits on this.
-onSent((_write, userId) => {
-  void queryClient.invalidateQueries({ queryKey: ['client', userId, 'points'] });
-});
-
+// they're read again with every client query once the queue has sent something (main.tsx). Today's
+// own row is worked out on the device meanwhile, so nothing waits on that.
 export function usePoints() {
   const userId = localUserId();
   return useQuery({

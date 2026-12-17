@@ -1328,6 +1328,11 @@
     letter-spacing: var(--tracking-label);
     color: var(--color-muted);
   }
+  .today-orbit {
+    /* The orbit and its points line read as one. */
+    display: grid;
+    gap: var(--space-3);
+  }
   .today .orbit-day {
     justify-self: center;
   }
@@ -1365,6 +1370,10 @@
   }
 
   /* Points (src/client/points/Points.tsx) */
+  .today-points {
+    /* Held open for the line, so the list doesn't move when it arrives. */
+    min-block-size: var(--leading-label);
+  }
   .points-line {
     display: flex;
     justify-content: center;
@@ -1377,9 +1386,15 @@
     font-variant-numeric: tabular-nums;
     color: var(--color-muted);
   }
+  .points-total {
+    /* "+10" sits outside the flow, so the centred line doesn't move when it comes and goes. */
+    position: relative;
+  }
   .points-gained {
+    position: absolute;
+    inset-inline-start: calc(100% + var(--space-2));
     color: var(--color-accent);
-    animation: points-rise var(--dur-gentle) var(--ease-standard) both;
+    animation: points-rise var(--dur-quick) var(--ease-standard) var(--dur-instant) both;
   }
   .milestone {
     display: grid;
@@ -1398,6 +1413,11 @@
     fill: none;
     stroke: var(--color-accent);
     stroke-width: var(--glyph-stroke);
+  }
+  .milestone-halo {
+    fill: var(--color-warm);
+    stroke: none;
+    opacity: var(--halo-opacity);
   }
   .milestone-point {
     fill: var(--color-accent-fill);
@@ -1418,11 +1438,8 @@
     gap: var(--space-6);
   }
   .progress-facts dt {
-    font-family: var(--font-mono);
-    font-size: var(--text-label);
-    line-height: var(--leading-label);
-    letter-spacing: var(--tracking-label);
-    text-transform: uppercase;
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
     color: var(--color-muted);
   }
   .progress-facts dd {
@@ -1947,8 +1964,16 @@
     transition: opacity var(--dur-quick) var(--ease-standard);
   }
   .orbit-halo[data-done='true'] {
-    /* Half as bright at level 1, full from level 10 (OrbitDay's glow). */
-    opacity: calc(var(--halo-opacity) * (0.5 + 0.5 * var(--orbit-glow, 1)));
+    opacity: var(--halo-opacity);
+  }
+  .orbit-wash {
+    /* The level (OrbitDay's glow): faint at level 1, warmest from level 10. It moves once the
+       ring has filled. */
+    fill: var(--color-warm);
+    opacity: calc(
+      var(--orbit-wash-min) + (var(--orbit-wash-max) - var(--orbit-wash-min)) * var(--orbit-glow, 0)
+    );
+    transition: opacity var(--dur-gentle) var(--ease-standard) var(--dur-gentle);
   }
 }
 

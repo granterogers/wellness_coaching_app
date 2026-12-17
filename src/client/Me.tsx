@@ -31,11 +31,6 @@ export function Me() {
   return (
     <main className="client-page me">
       <h1 className="font-display text-title">{t('me.title')}</h1>
-      <QuietBoundary>
-        <Suspense fallback={null}>
-          <MeProgress />
-        </Suspense>
-      </QuietBoundary>
       {query.data ? (
         <MeLoaded data={query.data} />
       ) : query.isError ? (
@@ -48,6 +43,12 @@ export function Me() {
       ) : (
         <Skeleton lines={4} label={t('ui.loading')} />
       )}
+      {/* After the settings, so nothing above them moves when it loads. */}
+      <QuietBoundary>
+        <Suspense fallback={null}>
+          <MeProgress />
+        </Suspense>
+      </QuietBoundary>
       <SignOut />
       <DeleteAccount />
     </main>

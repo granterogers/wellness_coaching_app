@@ -1,7 +1,17 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, POINTS, totalPoints, type ProgressDay } from './points';
-import { PROGRESS_RANGE_DAYS, progressOf, progressRanges, settingsFrom, todayRow } from './progress';
+import { DEFAULT_SETTINGS, levelOf, POINTS, totalPoints, type ProgressDay } from './points';
+import {
+  glowOf,
+  laterDay,
+  levelBand,
+  PROGRESS_RANGE_DAYS,
+  progressOf,
+  progressRanges,
+  settingsFrom,
+  streakPhrase,
+  todayRow,
+} from './progress';
 import { addDays, asLocalDate, daysBetween, type LocalDate } from './time';
 import type { TodayCard, TodayItem, TodayView } from './today';
 
@@ -101,6 +111,77 @@ describe('todayRow', () => {
     expect(todayRow(TODAY, view([null], true), row(TODAY, { feelings: 2, notes: 1, done: 5 }))).toEqual(
       row(TODAY, { due: 1, feelings: 2, notes: 1, rest: true }),
     );
+  });
+
+  it('keeps the server’s row when it asks nothing of the day (logging paused)', () => {
+    const closed = row(TODAY, { due: 0 });
+    expect(todayRow(TODAY, view(['done', null]), closed)).toBe(closed);
+    // A row for another day, or a day with nothing listed here either, changes nothing.
+    expect(todayRow(TODAY, view(['done']), row(D('2026-12-15'), { due: 0 }))).toEqual(
+      row(TODAY, { due: 1, done: 1 }),
+    );
+    expect(todayRow(TODAY, view([], true), closed)).toEqual(row(TODAY, { due: 0, rest: true }));
+  });
+});
+
+describe('laterDay', () => {
+  it('the later of two days, either way round', () => {
+    expect(laterDay(D('2026-12-16'), D('2026-12-17'))).toBe('2026-12-17');
+    expect(laterDay(D('2026-12-17'), D('2026-12-16'))).toBe('2026-12-17');
+    expect(laterDay(D('2026-12-17'), D('2026-12-17'))).toBe('2026-12-17');
+  });
+});
+
+describe('glowOf', () => {
+  const at = (points: number) => glowOf({ points, level: levelOf(points), streak: null });
+
+  it('faintest at level 1, full from level 10', () => {
+    expect(at(0)).toBe(0);
+    expect(at(levelOf(1_000_000).floor)).toBe(1);
+    expect(at(1_000_000)).toBe(1);
+  });
+
+  it('never falls as points rise, and stays within 0 to 1', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: 5000 }), fc.integer({ min: 0, max: 500 }), (p, more) => {
+        expect(at(p + more)).toBeGreaterThanOrEqual(at(p));
+        expect(at(p)).toBeGreaterThanOrEqual(0);
+        expect(at(p)).toBeLessThanOrEqual(1);
+      }),
+    );
+  });
+});
+
+describe('streakPhrase', () => {
+  it('nothing when the streak is off', () => {
+    expect(streakPhrase(null)).toBeNull();
+  });
+
+  it('a fresh start at zero, else the run as it stands (never the best)', () => {
+    expect(streakPhrase({ mode: 'weekly', current: 0, best: 4, todayCounts: false })).toEqual({
+      kind: 'fresh',
+      weekly: true,
+    });
+    expect(streakPhrase({ mode: 'daily', current: 0, best: 0, todayCounts: false })).toEqual({
+      kind: 'fresh',
+      weekly: false,
+    });
+    expect(streakPhrase({ mode: 'protected', current: 3, best: 9, todayCounts: true })).toEqual({
+      kind: 'run',
+      weekly: false,
+      current: 3,
+    });
+    expect(streakPhrase({ mode: 'weekly', current: 2, best: 2, todayCounts: true })).toEqual({
+      kind: 'run',
+      weekly: true,
+      current: 2,
+    });
+  });
+});
+
+describe('levelBand', () => {
+  it('three bands of levels', () => {
+    expect([1, 3, 4, 6, 7, 40].map(levelBand)).toEqual([1, 1, 2, 2, 3, 3]);
   });
 });
 

@@ -48,9 +48,11 @@ export function settingsFrom(
 
 /**
  * Today's row as this device sees it: what's due and ticked from the Today list (waiting ticks
- * included), feelings and notes from the server's row so far.
+ * included), feelings and notes from the server's row so far. When the server asks nothing of the
+ * day (logging paused by a withdrawn consent), its row stands: ticks then wouldn't count.
  */
 export function todayRow(day: LocalDate, view: TodayView, server: ProgressDay | undefined): ProgressDay {
+  if (server?.day === day && server.due === 0 && view.cards.length > 0) return server;
   return {
     day,
     due: view.cards.length,
@@ -81,4 +83,33 @@ export function progressOf(
   const days = today ? [...history.filter((d) => d.day !== today.day), today] : history;
   const points = totalPoints(days, reflectionWeeks);
   return { points, level: levelOf(points), streak: streakOf(days, startedOn, todayDate, settings) };
+}
+
+/** Which of three bodies a level card carries: a word that changes as the practice grows. */
+export function levelBand(level: number): 1 | 2 | 3 {
+  return level <= 3 ? 1 : level <= 6 ? 2 : 3;
+}
+
+/** The later of two days: the day the screens score as today. */
+export function laterDay(a: LocalDate, b: LocalDate): LocalDate {
+  return a > b ? a : b;
+}
+
+/** The orbit's brightness for a level: grows with every point, full from level 10 (never a bar). */
+export function glowOf(progress: Progress): number {
+  return Math.min(1, Math.max(0, (progress.level.level - 1 + progress.level.progress) / 9));
+}
+
+/**
+ * What Week says of the streak: the run as it stands, never what was missed or a longer one gone
+ * (the best is on Me). Null when it's turned off.
+ */
+export type StreakPhrase =
+  { kind: 'fresh'; weekly: boolean } | { kind: 'run'; weekly: boolean; current: number };
+
+export function streakPhrase(streak: Streak | null): StreakPhrase | null {
+  if (!streak) return null;
+  const weekly = streak.mode === 'weekly';
+  if (streak.current === 0) return { kind: 'fresh', weekly };
+  return { kind: 'run', weekly, current: streak.current };
 }

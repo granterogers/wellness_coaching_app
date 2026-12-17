@@ -3,19 +3,14 @@ import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { webHaptics } from '@/adapters/haptics';
 import { newMilestones, type Milestone } from '@/shared/points';
-import type { Progress } from '@/shared/progress';
+import { levelBand, streakPhrase, type Progress } from '@/shared/progress';
 import { Button } from '@/ui/Button';
 import { saveSeenMilestones, seenMilestones } from './data';
 
 /** The card waits for the orbit's fill (600 ms after a 90 ms start). */
-const CARD_DELAY_MS = 700;
+export const CARD_DELAY_MS = 700;
 /** How long "+20" stays beside the points after they rise. */
-const GAINED_MS = 2400;
-
-/** The orbit's brightness for a level: grows with every point, full from level 10 (never a bar). */
-export function glowOf(progress: Progress): number {
-  return Math.min(1, (progress.level.level - 1 + progress.level.progress) / 9);
-}
+export const GAINED_MS = 2400;
 
 /**
  * Level and points under Today's orbit, with what was just earned beside them for a moment. Points
@@ -28,8 +23,8 @@ export function PointsLine({ progress }: { progress: Progress }) {
   useEffect(() => {
     const before = previous.current;
     previous.current = progress.points;
-    if (before === null || progress.points <= before) return;
-    setGained({ amount: progress.points - before, key: Date.now() });
+    if (before === null || progress.points === before) return;
+    setGained(progress.points > before ? { amount: progress.points - before, key: Date.now() } : null);
   }, [progress.points]);
   useEffect(() => {
     if (!gained) return;
@@ -40,17 +35,21 @@ export function PointsLine({ progress }: { progress: Progress }) {
       clearTimeout(timer);
     };
   }, [gained]);
-  const points = new Intl.NumberFormat(i18n.language).format(progress.points);
+  const format = new Intl.NumberFormat(i18n.language);
+  const points = format.format(progress.points);
   return (
-    <p className="points-line">
-      <span>{t('points.line', { level: progress.level.level, points, count: progress.points })}</span>
-      {gained && (
-        <span key={gained.key} className="points-gained" aria-hidden="true">
-          {t('points.gainedShort', { count: gained.amount })}
-        </span>
-      )}
+    <p tabIndex={-1} className="points-line">
+      <span className="points-total">
+        {t('points.line', { level: progress.level.level, points, count: progress.points })}
+        {gained && (
+          <span key={gained.key} className="points-gained" aria-hidden="true">
+            {t('points.gainedShort', { count: gained.amount })}
+          </span>
+        )}
+      </span>
+      {/* The total changes with every rise, so two "+10" in a row are both announced. */}
       <span className="sr-only" aria-live="polite">
-        {gained ? t('points.gained', { count: gained.amount }) : ''}
+        {gained ? t('points.gained', { count: gained.amount, total: points }) : ''}
       </span>
     </p>
   );
@@ -58,9 +57,10 @@ export function PointsLine({ progress }: { progress: Progress }) {
 
 /**
  * A card for a level or streak mark reached and never shown on this device. Each shows once ever;
- * several reached at once (a first open, a night offline) show as the latest.
+ * several reached at once (a first open, a night offline) show as the latest. A card counts as
+ * shown only once it has appeared, so leaving Today before then keeps it for next time.
  */
-export function MilestoneCard({ progress }: { progress: Progress }) {
+export function MilestoneCard({ progress, onClose }: { progress: Progress; onClose?: () => void }) {
   const { t } = useTranslation();
   const [card, setCard] = useState<Milestone | null>(null);
   const streakLength = progress.streak?.current ?? 0;
@@ -69,69 +69,72 @@ export function MilestoneCard({ progress }: { progress: Progress }) {
       { points: progress.points, streak: progress.streak },
       seenMilestones(),
     );
-    if (cards.length === 0) return;
-    saveSeenMilestones(seen);
-    // After the orbit has filled (design direction: the point lights, then the ring fills). It is
-    // already recorded as shown, so if the points move again first it shows straight away.
-    let shown = false;
-    const show = () => {
-      shown = true;
-      setCard(cards.at(-1) ?? null);
-    };
+    const latest = cards.at(-1);
+    if (!latest) return;
+    // After the orbit has filled (design direction: the point lights, then the ring fills).
     const timer = setTimeout(() => {
-      show();
+      saveSeenMilestones(seen);
+      setCard(latest);
       webHaptics.tick();
     }, CARD_DELAY_MS);
     return () => {
       clearTimeout(timer);
-      if (!shown) show();
     };
     // The streak object is new on every render; its length and mode are what matter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [progress.points, streakLength, progress.streak?.mode]);
-  if (!card) return null;
-  const title =
-    card.kind === 'level'
-      ? t('points.milestone.level', { level: card.level })
-      : t(card.mode === 'weekly' ? 'points.milestone.weeks' : 'points.milestone.days', {
-          count: card.length,
-        });
-  const body =
-    card.kind === 'level'
-      ? t('points.milestone.levelBody')
-      : t(card.mode === 'weekly' ? 'points.milestone.weeksBody' : 'points.milestone.daysBody');
+  const title = card ? milestoneTitle(card, t) : '';
   return (
-    <section className="milestone" role="status" aria-labelledby="milestone-title">
-      <svg className="milestone-mark" viewBox="0 0 24 24" aria-hidden="true">
-        <circle cx="12" cy="12" r="8" />
-        <circle className="milestone-point" cx="12" cy="4" r="2" />
-      </svg>
-      <h2 id="milestone-title" className="font-display text-prompt">
+    <>
+      {/* Always mounted, so the card's arrival is announced (a live region added with its text
+          often isn't). */}
+      <p className="sr-only" aria-live="polite">
         {title}
-      </h2>
-      <p className="milestone-body">{body}</p>
-      <Button
-        variant="secondary"
-        onClick={() => {
-          setCard(null);
-        }}
-      >
-        {t('points.milestone.close')}
-      </Button>
-    </section>
+      </p>
+      {card && (
+        <section className="milestone" aria-labelledby="milestone-title">
+          <svg className="milestone-mark" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="8" />
+            <circle className="milestone-halo" cx="12" cy="4" r="3.5" />
+            <circle className="milestone-point" cx="12" cy="4" r="2" />
+          </svg>
+          <h2 id="milestone-title" className="font-display text-title">
+            {title}
+          </h2>
+          <p className="milestone-body">{milestoneBody(card, t)}</p>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setCard(null);
+              onClose?.();
+            }}
+          >
+            {t('points.milestone.close')}
+          </Button>
+        </section>
+      )}
+    </>
   );
+}
+
+function milestoneTitle(card: Milestone, t: TFunction): string {
+  if (card.kind === 'level') return t('points.milestone.level', { level: card.level });
+  return t(card.mode === 'weekly' ? 'points.milestone.weeks' : 'points.milestone.days', {
+    count: card.length,
+  });
+}
+
+function milestoneBody(card: Milestone, t: TFunction): string {
+  if (card.kind === 'level') return t(`points.milestone.levelBody${levelBand(card.level)}`);
+  return t(card.mode === 'weekly' ? 'points.milestone.weeksBody' : 'points.milestone.daysBody');
 }
 
 /** The streak in words, for the Week screen: never a count of what was missed. */
 export function streakWords(progress: Progress, t: TFunction): string | null {
-  const s = progress.streak;
-  if (!s) return null;
-  const weekly = s.mode === 'weekly';
-  if (s.current === 0) return t(weekly ? 'points.streak.freshWeek' : 'points.streak.freshDay');
-  const now = t(weekly ? 'points.streak.weeks' : 'points.streak.days', { count: s.current });
-  return s.best > s.current
-    ? `${now} · ${t(weekly ? 'points.streak.bestWeeks' : 'points.streak.bestDays', { count: s.best })}`
-    : now;
+  const phrase = streakPhrase(progress.streak);
+  if (!phrase) return null;
+  if (phrase.kind === 'fresh') return t(phrase.weekly ? 'points.streak.freshWeek' : 'points.streak.freshDay');
+  return t(phrase.weekly ? 'points.streak.weeks' : 'points.streak.days', { count: phrase.current });
 }
 
 /** Level, points and the best streak, for Me: facts, set as data. */
