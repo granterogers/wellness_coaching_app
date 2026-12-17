@@ -196,4 +196,7 @@ false })` gives a client who hasn't been through it. No test or assertion change
   active or paused link, as for the rest allowance). Both names join the list of callable RPCs.
   Also new (plan 23 → 26): `progress_days` figures against the oracle for every allowed reader, its
   control, and a pin on the `client_settings` columns clients may write; the client-write oracle's
-  comment now says settings means reminders and theme. No assertion is removed or loosened.
+  comment now says settings means reminders and theme. Two fixture clients' consent grants are
+  dated 18 months back (consent comes before anything recorded, and `progress_days` reads days
+  before a grant as paused); `supabase/seed.sql` does the same for the seed clients. No assertion is
+  removed or loosened.

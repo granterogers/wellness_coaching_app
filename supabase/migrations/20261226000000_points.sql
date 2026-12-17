@@ -57,7 +57,7 @@ $$;
 -- with a note (written, or a voice note on that feeling), and whether it was a rest day. Days with
 -- nothing due come back with due 0, and so do days logging was paused (health-data consent
 -- withdrawn all day, in the client's zone): nothing could be ticked then, so they read as nothing
--- asked, never missed, and a tick backfilled later scores nothing either. SECURITY INVOKER: the caller's RLS applies, so a coach reads only what consent and
+-- asked, never missed, and a tick or rest day backfilled later scores nothing either. SECURITY INVOKER: the caller's RLS applies, so a coach reads only what consent and
 -- the link's window allow. A caller who can't see the client's ticks gets no rows, never a run of
 -- empty days that would read as missed.
 create function public.progress_days(client uuid, from_date date, to_date date)
@@ -66,9 +66,9 @@ language plpgsql stable
 set search_path = ''
 as $$
 declare
+  -- Days are read in the profile's zone as it is now (a client who moves zone reshapes which past
+  -- days logging was paused, by hours at most).
   zone text := coalesce((select pr.timezone from public.profiles pr where pr.id = progress_days.client), 'UTC');
-  -- The client's today, as week_items reckons it.
-  client_today date := (now() at time zone zone)::date;
   chunk_from date := from_date;
   chunk_to date;
 begin
@@ -87,8 +87,10 @@ begin
       select d.day, d.item_id, d.status
         from app.due_items(progress_days.client, chunk_from, chunk_to, true) d
         join public.programmes p on p.id = d.programme_id
-       -- An ended programme's last day, while it's still today, shows only what was ticked.
-       where not (p.status = 'ended' and d.day = p.ends_on and d.day >= client_today and d.status is null)),
+       -- An ended programme's last day counts only what was ticked: ending one early brings ends_on
+       -- to that day, which the client couldn't finish. Whatever day it is asked, the same answer,
+       -- so a past day's points never shrink.
+       where not (p.status = 'ended' and d.day = p.ends_on and d.status is null)),
     scored as (
       select u.day, u.item_id, u.status, f.id as feedback_id,
              f.note is not null or exists (select 1 from public.voice_notes v where v.feedback_id = f.id) as noted
@@ -99,7 +101,7 @@ begin
     -- Logging was open at some moment of the day: consent in force as it began, or granted during it
     -- (consent events are ordered by id, the order the person acted in).
     days as (
-      select g.day::date as day,
+      select (chunk_from + g.n) as day,
              coalesce((select c.granted from public.consents c
                         where c.user_id = progress_days.client and c.kind = 'health_data'
                           and coalesce(c.granted_at, c.withdrawn_at) < b.starts
@@ -107,16 +109,17 @@ begin
              or exists (select 1 from public.consents c
                          where c.user_id = progress_days.client and c.kind = 'health_data' and c.granted
                            and c.granted_at >= b.starts and c.granted_at < b.ends) as open
-        from pg_catalog.generate_series(chunk_from, chunk_to, interval '1 day') g(day)
-        cross join lateral (select g.day::date::timestamp at time zone zone as starts,
-                                   (g.day::date + 1)::timestamp at time zone zone as ends) b)
+        from pg_catalog.generate_series(0, chunk_to - chunk_from) g(n)
+        cross join lateral (select (chunk_from + g.n)::timestamp at time zone zone as starts,
+                                   (chunk_from + g.n + 1)::timestamp at time zone zone as ends) b)
     select d.day,
            (count(s.item_id) filter (where d.open))::integer,
            (count(*) filter (where d.open and s.status = 'done'))::integer,
            (count(*) filter (where d.open and s.status = 'partial'))::integer,
            (count(s.feedback_id) filter (where d.open))::integer,
            (count(*) filter (where d.open and s.feedback_id is not null and s.noted))::integer,
-           exists (select 1 from public.rest_days r where r.client_id = progress_days.client and r.local_date = d.day)
+           d.open and exists (select 1 from public.rest_days r
+                               where r.client_id = progress_days.client and r.local_date = d.day)
       from days d
       left join scored s on s.day = d.day
      group by d.day, d.open

@@ -60,6 +60,11 @@ insert into public.consents (user_id, kind, granted, policy_version) values
   ('00000000-0000-4000-8000-0000000030a2', 'voice_notes', true, '2026-12'),
   -- Priya withdraws health-data consent: her health data leaves the coach's view.
   ('11111111-1111-4111-8111-000000000104', 'health_data', false, '2026-12');
+-- Consent comes before anything recorded: date these grants a year and a half back.
+set local session_replication_role = replica;
+update public.consents set granted_at = now() - interval '18 months'
+ where granted and user_id in ('00000000-0000-4000-8000-0000000030b0', '00000000-0000-4000-8000-0000000030a2');
+set local session_replication_role = origin;
 -- Nuno's coaching with C1 ends today: read-only from here.
 update public.coach_clients set status = 'ended', ends_on = current_date
  where coach_id = '11111111-1111-4111-8111-000000000001' and client_id = '11111111-1111-4111-8111-000000000105';
@@ -728,7 +733,7 @@ create temp table fuzz_figures (kind text, actor uuid, aal text, client uuid, go
 -- The same for progress_days over the last year, for every reader allowed to call it on a client
 -- (the client themselves, and coaches at AAL2 with an accepted link): the rest days it flags are
 -- exactly the ones the oracle lets that reader see, and its feelings and notes never outnumber the
--- feedback and voice notes they may see.
+-- feedback in the range they may see (notes: with a note, or a voice note on it they may see).
 create function pg_temp.progress_as(a fuzz_actor, aal text, client uuid) returns jsonb language plpgsql as $$
 declare got jsonb;
 begin
@@ -745,14 +750,17 @@ begin
   return got;
 end $$;
 create function pg_temp.progress_want(a fuzz_actor, client uuid) returns jsonb language sql stable as $$
-  with seen as (select f.* from fuzz_row f where f.owner = client and pg_temp.may_see(a, f))
+  with seen as (select f.* from fuzz_row f where f.owner = client and pg_temp.may_see(a, f)),
+       fb as (select f.* from seen f join public.completions c on c.id = (f.row_data ->> 'completion_id')::bigint
+               where f.rel = 'public.feedback' and c.scheduled_for between current_date - 365 and current_date)
   select jsonb_build_object(
     'rest', (select coalesce(jsonb_agg(d order by d), '[]') from (
                select distinct (row_data ->> 'local_date')::date as d from seen
                 where rel = 'public.rest_days' and (row_data ->> 'local_date')::date between current_date - 365 and current_date) x),
-    'feedback', (select count(*) from seen where rel = 'public.feedback'),
-    'notes', (select count(*) from seen where rel = 'public.feedback' and row_data ->> 'note' is not null)
-           + (select count(*) from seen where rel = 'public.voice_notes'))
+    'feedback', (select count(*) from fb),
+    'notes', (select count(*) from fb where fb.row_data ->> 'note' is not null
+                or exists (select 1 from seen v where v.rel = 'public.voice_notes'
+                            and v.row_data ->> 'feedback_id' = fb.row_data ->> 'id')))
 $$;
 create temp table fuzz_progress (kind text, actor uuid, aal text, client uuid, got jsonb, want jsonb);
 insert into fuzz_progress
@@ -781,10 +789,13 @@ select is(
        or (got ->> 'feelings')::int > (want ->> 'feedback')::int or (got ->> 'notes')::int > (want ->> 'notes')::int),
   null, 'progress_days flags exactly the rest days each reader may see, and counts no more feelings or notes');
 select is(
-  (select array[count(*) filter (where jsonb_array_length(got -> 'rest') > 0), count(*) filter (where (got ->> 'feelings')::int > 0),
-                count(distinct kind)] >= array[2, 1, 2]::bigint[]
+  (select array[count(*) filter (where kind = 'coach' and jsonb_array_length(got -> 'rest') > 0),
+                count(*) filter (where kind = 'client' and jsonb_array_length(got -> 'rest') > 0),
+                count(*) filter (where kind = 'coach' and (got ->> 'feelings')::int > 0),
+                count(*) filter (where kind = 'client' and (got ->> 'feelings')::int > 0),
+                count(*) filter (where (got ->> 'notes')::int > 0)] >= array[1, 1, 1, 1, 1]::bigint[]
      from fuzz_progress),
-  true, 'control: progress_days was compared on rest days and feelings, for coaches and clients');
+  true, 'control: progress_days was compared on rest days and feelings for coaches and for clients, and on notes');
 select set_eq(
   $$ select column_name::text from information_schema.column_privileges
       where table_schema = 'public' and table_name = 'client_settings' and grantee = 'authenticated'

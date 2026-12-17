@@ -50,6 +50,12 @@ where role = 'client' and id <> '11111111-1111-4111-8111-000000000103';
 insert into public.consents (user_id, kind, granted, policy_version)
 values ('11111111-1111-4111-8111-000000000107', 'health_data', false, '2026-12');
 
+-- Consent came first: date the grants to when coaching started, before any of the data below
+-- (consents_stamp stamps now(), and the table is append-only, so with triggers off).
+set session_replication_role = replica;
+update public.consents set granted_at = now() - interval '7 weeks' where granted;
+set session_replication_role = origin;
+
 insert into public.screenings (client_id, has_injury, has_condition, is_pregnant, details, policy_version, created_at)
 select id, id = '11111111-1111-4111-8111-000000000104', false, false,
        case when id = '11111111-1111-4111-8111-000000000104' then 'Old knee injury, fine for gentle work.' end, '2026-12',

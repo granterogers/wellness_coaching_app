@@ -277,6 +277,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       streak; milestones; points for a tick. DECISIONS 2026-12-17 has the numbers
 - [ ] Ask the coach: in the daily streaks, a "3 times a week" practice counts as due each day until
       its 3 are done, so skipping a day it didn't need breaks the streak (weekly is unaffected)
+- [ ] Ask the coach: should days while coaching is paused count as "nothing asked"? (Needs a record
+      of pauses over time; today they count like any other day.) And should a practice done on a
+      day it wasn't due earn points? (Today it doesn't; consistency counts the day.)
 - [x] Points in the database: game settings on `client_settings` (coach-only `set_game_settings`)
       and `progress_days` (per-day counts, ≤366 days, paused-logging days ask nothing); pgTAP
       `026_points.sql` + fuzz
