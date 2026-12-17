@@ -21,12 +21,15 @@ import { QuietBoundary } from '@/ui/QuietBoundary';
 import { Snackbar } from '@/ui/Snackbar';
 import { EmptyState, ErrorState, Skeleton } from '@/ui/States';
 import { cancel, hold, save, useToday, useWaitingWrites, type TodayData } from './today/data';
+import { savedGlow } from './points/glow';
 import { useNow } from './useNow';
 import { useMe } from './me/data';
 
 // The sheets (and Vaul) load after the first paint, so they stay out of the initial bundle.
 const FeelSheet = lazy(() => import('./today/FeelSheet').then((m) => ({ default: m.FeelSheet })));
 const PracticeSheet = lazy(() => import('./today/PracticeSheet').then((m) => ({ default: m.PracticeSheet })));
+const TodayPoints = lazy(() => import('./points/screens').then((m) => ({ default: m.TodayPoints })));
+const TodayMilestone = lazy(() => import('./points/screens').then((m) => ({ default: m.TodayMilestone })));
 
 /** How long the undo offer stays (brief §8). */
 export const UNDO_MS = 5000;
@@ -120,6 +123,8 @@ function TodayLoaded({
   const { t, i18n } = useTranslation();
   const queue = useWaitingWrites();
   const view = todayView(data.items, queue, data.day, i18n.language);
+  // The level, as the orbit's brightness: as last shown on this device until the points load.
+  const [glow, setGlow] = useState(savedGlow);
   const [feelFor, setFeelFor] = useState<{ itemId: string; day: LocalDate } | null>(null);
   const [details, setDetails] = useState<string | null>(null);
   const [undo, setUndo] = useState<Undo | null>(null);
@@ -344,13 +349,25 @@ function TodayLoaded({
         </h1>
       </header>
 
-      <OrbitDay
-        day={{
-          practices: view.cards.map((c) => ({ id: c.item.item_id, done: c.status !== null })),
-          rest: view.rest,
-        }}
-        label={view.rest ? t('ui.restDay') : t('ui.orbitDay', { done: view.done, count: view.cards.length })}
-      />
+      <div className="today-orbit">
+        <OrbitDay
+          day={{
+            practices: view.cards.map((c) => ({ id: c.item.item_id, done: c.status !== null })),
+            rest: view.rest,
+          }}
+          label={
+            view.rest ? t('ui.restDay') : t('ui.orbitDay', { done: view.done, count: view.cards.length })
+          }
+          glow={glow}
+        />
+        <div className="today-points">
+          <QuietBoundary>
+            <Suspense fallback={null}>
+              <TodayPoints day={data.day} view={view} onGlow={setGlow} />
+            </Suspense>
+          </QuietBoundary>
+        </div>
+      </div>
 
       {view.rest ? (
         <section className="today-rest" aria-labelledby="today-rest-title">
@@ -423,6 +440,12 @@ function TodayLoaded({
           </Button>
         </>
       )}
+
+      <QuietBoundary>
+        <Suspense fallback={null}>
+          <TodayMilestone day={data.day} view={view} />
+        </Suspense>
+      </QuietBoundary>
 
       <Snackbar
         message={undo?.message ?? null}

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { signOut } from '@/adapters/auth';
@@ -11,6 +11,9 @@ import { ErrorState, Skeleton } from '@/ui/States';
 import { saveMe, setConsent, useMe, type MeData, type SaveResult } from './me/data';
 import { deleteMyAccount, leaveDeleted, type DeleteResult } from './me/deleteAccount';
 import { downloadMyData, type ExportResult } from './me/export';
+import { QuietBoundary } from '@/ui/QuietBoundary';
+
+const MeProgress = lazy(() => import('./points/screens').then((m) => ({ default: m.MeProgress })));
 
 /** Every IANA zone the browser knows, or just the current one where it can't list them. */
 function timeZones(current: string): string[] {
@@ -40,6 +43,12 @@ export function Me() {
       ) : (
         <Skeleton lines={4} label={t('ui.loading')} />
       )}
+      {/* After the settings, so nothing above them moves when it loads. */}
+      <QuietBoundary>
+        <Suspense fallback={null}>
+          <MeProgress />
+        </Suspense>
+      </QuietBoundary>
       <SignOut />
       <DeleteAccount />
     </main>
@@ -332,16 +341,18 @@ function SignOut() {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   return (
-    <Button
-      variant="secondary"
-      loading={busy}
-      onClick={() => {
-        setBusy(true);
-        void signOut();
-      }}
-    >
-      {t('me.signOut')}
-    </Button>
+    <div className="me-section">
+      <Button
+        variant="secondary"
+        loading={busy}
+        onClick={() => {
+          setBusy(true);
+          void signOut();
+        }}
+      >
+        {t('me.signOut')}
+      </Button>
+    </div>
   );
 }
 

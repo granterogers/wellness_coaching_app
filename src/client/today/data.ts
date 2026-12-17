@@ -80,6 +80,19 @@ export function useToday() {
   });
 }
 
+/** Today's list as last saved on this device, without loading it (for the points on other screens). */
+export function useSavedToday() {
+  const userId = localUserId();
+  return useQuery({
+    queryKey: clientKey('today'),
+    queryFn: () => {
+      if (!userId) throw new LoadFailed('session');
+      return loadToday(userId);
+    },
+    enabled: false,
+  });
+}
+
 /** The writes waiting on this device, kept current. */
 export function useWaitingWrites(): QueuedWrite[] {
   return useSyncExternalStore(onQueueChange, waitingWrites, waitingWrites);

@@ -1328,6 +1328,11 @@
     letter-spacing: var(--tracking-label);
     color: var(--color-muted);
   }
+  .today-orbit {
+    /* The orbit and its points line read as one. */
+    display: grid;
+    gap: var(--space-3);
+  }
   .today .orbit-day {
     justify-self: center;
   }
@@ -1362,6 +1367,104 @@
     font-size: var(--text-caption);
     line-height: var(--leading-caption);
     color: var(--color-muted);
+  }
+
+  /* Points (src/client/points/Points.tsx) */
+  .today-points {
+    /* Held open for the line, so the list doesn't move when it arrives. */
+    min-block-size: var(--leading-label);
+  }
+  .points-line {
+    display: flex;
+    justify-content: center;
+    gap: var(--space-2);
+    font-family: var(--font-mono);
+    font-size: var(--text-label);
+    line-height: var(--leading-label);
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-muted);
+  }
+  .points-total {
+    /* "+10" sits outside the flow, so the centred line doesn't move when it comes and goes. */
+    position: relative;
+  }
+  .points-gained {
+    position: absolute;
+    inset-inline-start: calc(100% + var(--space-2));
+    color: var(--color-accent);
+    animation: points-rise var(--dur-quick) var(--ease-standard) var(--dur-instant) both;
+  }
+  .milestone {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-3);
+    padding: var(--space-6) var(--space-4);
+    text-align: center;
+    background: var(--color-surface);
+    border: var(--hairline) solid var(--color-rule);
+    border-radius: var(--radius-card);
+    animation: points-rise var(--dur-standard) var(--ease-standard) both;
+  }
+  .milestone-mark {
+    inline-size: var(--glyph);
+    block-size: var(--glyph);
+    fill: none;
+    stroke: var(--color-accent);
+    stroke-width: var(--glyph-stroke);
+  }
+  .milestone-halo {
+    fill: var(--color-warm);
+    stroke: none;
+    opacity: var(--halo-opacity);
+  }
+  .milestone-point {
+    fill: var(--color-accent-fill);
+  }
+  .milestone-body {
+    color: var(--color-muted);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .week-streak-slot {
+    /* Held open for the streak line, so nothing below moves when it arrives. */
+    min-block-size: var(--leading-secondary);
+  }
+  .week-streak {
+    text-align: center;
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .progress-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-6);
+  }
+  .progress-facts dt {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    color: var(--color-muted);
+  }
+  .progress-facts dd {
+    font-variant-numeric: tabular-nums;
+  }
+  @keyframes points-rise {
+    from {
+      opacity: 0;
+      transform: translateY(var(--rise));
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .points-gained,
+    .milestone {
+      animation-name: points-fade;
+    }
+  }
+  @keyframes points-fade {
+    from {
+      opacity: 0;
+    }
   }
 
   /* Me */
@@ -1866,6 +1969,19 @@
   }
   .orbit-halo[data-done='true'] {
     opacity: var(--halo-opacity);
+  }
+  .orbit-wash {
+    /* The level (OrbitDay's glow): faint at level 1, warmest from level 10. It moves once the
+       ring has filled. */
+    fill: var(--color-warm);
+    opacity: calc(
+      var(--orbit-wash-min) + (var(--orbit-wash-max) - var(--orbit-wash-min)) * var(--orbit-glow, 0)
+    );
+    transition: opacity var(--dur-gentle) var(--ease-standard) var(--dur-gentle);
+  }
+  .orbit[data-rest] .orbit-wash {
+    /* A rest day stays the quietest ring, whatever the level. */
+    opacity: var(--orbit-wash-min);
   }
 }
 

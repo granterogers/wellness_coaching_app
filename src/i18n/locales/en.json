@@ -477,5 +477,39 @@
     "interrupted": "The recording stopped. You can send what there is, or cancel.",
     "empty": "Nothing was recorded. Try again in a moment.",
     "tooLarge": "That note is too big to send. Try a shorter one."
+  },
+  "points": {
+    "line_one": "Level {{level}} · {{points}} point",
+    "line_other": "Level {{level}} · {{points}} points",
+    "gainedShort": "+{{count}}",
+    "gained_one": "{{count}} point earned, {{total}} in all",
+    "gained_other": "{{count}} points earned, {{total}} in all",
+    "milestone": {
+      "level": "Level {{level}}",
+      "levelBody1": "Your practice is taking shape.",
+      "levelBody2": "This is becoming yours.",
+      "levelBody3": "Quietly, steadily, it adds up.",
+      "weeks_one": "{{count}} week in a row",
+      "weeks_other": "{{count}} weeks in a row",
+      "weeksBody": "Steady weeks add up.",
+      "days_one": "{{count}} day in a row",
+      "days_other": "{{count}} days in a row",
+      "daysBody": "One day at a time.",
+      "close": "Thanks"
+    },
+    "streak": {
+      "weeks_one": "{{count}} week in a row",
+      "weeks_other": "{{count}} weeks in a row",
+      "days_one": "{{count}} day in a row",
+      "days_other": "{{count}} days in a row",
+      "freshWeek": "Every week is a fresh start",
+      "freshDay": "Every day is a fresh start"
+    },
+    "me": {
+      "title": "Your progress",
+      "level": "Level",
+      "points": "Points",
+      "streak": "Best streak"
+    }
   }
 }

@@ -128,6 +128,9 @@
   --disabled-opacity: 0.45;
   --busy-opacity: 0.8;
   --halo-opacity: 0.35;
+  /* The level's warm wash inside Today's ring, level 1 to level 10 and up. */
+  --orbit-wash-min: 0.06;
+  --orbit-wash-max: 0.26;
   --breath-dim-opacity: 0.45;
   --hover-brightness: 1.06;
 
@@ -235,6 +238,8 @@
     --shadow-sheet: none;
     /* Honey on moss at the light theme's 35% reads as a muddy rim; stronger reads as a glow. */
     --halo-opacity: 0.55;
+    --orbit-wash-min: 0.06;
+    --orbit-wash-max: 0.25;
   }
 }
 
@@ -269,6 +274,8 @@
   --image-dim: 8%;
   --shadow-sheet: none;
   --halo-opacity: 0.55;
+  --orbit-wash-min: 0.06;
+  --orbit-wash-max: 0.25;
 }
 
 /* Metric-matched fallbacks (size/ascent/descent from the font files vs Arial, Times, Courier). */

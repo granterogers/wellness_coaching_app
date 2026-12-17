@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { arcStroke, practiceArcs, ringPoints, weekLayout } from '@/shared/orbit';
 
 /**
@@ -89,22 +90,37 @@ function Ring({
   );
 }
 
+/**
+ * `glow` (0–1), when given, is the client's level, shown as a warm wash inside the ring that grows
+ * brighter, never as a bar (DECISIONS 2026-12-17). It shows at rest too, whatever is done.
+ */
 export function OrbitDay({
   day,
   label,
   size = 'day',
+  glow,
 }: {
   day: OrbitDayData;
   label: string;
   size?: 'day' | 'mini';
+  glow?: number;
 }) {
+  const geometry = GEOMETRY[size];
   return (
     <svg
       className={`orbit orbit-${size}`}
+      style={
+        glow === undefined ? undefined : ({ '--orbit-glow': Math.min(1, Math.max(0, glow)) } as CSSProperties)
+      }
       viewBox={`0 0 ${VIEW} ${VIEW}`}
+      data-rest={day.rest || undefined}
       {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
     >
-      <Ring day={day} today {...GEOMETRY[size]} />
+      {/* Out to the ring's centre line, so the ring is its edge. */}
+      {glow !== undefined && (
+        <circle className="orbit-wash" cx={C} cy={C} r={geometry.r} data-testid="orbit-wash" />
+      )}
+      <Ring day={day} today {...geometry} />
     </svg>
   );
 }

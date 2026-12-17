@@ -125,6 +125,8 @@ Built in `src/ui/Orbit.tsx` on the geometry in `src/shared/orbit.ts`.
 - **Rest day**: a dashed `--color-rule-strong` ring with no points, never "missed". A day with no
   practices is an empty ring.
 - **Today** in the week view has a `--color-rule-strong` track.
+- **Level**: a warm wash inside Today's ring, faint at level 1 and warmest from level 10
+  (`--orbit-wash-min`/`--orbit-wash-max`); it moves only after the ring has filled.
 - No percentages. A weekly streak and points are shown apart from the orbit (DECISIONS 2026-12-17). One image per orbit with the plain fact as its accessible name
   ("2 of 3 practices done today"), written by the screen in the user's language.
 
