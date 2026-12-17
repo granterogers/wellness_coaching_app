@@ -295,8 +295,11 @@
     accent-color: var(--color-accent);
     cursor: pointer;
   }
-  .choice-input:focus-visible {
-    outline: none;
+  /* The row draws the ring where :has() works; elsewhere the radio keeps its own. */
+  @supports selector(:has(*)) {
+    .choice-input:focus-visible {
+      outline: none;
+    }
   }
   .choice-text {
     display: grid;
@@ -919,6 +922,10 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-3);
+  }
+  /* Focus lands here after a save only to keep the place; it isn't a control, so no ring. */
+  .client-points-actions:focus {
+    outline: none;
   }
   .client-points-alert {
     color: var(--color-ink);

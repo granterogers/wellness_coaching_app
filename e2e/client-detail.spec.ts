@@ -269,6 +269,7 @@ async function openDetail(page: Page, path = '/coach', options: Options = {}) {
     settings: { streak_mode: 'weekly', weekly_target: 5, pause_days: 2 },
     saved: [] as unknown[],
     historyDown: options.historyDown ?? false,
+    status: options.gameStatus ?? 204,
   };
   await page.route(
     `${BACKEND}/rest/v1/client_settings*`,
@@ -293,7 +294,7 @@ async function openDetail(page: Page, path = '/coach', options: Options = {}) {
     record(async (route) => {
       const body = route.request().postDataJSON() as { mode: string; target: number; pauses: number };
       game.saved.push(body);
-      const status = options.gameStatus ?? 204;
+      const status = game.status;
       if (status < 300)
         game.settings = { streak_mode: body.mode, weekly_target: body.target, pause_days: body.pauses };
       await route.fulfill({
@@ -643,7 +644,16 @@ test.describe('client detail', () => {
     await expect(section.getByRole('radio', { name: 'Daily', exact: true })).toBeChecked();
     await section.getByText('Off', { exact: true }).click();
     await expect(section.getByRole('alert')).toHaveText('');
-    expect(game.saved).toEqual([{ client: ANA, mode: 'daily', target: 5, pauses: 2 }]);
+    // Back again, and the same choice saves.
+    game.status = 204;
+    await section.getByRole('button', { name: 'Save streak type' }).click();
+    await expect(section.getByRole('status')).toHaveText('Saved.');
+    await expect(section.getByRole('alert')).toHaveText('');
+    await expect(section.getByRole('definition').nth(2)).toHaveText('Off');
+    expect(game.saved).toEqual([
+      { client: ANA, mode: 'daily', target: 5, pauses: 2 },
+      { client: ANA, mode: 'none', target: 5, pauses: 2 },
+    ]);
   });
 
   test('points and streak: the history fails to load, the streak can still be set', async ({ page }) => {

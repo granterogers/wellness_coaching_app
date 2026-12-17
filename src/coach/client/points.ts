@@ -126,8 +126,8 @@ export function useSaveGameSettings(clientId: string) {
           weeklyTarget: s.target,
           pauseDays: s.pauses,
         });
+      // Only the settings: the history doesn't depend on them (points are scored here).
       void queryClient.invalidateQueries({ queryKey: settingsKey(clientId) });
-      void queryClient.invalidateQueries({ queryKey: historyKey(clientId) });
       // Refused: the link may have ended or paused elsewhere; the page reads its status again.
       if (result === 'refused') void queryClient.invalidateQueries({ queryKey: clientKey(clientId) });
     },

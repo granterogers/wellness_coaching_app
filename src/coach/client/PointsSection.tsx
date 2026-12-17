@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatLocale } from '@/i18n';
 import type { LinkStatus } from '@/shared/flags';
@@ -46,12 +46,15 @@ export function PointsSection({
   const { t } = useTranslation();
   const titleId = useId();
   const editable = status === 'active' || status === 'paused';
-  const figures = seesLogs && startedOn !== null;
+  // A start after today (the client's zone moved west since) has nothing to score yet.
+  const figures = seesLogs && startedOn !== null && startedOn <= today;
   const settings = useCoachGameSettings(clientId, editable || figures);
   const history = useCoachHistory(clientId, startedOn, today, figures);
   const save = useSaveGameSettings(clientId);
   // The coach's unsaved choice; null shows what's stored.
   const [draft, setDraft] = useState<StreakChoice | null>(null);
+  // The button is disabled once saved (nothing left to change), so focus goes to the answer.
+  const answer = useRef<HTMLDivElement>(null);
   // Keyed per answer, so the same answer twice is announced twice.
   const [result, setResult] = useState<{ value: SaveSettingsResult; n: number } | null>(null);
   if (!editable && !figures) return null;
@@ -114,6 +117,7 @@ export function PointsSection({
               onSuccess: (value) => {
                 if (value === 'saved') setDraft(null);
                 setResult((r) => ({ value, n: (r?.n ?? 0) + 1 }));
+                answer.current?.focus();
               },
             });
           }}
@@ -147,7 +151,7 @@ export function PointsSection({
               />
             )}
           </fieldset>
-          <div className="client-points-actions">
+          <div className="client-points-actions" ref={answer} tabIndex={-1}>
             <Button type="submit" variant="secondary" loading={save.isPending} disabled={!changed}>
               {t('coach.points.save')}
             </Button>
