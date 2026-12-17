@@ -3,7 +3,7 @@
 -- Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(42);
+select plan(55);
 
 -- Coach C, unlinked coach C2. A active with consent, P paused with consent, N active without
 -- consent, W active and withdrew consent, I invited, E ended on 4 November (consent), U unlinked.
@@ -37,7 +37,9 @@ insert into public.coach_clients (coach_id, client_id, status, started_on, ends_
   ('00000000-0000-4000-8000-0000000006c0', '00000000-0000-4000-8000-0000000006b3', 'active', '2026-10-01', null, null),
   ('00000000-0000-4000-8000-0000000006c0', '00000000-0000-4000-8000-0000000006b4', 'active', '2026-10-01', null, null),
   ('00000000-0000-4000-8000-0000000006c0', '00000000-0000-4000-8000-0000000006b5', 'invited', null, null, null),
-  ('00000000-0000-4000-8000-0000000006c0', '00000000-0000-4000-8000-0000000006b7', 'ended', '2026-10-01', '2026-11-04', '2026-11-05 00:00Z');
+  ('00000000-0000-4000-8000-0000000006c0', '00000000-0000-4000-8000-0000000006b7', 'ended', '2026-10-01', '2026-11-04', '2026-11-05 00:00Z'),
+  -- Then C2 coaches E, from 10 November.
+  ('00000000-0000-4000-8000-0000000006c9', '00000000-0000-4000-8000-0000000006b7', 'active', '2026-11-10', null, null);
 insert into public.consents (user_id, kind, granted, policy_version) values
   ('00000000-0000-4000-8000-0000000006b1', 'health_data', true, '2026-12'),
   ('00000000-0000-4000-8000-0000000006b2', 'health_data', true, '2026-12'),
@@ -46,9 +48,10 @@ insert into public.consents (user_id, kind, granted, policy_version) values
   ('00000000-0000-4000-8000-0000000006b7', 'health_data', true, '2026-12');
 insert into public.consents (user_id, kind, granted, policy_version) values
   ('00000000-0000-4000-8000-0000000006b4', 'health_data', false, '2026-12');
--- A records voice notes, so agreed to them.
+-- A and E record voice notes, so agreed to them.
 insert into public.consents (user_id, kind, granted, policy_version) values
-  ('00000000-0000-4000-8000-0000000006b1', 'voice_notes', true, '2026-12');
+  ('00000000-0000-4000-8000-0000000006b1', 'voice_notes', true, '2026-12'),
+  ('00000000-0000-4000-8000-0000000006b7', 'voice_notes', true, '2026-12');
 -- Consent dates (consents_stamp stamps now(), so set them with triggers off): everyone agreed on
 -- 1 October and W withdrew on 1 November. A paused logging from Tuesday 17 November (10:00) to
 -- Thursday the 19th (15:00), London time.
@@ -63,7 +66,8 @@ insert into public.practices (id, coach_id, type, title_en, title_es, duration_m
   ('00000000-0000-4000-8000-0000000006f1', '00000000-0000-4000-8000-0000000006c0', 'meditation', 'Sit', 'Sentarse', 10),
   ('00000000-0000-4000-8000-0000000006f2', '00000000-0000-4000-8000-0000000006c0', 'breathwork', 'Breathe', 'Respirar', 5),
   ('00000000-0000-4000-8000-0000000006f3', '00000000-0000-4000-8000-0000000006c0', 'mobility', 'Walk', 'Caminar', 20),
-  ('00000000-0000-4000-8000-0000000006f4', '00000000-0000-4000-8000-0000000006c0', 'mantra', 'Chant', 'Cantar', 10);
+  ('00000000-0000-4000-8000-0000000006f4', '00000000-0000-4000-8000-0000000006c0', 'mantra', 'Chant', 'Cantar', 10),
+  ('00000000-0000-4000-8000-0000000006f5', '00000000-0000-4000-8000-0000000006c9', 'yoga', 'Flow', 'Fluir', 20);
 -- A, week of Monday 2 November 2026: the programme starts on the Tuesday; an earlier one ended on
 -- the Monday; a draft never counts. Sit daily, Breathe on weekdays, Chant twice a week.
 insert into public.programmes (id, coach_id, client_id, title, starts_on, ends_on, status) values
@@ -72,7 +76,8 @@ insert into public.programmes (id, coach_id, client_id, title, starts_on, ends_o
   ('00000000-0000-4000-8000-0000000006e3', '00000000-0000-4000-8000-0000000006c0', '00000000-0000-4000-8000-0000000006b1', 'Draft', '2026-11-03', '2026-11-30', 'draft'),
   ('00000000-0000-4000-8000-0000000006e4', '00000000-0000-4000-8000-0000000006c0', '00000000-0000-4000-8000-0000000006b3', 'N', '2026-11-03', '2026-11-30', 'active'),
   ('00000000-0000-4000-8000-0000000006e5', '00000000-0000-4000-8000-0000000006c0', '00000000-0000-4000-8000-0000000006b4', 'W', '2026-11-03', '2026-11-30', 'active'),
-  ('00000000-0000-4000-8000-0000000006e6', '00000000-0000-4000-8000-0000000006c0', '00000000-0000-4000-8000-0000000006b7', 'E', '2026-11-03', '2026-11-04', 'ended');
+  ('00000000-0000-4000-8000-0000000006e6', '00000000-0000-4000-8000-0000000006c0', '00000000-0000-4000-8000-0000000006b7', 'E', '2026-11-03', '2026-11-04', 'ended'),
+  ('00000000-0000-4000-8000-0000000006e7', '00000000-0000-4000-8000-0000000006c9', '00000000-0000-4000-8000-0000000006b7', 'E2', '2026-11-10', '2026-11-30', 'active');
 insert into public.programme_items (id, programme_id, practice_id, cadence, days_of_week, times_per_week, time_of_day, sort_order, valid_from) values
   ('00000000-0000-4000-8000-0000000006d1', '00000000-0000-4000-8000-0000000006e1', '00000000-0000-4000-8000-0000000006f1', 'daily', null, null, 'morning', 1, '2026-11-03'),
   ('00000000-0000-4000-8000-0000000006d2', '00000000-0000-4000-8000-0000000006e1', '00000000-0000-4000-8000-0000000006f2', 'weekdays', null, null, 'evening', 1, '2026-11-03'),
@@ -81,7 +86,8 @@ insert into public.programme_items (id, programme_id, practice_id, cadence, days
   ('00000000-0000-4000-8000-0000000006d5', '00000000-0000-4000-8000-0000000006e3', '00000000-0000-4000-8000-0000000006f3', 'daily', null, null, 'morning', 1, '2026-11-03'),
   ('00000000-0000-4000-8000-0000000006d6', '00000000-0000-4000-8000-0000000006e4', '00000000-0000-4000-8000-0000000006f1', 'daily', null, null, 'morning', 1, '2026-11-03'),
   ('00000000-0000-4000-8000-0000000006d7', '00000000-0000-4000-8000-0000000006e5', '00000000-0000-4000-8000-0000000006f1', 'daily', null, null, 'morning', 1, '2026-11-03'),
-  ('00000000-0000-4000-8000-0000000006d8', '00000000-0000-4000-8000-0000000006e6', '00000000-0000-4000-8000-0000000006f1', 'daily', null, null, 'morning', 1, '2026-11-03');
+  ('00000000-0000-4000-8000-0000000006d8', '00000000-0000-4000-8000-0000000006e6', '00000000-0000-4000-8000-0000000006f1', 'daily', null, null, 'morning', 1, '2026-11-03'),
+  ('00000000-0000-4000-8000-0000000006d9', '00000000-0000-4000-8000-0000000006e7', '00000000-0000-4000-8000-0000000006f5', 'daily', null, null, 'morning', 1, '2026-11-10');
 insert into public.completions (id, client_id, programme_item_id, scheduled_for, tz, status, completed_at, client_generated_id)
 overriding system value values
   (600001, '00000000-0000-4000-8000-0000000006b1', '00000000-0000-4000-8000-0000000006d4', '2026-11-02', 'UTC', 'done', '2026-11-02 08:00Z', gen_random_uuid()),
@@ -95,7 +101,10 @@ overriding system value values
   (600008, '00000000-0000-4000-8000-0000000006b3', '00000000-0000-4000-8000-0000000006d6', '2026-11-03', 'UTC', 'done', '2026-11-03 08:00Z', gen_random_uuid()),
   (600009, '00000000-0000-4000-8000-0000000006b4', '00000000-0000-4000-8000-0000000006d7', '2026-11-03', 'UTC', 'done', '2026-11-03 08:00Z', gen_random_uuid()),
   (600010, '00000000-0000-4000-8000-0000000006b7', '00000000-0000-4000-8000-0000000006d8', '2026-11-03', 'UTC', 'done', '2026-11-03 08:00Z', gen_random_uuid()),
-  (600011, '00000000-0000-4000-8000-0000000006b7', '00000000-0000-4000-8000-0000000006d8', '2026-11-04', 'UTC', 'done', '2026-11-04 08:00Z', gen_random_uuid());
+  (600011, '00000000-0000-4000-8000-0000000006b7', '00000000-0000-4000-8000-0000000006d8', '2026-11-04', 'UTC', 'done', '2026-11-04 08:00Z', gen_random_uuid()),
+  (600012, '00000000-0000-4000-8000-0000000006b7', '00000000-0000-4000-8000-0000000006d9', '2026-11-10', 'UTC', 'done', '2026-11-10 08:00Z', gen_random_uuid()),
+  -- Sit ticked for the 18th once logging reopened, a day logging was paused: scores nothing.
+  (600013, '00000000-0000-4000-8000-0000000006b1', '00000000-0000-4000-8000-0000000006d1', '2026-11-18', 'UTC', 'done', '2026-11-20 08:00Z', gen_random_uuid());
 -- Feelings: Sit on the 3rd with a note, Breathe on the 3rd with a voice note only, Chant on the
 -- 3rd with neither, Sit on the 4th with a voice note that stands alone (not on this feeling).
 insert into public.feedback (id, completion_id, client_id, mood, note, client_generated_id, created_at)
@@ -104,13 +113,17 @@ overriding system value values
   (600102, 600003, '00000000-0000-4000-8000-0000000006b1', 3, null, gen_random_uuid(), '2026-11-03 18:05Z'),
   (600103, 600004, '00000000-0000-4000-8000-0000000006b1', 2, null, gen_random_uuid(), '2026-11-03 12:05Z'),
   (600104, 600010, '00000000-0000-4000-8000-0000000006b7', 4, null, gen_random_uuid(), '2026-11-03 08:05Z'),
-  (600105, 600011, '00000000-0000-4000-8000-0000000006b7', 4, null, gen_random_uuid(), '2026-11-05 08:05Z');
+  (600105, 600011, '00000000-0000-4000-8000-0000000006b7', 4, null, gen_random_uuid(), '2026-11-05 08:05Z'),
+  (600106, 600012, '00000000-0000-4000-8000-0000000006b7', 5, null, gen_random_uuid(), '2026-11-10 08:05Z'),
+  (600107, 600013, '00000000-0000-4000-8000-0000000006b1', 4, 'Late', gen_random_uuid(), '2026-11-20 08:05Z');
 insert into public.voice_notes (feedback_id, client_id, storage_path, duration_sec, mime_type, client_generated_id, created_at) values
   (600102, '00000000-0000-4000-8000-0000000006b1', '00000000-0000-4000-8000-0000000006b1/00000000-0000-4000-8000-000000000601.m4a', 10, 'audio/mp4', gen_random_uuid(), '2026-11-03 18:06Z'),
-  (null, '00000000-0000-4000-8000-0000000006b1', '00000000-0000-4000-8000-0000000006b1/00000000-0000-4000-8000-000000000602.m4a', 10, 'audio/mp4', gen_random_uuid(), '2026-11-04 09:00Z');
+  (null, '00000000-0000-4000-8000-0000000006b1', '00000000-0000-4000-8000-0000000006b1/00000000-0000-4000-8000-000000000602.m4a', 10, 'audio/mp4', gen_random_uuid(), '2026-11-04 09:00Z'),
+  (600106, '00000000-0000-4000-8000-0000000006b7', '00000000-0000-4000-8000-0000000006b7/00000000-0000-4000-8000-000000000603.m4a', 10, 'audio/mp4', gen_random_uuid(), '2026-11-10 08:06Z');
 insert into public.rest_days (client_id, local_date, created_at) values
   ('00000000-0000-4000-8000-0000000006b1', '2026-11-08', '2026-11-08 07:00Z'),
-  ('00000000-0000-4000-8000-0000000006b7', '2026-11-04', '2026-11-04 07:00Z');
+  ('00000000-0000-4000-8000-0000000006b7', '2026-11-04', '2026-11-04 07:00Z'),
+  ('00000000-0000-4000-8000-0000000006b7', '2026-11-11', '2026-11-11 07:00Z');
 
 create function pg_temp.login(uid uuid, aal text default 'aal1') returns void language sql as $$
   select set_config('request.jwt.claims',
@@ -203,6 +216,28 @@ select throws_ok($$update public.client_settings set weekly_target = 1, pause_da
   '42501', null, 'A can''t change their target or pauses');
 select throws_ok($$select public.set_game_settings('00000000-0000-4000-8000-0000000006b1', 'daily', 3::smallint, 1::smallint)$$,
   '42501', null, 'A can''t set their own game settings through the RPC');
+select is((select count(*) from public.progress_days(null, '2026-11-02', '2026-11-08')), 0::bigint, 'no client: no rows');
+reset role;
+select pg_temp.login('00000000-0000-4000-8000-0000000006b1', 'aal2');
+select throws_ok($$select public.set_game_settings('00000000-0000-4000-8000-0000000006b1', 'daily', 3::smallint, 1::smallint)$$,
+  '42501', null, 'nor at AAL2: only a coach may');
+reset role;
+select pg_temp.login('00000000-0000-4000-8000-0000000006b2');
+select throws_ok($$insert into public.client_settings (client_id, streak_mode) values ('00000000-0000-4000-8000-0000000006b2', 'daily')
+                   on conflict (client_id) do update set streak_mode = excluded.streak_mode$$,
+  '42501', null, 'P (no settings row yet) can''t create one with a streak mode');
+reset role;
+select pg_temp.login('00000000-0000-4000-8000-0000000006b7');
+select is(pg_temp.progress('00000000-0000-4000-8000-0000000006b7', '2026-11-03', '2026-11-04'),
+  array['2026-11-03:1/1/0/1/0:false', '2026-11-04:1/1/0/1/0:true'], 'an ended client still reads their own days, in full');
+reset role;
+select set_config('request.jwt.claims', '{"role":"authenticated","aal":"aal2"}', true);
+set local role authenticated;
+select is((select count(*) from public.progress_days('00000000-0000-4000-8000-0000000006b1', '2026-11-02', '2026-11-08')), 0::bigint,
+  'a token with no subject: no rows, not a run of missed days');
+select is((select row(practised_days, scheduled_days)::text from public.consistency('00000000-0000-4000-8000-0000000006b1', '2026-11-02', '2026-11-08')),
+  '(,)', 'and consistency answers nulls for it, as documented, not 0 of 0');
+reset role;
 
 -- ---------------------------------------------------------------------------------------------
 -- The coach
@@ -217,11 +252,18 @@ select is(pg_temp.progress('00000000-0000-4000-8000-0000000006b1', '2026-11-18',
   array['2026-11-18:0/0/0/0/0:false'], 'and the paused day the same way');
 select is(pg_temp.progress('00000000-0000-4000-8000-0000000006b3', '2026-11-03', '2026-11-04'), '{}'::text[],
   'without consent: no rows, not a run of missed days');
+select is(pg_temp.progress('00000000-0000-4000-8000-0000000006b5', '2026-11-03', '2026-11-04'), '{}'::text[],
+  'an invited client (profile and status only): no rows, consent or not');
+select is(pg_temp.progress('00000000-0000-4000-8000-0000000006b2', '2026-11-03', '2026-11-04'),
+  array['2026-11-03:0/0/0/0/0:false', '2026-11-04:0/0/0/0/0:false'], 'a paused client''s days (nothing asked here)');
 select is(pg_temp.progress('00000000-0000-4000-8000-0000000006b4', '2026-11-03', '2026-11-04'), '{}'::text[],
   'consent withdrawn later: the same');
 select is(pg_temp.progress('00000000-0000-4000-8000-0000000006b7', '2026-11-03', '2026-11-05'),
   array['2026-11-03:1/1/0/1/0:false', '2026-11-04:1/1/0/0/0:true', '2026-11-05:0/0/0/0/0:false'],
   'an ended link: what was recorded before it ended (a feeling saved after it is not counted)');
+select is(pg_temp.progress('00000000-0000-4000-8000-0000000006b7', '2026-11-09', '2026-11-11'),
+  array['2026-11-09:0/0/0/0/0:false', '2026-11-10:0/0/0/0/0:false', '2026-11-11:0/0/0/0/0:false'],
+  'nothing from the next coach''s time: no practice, tick, feeling, note or rest day after the end');
 select lives_ok($$select public.set_game_settings('00000000-0000-4000-8000-0000000006b1', 'protected', 3::smallint, 4::smallint)$$,
   'the coach sets an active client''s game settings');
 select is(pg_temp.settings('00000000-0000-4000-8000-0000000006b1'), 'protected,3,4', 'and they are stored');
@@ -250,6 +292,11 @@ select is(pg_temp.progress('00000000-0000-4000-8000-0000000006b1', '2026-11-03',
   'and the coach without MFA reads no days');
 reset role;
 select pg_temp.login('00000000-0000-4000-8000-0000000006c9', 'aal2');
+select is(pg_temp.progress('00000000-0000-4000-8000-0000000006b7', '2026-11-09', '2026-11-11'),
+  array['2026-11-09:0/0/0/0/0:false', '2026-11-10:1/1/0/1/1:false', '2026-11-11:1/0/0/0/0:true'],
+  'E''s next coach counts their own programme, with its feeling, voice note and rest day');
+select is(pg_temp.progress_counts('00000000-0000-4000-8000-0000000006b7', '2026-11-03', '2026-11-04'),
+  array['2026-11-03:0/0/0', '2026-11-04:0/0/0'], 'and none of the former coach''s programme');
 select throws_ok($$select public.set_game_settings('00000000-0000-4000-8000-0000000006b1', 'daily', 3::smallint, 1::smallint)$$,
   '42501', null, 'another coach can''t set them');
 select is(pg_temp.progress('00000000-0000-4000-8000-0000000006b1', '2026-11-03', '2026-11-03'), '{}'::text[],
@@ -264,6 +311,11 @@ select pg_temp.login('00000000-0000-4000-8000-0000000006c0', 'aal2');
 select is(pg_temp.progress('00000000-0000-4000-8000-0000000006b1', '2026-11-03', '2026-11-03'),
   array['2026-11-03:3/2/1/3/1:false'], 'a voice note the coach may no longer hear doesn''t count for the coach');
 reset role;
+
+select ok(not has_function_privilege('service_role', 'public.progress_days(uuid, date, date)', 'execute'),
+  'service_role (which skips RLS) can''t call progress_days');
+select ok(not has_function_privilege('service_role', 'public.set_game_settings(uuid, text, smallint, smallint)', 'execute'),
+  'nor set_game_settings');
 
 select * from finish();
 rollback;

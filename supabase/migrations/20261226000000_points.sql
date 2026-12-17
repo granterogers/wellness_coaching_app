@@ -42,12 +42,22 @@ comment on function public.set_game_settings(uuid, text, smallint, smallint) is 
 revoke all on function public.set_game_settings(uuid, text, smallint, smallint) from public, anon, service_role;
 grant execute on function public.set_game_settings(uuid, text, smallint, smallint) to authenticated;
 
+-- Whether the caller may see a client's ticks: false, never null, when there is no client or no
+-- signed-in subject (a null let callers past `if not ...` guards, so consistency answered 0 of 0
+-- instead of its documented nulls).
+create or replace function app.sees_logs(client uuid) returns boolean
+language sql stable
+set search_path = ''
+as $$
+  select coalesce(sees_logs.client = (select auth.uid()) or app.coach_reads_health(sees_logs.client), false)
+$$;
+
 -- One row per day of a range (at most 366 days), for scoring: practices due (live and ended
 -- programmes, as week_items lists them), ticked done, ticked partly, ticks with a feeling, ticks
 -- with a note (written, or a voice note on that feeling), and whether it was a rest day. Days with
 -- nothing due come back with due 0, and so do days logging was paused (health-data consent
--- withdrawn all day, in the client's zone), as nothing could be ticked: they read as nothing asked,
--- never missed. SECURITY INVOKER: the caller's RLS applies, so a coach reads only what consent and
+-- withdrawn all day, in the client's zone): nothing could be ticked then, so they read as nothing
+-- asked, never missed, and a tick backfilled later scores nothing either. SECURITY INVOKER: the caller's RLS applies, so a coach reads only what consent and
 -- the link's window allow. A caller who can't see the client's ticks gets no rows, never a run of
 -- empty days that would read as missed.
 create function public.progress_days(client uuid, from_date date, to_date date)
@@ -66,7 +76,7 @@ begin
      or to_date < from_date or to_date - from_date > 365 then
     raise exception 'pick a range of 1 to 366 days' using errcode = '22023';
   end if;
-  if not app.sees_logs(progress_days.client) then
+  if progress_days.client is null or not app.sees_logs(progress_days.client) then
     return;
   end if;
   -- due_items reads at most 91 days a call.
@@ -101,11 +111,11 @@ begin
         cross join lateral (select g.day::date::timestamp at time zone zone as starts,
                                    (g.day::date + 1)::timestamp at time zone zone as ends) b)
     select d.day,
-           case when d.open then count(s.item_id)::integer else 0 end,
-           (count(*) filter (where s.status = 'done'))::integer,
-           (count(*) filter (where s.status = 'partial'))::integer,
-           count(s.feedback_id)::integer,
-           (count(*) filter (where s.feedback_id is not null and s.noted))::integer,
+           (count(s.item_id) filter (where d.open))::integer,
+           (count(*) filter (where d.open and s.status = 'done'))::integer,
+           (count(*) filter (where d.open and s.status = 'partial'))::integer,
+           (count(s.feedback_id) filter (where d.open))::integer,
+           (count(*) filter (where d.open and s.feedback_id is not null and s.noted))::integer,
            exists (select 1 from public.rest_days r where r.client_id = progress_days.client and r.local_date = d.day)
       from days d
       left join scored s on s.day = d.day

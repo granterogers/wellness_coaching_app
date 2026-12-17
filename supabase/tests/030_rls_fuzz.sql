@@ -21,7 +21,7 @@
 -- refusal is the database saying no, not a broken query. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(23);
+select plan(26);
 
 select setseed(0.20261216);
 -- Storage blocks deletes from SQL unless the Storage API's flag is set: set it, so storage deletes
@@ -258,7 +258,8 @@ begin
 end $$;
 
 -- May this actor `op` (update, delete, insert) this row? Clients write only their own rows: their
--- profile and settings always; health data only while coaching is open (invited, active, paused) and
+-- profile and settings always (settings: only reminders and theme, pinned below; the game settings
+-- are the coach's); health data only while coaching is open (invited, active, paused) and
 -- with health-data consent, voice notes also with voice-note consent (a note's row and file can be
 -- cleared away any time); a consent grant for health data only while coaching is open. A coach (AAL2)
 -- writes only their own practices, and programmes and items of clients still coached. Everything
@@ -723,6 +724,42 @@ create function pg_temp.summary_want(a fuzz_actor, client uuid) returns jsonb la
                 and (tick.row_data ->> 'scheduled_for')::date between win.today - 27 and win.today))
 $$;
 create temp table fuzz_figures (kind text, actor uuid, aal text, client uuid, got jsonb, want jsonb);
+
+-- The same for progress_days over the last year, for every reader allowed to call it on a client
+-- (the client themselves, and coaches at AAL2 with an accepted link): the rest days it flags are
+-- exactly the ones the oracle lets that reader see, and its feelings and notes never outnumber the
+-- feedback and voice notes they may see.
+create function pg_temp.progress_as(a fuzz_actor, aal text, client uuid) returns jsonb language plpgsql as $$
+declare got jsonb;
+begin
+  begin
+    perform pg_temp.act_as(a, aal);
+    select jsonb_build_object(
+             'rest', coalesce(jsonb_agg(p.day order by p.day) filter (where p.rest), '[]'),
+             'feelings', coalesce(sum(p.feelings), 0), 'notes', coalesce(sum(p.notes), 0))
+      into got from public.progress_days(client, current_date - 365, current_date) p;
+    raise exception using errcode = 'FZ007', message = got::text;
+  exception
+    when sqlstate 'FZ007' then got := sqlerrm::jsonb;
+  end;
+  return got;
+end $$;
+create function pg_temp.progress_want(a fuzz_actor, client uuid) returns jsonb language sql stable as $$
+  with seen as (select f.* from fuzz_row f where f.owner = client and pg_temp.may_see(a, f))
+  select jsonb_build_object(
+    'rest', (select coalesce(jsonb_agg(d order by d), '[]') from (
+               select distinct (row_data ->> 'local_date')::date as d from seen
+                where rel = 'public.rest_days' and (row_data ->> 'local_date')::date between current_date - 365 and current_date) x),
+    'feedback', (select count(*) from seen where rel = 'public.feedback'),
+    'notes', (select count(*) from seen where rel = 'public.feedback' and row_data ->> 'note' is not null)
+           + (select count(*) from seen where rel = 'public.voice_notes'))
+$$;
+create temp table fuzz_progress (kind text, actor uuid, aal text, client uuid, got jsonb, want jsonb);
+insert into fuzz_progress
+  select a.kind, a.id, l.aal, p.id, pg_temp.progress_as(a, l.aal, p.id), pg_temp.progress_want(a, p.id)
+    from fuzz_actor a cross join lateral (select coalesce(a.aal, 'aal1') as aal) l(aal)
+    join public.profiles p on p.role = 'client'
+   where p.id = a.id or (a.kind = 'coach' and a.aal = 'aal2' and pg_temp.link(a.id, p.id) in ('active', 'paused', 'ended'));
 insert into fuzz_figures
   select a.kind, a.id, l.aal, (g ->> 'client')::uuid, g - 'client', pg_temp.summary_want(a, (g ->> 'client')::uuid) - 'client'
     from fuzz_actor a cross join lateral (select coalesce(a.aal, 'aal1') as aal) l(aal)
@@ -738,6 +775,21 @@ select is(
                 count(*) filter (where (got ->> 'moods')::int > 0), count(distinct kind)] >= array[1, 2, 1, 2]::bigint[]
      from fuzz_figures),
   true, 'control: the roster''s figures were compared on rows with voice notes, activity and feelings, for coaches and clients');
+select is(
+  (select array_agg(format('%s %s %s: got %s, want %s', kind, actor, client, got, want)) from fuzz_progress
+    where got -> 'rest' is distinct from want -> 'rest'
+       or (got ->> 'feelings')::int > (want ->> 'feedback')::int or (got ->> 'notes')::int > (want ->> 'notes')::int),
+  null, 'progress_days flags exactly the rest days each reader may see, and counts no more feelings or notes');
+select is(
+  (select array[count(*) filter (where jsonb_array_length(got -> 'rest') > 0), count(*) filter (where (got ->> 'feelings')::int > 0),
+                count(distinct kind)] >= array[2, 1, 2]::bigint[]
+     from fuzz_progress),
+  true, 'control: progress_days was compared on rest days and feelings, for coaches and clients');
+select set_eq(
+  $$ select column_name::text from information_schema.column_privileges
+      where table_schema = 'public' and table_name = 'client_settings' and grantee = 'authenticated'
+        and privilege_type in ('INSERT', 'UPDATE') $$,
+  array['reminders_enabled', 'theme'], 'clients may write only reminders and theme in their settings (game settings are the coach''s)');
 select is(
   (select array_agg(r.rel order by r.rel) from fuzz_rel r
     where (select count(distinct coalesce(f.owner, f.coach)) from fuzz_row f where f.rel = r.rel) < 2),

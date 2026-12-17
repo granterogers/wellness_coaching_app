@@ -280,6 +280,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Points in the database: game settings on `client_settings` (coach-only `set_game_settings`)
       and `progress_days` (per-day counts, ≤366 days, paused-logging days ask nothing); pgTAP
       `026_points.sql` + fuzz
+- [ ] Follow-up (rls-auditor, pre-existing): `consents_select_coach` and
+      `client_settings_select_coach` aren't limited to before `ended_at`, so a former coach still
+      reads consent events and settings (now game settings too) a later coach set
 - [ ] Points, next: client UI (points as a practice is ticked, level as the orbit's brightness,
       milestone cards, Week/Me); coach settings and a roster column; both languages
 

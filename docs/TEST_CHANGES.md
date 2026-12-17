@@ -193,5 +193,7 @@ false })` gives a client who hasn't been through it. No test or assertion change
   fuzz, as its list check requires: `progress_days` is read by every actor about every other client
   (one more count in each read outcome, so the expected "nothing" strings gain a `0`), and
   `set_game_settings` is tried by every actor on every client with its oracle (a coach at AAL2 on an
-  active or paused link, as for the rest allowance). Both names join the list of callable RPCs. No
-  assertion is removed or loosened.
+  active or paused link, as for the rest allowance). Both names join the list of callable RPCs.
+  Also new (plan 23 → 26): `progress_days` figures against the oracle for every allowed reader, its
+  control, and a pin on the `client_settings` columns clients may write; the client-write oracle's
+  comment now says settings means reminders and theme. No assertion is removed or loosened.
