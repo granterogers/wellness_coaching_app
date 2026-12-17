@@ -377,7 +377,13 @@ else may cost money without asking first.
 - 2026-12-15 · Accepted until Phase 5: the Storage API signs URLs for any lifetime, so "signed URLs
   ≤ 10 minutes" is enforced by the app, not the server. Phase 5's voice-note player signs through an
   Edge Function that checks AAL2 and consent and caps expiry at 600 s; the coach's direct read policy
-  on `storage.objects` goes then.
+  on `storage.objects` goes then. Done 2026-12-17: `voice-note-url` asks `voice_note_to_play` with the coach's
+  JWT (the checks of marking a note heard: AAL2, a link that lets them hear it then, voice-note
+  consent, nothing from before the latest withdrawal), signs only a `{client}/{uuid}.m4a|webm` path
+  for 600 s and answers the signed path, which the app joins to its project URL. A note whose upload
+  hasn't landed answers "not yet" (404) instead of a URL to nothing. The player fetches nothing until
+  Play, asks again when the URL is within a minute of expiring, plays one note at a time, offers 1.5×,
+  and a download when the browser can't play the format (Safari and WebM).
 - 2026-12-15 · What's due (brief §8): an item is due on a local date when its programme is live
   (active, `starts_on`..`ends_on`), the item version applies (`valid_from` ≤ day < `valid_to`) and
   its cadence says so. Twice-a-week style items (`times_per_week` N) are offered every day of the

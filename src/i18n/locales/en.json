@@ -218,7 +218,15 @@
       "keyMost": "Most done",
       "heatAfter": "After coaching ended",
       "endedNote": "Coaching ended on {{day}}, so these weeks end then.",
-      "feedZone": "Times in their time zone ({{zone}})"
+      "feedZone": "Times in their time zone ({{zone}})",
+      "play": "Play",
+      "pause": "Pause",
+      "playedOf": "{{at}} of {{total}}",
+      "fast": "1.5× speed",
+      "download": "Download it",
+      "cantPlay": "This browser can’t play it.",
+      "notYet": "Still on its way. Try again in a minute.",
+      "playFailed": "Couldn’t play it. Try again."
     },
     "points": {
       "title": "Points and streak",

@@ -219,6 +219,28 @@ interface Options {
   gameStatus?: number;
   /** Reads of the client's day-by-day history fail until the test brings them back. */
   historyDown?: boolean;
+  /** The answer voice-note-url gives (200 signs a URL to a short WAV). */
+  voiceUrlStatus?: number;
+}
+
+/** Three seconds of silence as a WAV (8 kHz, 16-bit mono): something every browser can play. */
+function silence(): Buffer {
+  const rate = 8000;
+  const data = rate * 2 * 3;
+  const b = Buffer.alloc(44 + data);
+  b.write('RIFF', 0);
+  b.writeUInt32LE(36 + data, 4);
+  b.write('WAVEfmt ', 8);
+  b.writeUInt32LE(16, 16);
+  b.writeUInt16LE(1, 20);
+  b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(rate, 24);
+  b.writeUInt32LE(rate * 2, 28);
+  b.writeUInt16LE(2, 32);
+  b.writeUInt16LE(16, 34);
+  b.write('data', 36);
+  b.writeUInt32LE(data, 40);
+  return b;
 }
 
 async function openDetail(page: Page, path = '/coach', options: Options = {}) {
@@ -325,10 +347,37 @@ async function openDetail(page: Page, path = '/coach', options: Options = {}) {
       await route.fulfill({ status, contentType: 'application/json', body: status < 300 ? '' : '{}' });
     }),
   );
+  // Voice-note playback: the function signs a path; the file is served from it.
+  const played = { asked: [] as unknown[], files: 0, status: options.voiceUrlStatus ?? 200 };
+  await page.route(`${BACKEND}/functions/v1/voice-note-url`, async (route) => {
+    if (route.request().method() === 'OPTIONS') {
+      await route.fulfill({
+        status: 204,
+        headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' },
+      });
+      return;
+    }
+    played.asked.push(route.request().postDataJSON());
+    const status = played.status;
+    const body =
+      status === 200
+        ? { path: '/storage/v1/object/sign/voice-notes/a1/71.m4a?token=t', expires_in: 600 }
+        : { error: status === 404 ? 'not_uploaded' : 'try_again' };
+    await route.fulfill({
+      status,
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': '*' },
+      body: JSON.stringify(body),
+    });
+  });
+  await page.route(`${BACKEND}/storage/v1/object/sign/voice-notes/**`, async (route) => {
+    played.files++;
+    await route.fulfill({ status: 200, contentType: 'audio/wav', body: silence() });
+  });
   const realtime = fakeRealtime();
   await page.routeWebSocket(/\/realtime\/v1\/websocket/, realtime.handler);
   await openSignedIn(page, coachSession('aal2', FACTORS), path);
-  return { attempted, asked, weeks, heard, voice, summary, realtime, game };
+  return { attempted, asked, weeks, heard, voice, summary, realtime, game, played };
 }
 
 test.describe('client detail', () => {
@@ -679,5 +728,50 @@ test.describe('client detail', () => {
       'Cada día que practica suma uno. Unos pocos días libres al mes no la cortan.',
     );
     await noSeriousAxeViolations(page);
+  });
+
+  test('a voice note plays from a URL asked for on Play, at 1.5× if the coach likes', async ({ page }) => {
+    const { played } = await openDetail(page, `/coach/clients/${ANA}`);
+    const feed = page.getByRole('region', { name: 'What they shared' });
+    const play = feed.getByRole('button', { name: 'Play' }).first();
+    await expect(play).toHaveAccessibleDescription('0:34');
+    // Nothing asked until Play.
+    expect(played.asked).toEqual([]);
+    await play.click();
+    await expect(feed.getByRole('button', { name: 'Pause' })).toBeVisible();
+    expect(played.asked).toEqual([{ note_id: 71 }]);
+    expect(played.files).toBeGreaterThan(0);
+    const fast = feed.getByRole('button', { name: '1.5× speed' });
+    await expect(fast).toHaveAttribute('aria-pressed', 'false');
+    await fast.click();
+    await expect(fast).toHaveAttribute('aria-pressed', 'true');
+    // Three seconds of audio at 1.5×: it ends, and Play comes back without asking again.
+    await expect(feed.getByRole('button', { name: 'Pause' })).toHaveCount(0);
+    await play.click();
+    await expect(feed.getByRole('button', { name: 'Pause' })).toHaveCount(1);
+    expect(played.asked).toHaveLength(1);
+    // Starting another note pauses this one.
+    await feed.getByRole('button', { name: 'Play' }).first().click();
+    await expect(feed.getByRole('button', { name: 'Pause' })).toHaveCount(1);
+    expect(played.asked).toEqual([{ note_id: 71 }, { note_id: 70 }]);
+  });
+
+  test('a voice note still uploading says so; a failed one says try again', async ({ page }) => {
+    const { played } = await openDetail(page, `/coach/clients/${ANA}`, { voiceUrlStatus: 404 });
+    const feed = page.getByRole('region', { name: 'What they shared' });
+    await feed.getByRole('button', { name: 'Play' }).first().click();
+    await expect(feed.getByRole('status').filter({ hasText: /\S/ })).toHaveText(
+      'Still on its way. Try again in a minute.',
+    );
+    played.status = 500;
+    await feed.getByRole('button', { name: 'Play' }).first().click();
+    await expect(feed.getByRole('alert').filter({ hasText: /\S/ })).toHaveText(
+      'Couldn’t play it. Try again.',
+    );
+    played.status = 200;
+    await feed.getByRole('button', { name: 'Play' }).first().click();
+    await expect(feed.getByRole('button', { name: 'Pause' })).toBeVisible();
+    await expect(feed.getByRole('alert').filter({ hasText: /\S/ })).toHaveCount(0);
+    expect(played.asked).toHaveLength(3);
   });
 });

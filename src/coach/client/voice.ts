@@ -1,0 +1,52 @@
+import { supabase } from '@/adapters/supabase';
+
+/** How long a signed URL lives (the function's cap) and how soon before that a new one is asked. */
+const URL_LIFE_MS = 600_000;
+const URL_MARGIN_MS = 60_000;
+const TIMEOUT_MS = 15_000;
+
+export type VoiceUrl =
+  { kind: 'url'; url: string; expiresAt: number } | { kind: 'not-yet' } | { kind: 'failed' };
+
+interface FunctionsErrorLike {
+  name?: unknown;
+  context?: unknown;
+}
+
+/**
+ * A short-lived URL for a voice note's audio, from the `voice-note-url` Edge Function with the
+ * coach's own session: Postgres checks they may hear it, and the URL lasts at most 10 minutes.
+ * `not-yet` while the client's upload hasn't landed.
+ */
+export async function voiceNoteUrl(noteId: number, now = Date.now()): Promise<VoiceUrl> {
+  try {
+    const sb = await supabase();
+    const reply = await sb.functions.invoke<{ path?: unknown; expires_in?: unknown }>('voice-note-url', {
+      body: { note_id: noteId },
+      timeout: TIMEOUT_MS,
+    });
+    const error: unknown = reply.error;
+    if (error) {
+      const e = error as FunctionsErrorLike;
+      if (e.name === 'FunctionsHttpError' && e.context instanceof Response && e.context.status === 404) {
+        const body = (await e.context.json().catch(() => null)) as { error?: unknown } | null;
+        if (body?.error === 'not_uploaded') return { kind: 'not-yet' };
+      }
+      return { kind: 'failed' };
+    }
+    const path = reply.data?.path;
+    const base = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+    if (typeof path !== 'string' || !path.startsWith('/storage/v1/object/sign/voice-notes/') || !base)
+      return { kind: 'failed' };
+    const life =
+      typeof reply.data?.expires_in === 'number'
+        ? Math.min(reply.data.expires_in * 1000, URL_LIFE_MS)
+        : URL_LIFE_MS;
+    return { kind: 'url', url: `${base.replace(/\/+$/, '')}${path}`, expiresAt: now + life - URL_MARGIN_MS };
+  } catch {
+    return { kind: 'failed' };
+  }
+}
+
+/** The same URL, asking the browser to save the file rather than play it. */
+export const downloadUrl = (url: string) => `${url}&download=`;

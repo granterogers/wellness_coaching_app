@@ -2,7 +2,7 @@
 -- are due, who may ask, and the hourly job that calls purge-voice-notes. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(30);
+select plan(31);
 
 -- Client A (coached, health data agreed) agreed to voice notes, recorded three notes (one half an
 -- hour before), withdrew, agreed again and recorded a fourth. Client B agreed, never withdrew voice
@@ -118,10 +118,11 @@ select set_config('request.jwt.claims',
 select is((select array_agg(storage_path) from public.voice_notes where client_id = '00000000-0000-4000-8000-0000000024a1'),
   array['00000000-0000-4000-8000-0000000024a1/00000000-0000-4000-8000-000000000003.m4a'],
   'the coach (AAL2, linked) sees only the note recorded since agreeing again');
-select is((select array_agg(name) from storage.objects
-            where bucket_id = 'voice-notes' and name like '00000000-0000-4000-8000-0000000024a1/%'),
+select is((select array_agg(public.voice_note_to_play(id)) from notes_of_a where storage_path like '%000000000003.m4a'),
   array['00000000-0000-4000-8000-0000000024a1/00000000-0000-4000-8000-000000000003.m4a'],
-  'and can open only its file');
+  'and can play only its file');
+select throws_ok($$ select public.voice_note_to_play((select id from notes_of_a where storage_path like '%000000000002.webm')) $$,
+  '42501', null, 'not a note recorded before the withdrawal');
 select throws_ok($$ select public.mark_voice_note_heard((select id from notes_of_a where storage_path like '%000000000002.webm')) $$,
   '42501', null, 'the coach can''t mark a due note heard');
 select lives_ok($$ select public.mark_voice_note_heard((select id from notes_of_a where storage_path like '%000000000003.m4a')) $$,

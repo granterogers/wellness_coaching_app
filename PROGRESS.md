@@ -187,8 +187,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] Voice notes: Me's "Download my data" leaves out notes still waiting on the device (they are
       sent, or dropped if refused, the next time the app is online)
 - [x] Voice notes in the app: create the row, then upload to its path
-- [ ] Phase 5: the coach's player handles a row whose upload hasn't landed yet
-- [ ] Phase 5: `voice-note-url` Edge Function (AAL2, consent, `app.coach_hears_voice_note` so an ended link gets only notes from its time, expiry ≤ 600 s) and drop the coach's
+- [x] Phase 5: the coach's player handles a row whose upload hasn't landed yet ("Still on its way")
+- [x] Phase 5: `voice-note-url` Edge Function (AAL2, consent, `app.coach_hears_voice_note` so an ended link gets only notes from its time, expiry ≤ 600 s) and drop the coach's
       direct `storage.objects` read policy (DECISIONS)
 - [ ] When a session ends without the app's own sign-out (the account deleted on another device, a
       revoked session), clear this device's local data too (`onAuthStateChange` → SIGNED_OUT)
@@ -267,8 +267,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       is read and the page says why; an ended link's weeks end on its last day. The roster pulse now refreshes every coach query,
       mounted once by the coach shell. Coach dates use `en-GB`. e2e `client-detail.spec.ts`
       (both languages, dark, axe, phone, a live pulse)
-- [ ] Client detail, next: voice-note playback (`voice-note-url` Edge Function, signed URL ≤10 min,
-      1×/1.5×, download fallback); private coach notes (`coach_notes`, RLS + pgTAP + fuzz);
+- [x] Client detail: voice-note playback (`voice-note-url` + `voice_note_to_play`, signed path
+      ≤ 600 s, the coach's direct file read dropped; Play / Pause, time, 1.5×, one at a time,
+      download when the browser can't play it; pgTAP, fuzz, Deno unit + integration, e2e)
+- [ ] Phase 7 deploy: `supabase functions deploy voice-note-url` with the other functions
+- [ ] Client detail, next: private coach notes (`coach_notes`, RLS + pgTAP + fuzz);
       printable pre-session brief; screening versions + `mark_health_seen`. Session notes wait for
       Phase 6
 - [ ] Programme editor, practice library, client management, usage panel; coach e2e + axe

@@ -34,7 +34,9 @@ src/
 - Edge Functions: `invite-client` (Postgres decides via `invite_client` with the coach's JWT;
   service key only for creating the sign-in account), `delete-account`, `send-reminders`, `session-reminders`,
   `calendly-webhook` (HMAC), `sync-calendly`, `ics` (hashed token), `purge-voice-notes` (cron
-  secret; voice notes after a withdrawn consent).
+  secret; voice notes after a withdrawn consent), `voice-note-url` (Postgres names the file via
+  `voice_note_to_play` with the coach's JWT; service key only to sign it, ≤ 600 s). The coach has
+  no direct read on voice-note files.
 - pg_cron + pg_net drive scheduled functions; the shared secret lives in Vault.
 - Realtime: one private broadcast topic per coach, `roster:<coach id>`, carrying an empty pulse from
   triggers when something the coach may read changes; the roster refetches through RLS.

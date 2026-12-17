@@ -3,7 +3,7 @@
 -- Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(25);
+select plan(26);
 
 -- Coach E coached client K from 2025-01-06 to 2025-06-30; coach N has coached K since 2025-08-01.
 -- Coach E's link with client L ended 90 minutes ago, and coach N invited L an hour ago.
@@ -98,10 +98,10 @@ select is((select array_agg(local_date order by local_date) from public.rest_day
   'rest days: only those taken during the coaching');
 select is((select array_agg(id order by id) from public.voice_notes where client_id = '00000000-0000-4000-8000-0000000025a1'), array[2501::bigint],
   'voice notes: only those recorded during the coaching');
-select is((select array_agg(name order by name) from storage.objects where bucket_id = 'voice-notes'
-            and name like '00000000-0000-4000-8000-0000000025a1/%'),
-  array['00000000-0000-4000-8000-0000000025a1/00000000-0000-4000-8000-000000002501.m4a'],
-  'and only those files');
+select is(public.voice_note_to_play(2501),
+  '00000000-0000-4000-8000-0000000025a1/00000000-0000-4000-8000-000000002501.m4a',
+  'and they may play its file');
+select throws_ok($$ select public.voice_note_to_play(2502) $$, '42501', null, 'but not a later note''s');
 select is((select array_agg(completion_id order by completion_id) from public.feedback
             where client_id = '00000000-0000-4000-8000-0000000025a1'), array[2521::bigint],
   'feedback: only what was written during the coaching');
