@@ -176,7 +176,6 @@
       "notSharedTitle": "Nada que mostrar",
       "notSharedInvite": "Aún no ha aceptado la invitación. Su práctica aparecerá aquí cuando empiece.",
       "notSharedConsent": "No ha dado su consentimiento para compartir datos de salud, así que su práctica y cómo se siente son privados.",
-      "notSharedWindow": "El coaching ha terminado y no hay nada de vuestro tiempo juntos en las últimas 12 semanas.",
       "heatTitle": "Práctica, últimas {{weeks}} semanas",
       "heatCaption": "Práctica de cada día de las últimas {{weeks}} semanas, una columna por semana",
       "heatSummary_one": "Practicó {{practised}} de {{count}} día con algo previsto",
@@ -192,16 +191,16 @@
       "heatKey": "Leyenda",
       "keyAll": "Todo hecho",
       "keySome": "Algo hecho",
-      "keyNone": "Aún sin hacer",
+      "keyNone": "Sin hacer",
       "moodTitle": "Ánimo",
       "moodSummary": "Media de {{mood}} de 5 en {{weeks}} semanas; {{week}} en los últimos 7 días",
       "moodSummaryNoWeek": "Media de {{mood}} de 5 en {{weeks}} semanas; nada compartido en los últimos 7 días",
       "moodNone": "No ha compartido cómo se siente en las últimas {{weeks}} semanas",
       "marksLabel": "Cambios de programa",
       "mark": {
-        "start": "Empieza {{title}}",
-        "change": "Cambia {{title}}",
-        "end": "Termina {{title}}"
+        "start": "Empezó {{title}}",
+        "change": "Cambió {{title}}",
+        "end": "Terminó {{title}}"
       },
       "ratesTitle": "Cada práctica, últimos {{days}} días",
       "ratesNone": "No había nada previsto en los últimos {{days}} días",
@@ -215,7 +214,11 @@
       "voice": "Nota de voz",
       "heard": "Escuchada",
       "markHeard": "Marcar como escuchada",
-      "markHeardFailed": "No se ha podido marcar como escuchada. Inténtalo de nuevo."
+      "markHeardFailed": "No se ha podido marcar como escuchada. Inténtalo de nuevo.",
+      "keyMost": "Casi todo hecho",
+      "heatAfter": "Después del coaching",
+      "endedNote": "El coaching terminó el {{day}}, así que estas semanas acaban ese día.",
+      "feedZone": "Horas en su zona horaria ({{zone}})"
     }
   },
   "styleguide": {

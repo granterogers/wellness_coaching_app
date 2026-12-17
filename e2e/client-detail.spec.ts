@@ -23,6 +23,7 @@ const DAY_MS = 86_400_000;
 const ANA = '00000000-0000-4000-8000-0000000000a1';
 const MEI = '00000000-0000-4000-8000-0000000000a2';
 const SAM = '00000000-0000-4000-8000-0000000000a3';
+const LEO = '00000000-0000-4000-8000-0000000000a4';
 
 const date = (offset: number) =>
   new Date(Date.parse(`${TODAY}T12:00:00Z`) + offset * DAY_MS).toISOString().slice(0, 10);
@@ -68,6 +69,14 @@ const SUMMARY: Record<string, unknown>[] = [
     health_consent: false,
     sees_logs: false,
     last_active_at: null,
+    unheard_voice_notes: 0,
+  }),
+  // Coaching ended at local midnight starting Sunday 18 October (BST): the last day is the 17th.
+  summaryRow({
+    client_id: LEO,
+    full_name: 'Leo Park',
+    status: 'ended',
+    ended_at: '2026-10-17T23:00:00Z',
     unheard_voice_notes: 0,
   }),
 ];
@@ -199,32 +208,40 @@ function fakeRealtime() {
   };
 }
 
-async function openDetail(page: Page, path = '/coach', voice: () => unknown[] = () => VOICE) {
+interface Options {
+  /** Voice notes the back end holds; marking one heard stamps it. */
+  voice?: Voice[];
+  /** The answer to marking a voice note heard. */
+  heardStatus?: number;
+  /** Summary reads fail, the query's own retry included, until the test brings them back. */
+  summaryDown?: boolean;
+}
+
+async function openDetail(page: Page, path = '/coach', options: Options = {}) {
   const attempted = await routeCoach(page, { factors: FACTORS });
   await page.route(`${BACKEND}/rest/v1/rpc/activate_my_membership`, (route) =>
     route.fulfill({ status: 204 }),
   );
   await page.route(`${BACKEND}/rest/v1/coach_clients*`, json(200, []));
+  const voice = { notes: (options.voice ?? VOICE).map((v) => ({ ...v })) };
+  // Every request the page makes to a table or RPC, with its query string (filters included).
   const asked: string[] = [];
+  const weeks: { from_date: string; to_date: string }[] = [];
   const record = (handler: (route: Route) => Promise<void>) => async (route: Route) => {
-    asked.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
+    const url = new URL(route.request().url());
+    asked.push(`${route.request().method()} ${url.pathname}${decodeURIComponent(url.search)}`);
     await handler(route);
   };
+  const summary = { down: options.summaryDown ?? false };
   await page.route(
     `${BACKEND}/rest/v1/coach_client_summary*`,
     record(async (route) => {
-      const url = new URL(route.request().url());
-      const id = url.searchParams.get('client_id')?.replace('eq.', '');
-      const rows = id ? SUMMARY.filter((r) => r.client_id === id) : SUMMARY;
-      // maybeSingle asks for an object; the roster for a list.
-      const single = (route.request().headers().accept ?? '').includes('vnd.pgrst.object');
-      if (single && rows.length === 0)
-        await route.fulfill({
-          status: 406,
-          contentType: 'application/json',
-          body: JSON.stringify({ code: 'PGRST116' }),
-        });
-      else await json(200, single ? rows[0] : rows)(route);
+      if (summary.down) {
+        await json(500, { message: 'down' })(route);
+        return;
+      }
+      const id = new URL(route.request().url()).searchParams.get('client_id')?.replace('eq.', '');
+      await json(200, id ? SUMMARY.filter((r) => r.client_id === id) : SUMMARY)(route);
     }),
   );
   await page.route(`${BACKEND}/rest/v1/programmes*`, record(json(200, PROGRAMMES)));
@@ -232,6 +249,7 @@ async function openDetail(page: Page, path = '/coach', voice: () => unknown[] = 
     `${BACKEND}/rest/v1/rpc/week_items`,
     record(async (route) => {
       const body = route.request().postDataJSON() as { from_date: string; to_date: string };
+      weeks.push(body);
       await json(200, weekItems(body.from_date, body.to_date))(route);
     }),
   );
@@ -239,28 +257,34 @@ async function openDetail(page: Page, path = '/coach', voice: () => unknown[] = 
   await page.route(`${BACKEND}/rest/v1/feedback*`, record(json(200, FEEDBACK)));
   await page.route(
     `${BACKEND}/rest/v1/voice_notes*`,
-    record(async (route) => json(200, voice())(route)),
+    record(async (route) => json(200, voice.notes)(route)),
   );
   await page.route(`${BACKEND}/rest/v1/reflections*`, record(json(200, REFLECTIONS)));
   const heard: unknown[] = [];
   await page.route(
     `${BACKEND}/rest/v1/rpc/mark_voice_note_heard`,
     record(async (route) => {
-      heard.push(route.request().postDataJSON());
-      await route.fulfill({ status: 204 });
+      const body = route.request().postDataJSON() as { note_id: number };
+      heard.push(body);
+      const status = options.heardStatus ?? 204;
+      if (status < 300)
+        voice.notes = voice.notes.map((v) =>
+          v.id === body.note_id ? { ...v, heard_by_coach_at: new Date().toISOString() } : v,
+        );
+      await route.fulfill({ status, contentType: 'application/json', body: status < 300 ? '' : '{}' });
     }),
   );
   const realtime = fakeRealtime();
   await page.routeWebSocket(/\/realtime\/v1\/websocket/, realtime.handler);
   await openSignedIn(page, coachSession('aal2', FACTORS), path);
-  return { attempted, asked, heard, realtime };
+  return { attempted, asked, weeks, heard, voice, summary, realtime };
 }
 
 test.describe('client detail', () => {
   test('from the roster: practice, feeling, each practice and the feed; a voice note marked heard @core', async ({
     page,
   }) => {
-    const { attempted, heard } = await openDetail(page);
+    const { attempted, asked, heard } = await openDetail(page);
     await page.getByRole('link', { name: 'Ana Ruiz' }).click();
     await expect(page).toHaveURL(new RegExp(`/coach/clients/${ANA}$`));
     await expect(page.getByRole('heading', { level: 1, name: 'Ana Ruiz' })).toBeFocused();
@@ -283,7 +307,7 @@ test.describe('client detail', () => {
     ).toBeVisible();
     const marks = page.getByRole('list', { name: 'Programme changes' }).getByRole('listitem');
     await expect(marks).toHaveText([
-      '15 Nov · Foundations ends',
+      '15 Nov · Foundations ended',
       '16 Nov · Steady started',
       '6 Dec · Steady changed',
     ]);
@@ -300,7 +324,8 @@ test.describe('client detail', () => {
     await expect(feed.getByRole('heading', { level: 3 }).first()).toHaveText(/^Wednesday,? 16 December$/);
     await expect(feed.getByText('Sun salute · felt light').first()).toBeVisible();
     await expect(feed.getByText('Calmer than last week.')).toBeVisible();
-    await expect(feed.getByText(/^Weekly reflection, week of Mon,? 7 Dec · Light$/)).toBeVisible();
+    await expect(feed.getByText('Times in their time zone (Europe/London)')).toBeVisible();
+    await expect(feed.getByText('Weekly reflection, week of 7 Dec · Light')).toBeVisible();
     await expect(feed.getByText('A good week, slept better.')).toBeVisible();
     await expect(feed.getByText(/^Took Mon,? 14 Dec as a rest day$/)).toBeVisible();
     await expect(feed.getByText('Heard', { exact: true })).toHaveCount(1);
@@ -308,8 +333,26 @@ test.describe('client detail', () => {
     await noSeriousAxeViolations(page);
     await feed.getByRole('button', { name: 'Mark heard' }).click();
     await expect(feed.getByRole('button', { name: 'Mark heard' })).toHaveCount(0);
+    // Focus moves to what the button became, not back to the page.
+    await expect(feed.getByText('Heard', { exact: true }).first()).toBeFocused();
+    await expect.poll(() => heard).toEqual([{ note_id: 71 }]);
+    // The refetch after the write agrees: still heard once it lands.
+    await expect.poll(() => asked.filter((a) => a.includes('/voice_notes')).length).toBeGreaterThan(1);
     await expect(feed.getByText('Heard', { exact: true })).toHaveCount(2);
-    expect(heard).toEqual([{ note_id: 71 }]);
+    await expect(feed.getByRole('button', { name: 'Mark heard' })).toHaveCount(0);
+
+    // Each read names this client and the window; feelings only on ticks inside it; no drafts.
+    const reads = (table: string) => asked.filter((a) => a.startsWith(`GET /rest/v1/${table}?`));
+    expect(reads('coach_client_summary').at(-1)).toContain(`coach_id=eq.${COACH_ID}`);
+    expect(reads('coach_client_summary').at(-1)).toContain(`client_id=eq.${ANA}`);
+    expect(reads('programmes').at(-1)).toContain('status=neq.draft');
+    for (const table of ['programmes', 'rest_days', 'feedback', 'voice_notes', 'reflections'])
+      for (const read of reads(table)) expect(read).toContain(`client_id=eq.${ANA}`);
+    expect(reads('feedback').at(-1)).toContain('completions!inner(');
+    expect(reads('feedback').at(-1)).toContain(`completions.scheduled_for=gte.${date(-79)}`);
+    expect(reads('reflections').at(-1)).toContain(`week_start=gte.${date(-79)}`);
+    expect(reads('rest_days').at(-1)).toContain(`local_date=gte.${date(-79)}`);
+    expect(reads('voice_notes').at(-1)).toContain('heard_by_coach_at.is.null');
 
     await page.getByRole('link', { name: 'All clients' }).click();
     await expect(page.getByRole('heading', { level: 2, name: 'Clients' })).toBeVisible();
@@ -322,7 +365,8 @@ test.describe('client detail', () => {
     await expect(page.getByRole('paragraph').filter({ hasText: /^Nothing to show$/ })).toBeVisible();
     await expect(page.getByText(/haven’t given consent to share health data/)).toBeVisible();
     await expect(page.getByRole('table')).toHaveCount(0);
-    expect(asked.filter((a) => /week_items|feedback|voice_notes|reflections|rest_days/.test(a))).toEqual([]);
+    const paths = asked.map((a) => a.split('?')[0] ?? '');
+    expect(paths.filter((a) => /week_items|feedback|voice_notes|reflections|rest_days/.test(a))).toEqual([]);
   });
 
   test('an invite: nothing yet, said in words', async ({ page }) => {
@@ -331,11 +375,68 @@ test.describe('client detail', () => {
     await expect(page.getByText(/haven’t accepted the invite yet/)).toBeVisible();
   });
 
+  test('marking heard fails: the note goes back to unheard, with a way to try again', async ({ page }) => {
+    await openDetail(page, `/coach/clients/${ANA}`, { heardStatus: 500 });
+    const feed = page.getByRole('region', { name: 'What they shared' });
+    await feed.getByRole('button', { name: 'Mark heard' }).click();
+    await expect(feed.getByRole('alert')).toHaveText('Couldn’t mark it heard. Try again.');
+    await expect(feed.getByRole('button', { name: 'Mark heard' })).toBeVisible();
+    await expect(feed.getByText('Heard', { exact: true })).toHaveCount(1);
+  });
+
+  test('a voice note older than the twelve weeks, still to hear, is there to mark', async ({ page }) => {
+    const old: Voice = {
+      id: 60,
+      feedback_id: null,
+      duration_sec: 20,
+      heard_by_coach_at: null,
+      created_at: `${date(-100)}T10:00:00Z`,
+    };
+    await openDetail(page, `/coach/clients/${ANA}`, { voice: [...VOICE, old] });
+    const feed = page.getByRole('region', { name: 'What they shared' });
+    await expect(feed.getByRole('button', { name: 'Mark heard' })).toHaveCount(2);
+    await expect(feed.getByRole('heading', { level: 3 }).last()).toHaveText(/^Monday,? 7 September$/);
+  });
+
+  test('an ended link: the weeks end on its last day', async ({ page }) => {
+    const { weeks } = await openDetail(page, `/coach/clients/${LEO}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Leo Park' })).toBeVisible();
+    await expect(page.getByText('Coaching ended on 17 October, so these weeks end then.')).toBeVisible();
+    const heat = page.getByRole('table', {
+      name: 'Practice on each day of the last 12 weeks, a column per week',
+    });
+    await expect(heat.getByRole('cell', { name: /Sat,? 17 Oct: \d of \d done/ })).toBeVisible();
+    await expect(heat.getByRole('cell', { name: /Sun,? 18 Oct: After coaching ended/ })).toBeVisible();
+    expect(
+      weeks
+        .map((w) => w.to_date)
+        .sort()
+        .at(-1),
+    ).toBe('2026-10-17');
+  });
+
+  test('a failed load says so calmly, and trying again works', async ({ page }) => {
+    const { summary } = await openDetail(page, `/coach/clients/${ANA}`, { summaryDown: true });
+    await expect(page.getByText('This client didn’t load')).toBeVisible();
+    summary.down = false;
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Ana Ruiz' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'What they shared' })).toBeVisible();
+  });
+
+  test('a malformed link: not one of your clients, nothing asked', async ({ page }) => {
+    const { asked } = await openDetail(page, '/coach/clients/not-a-client');
+    await expect(page.getByText('Not one of your clients')).toBeVisible();
+    expect(asked.filter((a) => a.includes('coach_client_summary?') && a.includes('client_id='))).toEqual([]);
+  });
+
   test('a link to someone the coach doesn’t coach: a calm dead end, asked once', async ({ page }) => {
     const { asked } = await openDetail(page, '/coach/clients/00000000-0000-4000-8000-0000000000ff');
     await expect(page.getByText('Not one of your clients')).toBeVisible();
     await expect(page.getByRole('link', { name: 'All clients' })).toBeVisible();
-    expect(asked.filter((a) => a.includes('coach_client_summary'))).toHaveLength(1);
+    expect(asked.filter((a) => a.includes('coach_client_summary') && a.includes('client_id='))).toHaveLength(
+      1,
+    );
   });
 
   test('in Spanish, with dark mode', async ({ page }) => {
@@ -352,11 +453,10 @@ test.describe('client detail', () => {
   });
 
   test('a pulse while the page is open brings in what the client just sent', async ({ page }) => {
-    let voice = VOICE;
-    const { realtime } = await openDetail(page, `/coach/clients/${ANA}`, () => voice);
+    const { realtime, voice } = await openDetail(page, `/coach/clients/${ANA}`);
     await expect(page.getByRole('button', { name: 'Mark heard' })).toHaveCount(1);
     await expect.poll(() => realtime.joined()).toBe(true);
-    voice = [
+    voice.notes = [
       {
         id: 72,
         feedback_id: null,

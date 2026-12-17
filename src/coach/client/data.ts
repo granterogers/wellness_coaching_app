@@ -6,6 +6,7 @@ import { queryClient } from '@/app/queryClient';
 import {
   detailWindow,
   fetchRanges,
+  lastDetailDay,
   type Feeling,
   type ProgrammeSpan,
   type VoiceNote,
@@ -22,12 +23,18 @@ export const clientKey = (clientId: string) => [...COACH_KEY, 'client', clientId
 
 const SUMMARY =
   'client_id, full_name, timezone, status, invited_at, started_on, today, programme_id, programme_starts_on, ' +
-  'programme_ends_on, health_consent, sees_logs, last_active_at, days, unheard_voice_notes, health_updated';
+  'programme_ends_on, health_consent, sees_logs, last_active_at, days, unheard_voice_notes, health_updated, ' +
+  'ended_at';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface ClientDetailData {
   entry: RosterEntry;
   summary: ClientSummary;
+  /** The twelve weeks shown: to the client's today, or to the last day of an ended link. */
   window: { from: LocalDate; to: LocalDate };
+  /** The link has ended: days after `window.to` are after coaching, not still to come. */
+  ended: boolean;
   items: WeekItem[];
   restDays: { day: LocalDate; createdAt: string }[];
   feelings: Feeling[];
@@ -73,14 +80,17 @@ interface ProgrammeRow {
 /**
  * One client's detail, through the coach's RLS: their roster row (status, consent, their today),
  * the last twelve weeks of what was due and done, their feelings, voice notes, reflections and rest
- * days, and their programmes' dates. Without consent (or outside an ended link's window) RLS returns
- * no logs, and the page says so instead of drawing empty charts.
+ * days, and their programmes' dates. Without consent RLS returns no logs and the page says so
+ * instead of drawing empty charts; for an ended link the weeks end on its last day, as RLS hides
+ * anything recorded after it.
  */
 export async function loadClientDetail(
   clientId: string,
   locale: string,
   now = new Date(),
 ): Promise<ClientDetailData> {
+  // A malformed link names nobody (and would only make PostgREST answer with an error).
+  if (!UUID.test(clientId)) throw new ClientNotFound();
   const sb = await supabase();
   const coach = localUserId();
   if (coach === null) throw new ClientLoadFailed('session');
@@ -89,19 +99,23 @@ export async function loadClientDetail(
     .select(SUMMARY)
     .eq('coach_id', coach)
     .eq('client_id', clientId)
-    .maybeSingle<SummaryRow>();
+    .maybeSingle<SummaryRow & { ended_at: string | null }>();
   if (row.error) throw new ClientLoadFailed('summary');
   if (row.data === null || row.data.status === 'withdrawn') throw new ClientNotFound();
   const summary = summaryFromRow(row.data);
   const roster = buildRoster([row.data], now, locale);
   const entry = roster.current[0] ?? roster.past[0];
   if (entry === undefined) throw new ClientNotFound();
-  const window = detailWindow(summary.today);
+  const endedAt = summary.status === 'ended' ? row.data.ended_at : null;
+  const window = detailWindow(lastDetailDay(summary.today, endedAt, summary.timeZone));
+  const ended = endedAt !== null;
 
   const programmes = await sb
     .from('programmes')
     .select('id, title, starts_on, ends_on, programme_items(valid_from, valid_to)')
     .eq('client_id', clientId)
+    // A draft was never the client's; due_items leaves drafts out too.
+    .neq('status', 'draft')
     .lte('starts_on', window.to)
     .gte('ends_on', window.from)
     .order('starts_on')
@@ -119,7 +133,7 @@ export async function loadClientDetail(
   }));
 
   const empty = { items: [] as WeekItem[], restDays: [], feelings: [], voiceNotes: [], reflections: [] };
-  if (!summary.seesLogs) return { entry, summary, window, programmes: spans, ...empty };
+  if (!summary.seesLogs) return { entry, summary, window, ended, programmes: spans, ...empty };
 
   // Voice notes and rest days are stamped in UTC; a day either side covers every zone.
   const since = `${addDays(window.from, -1)}T00:00:00Z`;
@@ -147,7 +161,8 @@ export async function loadClientDetail(
       .from('voice_notes')
       .select('id, feedback_id, duration_sec, heard_by_coach_at, created_at')
       .eq('client_id', clientId)
-      .gte('created_at', since)
+      // Every note still to hear, however old: the roster counts them all, and each needs its button.
+      .or(`created_at.gte.${since},heard_by_coach_at.is.null`)
       .overrideTypes<
         {
           id: number;
@@ -181,6 +196,7 @@ export async function loadClientDetail(
     entry,
     summary,
     window,
+    ended,
     programmes: spans,
     items: weeks.flatMap((w) => (w.data ?? []) as WeekItem[]),
     restDays: (rests.data ?? []).map((r) => ({ day: asLocalDate(r.local_date), createdAt: r.created_at })),
@@ -226,23 +242,36 @@ export function useClientDetail(clientId: string) {
   });
 }
 
-/** Marks a voice note heard (an RPC: RLS can't limit a write to one column), shown at once. */
+/**
+ * Marks a voice note heard (an RPC: RLS can't limit a write to one column), shown at once and put
+ * back if the write fails. Offline it fails straight away rather than waiting: nothing is queued, so
+ * the coach never sees "Heard" for a write that a reload would drop.
+ */
 export function useMarkHeard(clientId: string) {
+  const key = clientKey(clientId);
   return useMutation({
+    networkMode: 'always',
     mutationFn: async (noteId: number) => {
       const sb = await supabase();
       const { error } = await sb.rpc('mark_voice_note_heard', { note_id: noteId });
       if (error) throw new ClientLoadFailed('mark heard');
     },
-    onMutate: (noteId) => {
+    onMutate: async (noteId) => {
+      // A refetch already on its way would land after this and bring the button back.
+      await queryClient.cancelQueries({ queryKey: key });
+      const before = queryClient.getQueriesData<ClientDetailData>({ queryKey: key });
       queryClient.setQueriesData<ClientDetailData>(
-        { queryKey: clientKey(clientId) },
+        { queryKey: key },
         (old) =>
           old && {
             ...old,
             voiceNotes: old.voiceNotes.map((v) => (v.id === noteId ? { ...v, heard: true } : v)),
           },
       );
+      return { before };
+    },
+    onError: (_error, _noteId, context) => {
+      for (const [k, data] of context?.before ?? []) queryClient.setQueryData(k, data);
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: COACH_KEY });

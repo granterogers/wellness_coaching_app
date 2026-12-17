@@ -13,7 +13,7 @@ import {
   moodSeries,
   practiceRates,
   programmeMarks,
-  unheard,
+  lastDetailDay,
   type Feeling,
   type ProgrammeSpan,
   type VoiceNote,
@@ -206,7 +206,7 @@ describe('programmeMarks', () => {
       [
         p({
           items: [
-            { validFrom: asLocalDate('2026-10-05'), validTo: asLocalDate('2026-11-01') },
+            { validFrom: asLocalDate('2026-10-05'), validTo: asLocalDate('2026-11-02') },
             { validFrom: asLocalDate('2026-11-02'), validTo: null },
           ],
         }),
@@ -221,9 +221,9 @@ describe('programmeMarks', () => {
       to,
     );
     expect(marks).toEqual([
-      { day: '2026-10-04', kind: 'end', title: 'Before' },
-      { day: '2026-10-05', kind: 'start', title: 'Steady' },
-      { day: '2026-11-02', kind: 'change', title: 'Steady' },
+      { programmeId: 'b', day: '2026-10-04', kind: 'end', title: 'Before' },
+      { programmeId: 'a', day: '2026-10-05', kind: 'start', title: 'Steady' },
+      { programmeId: 'a', day: '2026-11-02', kind: 'change', title: 'Steady' },
     ]);
   });
 
@@ -233,12 +233,12 @@ describe('programmeMarks', () => {
       from,
       to,
     );
-    expect(marks).toEqual([{ day: '2026-10-05', kind: 'start', title: 'Steady' }]);
+    expect(marks).toEqual([{ programmeId: 'a', day: '2026-10-05', kind: 'start', title: 'Steady' }]);
   });
 
-  it('an item stopped early marks the day after it stopped', () => {
+  it('an item removed early marks the first day it no longer applies (valid_to is exclusive)', () => {
     const marks = programmeMarks(
-      [p({ items: [{ validFrom: asLocalDate('2026-10-05'), validTo: asLocalDate('2026-12-01') }] })],
+      [p({ items: [{ validFrom: asLocalDate('2026-10-05'), validTo: asLocalDate('2026-12-02') }] })],
       from,
       to,
     );
@@ -246,6 +246,73 @@ describe('programmeMarks', () => {
       ['2026-10-05', 'start'],
       ['2026-12-02', 'change'],
     ]);
+  });
+
+  it('an item that runs to the programme’s end marks only the end', () => {
+    const marks = programmeMarks(
+      [p({ items: [{ validFrom: asLocalDate('2026-10-05'), validTo: asLocalDate('2027-01-02') }] })],
+      asLocalDate('2026-10-01'),
+      asLocalDate('2027-01-10'),
+    );
+    expect(marks.map((m) => m.kind)).toEqual(['start', 'end']);
+  });
+
+  it('two programmes with one title ending and starting on one day keep both marks', () => {
+    const marks = programmeMarks(
+      [
+        p({ id: 'x', startsOn: asLocalDate('2026-10-05'), endsOn: asLocalDate('2026-11-02') }),
+        p({ id: 'y', startsOn: asLocalDate('2026-11-02'), endsOn: asLocalDate('2027-01-02') }),
+      ],
+      from,
+      to,
+    );
+    expect(marks.filter((m) => m.day === '2026-11-02').map((m) => [m.programmeId, m.kind])).toEqual([
+      ['x', 'end'],
+      ['y', 'start'],
+    ]);
+  });
+
+  it('property: one version change inside a programme gives exactly one change mark, on that day', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 80 }), (offset) => {
+        const startsOn = asLocalDate('2026-10-05');
+        const endsOn = asLocalDate('2027-01-02');
+        const day = addDays(startsOn, offset);
+        const marks = programmeMarks(
+          [
+            p({
+              startsOn,
+              endsOn,
+              items: [
+                { validFrom: startsOn, validTo: day },
+                { validFrom: day, validTo: null },
+              ],
+            }),
+          ],
+          startsOn,
+          endsOn,
+        );
+        const changes = marks.filter((m) => m.kind === 'change');
+        expect(changes.map((m) => m.day)).toEqual([day]);
+      }),
+    );
+  });
+});
+
+describe('lastDetailDay', () => {
+  it('today while coaching is open', () => {
+    expect(lastDetailDay(TODAY, null, 'Europe/London')).toBe(TODAY);
+  });
+
+  it('for an ended link, the last local day before it ended', () => {
+    // Ended at local midnight starting 2 Oct in Madrid (22:00 UTC on 1 Oct): the last day is 1 Oct.
+    expect(lastDetailDay(TODAY, '2026-10-01T22:00:00Z', 'Europe/Madrid')).toBe('2026-10-01');
+    expect(lastDetailDay(TODAY, '2026-10-01T22:00:00Z', 'UTC')).toBe('2026-10-01');
+    expect(lastDetailDay(TODAY, '2026-10-01T23:00:00Z', 'UTC')).toBe('2026-10-01');
+  });
+
+  it('never later than today', () => {
+    expect(lastDetailDay(TODAY, '2027-03-01T00:00:00Z', 'UTC')).toBe(TODAY);
   });
 });
 
@@ -311,7 +378,6 @@ describe('feed', () => {
     ]);
     const first = days[0]?.events[0];
     expect(first?.kind === 'feeling' && first.voice.map((v) => v.id)).toEqual([10]);
-    expect(unheard(days)).toBe(2);
   });
 
   it('nothing sent: an empty feed', () => {

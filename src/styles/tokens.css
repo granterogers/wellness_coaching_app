@@ -105,7 +105,8 @@
   --spark-dash: 1.5px; /* a rest day's dashed ring in the completion spark */
   --heat-cell: 20px; /* a day in the client detail heatmap */
   --heat-key: 12px;
-  --mood-chart-h: 96px; /* the client detail feeling line */
+  --mood-chart-h: 96px;
+  --mood-point: 5px; /* the client detail feeling line */
   --practice-min: 80px;
   --point: 14px;
   --sheet-handle-w: 36px;

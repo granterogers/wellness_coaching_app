@@ -1,6 +1,9 @@
 // What the coach's client detail shows (brief §10): a heatmap of the last twelve weeks, the feeling
 // line with programme changes marked, completion per practice, and a feed of what the client sent.
 // Pure, so the page only renders; the data comes through the coach's RLS (consent, link window).
+//
+// A partly done practice counts as practised: in the days practised and in each practice's figures.
+// The heatmap's shade alone counts it as half, so a day where everything was fully done stands out.
 import type { PracticeType } from './practice';
 import { percentOf, type WeekItem } from './week';
 import { addDays, isoWeekStart, localDateIn, type LocalDate } from './time';
@@ -12,9 +15,19 @@ export const RATE_DAYS = 28;
 /** week_items answers at most 31 days at a time; the window is read in pieces of this size. */
 export const FETCH_DAYS = 28;
 
-/** The first and last day the page reads: Monday twelve weeks back, to the client's today. */
-export function detailWindow(today: LocalDate): { from: LocalDate; to: LocalDate } {
-  return { from: addDays(isoWeekStart(today), -7 * (DETAIL_WEEKS - 1)), to: today };
+/** The first and last day the page reads: Monday twelve weeks back, to the last day it covers. */
+export function detailWindow(last: LocalDate): { from: LocalDate; to: LocalDate } {
+  return { from: addDays(isoWeekStart(last), -7 * (DETAIL_WEEKS - 1)), to: last };
+}
+
+/**
+ * The last day the page covers: the client's today, or for an ended link the last local day before
+ * it ended (`ended_at` is the moment it ended; nothing recorded after it is the coach's to read).
+ */
+export function lastDetailDay(today: LocalDate, endedAt: string | null, timeZone: string): LocalDate {
+  if (endedAt === null) return today;
+  const last = localDateIn(new Date(Date.parse(endedAt) - 1), timeZone);
+  return last < today ? last : today;
 }
 
 /** The window cut into pieces week_items accepts, oldest first. */
@@ -150,6 +163,7 @@ export interface ProgrammeSpan {
 }
 
 export interface ProgrammeMark {
+  programmeId: string;
   day: LocalDate;
   kind: 'start' | 'change' | 'end';
   title: string;
@@ -170,19 +184,25 @@ export function programmeMarks(
     if (day < from || day > to) return;
     const key = `${p.id}|${day}`;
     const old = marks.get(key);
-    if (!old || rank[kind] > rank[old.kind]) marks.set(key, { day, kind, title: p.title });
+    if (!old || rank[kind] > rank[old.kind]) marks.set(key, { programmeId: p.id, day, kind, title: p.title });
   };
   for (const p of programmes) {
     add(p, p.startsOn, 'start');
-    // An item version starting after the programme began, or one stopping before it ends, is a change.
+    // An item version starting after the programme began, or one stopping before it ends, is a
+    // change. valid_to is the first day it no longer applies, the day its next version starts.
     for (const item of p.items) {
       if (item.validFrom > p.startsOn && item.validFrom <= p.endsOn) add(p, item.validFrom, 'change');
-      if (item.validTo !== null && item.validTo < p.endsOn) add(p, addDays(item.validTo, 1), 'change');
+      if (item.validTo !== null && item.validTo > p.startsOn && item.validTo <= p.endsOn)
+        add(p, item.validTo, 'change');
     }
     add(p, p.endsOn, 'end');
   }
   return [...marks.values()].sort((a, b) =>
-    a.day < b.day ? -1 : a.day > b.day ? 1 : a.title.localeCompare(b.title),
+    a.day < b.day
+      ? -1
+      : a.day > b.day
+        ? 1
+        : a.title.localeCompare(b.title) || (a.programmeId < b.programmeId ? -1 : 1),
   );
 }
 
@@ -302,15 +322,4 @@ export function feed(
     else days.push({ day, events: [e] });
   }
   return days;
-}
-
-/** Voice notes the coach hasn't heard yet, across the feed. */
-export function unheard(days: readonly FeedDay[]): number {
-  let n = 0;
-  for (const d of days)
-    for (const e of d.events) {
-      if (e.kind === 'voice' && !e.voice.heard) n += 1;
-      if (e.kind === 'feeling') n += e.voice.filter((v) => !v.heard).length;
-    }
-  return n;
 }

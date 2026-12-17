@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatLocale } from '@/i18n';
 import type { TFunction } from 'i18next';
@@ -88,7 +88,8 @@ export function ClientDetail() {
 function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }) {
   const { t, i18n } = useTranslation();
   const locale = formatLocale(i18n.language);
-  const { entry, summary, window } = data;
+  const { entry, summary, window, ended } = data;
+  const short = dayFormat(locale, { day: 'numeric', month: 'long' });
   const status = summary.status;
   return (
     <>
@@ -122,53 +123,51 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
       {!summary.seesLogs ? (
         <EmptyState
           title={t('coach.client.notSharedTitle')}
-          body={
-            status === 'invited'
-              ? t('coach.client.notSharedInvite')
-              : summary.healthConsent
-                ? t('coach.client.notSharedWindow')
-                : t('coach.client.notSharedConsent')
-          }
+          body={status === 'invited' ? t('coach.client.notSharedInvite') : t('coach.client.notSharedConsent')}
         />
       ) : (
-        <div className="client-grid">
-          <div className="client-charts">
-            <HeatmapSection
-              map={heatmap(
-                data.items,
-                data.restDays.map((r) => r.day),
-                summary.today,
+        <>
+          {ended && <p className="client-sub">{t('coach.client.endedNote', { day: short(window.to) })}</p>}
+          <div className="client-grid">
+            <div className="client-charts">
+              <HeatmapSection
+                map={heatmap(
+                  data.items,
+                  data.restDays.map((r) => r.day),
+                  window.to,
+                )}
+                ended={ended}
+              />
+              <MoodSection
+                points={moodSeries(data.feelings, window.from, window.to)}
+                marks={programmeMarks(data.programmes, window.from, window.to)}
+                from={window.from}
+                to={window.to}
+              />
+              <RatesSection
+                rates={practiceRates(
+                  data.items,
+                  data.restDays.map((r) => r.day),
+                  window.to,
+                  locale,
+                )}
+              />
+            </div>
+            <FeedSection
+              days={feed(
+                {
+                  feelings: data.feelings,
+                  voiceNotes: data.voiceNotes,
+                  reflections: data.reflections,
+                  restDays: data.restDays,
+                },
+                summary.timeZone,
               )}
-            />
-            <MoodSection
-              points={moodSeries(data.feelings, window.from, window.to)}
-              marks={programmeMarks(data.programmes, window.from, window.to)}
-              from={window.from}
-              to={window.to}
-            />
-            <RatesSection
-              rates={practiceRates(
-                data.items,
-                data.restDays.map((r) => r.day),
-                summary.today,
-                locale,
-              )}
+              timeZone={summary.timeZone}
+              clientId={clientId}
             />
           </div>
-          <FeedSection
-            days={feed(
-              {
-                feelings: data.feelings,
-                voiceNotes: data.voiceNotes,
-                reflections: data.reflections,
-                restDays: data.restDays,
-              },
-              summary.timeZone,
-            )}
-            timeZone={summary.timeZone}
-            clientId={clientId}
-          />
-        </div>
+        </>
       )}
     </>
   );
@@ -179,7 +178,7 @@ const dayFormat = (locale: string, opts: Intl.DateTimeFormatOptions) => {
   return (day: LocalDate) => f.format(new Date(`${day}T00:00:00Z`));
 };
 
-function HeatmapSection({ map }: { map: Heatmap }) {
+function HeatmapSection({ map, ended }: { map: Heatmap; ended: boolean }) {
   const { t, i18n } = useTranslation();
   const locale = formatLocale(i18n.language);
   const long = dayFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -193,7 +192,7 @@ function HeatmapSection({ map }: { map: Heatmap }) {
   const cellText = (d: Heatmap[number][number]) => {
     switch (d.kind) {
       case 'future':
-        return t('coach.client.heatFuture');
+        return ended ? t('coach.client.heatAfter') : t('coach.client.heatFuture');
       case 'rest':
         return t('coach.client.heatRest');
       case 'free':
@@ -261,6 +260,10 @@ function HeatmapSection({ map }: { map: Heatmap }) {
           {t('coach.client.keyAll')}
         </li>
         <li>
+          <span className="heat-cell heat-due heat-l2" aria-hidden="true" />
+          {t('coach.client.keyMost')}
+        </li>
+        <li>
           <span className="heat-cell heat-due heat-l1" aria-hidden="true" />
           {t('coach.client.keySome')}
         </li>
@@ -277,7 +280,7 @@ function HeatmapSection({ map }: { map: Heatmap }) {
   );
 }
 
-// Feeling line geometry, in viewBox units (pixels at --mood-chart-w).
+// Feeling line geometry, in viewBox units; the drawing stretches to its box (--mood-chart-h tall).
 const SLOT = 6;
 const CHART_H = 96;
 const PAD = 8;
@@ -335,6 +338,7 @@ function MoodSection({
         <svg
           className="mood-svg"
           viewBox={`0 0 ${String(width)} ${String(CHART_H)}`}
+          preserveAspectRatio="none"
           role="img"
           aria-label={label}
         >
@@ -343,7 +347,7 @@ function MoodSection({
           ))}
           {marks.map((m) => (
             <line
-              key={`${m.day}${m.title}`}
+              key={`${m.programmeId}|${m.kind}|${m.day}`}
               className={`mood-mark mood-mark-${m.kind}`}
               x1={x(m.day)}
               x2={x(m.day)}
@@ -362,17 +366,25 @@ function MoodSection({
               />
             ) : null,
           )}
+          {/* Points are zero-length round-capped lines, so they stay round when the drawing stretches. */}
           {points.map((p) => (
-            <circle key={p.day} className="mood-point" cx={x(p.day)} cy={y(p.mood)} r={2.25}>
+            <line
+              key={p.day}
+              className="mood-point"
+              x1={x(p.day)}
+              x2={x(p.day)}
+              y1={y(p.mood)}
+              y2={y(p.mood)}
+            >
               <title>{`${short(p.day)}: ${formatMood(p.mood, locale)}`}</title>
-            </circle>
+            </line>
           ))}
         </svg>
       </div>
       {marks.length > 0 && (
         <ul className="mood-marks" aria-label={t('coach.client.marksLabel')}>
           {marks.map((m) => (
-            <li key={`${m.day}${m.title}`} className={`mood-marks-${m.kind}`}>
+            <li key={`${m.programmeId}|${m.kind}|${m.day}`} className={`mood-marks-${m.kind}`}>
               {markText(m, short, t)}
             </li>
           ))}
@@ -429,6 +441,9 @@ function FeedSection({ days, timeZone, clientId }: { days: FeedDay[]; timeZone: 
       {days.length === 0 ? (
         <p className="client-sub">{t('coach.client.feedEmpty', { weeks: DETAIL_WEEKS })}</p>
       ) : (
+        <p className="client-sub">{t('coach.client.feedZone', { zone: timeZone })}</p>
+      )}
+      {days.length > 0 && (
         <ol className="feed">
           {days.map((d) => (
             <li key={d.day} className="feed-day">
@@ -464,6 +479,7 @@ function Event({ event: e, timeZone, clientId }: { event: FeedEvent; timeZone: s
     new Date(e.at),
   );
   const day = dayFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' });
+  const week = dayFormat(locale, { day: 'numeric', month: 'short' });
   const when = (
     <time dateTime={e.at} className="feed-time roster-data">
       {time}
@@ -510,7 +526,7 @@ function Event({ event: e, timeZone, clientId }: { event: FeedEvent; timeZone: s
           {when}
           <div className="feed-body">
             <p className="feed-line">
-              {t('coach.client.reflection', { week: day(r.weekStart) })}
+              {t('coach.client.reflection', { week: week(r.weekStart) })}
               {r.mood !== null && ` · ${t(`mood.${String(r.mood)}`)}`}
             </p>
             {r.text && <p className="feed-note">{r.text}</p>}
@@ -535,19 +551,28 @@ function Voice({ note, clientId }: { note: VoiceNote; clientId: string }) {
   const mark = useMarkHeard(clientId);
   const minutes = Math.floor(note.durationSec / 60);
   const seconds = String(note.durationSec % 60).padStart(2, '0');
+  // When the button the coach pressed turns into "Heard", focus moves to it (not to the page).
+  const [pressed, setPressed] = useState(false);
+  const heard = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (pressed && note.heard) heard.current?.focus();
+  }, [pressed, note.heard]);
   return (
     <div className="feed-voice">
       <span>
         {t('coach.client.voice')} <span className="roster-data">{`${String(minutes)}:${seconds}`}</span>
       </span>
       {note.heard ? (
-        <span className="roster-none">{t('coach.client.heard')}</span>
+        <span ref={heard} tabIndex={-1} className="roster-none feed-heard-done">
+          {t('coach.client.heard')}
+        </span>
       ) : (
         <button
           type="button"
           className="btn btn-quiet feed-heard"
           disabled={mark.isPending}
           onClick={() => {
+            setPressed(true);
             mark.mutate(note.id);
           }}
         >
