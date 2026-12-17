@@ -125,7 +125,7 @@ Built in `src/ui/Orbit.tsx` on the geometry in `src/shared/orbit.ts`.
 - **Rest day**: a dashed `--color-rule-strong` ring with no points, never "missed". A day with no
   practices is an empty ring.
 - **Today** in the week view has a `--color-rule-strong` track.
-- No percentages, no streak counts. One image per orbit with the plain fact as its accessible name
+- No percentages. A weekly streak and points are shown apart from the orbit (DECISIONS 2026-12-17). One image per orbit with the plain fact as its accessible name
   ("2 of 3 practices done today"), written by the screen in the user's language.
 
 ## Motion
@@ -165,14 +165,14 @@ nothing truncates.
 
 ## Copy
 
-Warm, short, never guilt-inducing, never gamified; the coach's voice; British English and neutral
+Warm, short, never guilt-inducing; points and streaks reward, never scold (DECISIONS 2026-12-17); the coach's voice; British English and neutral
 Spanish with tú. Real empty states: "No practices today. Rest is practice too." /
 "Hoy no hay prácticas. Descansar también es practicar."
 
 ## Bans
 
 Default shadcn look; Inter; purple or blue gradients; glassmorphism; 3D blobs; stock illustrations or
-photos; confetti; badges; streak flames or counts; emoji in the UI; red for a missed practice;
+photos; confetti; badges; streak flames; leaderboards; emoji in the UI; red for a missed practice;
 card-grid dashboards on client screens; more than one accent per screen; cream + terracotta. Photo
 slots are placeholders sized for the coach's own photography.
 
