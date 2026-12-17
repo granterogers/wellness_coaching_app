@@ -254,3 +254,5 @@ false })` gives a client who hasn't been through it. No test or assertion change
   voice note's `mime_type`, to ask the browser (`canPlayType`) before offering Play, so the voice-note
   fixtures carry one: the first is now WebM, written over several lines instead of one, and the
   others MP4 (lines added). Same notes otherwise; every assertion unchanged. One test added.
+- 2026-12-17 · `scripts/checks/checks.test.ts` (PR `claude/coach-strings-lazy`). The import line also
+  names the new `coachKeysOutsideCoach` (one changed line); every existing test unchanged, one added.
