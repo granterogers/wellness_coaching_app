@@ -219,6 +219,42 @@
       "heatAfter": "After coaching ended",
       "endedNote": "Coaching ended on {{day}}, so these weeks end then.",
       "feedZone": "Times in their time zone ({{zone}})"
+    },
+    "points": {
+      "title": "Points and streak",
+      "loadFailed": "Points couldn’t load just now.",
+      "level": "Level",
+      "points": "Points",
+      "streak": "Streak",
+      "best": "Best streak",
+      "weeks_one": "{{count}} week",
+      "weeks_other": "{{count}} weeks",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days",
+      "off": "Off",
+      "modeLabel": "Streak type",
+      "mode": {
+        "weekly": "Weekly",
+        "protected": "Daily with pause days",
+        "daily": "Daily",
+        "none": "Off"
+      },
+      "modeHelp": {
+        "weekly": "A week counts when they practise on enough of its days. Rest days and days with nothing due count too.",
+        "protected": "Each day they practise adds one. A few days off a month keep it going.",
+        "daily": "Each day they practise adds one. A day without practice starts it again.",
+        "none": "They won’t see a streak. Points and levels stay."
+      },
+      "targetLabel": "Days a week",
+      "pausesLabel": "Pause days a month",
+      "save": "Save streak type",
+      "saved": "Saved.",
+      "refused": "Only an active or paused client’s streak can change.",
+      "failed": "Couldn’t save. Check the connection and try again.",
+      "loading": "Loading points",
+      "sub": "What they see in the app",
+      "subPrivate": "Their points stay private until they give consent.",
+      "streakEnded": "Streak when coaching ended"
     }
   },
   "styleguide": {

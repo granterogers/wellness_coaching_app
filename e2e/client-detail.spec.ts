@@ -215,6 +215,10 @@ interface Options {
   heardStatus?: number;
   /** Summary reads fail, the query's own retry included, until the test brings them back. */
   summaryDown?: boolean;
+  /** The answer to saving a client's streak settings. */
+  gameStatus?: number;
+  /** Reads of the client's day-by-day history fail until the test brings them back. */
+  historyDown?: boolean;
 }
 
 async function openDetail(page: Page, path = '/coach', options: Options = {}) {
@@ -260,6 +264,53 @@ async function openDetail(page: Page, path = '/coach', options: Options = {}) {
     record(async (route) => json(200, voice.notes)(route)),
   );
   await page.route(`${BACKEND}/rest/v1/reflections*`, record(json(200, REFLECTIONS)));
+  // Points: the client's streak settings, and a day of history per day asked, every practice done.
+  const game = {
+    settings: { streak_mode: 'weekly', weekly_target: 5, pause_days: 2 },
+    saved: [] as unknown[],
+    historyDown: options.historyDown ?? false,
+    status: options.gameStatus ?? 204,
+  };
+  await page.route(
+    `${BACKEND}/rest/v1/client_settings*`,
+    record(async (route) => json(200, game.settings)(route)),
+  );
+  await page.route(
+    `${BACKEND}/rest/v1/rpc/progress_days`,
+    record(async (route) => {
+      if (game.historyDown) {
+        await json(500, { message: 'down' })(route);
+        return;
+      }
+      const body = route.request().postDataJSON() as { from_date: string; to_date: string };
+      const rows = [];
+      for (let d = body.from_date; d <= body.to_date; d = date(offsetOf(d) + 1))
+        rows.push({ day: d, due: 1, done: 1, partial: 0, feelings: 0, notes: 0, rest: false });
+      await json(200, rows)(route);
+    }),
+  );
+  await page.route(
+    `${BACKEND}/rest/v1/rpc/set_game_settings`,
+    record(async (route) => {
+      const body = route.request().postDataJSON() as { mode: string; target: number; pauses: number };
+      game.saved.push(body);
+      const status = game.status;
+      if (status < 300)
+        game.settings = { streak_mode: body.mode, weekly_target: body.target, pause_days: body.pauses };
+      await route.fulfill({
+        status,
+        contentType: 'application/json',
+        body:
+          status < 300
+            ? ''
+            : JSON.stringify(
+                status === 403
+                  ? { code: '42501', message: 'not allowed' }
+                  : { code: 'XX000', message: 'down' },
+              ),
+      });
+    }),
+  );
   const heard: unknown[] = [];
   await page.route(
     `${BACKEND}/rest/v1/rpc/mark_voice_note_heard`,
@@ -277,7 +328,7 @@ async function openDetail(page: Page, path = '/coach', options: Options = {}) {
   const realtime = fakeRealtime();
   await page.routeWebSocket(/\/realtime\/v1\/websocket/, realtime.handler);
   await openSignedIn(page, coachSession('aal2', FACTORS), path);
-  return { attempted, asked, weeks, heard, voice, summary, realtime };
+  return { attempted, asked, weeks, heard, voice, summary, realtime, game };
 }
 
 test.describe('client detail', () => {
@@ -346,7 +397,12 @@ test.describe('client detail', () => {
       for (const read of reads(table)) expect(read).toContain(`client_id=eq.${ANA}`);
     expect(reads('feedback').at(-1)).toContain('completions!inner(');
     expect(reads('feedback').at(-1)).toContain(`completions.scheduled_for=gte.${date(-79)}`);
-    expect(reads('reflections').at(-1)).toContain(`week_start=gte.${date(-79)}`);
+    // The detail's own reflections read (the points read every week's start, from the first day).
+    expect(
+      reads('reflections')
+        .filter((r) => r.includes('select=id,'))
+        .at(-1),
+    ).toContain(`week_start=gte.${date(-79)}`);
     expect(reads('rest_days').at(-1)).toContain(`local_date=gte.${date(-79)}`);
     expect(reads('voice_notes').at(-1)).toContain('heard_by_coach_at.is.null');
 
@@ -484,6 +540,144 @@ test.describe('client detail', () => {
       .evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(frameOverflow).toBeLessThanOrEqual(0);
     await expect(page.getByRole('region', { name: /Practice on each day/ })).toHaveCount(0);
+    await noSeriousAxeViolations(page);
+  });
+
+  test('points and streak: what the client sees, and the coach changes the streak type', async ({ page }) => {
+    const { game } = await openDetail(page, `/coach/clients/${ANA}`);
+    const section = page.getByRole('region', { name: 'Points and streak' });
+    // 90 days from the first, each with its one practice done (90 × 20) and a reflection (15):
+    // 1,815 points, level 8.
+    await expect(section.getByRole('definition')).toHaveText(['8', '1,815', '13 weeks', '13 weeks']);
+    await expect(section.getByRole('term')).toHaveText(['Level', 'Points', 'Streak', 'Best streak']);
+    await expect(section.getByText('What they see in the app')).toBeVisible();
+    const save = section.getByRole('button', { name: 'Save streak type' });
+    await expect(save).toBeDisabled();
+    await section.getByText('Daily with pause days').click();
+    await expect(section.getByRole('radio', { name: 'Daily with pause days' })).toHaveAccessibleDescription(
+      'Each day they practise adds one. A few days off a month keep it going.',
+    );
+    await section.getByRole('group', { name: 'Pause days a month' }).getByText('3', { exact: true }).click();
+    await save.click();
+    await expect(section.getByRole('status')).toHaveText('Saved.');
+    expect(game.saved).toEqual([{ client: ANA, mode: 'protected', target: 5, pauses: 3 }]);
+    // Read again: the streak now counts days.
+    await expect(section.getByRole('definition').nth(2)).toHaveText('90 days');
+    await expect(section.getByRole('button', { name: 'Save streak type' })).toBeDisabled();
+  });
+
+  test('points and streak: a refused save says so and keeps what was stored', async ({ page }) => {
+    const { game } = await openDetail(page, `/coach/clients/${ANA}`, { gameStatus: 403 });
+    const section = page.getByRole('region', { name: 'Points and streak' });
+    await section.getByText('Off', { exact: true }).click();
+    await section.getByRole('button', { name: 'Save streak type' }).click();
+    await expect(section.getByRole('alert')).toHaveText(
+      'Only an active or paused client’s streak can change.',
+    );
+    await expect(section.getByRole('status')).toHaveText('');
+    expect(game.saved).toHaveLength(1);
+    await expect(section.getByRole('definition').nth(2)).toHaveText('13 weeks');
+  });
+
+  test('points and streak: without consent only the settings; an ended link only what it scored', async ({
+    page,
+  }) => {
+    const { asked } = await openDetail(page, `/coach/clients/${MEI}`);
+    const section = page.getByRole('region', { name: 'Points and streak' });
+    await expect(section.getByRole('button', { name: 'Save streak type' })).toBeVisible();
+    await expect(section.getByRole('definition')).toHaveCount(0);
+    await expect(section.getByText('Their points stay private until they give consent.')).toBeVisible();
+    expect(asked.filter((a) => a.includes('progress_days'))).toEqual([]);
+    await page.goto(`/coach/clients/${LEO}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Leo Park' })).toBeVisible();
+    // 30 days, 18 September to 17 October, each with its practice done, and one reflection in
+    // those weeks (the fixture's others are later): 615 points, level 4.
+    await expect(page.getByRole('region', { name: 'Points and streak' }).getByRole('definition')).toHaveText([
+      '4',
+      '615',
+      '5 weeks',
+      '5 weeks',
+      'Weekly',
+    ]);
+    await expect(page.getByRole('region', { name: 'Points and streak' }).getByRole('term').nth(2)).toHaveText(
+      'Streak when coaching ended',
+    );
+    await expect(page.getByRole('button', { name: 'Save streak type' })).toHaveCount(0);
+  });
+
+  test('points and streak: the history is read only within the link', async ({ page }) => {
+    const history: { client: string; from_date: string; to_date: string }[] = [];
+    page.on('request', (r) => {
+      if (r.url().includes('/rpc/progress_days'))
+        history.push(r.postDataJSON() as { client: string; from_date: string; to_date: string });
+    });
+    const { asked } = await openDetail(page, `/coach/clients/${LEO}`);
+    await expect(page.getByRole('region', { name: 'Points and streak' }).getByRole('definition')).toHaveCount(
+      5,
+    );
+    const froms = history.map((h) => h.from_date).sort();
+    const tos = history.map((h) => h.to_date).sort();
+    expect(history.every((h) => h.client === LEO)).toBe(true);
+    expect(froms[0]).toBe(date(-89));
+    expect(tos.at(-1)).toBe('2026-10-17');
+    // The reflections of the link's weeks: from the Monday of its first week to its last day.
+    const reflections = asked.filter((a) => a.includes('reflections') && a.includes('select=week_start'));
+    expect(reflections.at(-1)).toContain(`client_id=eq.${LEO}`);
+    expect(reflections.at(-1)).toContain('week_start=gte.2026-09-14');
+    expect(reflections.at(-1)).toContain('week_start=lte.2026-10-17');
+  });
+
+  test('points and streak: an invite has no section and nothing is read for it', async ({ page }) => {
+    const { asked } = await openDetail(page, `/coach/clients/${SAM}`);
+    await expect(page.getByText(/haven’t accepted the invite yet/)).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Points and streak' })).toHaveCount(0);
+    expect(asked.filter((a) => /client_settings|progress_days/.test(a))).toEqual([]);
+  });
+
+  test('points and streak: a save that fails says so, and trying again saves', async ({ page }) => {
+    const { game } = await openDetail(page, `/coach/clients/${ANA}`, { gameStatus: 500 });
+    const section = page.getByRole('region', { name: 'Points and streak' });
+    await section.getByText('Daily', { exact: true }).click();
+    await section.getByRole('button', { name: 'Save streak type' }).click();
+    await expect(section.getByRole('alert')).toHaveText('Couldn’t save. Check the connection and try again.');
+    // What was chosen stays chosen, ready to send again; changing it clears the message.
+    await expect(section.getByRole('radio', { name: 'Daily', exact: true })).toBeChecked();
+    await section.getByText('Off', { exact: true }).click();
+    await expect(section.getByRole('alert')).toHaveText('');
+    // Back again, and the same choice saves.
+    game.status = 204;
+    await section.getByRole('button', { name: 'Save streak type' }).click();
+    await expect(section.getByRole('status')).toHaveText('Saved.');
+    await expect(section.getByRole('alert')).toHaveText('');
+    await expect(section.getByRole('definition').nth(2)).toHaveText('Off');
+    expect(game.saved).toEqual([
+      { client: ANA, mode: 'daily', target: 5, pauses: 2 },
+      { client: ANA, mode: 'none', target: 5, pauses: 2 },
+    ]);
+  });
+
+  test('points and streak: the history fails to load, the streak can still be set', async ({ page }) => {
+    const { game } = await openDetail(page, `/coach/clients/${ANA}`, { historyDown: true });
+    const section = page.getByRole('region', { name: 'Points and streak' });
+    await expect(section.getByText('Points couldn’t load just now.')).toBeVisible();
+    await expect(section.getByRole('button', { name: 'Save streak type' })).toBeVisible();
+    game.historyDown = false;
+    await section.getByRole('button', { name: 'Try again' }).click();
+    await expect(section.getByRole('definition')).toHaveText(['8', '1,815', '13 weeks', '13 weeks']);
+  });
+
+  test('points and streak: in Spanish, with the form open, nothing for axe', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('grw-prefs', JSON.stringify({ locale: 'es' }));
+    });
+    await openDetail(page, `/coach/clients/${ANA}`);
+    const section = page.getByRole('region', { name: 'Puntos y racha' });
+    await expect(section.getByRole('definition')).toHaveText(['8', '1815', '13 semanas', '13 semanas']);
+    await section.getByText('Diaria con pausas').click();
+    await expect(section.getByRole('group', { name: 'Días de pausa al mes' })).toBeVisible();
+    await expect(section.getByRole('radio', { name: 'Diaria con pausas' })).toHaveAccessibleDescription(
+      'Cada día que practica suma uno. Unos pocos días libres al mes no la cortan.',
+    );
     await noSeriousAxeViolations(page);
   });
 });
