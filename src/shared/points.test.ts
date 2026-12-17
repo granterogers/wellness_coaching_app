@@ -134,6 +134,39 @@ const reference = {
     }
     return n;
   },
+  /**
+   * Protected (and classic, with no pause days), by brute force: for each day, the most days shown
+   * over every stretch ending there in which no calendar month has more misses than `pauses`. A
+   * missed today waits (it counts as nothing asked). Current ends today; best ends on any day.
+   */
+  protected(history: ProgressDay[], start: LocalDate, today: LocalDate, pauses: number) {
+    const rows = new Map(history.map((d) => [d.day, d]));
+    const kinds: { day: LocalDate; kind: 'shown' | 'free' | 'missed' }[] = [];
+    for (let d = start; d <= today; d = addDays(d, 1)) {
+      const k = reference.kind(rows.get(d));
+      kinds.push({ day: d, kind: d === today && k === 'missed' ? 'free' : k });
+    }
+    const runEnding = (end: number) => {
+      let most = 0;
+      for (let from = 0; from <= end; from++) {
+        const misses = new Map<string, number>();
+        let shown = 0;
+        let within = true;
+        for (const { day: d, kind } of kinds.slice(from, end + 1)) {
+          if (kind === 'shown') shown += 1;
+          if (kind === 'missed') {
+            const m = d.slice(0, 7);
+            misses.set(m, (misses.get(m) ?? 0) + 1);
+            if ((misses.get(m) ?? 0) > pauses) within = false;
+          }
+        }
+        if (within) most = Math.max(most, shown);
+      }
+      return most;
+    };
+    const runs = kinds.map((_, i) => runEnding(i));
+    return { current: runs.at(-1) ?? 0, best: Math.max(0, ...runs) };
+  },
 };
 
 describe('dayPoints', () => {
@@ -410,6 +443,22 @@ describe('streak properties', () => {
           reference.weekly(history, start, today, target),
         );
       }),
+    );
+  });
+
+  it('property: protected and classic daily match the brute-force reference, across months', () => {
+    fc.assert(
+      fc.property(arbHistory(start, LENGTH), fc.integer({ min: 0, max: 4 }), (history, pauses) => {
+        const s = streakOf(history, start, today, { ...protectedTwo, pauseDays: pauses }) as Streak;
+        expect({ current: s.current, best: s.best }).toEqual(
+          reference.protected(history, start, today, pauses),
+        );
+        const classic = streakOf(history, start, today, daily) as Streak;
+        expect({ current: classic.current, best: classic.best }).toEqual(
+          reference.protected(history, start, today, 0),
+        );
+      }),
+      { numRuns: 60 },
     );
   });
 
