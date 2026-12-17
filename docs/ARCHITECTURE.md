@@ -10,7 +10,7 @@ src/
   shared/     pure domain logic: dates/time zones, cadence, consistency, rest days, flags
   ui/         design-system components (orbit, glyphs, controls) shared by client and coach
   adapters/   platform seams (haptics, push, recording, storage) — web now, Capacitor later
-  i18n/       react-i18next, en.json + es.json (parity enforced)
+  i18n/       react-i18next, en.json + es.json (parity enforced); coach strings in src/coach/locales
   styles/     tokens.css (only place for raw values) + app.css (Tailwind v4)
   sw.ts       Workbox service worker (injectManifest)
 ```

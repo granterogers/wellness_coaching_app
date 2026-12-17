@@ -6,6 +6,7 @@ import { UiGlyph } from '@/ui/Glyph';
 import { Segmented } from '@/ui/Segmented';
 import { TextField } from '@/ui/TextField';
 import { isPlausibleEmail, normaliseEmail } from '@/shared/join';
+import './i18n';
 import { toCoachSignIn } from './CoachGate';
 import { EMAIL_MAX, inviteClient, NAME_MAX, timeZones, type InviteOutcome } from './invite';
 

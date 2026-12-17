@@ -1,9 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { checkParity, flattenKeys, usedKeys } from './i18n-parity.ts';
+import { checkParity, coachKeysOutsideCoach, flattenKeys, usedKeys } from './i18n-parity.ts';
 import { findRawTokens } from './no-raw-tokens.ts';
 import { checkBundle, type Manifest, type ManifestChunk } from './bundle-budget.ts';
 
 describe('i18n parity', () => {
+  it('flags coach strings used outside the coach area', () => {
+    expect(
+      coachKeysOutsideCoach({
+        'src/coach/A.tsx': "t('coach.a')",
+        'src/client/B.tsx': "t('coach.b'); t('today.c')",
+      }),
+    ).toEqual(['src/client/B.tsx uses "coach.b", which loads only with the coach area']);
+  });
   it('flattens nested keys', () => {
     expect(flattenKeys({ a: { b: 'x', c: { d: 'y' } }, e: 'z' })).toEqual(['a.b', 'a.c.d', 'e']);
   });
