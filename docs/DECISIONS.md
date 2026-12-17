@@ -654,10 +654,21 @@ and the rules live in `src/shared` with property tests like the other domain log
 - Levels: level 1 at 0, then 100, 250, 450, 700… (25 × (n − 1) × (n + 2)), so early levels come
   within days and later ones still move. A level shows as the orbit growing brighter, never a bar or
   a percentage.
-- Streaks, per client (defaults for anyone the coach hasn't set): weekly with a target of 5 days; a
-  day counts when something was done or partly done, or it was a rest day; a first week started
-  midweek asks only for the days left in it. Protected daily: days in a row, kept by rest days, days
-  with nothing due and 2 pause days a calendar month (0–4). Classic daily: the same without pause
-  days. Or none. The day or week in progress never breaks a streak; it adds once it counts.
+- Each day is one of three: showed up (something done or partly done, or a rest day taken),
+  nothing asked (no programme yet, nothing due that day, a pause or logging paused), or missed. The
+  history has a row for every day; a day without one reads as missed, never as kept.
+- Streaks, per client (defaults for anyone the coach hasn't set): weekly with a target of 5 days. A
+  week counts when the client showed up at least once and the days they showed up plus the days
+  nothing was asked reach the target, so a Monday/Wednesday/Friday plan can reach 5 and an empty
+  week never counts. A first week started midweek asks for its share (5 a week, started Thursday: 3
+  of its 4 days). Protected daily: each day showed up adds one, a day with nothing asked keeps it
+  without adding, and 2 missed days a calendar month (0–4) are forgiven while there is a streak to
+  keep. Classic daily: the same without forgiven days. Or none. The day or week in progress never
+  breaks a streak; it adds once it counts. A rest day gives its points instead of the full-day
+  bonus.
 - Milestone cards: each new level; weekly streaks of 2, 4, 8, 12, 26, 52 weeks; daily streaks of 7,
-  14, 30, 60, 100, 200, 365 days.
+  14, 30, 60, 100, 200, 365 days. Each card is shown once ever (kept on the device), so an undo and
+  a retick never repeat one, and a mark passed overnight still shows.
+- Open with the coach: a "3 times a week" practice counts as due each day until its 3 are done, so
+  in the daily streaks skipping a day it didn't need breaks the streak. The weekly streak (the
+  default) is unaffected.

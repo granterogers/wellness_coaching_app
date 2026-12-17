@@ -3,6 +3,7 @@
 // feelings, notes, rest days, reflections), so there is no ledger to edit or drift. Calm by design:
 // nothing is ever taken away, a missed day is simply not counted, and a streak that ends starts
 // again. Pure, so the screens only render and the coach's roster can use the same rules.
+import type { TickStatus } from './queue';
 import { addDays, daysBetween, isoWeekStart, type LocalDate } from './time';
 
 /** What earns points. A partly done practice still counts: showing up is the habit. */
@@ -13,7 +14,7 @@ export const POINTS = {
   feeling: 2,
   /** A written or spoken note with a tick. */
   note: 3,
-  /** Every practice due that day done. */
+  /** Every practice due that day done (not on a rest day, which earns its own). */
   fullDay: 10,
   /** A rest day taken: rest is practice too. */
   rest: 5,
@@ -21,10 +22,19 @@ export const POINTS = {
   reflection: 15,
 } as const;
 
-/** One of the client's days, from their own records. */
+/** Points are capped here, so a bad input can never run the level maths away. */
+export const MAX_POINTS = 10_000_000;
+
+/**
+ * One of the client's days, from their own records. The history passed to the streak has a row for
+ * every day from the client's first to today; a day without a row is read as missed. `due` counts
+ * every practice the schedule asked for that day, ended programmes and old item versions included,
+ * so a past day's points never shrink; days with nothing asked (no programme yet, a pause, logging
+ * paused) arrive with `due` 0.
+ */
 export interface ProgressDay {
   day: LocalDate;
-  /** Practices due that day (programme items), and how many were done or partly done. */
+  /** Practices due that day, and how many were done or partly done. */
   due: number;
   done: number;
   partial: number;
@@ -36,11 +46,11 @@ export interface ProgressDay {
 }
 
 export type StreakMode =
-  /** Weeks in a row hitting a weekly target of days; rest days count as days. The default. */
+  /** Weeks in a row hitting a weekly target of days. The default. */
   | 'weekly'
-  /** Days in a row with practice; rest days, days with nothing due and a few pause days a month keep it. */
+  /** Days in a row with practice or rest; a few pause days a month forgive a missed day. */
   | 'protected'
-  /** Days in a row with practice; rest days and days with nothing due keep it, nothing else does. */
+  /** Days in a row with practice or rest; a missed day starts it again. */
   | 'daily'
   /** No streak shown. */
   | 'none';
@@ -58,23 +68,33 @@ export const DEFAULT_SETTINGS: GameSettings = { streak: 'weekly', weeklyTarget: 
 export const WEEKLY_TARGET_RANGE = { min: 1, max: 7 } as const;
 export const PAUSE_DAYS_RANGE = { min: 0, max: 4 } as const;
 
+const count = (n: number) => (Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0);
+
 /** A day's points, before the weekly reflection. */
 export function dayPoints(d: ProgressDay): number {
-  const done = Math.min(d.done, d.due);
-  const partial = Math.min(d.partial, d.due - done);
+  const due = count(d.due);
+  const done = Math.min(count(d.done), due);
+  const partial = Math.min(count(d.partial), due - done);
   let points = done * POINTS.done + partial * POINTS.partial;
   // Feelings and notes come with ticks: no more of either than there are ticks.
-  points += Math.min(d.feelings, done + partial) * POINTS.feeling;
-  points += Math.min(d.notes, done + partial) * POINTS.note;
-  if (d.due > 0 && done === d.due && !d.rest) points += POINTS.fullDay;
+  points += Math.min(count(d.feelings), done + partial) * POINTS.feeling;
+  points += Math.min(count(d.notes), done + partial) * POINTS.note;
+  if (due > 0 && done === due && !d.rest) points += POINTS.fullDay;
   if (d.rest) points += POINTS.rest;
   return points;
 }
 
-/** All points: every day's, plus each week's reflection (one per week, however often edited). */
+/** One row per day: a repeated day keeps its last row, as the streak reads it. */
+function byDay(days: readonly ProgressDay[]): Map<string, ProgressDay> {
+  return new Map(days.map((d) => [d.day, d]));
+}
+
+/** All points: every day's, plus each week's reflection (one per week, however often saved). */
 export function totalPoints(days: readonly ProgressDay[], reflectionWeeks: readonly LocalDate[]): number {
   const weeks = new Set(reflectionWeeks.map((w) => isoWeekStart(w)));
-  return days.reduce((sum, d) => sum + dayPoints(d), 0) + weeks.size * POINTS.reflection;
+  let sum = weeks.size * POINTS.reflection;
+  for (const d of byDay(days).values()) sum += dayPoints(d);
+  return Math.min(sum, MAX_POINTS);
 }
 
 /**
@@ -95,7 +115,7 @@ export interface Level {
 }
 
 export function levelOf(points: number): Level {
-  const p = Math.max(0, Math.floor(points));
+  const p = Math.min(count(points), MAX_POINTS);
   // Solve 25(n − 1)(n + 2) ≤ p for the largest n, then step to be exact at the edges.
   let level = Math.max(1, Math.floor((-1 + Math.sqrt(9 + (4 * p) / 25)) / 2));
   while (levelFloor(level + 1) <= p) level += 1;
@@ -115,12 +135,25 @@ export interface Streak {
   todayCounts: boolean;
 }
 
-/** A day the client showed up for: something done or partly done, or a rest day taken. */
-const showedUp = (d: ProgressDay | undefined) => d !== undefined && (d.done + d.partial > 0 || d.rest);
+type DayKind = 'shown' | 'free' | 'missed';
+
+/**
+ * Showed up: something done or partly done, or a rest day taken. Free: nothing was asked. Missed:
+ * something was asked and none of it done, or no row at all.
+ */
+function kindOf(d: ProgressDay | undefined): DayKind {
+  if (d === undefined) return 'missed';
+  if (count(d.done) + count(d.partial) > 0 || d.rest) return 'shown';
+  return count(d.due) === 0 ? 'free' : 'missed';
+}
+
+const clamp = (n: number, r: { min: number; max: number }, fallback: number) =>
+  Number.isFinite(n) ? Math.min(r.max, Math.max(r.min, Math.round(n))) : fallback;
 
 /**
  * The streak, from the client's first day to today. The day or week in progress never breaks it:
- * it adds to the streak once it counts, and otherwise waits. Null when the coach turned it off.
+ * it adds once it counts, and otherwise waits. Before the first day, a streak of nothing yet. Null
+ * only when the coach turned it off.
  */
 export function streakOf(
   days: readonly ProgressDay[],
@@ -128,23 +161,32 @@ export function streakOf(
   today: LocalDate,
   settings: GameSettings,
 ): Streak | null {
-  if (settings.streak === 'none' || today < startedOn) return null;
-  const byDay = new Map(days.map((d) => [d.day, d]));
-  return settings.streak === 'weekly'
-    ? weeklyStreak(byDay, startedOn, today, clamp(settings.weeklyTarget, WEEKLY_TARGET_RANGE))
-    : dailyStreak(
-        byDay,
-        startedOn,
-        today,
-        settings.streak,
-        settings.streak === 'protected' ? clamp(settings.pauseDays, PAUSE_DAYS_RANGE) : 0,
-      );
+  if (settings.streak === 'none') return null;
+  if (today < startedOn) return { mode: settings.streak, current: 0, best: 0, todayCounts: false };
+  const kinds = new Map<string, DayKind>();
+  const rows = byDay(days);
+  for (let day = startedOn; day <= today; day = addDays(day, 1)) kinds.set(day, kindOf(rows.get(day)));
+  if (settings.streak === 'weekly')
+    return weeklyStreak(
+      kinds,
+      startedOn,
+      today,
+      clamp(settings.weeklyTarget, WEEKLY_TARGET_RANGE, DEFAULT_SETTINGS.weeklyTarget),
+    );
+  const pauses =
+    settings.streak === 'protected'
+      ? clamp(settings.pauseDays, PAUSE_DAYS_RANGE, DEFAULT_SETTINGS.pauseDays)
+      : 0;
+  return dailyStreak(kinds, startedOn, today, settings.streak, pauses);
 }
 
-const clamp = (n: number, r: { min: number; max: number }) => Math.min(r.max, Math.max(r.min, Math.round(n)));
-
+/**
+ * A week counts when the client showed up at least once and the days they showed up, plus the days
+ * nothing was asked, reach the target (a Monday/Wednesday/Friday plan can reach 5). A first week
+ * started midweek asks for its share of the target (5 a week, started Thursday: 3 of its 4 days).
+ */
 function weeklyStreak(
-  byDay: ReadonlyMap<string, ProgressDay>,
+  kinds: ReadonlyMap<string, DayKind>,
   startedOn: LocalDate,
   today: LocalDate,
   target: number,
@@ -155,15 +197,18 @@ function weeklyStreak(
   const thisWeek = isoWeekStart(today);
   for (let week = isoWeekStart(startedOn); week <= thisWeek; week = addDays(week, 7)) {
     let shown = 0;
+    let free = 0;
     let available = 0;
     for (let i = 0; i < 7; i++) {
       const day = addDays(week, i);
       if (day < startedOn) continue;
       available += 1;
-      if (showedUp(byDay.get(day))) shown += 1;
+      const kind = kinds.get(day);
+      if (kind === 'shown') shown += 1;
+      if (kind === 'free') free += 1;
     }
-    // The first week asks no more days than were left in it after the client started.
-    const counts = shown >= Math.min(target, available);
+    const asked = Math.ceil((target * available) / 7);
+    const counts = shown > 0 && shown + free >= asked;
     if (week === thisWeek) {
       todayCounts = counts;
       if (counts) current += 1;
@@ -173,8 +218,12 @@ function weeklyStreak(
   return { mode: 'weekly', current, best, todayCounts };
 }
 
+/**
+ * Each day showed up adds one. A day with nothing asked keeps the streak without adding to it, as a
+ * forgiven miss does (protected: a few a calendar month, and only while there is a streak to keep).
+ */
 function dailyStreak(
-  byDay: ReadonlyMap<string, ProgressDay>,
+  kinds: ReadonlyMap<string, DayKind>,
   startedOn: LocalDate,
   today: LocalDate,
   mode: 'protected' | 'daily',
@@ -190,16 +239,15 @@ function dailyStreak(
       month = day.slice(0, 7);
       paused = 0;
     }
-    const d = byDay.get(day);
-    // A day with nothing due keeps the streak (and adds to it), as a rest day does.
-    const kept = showedUp(d) || (d?.due ?? 0) === 0;
+    const kind = kinds.get(day);
     if (day === today) {
-      todayCounts = showedUp(d);
+      todayCounts = kind === 'shown';
       if (todayCounts) current += 1;
-    } else if (kept) current += 1;
-    else if (paused < pauseDays)
-      paused += 1; // forgiven: kept, not added to
-    else current = 0;
+    } else if (kind === 'shown') current += 1;
+    else if (kind === 'missed') {
+      if (current > 0 && paused < pauseDays) paused += 1;
+      else current = 0;
+    }
     best = Math.max(best, current);
   }
   return { mode, current, best, todayCounts };
@@ -214,39 +262,69 @@ export const STREAK_MILESTONES = {
 export type Milestone =
   { kind: 'level'; level: number } | { kind: 'streak'; mode: Streak['mode']; length: number };
 
-/**
- * What was reached between two moments (before and after a tick, say), for the milestone cards:
- * each new level, and a streak reaching one of its milestones. Oldest first.
- */
-export function milestonesBetween(
-  before: { points: number; streak: Streak | null },
-  after: { points: number; streak: Streak | null },
-): Milestone[] {
-  const out: Milestone[] = [];
-  const from = levelOf(before.points).level;
-  const to = levelOf(after.points).level;
-  for (let level = from + 1; level <= to; level++) out.push({ kind: 'level', level });
-  const s = after.streak;
-  if (s && before.streak?.mode === s.mode) {
-    const marks = s.mode === 'weekly' ? STREAK_MILESTONES.weekly : STREAK_MILESTONES.daily;
-    for (const length of marks)
-      if (before.streak.current < length && s.current >= length)
-        out.push({ kind: 'streak', mode: s.mode, length });
-  }
-  return out;
+/** The cards already shown to this client, kept on their device: each is shown once, ever. */
+export interface SeenMilestones {
+  level: number;
+  /** The longest streak mark shown, per streak type. */
+  weekly: number;
+  daily: number;
 }
 
-/** What a tick adds, for the points that rise as a practice is ticked. */
-export function pointsForTick(
-  day: ProgressDay,
-  tick: { status: 'done' | 'partial'; feeling: boolean; note: boolean },
-): number {
-  const after: ProgressDay = {
+export const NOTHING_SEEN: SeenMilestones = { level: 1, weekly: 0, daily: 0 };
+
+/**
+ * The cards to show now: each level and streak mark reached and not shown before, oldest first, and
+ * the record to keep afterwards. Comparing with what was shown, not with a moment ago, means an undo
+ * and a retick never show a card twice, and a mark passed without a tick (overnight, after an
+ * offline replay) is still shown.
+ */
+export function newMilestones(
+  now: { points: number; streak: Streak | null },
+  seen: SeenMilestones,
+): { cards: Milestone[]; seen: SeenMilestones } {
+  const cards: Milestone[] = [];
+  const level = levelOf(now.points).level;
+  for (let l = seen.level + 1; l <= level; l++) cards.push({ kind: 'level', level: l });
+  const next = { ...seen, level: Math.max(seen.level, level) };
+  const s = now.streak;
+  if (s) {
+    const family = s.mode === 'weekly' ? 'weekly' : 'daily';
+    for (const length of STREAK_MILESTONES[family])
+      if (length > seen[family] && s.current >= length) {
+        cards.push({ kind: 'streak', mode: s.mode, length });
+        next[family] = length;
+      }
+  }
+  return { cards, seen: next };
+}
+
+/**
+ * A day after one practice is ticked: `previous` is that practice's tick before (one tick per
+ * practice and day; partly done can be raised to done, and done stays done).
+ */
+export function withTick(day: ProgressDay, previous: TickStatus | null, status: TickStatus): ProgressDay {
+  if (previous === 'done' || previous === status) return day;
+  return {
     ...day,
-    done: day.done + (tick.status === 'done' ? 1 : 0),
-    partial: day.partial + (tick.status === 'partial' ? 1 : 0),
-    feelings: day.feelings + (tick.feeling ? 1 : 0),
-    notes: day.notes + (tick.note ? 1 : 0),
+    done: day.done + (status === 'done' ? 1 : 0),
+    partial: day.partial + (status === 'partial' ? 1 : 0) - (previous === 'partial' ? 1 : 0),
   };
-  return dayPoints(after) - dayPoints(day);
+}
+
+/** A day after a tick's feeling is saved or edited: whether it had a note before and after. */
+export function withFeedback(
+  day: ProgressDay,
+  before: { note: boolean } | null,
+  after: { note: boolean },
+): ProgressDay {
+  return {
+    ...day,
+    feelings: day.feelings + (before === null ? 1 : 0),
+    notes: day.notes + (after.note ? 1 : 0) - (before?.note ? 1 : 0),
+  };
+}
+
+/** What a change adds, for the points that rise as a practice is ticked or a feeling saved. */
+export function pointsGained(before: ProgressDay, after: ProgressDay): number {
+  return Math.max(0, dayPoints(after) - dayPoints(before));
 }
