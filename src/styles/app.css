@@ -843,6 +843,7 @@
     padding-block: calc((var(--tap-min) - var(--leading-secondary)) / 2);
     margin-block: calc((var(--leading-secondary) - var(--tap-min)) / 2);
     outline-offset: var(--space-1);
+    border-radius: var(--radius-control);
   }
   .client-brief-link {
     justify-self: start;
@@ -851,7 +852,7 @@
     text-underline-offset: 0.2em;
     font-size: var(--text-secondary);
     line-height: var(--leading-secondary);
-    margin-block-start: calc(var(--space-4) * -1 - (var(--tap-min) - var(--leading-secondary)) / 2);
+    margin-block-start: calc(var(--space-4) * -1);
   }
 
   /* The pre-session brief: one reading column where the client page starts, set to print on a
@@ -864,7 +865,10 @@
     line-height: var(--leading-secondary);
     margin-block-start: calc(var(--space-4) * -1);
   }
+  /* The Print button is taller than a line: pulled into the gap so the title lands where the
+     client page's name was. */
   .brief-actions {
+    margin-block: calc((var(--leading-secondary) - var(--tap-min)) / 2);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -2265,6 +2269,19 @@
   }
   .coach-main {
     padding: 0;
+  }
+  /* Tighter on paper, so a usual fortnight fits one page. The rule sits on each heading, so a
+     heading that moves to the next page takes its rule along. */
+  .coach-main {
+    gap: var(--space-4);
+  }
+  .brief-section {
+    border: 0;
+    padding-block-start: 0;
+  }
+  .brief-section > h2 {
+    border-block-start: var(--hairline) solid var(--color-rule);
+    padding-block-start: var(--space-3);
   }
   /* Keep each item whole and each heading with what follows; long sections may run on. */
   .brief-list > li,

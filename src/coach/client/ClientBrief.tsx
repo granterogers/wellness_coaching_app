@@ -128,11 +128,14 @@ function Brief({ data, clientId }: { data: ClientDetailData; clientId: string })
       </section>
 
       {!summary.seesLogs ? (
-        <p className="brief-section client-sub">
-          {summary.status === 'invited'
-            ? t('coach.client.notSharedInvite')
-            : t('coach.client.notSharedConsent')}
-        </p>
+        <>
+          <p className="brief-section client-sub">
+            {summary.status === 'invited'
+              ? t('coach.client.notSharedInvite')
+              : t('coach.client.notSharedConsent')}
+          </p>
+          <CoachNotes clientId={clientId} />
+        </>
       ) : (
         <>
           <section className="brief-section" aria-labelledby="brief-fortnight">
@@ -160,6 +163,9 @@ function Brief({ data, clientId }: { data: ClientDetailData; clientId: string })
                   })}
             </p>
           </section>
+
+          {/* The coach's own notes before the client's words: the part that varies in length runs over. */}
+          <CoachNotes clientId={clientId} />
 
           <section className="brief-section" aria-labelledby="brief-said">
             <h2 id="brief-said" className="client-label">
@@ -200,8 +206,6 @@ function Brief({ data, clientId }: { data: ClientDetailData; clientId: string })
           )}
         </>
       )}
-
-      <CoachNotes clientId={clientId} />
     </>
   );
 }

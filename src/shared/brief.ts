@@ -17,7 +17,7 @@ import { addDays, type LocalDate } from './time';
 /** The fortnight the brief looks back over, compared with the fortnight before it. */
 export const BRIEF_DAYS = 14;
 /** At most this many of the client's own words (feelings with a note), newest first. */
-export const BRIEF_NOTES = 6;
+export const BRIEF_NOTES = 4;
 /** A practice is called slipping only once it was due this many times in 28 days. */
 export const SLIPPING_MIN_DUE = 4;
 /** ...and done at most this share of them. */

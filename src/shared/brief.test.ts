@@ -153,7 +153,7 @@ describe('sessionBrief', () => {
     });
   });
 
-  it('their words: feelings with a note this fortnight, newest first, at most six', () => {
+  it('their words: feelings with a note this fortnight, newest first, at most four', () => {
     const feelings = [
       ...Array.from({ length: 8 }, (_, i) => feeling(10 + i, addDays(TODAY, -i), 4, `Note ${String(i)}`)),
       feeling(30, TODAY, 5, '   '),
@@ -162,7 +162,7 @@ describe('sessionBrief', () => {
     ];
     const b = brief({ feelings });
     expect(b.saidCount).toBe(8);
-    expect(b.said.map((f) => f.note)).toEqual(['Note 0', 'Note 1', 'Note 2', 'Note 3', 'Note 4', 'Note 5']);
+    expect(b.said.map((f) => f.note)).toEqual(['Note 0', 'Note 1', 'Note 2', 'Note 3']);
     expect(b.said).toHaveLength(BRIEF_NOTES);
   });
 
