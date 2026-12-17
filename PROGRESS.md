@@ -296,6 +296,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       `progress_days` per client on every roster load)
 - [ ] Ask the coach: a client with a previous coach scores points only from this link's start on
       client detail, but from their first coaching day on their own screens
+- [ ] Segmented control: unselected segments have no 3:1 edge (design-critic 2026-12-17; the
+      chosen one does); give them an outline or underline everywhere it's used
 
 ## Phase 5–7
 

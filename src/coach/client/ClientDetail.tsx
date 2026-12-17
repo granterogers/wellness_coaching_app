@@ -93,6 +93,16 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
   const short = dayFormat(locale, { day: 'numeric', month: 'long' });
   const programme = data.programmes.find((p) => p.id === summary.programmeId);
   const status = summary.status;
+  const points = (
+    <PointsSection
+      key={clientId}
+      clientId={clientId}
+      status={status}
+      startedOn={summary.startedOn}
+      today={window.to}
+      seesLogs={summary.seesLogs}
+    />
+  );
   return (
     <>
       <section className="client-facts" aria-label={t('coach.client.factsLabel')}>
@@ -124,10 +134,15 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
       </section>
 
       {!summary.seesLogs ? (
-        <EmptyState
-          title={t('coach.client.notSharedTitle')}
-          body={status === 'invited' ? t('coach.client.notSharedInvite') : t('coach.client.notSharedConsent')}
-        />
+        <>
+          <EmptyState
+            title={t('coach.client.notSharedTitle')}
+            body={
+              status === 'invited' ? t('coach.client.notSharedInvite') : t('coach.client.notSharedConsent')
+            }
+          />
+          {points}
+        </>
       ) : (
         <>
           {ended && <p className="client-sub">{t('coach.client.endedNote', { day: short(window.to) })}</p>}
@@ -155,6 +170,8 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
                   locale,
                 )}
               />
+              {/* Under what they did, the points they see and the streak the coach sets for them. */}
+              {points}
             </div>
             <FeedSection
               days={feed(
@@ -172,15 +189,6 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
           </div>
         </>
       )}
-
-      {/* Below what they did: the coach's own settings for them come last. */}
-      <PointsSection
-        clientId={clientId}
-        status={status}
-        startedOn={summary.startedOn}
-        today={window.to}
-        seesLogs={summary.seesLogs}
-      />
     </>
   );
 }

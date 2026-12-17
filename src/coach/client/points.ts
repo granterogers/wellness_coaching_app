@@ -2,15 +2,9 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { supabase } from '@/adapters/supabase';
 import { queryClient } from '@/app/queryClient';
 import type { GameSettings, ProgressDay, StreakMode } from '@/shared/points';
-import { progressOf, progressRanges, settingsFrom, type Progress } from '@/shared/progress';
-import type { LocalDate } from '@/shared/time';
-import { COACH_KEY } from '../roster/data';
-
-export interface CoachPoints {
-  settings: GameSettings;
-  /** Null while the coach can't read the client's practice (no consent, or not started). */
-  progress: Progress | null;
-}
+import { progressRanges, settingsFrom } from '@/shared/progress';
+import { isoWeekStart, type LocalDate } from '@/shared/time';
+import { clientKey } from './data';
 
 class PointsLoadFailed extends Error {
   constructor(what: string) {
@@ -19,68 +13,87 @@ class PointsLoadFailed extends Error {
   }
 }
 
-// Beside the detail's key, not under it: the detail's own updates rewrite everything under its key.
-const pointsKey = (clientId: string) => [...COACH_KEY, 'points', clientId] as const;
+// Off the ['coach'] key on purpose: the roster's live pulses and the detail's own writes refresh
+// everything under it, and a year of history shouldn't be read again for every client's tick.
+const POINTS_KEY = ['coach-points'] as const;
+const settingsKey = (clientId: string) => [...POINTS_KEY, clientId, 'settings'] as const;
+const historyKey = (clientId: string) => [...POINTS_KEY, clientId, 'history'] as const;
+/** History changes slowly for the coach's purposes; it's read again on opening the page after this. */
+const HISTORY_STALE_MS = 5 * 60_000;
 
-/**
- * A client's streak settings and, where the coach may read their practice, their points, level and
- * streak (DECISIONS 2026-12-17), scored as the client's own screens score them, from the start of
- * this coaching link to `today` (the client's today, or an ended link's last day).
- */
-async function loadCoachPoints(
-  clientId: string,
-  startedOn: LocalDate | null,
-  today: LocalDate,
-  seesLogs: boolean,
-): Promise<CoachPoints> {
-  const sb = await supabase();
-  const settingsRow = await sb
-    .from('client_settings')
-    .select('streak_mode, weekly_target, pause_days')
-    .eq('client_id', clientId)
-    .maybeSingle<{ streak_mode: unknown; weekly_target: unknown; pause_days: unknown }>();
-  if (settingsRow.error) throw new PointsLoadFailed('settings');
-  const settings = settingsFrom(settingsRow.data);
-  if (!seesLogs || startedOn === null || startedOn > today) return { settings, progress: null };
-  const [reflections, ...chunks] = await Promise.all([
-    sb
-      .from('reflections')
-      .select('week_start')
-      .eq('client_id', clientId)
-      .overrideTypes<{ week_start: LocalDate }[], { merge: false }>(),
-    ...progressRanges(startedOn, today).map((r) =>
-      sb.rpc('progress_days', { client: clientId, from_date: r.from, to_date: r.to }),
-    ),
-  ]);
-  if (reflections.error) throw new PointsLoadFailed('reflections');
-  if (chunks.some((c) => c.error)) throw new PointsLoadFailed('progress');
-  const days = chunks.flatMap((c) => (c.data ?? []) as ProgressDay[]);
-  return {
-    settings,
-    progress: progressOf(
-      days,
-      reflections.data.map((r) => r.week_start),
-      startedOn,
-      today,
-      settings,
-    ),
-  };
+/** The client's streak settings, as stored (defaults when the coach hasn't set any). */
+export function useCoachGameSettings(clientId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: settingsKey(clientId),
+    queryFn: async (): Promise<GameSettings> => {
+      const sb = await supabase();
+      const row = await sb
+        .from('client_settings')
+        .select('streak_mode, weekly_target, pause_days')
+        .eq('client_id', clientId)
+        .maybeSingle<{ streak_mode: unknown; weekly_target: unknown; pause_days: unknown }>();
+      if (row.error) throw new PointsLoadFailed('settings');
+      return settingsFrom(row.data);
+    },
+    enabled,
+    networkMode: 'online',
+  });
 }
 
-export function useCoachPoints(
+export interface CoachHistory {
+  days: ProgressDay[];
+  reflectionWeeks: LocalDate[];
+}
+
+/**
+ * The client's days and reflection weeks from the start of this coaching link to `today` (the
+ * client's today, or an ended link's last day), through the coach's RLS: what points are scored from
+ * (DECISIONS 2026-12-17). Only asked while the coach may read their practice.
+ */
+export function useCoachHistory(
   clientId: string,
   startedOn: LocalDate | null,
   today: LocalDate,
-  seesLogs: boolean,
+  enabled: boolean,
 ) {
   return useQuery({
-    queryKey: [...pointsKey(clientId), startedOn, today, seesLogs],
-    queryFn: () => loadCoachPoints(clientId, startedOn, today, seesLogs),
+    queryKey: [...historyKey(clientId), startedOn, today],
+    queryFn: async (): Promise<CoachHistory> => {
+      if (startedOn === null) return { days: [], reflectionWeeks: [] };
+      const sb = await supabase();
+      const [reflections, ...chunks] = await Promise.all([
+        sb
+          .from('reflections')
+          .select('week_start')
+          .eq('client_id', clientId)
+          .gte('week_start', isoWeekStart(startedOn))
+          .lte('week_start', today)
+          .overrideTypes<{ week_start: LocalDate }[], { merge: false }>(),
+        ...progressRanges(startedOn, today).map((r) =>
+          sb.rpc('progress_days', { client: clientId, from_date: r.from, to_date: r.to }),
+        ),
+      ]);
+      if (reflections.error) throw new PointsLoadFailed('reflections');
+      if (chunks.some((c) => c.error)) throw new PointsLoadFailed('progress');
+      return {
+        days: chunks.flatMap((c) => (c.data ?? []) as ProgressDay[]),
+        reflectionWeeks: reflections.data.map((r) => r.week_start),
+      };
+    },
+    enabled: enabled && startedOn !== null && startedOn <= today,
+    staleTime: HISTORY_STALE_MS,
     networkMode: 'online',
   });
 }
 
 export type SaveSettingsResult = 'saved' | 'refused' | 'failed';
+
+/** A streak type and its two numbers, as the coach chooses them. */
+export interface StreakChoice {
+  mode: StreakMode;
+  target: number;
+  pauses: number;
+}
 
 /**
  * Saves the client's streak settings through `set_game_settings` (the coach at AAL2, on an active
@@ -89,11 +102,7 @@ export type SaveSettingsResult = 'saved' | 'refused' | 'failed';
 export function useSaveGameSettings(clientId: string) {
   return useMutation({
     networkMode: 'always',
-    mutationFn: async (s: {
-      mode: StreakMode;
-      target: number;
-      pauses: number;
-    }): Promise<SaveSettingsResult> => {
+    mutationFn: async (s: StreakChoice): Promise<SaveSettingsResult> => {
       try {
         const sb = await supabase();
         const { error } = await sb.rpc('set_game_settings', {
@@ -103,14 +112,24 @@ export function useSaveGameSettings(clientId: string) {
           pauses: s.pauses,
         });
         if (!error) return 'saved';
-        return error.code === '42501' || error.code === '22023' ? 'refused' : 'failed';
+        // Not (or no longer) an open link of this coach's; anything else is worth trying again.
+        return error.code === '42501' ? 'refused' : 'failed';
       } catch {
         return 'failed';
       }
     },
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: pointsKey(clientId) });
-      void queryClient.invalidateQueries({ queryKey: COACH_KEY, exact: true });
+    onSuccess: (result, s) => {
+      // Shown at once as stored (the form goes back to it), then read again to be sure.
+      if (result === 'saved')
+        queryClient.setQueryData<GameSettings>(settingsKey(clientId), {
+          streak: s.mode,
+          weeklyTarget: s.target,
+          pauseDays: s.pauses,
+        });
+      void queryClient.invalidateQueries({ queryKey: settingsKey(clientId) });
+      void queryClient.invalidateQueries({ queryKey: historyKey(clientId) });
+      // Refused: the link may have ended or paused elsewhere; the page reads its status again.
+      if (result === 'refused') void queryClient.invalidateQueries({ queryKey: clientKey(clientId) });
     },
   });
 }

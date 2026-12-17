@@ -226,31 +226,35 @@
       "level": "Nivel",
       "points": "Puntos",
       "streak": "Racha",
-      "best": "Mejor",
+      "best": "Mejor racha",
       "weeks_one": "{{count}} semana",
       "weeks_other": "{{count}} semanas",
       "days_one": "{{count}} día",
       "days_other": "{{count}} días",
-      "off": "Desactivada",
+      "off": "Sin racha",
       "modeLabel": "Tipo de racha",
       "mode": {
         "weekly": "Semanal",
-        "protected": "Diaria con días de pausa",
+        "protected": "Diaria con pausas",
         "daily": "Diaria",
-        "none": "Desactivada"
+        "none": "Sin racha"
       },
       "modeHelp": {
-        "weekly": "Una semana cuenta cuando practica suficientes días. Cuentan los días de descanso y los días sin nada pendiente.",
-        "protected": "Cada día que practica suma uno. Se perdonan unos pocos días sin práctica al mes.",
+        "weekly": "Una semana cuenta cuando practica suficientes días. Los días de descanso y los días sin nada previsto también cuentan.",
+        "protected": "Cada día que practica suma uno. Unos pocos días libres al mes no la cortan.",
         "daily": "Cada día que practica suma uno. Un día sin práctica la reinicia.",
-        "none": "No se muestra ninguna racha. Los puntos y niveles sí."
+        "none": "No verá ninguna racha. Los puntos y niveles siguen."
       },
       "targetLabel": "Días a la semana",
       "pausesLabel": "Días de pausa al mes",
-      "save": "Guardar racha",
+      "save": "Guardar tipo de racha",
       "saved": "Guardado.",
       "refused": "Solo se puede cambiar la racha de un cliente activo o en pausa.",
-      "failed": "No se ha podido guardar. Revisa la conexión e inténtalo de nuevo."
+      "failed": "No se ha podido guardar. Revisa la conexión e inténtalo de nuevo.",
+      "loading": "Cargando los puntos",
+      "sub": "Lo que ve en la app",
+      "subPrivate": "Sus puntos son privados hasta que dé su consentimiento.",
+      "streakEnded": "Racha al terminar el coaching"
     }
   },
   "styleguide": {

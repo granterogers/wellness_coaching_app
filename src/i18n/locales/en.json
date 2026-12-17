@@ -226,7 +226,7 @@
       "level": "Level",
       "points": "Points",
       "streak": "Streak",
-      "best": "Best",
+      "best": "Best streak",
       "weeks_one": "{{count}} week",
       "weeks_other": "{{count}} weeks",
       "days_one": "{{count}} day",
@@ -240,17 +240,21 @@
         "none": "Off"
       },
       "modeHelp": {
-        "weekly": "A week counts when they show up on enough days. Rest days and days with nothing asked count.",
-        "protected": "Each day they show up adds one. A few missed days a month are forgiven.",
-        "daily": "Each day they show up adds one. A missed day starts it again.",
-        "none": "No streak is shown. Points and levels still are."
+        "weekly": "A week counts when they practise on enough of its days. Rest days and days with nothing due count too.",
+        "protected": "Each day they practise adds one. A few days off a month keep it going.",
+        "daily": "Each day they practise adds one. A day without practice starts it again.",
+        "none": "They won’t see a streak. Points and levels stay."
       },
       "targetLabel": "Days a week",
       "pausesLabel": "Pause days a month",
-      "save": "Save streak",
+      "save": "Save streak type",
       "saved": "Saved.",
       "refused": "Only an active or paused client’s streak can change.",
-      "failed": "Couldn’t save. Check the connection and try again."
+      "failed": "Couldn’t save. Check the connection and try again.",
+      "loading": "Loading points",
+      "sub": "What they see in the app",
+      "subPrivate": "Their points stay private until they give consent.",
+      "streakEnded": "Streak when coaching ended"
     }
   },
   "styleguide": {
