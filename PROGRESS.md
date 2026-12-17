@@ -258,8 +258,20 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       WebSocket pulse). DECISIONS 2026-12-16. Next session column waits for Phase 6
 - [ ] Phase 7 deploy: turn off Realtime "Allow public access" in staging and production
       (DECISIONS 2026-12-16, roster pulse)
-- [ ] Client detail, programme editor, practice library, client management, usage panel; coach
-      e2e + axe
+- [x] Client detail, first slice (`src/coach/client`, logic in `src/shared/clientDetail.ts` with
+      property tests): the roster links to `/coach/clients/:id`; twelve weeks of practice as a
+      heatmap table (each day in words), a feeling line with programme start/change/end marks,
+      completion per practice over 28 days (rest days left out), and the feed of feelings, notes,
+      voice notes, reflections and rest days by the client's local day, where a voice note is
+      marked heard (optimistic, rolled back on failure). Without consent or for an invite nothing
+      is read and the page says why; an ended link's weeks end on its last day. The roster pulse now refreshes every coach query,
+      mounted once by the coach shell. Coach dates use `en-GB`. e2e `client-detail.spec.ts`
+      (both languages, dark, axe, phone, a live pulse)
+- [ ] Client detail, next: voice-note playback (`voice-note-url` Edge Function, signed URL ≤10 min,
+      1×/1.5×, download fallback); private coach notes (`coach_notes`, RLS + pgTAP + fuzz);
+      printable pre-session brief; screening versions + `mark_health_seen`. Session notes wait for
+      Phase 6
+- [ ] Programme editor, practice library, client management, usage panel; coach e2e + axe
 - [x] Points rules (`src/shared/points.ts`, property tests): points per practice, partial, feeling,
       note, full day, rest day, reflection; levels; weekly, protected daily, classic daily or no
       streak; milestones; points for a tick. DECISIONS 2026-12-17 has the numbers
