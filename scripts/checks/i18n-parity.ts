@@ -50,17 +50,30 @@ export function checkParity(locales: Record<string, Tree>, sources: Record<strin
   return problems;
 }
 
+/** `coach.*` strings load only with the coach chunk, so anywhere else they would show as raw keys. */
+export function coachKeysOutsideCoach(sources: Record<string, string>): string[] {
+  return Object.entries(sources).flatMap(([file, src]) =>
+    file.startsWith('src/coach/')
+      ? []
+      : usedKeys(src)
+          .filter((key) => key.startsWith('coach.'))
+          .map((key) => `${file} uses "${key}", which loads only with the coach area`),
+  );
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = process.cwd();
-  const dir = join(root, 'src/i18n/locales');
-  const locales = {
-    en: JSON.parse(readFileSync(join(dir, 'en.json'), 'utf8')) as Tree,
-    es: JSON.parse(readFileSync(join(dir, 'es.json'), 'utf8')) as Tree,
+  // The coach's strings live with the coach chunk (src/coach/i18n.ts adds them under `coach`).
+  const read = (locale: string): Tree => {
+    const app = JSON.parse(readFileSync(join(root, 'src/i18n/locales', `${locale}.json`), 'utf8')) as Tree;
+    const coach = JSON.parse(readFileSync(join(root, 'src/coach/locales', `${locale}.json`), 'utf8')) as Tree;
+    return { ...app, coach };
   };
+  const locales = { en: read('en'), es: read('es') };
   const sources = Object.fromEntries(
     walk(join(root, 'src'))
       .filter((f) => /\.(ts|tsx)$/.test(f) && !f.endsWith('.test.ts') && !f.endsWith('.test.tsx'))
       .map((f) => [`src/${f}`, readFileSync(join(root, 'src', f), 'utf8')]),
   );
-  report('i18n key parity', checkParity(locales, sources));
+  report('i18n key parity', [...checkParity(locales, sources), ...coachKeysOutsideCoach(sources)]);
 }

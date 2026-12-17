@@ -10,6 +10,7 @@ import { InviteForm } from './InviteForm';
 import { ClientBrief } from './client/ClientBrief';
 import { ClientDetail } from './client/ClientDetail';
 import { useRosterLive } from './roster/data';
+import './i18n';
 import { RosterPanel } from './roster/Roster';
 
 export default function CoachApp() {
