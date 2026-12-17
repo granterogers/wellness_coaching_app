@@ -644,4 +644,3 @@ So the "never gamified" line and the streak-count ban in `docs/design-direction.
 points, levels and the streak; the other bans stand. Points come from what the client already
 records (ticks, feelings, notes, rest days, reflections), so there is no separate ledger to edit,
 and the rules live in `src/shared` with property tests like the other domain logic.
-
