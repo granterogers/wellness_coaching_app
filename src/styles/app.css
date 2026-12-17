@@ -1427,6 +1427,10 @@
     font-size: var(--text-secondary);
     line-height: var(--leading-secondary);
   }
+  .week-streak-slot {
+    /* Held open for the streak line, so nothing below moves when it arrives. */
+    min-block-size: var(--leading-secondary);
+  }
   .week-streak {
     text-align: center;
     font-size: var(--text-secondary);
@@ -1974,6 +1978,10 @@
       var(--orbit-wash-min) + (var(--orbit-wash-max) - var(--orbit-wash-min)) * var(--orbit-glow, 0)
     );
     transition: opacity var(--dur-gentle) var(--ease-standard) var(--dur-gentle);
+  }
+  .orbit[data-rest] .orbit-wash {
+    /* A rest day stays the quietest ring, whatever the level. */
+    opacity: var(--orbit-wash-min);
   }
 }
 

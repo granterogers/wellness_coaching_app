@@ -487,14 +487,14 @@
     "milestone": {
       "level": "Nivel {{level}}",
       "levelBody1": "Tu práctica va tomando forma.",
-      "levelBody2": "Esto ya es tuyo.",
+      "levelBody2": "Esto se va haciendo tuyo.",
       "levelBody3": "Poco a poco, todo suma.",
       "weeks_one": "{{count}} semana seguida",
       "weeks_other": "{{count}} semanas seguidas",
       "weeksBody": "Las semanas constantes suman.",
       "days_one": "{{count}} día seguido",
       "days_other": "{{count}} días seguidos",
-      "daysBody": "Un día cada vez.",
+      "daysBody": "Día a día.",
       "close": "Gracias"
     },
     "streak": {

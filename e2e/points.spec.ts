@@ -48,6 +48,8 @@ interface Options {
   language?: 'en' | 'es';
   /** The client's day (Europe/London); today by default. */
   today?: string;
+  /** How many practices today's list has (2 by default). */
+  practices?: number;
 }
 
 /** Everything Today, Week, Me and the points read, with a tick and a feeling accepted. */
@@ -84,7 +86,13 @@ async function routeAll(page: Page, o: Options = {}) {
   await page.route(`${BACKEND}/rest/v1/rpc/todays_items`, (route) =>
     json(
       200,
-      [item('a', 'Box breathing'), item('b', 'Sun salutation')].map((it) => ({
+      [
+        item('a', 'Box breathing'),
+        item('b', 'Sun salutation'),
+        ...Array.from({ length: Math.max(0, (o.practices ?? 2) - 2) }, (_, i) =>
+          item(`c${i}`, `Walk ${i + 1}`),
+        ),
+      ].map((it) => ({
         ...it,
         status: ticked.get(it.item_id) ?? null,
       })),
@@ -161,6 +169,11 @@ async function sessionUntil(page: Page, until: Date) {
     [AUTH_STORAGE_KEY, JSON.stringify(session)] as const,
   );
 }
+/** Scrolls to the foot of the page, as a client reading on would. */
+const scrollToEnd = (page: Page) =>
+  page.evaluate(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+  });
 const tabs = (page: Page) => page.getByRole('navigation', { name: 'Main' });
 
 test.describe('Points @core', () => {
@@ -256,7 +269,26 @@ test.describe('Points @core', () => {
     expect(await seenNow(page)).toBe(JSON.stringify({ level: 3, weekly: 99, daily: 999 }));
     await tabs(page).getByRole('link', { name: 'Today' }).click();
     await expect(page.locator('.milestone').getByRole('heading', { name: 'Level 4' })).toBeVisible();
-    expect(await seenNow(page)).toBe(JSON.stringify({ level: 4, weekly: 99, daily: 999 }));
+    await scrollToEnd(page);
+    await expect.poll(() => seenNow(page)).toBe(JSON.stringify({ level: 4, weekly: 99, daily: 999 }));
+  });
+
+  test('a card below the fold counts as seen only once it has been on screen', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.clock.install();
+    // Five practices put the card below the tab bar on a phone.
+    await routeAll(page, { practices: 5, extraDone: 5, seen: { level: 3, weekly: 99, daily: 999 } });
+    await page.goto('/today');
+    await expect(pointsLine(page)).toHaveText('Level 3 · 440 points');
+    await card(page, 'Box breathing').click();
+    await page.getByRole('dialog', { name: 'How do you feel?' }).press('Escape');
+    const milestone = page.locator('.milestone');
+    await expect(milestone).toHaveCount(1);
+    await page.clock.runFor(PAST_CARD_DELAY_MS);
+    await expect(milestone).not.toBeInViewport({ ratio: 1 });
+    expect(await seenNow(page)).toBe(JSON.stringify({ level: 3, weekly: 99, daily: 999 }));
+    await scrollToEnd(page);
+    await expect.poll(() => seenNow(page)).toBe(JSON.stringify({ level: 4, weekly: 99, daily: 999 }));
   });
 
   test('a tick made offline counts at once, on Today and on Me', async ({ page, context }) => {
@@ -296,7 +328,8 @@ test.describe('Points @core', () => {
     await page.goto('/today');
     await expect(page.getByRole('heading', { name: '7 days in a row' })).toBeVisible();
     await expect(page.locator('.milestone')).toHaveCount(1);
-    expect(await seenNow(page)).toBe(JSON.stringify({ level: 3, weekly: 0, daily: 7 }));
+    await scrollToEnd(page);
+    await expect.poll(() => seenNow(page)).toBe(JSON.stringify({ level: 3, weekly: 0, daily: 7 }));
     await page.reload();
     await expect(pointsLine(page)).toHaveText('Level 3 · 390 points');
     await page.clock.runFor(PAST_CARD_DELAY_MS);

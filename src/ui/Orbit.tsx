@@ -113,16 +113,12 @@ export function OrbitDay({
         glow === undefined ? undefined : ({ '--orbit-glow': Math.min(1, Math.max(0, glow)) } as CSSProperties)
       }
       viewBox={`0 0 ${VIEW} ${VIEW}`}
+      data-rest={day.rest || undefined}
       {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
     >
+      {/* Out to the ring's centre line, so the ring is its edge. */}
       {glow !== undefined && (
-        <circle
-          className="orbit-wash"
-          cx={C}
-          cy={C}
-          r={geometry.r - geometry.haloR}
-          data-testid="orbit-wash"
-        />
+        <circle className="orbit-wash" cx={C} cy={C} r={geometry.r} data-testid="orbit-wash" />
       )}
       <Ring day={day} today {...geometry} />
     </svg>

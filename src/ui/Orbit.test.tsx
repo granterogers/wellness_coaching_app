@@ -117,6 +117,10 @@ describe('orbit geometry as rendered', () => {
     rerender(<OrbitDay day={{ practices: [], rest: true }} label="x" glow={3} />);
     expect(screen.getByTestId('orbit-wash')).toBeTruthy();
     expect(container.querySelector('svg')?.style.getPropertyValue('--orbit-glow')).toBe('1');
+    // A rest day is marked, so its wash stays the faintest.
+    expect(container.querySelector('svg')?.getAttribute('data-rest')).toBe('true');
+    rerender(<OrbitDay day={day(true, false)} label="x" glow={0.4} />);
+    expect(container.querySelector('svg')?.hasAttribute('data-rest')).toBe(false);
   });
 
   it('refuses a week of more than seven days', () => {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { webHaptics } from '@/adapters/haptics';
-import { newMilestones, type Milestone } from '@/shared/points';
+import { newMilestones, type Milestone, type SeenMilestones } from '@/shared/points';
 import { levelBand, streakPhrase, type Progress } from '@/shared/progress';
 import { Button } from '@/ui/Button';
 import { saveSeenMilestones, seenMilestones } from './data';
@@ -56,13 +56,40 @@ export function PointsLine({ progress }: { progress: Progress }) {
 }
 
 /**
+ * Calls `onSeen` once `target` is wholly on screen above the tab bar (the card may land below the
+ * fold under a long list), or at once where the browser can't tell.
+ */
+function whenOnScreen(target: Element, onSeen: () => void): () => void {
+  if (typeof IntersectionObserver !== 'function') {
+    onSeen();
+    return () => undefined;
+  }
+  const tabBar = getComputedStyle(document.documentElement).getPropertyValue('--tab-bar').trim() || '0%';
+  const observer = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((e) => e.isIntersecting)) {
+        observer.disconnect();
+        onSeen();
+      }
+    },
+    { threshold: 1, rootMargin: `0% 0% -${tabBar} 0%` },
+  );
+  observer.observe(target);
+  return () => {
+    observer.disconnect();
+  };
+}
+
+/**
  * A card for a level or streak mark reached and never shown on this device. Each shows once ever;
  * several reached at once (a first open, a night offline) show as the latest. A card counts as
- * shown only once it has appeared, so leaving Today before then keeps it for next time.
+ * shown only once it has been on screen, so leaving Today before then keeps it for next time.
  */
 export function MilestoneCard({ progress, onClose }: { progress: Progress; onClose?: () => void }) {
   const { t } = useTranslation();
-  const [card, setCard] = useState<Milestone | null>(null);
+  const [pending, setPending] = useState<{ card: Milestone; seen: SeenMilestones } | null>(null);
+  const card = pending?.card ?? null;
+  const section = useRef<HTMLElement | null>(null);
   const streakLength = progress.streak?.current ?? 0;
   useEffect(() => {
     const { cards, seen } = newMilestones(
@@ -73,9 +100,7 @@ export function MilestoneCard({ progress, onClose }: { progress: Progress; onClo
     if (!latest) return;
     // After the orbit has filled (design direction: the point lights, then the ring fills).
     const timer = setTimeout(() => {
-      saveSeenMilestones(seen);
-      setCard(latest);
-      webHaptics.tick();
+      setPending({ card: latest, seen });
     }, CARD_DELAY_MS);
     return () => {
       clearTimeout(timer);
@@ -83,6 +108,15 @@ export function MilestoneCard({ progress, onClose }: { progress: Progress; onClo
     // The streak object is new on every render; its length and mode are what matter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [progress.points, streakLength, progress.streak?.mode]);
+  // Recorded, with the soft haptic, once the client can see it.
+  useEffect(() => {
+    const shown = section.current;
+    if (!pending || !shown) return;
+    return whenOnScreen(shown, () => {
+      saveSeenMilestones(pending.seen);
+      webHaptics.tick();
+    });
+  }, [pending]);
   const title = card ? milestoneTitle(card, t) : '';
   return (
     <>
@@ -92,7 +126,7 @@ export function MilestoneCard({ progress, onClose }: { progress: Progress; onClo
         {title}
       </p>
       {card && (
-        <section className="milestone" aria-labelledby="milestone-title">
+        <section ref={section} className="milestone" aria-labelledby="milestone-title">
           <svg className="milestone-mark" viewBox="0 0 24 24" aria-hidden="true">
             <circle cx="12" cy="12" r="8" />
             <circle className="milestone-halo" cx="12" cy="4" r="3.5" />
@@ -105,7 +139,8 @@ export function MilestoneCard({ progress, onClose }: { progress: Progress; onClo
           <Button
             variant="secondary"
             onClick={() => {
-              setCard(null);
+              saveSeenMilestones(pending?.seen ?? seenMilestones());
+              setPending(null);
               onClose?.();
             }}
           >

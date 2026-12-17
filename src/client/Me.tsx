@@ -341,16 +341,18 @@ function SignOut() {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   return (
-    <Button
-      variant="secondary"
-      loading={busy}
-      onClick={() => {
-        setBusy(true);
-        void signOut();
-      }}
-    >
-      {t('me.signOut')}
-    </Button>
+    <div className="me-section">
+      <Button
+        variant="secondary"
+        loading={busy}
+        onClick={() => {
+          setBusy(true);
+          void signOut();
+        }}
+      >
+        {t('me.signOut')}
+      </Button>
+    </div>
   );
 }
 

@@ -95,9 +95,12 @@ export function laterDay(a: LocalDate, b: LocalDate): LocalDate {
   return a > b ? a : b;
 }
 
-/** The orbit's brightness for a level: grows with every point, full from level 10 (never a bar). */
+/**
+ * The orbit's warmth for a level: grows with every point, full from level 10 (never a bar). Eased
+ * (a square root), so the first levels, weeks apart, are the steps that show most.
+ */
 export function glowOf(progress: Progress): number {
-  return Math.min(1, Math.max(0, (progress.level.level - 1 + progress.level.progress) / 9));
+  return Math.sqrt(Math.min(1, Math.max(0, (progress.level.level - 1 + progress.level.progress) / 9)));
 }
 
 /**
