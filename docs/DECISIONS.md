@@ -624,7 +624,7 @@ billed) are far above one coach's needs: a pulse per client write, a few dozen a
 
 The brief said "never gamified" and banned badges, confetti and streak flames. The coach asked for
 a points system in the spirit of Duolingo, so finishing a practice feels like progress rather than a
-chore. His choices (2026-12-17):
+chore. The coach's choices (2026-12-17):
 
 - **Streak:** weekly by default: weeks in a row where the client hit a weekly target (for example,
   practised on 5 of 7 days; a rest day counts as a day). The week in progress never breaks it, and
@@ -644,3 +644,20 @@ So the "never gamified" line and the streak-count ban in `docs/design-direction.
 points, levels and the streak; the other bans stand. Points come from what the client already
 records (ticks, feelings, notes, rest days, reflections), so there is no separate ledger to edit,
 and the rules live in `src/shared` with property tests like the other domain logic.
+
+**The rules** (`src/shared/points.ts`, 2026-12-17):
+
+- Points: a practice done 10, partly done 5 (showing up is the habit), a feeling with a tick 2, a
+  note with a tick 3, every practice due that day done +10, a rest day taken 5, the weekly
+  reflection 15 (once a week however often saved). Nothing counts twice and nothing is ever taken
+  away.
+- Levels: level 1 at 0, then 100, 250, 450, 700… (25 × (n − 1) × (n + 2)), so early levels come
+  within days and later ones still move. A level shows as the orbit growing brighter, never a bar or
+  a percentage.
+- Streaks, per client (defaults for anyone the coach hasn't set): weekly with a target of 5 days; a
+  day counts when something was done or partly done, or it was a rest day; a first week started
+  midweek asks only for the days left in it. Protected daily: days in a row, kept by rest days, days
+  with nothing due and 2 pause days a calendar month (0–4). Classic daily: the same without pause
+  days. Or none. The day or week in progress never breaks a streak; it adds once it counts.
+- Milestone cards: each new level; weekly streaks of 2, 4, 8, 12, 26, 52 weeks; daily streaks of 7,
+  14, 30, 60, 100, 200, 365 days.
