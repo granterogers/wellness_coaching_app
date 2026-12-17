@@ -1,0 +1,65 @@
+// voice-note-url: see ../_shared/voice_note_url.ts. JWT verification stays on at the gateway.
+// Postgres names the file with the caller's own JWT; the service-role key is used for one call
+// only: signing that file, for at most 600 s. Plain fetch: nothing to download at cold start.
+import { corsOrigin, json } from '../_shared/invite.ts';
+import { handleVoiceNoteUrl } from '../_shared/voice_note_url.ts';
+
+const env = Deno.env;
+const SUPABASE_URL = (env.get('SUPABASE_URL') ?? '').replace(/\/+$/, '');
+const ANON_KEY = env.get('SUPABASE_ANON_KEY') ?? '';
+const SERVICE_ROLE_KEY = env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+const APP_URL = env.get('APP_URL') || 'https://app.grantrogerswellness.com';
+const TIMEOUT_MS = 10_000;
+const ALLOWED_ORIGINS = [
+  new URL(APP_URL).origin,
+  ...(env.get('ALLOWED_ORIGINS') ?? '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean),
+];
+
+function pathFor(authorization: string) {
+  return async (noteId: number) => {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/voice_note_to_play`, {
+      method: 'POST',
+      headers: { apikey: ANON_KEY, authorization, 'content-type': 'application/json' },
+      body: JSON.stringify({ note_id: noteId }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    const body = await res.json().catch(() => undefined);
+    if (res.ok) return typeof body === 'string' ? body : null;
+    if (res.status === 401) return 'unauthorised' as const;
+    // 42501 (not theirs to hear, or no such note) comes back as 403, or 401 without a role.
+    if (res.status === 403 || body?.code === '42501') return 'refused' as const;
+    throw new Error(`voice_note_to_play ${res.status}`);
+  };
+}
+
+async function sign(path: string, expiresIn: number): Promise<string> {
+  const res = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/voice-notes/${path}`, {
+    method: 'POST',
+    headers: {
+      apikey: SERVICE_ROLE_KEY,
+      authorization: `Bearer ${SERVICE_ROLE_KEY}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({ expiresIn }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok || typeof body?.signedURL !== 'string') throw new Error(`sign ${res.status}`);
+  return body.signedURL as string;
+}
+
+Deno.serve(async (req) => {
+  try {
+    return await handleVoiceNoteUrl(req, {
+      pathFor: pathFor(req.headers.get('authorization') ?? ''),
+      sign,
+      allowedOrigins: ALLOWED_ORIGINS,
+    });
+  } catch (e) {
+    console.error(`voice-note-url: ${e instanceof Error ? e.name : 'error'}`);
+    return json(500, { error: 'try_again' }, corsOrigin(req, ALLOWED_ORIGINS));
+  }
+});

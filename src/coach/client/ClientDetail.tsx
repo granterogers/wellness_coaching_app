@@ -29,6 +29,7 @@ import { FlagList, LastActive, Programme, formatMood } from '../roster/Roster';
 import { useOverflows } from '../useOverflows';
 import { ClientNotFound, useClientDetail, useMarkHeard, type ClientDetailData } from './data';
 import { PointsSection } from './PointsSection';
+import { VoicePlayer } from './VoicePlayer';
 
 /**
  * One client, for the coach (brief §10): who they are and what needs attention, twelve weeks of
@@ -559,7 +560,7 @@ function Event({ event: e, timeZone, clientId }: { event: FeedEvent; timeZone: s
             </p>
             {f.note && <p className="feed-note">{f.note}</p>}
             {e.voice.map((v) => (
-              <Voice key={v.id} note={v} clientId={clientId} />
+              <Voice key={v.id} note={v} clientId={clientId} time={time} />
             ))}
           </div>
         </>
@@ -570,7 +571,7 @@ function Event({ event: e, timeZone, clientId }: { event: FeedEvent; timeZone: s
         <>
           {when}
           <div className="feed-body">
-            <Voice note={e.voice} clientId={clientId} />
+            <Voice note={e.voice} clientId={clientId} time={time} />
           </div>
         </>
       );
@@ -603,11 +604,9 @@ function Event({ event: e, timeZone, clientId }: { event: FeedEvent; timeZone: s
   }
 }
 
-function Voice({ note, clientId }: { note: VoiceNote; clientId: string }) {
+function Voice({ note, clientId, time }: { note: VoiceNote; clientId: string; time: string }) {
   const { t } = useTranslation();
   const mark = useMarkHeard(clientId);
-  const minutes = Math.floor(note.durationSec / 60);
-  const seconds = String(note.durationSec % 60).padStart(2, '0');
   // When the button the coach pressed turns into "Heard", focus moves to it (not to the page).
   const [pressed, setPressed] = useState(false);
   const heard = useRef<HTMLSpanElement>(null);
@@ -616,9 +615,8 @@ function Voice({ note, clientId }: { note: VoiceNote; clientId: string }) {
   }, [pressed, note.heard]);
   return (
     <div className="feed-voice">
-      <span>
-        {t('coach.client.voice')} <span className="roster-data">{`${String(minutes)}:${seconds}`}</span>
-      </span>
+      <span>{t('coach.client.voice')}</span>
+      <VoicePlayer noteId={note.id} durationSec={note.durationSec} time={time} />
       {note.heard ? (
         <span ref={heard} tabIndex={-1} className="roster-none feed-heard-done">
           {t('coach.client.heard')}

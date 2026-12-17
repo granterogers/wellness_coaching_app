@@ -1,7 +1,7 @@
 // Integration: a voice note through the real Storage API (brief §8), against the local stack
 // (seeded). Needs `supabase start` and `supabase db reset`. The storage policies rely on the row
 // existing before the upload, so this checks that path end to end: row, upload, the coach's
-// download, then the file before the row on the way out.
+// refusal (it plays through voice-note-url), then the file before the row on the way out.
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 import { jwt } from './_auth.ts';
 
@@ -80,12 +80,12 @@ Deno.test('a voice note through the Storage API', async (t) => {
       assert(res.status >= 400, `status ${res.status}`);
     });
 
-    await t.step('the coach downloads it', async () => {
+    await t.step("the coach can't download it straight from Storage (voice-note-url signs it)", async () => {
       const res = await fetch(`${API}/storage/v1/object/authenticated/voice-notes/${path}`, {
         headers: headers(coach),
       });
-      assertEquals(res.status, 200);
-      assertEquals((await res.arrayBuffer()).byteLength, audio.byteLength);
+      await res.body?.cancel();
+      assert(res.status >= 400, `status ${res.status}`);
     });
 
     await t.step('a file never uploaded answers NoSuchKey; a refused token does not', async () => {

@@ -223,3 +223,20 @@ false })` gives a client who hasn't been through it. No test or assertion change
   detail's reflections read starts at the twelve-week window now picks that read by its columns
   (`select=id,…`) instead of taking the last reflections read, since the points read every week's
   start too; it asserts the same filter. Eight tests added.
+- 2026-12-17 · `supabase/tests/019_logging.sql`, `supabase/tests/024_voice_purge.sql`,
+  `supabase/tests/025_ended_link_window.sql`, `supabase/tests/030_rls_fuzz.sql`,
+  `supabase/functions/tests/voice_notes_test.ts` (PR `claude/voice-note-url`). The rule changed: the
+  coach no longer reads voice-note files straight from Storage (the `voice_notes_objects_select_coach`
+  policy goes, DECISIONS 2026-12-15); they play a note through `voice-note-url`, which signs a file
+  only once `voice_note_to_play` says they may hear it. So the checks that the coach could read a
+  file now check that they can't, and that `voice_note_to_play` gives them exactly the files they
+  could read before (019: one file, and nothing for a note not yet uploaded; 024: only the note
+  since agreeing again, not an earlier one; 025: the note from the ended link's time, not a later
+  one). 019's policy list loses the dropped policy. The fuzz oracle says no coach reads
+  `storage.objects` (a stricter rule), so its two coach controls ("may read some rows and not
+  others", "reads every relation") leave that relation out; the RPC is fuzzed with the write RPCs
+  (every actor on every client's latest note, succeeding exactly when the oracle lets them read
+  it) and joins the pinned RPC list; a dead `'storage.objects'` in the voice-note branch goes. The Storage integration test's "the coach downloads it" step
+  now checks the download is refused; `supabase/functions/tests/voice_note_url_test.ts` checks the
+  signed URL plays. `e2e/client-detail.spec.ts`: `openDetail` routes the function and the signed
+  file and returns them (one changed line); two tests added.

@@ -2,7 +2,7 @@
 -- who logs and reads what, the weekly rest allowance, and mark_voice_note_heard. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(98);
+select plan(100);
 
 -- Coach C, second coach C2. A and B active with consent, N active without, E ended (consent), U
 -- unlinked.
@@ -216,8 +216,13 @@ select throws_ok($$ insert into storage.objects (bucket_id, name)
   '42501', null, 'no uploads without health-data consent');
 reset role;
 select pg_temp.login('00000000-0000-4000-8000-0000000004c0', 'aal2');
-select is((select count(*) from storage.objects where bucket_id = 'voice-notes'), 1::bigint,
-  'the coach can read a consenting client''s files');
+select is((select count(*) from storage.objects where bucket_id = 'voice-notes'), 0::bigint,
+  'the coach reads no file straight from storage (voice-note-url signs one)');
+select is((select public.voice_note_to_play(v.id) from public.voice_notes v where v.storage_path = '00000000-0000-4000-8000-0000000004b1/7d0e2a4c-1f3b-4c5d-8e6f-0a1b2c3d4e5f.m4a'),
+  '00000000-0000-4000-8000-0000000004b1/7d0e2a4c-1f3b-4c5d-8e6f-0a1b2c3d4e5f.m4a', 'they get a consenting client''s file to play through voice_note_to_play');
+select is((select count(*) from public.voice_notes v where v.client_id = '00000000-0000-4000-8000-0000000004b1'
+            and v.storage_path <> '00000000-0000-4000-8000-0000000004b1/7d0e2a4c-1f3b-4c5d-8e6f-0a1b2c3d4e5f.m4a' and public.voice_note_to_play(v.id) is not null), 0::bigint,
+  'and nothing for a note whose upload hasn''t landed');
 select throws_ok($$ insert into storage.objects (bucket_id, name)
   values ('voice-notes', '00000000-0000-4000-8000-0000000004b1/e4759113-8001-43c4-f5d6-718293041526.m4a') $$,
   '42501', null, 'the coach cannot upload into a client''s folder');
@@ -405,7 +410,7 @@ select policies_are('public', 'voice_notes', array['voice_notes_select_self', 'v
 select policies_are('public', 'reflections', array['reflections_select_self', 'reflections_insert_self',
   'reflections_update_self', 'reflections_delete_self', 'reflections_select_coach'], 'reflections has exactly its policies');
 select policies_are('storage', 'objects', array['voice_notes_objects_insert_self', 'voice_notes_objects_select_self',
-  'voice_notes_objects_delete_self', 'voice_notes_objects_select_coach'], 'storage has only the voice-note policies (no update)');
+  'voice_notes_objects_delete_self'], 'storage has only the voice-note policies (no update; the coach plays through voice-note-url)');
 select results_eq($$ select public, file_size_limit, allowed_mime_types, versioning_status::text from storage.buckets
   where id = 'voice-notes' $$,
   $$ values (false, 2097152::bigint, array['audio/mp4', 'audio/webm'], 'DISABLED') $$,

@@ -21,7 +21,7 @@
 -- refusal is the database saying no, not a broken query. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(26);
+select plan(27);
 
 select setseed(0.20261216);
 -- Storage blocks deletes from SQL unless the Storage API's flag is set: set it, so storage deletes
@@ -250,7 +250,9 @@ begin
   if not pg_temp.agreed(f.owner, 'health_data') then return false; end if;
   if f.rel = 'public.completions' then return f.coach = a.id; end if;
   if st = 'ended' and not pg_temp.while_coached(a.id, f) then return false; end if;
-  if f.rel in ('public.voice_notes', 'storage.objects') then
+  -- Files only through a URL voice-note-url signs (voice_note_to_play, fuzzed with the RPCs).
+  if f.rel = 'storage.objects' then return false; end if;
+  if f.rel = 'public.voice_notes' then
     -- Voice notes also need voice-note consent, and none recorded before the latest withdrawal.
     return pg_temp.agreed(f.owner, 'voice_notes')
        and exists (select 1 from public.voice_notes v
@@ -462,6 +464,7 @@ begin
       when 'games' then perform public.set_game_settings(other, 'daily', 3::smallint, 1::smallint);
       when 'seen' then perform public.mark_health_seen(other, screening);
       when 'heard' then perform public.mark_voice_note_heard(note);
+      when 'play' then perform public.voice_note_to_play(note);
       when 'tick' then perform public.record_completion(item, current_date, 'UTC', 'done', now(), gen_random_uuid());
     end case;
     raise exception using errcode = 'FZ004';
@@ -482,6 +485,8 @@ create function pg_temp.rpc_may(a fuzz_actor, aal text, what text, other uuid) r
                                                                    pg_temp.latest('public.screenings', other)), false)
     when 'heard' then a.kind = 'coach' and coalesce(pg_temp.may_see(row(a.id, a.role, a.kind, aal)::fuzz_actor,
                                                                     pg_temp.latest('public.voice_notes', other)), false)
+    when 'play' then a.kind = 'coach' and coalesce(pg_temp.may_see(row(a.id, a.role, a.kind, aal)::fuzz_actor,
+                                                                   pg_temp.latest('public.voice_notes', other)), false)
     when 'tick' then a.kind = 'client' and a.id = other and pg_temp.live_item(other) is not null
       and ((pg_temp.linked(other) and pg_temp.agreed(other, 'health_data'))
            or exists (select 1 from public.completions c where c.client_id = other and c.status = 'done'
@@ -688,7 +693,7 @@ insert into fuzz_rpc
   select 'write ' || w.what, a.kind, a.id, l.aal, p.id, pg_temp.rpc_write(a, l.aal, w.what, p.id),
          pg_temp.rpc_may(a, l.aal, w.what, p.id)
     from fuzz_actor a cross join lateral (select coalesce(a.aal, 'aal2') as aal) l(aal)
-    cross join (values ('status'), ('rest'), ('games'), ('seen'), ('heard'), ('tick')) w(what)
+    cross join (values ('status'), ('rest'), ('games'), ('seen'), ('heard'), ('play'), ('tick')) w(what)
     join public.profiles p on p.role = 'client';
 
 -- 5. The roster's figures, as each actor reads them, against the rows the oracle lets that actor
@@ -808,10 +813,11 @@ select is(
 
 select is(
   (select array_agg(r.rel order by r.rel) from fuzz_rel r
-    where not exists (select 1 from fuzz_row f join fuzz_actor x on x.id = '11111111-1111-4111-8111-000000000001'
+    where r.rel <> 'storage.objects' -- the coach reads no file (they play through voice_note_to_play)
+      and not exists (select 1 from fuzz_row f join fuzz_actor x on x.id = '11111111-1111-4111-8111-000000000001'
                                                                 and x.aal = 'aal2'
                        where f.rel = r.rel and pg_temp.may_see(x, f))
-       or not exists (select 1 from fuzz_row f join fuzz_actor x on x.id = '11111111-1111-4111-8111-000000000001'
+       or r.rel <> 'storage.objects' and not exists (select 1 from fuzz_row f join fuzz_actor x on x.id = '11111111-1111-4111-8111-000000000001'
                                                                 and x.aal = 'aal2'
                        where f.rel = r.rel and not pg_temp.may_see(x, f))),
   null, 'in every relation the coach (AAL2) may read some rows and not others, so a coach rule can be tested');
@@ -870,12 +876,37 @@ select is(
   (select array_agg(format('%s %s (%s) %s on %s: %s', kind, actor, aal, what, other, outcome) order by what, actor)
      from fuzz_rpc where what like 'write%' and outcome <> 'done' and allowed),
   null, 'controls: and succeed for every client who is');
+-- voice_note_to_play, by every actor on every voice note (not only each client's latest): the
+-- note's own file exactly when a coach may read the note, a refusal otherwise.
+create function pg_temp.play_as(a fuzz_actor, note bigint) returns text language plpgsql as $$
+declare got text;
+begin
+  begin
+    perform pg_temp.act_as(a, a.aal);
+    got := coalesce(public.voice_note_to_play(note), 'null');
+    raise exception using errcode = 'FZ005', message = got;
+  exception
+    when sqlstate 'FZ005' then got := sqlerrm;
+    when others then got := 'refused ' || sqlstate;
+  end;
+  return got;
+end $$;
+select is(
+  (select array_agg(format('%s %s (%s) note %s: %s', x.kind, x.id, x.aal, f.row_data ->> 'id', r.got)
+                    order by x.kind, x.id, x.aal, f.row_data ->> 'id')
+     from fuzz_actor x join fuzz_row f on f.rel = 'public.voice_notes'
+     cross join lateral (select pg_temp.play_as(x, (f.row_data ->> 'id')::bigint) as got) r
+    where r.got is distinct from
+          case when x.kind = 'coach' and pg_temp.may_see(x, f) then f.row_data ->> 'storage_path' else 'refused 42501' end),
+  null, 'voice_note_to_play gives every note''s own file exactly to the coaches who may read it');
+
 select set_eq(
   $$ select p.proname::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'public' and (has_function_privilege('authenticated', p.oid, 'execute')
                                       or has_function_privilege('anon', p.oid, 'execute')) $$,
   array['todays_items', 'week_items', 'consistency', 'progress_days', 'export_my_data', 'set_client_status',
-        'set_rest_allowance', 'set_game_settings', 'mark_health_seen', 'mark_voice_note_heard', 'record_completion', -- fuzzed here
+        'set_rest_allowance', 'set_game_settings', 'mark_health_seen', 'mark_voice_note_heard', 'voice_note_to_play',
+        'record_completion', -- fuzzed here
         'activate_my_membership', 'my_account', 'keepalive', 'invite_client'], -- caller-only: 012, 022, 015
   'every RPC the API roles can call is fuzzed here or acts only on the caller');
 
@@ -891,7 +922,8 @@ select is(
   null, 'controls: each coached client reads their own rows through the same queries');
 select is(
   (select array_agg(r.rel order by r.rel) from fuzz_rel r
-    where not exists (select 1 from fuzz_seen s where s.kind = 'coach' and s.aal = 'aal2'
+    where r.rel <> 'storage.objects' -- files: through voice_note_to_play only (the RPC checks)
+      and not exists (select 1 from fuzz_seen s where s.kind = 'coach' and s.aal = 'aal2'
                        and s.actor = '11111111-1111-4111-8111-000000000001' and s.rel = r.rel and s.allowed)),
   null, 'controls: the coach (AAL2) reads their clients'' rows in every relation through the same queries');
 -- Everything writable lands for its owner or coach, except what goes only through an RPC or the
