@@ -637,7 +637,7 @@ chore. The coach's choices (2026-12-17):
 - **Calm but rewarding:** points appear as a practice is ticked, levels show as the client's orbit
   growing brighter, milestones are cards drawn in the line style, with a soft haptic and the
   optional bell. Still no confetti, flames, badges or emoji, and never guilt: nothing is ever "lost"
-  in words, a streak that ends just starts again ("New week, fresh start").
+  in words, a streak that ends just starts again ("Every week is a fresh start").
 - **When:** straight after the coach's client detail page.
 
 So the "never gamified" line and the streak-count ban in `docs/design-direction.md` give way for
@@ -654,6 +654,12 @@ and the rules live in `src/shared` with property tests like the other domain log
 - Levels: level 1 at 0, then 100, 250, 450, 700… (25 × (n − 1) × (n + 2)), so early levels come
   within days and later ones still move. A level shows as the orbit growing brighter, never a bar or
   a percentage.
+- On the client (2026-12-17): the level is a warm wash inside Today's ring (`--color-warm`, from
+  `--orbit-wash-min` at level 1 to `--orbit-wash-max` from level 10), visible whatever is ticked,
+  kept on the device so Today opens at it. Today's points line sits under the orbit ("+10" beside it
+  for a moment); a milestone card appears below the practice list, so nothing moves under a finger,
+  and counts as shown only once it has appeared. Week shows the current run only (the best is on
+  Me). After midnight the history is read again; Week and Me count ticks still waiting to be sent.
 - Each day is one of three: showed up (something done or partly done, or a rest day taken),
   nothing asked (no programme yet, nothing due that day, or logging paused), or missed. The
   history has a row for every day; a day without one reads as missed, never as kept.
