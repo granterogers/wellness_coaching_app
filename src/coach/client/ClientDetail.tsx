@@ -1,0 +1,628 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { formatLocale } from '@/i18n';
+import type { TFunction } from 'i18next';
+import { Link, useParams } from 'react-router';
+import { EmptyState, ErrorState, OfflineBadge, Skeleton } from '@/ui/States';
+import { MoodGlyph } from '@/ui/Glyph';
+import { PRACTICE_TINT, type Mood } from '@/shared/practice';
+import {
+  DETAIL_WEEKS,
+  RATE_DAYS,
+  feed,
+  heatTotals,
+  heatmap,
+  moodAverageOf,
+  moodSeries,
+  practiceRates,
+  programmeMarks,
+  type FeedDay,
+  type FeedEvent,
+  type Heatmap,
+  type MoodPoint,
+  type PracticeRate,
+  type ProgrammeMark,
+  type VoiceNote,
+} from '@/shared/clientDetail';
+import { addDays, daysBetween, type LocalDate } from '@/shared/time';
+import { FlagList, LastActive, Programme, formatMood } from '../roster/Roster';
+import { useOverflows } from '../useOverflows';
+import { ClientNotFound, useClientDetail, useMarkHeard, type ClientDetailData } from './data';
+
+/**
+ * One client, for the coach (brief §10): who they are and what needs attention, twelve weeks of
+ * practice as a heatmap, their feelings as a line with programme changes marked, completion per
+ * practice, and a feed of what they sent, where voice notes can be marked heard.
+ */
+export function ClientDetail() {
+  const { clientId = '' } = useParams();
+  const { t } = useTranslation();
+  const detail = useClientDetail(clientId);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const name = detail.data?.entry.name;
+  useEffect(() => {
+    heading.current?.focus();
+  }, [clientId, detail.isPending]);
+
+  let body;
+  if (detail.isPending)
+    body =
+      detail.fetchStatus === 'paused' ? (
+        <EmptyState title={t('coach.client.offlineTitle')} body={t('coach.client.offlineBody')} />
+      ) : (
+        <Skeleton lines={4} label={t('coach.client.loading')} />
+      );
+  else if (detail.isError)
+    body =
+      detail.error instanceof ClientNotFound ? (
+        <EmptyState title={t('coach.client.notFoundTitle')} body={t('coach.client.notFoundBody')} />
+      ) : (
+        <ErrorState
+          title={t('coach.client.errorTitle')}
+          body={t('coach.client.errorBody')}
+          retryLabel={t('coach.retry')}
+          onRetry={() => void detail.refetch()}
+        />
+      );
+  else
+    body = (
+      <>
+        {detail.fetchStatus === 'paused' && <OfflineBadge label={t('coach.client.offlineTitle')} />}
+        <Detail data={detail.data} clientId={clientId} />
+      </>
+    );
+
+  return (
+    <main className="coach-main client">
+      <Link to="/coach" className="client-back">
+        {t('coach.client.back')}
+      </Link>
+      <h1 ref={heading} tabIndex={-1} className="font-display text-title">
+        {name ?? (detail.isPending ? t('coach.client.loading') : t('coach.client.title'))}
+      </h1>
+      {body}
+    </main>
+  );
+}
+
+function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }) {
+  const { t, i18n } = useTranslation();
+  const locale = formatLocale(i18n.language);
+  const { entry, summary, window, ended } = data;
+  const short = dayFormat(locale, { day: 'numeric', month: 'long' });
+  const programme = data.programmes.find((p) => p.id === summary.programmeId);
+  const status = summary.status;
+  return (
+    <>
+      <section className="client-facts" aria-label={t('coach.client.factsLabel')}>
+        <dl className="client-dl">
+          <div>
+            <dt>{t('coach.client.status')}</dt>
+            <dd>{t(`coach.roster.status.${status}`)}</dd>
+          </div>
+          <div>
+            <dt>{t('coach.roster.colProgramme')}</dt>
+            <dd>
+              {programme && `${programme.title} · `}
+              <Programme entry={entry} />
+            </dd>
+          </div>
+          <div>
+            <dt>{t('coach.roster.colLastActive')}</dt>
+            <dd>
+              <LastActive entry={entry} />
+            </dd>
+          </div>
+        </dl>
+        {entry.flags.length > 0 && (
+          <div className="client-attention">
+            <h2 className="client-label">{t('coach.roster.flagsLabel')}</h2>
+            <FlagList flags={entry.flags} />
+          </div>
+        )}
+      </section>
+
+      {!summary.seesLogs ? (
+        <EmptyState
+          title={t('coach.client.notSharedTitle')}
+          body={status === 'invited' ? t('coach.client.notSharedInvite') : t('coach.client.notSharedConsent')}
+        />
+      ) : (
+        <>
+          {ended && <p className="client-sub">{t('coach.client.endedNote', { day: short(window.to) })}</p>}
+          <div className="client-grid">
+            <div className="client-charts">
+              <HeatmapSection
+                map={heatmap(
+                  data.items,
+                  data.restDays.map((r) => r.day),
+                  window.to,
+                )}
+                ended={ended}
+              />
+              <MoodSection
+                points={moodSeries(data.feelings, window.from, window.to)}
+                marks={programmeMarks(data.programmes, window.from, window.to)}
+                from={window.from}
+                to={window.to}
+              />
+              <RatesSection
+                rates={practiceRates(
+                  data.items,
+                  data.restDays.map((r) => r.day),
+                  window.to,
+                  locale,
+                )}
+              />
+            </div>
+            <FeedSection
+              days={feed(
+                {
+                  feelings: data.feelings,
+                  voiceNotes: data.voiceNotes,
+                  reflections: data.reflections,
+                  restDays: data.restDays,
+                },
+                summary.timeZone,
+              )}
+              timeZone={summary.timeZone}
+              clientId={clientId}
+            />
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+const dayFormat = (locale: string, opts: Intl.DateTimeFormatOptions) => {
+  const f = new Intl.DateTimeFormat(locale, { ...opts, timeZone: 'UTC' });
+  return (day: LocalDate) => f.format(new Date(`${day}T00:00:00Z`));
+};
+
+function HeatmapSection({ map, ended }: { map: Heatmap; ended: boolean }) {
+  const { t, i18n } = useTranslation();
+  const locale = formatLocale(i18n.language);
+  const long = dayFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' });
+  const week = dayFormat(locale, { day: 'numeric', month: 'short' });
+  const month = dayFormat(locale, { month: 'short' });
+  const weekday = dayFormat(locale, { weekday: 'short' });
+  const totals = heatTotals(map);
+  const caption = t('coach.client.heatCaption', { weeks: DETAIL_WEEKS });
+  // On a narrow screen the twelve weeks scroll sideways; only then does the frame take focus.
+  const [ref, overflows] = useOverflows();
+  const frame = useRef<HTMLDivElement | null>(null);
+  const scroller = overflows ? { role: 'region', 'aria-label': caption, tabIndex: 0 } : {};
+  // When the weeks scroll, the frame opens on the latest; earlier weeks are a scroll back.
+  useLayoutEffect(() => {
+    const el = frame.current;
+    if (overflows && el) el.scrollLeft = el.scrollWidth;
+  }, [overflows]);
+  const cellText = (d: Heatmap[number][number]) => {
+    switch (d.kind) {
+      case 'future':
+        return ended ? t('coach.client.heatAfter') : t('coach.client.heatFuture');
+      case 'rest':
+        return t('coach.client.heatRest');
+      case 'free':
+        return t('coach.client.heatFree');
+      case 'due':
+        return d.partial > 0
+          ? t('coach.client.heatPartial', { done: d.done, partial: d.partial, count: d.due })
+          : t('coach.client.heatDone', { done: d.done, count: d.due });
+    }
+  };
+  return (
+    <section className="client-section" aria-labelledby="heat-title">
+      <h2 id="heat-title" className="client-label">
+        {t('coach.client.heatTitle', { weeks: DETAIL_WEEKS })}
+      </h2>
+      <p className="client-sub">
+        {totals.scheduled === 0
+          ? t('coach.client.heatNothingDue')
+          : t('coach.client.heatSummary', { practised: totals.practised, count: totals.scheduled })}
+      </p>
+      <div
+        ref={(el) => {
+          frame.current = el;
+          ref(el);
+        }}
+        className="heat-scroll"
+        {...scroller}
+      >
+        <table className="heat">
+          <caption className="sr-only">{caption}</caption>
+          <thead>
+            <tr>
+              <td />
+              {map.map((w, i) => {
+                const first = w[0]?.day;
+                if (!first) return <th key={i} scope="col" />;
+                // The eye gets a month's name over its first Monday (and over the first column when
+                // there's room before the next); a screen reader hears each week.
+                const date = Number(first.slice(8));
+                const newMonth = date <= 7 || (i === 0 && date <= 21);
+                return (
+                  <th key={first} scope="col" className="heat-week">
+                    {newMonth && <span aria-hidden="true">{month(first)}</span>}
+                    <span className="sr-only">{week(first)}</span>
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {Array.from({ length: 7 }, (_, dow) => (
+              <tr key={dow}>
+                <th scope="row" className="heat-dow">
+                  {map[0]?.[dow] ? weekday(map[0][dow].day) : ''}
+                </th>
+                {map.map((w) => {
+                  const d = w[dow];
+                  if (!d) return <td key={dow} />;
+                  const text = `${long(d.day)}: ${cellText(d)}`;
+                  return (
+                    <td key={d.day} title={text}>
+                      <span
+                        className={`heat-cell heat-${d.kind}${d.kind === 'due' ? ` heat-l${String(d.level)}` : ''}`}
+                      />
+                      <span className="sr-only">{text}</span>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <ul className="heat-key" aria-label={t('coach.client.heatKey')}>
+        <li>
+          <span className="heat-cell heat-due heat-l3" aria-hidden="true" />
+          {t('coach.client.keyAll')}
+        </li>
+        <li>
+          <span className="heat-cell heat-due heat-l2" aria-hidden="true" />
+          {t('coach.client.keyMost')}
+        </li>
+        <li>
+          <span className="heat-cell heat-due heat-l1" aria-hidden="true" />
+          {t('coach.client.keySome')}
+        </li>
+        <li>
+          <span className="heat-cell heat-due heat-l0" aria-hidden="true" />
+          {t('coach.client.keyNone')}
+        </li>
+        <li>
+          <span className="heat-cell heat-rest" aria-hidden="true" />
+          {t('coach.client.heatRest')}
+        </li>
+      </ul>
+    </section>
+  );
+}
+
+// Feeling line geometry, in viewBox units; the drawing stretches to its box (--mood-chart-h tall).
+const SLOT = 6;
+const CHART_H = 96;
+const PAD = 8;
+
+function MoodSection({
+  points,
+  marks,
+  from,
+  to,
+}: {
+  points: MoodPoint[];
+  marks: ProgrammeMark[];
+  from: LocalDate;
+  to: LocalDate;
+}) {
+  const { t, i18n } = useTranslation();
+  const locale = formatLocale(i18n.language);
+  const short = dayFormat(locale, { day: 'numeric', month: 'short' });
+  const days = daysBetween(from, to) + 1;
+  const width = Math.max(days, DETAIL_WEEKS * 7) * SLOT;
+  const x = (day: LocalDate) => daysBetween(from, day) * SLOT + SLOT / 2;
+  const y = (mood: number) => PAD + ((5 - mood) / 4) * (CHART_H - PAD * 2);
+  const all = moodAverageOf(points, from, to);
+  const week = moodAverageOf(points, addDays(to, -6), to);
+  // Runs of consecutive days with a feeling join into a line; a gap breaks it.
+  const runs: MoodPoint[][] = [];
+  for (const p of points) {
+    const last = runs.at(-1);
+    const prev = last?.at(-1);
+    if (last && prev && daysBetween(prev.day, p.day) === 1) last.push(p);
+    else runs.push([p]);
+  }
+  const label =
+    all === null
+      ? t('coach.client.moodNone', { weeks: DETAIL_WEEKS })
+      : week === null
+        ? t('coach.client.moodSummaryNoWeek', { mood: formatMood(all, locale), weeks: DETAIL_WEEKS })
+        : t('coach.client.moodSummary', {
+            mood: formatMood(all, locale),
+            week: formatMood(week, locale),
+            weeks: DETAIL_WEEKS,
+          });
+  return (
+    <section className="client-section" aria-labelledby="mood-title">
+      <h2 id="mood-title" className="client-label">
+        {t('coach.client.moodTitle')}
+      </h2>
+      <p className="client-sub">{label}</p>
+      <div className="mood-chart">
+        <ol className="mood-axis" aria-hidden="true">
+          {[5, 3, 1].map((m) => (
+            <li key={m}>{t(`mood.${String(m)}`)}</li>
+          ))}
+        </ol>
+        <svg
+          className="mood-svg"
+          viewBox={`0 0 ${String(width)} ${String(CHART_H)}`}
+          preserveAspectRatio="none"
+          role="img"
+          aria-label={label}
+        >
+          {[1, 3, 5].map((m) => (
+            <line key={m} className="mood-grid" x1={0} x2={width} y1={y(m)} y2={y(m)} />
+          ))}
+          {marks.map((m) => (
+            <line
+              key={`${m.programmeId}|${m.kind}|${m.day}`}
+              className={`mood-mark mood-mark-${m.kind}`}
+              x1={x(m.day)}
+              x2={x(m.day)}
+              y1={0}
+              y2={CHART_H}
+            >
+              <title>{markText(m, short, t)}</title>
+            </line>
+          ))}
+          {runs.map((r) =>
+            r.length > 1 ? (
+              <polyline
+                key={r[0]?.day}
+                className="mood-line"
+                points={r.map((p) => `${String(x(p.day))},${String(y(p.mood))}`).join(' ')}
+              />
+            ) : null,
+          )}
+          {/* Points are zero-length round-capped lines, so they stay round when the drawing stretches;
+              each has a wider see-through target for its tooltip. */}
+          {points.map((p) => (
+            <rect
+              key={`hit${p.day}`}
+              className="mood-hit"
+              x={x(p.day) - SLOT / 2}
+              y={0}
+              width={SLOT}
+              height={CHART_H}
+            >
+              <title>{`${short(p.day)}: ${formatMood(p.mood, locale)}`}</title>
+            </rect>
+          ))}
+          {points.map((p) => (
+            <line
+              key={p.day}
+              className="mood-point"
+              x1={x(p.day)}
+              x2={x(p.day)}
+              y1={y(p.mood)}
+              y2={y(p.mood)}
+            >
+              <title>{`${short(p.day)}: ${formatMood(p.mood, locale)}`}</title>
+            </line>
+          ))}
+        </svg>
+        <p className="mood-ticks" aria-hidden="true">
+          <span>{short(from)}</span>
+          <span>{short(to)}</span>
+        </p>
+      </div>
+      {marks.length > 0 && (
+        <ul className="mood-marks" aria-label={t('coach.client.marksLabel')}>
+          {marks.map((m) => (
+            <li key={`${m.programmeId}|${m.kind}|${m.day}`} className={`mood-marks-${m.kind}`}>
+              {markText(m, short, t)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function markText(m: ProgrammeMark, short: (d: LocalDate) => string, t: TFunction) {
+  return `${short(m.day)} · ${t(`coach.client.mark.${m.kind}`, { title: m.title })}`;
+}
+
+function RatesSection({ rates }: { rates: PracticeRate[] }) {
+  const { t } = useTranslation();
+  return (
+    <section className="client-section" aria-labelledby="rates-title">
+      <h2 id="rates-title" className="client-label">
+        {t('coach.client.ratesTitle', { days: RATE_DAYS })}
+      </h2>
+      {rates.length === 0 ? (
+        <p className="client-sub">{t('coach.client.ratesNone', { days: RATE_DAYS })}</p>
+      ) : (
+        <ul className="rates">
+          {rates.map((r) => (
+            <li key={r.practiceId} className="rate">
+              <span
+                className="rate-tint"
+                style={{ background: `var(--tint-${String(PRACTICE_TINT[r.type])})` }}
+                aria-hidden="true"
+              />
+              <span className="rate-title">{r.title}</span>
+              <span className="rate-figure">
+                {t('coach.client.rate', { done: r.done + r.partial, count: r.due })}
+                {r.percent !== null && <span className="roster-data"> {r.percent}%</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function FeedSection({ days, timeZone, clientId }: { days: FeedDay[]; timeZone: string; clientId: string }) {
+  const { t, i18n } = useTranslation();
+  const locale = formatLocale(i18n.language);
+  const long = dayFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' });
+  return (
+    <section className="client-section client-feed" aria-labelledby="feed-title">
+      <h2 id="feed-title" className="client-label">
+        {t('coach.client.feedTitle')}
+      </h2>
+      {days.length === 0 ? (
+        <p className="client-sub">{t('coach.client.feedEmpty', { weeks: DETAIL_WEEKS })}</p>
+      ) : (
+        <p className="client-sub">{t('coach.client.feedZone', { zone: timeZone })}</p>
+      )}
+      {days.length > 0 && (
+        <ol className="feed">
+          {days.map((d) => (
+            <li key={d.day} className="feed-day">
+              <h3 className="feed-date">{long(d.day)}</h3>
+              <ol className="feed-events">
+                {d.events.map((e) => (
+                  <li key={eventKey(e)} className="feed-event">
+                    <Event event={e} timeZone={timeZone} clientId={clientId} />
+                  </li>
+                ))}
+              </ol>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+const eventKey = (e: FeedEvent) =>
+  e.kind === 'feeling'
+    ? `f${String(e.feeling.id)}`
+    : e.kind === 'voice'
+      ? `v${String(e.voice.id)}`
+      : e.kind === 'reflection'
+        ? `r${String(e.reflection.id)}`
+        : `d${e.day}`;
+
+function Event({ event: e, timeZone, clientId }: { event: FeedEvent; timeZone: string; clientId: string }) {
+  const { t, i18n } = useTranslation();
+  const locale = formatLocale(i18n.language);
+  const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', timeZone }).format(
+    new Date(e.at),
+  );
+  const week = dayFormat(locale, { day: 'numeric', month: 'short' });
+  const when = (
+    <time dateTime={e.at} className="feed-time roster-data">
+      {time}
+    </time>
+  );
+  switch (e.kind) {
+    case 'feeling': {
+      const f = e.feeling;
+      const mood = Math.min(5, Math.max(1, Math.round(f.mood))) as Mood;
+      return (
+        <>
+          {when}
+          <div className="feed-body">
+            <p className="feed-line">
+              <MoodGlyph mood={mood} className="feed-glyph" />
+              <span>
+                {t('coach.client.feeling', {
+                  title: locale.startsWith('es') ? f.titleEs : f.titleEn,
+                  mood: t(`mood.${String(mood)}`).toLocaleLowerCase(locale),
+                })}
+              </span>
+            </p>
+            {f.note && <p className="feed-note">{f.note}</p>}
+            {e.voice.map((v) => (
+              <Voice key={v.id} note={v} clientId={clientId} />
+            ))}
+          </div>
+        </>
+      );
+    }
+    case 'voice':
+      return (
+        <>
+          {when}
+          <div className="feed-body">
+            <Voice note={e.voice} clientId={clientId} />
+          </div>
+        </>
+      );
+    case 'reflection': {
+      const r = e.reflection;
+      return (
+        <>
+          {when}
+          <div className="feed-body">
+            <p className="feed-line">
+              <span>
+                {t('coach.client.reflection', { week: week(r.weekStart) })}
+                {r.mood !== null && <span className="feed-keep">{` · ${t(`mood.${String(r.mood)}`)}`}</span>}
+              </span>
+            </p>
+            {r.text && <p className="feed-note">{r.text}</p>}
+          </div>
+        </>
+      );
+    }
+    case 'rest':
+      return (
+        <>
+          {when}
+          <div className="feed-body">
+            <p className="feed-line">{t('coach.client.rest')}</p>
+          </div>
+        </>
+      );
+  }
+}
+
+function Voice({ note, clientId }: { note: VoiceNote; clientId: string }) {
+  const { t } = useTranslation();
+  const mark = useMarkHeard(clientId);
+  const minutes = Math.floor(note.durationSec / 60);
+  const seconds = String(note.durationSec % 60).padStart(2, '0');
+  // When the button the coach pressed turns into "Heard", focus moves to it (not to the page).
+  const [pressed, setPressed] = useState(false);
+  const heard = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (pressed && note.heard) heard.current?.focus();
+  }, [pressed, note.heard]);
+  return (
+    <div className="feed-voice">
+      <span>
+        {t('coach.client.voice')} <span className="roster-data">{`${String(minutes)}:${seconds}`}</span>
+      </span>
+      {note.heard ? (
+        <span ref={heard} tabIndex={-1} className="roster-none feed-heard-done">
+          {t('coach.client.heard')}
+        </span>
+      ) : (
+        <button
+          type="button"
+          className="btn btn-quiet feed-heard"
+          disabled={mark.isPending}
+          onClick={() => {
+            setPressed(true);
+            mark.mutate(note.id);
+          }}
+        >
+          {t('coach.client.markHeard')}
+        </button>
+      )}
+      {mark.isError && (
+        <span role="alert" className="feed-error">
+          {t('coach.client.markHeardFailed')}
+        </span>
+      )}
+    </div>
+  );
+}

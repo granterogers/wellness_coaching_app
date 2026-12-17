@@ -774,6 +774,343 @@
     fill: transparent;
   }
 
+  /* Coach client detail (brief §10): facts, charts on the left, the feed on the right on wide
+     screens. Three sizes: the title, secondary for text, caption for chart labels. */
+  .client {
+    gap: var(--space-6);
+  }
+  .client-back {
+    justify-self: start;
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    font-size: var(--text-secondary);
+  }
+  .client-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4) var(--space-12);
+    align-items: start;
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .client-dl {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4) var(--space-8);
+  }
+  .client-dl dt {
+    color: var(--color-muted);
+  }
+  /* Section headings lead in ink; the line under each is muted. */
+  .client-label {
+    color: var(--color-ink);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    font-weight: 600;
+  }
+  .client-attention {
+    display: grid;
+    gap: var(--space-1);
+  }
+  .client-grid {
+    display: grid;
+    gap: var(--space-12);
+    align-items: start;
+  }
+  @media (width >= 64rem) {
+    .client-grid {
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    }
+  }
+  .client-charts {
+    display: grid;
+    gap: var(--space-8);
+  }
+  .client-section {
+    display: grid;
+    gap: var(--space-2);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .client-sub {
+    color: var(--color-muted);
+  }
+  /* Shared states sit at the page's start and in its sizes (three per screen). */
+  .client .state {
+    justify-items: start;
+    text-align: start;
+    padding-inline: 0;
+  }
+  .client .state-body {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+
+  /* Heatmap: one hue, light to dark, as the orbit lights; a day not done is a hollow ring, never a
+     colour of its own; a rest day is dashed. */
+  .heat-scroll {
+    position: relative;
+    overflow-x: auto;
+  }
+  .heat {
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: var(--space-1);
+    margin-inline-start: calc(var(--space-1) * -1);
+  }
+  .heat th {
+    font-weight: 400;
+    color: var(--color-muted);
+    font-size: var(--text-caption);
+    line-height: var(--leading-caption);
+    white-space: nowrap;
+  }
+  /* Columns as wide as a day; a month's name starts its first week and may run into the next. */
+  .heat th.heat-week {
+    inline-size: var(--heat-cell);
+    max-inline-size: var(--heat-cell);
+    overflow: visible;
+    text-align: start;
+    padding-block-end: var(--space-1);
+  }
+  .heat-dow {
+    text-align: start;
+    padding-inline-end: var(--space-2);
+  }
+  .heat td {
+    padding: 0;
+  }
+  .heat-cell {
+    display: block;
+    inline-size: var(--heat-cell);
+    block-size: var(--heat-cell);
+    border-radius: var(--radius-pill);
+  }
+  .heat-l0 {
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
+  }
+  /* Shape carries the level, as the orbit's points do: inside the outline ring, a filled centre
+     that grows with how much was done, up to a full fill. */
+  .heat-l1,
+  .heat-l2 {
+    background: var(--color-accent-fill);
+    box-shadow:
+      inset 0 0 0 var(--hairline) var(--color-rule-strong),
+      inset 0 0 0 var(--heat-inset) var(--color-bg);
+  }
+  .heat-l1 {
+    --heat-inset: var(--heat-inset-some);
+  }
+  .heat-l2 {
+    --heat-inset: var(--heat-inset-most);
+  }
+  .heat-key .heat-l1 {
+    --heat-inset: var(--heat-key-inset-some);
+  }
+  .heat-key .heat-l2 {
+    --heat-inset: var(--heat-key-inset-most);
+  }
+  .heat-l3 {
+    background: var(--color-accent-fill);
+  }
+  .heat-rest {
+    border: var(--hairline) dashed var(--color-rule-strong);
+  }
+  .heat-free {
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-rule);
+    transform: scale(0.4);
+  }
+  .heat-key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+    color: var(--color-muted);
+  }
+  .heat-key li {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .heat-key .heat-cell {
+    inline-size: var(--heat-key);
+    block-size: var(--heat-key);
+  }
+
+  /* Feeling line: the drawing stretches to the box (preserveAspectRatio none), so the axis labels
+     meet the grid at any width; strokes and points keep their token size (non-scaling strokes). */
+  .mood-chart {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+  .mood-axis {
+    display: grid;
+    align-content: space-between;
+    block-size: var(--mood-chart-h);
+    color: var(--color-muted);
+    font-size: var(--text-caption);
+    line-height: var(--leading-caption);
+    text-align: end;
+  }
+  .mood-svg {
+    display: block;
+    inline-size: 100%;
+    block-size: var(--mood-chart-h);
+    overflow: visible;
+  }
+  .mood-grid {
+    stroke: var(--color-rule);
+    stroke-width: var(--hairline);
+    vector-effect: non-scaling-stroke;
+  }
+  .mood-mark {
+    stroke: var(--color-rule-strong);
+    stroke-width: var(--hairline);
+    stroke-dasharray: var(--spark-dash) var(--spark-dash);
+    vector-effect: non-scaling-stroke;
+  }
+  .mood-mark-start,
+  .mood-mark-end {
+    stroke-dasharray: none;
+  }
+  .mood-line {
+    fill: none;
+    stroke: var(--color-accent);
+    stroke-width: var(--spark-stroke);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .mood-point {
+    stroke: var(--color-accent);
+    stroke-width: var(--mood-point);
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .mood-ticks {
+    display: flex;
+    justify-content: space-between;
+    grid-column: 2;
+    color: var(--color-muted);
+    font-size: var(--text-caption);
+    line-height: var(--leading-caption);
+  }
+  .mood-hit {
+    fill: transparent;
+  }
+  .mood-marks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-4);
+    color: var(--color-muted);
+  }
+  /* Each entry carries the line it names: solid for a start or end, dashed for a change. */
+  .mood-marks li {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .mood-marks li::before {
+    content: '';
+    inline-size: 0;
+    block-size: var(--heat-key);
+    border-inline-start: var(--hairline) solid var(--color-rule-strong);
+  }
+  .mood-marks .mood-marks-change::before {
+    border-inline-start-style: dashed;
+  }
+
+  /* Completion per practice: the practice's tint as a mark, figures in Plex Mono. */
+  .rates {
+    display: grid;
+  }
+  .rate {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: var(--space-3);
+    align-items: baseline;
+    padding-block: var(--space-2);
+    border-block-end: var(--hairline) solid var(--color-rule);
+  }
+  .rate-tint {
+    inline-size: var(--heat-key);
+    block-size: var(--heat-key);
+    border-radius: var(--radius-pill);
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
+    align-self: center;
+  }
+  .rate-figure {
+    white-space: nowrap;
+  }
+
+  /* Feed: newest first, a day at a time. */
+  .feed {
+    display: grid;
+    gap: var(--space-6);
+  }
+  .feed-day {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .feed-date {
+    color: var(--color-muted);
+    font-weight: 600;
+    font-size: var(--text-secondary);
+  }
+  .feed-events {
+    display: grid;
+  }
+  .feed-event {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-3);
+    padding-block: var(--space-3);
+    border-block-start: var(--hairline) solid var(--color-rule);
+  }
+  .feed-time {
+    color: var(--color-muted);
+  }
+  .feed-body {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .feed-line {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+  }
+  .feed-glyph {
+    color: var(--color-ink);
+    inline-size: 1lh;
+    block-size: 1lh;
+    flex: none;
+  }
+  .feed-keep {
+    white-space: nowrap;
+  }
+  .feed-note {
+    white-space: pre-line;
+  }
+  .feed-voice {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+    align-items: center;
+  }
+  .feed-heard {
+    min-block-size: var(--tap-min);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  /* The quiet button's padding is its tap area: its text lines up with the text beside it. */
+  .feed-voice .feed-heard {
+    margin-inline-start: calc(var(--space-3) * -1);
+  }
+  .feed-error {
+    color: var(--color-ink);
+  }
+
   /* 6-digit code: one transparent input over six drawn boxes */
   .code {
     position: relative;

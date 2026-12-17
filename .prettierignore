@@ -4,6 +4,7 @@ pnpm-lock.yaml
 playwright-report
 test-results
 artifacts
+.shots
 COACH_APP_BUILD_PROMPT.md
 # Written by release-please
 CHANGELOG.md

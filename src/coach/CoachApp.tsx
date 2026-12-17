@@ -1,17 +1,42 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Route, Routes } from 'react-router';
 import { signOut } from '@/adapters/auth';
 import { Brand } from '@/ui/Brand';
 import { Button } from '@/ui/Button';
+import { NotFound } from '@/app/NotFound';
 import { CoachGate, toCoachSignIn } from './CoachGate';
 import { InviteForm } from './InviteForm';
+import { ClientDetail } from './client/ClientDetail';
+import { useRosterLive } from './roster/data';
 import { RosterPanel } from './roster/Roster';
 
 export default function CoachApp() {
   return (
     <CoachGate>
-      <CoachHome />
+      <CoachShell />
     </CoachGate>
+  );
+}
+
+/** The coach area once signed in at AAL2: one bar, one live channel, one page at a time. */
+function CoachShell() {
+  const { t } = useTranslation();
+  useRosterLive();
+  return (
+    <>
+      <header className="coach-bar">
+        <Brand />
+        <Button variant="quiet" onClick={() => void signOut(toCoachSignIn)}>
+          {t('coach.signOut')}
+        </Button>
+      </header>
+      <Routes>
+        <Route index element={<CoachHome />} />
+        <Route path="clients/:clientId" element={<ClientDetail />} />
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </>
   );
 }
 
@@ -23,20 +48,12 @@ function CoachHome() {
     heading.current?.focus();
   }, []);
   return (
-    <>
-      <header className="coach-bar">
-        <Brand />
-        <Button variant="quiet" onClick={() => void signOut(toCoachSignIn)}>
-          {t('coach.signOut')}
-        </Button>
-      </header>
-      <main className="coach-main">
-        <h1 ref={heading} tabIndex={-1} className="font-display text-title">
-          {t('coach.title')}
-        </h1>
-        <RosterPanel />
-        <InviteForm />
-      </main>
-    </>
+    <main className="coach-main">
+      <h1 ref={heading} tabIndex={-1} className="font-display text-title">
+        {t('coach.title')}
+      </h1>
+      <RosterPanel />
+      <InviteForm />
+    </main>
   );
 }

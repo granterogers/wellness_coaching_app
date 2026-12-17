@@ -146,9 +146,13 @@ export async function joinRosterChannel(
 /** Joins and leaves run one at a time, so a quick remount never races its own last channel. */
 let joining: Promise<unknown> = Promise.resolve();
 
+/** Every coach query (roster, client detail) lives under this key, so one pulse refreshes them all. */
+export const COACH_KEY = ['coach'] as const;
+
 /**
- * Keeps the roster live (brief §10): each settled pulse refetches the roster through RLS; the
- * message itself carries nothing. Focus, reconnects and a slow interval refetch as usual.
+ * Keeps the coach area live (brief §10): each settled pulse refetches whatever coach data is on
+ * screen (the roster, a client's detail) through RLS; the message itself carries nothing. Focus,
+ * reconnects and a slow interval refetch as usual. Mounted once, by the coach area's shell.
  */
 export function useRosterLive(): void {
   useEffect(() => {
@@ -160,7 +164,7 @@ export function useRosterLive(): void {
       .then(async () => {
         const sb = await supabase();
         const stop = await joinRosterChannel(sb, coach, () => {
-          void queryClient.invalidateQueries({ queryKey: ROSTER_KEY });
+          void queryClient.invalidateQueries({ queryKey: COACH_KEY });
         });
         if (unmounted.signal.aborted) stop();
         else leave = stop;
