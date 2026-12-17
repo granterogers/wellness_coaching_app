@@ -674,8 +674,8 @@ and the rules live in `src/shared` with property tests like the other domain log
   paused link); the client reads them and can't change them. Points have no table: the app scores
   `progress_days` (one row per day, up to 366 a call, through the caller's RLS). A day when logging
   was paused all day (health-data consent withdrawn, in the client's zone) comes back with nothing
-  due (and a tick backfilled for it later scores nothing), so it reads as nothing asked. A paused coaching link isn't recorded over time, so its days
-  count like any other; ticks still score.
+  due (and a tick backfilled for it later scores nothing), so it reads as nothing asked. A paused
+  coaching link isn't recorded over time, so its days count like any other; ticks still score.
 - Open with the coach: a "3 times a week" practice counts as due each day until its 3 are done, so
   in the daily streaks skipping a day it didn't need breaks the streak. The weekly streak (the
   default) is unaffected.
