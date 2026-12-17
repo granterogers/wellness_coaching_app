@@ -265,6 +265,22 @@
       "sub": "What they see in the app",
       "subPrivate": "Their points stay private until they give consent.",
       "streakEnded": "Streak when coaching ended"
+    },
+    "notes": {
+      "title": "Private notes",
+      "private": "Only you can see these.",
+      "readOnly": "Coaching has ended, so these are read-only. Only you can see them.",
+      "newLabel": "New note",
+      "save": "Save note",
+      "saveFailed": "Couldn’t save the note. Check the connection and try again.",
+      "loading": "Loading notes",
+      "loadFailed": "Notes couldn’t load just now.",
+      "empty": "No notes yet.",
+      "delete": "Delete",
+      "deleteAsk": "Delete this note?",
+      "deleteYes": "Delete note",
+      "deleteNo": "Keep it",
+      "deleteFailed": "Couldn’t delete the note. Try again."
     }
   },
   "styleguide": {

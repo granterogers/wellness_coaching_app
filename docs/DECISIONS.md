@@ -701,3 +701,24 @@ and the rules live in `src/shared` with property tests like the other domain log
 - Open with the coach: a "3 times a week" practice counts as due each day until its 3 are done, so
   in the daily streaks skipping a day it didn't need breaks the streak. The weekly streak (the
   default) is unaffected.
+
+## 2026-12-17 · Private coach notes
+
+- `coach_notes` (brief §5) is a table of its own that no client policy touches, so a note can never
+  reach the client through a row they may read. Only the coach who wrote a note reads it, and only
+  while they have the person: invited, active, paused or ended (their own record of the work), not
+  a withdrawn invite. They write and delete notes only while the link is invited, active or paused,
+  so an ended client's are read-only.
+- Notes go with the link: deleting it (a withdrawn invite, the 12-month retention purge in Phase 7)
+  deletes that coach's notes about the person, by a trigger that runs as the owner (the service role
+  has no rights on the table). They also go when the client deletes their account (cascade).
+- A new note is filed under the programme running now (`programme_id`, optional); the database
+  checks it is that coach's programme for that client. Only `body` can change; the app writes and
+  deletes but doesn't edit yet. Up to 4,000 characters, never blank. Each save carries a write id
+  (`client_generated_id`, unique per coach), kept while the coach retries the same text, so a save
+  whose answer was lost lands once.
+- Accepted: a note saved in the same instant as the link is ended can land just after it ends (the
+  insert doesn't take the link's lock, unlike the status RPCs). It is the coach's own note, read
+  only by them, so this is not worth an RPC.
+- Notes are not in `export_my_data` (they are the coach's, not the client's). A subject access
+  request would need them exported by hand: open with the coach (PROGRESS).

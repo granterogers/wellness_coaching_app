@@ -221,6 +221,12 @@ interface Options {
   historyDown?: boolean;
   /** The answer voice-note-url gives (200 signs a URL to a short WAV). */
   voiceUrlStatus?: number;
+  /** The answers to saving private notes, one per save (then 201): `lost` commits, then the answer is lost. */
+  noteSaves?: (201 | 403 | 'lost')[];
+  /** The answers to reading private notes, one per read (then 200). */
+  noteLoads?: number[];
+  /** Deleting a note matches nothing (RLS hid it). */
+  noteDeleteRefused?: boolean;
 }
 
 /** Thirty seconds of silence as a WAV (8 kHz, 16-bit mono): something every browser can play. */
@@ -374,10 +380,99 @@ async function openDetail(page: Page, path = '/coach', options: Options = {}) {
     played.files++;
     await route.fulfill({ status: 200, contentType: 'audio/wav', body: silence() });
   });
+  // Private notes, kept oldest first: the app asks for the order it shows.
+  const notes = {
+    rows: [
+      {
+        id: 89,
+        client_id: LEO,
+        client_generated_id: 'n-89',
+        body: 'Finished strong.',
+        created_at: `${date(-61)}T17:30:00Z`,
+        updated_at: `${date(-61)}T17:30:00Z`,
+      },
+      {
+        id: 90,
+        client_id: ANA,
+        client_generated_id: 'n-90',
+        body: 'Prefers mornings.\nAsk about the knee.',
+        created_at: `${date(-7)}T09:00:00Z`,
+        updated_at: `${date(-7)}T09:00:00Z`,
+      },
+    ],
+    added: [] as Record<string, unknown>[],
+    deleted: [] as string[],
+    saves: [...(options.noteSaves ?? [])],
+    loads: [...(options.noteLoads ?? [])],
+  };
+  await page.route(
+    `${BACKEND}/rest/v1/coach_notes*`,
+    record(async (route) => {
+      const req = route.request();
+      const url = new URL(req.url());
+      if (req.method() === 'POST') {
+        const body = req.postDataJSON() as { client_id: string; client_generated_id: string; body: string };
+        notes.added.push(body);
+        // The database's unique write id: a save sent again lands once.
+        if (notes.rows.some((n) => n.client_generated_id === body.client_generated_id)) {
+          await json(409, { code: '23505', message: 'duplicate key value' })(route);
+          return;
+        }
+        const answer = notes.saves.shift() ?? 201;
+        if (answer === 403) {
+          await json(403, { code: '42501', message: 'not allowed' })(route);
+          return;
+        }
+        notes.rows.push({
+          id: 90 + notes.added.length,
+          ...body,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        });
+        if (answer === 'lost') await route.abort('failed');
+        else await route.fulfill({ status: 201, body: '' });
+        return;
+      }
+      if (req.method() === 'DELETE') {
+        const id = url.searchParams.get('id')?.replace('eq.', '') ?? '';
+        notes.deleted.push(id);
+        const before = notes.rows.length;
+        if (!options.noteDeleteRefused) notes.rows = notes.rows.filter((n) => String(n.id) !== id);
+        await route.fulfill({
+          status: 204,
+          // As Supabase's gateway does, so the browser lets supabase-js read the count.
+          headers: {
+            'access-control-allow-origin': '*',
+            'access-control-expose-headers': 'content-range',
+            'content-range': `*/${String(before - notes.rows.length)}`,
+          },
+        });
+        return;
+      }
+      const load = notes.loads.shift() ?? 200;
+      if (load !== 200) {
+        await json(load, { message: 'unavailable' })(route);
+        return;
+      }
+      const client = url.searchParams.get('client_id')?.replace('eq.', '');
+      const rows = notes.rows.filter((n) => n.client_id === client);
+      if (url.searchParams.get('order') === 'created_at.desc,id.desc') rows.reverse();
+      await json(
+        200,
+        rows.map((r) => ({
+          id: r.id,
+          client_id: r.client_id,
+          body: r.body,
+          created_at: r.created_at,
+          updated_at: r.updated_at,
+        })),
+      )(route);
+    }),
+  );
   const realtime = fakeRealtime();
   await page.routeWebSocket(/\/realtime\/v1\/websocket/, realtime.handler);
   await openSignedIn(page, coachSession('aal2', FACTORS), path);
-  return { attempted, asked, weeks, heard, voice, summary, realtime, game, played };
+  return { attempted, asked, weeks, heard, voice, summary, realtime, game, played, notes };
 }
 
 test.describe('client detail', () => {
@@ -810,5 +905,144 @@ test.describe('client detail', () => {
     await expect(feed.getByRole('button', { name: 'Pause' })).toBeVisible();
     await expect(feed.getByRole('alert').filter({ hasText: /\S/ })).toHaveCount(0);
     await expect.poll(() => played.asked).toHaveLength(3);
+  });
+
+  test('private notes: the coach writes one, newest first, and deletes one after asking', async ({
+    page,
+  }) => {
+    const { notes } = await openDetail(page, `/coach/clients/${ANA}`);
+    const section = page.getByRole('region', { name: 'Private notes' });
+    await expect(section.getByText('Only you can see these.')).toBeVisible();
+    const list = section.getByRole('listitem');
+    await expect(list).toHaveCount(1);
+    // Line breaks kept.
+    expect(await list.first().locator('.client-note-body').innerText()).toBe(
+      'Prefers mornings.\nAsk about the knee.',
+    );
+    const input = section.getByLabel('New note');
+    const save = section.getByRole('button', { name: 'Save note' });
+    await expect(save).toBeDisabled();
+    await input.fill('  Sleep is better since the evening breathwork.  ');
+    await save.click();
+    await expect(list).toHaveCount(2);
+    await expect(list.first()).toContainText('Sleep is better since the evening breathwork.');
+    await expect(input).toHaveValue('');
+    // Focus comes back to the text for the next note.
+    await expect(input).toBeFocused();
+    // In the coach's own name, filed under the programme running now, trimmed, with a write id.
+    expect(notes.added).toEqual([
+      {
+        coach_id: COACH_ID,
+        client_generated_id: expect.stringMatching(/^[0-9a-f-]{36}$/) as unknown,
+        client_id: ANA,
+        programme_id: 'prog-2',
+        body: 'Sleep is better since the evening breathwork.',
+      },
+    ]);
+    // Deleting asks first, and focus follows: into the question, back to Delete on keeping it.
+    const older = list.last();
+    const del = older.getByRole('button', { name: 'Delete', exact: true });
+    await del.click();
+    await expect(older.getByRole('group', { name: 'Delete this note?' })).toBeVisible();
+    await expect(older.getByRole('button', { name: 'Keep it' })).toBeFocused();
+    await older.getByRole('button', { name: 'Keep it' }).click();
+    await expect(del).toBeFocused();
+    expect(notes.deleted).toEqual([]);
+    await del.click();
+    await older.getByRole('button', { name: 'Delete note' }).click();
+    await expect(list).toHaveCount(1);
+    expect(notes.deleted).toEqual(['90']);
+    // The note is gone; focus goes to the section, not the page.
+    await expect(section.getByRole('heading', { name: 'Private notes' })).toBeFocused();
+    await noSeriousAxeViolations(page);
+  });
+
+  test('private notes: a save that fails says so, keeps the text, and trying again saves it once', async ({
+    page,
+  }) => {
+    const { notes } = await openDetail(page, `/coach/clients/${ANA}`, { noteSaves: [403, 'lost'] });
+    const section = page.getByRole('region', { name: 'Private notes' });
+    const input = section.getByLabel('New note');
+    const save = section.getByRole('button', { name: 'Save note' });
+    const list = section.getByRole('listitem');
+    await expect(list).toHaveCount(1);
+    await input.fill('Keep this.');
+    await save.click();
+    const alert = section.getByRole('alert');
+    await expect(alert).toHaveText('Couldn’t save the note. Check the connection and try again.');
+    await expect(input).toHaveValue('Keep this.');
+    await expect(input).toBeFocused();
+    await expect(list).toHaveCount(1);
+    // Typing again clears the message, and makes it a new note.
+    await input.press('End');
+    await input.pressSequentially('!');
+    await expect(alert).toHaveCount(0);
+    // This one lands but its answer is lost: it says so, and trying again lands nothing more.
+    await save.click();
+    await expect(alert).toBeVisible();
+    await save.click();
+    await expect(alert).toHaveCount(0);
+    await expect(input).toHaveValue('');
+    await expect(list).toHaveCount(2);
+    await expect(list.first()).toContainText('Keep this.!');
+    const ids = notes.added.map((n) => n.client_generated_id);
+    expect(ids).toHaveLength(3);
+    expect(ids[1]).not.toBe(ids[0]);
+    expect(ids[2]).toBe(ids[1]);
+  });
+
+  test('private notes: a delete that matches nothing says so; a failed load offers a retry', async ({
+    page,
+  }) => {
+    await openDetail(page, `/coach/clients/${ANA}`, {
+      noteDeleteRefused: true,
+      noteLoads: [500, 500],
+    });
+    const section = page.getByRole('region', { name: 'Private notes' });
+    await expect(section.getByText('Notes couldn’t load just now.')).toBeVisible();
+    await section.getByRole('button', { name: 'Try again' }).click();
+    const list = section.getByRole('listitem');
+    await expect(list).toHaveCount(1);
+    await expect(section.getByRole('heading', { name: 'Private notes' })).toBeFocused();
+    await list.first().getByRole('button', { name: 'Delete', exact: true }).click();
+    await list.first().getByRole('button', { name: 'Delete note' }).click();
+    await expect(list.first().getByRole('alert')).toHaveText('Couldn’t delete the note. Try again.');
+    await expect(list.first().getByRole('button', { name: 'Delete note' })).toBeFocused();
+    await expect(list).toHaveCount(1);
+  });
+
+  test('private notes: an ended client’s are read-only; no consent or an invite still has them', async ({
+    page,
+  }) => {
+    await openDetail(page, `/coach/clients/${LEO}`);
+    const section = page.getByRole('region', { name: 'Private notes' });
+    await expect(
+      section.getByText('Coaching has ended, so these are read-only. Only you can see them.'),
+    ).toBeVisible();
+    await expect(section.getByRole('listitem')).toHaveCount(1);
+    await expect(section.getByText('Finished strong.')).toBeVisible();
+    await expect(section.getByLabel('New note')).toHaveCount(0);
+    await expect(section.getByRole('button')).toHaveCount(0);
+    for (const [id, name] of [
+      [MEI, 'Mei Chen'],
+      [SAM, 'Sam Patel'],
+    ] as const) {
+      await page.goto(`/coach/clients/${id}`);
+      await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+      const notes = page.getByRole('region', { name: 'Private notes' });
+      await expect(notes.getByLabel('New note')).toBeVisible();
+      await expect(notes.getByText('No notes yet.')).toBeVisible();
+    }
+  });
+
+  test('private notes in Spanish', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('grw-prefs', JSON.stringify({ locale: 'es' }));
+    });
+    await openDetail(page, `/coach/clients/${ANA}`);
+    const section = page.getByRole('region', { name: 'Notas privadas' });
+    await expect(section.getByText('Solo tú puedes verlas.')).toBeVisible();
+    await expect(section.getByRole('button', { name: 'Guardar nota' })).toBeDisabled();
+    await expect(section.getByRole('button', { name: 'Borrar', exact: true })).toBeVisible();
   });
 });

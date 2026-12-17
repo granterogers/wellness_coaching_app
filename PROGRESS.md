@@ -273,9 +273,17 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] Phase 7 deploy: `supabase functions deploy voice-note-url` with the other functions
 - [ ] Voice player on real Safari (macOS and iPad): Play after the URL fetch still plays (the tap
       primes the element with `load()`); a WebM note offers the download
-- [ ] Client detail, next: private coach notes (`coach_notes`, RLS + pgTAP + fuzz);
-      printable pre-session brief; screening versions + `mark_health_seen`. Session notes wait for
-      Phase 6
+- [x] Client detail: private coach notes (`coach_notes`: only the writing coach reads them while
+      they have the person, written and deleted while coaching is open, read-only once it ends, gone
+      with the link; filed under the programme running now; a retried save lands once; RLS + 57
+      pgTAP + fuzz; e2e in both languages, focus followed)
+- [ ] Phase 7 retention purge: deleting the ended link takes its coach notes (trigger); the purge
+      itself still has to delete the link and the client's other data
+- [ ] Ask the coach: private notes stay out of the client's "Download my data" (brief §5: coach
+      only). If a client asks for everything held about them (UK GDPR subject access), the coach
+      would export their notes on that person by hand; say if they want a button for that
+- [ ] Client detail, next: printable pre-session brief; screening versions + `mark_health_seen`.
+      Session notes wait for Phase 6
 - [ ] Programme editor, practice library, client management, usage panel; coach e2e + axe
 - [x] Points rules (`src/shared/points.ts`, property tests): points per practice, partial, feeling,
       note, full day, rest day, reflection; levels; weekly, protected daily, classic daily or no

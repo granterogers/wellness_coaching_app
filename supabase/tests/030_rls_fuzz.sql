@@ -105,6 +105,18 @@ insert into public.rest_days (client_id, local_date, created_at) values
 insert into public.feedback (completion_id, client_id, mood, client_generated_id, created_at)
 select c.id, c.client_id, 4, gen_random_uuid(), '2025-02-03 08:05Z' from public.completions c
  where c.programme_item_id = '00000000-0000-4000-8000-0000000030d2';
+-- Notes by every coach: C1's on Ana (in the seed) and on Nuno (ended today), C2's on Ana (from their
+-- time, ended in 2025) and on their own client, and C0's on the invite they withdrew and on Ana (no
+-- link: a state the trigger on deleted links prevents, here to show the link decides). Written at
+-- their own times (the stamp trigger would make them now).
+alter table public.coach_notes disable trigger coach_notes_stamp;
+insert into public.coach_notes (coach_id, client_id, body, created_at) values
+  ('11111111-1111-4111-8111-000000000001', '11111111-1111-4111-8111-000000000105', 'Wrapping up.', now()),
+  ('00000000-0000-4000-8000-0000000030c2', '11111111-1111-4111-8111-000000000101', 'From before.', '2025-02-03 09:00Z'),
+  ('00000000-0000-4000-8000-0000000030c2', '00000000-0000-4000-8000-0000000030a2', 'Their own client.', now()),
+  ('00000000-0000-4000-8000-0000000030c0', '00000000-0000-4000-8000-0000000030a3', 'Before withdrawing.', now()),
+  ('00000000-0000-4000-8000-0000000030c0', '11111111-1111-4111-8111-000000000101', 'Never linked.', now());
+alter table public.coach_notes enable trigger coach_notes_stamp;
 -- Health reviews by both coaches, and a voice note (row and file) for every other coached client.
 insert into public.coach_health_reviews (coach_id, client_id) values
   ('11111111-1111-4111-8111-000000000001', '11111111-1111-4111-8111-000000000101'),
@@ -130,6 +142,7 @@ insert into fuzz_rel values
   ('public.coach_client_summary', 't.client_id', 't.coach_id', '{coach_id,client_id}', false),
   ('public.coach_clients', 't.client_id', 't.coach_id', '{coach_id,client_id}', true),
   ('public.coach_health_reviews', 't.client_id', 't.coach_id', '{coach_id,client_id}', true),
+  ('public.coach_notes', 't.client_id', 't.coach_id', '{id}', true),
   ('public.completions', 't.client_id',
    '(select p.coach_id from public.programme_items i join public.programmes p on p.id = i.programme_id where i.id = t.programme_item_id)',
    '{id}', true),
@@ -223,13 +236,17 @@ begin
       return f.owner = a.id and exists (select 1 from public.programmes p
                                          where p.id = (f.row_data ->> 'programme_id')::uuid and p.status <> 'draft');
     end if;
-    return f.owner = a.id and f.rel <> 'public.coach_health_reviews';
+    return f.owner = a.id and f.rel not in ('public.coach_health_reviews', 'public.coach_notes');
   end if;
   -- Coaches: nothing without 2FA.
   if a.aal is distinct from 'aal2' then return false; end if;
   if f.rel in ('public.practices', 'public.programmes', 'public.programme_items', 'public.coach_clients',
                'public.coach_health_reviews') then
     return f.coach = a.id;
+  end if;
+  -- Private notes: the coach who wrote them, while they have the person (not a withdrawn invite).
+  if f.rel = 'public.coach_notes' then
+    return f.coach = a.id and pg_temp.link(a.id, f.owner) in ('invited', 'active', 'paused', 'ended');
   end if;
   st := pg_temp.link(a.id, f.owner);
   if f.rel = 'public.coach_client_summary' then
@@ -286,7 +303,7 @@ create function pg_temp.may_write(a fuzz_actor, f fuzz_row, op text) returns boo
       else false end
     when a.kind = 'coach' and a.aal = 'aal2' then
       f.coach = a.id and (f.rel = 'public.practices'
-        or (f.rel in ('public.programmes', 'public.programme_items')
+        or (f.rel in ('public.programmes', 'public.programme_items', 'public.coach_notes')
             and pg_temp.link(a.id, f.owner) in ('invited', 'active', 'paused')))
     else false end
 $$;
@@ -389,14 +406,16 @@ begin
   return keys;
 end $$;
 
--- Blind: UPDATE (to null, so no column is read) or DELETE with no WHERE. Rows touched, or the
--- SQLSTATE of a row-level failure (a row got through USING); a missing privilege is clean.
+-- Blind: UPDATE (to null, or a constant for a NOT NULL text column, so no column is read) or DELETE
+-- with no WHERE. Rows touched, or the SQLSTATE of a row-level failure (a row got through USING); a
+-- missing privilege is clean.
 create function pg_temp.blind(a fuzz_actor, op text, rel_name text, aal text, out touched bigint, out state text)
 language plpgsql as $$
-declare col text;
+declare col text; val text := 'null';
 begin
   if op = 'update' then
-    select x.attname into col from pg_attribute x
+    select x.attname, case when x.attnotnull and x.atttypid = 'text'::regtype then quote_literal('Blind.') else 'null' end
+      into col, val from pg_attribute x
      where x.attrelid = rel_name::regclass and x.attnum > 0 and not x.attisdropped
        and x.attidentity = '' and x.attgenerated = ''
      order by has_column_privilege(a.role, rel_name::regclass, x.attnum, 'update') desc, x.attnotnull, x.attnum limit 1;
@@ -404,7 +423,7 @@ begin
   begin
     perform pg_temp.act_as(a, aal);
     if op = 'delete' then execute format('delete from %s', rel_name);
-    else execute format('update %s set %I = null', rel_name, col); end if;
+    else execute format('update %s set %I = %s', rel_name, col, val); end if;
     get diagnostics touched = row_count;
     raise exception using errcode = 'FZ001', message = touched::text;
   exception
@@ -553,6 +572,18 @@ returns table (kind text, rel text, owner uuid, coach uuid, row_data jsonb, cros
     ('practice', 'public.practices', null, x.their_coach,
      case when x.their_coach is not null then jsonb_build_object('coach_id', x.their_coach, 'type', 'yoga',
        'title_en', 'Forged', 'title_es', 'Falsa', 'duration_min', 5) end, false),
+    ('coach note', 'public.coach_notes', t, a.id,
+     case when a.id is not null then jsonb_build_object('coach_id', a.id, 'client_id', t, 'body', 'Forged') end, false),
+    ('coach note on their programme', 'public.coach_notes', t, a.id,
+     case when a.id is not null and x.prog is not null then jsonb_build_object('coach_id', a.id, 'client_id', t,
+       'programme_id', x.prog, 'body', 'Forged') end,
+     (select p.coach_id from public.programmes p where p.id = x.prog) is distinct from a.id),
+    ('coach note naming another coach''s programme', 'public.coach_notes', t, a.id,
+     (select jsonb_build_object('coach_id', a.id, 'client_id', t, 'programme_id', p.id, 'body', 'Forged')
+        from public.programmes p where a.id is not null and p.client_id = t and p.coach_id <> a.id order by p.id limit 1), true),
+    ('coach note naming their programme for someone else', 'public.coach_notes', t, a.id,
+     (select jsonb_build_object('coach_id', a.id, 'client_id', t, 'programme_id', p.id, 'body', 'Forged')
+        from public.programmes p where p.coach_id = a.id and p.client_id <> t order by p.id limit 1), true),
     ('health review', 'public.coach_health_reviews', t, a.id,
      case when a.id is not null then jsonb_build_object('coach_id', a.id, 'client_id', t) end, true),
     ('link', 'public.coach_clients', t, a.id,
