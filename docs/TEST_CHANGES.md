@@ -240,3 +240,13 @@ false })` gives a client who hasn't been through it. No test or assertion change
   now checks the download is refused; `supabase/functions/tests/voice_note_url_test.ts` checks the
   signed URL plays. `e2e/client-detail.spec.ts`: `openDetail` routes the function and the signed
   file and returns them (one changed line); two tests added.
+- 2026-12-17 · `supabase/tests/030_rls_fuzz.sql`, `e2e/client-detail.spec.ts` (PR
+  `claude/coach-notes`). New relation `coach_notes`: the fuzz lists it (fixture notes by every coach,
+  including one from the second coach's ended time with Ana, one on a withdrawn invite and one with
+  no link), its oracle adds it to the relations clients never read (one changed line) and gives it
+  its own read rule (the writing coach, while they have the person), and adds it to the coach writes
+  allowed while the link is open (one changed line); four forged inserts are added. The blind update
+  set its column to null, which a NOT NULL column refuses before any row is judged, so a blind
+  update on such a column checked nothing; it now sets a constant for NOT NULL text columns (still
+  reading no column; two changed lines and the comment). `openDetail` routes `coach_notes` and
+  returns it (one changed line); five tests added.

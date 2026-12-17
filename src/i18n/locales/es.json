@@ -265,6 +265,22 @@
       "sub": "Lo que ve en la app",
       "subPrivate": "Sus puntos son privados hasta que dé su consentimiento.",
       "streakEnded": "Racha al terminar el coaching"
+    },
+    "notes": {
+      "title": "Notas privadas",
+      "private": "Solo tú puedes verlas.",
+      "readOnly": "El coaching ha terminado, así que son de solo lectura. Solo tú puedes verlas.",
+      "newLabel": "Nota nueva",
+      "save": "Guardar nota",
+      "saveFailed": "No se ha podido guardar la nota. Revisa la conexión e inténtalo de nuevo.",
+      "loading": "Cargando las notas",
+      "loadFailed": "Ahora mismo no se han podido cargar las notas.",
+      "empty": "Todavía no hay notas.",
+      "delete": "Borrar",
+      "deleteAsk": "¿Borrar esta nota?",
+      "deleteYes": "Borrar nota",
+      "deleteNo": "Conservarla",
+      "deleteFailed": "No se ha podido borrar la nota. Inténtalo de nuevo."
     }
   },
   "styleguide": {

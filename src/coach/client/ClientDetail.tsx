@@ -28,6 +28,7 @@ import { addDays, daysBetween, type LocalDate } from '@/shared/time';
 import { FlagList, LastActive, Programme, formatMood } from '../roster/Roster';
 import { useOverflows } from '../useOverflows';
 import { ClientNotFound, useClientDetail, useMarkHeard, type ClientDetailData } from './data';
+import { NotesSection } from './NotesSection';
 import { PointsSection } from './PointsSection';
 import { VoicePlayer } from './VoicePlayer';
 
@@ -104,6 +105,9 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
       seesLogs={summary.seesLogs}
     />
   );
+  const notes = (
+    <NotesSection key={clientId} clientId={clientId} status={status} programmeId={summary.programmeId} />
+  );
   return (
     <>
       <section className="client-facts" aria-label={t('coach.client.factsLabel')}>
@@ -136,13 +140,21 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
 
       {!summary.seesLogs ? (
         <>
-          <EmptyState
-            title={t('coach.client.notSharedTitle')}
-            body={
-              status === 'invited' ? t('coach.client.notSharedInvite') : t('coach.client.notSharedConsent')
-            }
-          />
-          {points}
+          {/* The same two columns as with consent, so the notes are always in one place. */}
+          <div className="client-grid">
+            <div className="client-charts">
+              <EmptyState
+                title={t('coach.client.notSharedTitle')}
+                body={
+                  status === 'invited'
+                    ? t('coach.client.notSharedInvite')
+                    : t('coach.client.notSharedConsent')
+                }
+              />
+              {points}
+            </div>
+            <div className="client-side">{notes}</div>
+          </div>
         </>
       ) : (
         <>
@@ -174,19 +186,23 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
               {/* Under what they did, the points they see and the streak the coach sets for them. */}
               {points}
             </div>
-            <FeedSection
-              days={feed(
-                {
-                  feelings: data.feelings,
-                  voiceNotes: data.voiceNotes,
-                  reflections: data.reflections,
-                  restDays: data.restDays,
-                },
-                summary.timeZone,
-              )}
-              timeZone={summary.timeZone}
-              clientId={clientId}
-            />
+            <div className="client-side">
+              {/* The coach's own notes first: what they want in mind before what was sent. */}
+              {notes}
+              <FeedSection
+                days={feed(
+                  {
+                    feelings: data.feelings,
+                    voiceNotes: data.voiceNotes,
+                    reflections: data.reflections,
+                    restDays: data.restDays,
+                  },
+                  summary.timeZone,
+                )}
+                timeZone={summary.timeZone}
+                clientId={clientId}
+              />
+            </div>
           </div>
         </>
       )}

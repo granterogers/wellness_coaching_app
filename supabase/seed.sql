@@ -263,3 +263,18 @@ from (values
 ) as r(client, w, mood, body)
 cross join lateral (select (now() at time zone pr.timezone)::date as day from public.profiles pr where pr.id = r.client::uuid) lt
 cross join lateral (select lt.day - (extract(isodow from lt.day)::int - 1) - 7 * r.w as monday) wk;
+
+-- The coach's private notes (never read by the client), written over the past fortnight (the stamp
+-- trigger would make them all now).
+alter table public.coach_notes disable trigger coach_notes_stamp;
+insert into public.coach_notes (coach_id, client_id, programme_id, body, created_at, updated_at)
+select '11111111-1111-4111-8111-000000000001', n.client::uuid,
+       (select p.id from public.programmes p where p.client_id = n.client::uuid
+          and p.coach_id = '11111111-1111-4111-8111-000000000001' and p.status = 'active' limit 1), n.body,
+       now() - n.ago::interval, now() - n.ago::interval
+from (values
+  ('11111111-1111-4111-8111-000000000101', 'Prefers mornings. Ask about the knee next session.', '13 days'),
+  ('11111111-1111-4111-8111-000000000101', 'Busy fortnight at work; keep the evening practice optional.', '3 days'),
+  ('11111111-1111-4111-8111-000000000102', 'Hip openers going well; try the longer flow from week 8.', '6 days')
+) as n(client, body, ago);
+alter table public.coach_notes enable trigger coach_notes_stamp;
