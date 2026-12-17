@@ -388,8 +388,8 @@ async function openDetail(page: Page, path = '/coach', options: Options = {}) {
         client_id: LEO,
         client_generated_id: 'n-89',
         body: 'Finished strong.',
-        created_at: `${date(-20)}T17:30:00Z`,
-        updated_at: `${date(-20)}T17:30:00Z`,
+        created_at: `${date(-61)}T17:30:00Z`,
+        updated_at: `${date(-61)}T17:30:00Z`,
       },
       {
         id: 90,
@@ -1003,9 +1003,11 @@ test.describe('client detail', () => {
     await section.getByRole('button', { name: 'Try again' }).click();
     const list = section.getByRole('listitem');
     await expect(list).toHaveCount(1);
+    await expect(section.getByRole('heading', { name: 'Private notes' })).toBeFocused();
     await list.first().getByRole('button', { name: 'Delete', exact: true }).click();
     await list.first().getByRole('button', { name: 'Delete note' }).click();
     await expect(list.first().getByRole('alert')).toHaveText('Couldn’t delete the note. Try again.');
+    await expect(list.first().getByRole('button', { name: 'Delete note' })).toBeFocused();
     await expect(list).toHaveCount(1);
   });
 

@@ -954,16 +954,24 @@
     margin-block-start: var(--space-4);
   }
   /* "No notes yet." under the form reads as the list's state, not the save's answer. */
-  .client-notes-form + .client-sub {
+  .client-notes-form + :is(.client-sub, .client-points-error, .skeleton) {
     margin-block-start: var(--space-4);
   }
   .client-notes-label {
     font-weight: 400;
     color: var(--color-muted);
   }
+  /* Grows with the draft (where supported) from three lines up to ten. */
   .client-notes-input {
     padding-block: var(--space-3);
+    line-height: var(--leading-body);
     resize: vertical;
+    field-sizing: content;
+    min-block-size: calc(3lh + 2 * var(--space-3));
+    max-block-size: calc(10lh + 2 * var(--space-3));
+  }
+  .client-notes .client-points-error > .btn-quiet {
+    margin-inline-start: calc(var(--space-3) * -1);
   }
   .client-notes-actions {
     display: flex;

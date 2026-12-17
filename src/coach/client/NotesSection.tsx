@@ -93,7 +93,15 @@ export function NotesSection({
       ) : notes.isError ? (
         <div className="client-points-error">
           <p className="client-sub">{t('coach.notes.loadFailed')}</p>
-          <Button variant="quiet" onClick={() => void notes.refetch()}>
+          <Button
+            variant="quiet"
+            onClick={() =>
+              void notes.refetch().then((r) => {
+                // The button goes with the error: focus goes to the section.
+                if (r.isSuccess) heading.current?.focus();
+              })
+            }
+          >
             {t('coach.retry')}
           </Button>
         </div>
@@ -127,6 +135,7 @@ function Note({
   const timeId = useId();
   const askId = useId();
   const keep = useRef<HTMLButtonElement>(null);
+  const yes = useRef<HTMLButtonElement>(null);
   const del = useRef<HTMLButtonElement>(null);
   // Focus follows the swap: into the question when it opens, back to Delete when it closes.
   const swapped = useRef(false);
@@ -134,6 +143,10 @@ function Note({
     if (!swapped.current) return;
     (confirming ? keep : del).current?.focus();
   }, [confirming]);
+  // "Delete note" was disabled while asking; on a refusal focus goes back to it (once enabled).
+  useEffect(() => {
+    if (remove.isError) yes.current?.focus();
+  }, [remove.isError]);
   const locale = formatLocale(i18n.language);
   const at = new Date(note.createdAt);
   const day = new Intl.DateTimeFormat(locale, {
@@ -171,6 +184,7 @@ function Note({
         <div className="client-notes-actions" role="group" aria-labelledby={askId}>
           <span id={askId}>{t('coach.notes.deleteAsk')}</span>
           <Button
+            ref={yes}
             variant="quiet"
             loading={remove.isPending}
             onClick={() => {
