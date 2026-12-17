@@ -624,7 +624,7 @@ billed) are far above one coach's needs: a pulse per client write, a few dozen a
 
 The brief said "never gamified" and banned badges, confetti and streak flames. The coach asked for
 a points system in the spirit of Duolingo, so finishing a practice feels like progress rather than a
-chore. His choices (2026-12-17):
+chore. The coach's choices (2026-12-17):
 
 - **Streak:** weekly by default: weeks in a row where the client hit a weekly target (for example,
   practised on 5 of 7 days; a rest day counts as a day). The week in progress never breaks it, and
@@ -644,3 +644,31 @@ So the "never gamified" line and the streak-count ban in `docs/design-direction.
 points, levels and the streak; the other bans stand. Points come from what the client already
 records (ticks, feelings, notes, rest days, reflections), so there is no separate ledger to edit,
 and the rules live in `src/shared` with property tests like the other domain logic.
+
+**The rules** (`src/shared/points.ts`, 2026-12-17):
+
+- Points: a practice done 10, partly done 5 (showing up is the habit), a feeling with a tick 2, a
+  note with a tick 3, every practice due that day done +10, a rest day taken 5, the weekly
+  reflection 15 (once a week however often saved). Nothing counts twice and nothing is ever taken
+  away.
+- Levels: level 1 at 0, then 100, 250, 450, 700… (25 × (n − 1) × (n + 2)), so early levels come
+  within days and later ones still move. A level shows as the orbit growing brighter, never a bar or
+  a percentage.
+- Each day is one of three: showed up (something done or partly done, or a rest day taken),
+  nothing asked (no programme yet, nothing due that day, a pause or logging paused), or missed. The
+  history has a row for every day; a day without one reads as missed, never as kept.
+- Streaks, per client (defaults for anyone the coach hasn't set): weekly with a target of 5 days. A
+  week counts when the client showed up at least once and the days they showed up plus the days
+  nothing was asked reach the target, so a Monday/Wednesday/Friday plan can reach 5 and an empty
+  week never counts. A first week started midweek asks for its share (5 a week, started Thursday: 3
+  of its 4 days). Protected daily: each day showed up adds one, a day with nothing asked keeps it
+  without adding, and 2 missed days a calendar month (0–4) are forgiven while there is a streak to
+  keep. Classic daily: the same without forgiven days. Or none. The day or week in progress never
+  breaks a streak; it adds once it counts. A rest day gives its points instead of the full-day
+  bonus.
+- Milestone cards: each new level; weekly streaks of 2, 4, 8, 12, 26, 52 weeks; daily streaks of 7,
+  14, 30, 60, 100, 200, 365 days. Each card is shown once ever (kept on the device), so an undo and
+  a retick never repeat one, and a mark passed overnight still shows.
+- Open with the coach: a "3 times a week" practice counts as due each day until its 3 are done, so
+  in the daily streaks skipping a day it didn't need breaks the streak. The weekly streak (the
+  default) is unaffected.

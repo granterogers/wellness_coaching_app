@@ -263,8 +263,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       heatmap table (each day in words), a feeling line with programme start/change/end marks,
       completion per practice over 28 days (rest days left out), and the feed of feelings, notes,
       voice notes, reflections and rest days by the client's local day, where a voice note is
-      marked heard (optimistic). Without consent, for an invite or outside an ended link's window
-      nothing is read and the page says why. The roster pulse now refreshes every coach query,
+      marked heard (optimistic, rolled back on failure). Without consent or for an invite nothing
+      is read and the page says why; an ended link's weeks end on its last day. The roster pulse now refreshes every coach query,
       mounted once by the coach shell. Coach dates use `en-GB`. e2e `client-detail.spec.ts`
       (both languages, dark, axe, phone, a live pulse)
 - [ ] Client detail, next: voice-note playback (`voice-note-url` Edge Function, signed URL ≤10 min,
@@ -272,12 +272,15 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       printable pre-session brief; screening versions + `mark_health_seen`. Session notes wait for
       Phase 6
 - [ ] Programme editor, practice library, client management, usage panel; coach e2e + axe
-- [ ] Points, levels and a weekly streak (DECISIONS 2026-12-17), straight after client detail:
-      rules in `src/shared` (points per practice, partial, feeling, note, full day, rest day,
-      reflection; levels; streak modes) with property tests; per-client settings the coach edits
-      (streak mode, weekly target; new table with RLS + pgTAP + fuzz); client UI (points as a
-      practice is ticked, level as the orbit's brightness, milestone cards, Week/Me); roster column;
-      design-direction.md updated; both languages
+- [x] Points rules (`src/shared/points.ts`, property tests): points per practice, partial, feeling,
+      note, full day, rest day, reflection; levels; weekly, protected daily, classic daily or no
+      streak; milestones; points for a tick. DECISIONS 2026-12-17 has the numbers
+- [ ] Ask the coach: in the daily streaks, a "3 times a week" practice counts as due each day until
+      its 3 are done, so skipping a day it didn't need breaks the streak (weekly is unaffected)
+- [ ] Points, next: per-client game settings the coach edits (streak mode, weekly target, pause
+      days; new table with RLS + pgTAP + fuzz) and a read RPC of per-day counts over the whole
+      history; client UI (points as a practice is ticked, level as the orbit's brightness,
+      milestone cards, Week/Me); coach settings and a roster column; both languages
 
 ## Phase 5–7
 
