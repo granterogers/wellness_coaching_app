@@ -26,10 +26,9 @@ interface ScreeningRow {
  * consent). Under the coach's key, so a roster pulse (a new version) refreshes it, but not under
  * the client page's own key, whose optimistic updates expect page data.
  */
-export function useScreenings(clientId: string, enabled: boolean) {
+export function useScreenings(clientId: string) {
   return useQuery({
     queryKey: [...COACH_KEY, 'health', clientId],
-    enabled,
     networkMode: 'online',
     queryFn: async (): Promise<ScreeningHistory | null> => {
       const sb = await supabase();

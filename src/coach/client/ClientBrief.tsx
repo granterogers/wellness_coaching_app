@@ -141,6 +141,7 @@ function Brief({ data, clientId }: { data: ClientDetailData; clientId: string })
         <>
           {/* What keeps their practices safe comes first. */}
           <HealthSection
+            key={clientId}
             clientId={clientId}
             updated={summary.healthUpdated}
             timeZone={summary.timeZone}

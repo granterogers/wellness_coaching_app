@@ -1052,9 +1052,27 @@
     line-height: var(--leading-secondary);
   }
   .client-health-answers dt,
-  .client-health-was,
   .client-health-none {
     color: var(--color-muted);
+  }
+  /* What changed, and every yes, carry the weight: they are what the coach looks for. */
+  .client-health-was,
+  .client-health-changed dt {
+    color: var(--color-ink);
+  }
+  .client-health-yes {
+    font-weight: 600;
+  }
+  /* The warm mark Needs attention uses; the words ("was No", "changed") carry the signal. */
+  .client-health-changed dt::before {
+    content: '';
+    display: inline-block;
+    inline-size: var(--flag-dot);
+    block-size: var(--flag-dot);
+    margin-inline-end: var(--space-2);
+    border-radius: var(--radius-pill);
+    background: var(--color-warm);
+    vertical-align: middle;
   }
   .client-health-words {
     white-space: pre-line;
@@ -1066,6 +1084,7 @@
     line-height: var(--leading-secondary);
   }
   .client-health-earlier > summary {
+    list-style: none;
     display: flex;
     align-items: center;
     min-block-size: var(--tap-min);
@@ -1075,6 +1094,9 @@
     text-underline-offset: 0.2em;
     cursor: pointer;
     border-radius: var(--radius-control);
+  }
+  .client-health-earlier > summary::-webkit-details-marker {
+    display: none;
   }
   .client-health-earlier > ol {
     display: grid;
@@ -2300,8 +2322,12 @@
   .coach-bar {
     padding: 0 0 var(--space-4);
   }
-  .roster-flag::before {
+  .roster-flag::before,
+  .client-health-changed dt::before {
     print-color-adjust: exact;
+  }
+  .client-health-answers > div {
+    break-inside: avoid;
   }
   html,
   body {

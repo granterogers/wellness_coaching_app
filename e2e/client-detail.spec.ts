@@ -509,9 +509,19 @@ async function openDetail(page: Page, path = '/coach', options: Options = {}) {
         has_condition: true,
         is_pregnant: false,
         details: null,
-        created_at: `${date(-150)}T10:00:00Z`,
+        // Just before midnight UTC in summer: already the next day in London, which the page shows.
+        created_at: `${date(-150)}T23:30:00Z`,
       },
-    ],
+    ] as {
+      id: number;
+      client_id: string;
+      based_on_id: number | null;
+      has_injury: boolean;
+      has_condition: boolean;
+      is_pregnant: boolean;
+      details: string | null;
+      created_at: string;
+    }[],
     seen: [] as unknown[],
     seenStatus: 204,
   };
@@ -1272,47 +1282,72 @@ test.describe('client detail', () => {
   test('health information: the answers now, what changed, the earlier version; opening it clears the flag', async ({
     page,
   }) => {
-    const { health, asked } = await openDetail(page, '/coach');
+    const { health, asked, realtime } = await openDetail(page, '/coach');
     await expect(page.getByRole('link', { name: 'Ana Ruiz' })).toBeVisible();
-    // Ana's latest version is new to the coach until the page tells the server it was seen.
-    await page.route(`${BACKEND}/rest/v1/coach_client_summary*`, async (route) => {
-      const id = new URL(route.request().url()).searchParams.get('client_id')?.replace('eq.', '');
-      const rows = SUMMARY.filter((r) => !id || r.client_id === id).map((r) =>
-        r.client_id === ANA ? { ...r, health_updated: health.seen.length === 0 } : r,
-      );
-      await json(200, rows)(route);
+    const summaries = await raiseHealthFlag(page, health);
+    // Held until the flag has been seen on the page.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(`${BACKEND}/rest/v1/rpc/mark_health_seen`, async (route) => {
+      await held;
+      await route.fallback();
     });
     await page.getByRole('link', { name: 'Ana Ruiz' }).click();
+    await expect(page.getByText('Health info updated')).toBeVisible();
     const section = page.getByRole('region', { name: 'Health information' });
     await expect(section.getByText('Updated on 13 December 2026')).toBeVisible();
     const injury = section.getByRole('definition').first();
     await expect(injury).toHaveText('No · was Yes');
-    await expect(section.getByRole('term').last()).toHaveText('In their words · changed');
+    await expect(section.getByRole('term').last()).toHaveText('What they added · changed');
     // Blank details are no details.
     await expect(section.getByRole('definition').last()).toHaveText('Nothing added');
     await section.getByText('1 earlier version').click();
+    await expect(section.getByText('Hide the earlier version')).toBeVisible();
     await expect(section.getByText('Answered on 19 September 2026')).toBeVisible();
     await expect(section.getByText('Left knee, from running.')).toBeVisible();
-    // The version shown, once; then the flag goes.
+    release();
+    // The version shown, once; then the flag goes, and the refetch after it marks nothing more.
     await expect.poll(() => health.seen).toEqual([{ client: ANA, seen_id: 12 }]);
     await expect(page.getByText('Health info updated')).toBeHidden();
     expect(asked).toContain(
       `GET /rest/v1/screenings?select=id,based_on_id,has_injury,has_condition,is_pregnant,details,created_at&client_id=eq.${ANA}&order=id.desc`,
     );
     await noSeriousAxeViolations(page);
+    // A new version while the page sits open: shown, but not marked seen, so the flag comes back.
+    health.rows.push({
+      id: 13,
+      client_id: ANA,
+      based_on_id: 12,
+      has_injury: false,
+      has_condition: false,
+      is_pregnant: true,
+      details: null,
+      created_at: `${TODAY}T07:00:00Z`,
+    });
+    const before = summaries.count;
+    realtime.pulse();
+    await expect(section.getByText('Updated on 16 December 2026')).toBeVisible();
+    await expect(page.getByText('Health info updated')).toBeVisible();
+    await expect.poll(() => summaries.count).toBeGreaterThan(before);
+    expect(health.seen).toHaveLength(1);
   });
 
-  test('health information: nothing marked seen when nothing is new; none asked for without consent', async ({
+  test('health information: dates in the client’s own zone; nothing marked when nothing is new; none without consent', async ({
     page,
   }) => {
     const { health, asked } = await openDetail(page, `/coach/clients/${LEO}`);
     const section = page.getByRole('region', { name: 'Health information' });
-    await expect(section.getByText(/^Answered on \d+ \w+ 2026$/)).toBeVisible();
+    await expect(section.getByText('Answered on 20 July 2026')).toBeVisible();
     await expect(section.getByRole('definition').nth(1)).toHaveText('Yes');
     await expect(section.getByText(/earlier version/)).toHaveCount(0);
+    await page.waitForLoadState('networkidle');
+    expect(health.seen).toEqual([]);
     await page.goto(`/coach/clients/${MEI}`);
     await expect(page.getByRole('heading', { level: 1, name: 'Mei Chen' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Health information' })).toHaveCount(0);
+    await page.waitForLoadState('networkidle');
     expect(health.seen).toEqual([]);
     expect(asked.filter((a) => a.includes(MEI) && a.includes('screenings'))).toEqual([]);
   });
@@ -1321,15 +1356,9 @@ test.describe('client detail', () => {
     page,
   }) => {
     let loads = 0;
-    const { health } = await openDetail(page, '/coach');
+    const { health, realtime } = await openDetail(page, '/coach');
     health.seenStatus = 403;
-    await page.route(`${BACKEND}/rest/v1/coach_client_summary*`, async (route) => {
-      const id = new URL(route.request().url()).searchParams.get('client_id')?.replace('eq.', '');
-      const rows = SUMMARY.filter((r) => !id || r.client_id === id).map((r) =>
-        r.client_id === ANA ? { ...r, health_updated: true } : r,
-      );
-      await json(200, rows)(route);
-    });
+    const summaries = await raiseHealthFlag(page, health);
     // The first load and its one retry fail.
     await page.route(`${BACKEND}/rest/v1/screenings*`, async (route) => {
       loads += 1;
@@ -1344,8 +1373,13 @@ test.describe('client detail', () => {
     await expect(section.getByRole('heading', { name: 'Health information' })).toBeFocused();
     await expect(section.getByText('Updated on 13 December 2026')).toBeVisible();
     await expect.poll(() => health.seen).toEqual([{ client: ANA, seen_id: 12 }]);
-    // Refused: nothing changes, and the flag stays for next time.
+    // Refused: nothing changes, the flag stays for next time, and nothing is tried again.
     await expect(page.getByText('Health info updated')).toBeVisible();
+    const before = summaries.count;
+    realtime.pulse();
+    await expect.poll(() => summaries.count).toBeGreaterThan(before);
+    await page.waitForLoadState('networkidle');
+    expect(health.seen).toHaveLength(1);
   });
 
   test('health information in Spanish, and first on the brief without the earlier versions', async ({
@@ -1356,12 +1390,12 @@ test.describe('client detail', () => {
     });
     await openDetail(page, `/coach/clients/${ANA}`);
     const section = page.getByRole('region', { name: 'Información de salud' });
-    await expect(section.getByText('Actualizado el 13 de diciembre de 2026')).toBeVisible();
+    await expect(section.getByText('Actualizada el 13 de diciembre de 2026')).toBeVisible();
     await expect(section.getByRole('definition').first()).toHaveText('No · antes: Sí');
     await expect(section.getByText('1 versión anterior')).toBeVisible();
     await page.goto(`/coach/clients/${ANA}/brief`);
     const brief = page.getByRole('region', { name: 'Información de salud' });
-    await expect(brief.getByText('Actualizado el 13 de diciembre de 2026')).toBeVisible();
+    await expect(brief.getByText('Actualizada el 13 de diciembre de 2026')).toBeVisible();
     await expect(brief.getByText('1 versión anterior')).toHaveCount(0);
     // Before the fortnight: what keeps their practices safe comes first.
     const order = await page.getByRole('heading', { level: 2 }).allTextContents();
@@ -1369,3 +1403,25 @@ test.describe('client detail', () => {
     await noSeriousAxeViolations(page);
   });
 });
+
+/**
+ * Ana's newest screening is new to the coach until `mark_health_seen` names it (or a later one);
+ * the summary says so, as the database would. Counts the summary reads.
+ */
+async function raiseHealthFlag(
+  page: Page,
+  health: { rows: { id: number; client_id: string }[]; seen: unknown[] },
+) {
+  const reads = { count: 0 };
+  await page.route(`${BACKEND}/rest/v1/coach_client_summary*`, async (route) => {
+    reads.count += 1;
+    const id = new URL(route.request().url()).searchParams.get('client_id')?.replace('eq.', '');
+    const newest = Math.max(...health.rows.filter((r) => r.client_id === ANA).map((r) => r.id));
+    const seen = Math.max(0, ...health.seen.map((s) => (s as { seen_id: number }).seen_id));
+    const rows = SUMMARY.filter((r) => !id || r.client_id === id).map((r) =>
+      r.client_id === ANA ? { ...r, health_updated: newest > seen } : r,
+    );
+    await json(200, rows)(route);
+  });
+  return reads;
+}

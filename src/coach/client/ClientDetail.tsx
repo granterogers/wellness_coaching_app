@@ -196,6 +196,7 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
               {/* Their health answers first, then the coach's own notes: what to have in mind before
                   what was sent. */}
               <HealthSection
+                key={clientId}
                 clientId={clientId}
                 updated={summary.healthUpdated}
                 timeZone={summary.timeZone}
