@@ -200,3 +200,12 @@ false })` gives a client who hasn't been through it. No test or assertion change
   dated 18 months back (consent comes before anything recorded, and `progress_days` reads days
   before a grant as paused); `supabase/seed.sql` does the same for the seed clients. No assertion is
   removed or loosened.
+- 2026-12-17 · `src/shared/points.test.ts` (PR `claude/protected-streak`). The property "showing up
+  on one more day never shortens the streak" failed on a random seed (seed 127719845): the protected
+  streak spent pause days as misses came, so showing up earlier in a month could use up the pause
+  days a longer run needed later, and the best fell from 9 to 5. The rule now forgives the misses
+  that keep a run going (the longest stretch where no month has more misses than the pause days),
+  which the property and a brute-force reference agree on. One example assertion was written for
+  the old greedy rule: 28 Nov – 6 Dec with misses on 2, 3 and 5 December now has a current streak of
+  2 (3 and 5 December forgiven, so 4 and 6 count), not 1; its best (3) is unchanged. A new example
+  pins the counterexample's shape. No assertion is removed or loosened.

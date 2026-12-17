@@ -343,12 +343,24 @@ describe('daily streaks', () => {
   });
 
   it('protected: pause days forgive missed days, a fresh allowance each month', () => {
-    // 28 Nov – 6 Dec: two misses in November are forgiven, then two in December; a third is not.
+    // 28 Nov – 6 Dec: two misses in November are forgiven, then two in December; a third is not, so
+    // the run starts again after the first December miss (the misses forgiven are the ones that keep
+    // it going: 3 and 5 December).
     const s = streakOf(days(start, 'x..x' + '..x' + '.x'), start, addDays(start, 8), protectedTwo);
-    expect(s).toMatchObject({ mode: 'protected', current: 1, best: 3 });
+    expect(s).toMatchObject({ mode: 'protected', current: 2, best: 3 });
     expect(streakOf(days(start, 'x..x' + '..x'), start, addDays(start, 6), protectedTwo)).toMatchObject({
       current: 3,
     });
+  });
+
+  it('protected: showing up early in a month never uses up the pause days a longer run needs', () => {
+    const first = asLocalDate('2026-12-01');
+    const one = { ...protectedTwo, pauseDays: 1 };
+    const to = addDays(first, 7);
+    // Missed 1 and 2 December: the run from the 3rd forgives the 4th.
+    expect(streakOf(days(first, '..x.xxxx'), first, to, one)).toMatchObject({ current: 5, best: 5 });
+    // Showing up on the 1st as well takes nothing away (spending the pause day on the 2nd would).
+    expect(streakOf(days(first, 'x.x.xxxx'), first, to, one)).toMatchObject({ current: 5, best: 5 });
   });
 
   it('protected: misses before there is a streak spend no pause days; out-of-range pause days are brought in', () => {
