@@ -209,3 +209,10 @@ false })` gives a client who hasn't been through it. No test or assertion change
   the old greedy rule: 28 Nov – 6 Dec with misses on 2, 3 and 5 December now has a current streak of
   2 (3 and 5 December forgiven, so 4 and 6 count), not 1; its best (3) is unchanged. A new example
   pins the counterexample's shape. No assertion is removed or loosened.
+- 2026-12-17 · `e2e/today.spec.ts` (PR `claude/today-escape-flake`). "Partly done from the
+  practice's details" failed about 2 in 30 runs under load, on main as well. Radix's dialog works out
+  whether it is the top layer during render, and it re-renders just after it mounts; an Escape sent
+  in that window is ignored by every layer. A person can't press that fast, but the tests pressed
+  Escape on the page the moment the sheet was visible. Three tests that do that now press Escape on
+  the sheet itself, which waits until the sheet has stopped moving. Same steps and assertions;
+  120 of 120 runs of a probe of the same steps pass; before, it failed several times in 120.

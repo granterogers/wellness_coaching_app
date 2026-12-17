@@ -250,7 +250,7 @@ test.describe('Today @core', () => {
     await details.getByRole('button', { name: 'Mark as partly done' }).click();
     const feel = page.getByRole('dialog', { name: 'How do you feel?' });
     await expect(feel).toBeVisible(); // partly done is a tick too
-    await page.keyboard.press('Escape');
+    await feel.press('Escape');
     await expect(card(page, 'Box breathing')).toContainText('Partly done');
     await expect
       .poll(() => seen.requests.find((r) => r.path === '/rest/v1/rpc/record_completion')?.body)
@@ -281,7 +281,7 @@ test.describe('Today @core', () => {
     await box.click();
     const sheet = page.getByRole('dialog', { name: 'How do you feel?' });
     await expect(sheet).toBeVisible(); // modal: the page is hidden behind it until it closes
-    await page.keyboard.press('Escape');
+    await sheet.press('Escape');
     await expect(sheet).toBeHidden();
     await expect(box).toHaveAttribute('aria-pressed', 'true');
     await expect(box).toHaveAccessibleDescription('Saved on this device');
@@ -294,7 +294,7 @@ test.describe('Today @core', () => {
     await box.click();
     const sheet = page.getByRole('dialog', { name: 'How do you feel?' });
     await expect(sheet).toBeVisible();
-    await page.keyboard.press('Escape');
+    await sheet.press('Escape');
     await expect(sheet).toBeHidden();
     // Sent, out of the queue, and the reload is on its way but not back.
     await expect.poll(() => seen.days.length).toBe(2);
