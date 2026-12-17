@@ -240,7 +240,8 @@ function dailyStreak(
   const kindAt: DayKind[] = [];
   for (let n = 0, day = startedOn; n < length; n++, day = addDays(day, 1)) {
     dayAt.push(day);
-    const kind = kinds.get(day) ?? 'missed';
+    // streakOf sets every day from startedOn to today.
+    const kind = kinds.get(day) as DayKind;
     // The day in progress waits: not done yet is never a miss.
     kindAt.push(day === today && kind === 'missed' ? 'free' : kind);
   }
@@ -253,14 +254,19 @@ function dailyStreak(
     if (kind === 'shown') shown += 1;
     if (kind === 'missed') {
       const month = (dayAt[to] as LocalDate).slice(0, 7);
-      missesIn.set(month, (missesIn.get(month) ?? 0) + 1);
-      // Too many misses in this month: the run starts after enough of them.
-      while ((missesIn.get(month) ?? 0) > pauseDays) {
+      let inMonth = (missesIn.get(month) ?? 0) + 1;
+      missesIn.set(month, inMonth);
+      // Too many misses in this month: the run starts after enough of them. Only this month can
+      // be over, as every earlier day's month was within the limit when it was added.
+      while (inMonth > pauseDays) {
         const leaving = kindAt[from];
         if (leaving === 'shown') shown -= 1;
         if (leaving === 'missed') {
           const m = (dayAt[from] as LocalDate).slice(0, 7);
-          missesIn.set(m, (missesIn.get(m) ?? 0) - 1);
+          // Counted when it was added, so it's at least 1.
+          const left = (missesIn.get(m) as number) - 1;
+          missesIn.set(m, left);
+          if (m === month) inMonth = left;
         }
         from += 1;
       }
