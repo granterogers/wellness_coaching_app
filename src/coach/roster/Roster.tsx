@@ -1,5 +1,8 @@
-import { useLayoutEffect, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatLocale } from '@/i18n';
+import { Link } from 'react-router';
+import { useOverflows } from '../useOverflows';
 import { EmptyState, ErrorState, OfflineBadge, Skeleton } from '@/ui/States';
 import type { FlagKind } from '@/shared/flags';
 import {
@@ -9,18 +12,17 @@ import {
   type RosterEntry,
   type SparkDay,
 } from '@/shared/roster';
-import { useRoster, useRosterLive } from './data';
+import { useRoster } from './data';
 import { CompletionSpark, MoodSpark } from './Spark';
 
 /**
  * The coach's roster (brief §7, §10): every client, those needing attention first, with their
  * programme day, the last 14 days' practice and feeling, last activity and voice notes to hear.
- * Live: the database pulses the coach's channel and the roster refetches.
+ * Live: the coach area's shell keeps the channel (useRosterLive), and the roster refetches.
  */
 export function RosterPanel() {
   const { t } = useTranslation();
   const roster = useRoster();
-  useRosterLive();
   const offline = roster.fetchStatus === 'paused';
 
   let body: ReactNode;
@@ -66,26 +68,6 @@ export function RosterPanel() {
 }
 
 /** Whether the element's content is wider than the element itself (it scrolls sideways). */
-function useOverflows() {
-  // A callback ref, so the observer starts whenever the element appears (a table first rendered
-  // empty gets rows later).
-  const [el, ref] = useState<HTMLDivElement | null>(null);
-  const [overflows, setOverflows] = useState(false);
-  useLayoutEffect(() => {
-    if (el === null || typeof ResizeObserver === 'undefined') return;
-    const check = () => {
-      setOverflows(el.scrollWidth > el.clientWidth);
-    };
-    const observer = new ResizeObserver(check);
-    observer.observe(el);
-    check();
-    return () => {
-      observer.disconnect();
-    };
-  }, [el]);
-  return [ref, overflows] as const;
-}
-
 function RosterTable({ entries, caption }: { entries: readonly RosterEntry[]; caption: string }) {
   const { t } = useTranslation();
   const [ref, overflows] = useOverflows();
@@ -122,7 +104,7 @@ function RosterTable({ entries, caption }: { entries: readonly RosterEntry[]; ca
 
 function Row({ entry: e }: { entry: RosterEntry }) {
   const { t, i18n } = useTranslation();
-  const locale = i18n.language;
+  const locale = formatLocale(i18n.language);
   const status = e.summary.status;
   const coached = status === 'active' || status === 'paused' || status === 'ended';
   // The status shows unless it is the usual one, or a flag already says it.
@@ -144,7 +126,9 @@ function Row({ entry: e }: { entry: RosterEntry }) {
     <tr>
       {/* Only the name heads the row: a screen reader repeats the row header before every cell. */}
       <th scope="row" className="roster-client">
-        <span className="roster-name">{e.name ?? t('coach.roster.unnamed')}</span>
+        <Link to={`/coach/clients/${e.id}`} className="roster-name">
+          {e.name ?? t('coach.roster.unnamed')}
+        </Link>
       </th>
       <td>
         {showStatus && <span className="roster-status">{t(`coach.roster.status.${status}`)}</span>}
@@ -203,7 +187,7 @@ function Row({ entry: e }: { entry: RosterEntry }) {
   );
 }
 
-function Programme({ entry: e }: { entry: RosterEntry }) {
+export function Programme({ entry: e }: { entry: RosterEntry }) {
   const { t } = useTranslation();
   const p = e.programme;
   if (p === null) return <Dash />;
@@ -222,18 +206,18 @@ function Programme({ entry: e }: { entry: RosterEntry }) {
   );
 }
 
-function LastActive({ entry: e }: { entry: RosterEntry }) {
+export function LastActive({ entry: e }: { entry: RosterEntry }) {
   const { t, i18n } = useTranslation();
   const a = e.lastActive;
   if (a === null) return <Dash />;
   if (a.kind === 'never') return <>{t('coach.roster.never')}</>;
   if (a.kind === 'beyond') return <>{t('coach.roster.beyond', { days: ACTIVITY_WINDOW_DAYS })}</>;
-  const locale = i18n.language;
+  const locale = formatLocale(i18n.language);
   const text = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(-a.days, 'day');
   return <>{text.charAt(0).toLocaleUpperCase(locale) + text.slice(1)}</>;
 }
 
-function FlagList({ flags }: { flags: readonly FlagKind[] }) {
+export function FlagList({ flags }: { flags: readonly FlagKind[] }) {
   const { t } = useTranslation();
   return (
     <ul className="roster-flags">
@@ -246,11 +230,11 @@ function FlagList({ flags }: { flags: readonly FlagKind[] }) {
   );
 }
 
-const formatMood = (mood: number, locale: string) =>
+export const formatMood = (mood: number, locale: string) =>
   new Intl.NumberFormat(locale, { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(mood);
 
 /** A cell with nothing to show: a quiet dash, read out in words. */
-function Dash() {
+export function Dash() {
   const { t } = useTranslation();
   return (
     <>

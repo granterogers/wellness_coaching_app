@@ -1,0 +1,388 @@
+import { expect, test, type Page, type Route, type WebSocketRoute } from '@playwright/test';
+import {
+  COACH_ID,
+  coachSession,
+  json,
+  noSeriousAxeViolations,
+  openSignedIn,
+  routeCoach,
+  type Factor,
+} from './coach';
+import { BACKEND } from './session';
+
+// The coach's client detail (brief §10) over routed rows: the heatmap, the feeling line with
+// programme changes, completion per practice, and the feed, where a voice note can be marked heard.
+// What each row may hold is RLS's business (pgTAP); here the page's reading of it. Rows are written
+// around a fixed Wednesday, the client's `today`, so nothing depends on when the test runs.
+
+test.use({ serviceWorkers: 'block' });
+
+const FACTORS: Factor[] = [{ id: 'f1', factor_type: 'totp', status: 'verified' }];
+const TODAY = '2026-12-16';
+const DAY_MS = 86_400_000;
+const ANA = '00000000-0000-4000-8000-0000000000a1';
+const MEI = '00000000-0000-4000-8000-0000000000a2';
+const SAM = '00000000-0000-4000-8000-0000000000a3';
+
+const date = (offset: number) =>
+  new Date(Date.parse(`${TODAY}T12:00:00Z`) + offset * DAY_MS).toISOString().slice(0, 10);
+const offsetOf = (day: string) =>
+  Math.round((Date.parse(`${day}T12:00:00Z`) - Date.parse(`${TODAY}T12:00:00Z`)) / DAY_MS);
+
+const summaryRow = (over: Record<string, unknown>) => ({
+  coach_id: COACH_ID,
+  timezone: 'Europe/London',
+  status: 'active',
+  invited_at: `${date(-90)}T09:00:00Z`,
+  started_on: date(-89),
+  today: TODAY,
+  programme_id: 'prog-2',
+  programme_starts_on: date(-30),
+  programme_ends_on: date(59),
+  health_consent: true,
+  sees_logs: true,
+  last_active_at: `${TODAY}T08:00:00Z`,
+  days: [],
+  unheard_voice_notes: 1,
+  health_updated: false,
+  ...over,
+});
+
+const SUMMARY: Record<string, unknown>[] = [
+  summaryRow({ client_id: ANA, full_name: 'Ana Ruiz' }),
+  summaryRow({
+    client_id: MEI,
+    full_name: 'Mei Chen',
+    health_consent: false,
+    sees_logs: false,
+    unheard_voice_notes: 0,
+  }),
+  summaryRow({
+    client_id: SAM,
+    full_name: 'Sam Patel',
+    status: 'invited',
+    started_on: null,
+    programme_id: null,
+    programme_starts_on: null,
+    programme_ends_on: null,
+    health_consent: false,
+    sees_logs: false,
+    last_active_at: null,
+    unheard_voice_notes: 0,
+  }),
+];
+
+const PROGRAMMES = [
+  { id: 'prog-1', title: 'Foundations', starts_on: date(-120), ends_on: date(-31), programme_items: [] },
+  {
+    id: 'prog-2',
+    title: 'Steady',
+    starts_on: date(-30),
+    ends_on: date(59),
+    programme_items: [
+      { valid_from: date(-30), valid_to: null },
+      { valid_from: date(-10), valid_to: null },
+    ],
+  },
+];
+
+/** Sun salute every day (done but on every fourth day); box breathing on weekdays from 10 days ago. */
+function weekItems(from: string, to: string) {
+  const rows: Record<string, unknown>[] = [];
+  for (let o = offsetOf(from); o <= offsetOf(to); o++) {
+    const day = date(o);
+    const rest = o === -2;
+    rows.push({
+      day,
+      item_id: 'i1',
+      practice_id: 'p1',
+      type: 'yoga',
+      title_en: 'Sun salute',
+      title_es: 'Saludo al sol',
+      time_of_day: 'morning',
+      sort_order: 1,
+      status: o > 0 || rest || o % 4 === 0 ? null : 'done',
+      rest_day: rest,
+    });
+    const dow = new Date(`${day}T12:00:00Z`).getUTCDay();
+    if (o >= -10 && dow >= 1 && dow <= 5)
+      rows.push({
+        day,
+        item_id: 'i2',
+        practice_id: 'p2',
+        type: 'breathwork',
+        title_en: 'Box breathing',
+        title_es: 'Respiración cuadrada',
+        time_of_day: 'evening',
+        sort_order: 2,
+        status: o === -1 ? 'partial' : null,
+        rest_day: rest,
+      });
+  }
+  return rows;
+}
+
+const FEEDBACK = [
+  {
+    id: 41,
+    mood: 4,
+    note: 'Calmer than last week.',
+    created_at: `${TODAY}T08:05:00Z`,
+    completions: {
+      scheduled_for: TODAY,
+      programme_items: { practices: { type: 'yoga', title_en: 'Sun salute', title_es: 'Saludo al sol' } },
+    },
+  },
+  ...[-1, -3, -5].map((o, i) => ({
+    id: 30 + i,
+    mood: 3,
+    note: null,
+    created_at: `${date(o)}T08:05:00Z`,
+    completions: {
+      scheduled_for: date(o),
+      programme_items: { practices: { type: 'yoga', title_en: 'Sun salute', title_es: 'Saludo al sol' } },
+    },
+  })),
+];
+
+type Voice = {
+  id: number;
+  feedback_id: number | null;
+  duration_sec: number;
+  heard_by_coach_at: string | null;
+  created_at: string;
+};
+const VOICE: Voice[] = [
+  { id: 71, feedback_id: 41, duration_sec: 34, heard_by_coach_at: null, created_at: `${TODAY}T08:06:00Z` },
+  {
+    id: 70,
+    feedback_id: null,
+    duration_sec: 75,
+    heard_by_coach_at: `${date(-3)}T19:00:00Z`,
+    created_at: `${date(-3)}T18:00:00Z`,
+  },
+];
+
+const REFLECTIONS = [
+  {
+    id: 5,
+    week_start: date(-9),
+    mood: 4,
+    text: 'A good week, slept better.',
+    updated_at: `${date(-5)}T20:00:00Z`,
+  },
+];
+const RESTS = [{ local_date: date(-2), created_at: `${date(-2)}T07:00:00Z` }];
+
+/** Answers the realtime socket: joins succeed; `pulse` sends what the database sends on a change. */
+function fakeRealtime() {
+  let socket: WebSocketRoute | undefined;
+  let topic = '';
+  return {
+    handler: (ws: WebSocketRoute) => {
+      socket = ws;
+      ws.onMessage((raw) => {
+        const [joinRef, ref, t, event] = JSON.parse(String(raw)) as [string | null, string, string, string];
+        if (event === 'phx_join') {
+          topic = t;
+          ws.send(JSON.stringify([joinRef, ref, t, 'phx_reply', { status: 'ok', response: {} }]));
+        } else if (event === 'heartbeat')
+          ws.send(JSON.stringify([null, ref, 'phoenix', 'phx_reply', { status: 'ok', response: {} }]));
+      });
+    },
+    joined: () => topic !== '',
+    pulse: () => {
+      socket?.send(
+        JSON.stringify([null, null, topic, 'broadcast', { type: 'broadcast', event: 'roster', payload: {} }]),
+      );
+    },
+  };
+}
+
+async function openDetail(page: Page, path = '/coach', voice: () => unknown[] = () => VOICE) {
+  const attempted = await routeCoach(page, { factors: FACTORS });
+  await page.route(`${BACKEND}/rest/v1/rpc/activate_my_membership`, (route) =>
+    route.fulfill({ status: 204 }),
+  );
+  await page.route(`${BACKEND}/rest/v1/coach_clients*`, json(200, []));
+  const asked: string[] = [];
+  const record = (handler: (route: Route) => Promise<void>) => async (route: Route) => {
+    asked.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
+    await handler(route);
+  };
+  await page.route(
+    `${BACKEND}/rest/v1/coach_client_summary*`,
+    record(async (route) => {
+      const url = new URL(route.request().url());
+      const id = url.searchParams.get('client_id')?.replace('eq.', '');
+      const rows = id ? SUMMARY.filter((r) => r.client_id === id) : SUMMARY;
+      // maybeSingle asks for an object; the roster for a list.
+      const single = (route.request().headers().accept ?? '').includes('vnd.pgrst.object');
+      if (single && rows.length === 0)
+        await route.fulfill({
+          status: 406,
+          contentType: 'application/json',
+          body: JSON.stringify({ code: 'PGRST116' }),
+        });
+      else await json(200, single ? rows[0] : rows)(route);
+    }),
+  );
+  await page.route(`${BACKEND}/rest/v1/programmes*`, record(json(200, PROGRAMMES)));
+  await page.route(
+    `${BACKEND}/rest/v1/rpc/week_items`,
+    record(async (route) => {
+      const body = route.request().postDataJSON() as { from_date: string; to_date: string };
+      await json(200, weekItems(body.from_date, body.to_date))(route);
+    }),
+  );
+  await page.route(`${BACKEND}/rest/v1/rest_days*`, record(json(200, RESTS)));
+  await page.route(`${BACKEND}/rest/v1/feedback*`, record(json(200, FEEDBACK)));
+  await page.route(
+    `${BACKEND}/rest/v1/voice_notes*`,
+    record(async (route) => json(200, voice())(route)),
+  );
+  await page.route(`${BACKEND}/rest/v1/reflections*`, record(json(200, REFLECTIONS)));
+  const heard: unknown[] = [];
+  await page.route(
+    `${BACKEND}/rest/v1/rpc/mark_voice_note_heard`,
+    record(async (route) => {
+      heard.push(route.request().postDataJSON());
+      await route.fulfill({ status: 204 });
+    }),
+  );
+  const realtime = fakeRealtime();
+  await page.routeWebSocket(/\/realtime\/v1\/websocket/, realtime.handler);
+  await openSignedIn(page, coachSession('aal2', FACTORS), path);
+  return { attempted, asked, heard, realtime };
+}
+
+test.describe('client detail', () => {
+  test('from the roster: practice, feeling, each practice and the feed; a voice note marked heard @core', async ({
+    page,
+  }) => {
+    const { attempted, heard } = await openDetail(page);
+    await page.getByRole('link', { name: 'Ana Ruiz' }).click();
+    await expect(page).toHaveURL(new RegExp(`/coach/clients/${ANA}$`));
+    await expect(page.getByRole('heading', { level: 1, name: 'Ana Ruiz' })).toBeFocused();
+    await expect(page.getByText('Voice note to hear', { exact: true })).toBeVisible();
+
+    // Heatmap: twelve weeks, every day said in words for a screen reader.
+    const heat = page.getByRole('table', {
+      name: 'Practice on each day of the last 12 weeks, a column per week',
+    });
+    await expect(heat.getByRole('columnheader')).toHaveCount(12);
+    await expect(heat.getByRole('cell', { name: /Wed,? 16 Dec: 0 of 2 done/ })).toBeVisible();
+    await expect(heat.getByRole('cell', { name: /Mon,? 14 Dec: Rest day/ })).toBeVisible();
+    await expect(heat.getByRole('cell', { name: /Tue,? 15 Dec: 1 of 2 done, 1 partly/ })).toBeVisible();
+    await expect(heat.getByRole('cell', { name: /Thu,? 17 Dec: Still to come/ })).toBeVisible();
+    await expect(page.getByText(/^Practised on \d+ of \d+ days with something due$/)).toBeVisible();
+
+    // Feeling line, with the programme changes in words beside it.
+    await expect(
+      page.getByRole('img', { name: 'Average 3.3 out of 5 over 12 weeks; 3.3 in the last 7 days' }),
+    ).toBeVisible();
+    const marks = page.getByRole('list', { name: 'Programme changes' }).getByRole('listitem');
+    await expect(marks).toHaveText([
+      '15 Nov · Foundations ends',
+      '16 Nov · Steady started',
+      '6 Dec · Steady changed',
+    ]);
+
+    // Each practice over the last 28 days, rest days left out.
+    const rates = page.getByRole('region', { name: 'Each practice, last 28 days' }).getByRole('listitem');
+    await expect(rates).toHaveCount(2);
+    await expect(rates.first()).toContainText('Sun salute');
+    await expect(rates.nth(1)).toContainText('Box breathing');
+    await expect(rates.nth(1)).toContainText('1 of 7');
+
+    // The feed: newest first, the voice note with its feeling, the note in full.
+    const feed = page.getByRole('region', { name: 'What they shared' });
+    await expect(feed.getByRole('heading', { level: 3 }).first()).toHaveText(/^Wednesday,? 16 December$/);
+    await expect(feed.getByText('Sun salute · felt light').first()).toBeVisible();
+    await expect(feed.getByText('Calmer than last week.')).toBeVisible();
+    await expect(feed.getByText(/^Weekly reflection, week of Mon,? 7 Dec · Light$/)).toBeVisible();
+    await expect(feed.getByText('A good week, slept better.')).toBeVisible();
+    await expect(feed.getByText(/^Took Mon,? 14 Dec as a rest day$/)).toBeVisible();
+    await expect(feed.getByText('Heard', { exact: true })).toHaveCount(1);
+
+    await noSeriousAxeViolations(page);
+    await feed.getByRole('button', { name: 'Mark heard' }).click();
+    await expect(feed.getByRole('button', { name: 'Mark heard' })).toHaveCount(0);
+    await expect(feed.getByText('Heard', { exact: true })).toHaveCount(2);
+    expect(heard).toEqual([{ note_id: 71 }]);
+
+    await page.getByRole('link', { name: 'All clients' }).click();
+    await expect(page.getByRole('heading', { level: 2, name: 'Clients' })).toBeVisible();
+    expect(attempted).toEqual([]);
+  });
+
+  test('without health-data consent: nothing read, said in words', async ({ page }) => {
+    const { asked } = await openDetail(page, `/coach/clients/${MEI}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Mei Chen' })).toBeVisible();
+    await expect(page.getByRole('paragraph').filter({ hasText: /^Nothing to show$/ })).toBeVisible();
+    await expect(page.getByText(/haven’t given consent to share health data/)).toBeVisible();
+    await expect(page.getByRole('table')).toHaveCount(0);
+    expect(asked.filter((a) => /week_items|feedback|voice_notes|reflections|rest_days/.test(a))).toEqual([]);
+  });
+
+  test('an invite: nothing yet, said in words', async ({ page }) => {
+    await openDetail(page, `/coach/clients/${SAM}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Sam Patel' })).toBeVisible();
+    await expect(page.getByText(/haven’t accepted the invite yet/)).toBeVisible();
+  });
+
+  test('a link to someone the coach doesn’t coach: a calm dead end, asked once', async ({ page }) => {
+    const { asked } = await openDetail(page, '/coach/clients/00000000-0000-4000-8000-0000000000ff');
+    await expect(page.getByText('Not one of your clients')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'All clients' })).toBeVisible();
+    expect(asked.filter((a) => a.includes('coach_client_summary'))).toHaveLength(1);
+  });
+
+  test('in Spanish, with dark mode', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.addInitScript(() => {
+      localStorage.setItem('grw-prefs', JSON.stringify({ locale: 'es' }));
+    });
+    await openDetail(page, `/coach/clients/${ANA}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Ana Ruiz' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Lo que ha compartido' })).toBeVisible();
+    await expect(page.getByText('Saludo al sol · ánimo ligero').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Marcar como escuchada' })).toBeVisible();
+    await noSeriousAxeViolations(page);
+  });
+
+  test('a pulse while the page is open brings in what the client just sent', async ({ page }) => {
+    let voice = VOICE;
+    const { realtime } = await openDetail(page, `/coach/clients/${ANA}`, () => voice);
+    await expect(page.getByRole('button', { name: 'Mark heard' })).toHaveCount(1);
+    await expect.poll(() => realtime.joined()).toBe(true);
+    voice = [
+      {
+        id: 72,
+        feedback_id: null,
+        duration_sec: 12,
+        heard_by_coach_at: null,
+        created_at: `${TODAY}T09:30:00Z`,
+      },
+      ...VOICE,
+    ];
+    realtime.pulse();
+    await expect(page.getByRole('button', { name: 'Mark heard' })).toHaveCount(2);
+  });
+
+  test('on a phone the page never scrolls sideways', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openDetail(page, `/coach/clients/${ANA}`);
+    await expect(page.getByRole('heading', { level: 2, name: 'What they shared' })).toBeVisible();
+    const sideways = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(sideways).toBeLessThanOrEqual(0);
+    // The twelve weeks scroll in their own frame, which then takes focus for the keyboard.
+    const frame = page.getByRole('region', {
+      name: 'Practice on each day of the last 12 weeks, a column per week',
+    });
+    await expect(frame).toHaveAttribute('tabindex', '0');
+    await noSeriousAxeViolations(page);
+  });
+});
