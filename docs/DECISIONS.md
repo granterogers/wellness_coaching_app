@@ -655,7 +655,7 @@ and the rules live in `src/shared` with property tests like the other domain log
   within days and later ones still move. A level shows as the orbit growing brighter, never a bar or
   a percentage.
 - Each day is one of three: showed up (something done or partly done, or a rest day taken),
-  nothing asked (no programme yet, nothing due that day, a pause or logging paused), or missed. The
+  nothing asked (no programme yet, nothing due that day, or logging paused), or missed. The
   history has a row for every day; a day without one reads as missed, never as kept.
 - Streaks, per client (defaults for anyone the coach hasn't set): weekly with a target of 5 days. A
   week counts when the client showed up at least once and the days they showed up plus the days
@@ -669,6 +669,17 @@ and the rules live in `src/shared` with property tests like the other domain log
 - Milestone cards: each new level; weekly streaks of 2, 4, 8, 12, 26, 52 weeks; daily streaks of 7,
   14, 30, 60, 100, 200, 365 days. Each card is shown once ever (kept on the device), so an undo and
   a retick never repeat one, and a mark passed overnight still shows.
+- Stored (2026-12-17): the coach's choices are three columns on `client_settings` (streak mode,
+  weekly target, pause days), written only through `set_game_settings` (coach at AAL2, active or
+  paused link); the client reads them and can't change them. Points have no table: the app scores
+  `progress_days` (one row per day, up to 366 a call, through the caller's RLS). A day when logging
+  was paused all day (health-data consent withdrawn, in the client's zone) comes back with nothing
+  due (and a tick or rest day backfilled for it later scores nothing), so it reads as nothing asked.
+  Days are read in the profile's zone as it is now. An ended programme's last day counts only what
+  was ticked (ending early brings it to that day), the same whenever asked, so points never shrink.
+  A paused coaching link isn't recorded over time, so its days count like any other (open with the
+  coach). A tick on a day its practice wasn't due scores nothing (consistency still counts the day
+  as practised; open with the coach).
 - Open with the coach: a "3 times a week" practice counts as due each day until its 3 are done, so
   in the daily streaks skipping a day it didn't need breaks the streak. The weekly streak (the
   default) is unaffected.

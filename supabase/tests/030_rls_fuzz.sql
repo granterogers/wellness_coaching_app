@@ -21,7 +21,7 @@
 -- refusal is the database saying no, not a broken query. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(23);
+select plan(26);
 
 select setseed(0.20261216);
 -- Storage blocks deletes from SQL unless the Storage API's flag is set: set it, so storage deletes
@@ -60,6 +60,11 @@ insert into public.consents (user_id, kind, granted, policy_version) values
   ('00000000-0000-4000-8000-0000000030a2', 'voice_notes', true, '2026-12'),
   -- Priya withdraws health-data consent: her health data leaves the coach's view.
   ('11111111-1111-4111-8111-000000000104', 'health_data', false, '2026-12');
+-- Consent comes before anything recorded: date these grants a year and a half back.
+set local session_replication_role = replica;
+update public.consents set granted_at = now() - interval '18 months'
+ where granted and user_id in ('00000000-0000-4000-8000-0000000030b0', '00000000-0000-4000-8000-0000000030a2');
+set local session_replication_role = origin;
 -- Nuno's coaching with C1 ends today: read-only from here.
 update public.coach_clients set status = 'ended', ends_on = current_date
  where coach_id = '11111111-1111-4111-8111-000000000001' and client_id = '11111111-1111-4111-8111-000000000105';
@@ -258,7 +263,8 @@ begin
 end $$;
 
 -- May this actor `op` (update, delete, insert) this row? Clients write only their own rows: their
--- profile and settings always; health data only while coaching is open (invited, active, paused) and
+-- profile and settings always (settings: only reminders and theme, pinned below; the game settings
+-- are the coach's); health data only while coaching is open (invited, active, paused) and
 -- with health-data consent, voice notes also with voice-note consent (a note's row and file can be
 -- cleared away any time); a consent grant for health data only while coaching is open. A coach (AAL2)
 -- writes only their own practices, and programmes and items of clients still coached. Everything
@@ -408,8 +414,8 @@ begin
   end if;
 end $$;
 
--- The read RPCs about another client, as `a`: rows, rows, active days, and (clients only) whether
--- the export names them.
+-- The read RPCs about another client, as `a`: rows, rows, active days, days of a year, and
+-- (clients only) whether the export names them.
 create function pg_temp.rpc_reads(a fuzz_actor, aal text, other uuid) returns text language plpgsql as $$
 declare outcome text;
 begin
@@ -420,6 +426,7 @@ begin
       (select count(*) from public.week_items(other, current_date - 6, current_date)),
       (select count(*) from public.consistency(other, current_date - 27, current_date)
         where practised_days > 0 or scheduled_days > 0),
+      (select count(*) from public.progress_days(other, current_date - 365, current_date)),
       case when a.kind = 'client' then (select public.export_my_data()::text like '%' || other || '%')::text end);
     raise exception using errcode = 'FZ003', message = outcome;
   exception
@@ -452,6 +459,7 @@ begin
     case what
       when 'status' then perform public.set_client_status(other, 'paused');
       when 'rest' then perform public.set_rest_allowance(other, 3::smallint);
+      when 'games' then perform public.set_game_settings(other, 'daily', 3::smallint, 1::smallint);
       when 'seen' then perform public.mark_health_seen(other, screening);
       when 'heard' then perform public.mark_voice_note_heard(note);
       when 'tick' then perform public.record_completion(item, current_date, 'UTC', 'done', now(), gen_random_uuid());
@@ -462,13 +470,14 @@ begin
     when others then return sqlstate;
   end;
 end $$;
--- Whether it may succeed: pausing an active link, the allowance of an active or paused one, marking
--- seen or heard what the coach may read, ticking one's own live practice (a replay of a tick
--- already made succeeds even once logging has closed).
+-- Whether it may succeed: pausing an active link, the allowance and game settings of an active or
+-- paused one, marking seen or heard what the coach may read, ticking one's own live practice (a
+-- replay of a tick already made succeeds even once logging has closed).
 create function pg_temp.rpc_may(a fuzz_actor, aal text, what text, other uuid) returns boolean language sql stable as $$
   select case what
     when 'status' then a.kind = 'coach' and aal = 'aal2' and pg_temp.link(a.id, other) = 'active'
     when 'rest' then a.kind = 'coach' and aal = 'aal2' and pg_temp.link(a.id, other) in ('active', 'paused')
+    when 'games' then a.kind = 'coach' and aal = 'aal2' and pg_temp.link(a.id, other) in ('active', 'paused')
     when 'seen' then a.kind = 'coach' and coalesce(pg_temp.may_see(row(a.id, a.role, a.kind, aal)::fuzz_actor,
                                                                    pg_temp.latest('public.screenings', other)), false)
     when 'heard' then a.kind = 'coach' and coalesce(pg_temp.may_see(row(a.id, a.role, a.kind, aal)::fuzz_actor,
@@ -679,7 +688,7 @@ insert into fuzz_rpc
   select 'write ' || w.what, a.kind, a.id, l.aal, p.id, pg_temp.rpc_write(a, l.aal, w.what, p.id),
          pg_temp.rpc_may(a, l.aal, w.what, p.id)
     from fuzz_actor a cross join lateral (select coalesce(a.aal, 'aal2') as aal) l(aal)
-    cross join (values ('status'), ('rest'), ('seen'), ('heard'), ('tick')) w(what)
+    cross join (values ('status'), ('rest'), ('games'), ('seen'), ('heard'), ('tick')) w(what)
     join public.profiles p on p.role = 'client';
 
 -- 5. The roster's figures, as each actor reads them, against the rows the oracle lets that actor
@@ -720,6 +729,45 @@ create function pg_temp.summary_want(a fuzz_actor, client uuid) returns jsonb la
                 and (tick.row_data ->> 'scheduled_for')::date between win.today - 27 and win.today))
 $$;
 create temp table fuzz_figures (kind text, actor uuid, aal text, client uuid, got jsonb, want jsonb);
+
+-- The same for progress_days over the last year, for every reader allowed to call it on a client
+-- (the client themselves, and coaches at AAL2 with an accepted link): the rest days it flags are
+-- exactly the ones the oracle lets that reader see, and its feelings and notes never outnumber the
+-- feedback in the range they may see (notes: with a note, or a voice note on it they may see).
+create function pg_temp.progress_as(a fuzz_actor, aal text, client uuid) returns jsonb language plpgsql as $$
+declare got jsonb;
+begin
+  begin
+    perform pg_temp.act_as(a, aal);
+    select jsonb_build_object(
+             'rest', coalesce(jsonb_agg(p.day order by p.day) filter (where p.rest), '[]'),
+             'feelings', coalesce(sum(p.feelings), 0), 'notes', coalesce(sum(p.notes), 0))
+      into got from public.progress_days(client, current_date - 365, current_date) p;
+    raise exception using errcode = 'FZ007', message = got::text;
+  exception
+    when sqlstate 'FZ007' then got := sqlerrm::jsonb;
+  end;
+  return got;
+end $$;
+create function pg_temp.progress_want(a fuzz_actor, client uuid) returns jsonb language sql stable as $$
+  with seen as (select f.* from fuzz_row f where f.owner = client and pg_temp.may_see(a, f)),
+       fb as (select f.* from seen f join public.completions c on c.id = (f.row_data ->> 'completion_id')::bigint
+               where f.rel = 'public.feedback' and c.scheduled_for between current_date - 365 and current_date)
+  select jsonb_build_object(
+    'rest', (select coalesce(jsonb_agg(d order by d), '[]') from (
+               select distinct (row_data ->> 'local_date')::date as d from seen
+                where rel = 'public.rest_days' and (row_data ->> 'local_date')::date between current_date - 365 and current_date) x),
+    'feedback', (select count(*) from fb),
+    'notes', (select count(*) from fb where fb.row_data ->> 'note' is not null
+                or exists (select 1 from seen v where v.rel = 'public.voice_notes'
+                            and v.row_data ->> 'feedback_id' = fb.row_data ->> 'id')))
+$$;
+create temp table fuzz_progress (kind text, actor uuid, aal text, client uuid, got jsonb, want jsonb);
+insert into fuzz_progress
+  select a.kind, a.id, l.aal, p.id, pg_temp.progress_as(a, l.aal, p.id), pg_temp.progress_want(a, p.id)
+    from fuzz_actor a cross join lateral (select coalesce(a.aal, 'aal1') as aal) l(aal)
+    join public.profiles p on p.role = 'client'
+   where p.id = a.id or (a.kind = 'coach' and a.aal = 'aal2' and pg_temp.link(a.id, p.id) in ('active', 'paused', 'ended'));
 insert into fuzz_figures
   select a.kind, a.id, l.aal, (g ->> 'client')::uuid, g - 'client', pg_temp.summary_want(a, (g ->> 'client')::uuid) - 'client'
     from fuzz_actor a cross join lateral (select coalesce(a.aal, 'aal1') as aal) l(aal)
@@ -735,6 +783,24 @@ select is(
                 count(*) filter (where (got ->> 'moods')::int > 0), count(distinct kind)] >= array[1, 2, 1, 2]::bigint[]
      from fuzz_figures),
   true, 'control: the roster''s figures were compared on rows with voice notes, activity and feelings, for coaches and clients');
+select is(
+  (select array_agg(format('%s %s %s: got %s, want %s', kind, actor, client, got, want)) from fuzz_progress
+    where got -> 'rest' is distinct from want -> 'rest'
+       or (got ->> 'feelings')::int > (want ->> 'feedback')::int or (got ->> 'notes')::int > (want ->> 'notes')::int),
+  null, 'progress_days flags exactly the rest days each reader may see, and counts no more feelings or notes');
+select is(
+  (select array[count(*) filter (where kind = 'coach' and jsonb_array_length(got -> 'rest') > 0),
+                count(*) filter (where kind = 'client' and jsonb_array_length(got -> 'rest') > 0),
+                count(*) filter (where kind = 'coach' and (got ->> 'feelings')::int > 0),
+                count(*) filter (where kind = 'client' and (got ->> 'feelings')::int > 0),
+                count(*) filter (where (got ->> 'notes')::int > 0)] >= array[1, 1, 1, 1, 1]::bigint[]
+     from fuzz_progress),
+  true, 'control: progress_days was compared on rest days and feelings for coaches and for clients, and on notes');
+select set_eq(
+  $$ select column_name::text from information_schema.column_privileges
+      where table_schema = 'public' and table_name = 'client_settings' and grantee = 'authenticated'
+        and privilege_type in ('INSERT', 'UPDATE') $$,
+  array['reminders_enabled', 'theme'], 'clients may write only reminders and theme in their settings (game settings are the coach''s)');
 select is(
   (select array_agg(r.rel order by r.rel) from fuzz_rel r
     where (select count(distinct coalesce(f.owner, f.coach)) from fuzz_row f where f.rel = r.rel) < 2),
@@ -794,7 +860,7 @@ select is(
 select is(
   (select array_agg(format('%s %s on %s: %s', kind, actor, other, outcome) order by actor)
      from fuzz_rpc where what = 'read'
-      and outcome not in (case when kind = 'client' then '0 0 0 false' else '0 0 0' end, 'refused 42501')),
+      and outcome not in (case when kind = 'client' then '0 0 0 0 false' else '0 0 0 0' end, 'refused 42501')),
   null, 'read RPCs say nothing about a client to anyone else, and export_my_data names nobody else');
 select is(
   (select array_agg(format('%s %s (%s) %s on %s', kind, actor, aal, what, other) order by what, actor)
@@ -808,8 +874,8 @@ select set_eq(
   $$ select p.proname::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'public' and (has_function_privilege('authenticated', p.oid, 'execute')
                                       or has_function_privilege('anon', p.oid, 'execute')) $$,
-  array['todays_items', 'week_items', 'consistency', 'export_my_data', 'set_client_status', 'set_rest_allowance',
-        'mark_health_seen', 'mark_voice_note_heard', 'record_completion', -- fuzzed here
+  array['todays_items', 'week_items', 'consistency', 'progress_days', 'export_my_data', 'set_client_status',
+        'set_rest_allowance', 'set_game_settings', 'mark_health_seen', 'mark_voice_note_heard', 'record_completion', -- fuzzed here
         'activate_my_membership', 'my_account', 'keepalive', 'invite_client'], -- caller-only: 012, 022, 015
   'every RPC the API roles can call is fuzzed here or acts only on the caller');
 

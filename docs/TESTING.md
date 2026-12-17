@@ -62,12 +62,14 @@ open and with consent.
   decide (a keyed write also passes the select policies, which would hide a write-only mistake).
   Nobody touches more rows than the oracle lets them write.
 - RPCs: the read RPCs say nothing about a client to anyone not coaching them, and `export_my_data`
-  names nobody else; each write RPC (status, rest allowance, health seen, voice note heard, tick) is
+  names nobody else; each write RPC (status, rest allowance, game settings, health seen, voice note heard, tick) is
   tried by every actor on every client and must succeed exactly when the oracle says so.
 - Controls: clients and the coach read their own rows through the same queries; owners and the coach
   write through the same statements (the list of writes that go only through an RPC, or are
   append-only, is pinned); allowed forged rows land; every refusal is a permission, constraint or
   guard error.
+- Figures: the roster's counts and `progress_days` (rest days flagged, feelings and notes counted)
+  are compared, for every reader allowed to call them, with the rows the oracle lets that reader see.
 - Lists are checked against the database (every `public` relation and RPC the API roles can reach,
   every storage bucket), so a new one fails the test until it is fuzzed or listed.
 
@@ -119,6 +121,7 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
 - two screening versions based on the same version: one lands, the other fails with PT409.
 - `invite_client` vs `invite_client` for the same person (2026-12-15): the second waits for the
   first's lock, then returns the same `invited_at`, so both emails carry one idempotency key.
+- `set_game_settings` vs ending the link (2026-12-17): the ending waits for the settings write.
 - `invite_client` (resend) vs the client's first sign-in (2026-12-15): the sign-in waits for the
   resend, then activates; a resend after that returns `active`.
 

@@ -29,8 +29,8 @@ export const MAX_POINTS = 10_000_000;
  * One of the client's days, from their own records. The history passed to the streak has a row for
  * every day from the client's first to today; a day without a row is read as missed. `due` counts
  * every practice the schedule asked for that day, ended programmes and old item versions included,
- * so a past day's points never shrink; days with nothing asked (no programme yet, a pause, logging
- * paused) arrive with `due` 0.
+ * so a past day's points never shrink; days with nothing asked (no programme yet, logging paused)
+ * arrive with `due` 0.
  */
 export interface ProgressDay {
   day: LocalDate;
