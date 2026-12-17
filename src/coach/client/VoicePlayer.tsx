@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { voiceNoteUrl, downloadUrl } from './voice';
+import { downloadUrl, voiceNoteUrl, type VoiceUrl } from './voice';
 
 /** One note at a time: starting one pauses the one playing. */
 let playingNow: HTMLAudioElement | null = null;
@@ -10,38 +10,91 @@ const clock = (s: number) => {
   return `${String(Math.floor(whole / 60))}:${String(whole % 60).padStart(2, '0')}`;
 };
 
-type State =
-  | { kind: 'idle' }
-  | { kind: 'loading' }
-  | { kind: 'ready'; url: string; expiresAt: number }
-  | { kind: 'not-yet' }
-  | { kind: 'failed' };
+/** What's said about the note under its controls, other than playing. */
+type Note = 'none' | 'not-yet' | 'gone' | 'cant-play';
 
 /**
- * Plays a client's voice note for the coach (brief §10): Play asks for a URL that lasts ten
- * minutes (a new one when it's run out), then plays; Pause, the time so far, 1.5× speed, and a
- * download for a browser that can't play the format. Nothing is fetched until Play.
+ * Plays a client's voice note for the coach (brief §10). Play asks for a URL that lasts ten minutes
+ * (a new one when too little of it is left to play the longest note, or when the file stops
+ * loading part-way), then plays: Pause, the time so far, 1.5× speed, and a download when the
+ * browser can't play the format. Nothing is fetched until Play.
  */
-export function VoicePlayer({ noteId, durationSec }: { noteId: number; durationSec: number }) {
+export function VoicePlayer({
+  noteId,
+  durationSec,
+  time,
+}: {
+  noteId: number;
+  durationSec: number;
+  /** When it was sent, as the feed shows it: tells one note's Play from another's. */
+  time: string;
+}) {
   const { t } = useTranslation();
   // Made on the first Play, never in the page: a voice note has no captions to offer, and the
   // buttons below drive it in the page's own type and language.
   const audio = useRef<HTMLAudioElement | null>(null);
-  const readyRef = useRef(false);
-  const timeId = useId();
-  const [state, setState] = useState<State>({ kind: 'idle' });
+  const url = useRef<{ url: string; expiresAt: number } | null>(null);
+  const mounted = useRef(true);
+  // One fresh URL per Play when the file stops loading part-way, so a dead link can't loop.
+  const retried = useRef(false);
+  const [loading, setLoading] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [at, setAt] = useState(0);
   const [fast, setFast] = useState(false);
-  const [unplayable, setUnplayable] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [note, setNote] = useState<Note>('none');
+  const [failed, setFailed] = useState<0 | 1>(0);
 
   useEffect(() => {
+    mounted.current = true;
     return () => {
       // Leaving the page stops the sound and lets go of the file.
-      audio.current?.pause();
-      audio.current?.removeAttribute('src');
+      mounted.current = false;
+      const el = audio.current;
+      if (!el) return;
+      el.pause();
+      el.removeAttribute('src');
+      el.load();
+      if (playingNow === el) playingNow = null;
     };
   }, []);
+
+  /** A URL with enough life left, or what to say instead. */
+  const fresh = async (): Promise<string | null> => {
+    if (url.current && url.current.expiresAt > Date.now()) return url.current.url;
+    setLoading(true);
+    const got: VoiceUrl = await voiceNoteUrl(noteId);
+    if (!mounted.current) return null;
+    setLoading(false);
+    if (got.kind === 'url') {
+      url.current = { url: got.url, expiresAt: got.expiresAt };
+      setLoaded(true);
+      return got.url;
+    }
+    if (got.kind === 'not-yet') setNote('not-yet');
+    else if (got.kind === 'gone') setNote('gone');
+    else setFailed(1);
+    return null;
+  };
+
+  const start = async (el: HTMLAudioElement) => {
+    const src = await fresh();
+    if (!src || !mounted.current) return;
+    if (el.src !== src) {
+      // A finished note starts again from the top; one paused part-way carries on.
+      const resumeAt = el.ended ? 0 : el.currentTime;
+      el.src = src;
+      if (resumeAt > 0) el.currentTime = resumeAt;
+    }
+    el.playbackRate = fast ? 1.5 : 1;
+    if (playingNow && playingNow !== el) playingNow.pause();
+    playingNow = el;
+    await el.play().catch((e: unknown) => {
+      const name = e instanceof Error ? e.name : '';
+      // Interrupted (another Play, a pause) or not allowed without a fresh tap: just stays paused.
+      if (name === 'NotSupportedError' && mounted.current) setNote('cant-play');
+    });
+  };
 
   const element = () => {
     if (audio.current) return audio.current;
@@ -61,61 +114,66 @@ export function VoicePlayer({ noteId, durationSec }: { noteId: number; durationS
       setAt(el.currentTime);
     });
     el.addEventListener('error', () => {
-      // A URL that expired mid-way, or a format this browser can't play.
-      if (readyRef.current) setUnplayable(true);
+      if (!el.getAttribute('src')) return;
+      const code = el.error?.code;
+      if (code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED || code === MediaError.MEDIA_ERR_DECODE) {
+        setNote('cant-play');
+      } else if (code === MediaError.MEDIA_ERR_NETWORK && !retried.current) {
+        // Most likely the URL ran out part-way: a new one, from where it stopped.
+        retried.current = true;
+        url.current = null;
+        el.removeAttribute('src');
+        void start(el);
+      }
     });
     audio.current = el;
     return el;
   };
 
-  const play = async () => {
-    const el = element();
-    let url = state.kind === 'ready' && state.expiresAt > Date.now() ? state.url : null;
-    if (!url) {
-      setState({ kind: 'loading' });
-      const got = await voiceNoteUrl(noteId);
-      if (got.kind !== 'url') {
-        setState(got);
-        return;
-      }
-      setState({ kind: 'ready', url: got.url, expiresAt: got.expiresAt });
-      readyRef.current = true;
-      url = got.url;
-      const resumeAt = el.currentTime;
-      el.src = url;
-      if (resumeAt > 0) el.currentTime = resumeAt;
-    }
-    el.playbackRate = fast ? 1.5 : 1;
-    setUnplayable(false);
-    if (playingNow && playingNow !== el) playingNow.pause();
-    playingNow = el;
-    await el.play().catch(() => {
-      setUnplayable(true);
-    });
+  const download = async () => {
+    // Always a new URL: one kept on the page may have run out.
+    url.current = null;
+    const src = await fresh();
+    if (!src) return;
+    const a = document.createElement('a');
+    a.href = downloadUrl(src);
+    a.download = '';
+    a.click();
   };
 
-  const total = durationSec;
-  const busy = state.kind === 'loading';
   return (
-    <span className="voice-player">
+    // Named by when it was sent, so one note's Play is told from another's.
+    <span
+      className="voice-player"
+      role="group"
+      aria-label={t('coach.client.voiceAbout', { time, length: clock(durationSec) })}
+    >
       <button
         type="button"
         className="btn btn-quiet voice-button"
-        aria-describedby={timeId}
-        disabled={busy}
+        disabled={loading}
         onClick={() => {
-          if (playing) audio.current?.pause();
-          else void play();
+          const el = element();
+          if (playing) {
+            el.pause();
+            return;
+          }
+          // Called within the tap, so Safari lets it play once the URL arrives.
+          if (!el.getAttribute('src')) el.load();
+          retried.current = false;
+          setNote('none');
+          setFailed(0);
+          void start(el);
         }}
       >
         {playing ? t('coach.client.pause') : t('coach.client.play')}
       </button>
-      <span id={timeId} className="roster-data">
+      <span className="roster-data">
         {at > 0 || playing
-          ? t('coach.client.playedOf', { at: clock(at), total: clock(total) })
-          : clock(total)}
+          ? t('coach.client.playedOf', { at: clock(at), total: clock(durationSec) })
+          : clock(durationSec)}
       </span>
-      {state.kind === 'ready' && (
+      {loaded && (
         <button
           type="button"
           className="btn btn-quiet voice-button"
@@ -129,19 +187,19 @@ export function VoicePlayer({ noteId, durationSec }: { noteId: number; durationS
           {t('coach.client.fast')}
         </button>
       )}
-      {state.kind === 'ready' && unplayable && (
-        <span className="feed-error">
-          {t('coach.client.cantPlay')}{' '}
-          <a href={downloadUrl(state.url)} download>
-            {t('coach.client.download')}
-          </a>
-        </span>
-      )}
+      {/* Always in the page, so what changes in it is announced. */}
       <span role="status" className="feed-error">
-        {state.kind === 'not-yet' && t('coach.client.notYet')}
+        {note === 'not-yet' && t('coach.client.notYet')}
+        {note === 'gone' && t('coach.client.voiceGone')}
+        {note === 'cant-play' && t('coach.client.cantPlay')}
       </span>
-      {/* Inserted when it happens, which is when an alert is announced. */}
-      {state.kind === 'failed' && (
+      {note === 'cant-play' && (
+        <button type="button" className="btn btn-quiet voice-button" onClick={() => void download()}>
+          {t('coach.client.download')}
+        </button>
+      )}
+      {/* Inserted when it happens, which is when an alert is announced; each Play clears it. */}
+      {failed > 0 && !loading && (
         <span role="alert" className="feed-error">
           {t('coach.client.playFailed')}
         </span>

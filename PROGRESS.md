@@ -271,6 +271,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       ≤ 600 s, the coach's direct file read dropped; Play / Pause, time, 1.5×, one at a time,
       download when the browser can't play it; pgTAP, fuzz, Deno unit + integration, e2e)
 - [ ] Phase 7 deploy: `supabase functions deploy voice-note-url` with the other functions
+- [ ] Voice player on real Safari (macOS and iPad): Play after the URL fetch still plays (the tap
+      primes the element with `load()`); a WebM note offers the download
 - [ ] Client detail, next: private coach notes (`coach_notes`, RLS + pgTAP + fuzz);
       printable pre-session brief; screening versions + `mark_health_seen`. Session notes wait for
       Phase 6

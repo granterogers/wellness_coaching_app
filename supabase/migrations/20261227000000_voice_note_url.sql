@@ -15,6 +15,11 @@ declare
   recorded timestamptz;
   path text;
 begin
+  -- Anyone but a coach at AAL2 is refused before the note is looked up, so how long the answer
+  -- takes says nothing about which notes exist.
+  if not app.is_coach() then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
   select v.client_id, v.created_at, v.storage_path into owner, recorded, path
     from public.voice_notes v where v.id = note_id;
   if owner is null or not app.coach_hears_voice_note(owner, recorded) then

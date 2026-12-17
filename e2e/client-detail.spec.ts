@@ -223,10 +223,10 @@ interface Options {
   voiceUrlStatus?: number;
 }
 
-/** Three seconds of silence as a WAV (8 kHz, 16-bit mono): something every browser can play. */
+/** Thirty seconds of silence as a WAV (8 kHz, 16-bit mono): something every browser can play. */
 function silence(): Buffer {
   const rate = 8000;
-  const data = rate * 2 * 3;
+  const data = rate * 2 * 30;
   const b = Buffer.alloc(44 + data);
   b.write('RIFF', 0);
   b.writeUInt32LE(36 + data, 4);
@@ -362,7 +362,7 @@ async function openDetail(page: Page, path = '/coach', options: Options = {}) {
     const body =
       status === 200
         ? { path: '/storage/v1/object/sign/voice-notes/a1/71.m4a?token=t', expires_in: 600 }
-        : { error: status === 404 ? 'not_uploaded' : 'try_again' };
+        : { error: status === 404 ? 'not_uploaded' : status === 403 ? 'not_allowed' : 'try_again' };
     await route.fulfill({
       status,
       contentType: 'application/json',
@@ -730,30 +730,67 @@ test.describe('client detail', () => {
     await noSeriousAxeViolations(page);
   });
 
-  test('a voice note plays from a URL asked for on Play, at 1.5× if the coach likes', async ({ page }) => {
+  test('a voice note plays from a URL asked for on Play, one note at a time, with 1.5× to hand', async ({
+    page,
+  }) => {
     const { played } = await openDetail(page, `/coach/clients/${ANA}`);
     const feed = page.getByRole('region', { name: 'What they shared' });
-    const play = feed.getByRole('button', { name: 'Play' }).first();
-    await expect(play).toHaveAccessibleDescription('0:34');
+    // Each player is named by when the note was sent and how long it is.
+    const first = feed.getByRole('group', { name: /^Voice note at \d\d:\d\d, 0:34 long$/ });
+    const second = feed.getByRole('group', { name: /^Voice note at \d\d:\d\d, 1:15 long$/ });
     // Nothing asked until Play.
     expect(played.asked).toEqual([]);
-    await play.click();
-    await expect(feed.getByRole('button', { name: 'Pause' })).toBeVisible();
-    expect(played.asked).toEqual([{ note_id: 71 }]);
-    expect(played.files).toBeGreaterThan(0);
-    const fast = feed.getByRole('button', { name: '1.5× speed' });
+    await first.getByRole('button', { name: 'Play' }).click();
+    await expect(first.getByRole('button', { name: 'Pause' })).toBeVisible();
+    await expect.poll(() => played.asked).toEqual([{ note_id: 71 }]);
+    await expect.poll(() => played.files).toBeGreaterThan(0);
+    const fast = first.getByRole('button', { name: '1.5× speed' });
     await expect(fast).toHaveAttribute('aria-pressed', 'false');
     await fast.click();
     await expect(fast).toHaveAttribute('aria-pressed', 'true');
-    // Three seconds of audio at 1.5×: it ends, and Play comes back without asking again.
-    await expect(feed.getByRole('button', { name: 'Pause' })).toHaveCount(0);
-    await play.click();
-    await expect(feed.getByRole('button', { name: 'Pause' })).toHaveCount(1);
-    expect(played.asked).toHaveLength(1);
-    // Starting another note pauses this one.
-    await feed.getByRole('button', { name: 'Play' }).first().click();
-    await expect(feed.getByRole('button', { name: 'Pause' })).toHaveCount(1);
-    expect(played.asked).toEqual([{ note_id: 71 }, { note_id: 70 }]);
+    // Starting another note pauses this one (thirty seconds of audio: it hasn't ended on its own).
+    await second.getByRole('button', { name: 'Play' }).click();
+    await expect(second.getByRole('button', { name: 'Pause' })).toBeVisible();
+    await expect(first.getByRole('button', { name: 'Play' })).toBeVisible();
+    await expect.poll(() => played.asked).toEqual([{ note_id: 71 }, { note_id: 70 }]);
+    // Back to the first: it carries on with the URL it has, without asking again.
+    await first.getByRole('button', { name: 'Play' }).click();
+    await expect(first.getByRole('button', { name: 'Pause' })).toBeVisible();
+    await expect(second.getByRole('button', { name: 'Play' })).toBeVisible();
+    await first.getByRole('button', { name: 'Pause' }).click();
+    await expect(first.getByRole('button', { name: 'Play' })).toBeVisible();
+    expect(played.asked).toHaveLength(2);
+  });
+
+  test('a URL with too little time left is asked for again on Play, and the note carries on', async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const { played } = await openDetail(page, `/coach/clients/${ANA}`);
+    const first = page
+      .getByRole('region', { name: 'What they shared' })
+      .getByRole('group', { name: /0:34 long$/ });
+    await first.getByRole('button', { name: 'Play' }).click();
+    await expect(first.getByText(/^0:0[1-9] of 0:34$/)).toBeVisible({ timeout: 10_000 });
+    await first.getByRole('button', { name: 'Pause' }).click();
+    await expect.poll(() => played.asked).toHaveLength(1);
+    // Eight minutes on: under three are left on the URL, too few for the longest note.
+    await page.clock.runFor(8 * 60_000);
+    await first.getByRole('button', { name: 'Play' }).click();
+    await expect.poll(() => played.asked).toHaveLength(2);
+    await expect(first.getByRole('button', { name: 'Pause' })).toBeVisible();
+    // From where it was, not from the top.
+    await expect(first.getByText(/^0:0[1-9] of 0:34$/)).toBeVisible();
+  });
+
+  test('a voice note no longer the coach’s to hear says so calmly', async ({ page }) => {
+    await openDetail(page, `/coach/clients/${ANA}`, { voiceUrlStatus: 403 });
+    const first = page
+      .getByRole('region', { name: 'What they shared' })
+      .getByRole('group', { name: /0:34 long$/ });
+    await first.getByRole('button', { name: 'Play' }).click();
+    await expect(first.getByRole('status')).toHaveText('This note isn’t available any more.');
+    await expect(first.getByRole('alert')).toHaveCount(0);
   });
 
   test('a voice note still uploading says so; a failed one says try again', async ({ page }) => {
@@ -772,6 +809,6 @@ test.describe('client detail', () => {
     await feed.getByRole('button', { name: 'Play' }).first().click();
     await expect(feed.getByRole('button', { name: 'Pause' })).toBeVisible();
     await expect(feed.getByRole('alert').filter({ hasText: /\S/ })).toHaveCount(0);
-    expect(played.asked).toHaveLength(3);
+    await expect.poll(() => played.asked).toHaveLength(3);
   });
 });

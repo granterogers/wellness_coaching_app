@@ -383,7 +383,10 @@ else may cost money without asking first.
   for 600 s and answers the signed path, which the app joins to its project URL. A note whose upload
   hasn't landed answers "not yet" (404) instead of a URL to nothing. The player fetches nothing until
   Play, asks again when the URL is within a minute of expiring, plays one note at a time, offers 1.5×,
-  and a download when the browser can't play the format (Safari and WebM).
+  and a download when the browser can't play the format (Safari and WebM). A signed URL can't be taken back: for up to
+  600 s it outlives a consent withdrawal or the link ending, and the browser may keep the audio for
+  the upload's cache life (an hour); deleting the file (the purge) ends it (accepted). The RPC refuses
+  anyone but a coach at AAL2 before looking the note up, so timing says nothing about which notes exist.
 - 2026-12-15 · What's due (brief §8): an item is due on a local date when its programme is live
   (active, `starts_on`..`ends_on`), the item version applies (`valid_from` ≤ day < `valid_to`) and
   its cadence says so. Twice-a-week style items (`times_per_week` N) are offered every day of the

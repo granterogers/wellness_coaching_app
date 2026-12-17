@@ -220,13 +220,15 @@
       "endedNote": "El coaching terminó el {{day}}, así que estas semanas acaban ese día.",
       "feedZone": "Horas en su zona horaria ({{zone}})",
       "play": "Reproducir",
-      "pause": "Pausa",
+      "pause": "Pausar",
       "playedOf": "{{at}} de {{total}}",
       "fast": "Velocidad 1,5×",
       "download": "Descárgala",
       "cantPlay": "Este navegador no puede reproducirla.",
       "notYet": "Todavía está llegando. Vuelve a intentarlo en un minuto.",
-      "playFailed": "No se ha podido reproducir. Inténtalo de nuevo."
+      "playFailed": "No se ha podido reproducir. Inténtalo de nuevo.",
+      "voiceAbout": "Nota de voz de las {{time}}, de {{length}}",
+      "voiceGone": "Esta nota ya no está disponible."
     },
     "points": {
       "title": "Puntos y racha",

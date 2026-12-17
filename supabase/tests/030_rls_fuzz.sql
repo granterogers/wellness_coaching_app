@@ -21,7 +21,7 @@
 -- refusal is the database saying no, not a broken query. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(26);
+select plan(27);
 
 select setseed(0.20261216);
 -- Storage blocks deletes from SQL unless the Storage API's flag is set: set it, so storage deletes
@@ -252,7 +252,7 @@ begin
   if st = 'ended' and not pg_temp.while_coached(a.id, f) then return false; end if;
   -- Files only through a URL voice-note-url signs (voice_note_to_play, fuzzed with the RPCs).
   if f.rel = 'storage.objects' then return false; end if;
-  if f.rel in ('public.voice_notes', 'storage.objects') then
+  if f.rel = 'public.voice_notes' then
     -- Voice notes also need voice-note consent, and none recorded before the latest withdrawal.
     return pg_temp.agreed(f.owner, 'voice_notes')
        and exists (select 1 from public.voice_notes v
@@ -876,6 +876,30 @@ select is(
   (select array_agg(format('%s %s (%s) %s on %s: %s', kind, actor, aal, what, other, outcome) order by what, actor)
      from fuzz_rpc where what like 'write%' and outcome <> 'done' and allowed),
   null, 'controls: and succeed for every client who is');
+-- voice_note_to_play, by every actor on every voice note (not only each client's latest): the
+-- note's own file exactly when a coach may read the note, a refusal otherwise.
+create function pg_temp.play_as(a fuzz_actor, note bigint) returns text language plpgsql as $$
+declare got text;
+begin
+  begin
+    perform pg_temp.act_as(a, a.aal);
+    got := coalesce(public.voice_note_to_play(note), 'null');
+    raise exception using errcode = 'FZ005', message = got;
+  exception
+    when sqlstate 'FZ005' then got := sqlerrm;
+    when others then got := 'refused ' || sqlstate;
+  end;
+  return got;
+end $$;
+select is(
+  (select array_agg(format('%s %s (%s) note %s: %s', x.kind, x.id, x.aal, f.row_data ->> 'id', r.got)
+                    order by x.kind, x.id, x.aal, f.row_data ->> 'id')
+     from fuzz_actor x join fuzz_row f on f.rel = 'public.voice_notes'
+     cross join lateral (select pg_temp.play_as(x, (f.row_data ->> 'id')::bigint) as got) r
+    where r.got is distinct from
+          case when x.kind = 'coach' and pg_temp.may_see(x, f) then f.row_data ->> 'storage_path' else 'refused 42501' end),
+  null, 'voice_note_to_play gives every note''s own file exactly to the coaches who may read it');
+
 select set_eq(
   $$ select p.proname::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'public' and (has_function_privilege('authenticated', p.oid, 'execute')

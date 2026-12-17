@@ -560,7 +560,7 @@ function Event({ event: e, timeZone, clientId }: { event: FeedEvent; timeZone: s
             </p>
             {f.note && <p className="feed-note">{f.note}</p>}
             {e.voice.map((v) => (
-              <Voice key={v.id} note={v} clientId={clientId} />
+              <Voice key={v.id} note={v} clientId={clientId} time={time} />
             ))}
           </div>
         </>
@@ -571,7 +571,7 @@ function Event({ event: e, timeZone, clientId }: { event: FeedEvent; timeZone: s
         <>
           {when}
           <div className="feed-body">
-            <Voice note={e.voice} clientId={clientId} />
+            <Voice note={e.voice} clientId={clientId} time={time} />
           </div>
         </>
       );
@@ -604,7 +604,7 @@ function Event({ event: e, timeZone, clientId }: { event: FeedEvent; timeZone: s
   }
 }
 
-function Voice({ note, clientId }: { note: VoiceNote; clientId: string }) {
+function Voice({ note, clientId, time }: { note: VoiceNote; clientId: string; time: string }) {
   const { t } = useTranslation();
   const mark = useMarkHeard(clientId);
   // When the button the coach pressed turns into "Heard", focus moves to it (not to the page).
@@ -616,7 +616,7 @@ function Voice({ note, clientId }: { note: VoiceNote; clientId: string }) {
   return (
     <div className="feed-voice">
       <span>{t('coach.client.voice')}</span>
-      <VoicePlayer noteId={note.id} durationSec={note.durationSec} />
+      <VoicePlayer noteId={note.id} durationSec={note.durationSec} time={time} />
       {note.heard ? (
         <span ref={heard} tabIndex={-1} className="roster-none feed-heard-done">
           {t('coach.client.heard')}

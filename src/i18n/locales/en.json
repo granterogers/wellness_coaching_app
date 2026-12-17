@@ -226,7 +226,9 @@
       "download": "Download it",
       "cantPlay": "This browser can’t play it.",
       "notYet": "Still on its way. Try again in a minute.",
-      "playFailed": "Couldn’t play it. Try again."
+      "playFailed": "Couldn’t play it. Try again.",
+      "voiceAbout": "Voice note at {{time}}, {{length}} long",
+      "voiceGone": "This note isn’t available any more."
     },
     "points": {
       "title": "Points and streak",

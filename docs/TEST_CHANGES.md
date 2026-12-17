@@ -236,7 +236,7 @@ false })` gives a client who hasn't been through it. No test or assertion change
   `storage.objects` (a stricter rule), so its two coach controls ("may read some rows and not
   others", "reads every relation") leave that relation out; the RPC is fuzzed with the write RPCs
   (every actor on every client's latest note, succeeding exactly when the oracle lets them read
-  it) and joins the pinned RPC list. The Storage integration test's "the coach downloads it" step
+  it) and joins the pinned RPC list; a dead `'storage.objects'` in the voice-note branch goes. The Storage integration test's "the coach downloads it" step
   now checks the download is refused; `supabase/functions/tests/voice_note_url_test.ts` checks the
   signed URL plays. `e2e/client-detail.spec.ts`: `openDetail` routes the function and the signed
   file and returns them (one changed line); two tests added.

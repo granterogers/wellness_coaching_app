@@ -1,12 +1,19 @@
 import { supabase } from '@/adapters/supabase';
 
-/** How long a signed URL lives (the function's cap) and how soon before that a new one is asked. */
+/**
+ * How long a signed URL lives (the function's cap), and how much of it must be left to start
+ * playing: the longest note (two minutes) and some slack, so a note never outlives its URL.
+ */
 const URL_LIFE_MS = 600_000;
-const URL_MARGIN_MS = 60_000;
+const URL_MARGIN_MS = 180_000;
 const TIMEOUT_MS = 15_000;
 
 export type VoiceUrl =
-  { kind: 'url'; url: string; expiresAt: number } | { kind: 'not-yet' } | { kind: 'failed' };
+  | { kind: 'url'; url: string; expiresAt: number }
+  | { kind: 'not-yet' }
+  /** Not the coach's to hear any more (consent withdrawn, or the coaching ended before it). */
+  | { kind: 'gone' }
+  | { kind: 'failed' };
 
 interface FunctionsErrorLike {
   name?: unknown;
@@ -28,9 +35,11 @@ export async function voiceNoteUrl(noteId: number, now = Date.now()): Promise<Vo
     const error: unknown = reply.error;
     if (error) {
       const e = error as FunctionsErrorLike;
-      if (e.name === 'FunctionsHttpError' && e.context instanceof Response && e.context.status === 404) {
+      if (e.name === 'FunctionsHttpError' && e.context instanceof Response) {
+        const status = e.context.status;
         const body = (await e.context.json().catch(() => null)) as { error?: unknown } | null;
-        if (body?.error === 'not_uploaded') return { kind: 'not-yet' };
+        if (status === 404 && body?.error === 'not_uploaded') return { kind: 'not-yet' };
+        if (status === 403 && body?.error === 'not_allowed') return { kind: 'gone' };
       }
       return { kind: 'failed' };
     }
