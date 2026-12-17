@@ -189,3 +189,9 @@ false })` gives a client who hasn't been through it. No test or assertion change
   without it the specs that check no unrouted call was made would see one. It also holds the
   roster's realtime WebSocket open unanswered, so no coach spec reaches a real local Supabase. Lines
   only added; tests that need rows or pulses route their own.
+- 2026-12-17 · `supabase/tests/030_rls_fuzz.sql` (PR `claude/points-db`). Two new RPCs join the
+  fuzz, as its list check requires: `progress_days` is read by every actor about every other client
+  (one more count in each read outcome, so the expected "nothing" strings gain a `0`), and
+  `set_game_settings` is tried by every actor on every client with its oracle (a coach at AAL2 on an
+  active or paused link, as for the rest allowance). Both names join the list of callable RPCs. No
+  assertion is removed or loosened.

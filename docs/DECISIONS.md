@@ -669,6 +669,13 @@ and the rules live in `src/shared` with property tests like the other domain log
 - Milestone cards: each new level; weekly streaks of 2, 4, 8, 12, 26, 52 weeks; daily streaks of 7,
   14, 30, 60, 100, 200, 365 days. Each card is shown once ever (kept on the device), so an undo and
   a retick never repeat one, and a mark passed overnight still shows.
+- Stored (2026-12-17): the coach's choices are three columns on `client_settings` (streak mode,
+  weekly target, pause days), written only through `set_game_settings` (coach at AAL2, active or
+  paused link); the client reads them and can't change them. Points have no table: the app scores
+  `progress_days` (one row per day, up to 366 a call, through the caller's RLS). A day when logging
+  was paused all day (health-data consent withdrawn, in the client's zone) comes back with nothing
+  due, so it reads as nothing asked. A paused coaching link isn't recorded over time, so its days
+  count like any other; ticks still score.
 - Open with the coach: a "3 times a week" practice counts as due each day until its 3 are done, so
   in the daily streaks skipping a day it didn't need breaks the streak. The weekly streak (the
   default) is unaffected.

@@ -277,9 +277,10 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       streak; milestones; points for a tick. DECISIONS 2026-12-17 has the numbers
 - [ ] Ask the coach: in the daily streaks, a "3 times a week" practice counts as due each day until
       its 3 are done, so skipping a day it didn't need breaks the streak (weekly is unaffected)
-- [ ] Points, next: per-client game settings the coach edits (streak mode, weekly target, pause
-      days; new table with RLS + pgTAP + fuzz) and a read RPC of per-day counts over the whole
-      history; client UI (points as a practice is ticked, level as the orbit's brightness,
+- [x] Points in the database: game settings on `client_settings` (coach-only `set_game_settings`)
+      and `progress_days` (per-day counts, ≤366 days, paused-logging days ask nothing); pgTAP
+      `026_points.sql` + fuzz
+- [ ] Points, next: client UI (points as a practice is ticked, level as the orbit's brightness,
       milestone cards, Week/Me); coach settings and a roster column; both languages
 
 ## Phase 5–7

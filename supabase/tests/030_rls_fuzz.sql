@@ -408,8 +408,8 @@ begin
   end if;
 end $$;
 
--- The read RPCs about another client, as `a`: rows, rows, active days, and (clients only) whether
--- the export names them.
+-- The read RPCs about another client, as `a`: rows, rows, active days, days of a year, and
+-- (clients only) whether the export names them.
 create function pg_temp.rpc_reads(a fuzz_actor, aal text, other uuid) returns text language plpgsql as $$
 declare outcome text;
 begin
@@ -420,6 +420,7 @@ begin
       (select count(*) from public.week_items(other, current_date - 6, current_date)),
       (select count(*) from public.consistency(other, current_date - 27, current_date)
         where practised_days > 0 or scheduled_days > 0),
+      (select count(*) from public.progress_days(other, current_date - 365, current_date)),
       case when a.kind = 'client' then (select public.export_my_data()::text like '%' || other || '%')::text end);
     raise exception using errcode = 'FZ003', message = outcome;
   exception
@@ -452,6 +453,7 @@ begin
     case what
       when 'status' then perform public.set_client_status(other, 'paused');
       when 'rest' then perform public.set_rest_allowance(other, 3::smallint);
+      when 'games' then perform public.set_game_settings(other, 'daily', 3::smallint, 1::smallint);
       when 'seen' then perform public.mark_health_seen(other, screening);
       when 'heard' then perform public.mark_voice_note_heard(note);
       when 'tick' then perform public.record_completion(item, current_date, 'UTC', 'done', now(), gen_random_uuid());
@@ -462,13 +464,14 @@ begin
     when others then return sqlstate;
   end;
 end $$;
--- Whether it may succeed: pausing an active link, the allowance of an active or paused one, marking
--- seen or heard what the coach may read, ticking one's own live practice (a replay of a tick
--- already made succeeds even once logging has closed).
+-- Whether it may succeed: pausing an active link, the allowance and game settings of an active or
+-- paused one, marking seen or heard what the coach may read, ticking one's own live practice (a
+-- replay of a tick already made succeeds even once logging has closed).
 create function pg_temp.rpc_may(a fuzz_actor, aal text, what text, other uuid) returns boolean language sql stable as $$
   select case what
     when 'status' then a.kind = 'coach' and aal = 'aal2' and pg_temp.link(a.id, other) = 'active'
     when 'rest' then a.kind = 'coach' and aal = 'aal2' and pg_temp.link(a.id, other) in ('active', 'paused')
+    when 'games' then a.kind = 'coach' and aal = 'aal2' and pg_temp.link(a.id, other) in ('active', 'paused')
     when 'seen' then a.kind = 'coach' and coalesce(pg_temp.may_see(row(a.id, a.role, a.kind, aal)::fuzz_actor,
                                                                    pg_temp.latest('public.screenings', other)), false)
     when 'heard' then a.kind = 'coach' and coalesce(pg_temp.may_see(row(a.id, a.role, a.kind, aal)::fuzz_actor,
@@ -679,7 +682,7 @@ insert into fuzz_rpc
   select 'write ' || w.what, a.kind, a.id, l.aal, p.id, pg_temp.rpc_write(a, l.aal, w.what, p.id),
          pg_temp.rpc_may(a, l.aal, w.what, p.id)
     from fuzz_actor a cross join lateral (select coalesce(a.aal, 'aal2') as aal) l(aal)
-    cross join (values ('status'), ('rest'), ('seen'), ('heard'), ('tick')) w(what)
+    cross join (values ('status'), ('rest'), ('games'), ('seen'), ('heard'), ('tick')) w(what)
     join public.profiles p on p.role = 'client';
 
 -- 5. The roster's figures, as each actor reads them, against the rows the oracle lets that actor
@@ -794,7 +797,7 @@ select is(
 select is(
   (select array_agg(format('%s %s on %s: %s', kind, actor, other, outcome) order by actor)
      from fuzz_rpc where what = 'read'
-      and outcome not in (case when kind = 'client' then '0 0 0 false' else '0 0 0' end, 'refused 42501')),
+      and outcome not in (case when kind = 'client' then '0 0 0 0 false' else '0 0 0 0' end, 'refused 42501')),
   null, 'read RPCs say nothing about a client to anyone else, and export_my_data names nobody else');
 select is(
   (select array_agg(format('%s %s (%s) %s on %s', kind, actor, aal, what, other) order by what, actor)
@@ -808,8 +811,8 @@ select set_eq(
   $$ select p.proname::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'public' and (has_function_privilege('authenticated', p.oid, 'execute')
                                       or has_function_privilege('anon', p.oid, 'execute')) $$,
-  array['todays_items', 'week_items', 'consistency', 'export_my_data', 'set_client_status', 'set_rest_allowance',
-        'mark_health_seen', 'mark_voice_note_heard', 'record_completion', -- fuzzed here
+  array['todays_items', 'week_items', 'consistency', 'progress_days', 'export_my_data', 'set_client_status',
+        'set_rest_allowance', 'set_game_settings', 'mark_health_seen', 'mark_voice_note_heard', 'record_completion', -- fuzzed here
         'activate_my_membership', 'my_account', 'keepalive', 'invite_client'], -- caller-only: 012, 022, 015
   'every RPC the API roles can call is fuzzed here or acts only on the caller');
 
