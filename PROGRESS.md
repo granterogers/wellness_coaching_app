@@ -287,7 +287,7 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Printable pre-session brief (`/coach/clients/:id/brief`, logic in `src/shared/brief.ts` with
       property tests): the last two weeks against the two before (days practised, rest days,
       feeling; today counts once something is done), the practice slipping (due 4+ times in 28 days,
-      done at most half), their words, the latest reflection, the coach's last four notes (long
+      done at most half), their words, the latest reflection, the coach's last three notes (long
       ones cut short); prints as ink on paper in either theme, named after the client. Next session and the screening join it with Phase 6 and screening versions
 - [ ] Client detail, next: screening versions + `mark_health_seen`. Session notes wait for Phase 6
 - [x] Bundle: the coach's strings moved to `src/coach/locales/` and load with the coach chunk

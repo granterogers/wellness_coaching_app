@@ -50,7 +50,10 @@ export function checkParity(locales: Record<string, Tree>, sources: Record<strin
   return problems;
 }
 
-/** `coach.*` strings load only with the coach chunk, so anywhere else they would show as raw keys. */
+/**
+ * `coach.*` strings load only with the coach chunk, so anywhere else they would show as raw keys.
+ * Like `usedKeys`, it sees literal keys only, not template literals.
+ */
 export function coachKeysOutsideCoach(sources: Record<string, string>): string[] {
   return Object.entries(sources).flatMap(([file, src]) =>
     file.startsWith('src/coach/')
@@ -67,13 +70,20 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const read = (locale: string): Tree => {
     const app = JSON.parse(readFileSync(join(root, 'src/i18n/locales', `${locale}.json`), 'utf8')) as Tree;
     const coach = JSON.parse(readFileSync(join(root, 'src/coach/locales', `${locale}.json`), 'utf8')) as Tree;
+    if ('coach' in app)
+      misplaced.push(`src/i18n/locales/${locale}.json has coach strings: they go in src/coach/locales`);
     return { ...app, coach };
   };
+  const misplaced: string[] = [];
   const locales = { en: read('en'), es: read('es') };
   const sources = Object.fromEntries(
     walk(join(root, 'src'))
       .filter((f) => /\.(ts|tsx)$/.test(f) && !f.endsWith('.test.ts') && !f.endsWith('.test.tsx'))
       .map((f) => [`src/${f}`, readFileSync(join(root, 'src', f), 'utf8')]),
   );
-  report('i18n key parity', [...checkParity(locales, sources), ...coachKeysOutsideCoach(sources)]);
+  report('i18n key parity', [
+    ...misplaced,
+    ...checkParity(locales, sources),
+    ...coachKeysOutsideCoach(sources),
+  ]);
 }
