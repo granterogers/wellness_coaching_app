@@ -171,7 +171,8 @@ export interface ProgrammeMark {
 
 /**
  * Programme starts, item changes and ends inside the window, one mark per programme and day
- * (a start or end outranks a change made the same day). Oldest first.
+ * (a start or end outranks a change made the same day). An end followed by another programme's
+ * start that day or the next is said by the start alone, so a handover is one line. Oldest first.
  */
 export function programmeMarks(
   programmes: readonly ProgrammeSpan[],
@@ -197,13 +198,16 @@ export function programmeMarks(
     }
     add(p, p.endsOn, 'end');
   }
-  return [...marks.values()].sort((a, b) =>
-    a.day < b.day
-      ? -1
-      : a.day > b.day
-        ? 1
-        : a.title.localeCompare(b.title) || (a.programmeId < b.programmeId ? -1 : 1),
-  );
+  const starts = new Set([...marks.values()].filter((m) => m.kind === 'start').map((m) => m.day));
+  return [...marks.values()]
+    .filter((m) => m.kind !== 'end' || !(starts.has(m.day) || starts.has(addDays(m.day, 1))))
+    .sort((a, b) =>
+      a.day < b.day
+        ? -1
+        : a.day > b.day
+          ? 1
+          : a.title.localeCompare(b.title) || (a.programmeId < b.programmeId ? -1 : 1),
+    );
 }
 
 /** A feeling given with a tick. */

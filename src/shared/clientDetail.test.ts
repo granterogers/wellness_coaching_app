@@ -201,7 +201,7 @@ describe('programmeMarks', () => {
   });
   const { from, to } = detailWindow(TODAY);
 
-  it('a start, an item change and an end inside the window; nothing outside it', () => {
+  it('a start and an item change inside the window; nothing outside it', () => {
     const marks = programmeMarks(
       [
         p({
@@ -221,7 +221,6 @@ describe('programmeMarks', () => {
       to,
     );
     expect(marks).toEqual([
-      { programmeId: 'b', day: '2026-10-04', kind: 'end', title: 'Before' },
       { programmeId: 'a', day: '2026-10-05', kind: 'start', title: 'Steady' },
       { programmeId: 'a', day: '2026-11-02', kind: 'change', title: 'Steady' },
     ]);
@@ -257,7 +256,29 @@ describe('programmeMarks', () => {
     expect(marks.map((m) => m.kind)).toEqual(['start', 'end']);
   });
 
-  it('two programmes with one title ending and starting on one day keep both marks', () => {
+  it('a programme ending the day before the next starts is one handover mark: the start', () => {
+    const marks = programmeMarks(
+      [
+        p({
+          id: 'x',
+          title: 'Foundations',
+          startsOn: asLocalDate('2026-09-01'),
+          endsOn: asLocalDate('2026-11-15'),
+        }),
+        p({ id: 'y', startsOn: asLocalDate('2026-11-16'), endsOn: asLocalDate('2027-01-02') }),
+        p({ id: 'z', title: 'Gap', startsOn: asLocalDate('2026-10-01'), endsOn: asLocalDate('2026-10-10') }),
+      ],
+      from,
+      to,
+    );
+    expect(marks.map((m) => [m.day, m.kind, m.title])).toEqual([
+      ['2026-10-01', 'start', 'Gap'],
+      ['2026-10-10', 'end', 'Gap'],
+      ['2026-11-16', 'start', 'Steady'],
+    ]);
+  });
+
+  it('two programmes with one title ending and starting on one day: the start says it', () => {
     const marks = programmeMarks(
       [
         p({ id: 'x', startsOn: asLocalDate('2026-10-05'), endsOn: asLocalDate('2026-11-02') }),
@@ -267,7 +288,6 @@ describe('programmeMarks', () => {
       to,
     );
     expect(marks.filter((m) => m.day === '2026-11-02').map((m) => [m.programmeId, m.kind])).toEqual([
-      ['x', 'end'],
       ['y', 'start'],
     ]);
   });

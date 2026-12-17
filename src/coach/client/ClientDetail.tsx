@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatLocale } from '@/i18n';
 import type { TFunction } from 'i18next';
@@ -90,6 +90,7 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
   const locale = formatLocale(i18n.language);
   const { entry, summary, window, ended } = data;
   const short = dayFormat(locale, { day: 'numeric', month: 'long' });
+  const programme = data.programmes.find((p) => p.id === summary.programmeId);
   const status = summary.status;
   return (
     <>
@@ -102,6 +103,7 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
           <div>
             <dt>{t('coach.roster.colProgramme')}</dt>
             <dd>
+              {programme && `${programme.title} · `}
               <Programme entry={entry} />
             </dd>
           </div>
@@ -183,12 +185,19 @@ function HeatmapSection({ map, ended }: { map: Heatmap; ended: boolean }) {
   const locale = formatLocale(i18n.language);
   const long = dayFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' });
   const week = dayFormat(locale, { day: 'numeric', month: 'short' });
+  const month = dayFormat(locale, { month: 'short' });
   const weekday = dayFormat(locale, { weekday: 'short' });
   const totals = heatTotals(map);
   const caption = t('coach.client.heatCaption', { weeks: DETAIL_WEEKS });
   // On a narrow screen the twelve weeks scroll sideways; only then does the frame take focus.
   const [ref, overflows] = useOverflows();
+  const frame = useRef<HTMLDivElement | null>(null);
   const scroller = overflows ? { role: 'region', 'aria-label': caption, tabIndex: 0 } : {};
+  // When the weeks scroll, the frame opens on the latest; earlier weeks are a scroll back.
+  useLayoutEffect(() => {
+    const el = frame.current;
+    if (overflows && el) el.scrollLeft = el.scrollWidth;
+  }, [overflows]);
   const cellText = (d: Heatmap[number][number]) => {
     switch (d.kind) {
       case 'future':
@@ -213,21 +222,33 @@ function HeatmapSection({ map, ended }: { map: Heatmap; ended: boolean }) {
           ? t('coach.client.heatNothingDue')
           : t('coach.client.heatSummary', { practised: totals.practised, count: totals.scheduled })}
       </p>
-      <div ref={ref} className="heat-scroll" {...scroller}>
+      <div
+        ref={(el) => {
+          frame.current = el;
+          ref(el);
+        }}
+        className="heat-scroll"
+        {...scroller}
+      >
         <table className="heat">
           <caption className="sr-only">{caption}</caption>
           <thead>
             <tr>
               <td />
-              {map.map((w, i) => (
-                <th
-                  key={w[0]?.day}
-                  scope="col"
-                  className={i % 2 === 0 ? 'heat-week' : 'heat-week heat-week-quiet'}
-                >
-                  {w[0] ? week(w[0].day) : ''}
-                </th>
-              ))}
+              {map.map((w, i) => {
+                const first = w[0]?.day;
+                if (!first) return <th key={i} scope="col" />;
+                // The eye gets a month's name over its first Monday (and over the first column when
+                // there's room before the next); a screen reader hears each week.
+                const date = Number(first.slice(8));
+                const newMonth = date <= 7 || (i === 0 && date <= 21);
+                return (
+                  <th key={first} scope="col" className="heat-week">
+                    {newMonth && <span aria-hidden="true">{month(first)}</span>}
+                    <span className="sr-only">{week(first)}</span>
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody>
@@ -366,7 +387,20 @@ function MoodSection({
               />
             ) : null,
           )}
-          {/* Points are zero-length round-capped lines, so they stay round when the drawing stretches. */}
+          {/* Points are zero-length round-capped lines, so they stay round when the drawing stretches;
+              each has a wider see-through target for its tooltip. */}
+          {points.map((p) => (
+            <rect
+              key={`hit${p.day}`}
+              className="mood-hit"
+              x={x(p.day) - SLOT / 2}
+              y={0}
+              width={SLOT}
+              height={CHART_H}
+            >
+              <title>{`${short(p.day)}: ${formatMood(p.mood, locale)}`}</title>
+            </rect>
+          ))}
           {points.map((p) => (
             <line
               key={p.day}
@@ -380,6 +414,10 @@ function MoodSection({
             </line>
           ))}
         </svg>
+        <p className="mood-ticks" aria-hidden="true">
+          <span>{short(from)}</span>
+          <span>{short(to)}</span>
+        </p>
       </div>
       {marks.length > 0 && (
         <ul className="mood-marks" aria-label={t('coach.client.marksLabel')}>
@@ -478,7 +516,6 @@ function Event({ event: e, timeZone, clientId }: { event: FeedEvent; timeZone: s
   const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', timeZone }).format(
     new Date(e.at),
   );
-  const day = dayFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' });
   const week = dayFormat(locale, { day: 'numeric', month: 'short' });
   const when = (
     <time dateTime={e.at} className="feed-time roster-data">
@@ -526,8 +563,10 @@ function Event({ event: e, timeZone, clientId }: { event: FeedEvent; timeZone: s
           {when}
           <div className="feed-body">
             <p className="feed-line">
-              {t('coach.client.reflection', { week: week(r.weekStart) })}
-              {r.mood !== null && ` · ${t(`mood.${String(r.mood)}`)}`}
+              <span>
+                {t('coach.client.reflection', { week: week(r.weekStart) })}
+                {r.mood !== null && <span className="feed-keep">{` · ${t(`mood.${String(r.mood)}`)}`}</span>}
+              </span>
             </p>
             {r.text && <p className="feed-note">{r.text}</p>}
           </div>
@@ -539,7 +578,7 @@ function Event({ event: e, timeZone, clientId }: { event: FeedEvent; timeZone: s
         <>
           {when}
           <div className="feed-body">
-            <p className="feed-line">{t('coach.client.rest', { day: day(e.day) })}</p>
+            <p className="feed-line">{t('coach.client.rest')}</p>
           </div>
         </>
       );

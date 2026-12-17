@@ -306,11 +306,7 @@ test.describe('client detail', () => {
       page.getByRole('img', { name: 'Average 3.3 out of 5 over 12 weeks; 3.3 in the last 7 days' }),
     ).toBeVisible();
     const marks = page.getByRole('list', { name: 'Programme changes' }).getByRole('listitem');
-    await expect(marks).toHaveText([
-      '15 Nov · Foundations ended',
-      '16 Nov · Steady started',
-      '6 Dec · Steady changed',
-    ]);
+    await expect(marks).toHaveText(['16 Nov · Steady started', '6 Dec · Steady changed']);
 
     // Each practice over the last 28 days, rest days left out.
     const rates = page.getByRole('region', { name: 'Each practice, last 28 days' }).getByRole('listitem');
@@ -327,7 +323,7 @@ test.describe('client detail', () => {
     await expect(feed.getByText('Times in their time zone (Europe/London)')).toBeVisible();
     await expect(feed.getByText('Weekly reflection, week of 7 Dec · Light')).toBeVisible();
     await expect(feed.getByText('A good week, slept better.')).toBeVisible();
-    await expect(feed.getByText(/^Took Mon,? 14 Dec as a rest day$/)).toBeVisible();
+    await expect(feed.getByText('Took a rest day')).toBeVisible();
     await expect(feed.getByText('Heard', { exact: true })).toHaveCount(1);
 
     await noSeriousAxeViolations(page);
@@ -470,7 +466,7 @@ test.describe('client detail', () => {
     await expect(page.getByRole('button', { name: 'Mark heard' })).toHaveCount(2);
   });
 
-  test('on a phone the page never scrolls sideways', async ({ page }) => {
+  test('on a phone nothing scrolls sideways: the twelve weeks fit', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openDetail(page, `/coach/clients/${ANA}`);
     await expect(page.getByRole('heading', { level: 2, name: 'What they shared' })).toBeVisible();
@@ -478,11 +474,16 @@ test.describe('client detail', () => {
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(sideways).toBeLessThanOrEqual(0);
-    // The twelve weeks scroll in their own frame, which then takes focus for the keyboard.
-    const frame = page.getByRole('region', {
+    // The twelve weeks fit a phone without a scrolling frame of their own (and so no extra tab stop).
+    const heat = page.getByRole('table', {
       name: 'Practice on each day of the last 12 weeks, a column per week',
     });
-    await expect(frame).toHaveAttribute('tabindex', '0');
+    await expect(heat.getByRole('cell', { name: /Wed,? 16 Dec/ })).toBeInViewport();
+    const frameOverflow = await page
+      .locator('.heat-scroll')
+      .evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(frameOverflow).toBeLessThanOrEqual(0);
+    await expect(page.getByRole('region', { name: /Practice on each day/ })).toHaveCount(0);
     await noSeriousAxeViolations(page);
   });
 });
