@@ -216,3 +216,10 @@ false })` gives a client who hasn't been through it. No test or assertion change
   Escape on the page the moment the sheet was visible. Three tests that do that now press Escape on
   the sheet itself, which waits until the sheet has stopped moving. Same steps and assertions;
   120 of 120 runs of a probe of the same steps pass; before, it failed several times in 120.
+- 2026-12-17 · `e2e/client-detail.spec.ts` (PR `claude/coach-points`). Client detail now reads the
+  client's streak settings, `progress_days` and every reflection's week start for its points
+  section, so `openDetail` routes `client_settings`, `progress_days` and `set_game_settings` (lines
+  only added; the first test still checks that nothing unrouted was asked). The check that the
+  detail's reflections read starts at the twelve-week window now picks that read by its columns
+  (`select=id,…`) instead of taking the last reflections read, since the points read every week's
+  start too; it asserts the same filter. Three tests added.

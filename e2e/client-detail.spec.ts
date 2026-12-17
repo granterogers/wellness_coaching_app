@@ -215,6 +215,8 @@ interface Options {
   heardStatus?: number;
   /** Summary reads fail, the query's own retry included, until the test brings them back. */
   summaryDown?: boolean;
+  /** The answer to saving a client's streak settings. */
+  gameStatus?: number;
 }
 
 async function openDetail(page: Page, path = '/coach', options: Options = {}) {
@@ -260,6 +262,40 @@ async function openDetail(page: Page, path = '/coach', options: Options = {}) {
     record(async (route) => json(200, voice.notes)(route)),
   );
   await page.route(`${BACKEND}/rest/v1/reflections*`, record(json(200, REFLECTIONS)));
+  // Points: the client's streak settings, and a day of history per day asked, every practice done.
+  const game = {
+    settings: { streak_mode: 'weekly', weekly_target: 5, pause_days: 2 },
+    saved: [] as unknown[],
+  };
+  await page.route(
+    `${BACKEND}/rest/v1/client_settings*`,
+    record(async (route) => json(200, game.settings)(route)),
+  );
+  await page.route(
+    `${BACKEND}/rest/v1/rpc/progress_days`,
+    record(async (route) => {
+      const body = route.request().postDataJSON() as { from_date: string; to_date: string };
+      const rows = [];
+      for (let d = body.from_date; d <= body.to_date; d = date(offsetOf(d) + 1))
+        rows.push({ day: d, due: 1, done: 1, partial: 0, feelings: 0, notes: 0, rest: false });
+      await json(200, rows)(route);
+    }),
+  );
+  await page.route(
+    `${BACKEND}/rest/v1/rpc/set_game_settings`,
+    record(async (route) => {
+      const body = route.request().postDataJSON() as { mode: string; target: number; pauses: number };
+      game.saved.push(body);
+      const status = options.gameStatus ?? 204;
+      if (status < 300)
+        game.settings = { streak_mode: body.mode, weekly_target: body.target, pause_days: body.pauses };
+      await route.fulfill({
+        status,
+        contentType: 'application/json',
+        body: status < 300 ? '' : JSON.stringify({ code: '42501', message: 'not allowed' }),
+      });
+    }),
+  );
   const heard: unknown[] = [];
   await page.route(
     `${BACKEND}/rest/v1/rpc/mark_voice_note_heard`,
@@ -277,7 +313,7 @@ async function openDetail(page: Page, path = '/coach', options: Options = {}) {
   const realtime = fakeRealtime();
   await page.routeWebSocket(/\/realtime\/v1\/websocket/, realtime.handler);
   await openSignedIn(page, coachSession('aal2', FACTORS), path);
-  return { attempted, asked, weeks, heard, voice, summary, realtime };
+  return { attempted, asked, weeks, heard, voice, summary, realtime, game };
 }
 
 test.describe('client detail', () => {
@@ -346,7 +382,12 @@ test.describe('client detail', () => {
       for (const read of reads(table)) expect(read).toContain(`client_id=eq.${ANA}`);
     expect(reads('feedback').at(-1)).toContain('completions!inner(');
     expect(reads('feedback').at(-1)).toContain(`completions.scheduled_for=gte.${date(-79)}`);
-    expect(reads('reflections').at(-1)).toContain(`week_start=gte.${date(-79)}`);
+    // The detail's own reflections read (the points read every week's start, from the first day).
+    expect(
+      reads('reflections')
+        .filter((r) => r.includes('select=id,'))
+        .at(-1),
+    ).toContain(`week_start=gte.${date(-79)}`);
     expect(reads('rest_days').at(-1)).toContain(`local_date=gte.${date(-79)}`);
     expect(reads('voice_notes').at(-1)).toContain('heard_by_coach_at.is.null');
 
@@ -485,5 +526,51 @@ test.describe('client detail', () => {
     expect(frameOverflow).toBeLessThanOrEqual(0);
     await expect(page.getByRole('region', { name: /Practice on each day/ })).toHaveCount(0);
     await noSeriousAxeViolations(page);
+  });
+
+  test('points and streak: what the client sees, and the coach changes the streak type', async ({ page }) => {
+    const { game } = await openDetail(page, `/coach/clients/${ANA}`);
+    const section = page.getByRole('region', { name: 'Points and streak' });
+    // 90 days from the first, each with its one practice done (90 × 20) and a reflection (15):
+    // 1,815 points, level 8.
+    await expect(section.getByRole('definition')).toHaveText(['8', '1,815', '13 weeks', '13 weeks']);
+    await expect(section.getByRole('term')).toHaveText(['Level', 'Points', 'Streak', 'Best']);
+    const save = section.getByRole('button', { name: 'Save streak' });
+    await expect(save).toBeDisabled();
+    await section.getByText('Daily with pause days').click();
+    await expect(section.getByText('A few missed days a month are forgiven.')).toBeVisible();
+    await section.getByLabel('Pause days a month').selectOption('3');
+    await save.click();
+    await expect(section.getByRole('status')).toHaveText('Saved.');
+    expect(game.saved).toEqual([{ client: ANA, mode: 'protected', target: 5, pauses: 3 }]);
+    // Read again: the streak now counts days.
+    await expect(section.getByRole('definition').nth(2)).toHaveText('90 days');
+    await expect(section.getByRole('button', { name: 'Save streak' })).toBeDisabled();
+  });
+
+  test('points and streak: a refused save says so and keeps what was stored', async ({ page }) => {
+    const { game } = await openDetail(page, `/coach/clients/${ANA}`, { gameStatus: 403 });
+    const section = page.getByRole('region', { name: 'Points and streak' });
+    await section.getByText('Off', { exact: true }).click();
+    await section.getByRole('button', { name: 'Save streak' }).click();
+    await expect(section.getByRole('status')).toHaveText(
+      'Only an active or paused client’s streak can change.',
+    );
+    expect(game.saved).toHaveLength(1);
+    await expect(section.getByRole('definition').nth(2)).toHaveText('13 weeks');
+  });
+
+  test('points and streak: without consent only the settings; an ended link neither', async ({ page }) => {
+    const { asked } = await openDetail(page, `/coach/clients/${MEI}`);
+    const section = page.getByRole('region', { name: 'Points and streak' });
+    await expect(section.getByRole('button', { name: 'Save streak' })).toBeVisible();
+    await expect(section.getByRole('definition')).toHaveCount(0);
+    expect(asked.filter((a) => a.includes('progress_days'))).toEqual([]);
+    await page.goto(`/coach/clients/${LEO}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Leo Park' })).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Points and streak' }).getByRole('definition').first(),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save streak' })).toHaveCount(0);
   });
 });

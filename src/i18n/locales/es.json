@@ -219,6 +219,38 @@
       "heatAfter": "Después del coaching",
       "endedNote": "El coaching terminó el {{day}}, así que estas semanas acaban ese día.",
       "feedZone": "Horas en su zona horaria ({{zone}})"
+    },
+    "points": {
+      "title": "Puntos y racha",
+      "loadFailed": "Ahora mismo no se han podido cargar los puntos.",
+      "level": "Nivel",
+      "points": "Puntos",
+      "streak": "Racha",
+      "best": "Mejor",
+      "weeks_one": "{{count}} semana",
+      "weeks_other": "{{count}} semanas",
+      "days_one": "{{count}} día",
+      "days_other": "{{count}} días",
+      "off": "Desactivada",
+      "modeLabel": "Tipo de racha",
+      "mode": {
+        "weekly": "Semanal",
+        "protected": "Diaria con días de pausa",
+        "daily": "Diaria",
+        "none": "Desactivada"
+      },
+      "modeHelp": {
+        "weekly": "Una semana cuenta cuando practica suficientes días. Cuentan los días de descanso y los días sin nada pendiente.",
+        "protected": "Cada día que practica suma uno. Se perdonan unos pocos días sin práctica al mes.",
+        "daily": "Cada día que practica suma uno. Un día sin práctica la reinicia.",
+        "none": "No se muestra ninguna racha. Los puntos y niveles sí."
+      },
+      "targetLabel": "Días a la semana",
+      "pausesLabel": "Días de pausa al mes",
+      "save": "Guardar racha",
+      "saved": "Guardado.",
+      "refused": "Solo se puede cambiar la racha de un cliente activo o en pausa.",
+      "failed": "No se ha podido guardar. Revisa la conexión e inténtalo de nuevo."
     }
   },
   "styleguide": {

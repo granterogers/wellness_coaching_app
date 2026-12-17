@@ -289,8 +289,13 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Points on the client: Today's points line (+N as a practice is ticked), level as the
       orbit's halo, milestone cards once each, streak on Week, progress on Me; a lazy chunk that
       stays quiet if it fails; `src/shared/progress.ts` + `e2e/points.spec.ts`
-- [ ] Points, next: coach settings on client detail (`set_game_settings`) and a roster column;
-      both languages
+- [x] Points on client detail: the client's level, points and streak (as they see them, from this
+      link's start) and the streak type, weekly target and pause days (`set_game_settings`, active
+      or paused links only); both languages
+- [ ] Points, next: a roster column (needs a light server summary rather than a year of
+      `progress_days` per client on every roster load)
+- [ ] Ask the coach: a client with a previous coach scores points only from this link's start on
+      client detail, but from their first coaching day on their own screens
 
 ## Phase 5–7
 

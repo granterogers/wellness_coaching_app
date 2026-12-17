@@ -28,6 +28,7 @@ import { addDays, daysBetween, type LocalDate } from '@/shared/time';
 import { FlagList, LastActive, Programme, formatMood } from '../roster/Roster';
 import { useOverflows } from '../useOverflows';
 import { ClientNotFound, useClientDetail, useMarkHeard, type ClientDetailData } from './data';
+import { PointsSection } from './PointsSection';
 
 /**
  * One client, for the coach (brief §10): who they are and what needs attention, twelve weeks of
@@ -171,6 +172,15 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
           </div>
         </>
       )}
+
+      {/* Below what they did: the coach's own settings for them come last. */}
+      <PointsSection
+        clientId={clientId}
+        status={status}
+        startedOn={summary.startedOn}
+        today={window.to}
+        seesLogs={summary.seesLogs}
+      />
     </>
   );
 }

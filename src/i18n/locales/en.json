@@ -219,6 +219,38 @@
       "heatAfter": "After coaching ended",
       "endedNote": "Coaching ended on {{day}}, so these weeks end then.",
       "feedZone": "Times in their time zone ({{zone}})"
+    },
+    "points": {
+      "title": "Points and streak",
+      "loadFailed": "Points couldn’t load just now.",
+      "level": "Level",
+      "points": "Points",
+      "streak": "Streak",
+      "best": "Best",
+      "weeks_one": "{{count}} week",
+      "weeks_other": "{{count}} weeks",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days",
+      "off": "Off",
+      "modeLabel": "Streak type",
+      "mode": {
+        "weekly": "Weekly",
+        "protected": "Daily with pause days",
+        "daily": "Daily",
+        "none": "Off"
+      },
+      "modeHelp": {
+        "weekly": "A week counts when they show up on enough days. Rest days and days with nothing asked count.",
+        "protected": "Each day they show up adds one. A few missed days a month are forgiven.",
+        "daily": "Each day they show up adds one. A missed day starts it again.",
+        "none": "No streak is shown. Points and levels still are."
+      },
+      "targetLabel": "Days a week",
+      "pausesLabel": "Pause days a month",
+      "save": "Save streak",
+      "saved": "Saved.",
+      "refused": "Only an active or paused client’s streak can change.",
+      "failed": "Couldn’t save. Check the connection and try again."
     }
   },
   "styleguide": {
