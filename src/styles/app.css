@@ -837,6 +837,67 @@
     text-underline-offset: 0.2em;
     font-size: var(--text-secondary);
   }
+  /* A 44 tap height around one line of link text, without moving the line. */
+  .client-brief-link,
+  .brief .client-back {
+    padding-block: calc((var(--tap-min) - var(--leading-secondary)) / 2);
+    margin-block: calc((var(--leading-secondary) - var(--tap-min)) / 2);
+    outline-offset: var(--space-1);
+    border-radius: var(--radius-control);
+  }
+  .client-brief-link {
+    justify-self: start;
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    margin-block-start: calc(var(--space-4) * -1);
+  }
+
+  /* The pre-session brief: one reading column where the client page starts, set to print on a
+     page or two. */
+  .brief > * {
+    max-inline-size: var(--measure);
+  }
+  .brief-as-of {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    margin-block-start: calc(var(--space-4) * -1);
+  }
+  /* The Print button is taller than a line: pulled into the gap so the title lands where the
+     client page's name was. */
+  .brief-actions {
+    margin-block: calc((var(--leading-secondary) - var(--tap-min)) / 2);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+  }
+  .brief-section {
+    display: grid;
+    gap: var(--space-2);
+    padding-block-start: var(--space-4);
+    border-block-start: var(--hairline) solid var(--color-rule);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .brief-list {
+    display: grid;
+    gap: var(--space-1);
+  }
+  .brief-quotes {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .brief-meta {
+    color: var(--color-muted);
+  }
+  .brief-quote {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
   .client-facts {
     display: flex;
     flex-wrap: wrap;
@@ -2186,6 +2247,49 @@
   .orbit[data-rest] .orbit-wash {
     /* A rest day stays the quietest ring, whatever the level. */
     opacity: var(--orbit-wash-min);
+  }
+}
+
+/* Printing the brief: the page alone, ink on paper, no app bar or buttons, sections kept whole. */
+@media print {
+  .coach-bar .btn,
+  .brief-actions,
+  .client-brief-link {
+    display: none;
+  }
+  .coach-bar {
+    padding: 0 0 var(--space-4);
+  }
+  .roster-flag::before {
+    print-color-adjust: exact;
+  }
+  html,
+  body {
+    background: none;
+  }
+  .coach-main {
+    padding: 0;
+  }
+  /* Tighter on paper, so a usual fortnight fits one page. The rule sits on each heading, so a
+     heading that moves to the next page takes its rule along. */
+  .coach-main {
+    gap: var(--space-4);
+  }
+  .brief-section {
+    border: 0;
+    padding-block-start: 0;
+  }
+  .brief-section > h2 {
+    border-block-start: var(--hairline) solid var(--color-rule);
+    padding-block-start: var(--space-3);
+  }
+  /* Keep each item whole and each heading with what follows; long sections may run on. */
+  .brief-list > li,
+  .brief-quotes > li {
+    break-inside: avoid;
+  }
+  .brief-section > h2 {
+    break-after: avoid;
   }
 }
 

@@ -1103,4 +1103,111 @@ test.describe('client detail', () => {
     await expect(section.getByRole('button', { name: 'Guardar nota' })).toBeDisabled();
     await expect(section.getByRole('button', { name: 'Borrar', exact: true })).toBeVisible();
   });
+
+  test('the pre-session brief: the last two weeks on one page, printed without the app around it', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      (window as unknown as { printed: number }).printed = 0;
+      window.print = () => {
+        (window as unknown as { printed: number }).printed += 1;
+      };
+    });
+    const { attempted } = await openDetail(page, `/coach/clients/${ANA}`);
+    await page.getByRole('link', { name: 'Pre-session brief' }).click();
+    await expect(page).toHaveURL(new RegExp(`/coach/clients/${ANA}/brief$`));
+    await expect(page.getByRole('heading', { level: 1, name: 'Ana Ruiz: pre-session brief' })).toBeFocused();
+    const fortnight = page.getByRole('region', { name: 'Last two weeks' });
+    // Today's practice, not yet done, isn't counted as due: the day is still under way.
+    await expect(fortnight.getByRole('listitem').first()).toHaveText(
+      'Practised on 9 of 12 days with something due. The two weeks before: 11 of 14.',
+    );
+    await expect(fortnight.getByText('Took 1 rest day.')).toBeVisible();
+    await expect(fortnight.getByText(/^Feeling on average: [\d.]+ out of 5\./)).toBeVisible();
+    const ask = page.getByRole('region', { name: 'Worth asking about' });
+    await expect(ask).toContainText('Box breathing: 1 of 6 times in the last 28 days.');
+    // The voice note to hear is said once, with what needs attention.
+    await expect(page.getByText('Voice note to hear')).toBeVisible();
+    await expect(
+      page
+        .getByRole('region', { name: /^Weekly reflection, week of / })
+        .getByText('A good week, slept better.'),
+    ).toBeVisible();
+    const said = page.getByRole('region', { name: 'In their words' });
+    await expect(said.getByText('Calmer than last week.')).toBeVisible();
+    // How they felt in words, as on their page, not a number.
+    await expect(said.getByText(/Sun salute · felt [a-z]+$/)).toBeVisible();
+    await expect(page).toHaveTitle('Ana Ruiz: pre-session brief');
+    const notes = page.getByRole('region', { name: 'Your notes' });
+    await expect(notes.getByText(/Prefers mornings\./)).toBeVisible();
+    await page.getByRole('button', { name: 'Print' }).click();
+    expect(await page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
+    await noSeriousAxeViolations(page);
+    // On paper: the brief alone.
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.getByRole('button', { name: 'Print' })).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Sign out' })).toBeHidden();
+    await expect(page.getByRole('link', { name: 'Back to their page' })).toBeHidden();
+    await expect(fortnight).toBeVisible();
+    expect(attempted).toEqual([]);
+    // Dark on screen still prints as ink on paper.
+    await page.emulateMedia({ media: 'print', colorScheme: 'dark' });
+    const ink = await page.getByRole('heading', { level: 1 }).evaluate((h) => getComputedStyle(h).color);
+    await page.emulateMedia({ media: 'screen', colorScheme: 'light' });
+    expect(ink).toBe(
+      await page.getByRole('heading', { level: 1 }).evaluate((h) => getComputedStyle(h).color),
+    );
+    await page.emulateMedia({ media: 'screen' });
+    await page.getByRole('link', { name: 'Back to their page' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Ana Ruiz' })).toBeVisible();
+  });
+
+  test('the pre-session brief without consent: who they are and your notes, nothing they logged', async ({
+    page,
+  }) => {
+    const { asked } = await openDetail(page, `/coach/clients/${MEI}/brief`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Mei Chen: pre-session brief' })).toBeVisible();
+    await expect(
+      page.getByText(
+        'They haven’t given consent to share health data, so their practice and feelings stay private.',
+      ),
+    ).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Last two weeks' })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Your notes' }).getByText('No notes yet.')).toBeVisible();
+    for (const table of ['feedback', 'voice_notes', 'reflections', 'rest_days'])
+      expect(asked.filter((a) => a.includes(`/rest/v1/${table}`))).toEqual([]);
+  });
+
+  test('the pre-session brief in Spanish', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('grw-prefs', JSON.stringify({ locale: 'es' }));
+    });
+    await openDetail(page, `/coach/clients/${ANA}/brief`);
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Ana Ruiz: resumen previo a la sesión' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Últimas dos semanas' }).getByText('Se tomó 1 día de descanso.'),
+    ).toBeVisible();
+    await expect(
+      page
+        .getByRole('region', { name: 'Para conversar' })
+        .getByText('Respiración cuadrada: 1 de 6 veces en los últimos 28 días.'),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Imprimir' })).toBeVisible();
+    await noSeriousAxeViolations(page);
+  });
+
+  test('the pre-session brief of an ended link: up to its last day', async ({ page }) => {
+    await openDetail(page, `/coach/clients/${LEO}/brief`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Leo Park: pre-session brief' })).toBeVisible();
+    await expect(page.getByText(/^As of Saturday,? 17 October 2026$/)).toBeVisible();
+    // Its last day is over, so it counts in full (14 days), done or not.
+    await expect(
+      page.getByRole('region', { name: 'Last two weeks' }).getByRole('listitem').first(),
+    ).toHaveText('Practised on 10 of 14 days with something due. The two weeks before: 11 of 14.');
+    await expect(
+      page.getByRole('region', { name: 'Your notes' }).getByText('Finished strong.'),
+    ).toBeVisible();
+  });
 });

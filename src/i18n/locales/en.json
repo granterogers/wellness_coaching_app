@@ -282,6 +282,33 @@
       "deleteYes": "Delete note",
       "deleteNo": "Keep it",
       "deleteFailed": "Couldn’t delete the note. Try again."
+    },
+    "brief": {
+      "open": "Pre-session brief",
+      "back": "Back to their page",
+      "print": "Print",
+      "title": "{{name}}: pre-session brief",
+      "asOf": "As of {{day}}",
+      "fortnight": "Last two weeks",
+      "practice_one": "Practised on {{practised}} of {{count}} day with something due.",
+      "practice_other": "Practised on {{practised}} of {{count}} days with something due.",
+      "practiceBefore_one": "The two weeks before: {{practised}} of {{count}}.",
+      "practiceBefore_other": "The two weeks before: {{practised}} of {{count}}.",
+      "practiceNone": "Nothing was due in the last two weeks.",
+      "rest_one": "Took {{count}} rest day.",
+      "rest_other": "Took {{count}} rest days.",
+      "mood": "Feeling on average: {{mood}} out of 5.",
+      "moodBefore": "The two weeks before: {{mood}}.",
+      "moodNone": "No feelings shared in the last two weeks.",
+      "ask": "Worth asking about",
+      "askNone": "Nothing stands out.",
+      "slipping_one": "{{title}}: {{done}} of {{count}} time in the last 28 days.",
+      "slipping_other": "{{title}}: {{done}} of {{count}} times in the last 28 days.",
+      "said": "In their words",
+      "saidNone": "No words added to their feelings in the last two weeks.",
+      "saidMore_one": "And {{count}} more in the app, on their page.",
+      "saidMore_other": "And {{count}} more in the app, on their page.",
+      "notes": "Your notes"
     }
   },
   "styleguide": {

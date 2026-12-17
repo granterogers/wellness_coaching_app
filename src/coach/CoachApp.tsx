@@ -7,6 +7,7 @@ import { Button } from '@/ui/Button';
 import { NotFound } from '@/app/NotFound';
 import { CoachGate, toCoachSignIn } from './CoachGate';
 import { InviteForm } from './InviteForm';
+import { ClientBrief } from './client/ClientBrief';
 import { ClientDetail } from './client/ClientDetail';
 import { useRosterLive } from './roster/data';
 import { RosterPanel } from './roster/Roster';
@@ -34,6 +35,7 @@ function CoachShell() {
       <Routes>
         <Route index element={<CoachHome />} />
         <Route path="clients/:clientId" element={<ClientDetail />} />
+        <Route path="clients/:clientId/brief" element={<ClientBrief />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
     </>

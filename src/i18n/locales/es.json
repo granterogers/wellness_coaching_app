@@ -282,6 +282,33 @@
       "deleteYes": "Borrar nota",
       "deleteNo": "Conservarla",
       "deleteFailed": "No se ha podido borrar la nota. Inténtalo de nuevo."
+    },
+    "brief": {
+      "open": "Resumen previo a la sesión",
+      "back": "Volver a su página",
+      "print": "Imprimir",
+      "title": "{{name}}: resumen previo a la sesión",
+      "asOf": "Con datos hasta el {{day}}",
+      "fortnight": "Últimas dos semanas",
+      "practice_one": "Practicó {{practised}} de {{count}} día con algo previsto.",
+      "practice_other": "Practicó {{practised}} de {{count}} días con algo previsto.",
+      "practiceBefore_one": "Las dos semanas anteriores: {{practised}} de {{count}}.",
+      "practiceBefore_other": "Las dos semanas anteriores: {{practised}} de {{count}}.",
+      "practiceNone": "No había nada previsto en las últimas dos semanas.",
+      "rest_one": "Se tomó {{count}} día de descanso.",
+      "rest_other": "Se tomó {{count}} días de descanso.",
+      "mood": "Ánimo medio: {{mood}} de 5.",
+      "moodBefore": "Las dos semanas anteriores: {{mood}}.",
+      "moodNone": "No compartió cómo se sentía en las últimas dos semanas.",
+      "ask": "Para conversar",
+      "askNone": "Nada destaca.",
+      "slipping_one": "{{title}}: {{done}} de {{count}} vez en los últimos 28 días.",
+      "slipping_other": "{{title}}: {{done}} de {{count}} veces en los últimos 28 días.",
+      "said": "En sus palabras",
+      "saidNone": "No añadió palabras a cómo se sentía en las últimas dos semanas.",
+      "saidMore_one": "Y {{count}} más en la app, en su página.",
+      "saidMore_other": "Y {{count}} más en la app, en su página.",
+      "notes": "Tus notas"
     }
   },
   "styleguide": {

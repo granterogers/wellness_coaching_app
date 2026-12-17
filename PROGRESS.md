@@ -284,8 +284,14 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] Ask the coach: private notes stay out of the client's "Download my data" (brief §5: coach
       only). If a client asks for everything held about them (UK GDPR subject access), the coach
       would export their notes on that person by hand; say if they want a button for that
-- [ ] Client detail, next: printable pre-session brief; screening versions + `mark_health_seen`.
-      Session notes wait for Phase 6
+- [x] Printable pre-session brief (`/coach/clients/:id/brief`, logic in `src/shared/brief.ts` with
+      property tests): the last two weeks against the two before (days practised, rest days,
+      feeling; today counts once something is done), the practice slipping (due 4+ times in 28 days,
+      done at most half), their words, the latest reflection, the coach's last three notes (long
+      ones cut short); prints as ink on paper in either theme, named after the client. Next session and the screening join it with Phase 6 and screening versions
+- [ ] Client detail, next: screening versions + `mark_health_seen`. Session notes wait for Phase 6
+- [ ] Bundle: initial client JS is 168.9 of 170 KB, mostly the coach's copy in the locale files
+      every client loads. Move `coach.*` strings into the lazy coach chunk before adding more
 - [ ] Programme editor, practice library, client management, usage panel; coach e2e + axe
 - [x] Points rules (`src/shared/points.ts`, property tests): points per practice, partial, feeling,
       note, full day, rest day, reflection; levels; weekly, protected daily, classic daily or no
