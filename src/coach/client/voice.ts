@@ -59,3 +59,15 @@ export async function voiceNoteUrl(noteId: number, now = Date.now()): Promise<Vo
 
 /** The same URL, asking the browser to save the file rather than play it. */
 export const downloadUrl = (url: string) => `${url}&download=`;
+
+/**
+ * Whether this browser may play a note recorded as `mime` (brief §10: check `canPlayType`), asked
+ * with the type as stored (container and codecs). Only a plain "no" rules it out: "maybe" is worth
+ * a try, and a failed try still offers the download.
+ */
+export function canPlay(
+  mime: string,
+  probe: (type: string) => string = (type) => document.createElement('audio').canPlayType(type),
+): boolean {
+  return probe(mime) !== '';
+}

@@ -270,6 +270,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Client detail: voice-note playback (`voice-note-url` + `voice_note_to_play`, signed path
       ≤ 600 s, the coach's direct file read dropped; Play / Pause, time, 1.5×, one at a time,
       download when the browser can't play it; pgTAP, fuzz, Deno unit + integration, e2e)
+- [x] Voice player asks the browser first (`canPlayType`): a note it says it can't play shows
+      "This browser can't play it" and the download at once, with no Play and nothing fetched
 - [ ] Phase 7 deploy: `supabase functions deploy voice-note-url` with the other functions
 - [ ] Voice player on real Safari (macOS and iPad): Play after the URL fetch still plays (the tap
       primes the element with `load()`); a WebM note offers the download

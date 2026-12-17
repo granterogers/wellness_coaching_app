@@ -159,7 +159,7 @@ export async function loadClientDetail(
       .overrideTypes<FeedbackRow[], { merge: false }>(),
     sb
       .from('voice_notes')
-      .select('id, feedback_id, duration_sec, heard_by_coach_at, created_at')
+      .select('id, feedback_id, duration_sec, mime_type, heard_by_coach_at, created_at')
       .eq('client_id', clientId)
       // Every note still to hear, however old: the roster counts them all, and each needs its button.
       .or(`created_at.gte.${since},heard_by_coach_at.is.null`)
@@ -168,6 +168,7 @@ export async function loadClientDetail(
           id: number;
           feedback_id: number | null;
           duration_sec: number;
+          mime_type: string;
           heard_by_coach_at: string | null;
           created_at: string;
         }[],
@@ -217,6 +218,7 @@ export async function loadClientDetail(
       id: v.id,
       createdAt: v.created_at,
       durationSec: v.duration_sec,
+      mimeType: v.mime_type,
       heard: v.heard_by_coach_at !== null,
       feedbackId: v.feedback_id,
     })),

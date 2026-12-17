@@ -6,6 +6,7 @@ const supabaseMock = vi.fn(() => Promise.resolve({ functions: { invoke } }));
 vi.mock('@/adapters/supabase', () => ({ AUTH_STORAGE_KEY: 'grw-auth', supabase: () => supabaseMock() }));
 
 const { downloadUrl, voiceNoteUrl } = await import('./voice');
+const { canPlay } = await import('./voice');
 
 const BASE = 'https://project.example.test';
 const PATH = '/storage/v1/object/sign/voice-notes/a1/71.m4a?token=t';
@@ -85,5 +86,23 @@ describe('voiceNoteUrl', () => {
 describe('downloadUrl', () => {
   it('asks Storage to send the file as a download', () => {
     expect(downloadUrl(`${BASE}${PATH}`)).toBe(`${BASE}${PATH}&download=`);
+  });
+});
+
+describe('canPlay', () => {
+  const browser = (plays: Record<string, string>) => (type: string) => plays[type] ?? '';
+  it('only a plain no rules a format out; maybe is worth a try', () => {
+    expect(canPlay('audio/mp4', browser({ 'audio/mp4': 'maybe' }))).toBe(true);
+    expect(canPlay('audio/webm;codecs=opus', browser({ 'audio/webm;codecs=opus': 'probably' }))).toBe(true);
+    expect(canPlay('audio/webm;codecs=opus', browser({ 'audio/mp4': 'maybe' }))).toBe(false);
+  });
+  it('a no to the codecs is a no, whatever the container', () => {
+    expect(canPlay('audio/webm;codecs=opus', browser({ 'audio/webm': 'maybe' }))).toBe(false);
+  });
+  it('asks a real audio element by default', () => {
+    const spy = vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('');
+    expect(canPlay('audio/mp4')).toBe(false);
+    expect(spy).toHaveBeenCalledWith('audio/mp4');
+    spy.mockRestore();
   });
 });

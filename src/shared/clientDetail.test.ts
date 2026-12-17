@@ -363,6 +363,7 @@ describe('feed', () => {
     id,
     createdAt,
     durationSec: 30,
+    mimeType: 'audio/mp4',
     heard: false,
     feedbackId: null,
     ...over,

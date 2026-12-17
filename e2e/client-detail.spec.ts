@@ -158,15 +158,24 @@ type Voice = {
   id: number;
   feedback_id: number | null;
   duration_sec: number;
+  mime_type: string;
   heard_by_coach_at: string | null;
   created_at: string;
 };
 const VOICE: Voice[] = [
-  { id: 71, feedback_id: 41, duration_sec: 34, heard_by_coach_at: null, created_at: `${TODAY}T08:06:00Z` },
+  {
+    id: 71,
+    feedback_id: 41,
+    duration_sec: 34,
+    mime_type: 'audio/webm;codecs=opus',
+    heard_by_coach_at: null,
+    created_at: `${TODAY}T08:06:00Z`,
+  },
   {
     id: 70,
     feedback_id: null,
     duration_sec: 75,
+    mime_type: 'audio/mp4',
     heard_by_coach_at: `${date(-3)}T19:00:00Z`,
     created_at: `${date(-3)}T18:00:00Z`,
   },
@@ -585,6 +594,7 @@ test.describe('client detail', () => {
       id: 60,
       feedback_id: null,
       duration_sec: 20,
+      mime_type: 'audio/mp4',
       heard_by_coach_at: null,
       created_at: `${date(-100)}T10:00:00Z`,
     };
@@ -657,6 +667,7 @@ test.describe('client detail', () => {
         id: 72,
         feedback_id: null,
         duration_sec: 12,
+        mime_type: 'audio/mp4',
         heard_by_coach_at: null,
         created_at: `${TODAY}T09:30:00Z`,
       },
@@ -905,6 +916,53 @@ test.describe('client detail', () => {
     await expect(feed.getByRole('button', { name: 'Pause' })).toBeVisible();
     await expect(feed.getByRole('alert').filter({ hasText: /\S/ })).toHaveCount(0);
     await expect.poll(() => played.asked).toHaveLength(3);
+  });
+
+  test('a note in a format this browser can’t play offers the download at once, fetched on Download', async ({
+    page,
+  }) => {
+    // A browser that plays MP4 but not WebM (an older Safari).
+    await page.addInitScript(() => {
+      HTMLMediaElement.prototype.canPlayType = (type: string) => (type.includes('webm') ? '' : 'maybe');
+    });
+    const { played } = await openDetail(page, `/coach/clients/${ANA}`);
+    const feed = page.getByRole('region', { name: 'What they shared' });
+    const webm = feed.getByRole('group', { name: /0:34/ });
+    await expect(webm.getByRole('status')).toHaveText('This browser can’t play it.');
+    await expect(webm.getByRole('button', { name: 'Play' })).toHaveCount(0);
+    // The MP4 note plays as usual: no word about its format, no download.
+    const mp4 = feed.getByRole('group', { name: /1:15/ });
+    await expect(mp4.getByRole('button', { name: 'Play' })).toBeVisible();
+    await expect(mp4.getByRole('status')).toHaveText('');
+    await expect(mp4.getByRole('button', { name: 'Download it' })).toHaveCount(0);
+    // Nothing asked or fetched yet.
+    expect(played.asked).toEqual([]);
+    expect(played.files).toBe(0);
+    // A download that isn't there yet, then one that fails: each says so, and Download stays.
+    played.status = 404;
+    await webm.getByRole('button', { name: 'Download it' }).click();
+    await expect(webm.getByRole('status')).toHaveText('Still on its way. Try again in a minute.');
+    played.status = 500;
+    await webm.getByRole('button', { name: 'Download it' }).click();
+    await expect(webm.getByRole('alert')).toHaveText('Couldn’t download it. Try again.');
+    await expect(webm.getByRole('status')).toHaveText('This browser can’t play it.');
+    played.status = 200;
+    played.asked = [];
+    await noSeriousAxeViolations(page);
+    await page.route(`${BACKEND}/storage/v1/object/sign/voice-notes/**`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'audio/webm',
+        headers: { 'content-disposition': 'attachment; filename="note.webm"' },
+        body: '',
+      });
+    });
+    // The browser is sent to the file with `download=` (Storage then answers as an attachment).
+    const file = page.waitForRequest((r) => r.url().includes('/object/sign/voice-notes/'));
+    await webm.getByRole('button', { name: 'Download it' }).click();
+    expect((await file).url()).toContain('download=');
+    await expect(webm.getByRole('alert')).toHaveCount(0);
+    await expect.poll(() => played.asked).toEqual([{ note_id: 71 }]);
   });
 
   test('private notes: the coach writes one, newest first, and deletes one after asking', async ({

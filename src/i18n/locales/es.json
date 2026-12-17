@@ -225,6 +225,7 @@
       "fast": "Velocidad 1,5×",
       "download": "Descárgala",
       "cantPlay": "Este navegador no puede reproducirla.",
+      "downloadFailed": "No se ha podido descargar. Inténtalo de nuevo.",
       "notYet": "Todavía está llegando. Vuelve a intentarlo en un minuto.",
       "playFailed": "No se ha podido reproducir. Inténtalo de nuevo.",
       "voiceAbout": "Nota de voz de las {{time}}, de {{length}}",
