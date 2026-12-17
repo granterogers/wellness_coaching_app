@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { arcStroke, practiceArcs, ringPoints, weekLayout } from '@/shared/orbit';
 
 /**
@@ -89,18 +90,25 @@ function Ring({
   );
 }
 
+/**
+ * `glow` (0–1) is how bright the lit points' halos are: the client's level, shown as the orbit
+ * growing brighter rather than as a bar (DECISIONS 2026-12-17). Full by default.
+ */
 export function OrbitDay({
   day,
   label,
   size = 'day',
+  glow = 1,
 }: {
   day: OrbitDayData;
   label: string;
   size?: 'day' | 'mini';
+  glow?: number;
 }) {
   return (
     <svg
       className={`orbit orbit-${size}`}
+      style={{ '--orbit-glow': Math.min(1, Math.max(0, glow)) } as CSSProperties}
       viewBox={`0 0 ${VIEW} ${VIEW}`}
       {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
     >

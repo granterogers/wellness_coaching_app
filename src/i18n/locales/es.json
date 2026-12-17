@@ -477,5 +477,41 @@
     "interrupted": "La grabación se ha detenido. Puedes enviar lo que hay o cancelar.",
     "empty": "No se ha grabado nada. Inténtalo de nuevo en un momento.",
     "tooLarge": "Esa nota es demasiado grande para enviarla. Prueba con una más corta."
+  },
+  "points": {
+    "line_one": "Nivel {{level}} · {{points}} punto",
+    "line_other": "Nivel {{level}} · {{points}} puntos",
+    "gainedShort": "+{{count}}",
+    "gained_one": "{{count}} punto ganado",
+    "gained_other": "{{count}} puntos ganados",
+    "milestone": {
+      "level": "Nivel {{level}}",
+      "levelBody": "Tu práctica va tomando forma. Sigue a tu ritmo.",
+      "weeks_one": "{{count}} semana seguida",
+      "weeks_other": "{{count}} semanas seguidas",
+      "weeksBody": "Las semanas constantes suman.",
+      "days_one": "{{count}} día seguido",
+      "days_other": "{{count}} días seguidos",
+      "daysBody": "Un día cada vez.",
+      "close": "Gracias"
+    },
+    "streak": {
+      "weeks_one": "{{count}} semana seguida",
+      "weeks_other": "{{count}} semanas seguidas",
+      "days_one": "{{count}} día seguido",
+      "days_other": "{{count}} días seguidos",
+      "bestWeeks_one": "tu mejor racha: {{count}} semana",
+      "bestWeeks_other": "tu mejor racha: {{count}} semanas",
+      "bestDays_one": "tu mejor racha: {{count}} día",
+      "bestDays_other": "tu mejor racha: {{count}} días",
+      "freshWeek": "Semana nueva, nuevo comienzo",
+      "freshDay": "Cada día es un nuevo comienzo"
+    },
+    "me": {
+      "title": "Tu progreso",
+      "level": "Nivel",
+      "points": "Puntos",
+      "streak": "Mejor racha"
+    }
   }
 }

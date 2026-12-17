@@ -1,0 +1,84 @@
+// What the client's screens show of points (DECISIONS 2026-12-17), from the rows the server gives:
+// how to ask for the history, the coach's settings as stored, and today's row as it stands on this
+// device (ticks waiting to be sent count straight away). The rules themselves are in ./points.
+import {
+  DEFAULT_SETTINGS,
+  levelOf,
+  streakOf,
+  totalPoints,
+  type GameSettings,
+  type Level,
+  type ProgressDay,
+  type Streak,
+  type StreakMode,
+} from './points';
+import { addDays, type LocalDate } from './time';
+import type { TodayView } from './today';
+
+/** progress_days answers at most this many days a call. */
+export const PROGRESS_RANGE_DAYS = 366;
+
+/** The ranges to ask for, oldest first, covering every day from `from` to `to`. */
+export function progressRanges(from: LocalDate, to: LocalDate): { from: LocalDate; to: LocalDate }[] {
+  const ranges: { from: LocalDate; to: LocalDate }[] = [];
+  for (let start = from; start <= to; start = addDays(start, PROGRESS_RANGE_DAYS)) {
+    const end = addDays(start, PROGRESS_RANGE_DAYS - 1);
+    ranges.push({ from: start, to: end < to ? end : to });
+  }
+  return ranges;
+}
+
+const MODES: readonly StreakMode[] = ['weekly', 'protected', 'daily', 'none'];
+
+/** The coach's settings as stored (missing or unknown values fall back to the defaults). */
+export function settingsFrom(
+  row: {
+    streak_mode?: unknown;
+    weekly_target?: unknown;
+    pause_days?: unknown;
+  } | null,
+): GameSettings {
+  const mode = row?.streak_mode;
+  return {
+    streak: MODES.includes(mode as StreakMode) ? (mode as StreakMode) : DEFAULT_SETTINGS.streak,
+    weeklyTarget: typeof row?.weekly_target === 'number' ? row.weekly_target : DEFAULT_SETTINGS.weeklyTarget,
+    pauseDays: typeof row?.pause_days === 'number' ? row.pause_days : DEFAULT_SETTINGS.pauseDays,
+  };
+}
+
+/**
+ * Today's row as this device sees it: what's due and ticked from the Today list (waiting ticks
+ * included), feelings and notes from the server's row so far.
+ */
+export function todayRow(day: LocalDate, view: TodayView, server: ProgressDay | undefined): ProgressDay {
+  return {
+    day,
+    due: view.cards.length,
+    done: view.cards.filter((c) => c.status === 'done').length,
+    partial: view.cards.filter((c) => c.status === 'partial').length,
+    feelings: server?.feelings ?? 0,
+    notes: server?.notes ?? 0,
+    rest: view.rest,
+  };
+}
+
+export interface Progress {
+  points: number;
+  level: Level;
+  /** Null when the coach turned the streak off. */
+  streak: Streak | null;
+}
+
+/** Points, level and streak over the history, with `today` (if given) in place of the server's row. */
+export function progressOf(
+  history: readonly ProgressDay[],
+  reflectionWeeks: readonly LocalDate[],
+  startedOn: LocalDate,
+  todayDate: LocalDate,
+  settings: GameSettings,
+  today?: ProgressDay,
+): Progress {
+  const days = today ? [...history.filter((d) => d.day !== today.day), today] : history;
+  const points = totalPoints(days, reflectionWeeks);
+  return { points, level: levelOf(points), streak: streakOf(days, startedOn, todayDate, settings) };
+}

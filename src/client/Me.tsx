@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { signOut } from '@/adapters/auth';
@@ -11,6 +11,9 @@ import { ErrorState, Skeleton } from '@/ui/States';
 import { saveMe, setConsent, useMe, type MeData, type SaveResult } from './me/data';
 import { deleteMyAccount, leaveDeleted, type DeleteResult } from './me/deleteAccount';
 import { downloadMyData, type ExportResult } from './me/export';
+import { QuietBoundary } from '@/ui/QuietBoundary';
+
+const MeProgress = lazy(() => import('./points/screens').then((m) => ({ default: m.MeProgress })));
 
 /** Every IANA zone the browser knows, or just the current one where it can't list them. */
 function timeZones(current: string): string[] {
@@ -28,6 +31,11 @@ export function Me() {
   return (
     <main className="client-page me">
       <h1 className="font-display text-title">{t('me.title')}</h1>
+      <QuietBoundary>
+        <Suspense fallback={null}>
+          <MeProgress />
+        </Suspense>
+      </QuietBoundary>
       {query.data ? (
         <MeLoaded data={query.data} />
       ) : query.isError ? (

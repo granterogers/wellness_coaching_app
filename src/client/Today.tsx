@@ -27,6 +27,7 @@ import { useMe } from './me/data';
 // The sheets (and Vaul) load after the first paint, so they stay out of the initial bundle.
 const FeelSheet = lazy(() => import('./today/FeelSheet').then((m) => ({ default: m.FeelSheet })));
 const PracticeSheet = lazy(() => import('./today/PracticeSheet').then((m) => ({ default: m.PracticeSheet })));
+const TodayPoints = lazy(() => import('./points/screens').then((m) => ({ default: m.TodayPoints })));
 
 /** How long the undo offer stays (brief §8). */
 export const UNDO_MS = 5000;
@@ -120,6 +121,8 @@ function TodayLoaded({
   const { t, i18n } = useTranslation();
   const queue = useWaitingWrites();
   const view = todayView(data.items, queue, data.day, i18n.language);
+  // The level, as the orbit's brightness: full until the points have loaded.
+  const [glow, setGlow] = useState(1);
   const [feelFor, setFeelFor] = useState<{ itemId: string; day: LocalDate } | null>(null);
   const [details, setDetails] = useState<string | null>(null);
   const [undo, setUndo] = useState<Undo | null>(null);
@@ -350,7 +353,13 @@ function TodayLoaded({
           rest: view.rest,
         }}
         label={view.rest ? t('ui.restDay') : t('ui.orbitDay', { done: view.done, count: view.cards.length })}
+        glow={glow}
       />
+      <QuietBoundary>
+        <Suspense fallback={null}>
+          <TodayPoints day={data.day} view={view} onGlow={setGlow} />
+        </Suspense>
+      </QuietBoundary>
 
       {view.rest ? (
         <section className="today-rest" aria-labelledby="today-rest-title">

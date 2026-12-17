@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatLocale } from '@/i18n';
 import { Link } from 'react-router';
@@ -19,6 +19,9 @@ import { EmptyState, ErrorState, Skeleton } from '@/ui/States';
 import { save, useWaitingWrites } from './today/data';
 import { useNow } from './useNow';
 import { useWeek, type WeekData } from './week/data';
+import { QuietBoundary } from '@/ui/QuietBoundary';
+
+const WeekStreak = lazy(() => import('./points/screens').then((m) => ({ default: m.WeekStreak })));
 
 /** A date in the client's language, read as a calendar date (not shifted by the device's zone). */
 const at = (day: LocalDate) => new Date(`${day}T12:00:00Z`);
@@ -102,6 +105,12 @@ function WeekLoaded({ data, onWriting }: { data: WeekData; onWriting: (writing: 
         todayIndex={view.todayIndex}
         label={t('ui.orbitWeek', { done: view.done, count: view.due })}
       />
+
+      <QuietBoundary>
+        <Suspense fallback={null}>
+          <WeekStreak />
+        </Suspense>
+      </QuietBoundary>
 
       {(seven?.scheduled_days || month !== null) && (
         <ul className="week-words">
