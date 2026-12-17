@@ -478,10 +478,68 @@ async function openDetail(page: Page, path = '/coach', options: Options = {}) {
       )(route);
     }),
   );
+  // Health screenings: Ana answered on joining and updated it three days ago; Leo answered once.
+  const health = {
+    rows: [
+      {
+        id: 11,
+        client_id: ANA,
+        based_on_id: null,
+        has_injury: true,
+        has_condition: false,
+        is_pregnant: false,
+        details: 'Left knee, from running.',
+        created_at: `${date(-88)}T10:00:00Z`,
+      },
+      {
+        id: 12,
+        client_id: ANA,
+        based_on_id: 11,
+        has_injury: false,
+        has_condition: false,
+        is_pregnant: false,
+        details: '  ',
+        created_at: `${date(-3)}T19:00:00Z`,
+      },
+      {
+        id: 21,
+        client_id: LEO,
+        based_on_id: null,
+        has_injury: false,
+        has_condition: true,
+        is_pregnant: false,
+        details: null,
+        created_at: `${date(-150)}T10:00:00Z`,
+      },
+    ],
+    seen: [] as unknown[],
+    seenStatus: 204,
+  };
+  await page.route(
+    `${BACKEND}/rest/v1/screenings*`,
+    record(async (route) => {
+      const id = new URL(route.request().url()).searchParams.get('client_id')?.replace('eq.', '');
+      await json(
+        200,
+        health.rows.filter((r) => r.client_id === id).sort((a, b) => b.id - a.id),
+      )(route);
+    }),
+  );
+  await page.route(
+    `${BACKEND}/rest/v1/rpc/mark_health_seen`,
+    record(async (route) => {
+      health.seen.push(route.request().postDataJSON());
+      await route.fulfill({
+        status: health.seenStatus,
+        contentType: 'application/json',
+        body: health.seenStatus < 300 ? '' : '{"code":"42501","message":"not allowed"}',
+      });
+    }),
+  );
   const realtime = fakeRealtime();
   await page.routeWebSocket(/\/realtime\/v1\/websocket/, realtime.handler);
   await openSignedIn(page, coachSession('aal2', FACTORS), path);
-  return { attempted, asked, weeks, heard, voice, summary, realtime, game, played, notes };
+  return { attempted, asked, weeks, heard, voice, summary, realtime, game, played, notes, health };
 }
 
 test.describe('client detail', () => {
@@ -1209,5 +1267,105 @@ test.describe('client detail', () => {
     await expect(
       page.getByRole('region', { name: 'Your notes' }).getByText('Finished strong.'),
     ).toBeVisible();
+  });
+
+  test('health information: the answers now, what changed, the earlier version; opening it clears the flag', async ({
+    page,
+  }) => {
+    const { health, asked } = await openDetail(page, '/coach');
+    await expect(page.getByRole('link', { name: 'Ana Ruiz' })).toBeVisible();
+    // Ana's latest version is new to the coach until the page tells the server it was seen.
+    await page.route(`${BACKEND}/rest/v1/coach_client_summary*`, async (route) => {
+      const id = new URL(route.request().url()).searchParams.get('client_id')?.replace('eq.', '');
+      const rows = SUMMARY.filter((r) => !id || r.client_id === id).map((r) =>
+        r.client_id === ANA ? { ...r, health_updated: health.seen.length === 0 } : r,
+      );
+      await json(200, rows)(route);
+    });
+    await page.getByRole('link', { name: 'Ana Ruiz' }).click();
+    const section = page.getByRole('region', { name: 'Health information' });
+    await expect(section.getByText('Updated on 13 December 2026')).toBeVisible();
+    const injury = section.getByRole('definition').first();
+    await expect(injury).toHaveText('No · was Yes');
+    await expect(section.getByRole('term').last()).toHaveText('In their words · changed');
+    // Blank details are no details.
+    await expect(section.getByRole('definition').last()).toHaveText('Nothing added');
+    await section.getByText('1 earlier version').click();
+    await expect(section.getByText('Answered on 19 September 2026')).toBeVisible();
+    await expect(section.getByText('Left knee, from running.')).toBeVisible();
+    // The version shown, once; then the flag goes.
+    await expect.poll(() => health.seen).toEqual([{ client: ANA, seen_id: 12 }]);
+    await expect(page.getByText('Health info updated')).toBeHidden();
+    expect(asked).toContain(
+      `GET /rest/v1/screenings?select=id,based_on_id,has_injury,has_condition,is_pregnant,details,created_at&client_id=eq.${ANA}&order=id.desc`,
+    );
+    await noSeriousAxeViolations(page);
+  });
+
+  test('health information: nothing marked seen when nothing is new; none asked for without consent', async ({
+    page,
+  }) => {
+    const { health, asked } = await openDetail(page, `/coach/clients/${LEO}`);
+    const section = page.getByRole('region', { name: 'Health information' });
+    await expect(section.getByText(/^Answered on \d+ \w+ 2026$/)).toBeVisible();
+    await expect(section.getByRole('definition').nth(1)).toHaveText('Yes');
+    await expect(section.getByText(/earlier version/)).toHaveCount(0);
+    await page.goto(`/coach/clients/${MEI}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Mei Chen' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Health information' })).toHaveCount(0);
+    expect(health.seen).toEqual([]);
+    expect(asked.filter((a) => a.includes(MEI) && a.includes('screenings'))).toEqual([]);
+  });
+
+  test('health information: a refused "seen" leaves the flag; a failed load offers to try again', async ({
+    page,
+  }) => {
+    let loads = 0;
+    const { health } = await openDetail(page, '/coach');
+    health.seenStatus = 403;
+    await page.route(`${BACKEND}/rest/v1/coach_client_summary*`, async (route) => {
+      const id = new URL(route.request().url()).searchParams.get('client_id')?.replace('eq.', '');
+      const rows = SUMMARY.filter((r) => !id || r.client_id === id).map((r) =>
+        r.client_id === ANA ? { ...r, health_updated: true } : r,
+      );
+      await json(200, rows)(route);
+    });
+    // The first load and its one retry fail.
+    await page.route(`${BACKEND}/rest/v1/screenings*`, async (route) => {
+      loads += 1;
+      if (loads <= 2) await json(500, { message: 'down' })(route);
+      else await route.fallback();
+    });
+    await page.getByRole('link', { name: 'Ana Ruiz' }).click();
+    const section = page.getByRole('region', { name: 'Health information' });
+    await expect(section.getByText('Their health information couldn’t load just now.')).toBeVisible();
+    expect(health.seen).toEqual([]);
+    await section.getByRole('button', { name: 'Try again' }).click();
+    await expect(section.getByRole('heading', { name: 'Health information' })).toBeFocused();
+    await expect(section.getByText('Updated on 13 December 2026')).toBeVisible();
+    await expect.poll(() => health.seen).toEqual([{ client: ANA, seen_id: 12 }]);
+    // Refused: nothing changes, and the flag stays for next time.
+    await expect(page.getByText('Health info updated')).toBeVisible();
+  });
+
+  test('health information in Spanish, and first on the brief without the earlier versions', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('grw-prefs', JSON.stringify({ locale: 'es' }));
+    });
+    await openDetail(page, `/coach/clients/${ANA}`);
+    const section = page.getByRole('region', { name: 'Información de salud' });
+    await expect(section.getByText('Actualizado el 13 de diciembre de 2026')).toBeVisible();
+    await expect(section.getByRole('definition').first()).toHaveText('No · antes: Sí');
+    await expect(section.getByText('1 versión anterior')).toBeVisible();
+    await page.goto(`/coach/clients/${ANA}/brief`);
+    const brief = page.getByRole('region', { name: 'Información de salud' });
+    await expect(brief.getByText('Actualizado el 13 de diciembre de 2026')).toBeVisible();
+    await expect(brief.getByText('1 versión anterior')).toHaveCount(0);
+    // Before the fortnight: what keeps their practices safe comes first.
+    const order = await page.getByRole('heading', { level: 2 }).allTextContents();
+    expect(order.indexOf('Información de salud')).toBeLessThan(order.indexOf('Últimas dos semanas'));
+    await noSeriousAxeViolations(page);
   });
 });

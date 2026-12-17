@@ -1044,6 +1044,46 @@
     font-size: var(--text-secondary);
     line-height: var(--leading-secondary);
   }
+  .client-health-answers {
+    display: grid;
+    gap: var(--space-2);
+    margin-block-start: var(--space-2);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .client-health-answers dt,
+  .client-health-was,
+  .client-health-none {
+    color: var(--color-muted);
+  }
+  .client-health-words {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+  .client-health-earlier {
+    margin-block-start: var(--space-4);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .client-health-earlier > summary {
+    display: flex;
+    align-items: center;
+    min-block-size: var(--tap-min);
+    inline-size: fit-content;
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    cursor: pointer;
+    border-radius: var(--radius-control);
+  }
+  .client-health-earlier > ol {
+    display: grid;
+    gap: var(--space-4);
+  }
+  .client-health-earlier li {
+    padding-block-start: var(--space-4);
+    border-block-start: var(--hairline) solid var(--color-rule);
+  }
   .client-notes-list {
     display: grid;
     gap: var(--space-4);

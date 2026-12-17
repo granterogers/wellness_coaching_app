@@ -227,5 +227,24 @@
     "saidMore_one": "Y {{count}} más en la app, en su página.",
     "saidMore_other": "Y {{count}} más en la app, en su página.",
     "notes": "Tus notas"
+  },
+  "health": {
+    "title": "Información de salud",
+    "loading": "Cargando su información de salud",
+    "loadFailed": "Su información de salud no se pudo cargar ahora.",
+    "none": "Todavía no ha respondido las preguntas de salud.",
+    "shared": "Respondido el {{day}}",
+    "updated": "Actualizado el {{day}}",
+    "injury": "Una lesión o un dolor que limita cómo se mueve",
+    "condition": "Una afección de salud que conviene saber",
+    "pregnant": "Embarazo",
+    "details": "En sus palabras",
+    "detailsNone": "No añadió nada",
+    "detailsChanged": "ha cambiado",
+    "yes": "Sí",
+    "no": "No",
+    "was": "antes: {{answer}}",
+    "earlier_one": "{{count}} versión anterior",
+    "earlier_other": "{{count}} versiones anteriores"
   }
 }

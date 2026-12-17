@@ -289,7 +289,10 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       feeling; today counts once something is done), the practice slipping (due 4+ times in 28 days,
       done at most half), their words, the latest reflection, the coach's last three notes (long
       ones cut short); prints as ink on paper in either theme, named after the client. Next session and the screening join it with Phase 6 and screening versions
-- [ ] Client detail, next: screening versions + `mark_health_seen`. Session notes wait for Phase 6
+- [x] Client detail: health information (current answers, each change shown as "was Yes", earlier
+      versions behind a disclosure); opening it while "Health info updated" is raised calls
+      `mark_health_seen` with the version shown, then the flag clears. Also first on the brief
+- [ ] Client detail, next: session notes wait for Phase 6
 - [x] Bundle: the coach's strings moved to `src/coach/locales/` and load with the coach chunk
       (initial client JS 168.9 → 163.9 of 170 KB); the parity check reads both and refuses a
       `coach.*` key used outside `src/coach`
@@ -336,8 +339,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] With coach sign-in: `/join` opened while someone else is signed in (shared device) should
       not silently drop the invite's `#email`
 - [ ] Me: "Update my health information" (new screening version, same consent rules)
-- [ ] Coach client detail: current screening plus earlier versions
-- [ ] Roster flag "Health info updated": latest version is not the first and its id is above
+- [x] Coach client detail: current screening plus earlier versions
+- [x] Roster flag "Health info updated": latest version is not the first and its id is above
       `coach_health_reviews.seen_screening_id`; opening the health section calls
       `mark_health_seen(client, <id shown>)`
 - [ ] Prompt the client to review their screening when a new programme starts
