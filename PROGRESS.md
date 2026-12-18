@@ -296,7 +296,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Bundle: the coach's strings moved to `src/coach/locales/` and load with the coach chunk
       (initial client JS 168.9 → 163.9 of 170 KB); the parity check reads both and refuses a
       `coach.*` key used outside `src/coach`
-- [ ] Programme editor, practice library, client management, usage panel; coach e2e + axe
+- [x] Practice library (`/coach/library`): practices by type in English and Spanish, templates
+      first, archived apart; add (from a template too), edit, archive, restore, delete one no
+      programme used; a practice a started programme uses keeps its type and length (the guard's
+      refusal is named). `src/shared/library.ts` + property tests, `e2e/library.spec.ts` + axe
+- [ ] Programme editor, client management, usage panel; coach e2e + axe
 - [x] Points rules (`src/shared/points.ts`, property tests): points per practice, partial, feeling,
       note, full day, rest day, reflection; levels; weekly, protected daily, classic daily or no
       streak; milestones; points for a tick. DECISIONS 2026-12-17 has the numbers
