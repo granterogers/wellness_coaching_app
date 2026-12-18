@@ -22,7 +22,32 @@ test.beforeAll(() => {
   applyFixture();
 });
 
+// The fixture client's day is Europe/London's, and the server decides which day a tick counts for.
+// A test that runs across midnight would tick one day and read the next, so none starts in the
+// last two minutes of the day: it waits until the new day has begun.
+const MIDNIGHT_MARGIN_MS = 120_000;
+
+/** Milliseconds until the next midnight in London. */
+function untilLondonMidnight(now: Date): number {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/London',
+    hour: 'numeric',
+    minute: 'numeric',
+    second: 'numeric',
+    hourCycle: 'h23',
+  }).formatToParts(now);
+  const part = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+  const elapsed = ((part('hour') * 60 + part('minute')) * 60 + part('second')) * 1000 + now.getMilliseconds();
+  return 86_400_000 - elapsed;
+}
+
 test.beforeEach(async () => {
+  const left = untilLondonMidnight(new Date());
+  if (left < MIDNIGHT_MARGIN_MS) {
+    const wait = left + 5_000;
+    test.info().setTimeout(test.info().timeout + wait);
+    await new Promise((resolve) => setTimeout(resolve, wait));
+  }
   await clearTicks();
 });
 
