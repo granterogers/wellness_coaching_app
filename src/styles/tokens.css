@@ -82,6 +82,7 @@
   --radius-sheet: 28px;
   --radius-pill: 999px;
   --hairline: 1px;
+  --underline-current: 2px; /* the line under the coach area being shown */
   --focus-ring: 2px;
   --focus-offset: 2px;
   --tap-min: 44px;

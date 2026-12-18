@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Route, Routes } from 'react-router';
+import { NavLink, Route, Routes } from 'react-router';
 import { signOut } from '@/adapters/auth';
 import { Brand } from '@/ui/Brand';
 import { Button } from '@/ui/Button';
@@ -9,6 +9,8 @@ import { CoachGate, toCoachSignIn } from './CoachGate';
 import { InviteForm } from './InviteForm';
 import { ClientBrief } from './client/ClientBrief';
 import { ClientDetail } from './client/ClientDetail';
+import { Library } from './library/Library';
+import { PracticeEditor } from './library/PracticeEditor';
 import { useRosterLive } from './roster/data';
 import './i18n';
 import { RosterPanel } from './roster/Roster';
@@ -29,6 +31,14 @@ function CoachShell() {
     <>
       <header className="coach-bar">
         <Brand />
+        <nav className="coach-nav" aria-label={t('coach.nav.label')}>
+          <NavLink to="/coach" end className="coach-nav-link">
+            {t('coach.nav.clients')}
+          </NavLink>
+          <NavLink to="/coach/library" className="coach-nav-link">
+            {t('coach.nav.library')}
+          </NavLink>
+        </nav>
         <Button variant="quiet" onClick={() => void signOut(toCoachSignIn)}>
           {t('coach.signOut')}
         </Button>
@@ -37,6 +47,9 @@ function CoachShell() {
         <Route index element={<CoachHome />} />
         <Route path="clients/:clientId" element={<ClientDetail />} />
         <Route path="clients/:clientId/brief" element={<ClientBrief />} />
+        <Route path="library" element={<Library />} />
+        <Route path="library/new" element={<PracticeEditor />} />
+        <Route path="library/:practiceId" element={<PracticeEditor />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
     </>
