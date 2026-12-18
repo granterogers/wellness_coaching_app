@@ -48,7 +48,7 @@ export function PointsSection({
   const editable = status === 'active' || status === 'paused';
   // A start after today (the client's zone moved west since) has nothing to score yet.
   const figures = seesLogs && startedOn !== null && startedOn <= today;
-  const settings = useCoachGameSettings(clientId, editable || figures);
+  const settings = useCoachGameSettings(clientId, editable || figures, status === 'ended');
   const history = useCoachHistory(clientId, startedOn, today, figures);
   const save = useSaveGameSettings(clientId);
   // The coach's unsaved choice; null shows what's stored.

@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { localUserId } from '@/adapters/auth';
 import { supabase } from '@/adapters/supabase';
 import { queryClient } from '@/app/queryClient';
 import type { GameSettings, ProgressDay, StreakMode } from '@/shared/points';
@@ -21,12 +22,38 @@ const historyKey = (clientId: string) => [...POINTS_KEY, clientId, 'history'] as
 /** History changes slowly for the coach's purposes; it's read again on opening the page after this. */
 const HISTORY_STALE_MS = 5 * 60_000;
 
-/** The client's streak settings, as stored (defaults when the coach hasn't set any). */
-export function useCoachGameSettings(clientId: string, enabled: boolean) {
+/**
+ * The client's streak settings, as stored (defaults when the coach hasn't set any). For an ended
+ * link, the ones in force when it ended, which the database kept on the link: the client's own
+ * settings are only an open link's coach's to read.
+ */
+export function useCoachGameSettings(clientId: string, enabled: boolean, ended: boolean) {
   return useQuery({
-    queryKey: settingsKey(clientId),
+    queryKey: [...settingsKey(clientId), ended],
     queryFn: async (): Promise<GameSettings> => {
       const sb = await supabase();
+      if (ended) {
+        const coach = localUserId();
+        if (coach === null) throw new PointsLoadFailed('session');
+        const link = await sb
+          .from('coach_clients')
+          .select('ended_streak_mode, ended_weekly_target, ended_pause_days')
+          .eq('coach_id', coach)
+          .eq('client_id', clientId)
+          .maybeSingle<{
+            ended_streak_mode: unknown;
+            ended_weekly_target: unknown;
+            ended_pause_days: unknown;
+          }>();
+        if (link.error) throw new PointsLoadFailed('settings');
+        return settingsFrom(
+          link.data && {
+            streak_mode: link.data.ended_streak_mode,
+            weekly_target: link.data.ended_weekly_target,
+            pause_days: link.data.ended_pause_days,
+          },
+        );
+      }
       const row = await sb
         .from('client_settings')
         .select('streak_mode, weekly_target, pause_days')
@@ -121,7 +148,8 @@ export function useSaveGameSettings(clientId: string) {
     onSuccess: (result, s) => {
       // Shown at once as stored (the form goes back to it), then read again to be sure.
       if (result === 'saved')
-        queryClient.setQueryData<GameSettings>(settingsKey(clientId), {
+        // Saving needs an open link, whose settings are the client's own (not an ended link's).
+        queryClient.setQueryData<GameSettings>([...settingsKey(clientId), false], {
           streak: s.mode,
           weeklyTarget: s.target,
           pauseDays: s.pauses,

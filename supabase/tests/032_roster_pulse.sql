@@ -3,7 +3,7 @@
 -- Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(39);
+select plan(40);
 
 -- Coach X: A (active, both consents), P (paused), B (active, health consent withdrawn),
 -- C (invited), E (ended), V (active, no voice-note consent), W (active, voice-note consent withdrawn
@@ -217,6 +217,10 @@ select is(array[pg_temp.pulses($$ insert into public.consents (user_id, kind, gr
                 pg_temp.pulses($$ update public.profiles set full_name = 'Eve' where id = '00000000-0000-4000-8000-0000000032a5' $$,
                                 '00000000-0000-4000-8000-0000000032a5')],
   array[1, 1]::bigint[], 'an ended link''s coach hears a consent withdrawal and a profile change');
+select is(pg_temp.pulses($$ insert into public.consents (user_id, kind, granted, policy_version) values
+                           ('00000000-0000-4000-8000-0000000032a5', 'reminders', false, '2026-12') $$,
+                         '00000000-0000-4000-8000-0000000032a5'),
+  0::bigint, 'but nothing of a reminders change, a kind of consent they don''t read');
 
 -- Receiving: only the coach, at AAL2, on their own topic.
 create function pg_temp.receives(claims jsonb, topic text, as_role text default 'authenticated') returns boolean language plpgsql as $$
