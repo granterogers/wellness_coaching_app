@@ -260,3 +260,9 @@ false })` gives a client who hasn't been through it. No test or assertion change
   the client's screening versions, so `openDetail` routes `screenings` and `mark_health_seen` and
   returns their state (`health`), added to its one return line (one changed line). Every existing
   assertion unchanged; four tests added.
+- 2026-12-18 · `supabase/tests/030_rls_fuzz.sql` (PR `claude/ended-coach-consents`). The rule changed:
+  an ended link's coach reads consent events stamped before the link ended, and the client's
+  settings only while no later coach has taken the client on (was: everything while ended). The
+  oracle's one line for settings and consents becomes those rules (one changed line, rules added),
+  and a fixture adds a consent event Nuno makes after his link ends. Each old policy, put back, fails
+  the read check.

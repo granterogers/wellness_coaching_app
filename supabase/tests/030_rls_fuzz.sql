@@ -68,6 +68,14 @@ set local session_replication_role = origin;
 -- Nuno's coaching with C1 ends today: read-only from here.
 update public.coach_clients set status = 'ended', ends_on = current_date
  where coach_id = '11111111-1111-4111-8111-000000000001' and client_id = '11111111-1111-4111-8111-000000000105';
+-- An hour after it ended Nuno turns reminders off: a consent event C1 no longer reads (stamped by
+-- hand, as the stamp is now() and the link ended now()).
+insert into public.consents (user_id, kind, granted, policy_version) values
+  ('11111111-1111-4111-8111-000000000105', 'reminders', false, '2026-12');
+set local session_replication_role = replica;
+update public.consents set withdrawn_at = now() + interval '1 hour'
+ where user_id = '11111111-1111-4111-8111-000000000105' and kind = 'reminders' and not granted;
+set local session_replication_role = origin;
 -- C2's old programme for Ana, with a practice and a tick.
 insert into public.practices (id, coach_id, type, title_en, title_es, duration_min) values
   ('00000000-0000-4000-8000-0000000030f2', '00000000-0000-4000-8000-0000000030c2', 'yoga', 'Old flow', 'Flujo antiguo', 15);
@@ -217,6 +225,11 @@ create function pg_temp.while_coached(coach uuid, f fuzz_row) returns boolean la
     from public.coach_clients c where c.coach_id = coach and c.client_id = f.owner and c.status = 'ended'
 $$;
 
+-- When this coach's link with the client ended (null unless it has).
+create function pg_temp.ended_at(coach uuid, client uuid) returns timestamptz language sql stable as $$
+  select c.ended_at from public.coach_clients c where c.coach_id = coach and c.client_id = client and c.status = 'ended'
+$$;
+
 -- May this actor see this row? From the rules (docs/ARCHITECTURE.md), not from the policies.
 create function pg_temp.may_see(a fuzz_actor, f fuzz_row) returns boolean language plpgsql stable as $$
 declare st text;
@@ -262,7 +275,24 @@ begin
                                                 and c.status <> 'withdrawn'));
   end if;
   if st not in ('active', 'paused', 'ended') then return false; end if;
-  if f.rel in ('public.client_settings', 'public.consents', 'public.current_consents') then return true; end if;
+  -- Settings and consents: an ended link's coach reads consent events stamped before it ended, and
+  -- the settings row only while no later coach has taken the client on (one who could change them).
+  if f.rel = 'public.client_settings' then
+    return st <> 'ended' or not exists (
+      select 1 from public.coach_clients mine join public.coach_clients later on later.client_id = mine.client_id
+       where mine.coach_id = a.id and mine.client_id = f.owner and later.coach_id <> a.id
+         and (later.status in ('active', 'paused') or (later.status = 'ended' and later.ended_at > mine.ended_at)));
+  end if;
+  if f.rel = 'public.consents' then
+    return st <> 'ended' or coalesce((f.row_data ->> 'granted_at')::timestamptz, (f.row_data ->> 'withdrawn_at')::timestamptz)
+                            < pg_temp.ended_at(a.id, f.owner);
+  end if;
+  if f.rel = 'public.current_consents' then
+    return st <> 'ended' or exists (
+      select 1 from public.consents c
+       where c.user_id = f.owner and c.kind = f.row_data ->> 'kind'
+         and coalesce(c.granted_at, c.withdrawn_at) < pg_temp.ended_at(a.id, f.owner));
+  end if;
   -- Health data: only with health-data consent.
   if not pg_temp.agreed(f.owner, 'health_data') then return false; end if;
   if f.rel = 'public.completions' then return f.coach = a.id; end if;
