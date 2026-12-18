@@ -360,6 +360,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
   (keyed by runner image and Playwright version) with apt retries and timeouts. Caches saved on a PR
   branch are only visible to that PR, so after a Playwright or runner-image change, run CI once on
   `main` (workflow_dispatch) to fill the shared caches.
+- The live tick tests run against the real clock, and the fixture client's day is London's: a run
+  at 00:00 UTC (PR #59, 2026-12-18) ticked one day and looked for the sheet on the next. They now
+  wait out the last two minutes of London's day before each test.
 
 ## Diagnoses (failures after 3 attempts)
 
