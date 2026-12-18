@@ -743,4 +743,3 @@ including the game settings a later coach chose. Now:
 - Realtime follows: no pulse to an ended link's coach for a reminders change.
 - Open question for the coach (pre-existing): a client who withdrew health-data consent and agrees
   again for a new coach also re-opens a former coach's view of their own time.
-
