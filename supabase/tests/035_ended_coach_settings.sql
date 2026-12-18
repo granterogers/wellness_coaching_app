@@ -3,7 +3,7 @@
 -- the client's settings row. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(20);
+select plan(21);
 
 -- Coach E coached K in the first half of 2025; coach N has coached K since August 2025.
 -- E coaches L now; the link ends below. N invited P, who never accepted, then withdrew it.
@@ -69,6 +69,12 @@ update public.coach_clients set ended_streak_mode = 'none'
 select is((select ended_streak_mode from public.coach_clients
             where coach_id = '00000000-0000-4000-8000-0000000035c0' and client_id = '00000000-0000-4000-8000-0000000035a1'),
   null, 'an open link can''t be given kept settings, even as postgres');
+-- With triggers off the constraint still holds: kept settings belong to ended links only.
+set local session_replication_role = replica;
+select throws_ok($$ update public.coach_clients set ended_streak_mode = 'none', ended_weekly_target = 5, ended_pause_days = 2
+                     where coach_id = '00000000-0000-4000-8000-0000000035c0' and client_id = '00000000-0000-4000-8000-0000000035a1' $$,
+  '23514', null, 'the constraint, not only the trigger, keeps kept settings to ended links');
+set local session_replication_role = origin;
 
 -- Coach E, both links ended.
 select pg_temp.as_coach('00000000-0000-4000-8000-0000000035e0', 'aal2');

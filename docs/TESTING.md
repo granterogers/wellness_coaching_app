@@ -121,7 +121,8 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
 - two screening versions based on the same version: one lands, the other fails with PT409.
 - `invite_client` vs `invite_client` for the same person (2026-12-15): the second waits for the
   first's lock, then returns the same `invited_at`, so both emails carry one idempotency key.
-- `set_game_settings` vs ending the link (2026-12-17): the ending waits for the settings write.
+- `set_game_settings` vs ending the link (2026-12-18): the ending waits for the settings write, and
+  the link keeps the settings just written (`ended_*`).
 - `invite_client` (resend) vs the client's first sign-in (2026-12-15): the sign-in waits for the
   resend, then activates; a resend after that returns `active`.
 
