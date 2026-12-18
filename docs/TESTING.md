@@ -45,11 +45,11 @@ the repository owner applied them outside the Claude GitHub App (verified via th
 
 `supabase/tests/030_rls_fuzz.sql` checks zero cross-client access from every side, over the seeded
 data plus fixtures: a second coach with their own client and a link with Ana that ended in 2025 (with
-rows from then), a coach with no clients who withdrew an invite, a client with no rows, an ended link,
-a paused link and withdrawn consent. Actors: every client at both AALs, a token whose account is
+rows from then), a coach with no clients who withdrew an invite, a client with no rows, an ended link
+(with a reminders change after it ended), a paused link and withdrawn consent. Actors: every client at both AALs, a token whose account is
 gone, both coaches at AAL1 and AAL2, the coach with no clients and anon. What each may see or write
 comes from an oracle in the test, written from the rules in `ARCHITECTURE.md`, not from the policies:
-link states, consent, an ended link's window, and clients writing health data only while coaching is
+link states, consent (and which kinds an ended link's coach reads), an ended link's window, and clients writing health data only while coaching is
 open and with consent.
 
 - Reads are exhaustive: every actor reads every relation; nothing outside the oracle comes back.

@@ -45,14 +45,13 @@ export function useCoachGameSettings(clientId: string, enabled: boolean, ended: 
             ended_weekly_target: unknown;
             ended_pause_days: unknown;
           }>();
-        if (link.error) throw new PointsLoadFailed('settings');
-        return settingsFrom(
-          link.data && {
-            streak_mode: link.data.ended_streak_mode,
-            weekly_target: link.data.ended_weekly_target,
-            pause_days: link.data.ended_pause_days,
-          },
-        );
+        // An ended link always keeps its settings: no row means the link isn't this coach's to read.
+        if (link.error || link.data === null) throw new PointsLoadFailed('settings');
+        return settingsFrom({
+          streak_mode: link.data.ended_streak_mode,
+          weekly_target: link.data.ended_weekly_target,
+          pause_days: link.data.ended_pause_days,
+        });
       }
       const row = await sb
         .from('client_settings')
@@ -60,6 +59,13 @@ export function useCoachGameSettings(clientId: string, enabled: boolean, ended: 
         .eq('client_id', clientId)
         .maybeSingle<{ streak_mode: unknown; weekly_target: unknown; pause_days: unknown }>();
       if (row.error) throw new PointsLoadFailed('settings');
+      if (row.data === null) {
+        // Made at sign-up, so none means the link is no longer open (ended or gone): the page reads
+        // its status again, and an ended link then reads the settings it kept. Never the defaults
+        // as if stored.
+        void queryClient.invalidateQueries({ queryKey: clientKey(clientId) });
+        throw new PointsLoadFailed('settings');
+      }
       return settingsFrom(row.data);
     },
     enabled,
@@ -154,10 +160,12 @@ export function useSaveGameSettings(clientId: string) {
           weeklyTarget: s.target,
           pauseDays: s.pauses,
         });
-      // Only the settings: the history doesn't depend on them (points are scored here).
-      void queryClient.invalidateQueries({ queryKey: settingsKey(clientId) });
-      // Refused: the link may have ended or paused elsewhere; the page reads its status again.
-      if (result === 'refused') void queryClient.invalidateQueries({ queryKey: clientKey(clientId) });
+      // Refused: the link may have ended elsewhere; the page reads its status again, and an ended
+      // link reads the settings it kept (the client's own would no longer come back). Otherwise only
+      // the settings: the history doesn't depend on them (points are scored here).
+      void queryClient.invalidateQueries({
+        queryKey: result === 'refused' ? clientKey(clientId) : settingsKey(clientId),
+      });
     },
   });
 }
