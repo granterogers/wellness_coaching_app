@@ -256,3 +256,7 @@ false })` gives a client who hasn't been through it. No test or assertion change
   others MP4 (lines added). Same notes otherwise; every assertion unchanged. One test added.
 - 2026-12-17 · `scripts/checks/checks.test.ts` (PR `claude/coach-strings-lazy`). The import line also
   names the new `coachKeysOutsideCoach` (one changed line); every existing test unchanged, one added.
+- 2026-12-17 · `e2e/client-detail.spec.ts` (PR `claude/coach-health`). The page and the brief now read
+  the client's screening versions, so `openDetail` routes `screenings` and `mark_health_seen` and
+  returns their state (`health`), added to its one return line (one changed line). Every existing
+  assertion unchanged; four tests added.

@@ -227,5 +227,26 @@
     "saidMore_one": "And {{count}} more in the app, on their page.",
     "saidMore_other": "And {{count}} more in the app, on their page.",
     "notes": "Your notes"
+  },
+  "health": {
+    "title": "Health information",
+    "loading": "Loading their health information",
+    "loadFailed": "Their health information couldn’t load just now.",
+    "none": "They haven’t answered the health questions yet.",
+    "shared": "Answered on {{day}}",
+    "updated": "Updated on {{day}}",
+    "injury": "An injury, or pain that limits how they move",
+    "condition": "A health condition to know about",
+    "pregnant": "Pregnant",
+    "details": "What they added",
+    "detailsNone": "Nothing added",
+    "detailsChanged": "changed",
+    "yes": "Yes",
+    "no": "No",
+    "was": "was {{answer}}",
+    "earlier_one": "{{count}} earlier version",
+    "earlier_other": "{{count}} earlier versions",
+    "hideEarlier_one": "Hide the earlier version",
+    "hideEarlier_other": "Hide the {{count}} earlier versions"
   }
 }

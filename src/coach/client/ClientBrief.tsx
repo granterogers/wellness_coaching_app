@@ -8,6 +8,7 @@ import { Button } from '@/ui/Button';
 import { EmptyState, ErrorState, Skeleton } from '@/ui/States';
 import { FlagList, LastActive, Programme, formatMood } from '../roster/Roster';
 import { dayFormat } from './ClientDetail';
+import { HealthSection } from './HealthSection';
 import { ClientNotFound, useClientDetail, type ClientDetailData } from './data';
 import { useCoachNotes } from './notes';
 
@@ -138,6 +139,16 @@ function Brief({ data, clientId }: { data: ClientDetailData; clientId: string })
         </>
       ) : (
         <>
+          {/* What keeps their practices safe comes first. */}
+          <HealthSection
+            key={clientId}
+            clientId={clientId}
+            updated={summary.healthUpdated}
+            timeZone={summary.timeZone}
+            showEarlier={false}
+            className="brief-section"
+          />
+
           <section className="brief-section" aria-labelledby="brief-fortnight">
             <h2 id="brief-fortnight" className="client-label">
               {t('coach.brief.fortnight')}

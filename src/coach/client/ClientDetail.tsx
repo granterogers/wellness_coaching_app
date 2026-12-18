@@ -28,6 +28,7 @@ import { addDays, daysBetween, type LocalDate } from '@/shared/time';
 import { FlagList, LastActive, Programme, formatMood } from '../roster/Roster';
 import { useOverflows } from '../useOverflows';
 import { ClientNotFound, useClientDetail, useMarkHeard, type ClientDetailData } from './data';
+import { HealthSection } from './HealthSection';
 import { NotesSection } from './NotesSection';
 import { PointsSection } from './PointsSection';
 import { VoicePlayer } from './VoicePlayer';
@@ -192,7 +193,15 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
               {points}
             </div>
             <div className="client-side">
-              {/* The coach's own notes first: what they want in mind before what was sent. */}
+              {/* Their health answers first, then the coach's own notes: what to have in mind before
+                  what was sent. */}
+              <HealthSection
+                key={clientId}
+                clientId={clientId}
+                updated={summary.healthUpdated}
+                timeZone={summary.timeZone}
+                showEarlier
+              />
               {notes}
               <FeedSection
                 days={feed(
