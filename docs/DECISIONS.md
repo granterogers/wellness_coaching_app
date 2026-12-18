@@ -559,7 +559,7 @@ screenings, rest days, feedback, reflections and voice notes, `coach_hears_voice
 gone. Ending or withdrawing a link now ends the coach's live programmes in a trigger, not only in
 `set_client_status`, so ticks and feedback on them can't change afterwards. There is no lower
 bound: a former coach keeps the history they could read while coaching, including what came before
-them. Consent, settings and the profile stay readable, as before.
+them. Consent, settings and the profile stay readable, as before (narrowed on 2026-12-18, below).
 
 ## 2026-12-16 · A double tap ticks once
 
@@ -607,7 +607,8 @@ client and no row. The triggers are per statement, so a bulk write sends one pul
 update that changes nothing (besides `updated_at`) sends none. A pulse goes only to coaches who could
 read the change: an active or paused link, health consent for health rows, and for voice notes also
 voice-note consent and a note recorded outside a withdrawn voice consent; consent changes reach
-coaches of open and ended links (a withdrawal hides the client's data from either roster), profile
+coaches of open links, and of ended links for health-data and voice-note consent only (a withdrawal
+hides the client's data from either roster; since 2026-12-18), profile
 changes (name, time zone) also an invite's coach, link changes the link's coach. An invite's or an
 ended link's coach gets no health pulse, and a coach whose invite was withdrawn hears nothing. Only that coach at AAL2 may receive on the topic (a policy on `realtime.messages`
 that also checks the topic being joined is the coach's own), and nobody may send on it. Pulses are
@@ -689,7 +690,8 @@ and the rules live in `src/shared` with property tests like the other domain log
   a retick never repeat one, and a mark passed overnight still shows.
 - Stored (2026-12-17): the coach's choices are three columns on `client_settings` (streak mode,
   weekly target, pause days), written only through `set_game_settings` (coach at AAL2, active or
-  paused link); the client reads them and can't change them. Points have no table: the app scores
+  paused link); the client reads them and can't change them. When a link ends they are kept on it
+  (`coach_clients.ended_*`, 2026-12-18), and its coach reads those. Points have no table: the app scores
   `progress_days` (one row per day, up to 366 a call, through the caller's RLS). A day when logging
   was paused all day (health-data consent withdrawn, in the client's zone) comes back with nothing
   due (and a tick or rest day backfilled for it later scores nothing), so it reads as nothing asked.
@@ -722,3 +724,22 @@ and the rules live in `src/shared` with property tests like the other domain log
   only by them, so this is not worth an RPC.
 - Notes are not in `export_my_data` (they are the coach's, not the client's). A subject access
   request would need them exported by hand: open with the coach (PROGRESS).
+
+## 2026-12-18 · What a former coach reads of consents and settings
+
+Until now a coach whose link had ended read every consent event and the client's current settings,
+including the game settings a later coach chose. Now:
+
+- **Consents:** the health-data and voice-note events, whenever made, and never reminders. Those
+  two decide what the former coach may still read of their own time, so a withdrawal reads the same
+  on the roster as in the data it hides. A first version windowed consents by `ended_at`; the RLS
+  audit showed the roster then said "consent given" while the logs were hidden.
+- **Settings:** the game settings in force when the link ends are kept on the link
+  (`ended_streak_mode`, `ended_weekly_target`, `ended_pause_days`, set by the trigger that stamps
+  `ended_at`, tied to `status = 'ended'` by a check). The former coach reads those, and their points
+  for their time are scored as the client saw them; `client_settings` is read only by an open
+  link's coach. A first version let the former coach read the row until a later coach took the
+  client on, which told them when the client moved on and scored by defaults after it.
+- Realtime follows: no pulse to an ended link's coach for a reminders change.
+- Open question for the coach (pre-existing): a client who withdrew health-data consent and agrees
+  again for a new coach also re-opens a former coach's view of their own time.

@@ -68,6 +68,9 @@ set local session_replication_role = origin;
 -- Nuno's coaching with C1 ends today: read-only from here.
 update public.coach_clients set status = 'ended', ends_on = current_date
  where coach_id = '11111111-1111-4111-8111-000000000001' and client_id = '11111111-1111-4111-8111-000000000105';
+-- Then Nuno turns reminders off: a kind of consent C1 no longer reads.
+insert into public.consents (user_id, kind, granted, policy_version) values
+  ('11111111-1111-4111-8111-000000000105', 'reminders', false, '2026-12');
 -- C2's old programme for Ana, with a practice and a tick.
 insert into public.practices (id, coach_id, type, title_en, title_es, duration_min) values
   ('00000000-0000-4000-8000-0000000030f2', '00000000-0000-4000-8000-0000000030c2', 'yoga', 'Old flow', 'Flujo antiguo', 15);
@@ -262,7 +265,13 @@ begin
                                                 and c.status <> 'withdrawn'));
   end if;
   if st not in ('active', 'paused', 'ended') then return false; end if;
-  if f.rel in ('public.client_settings', 'public.consents', 'public.current_consents') then return true; end if;
+  -- Settings and consents: an ended link's coach reads the health-data and voice-note consents
+  -- (they decide what that coach still sees), not reminders, and not the settings (the game
+  -- settings in force when it ended are kept on the link).
+  if f.rel = 'public.client_settings' then return st <> 'ended'; end if;
+  if f.rel in ('public.consents', 'public.current_consents') then
+    return st <> 'ended' or f.row_data ->> 'kind' in ('health_data', 'voice_notes');
+  end if;
   -- Health data: only with health-data consent.
   if not pg_temp.agreed(f.owner, 'health_data') then return false; end if;
   if f.rel = 'public.completions' then return f.coach = a.id; end if;

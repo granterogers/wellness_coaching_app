@@ -264,6 +264,16 @@ async function openDetail(page: Page, path = '/coach', options: Options = {}) {
     route.fulfill({ status: 204 }),
   );
   await page.route(`${BACKEND}/rest/v1/coach_clients*`, json(200, []));
+  // Leo's link ended: the game settings it kept (the client's own are no longer the coach's to read).
+  await page.route(`${BACKEND}/rest/v1/coach_clients*`, async (route) => {
+    const url = new URL(route.request().url());
+    if (
+      url.searchParams.get('client_id') === `eq.${LEO}` &&
+      url.searchParams.get('select')?.includes('ended_')
+    )
+      await json(200, { ended_streak_mode: 'weekly', ended_weekly_target: 5, ended_pause_days: 2 })(route);
+    else await route.fallback();
+  });
   const voice = { notes: (options.voice ?? VOICE).map((v) => ({ ...v })) };
   // Every request the page makes to a table or RPC, with its query string (filters included).
   const asked: string[] = [];
@@ -826,6 +836,74 @@ test.describe('client detail', () => {
       'Streak when coaching ended',
     );
     await expect(page.getByRole('button', { name: 'Save streak type' })).toHaveCount(0);
+  });
+
+  test('points and streak: an ended link scores by the settings it kept, not the client’s now', async ({
+    page,
+  }) => {
+    const { asked } = await openDetail(page, '/coach');
+    await expect(page.getByRole('link', { name: 'Ana Ruiz' })).toBeVisible();
+    // The link kept a daily streak when it ended; the client's own settings (weekly) are another
+    // coach's to read now.
+    let kept = '';
+    await page.route(`${BACKEND}/rest/v1/coach_clients*`, async (route) => {
+      const url = new URL(route.request().url());
+      if (url.searchParams.get('client_id') === `eq.${LEO}`) {
+        kept = decodeURIComponent(url.search);
+        await json(200, { ended_streak_mode: 'daily', ended_weekly_target: 5, ended_pause_days: 2 })(route);
+      } else await route.fallback();
+    });
+    await page.goto(`/coach/clients/${LEO}`);
+    // Scored daily: 30 days in a row, each with its practice done; the points don't depend on it.
+    await expect(page.getByRole('region', { name: 'Points and streak' }).getByRole('definition')).toHaveText([
+      '4',
+      '615',
+      '30 days',
+      '30 days',
+      'Daily',
+    ]);
+    expect(kept).toContain(`coach_id=eq.${COACH_ID}`);
+    expect(asked.filter((a) => a.includes('client_settings') && a.includes(LEO))).toEqual([]);
+  });
+
+  test('points and streak: a save refused because the link just ended shows what the link kept', async ({
+    page,
+  }) => {
+    const { asked } = await openDetail(page, '/coach', { gameStatus: 403 });
+    await expect(page.getByRole('link', { name: 'Ana Ruiz' })).toBeVisible();
+    let ended = false;
+    await page.route(`${BACKEND}/rest/v1/coach_client_summary*`, async (route) => {
+      const id = new URL(route.request().url()).searchParams.get('client_id')?.replace('eq.', '');
+      const rows = SUMMARY.filter((r) => !id || r.client_id === id).map((r) =>
+        r.client_id === ANA && ended
+          ? { ...r, status: 'ended', ends_on: TODAY, ended_at: `${TODAY}T09:00:00Z`, programme_id: null }
+          : r,
+      );
+      await json(200, rows)(route);
+    });
+    await page.route(`${BACKEND}/rest/v1/coach_clients*`, async (route) => {
+      const url = new URL(route.request().url());
+      if (
+        url.searchParams.get('client_id') === `eq.${ANA}` &&
+        url.searchParams.get('select')?.includes('ended_')
+      )
+        await json(200, { ended_streak_mode: 'none', ended_weekly_target: 5, ended_pause_days: 2 })(route);
+      else await route.fallback();
+    });
+    await page.getByRole('link', { name: 'Ana Ruiz' }).click();
+    const section = page.getByRole('region', { name: 'Points and streak' });
+    await expect(section.getByRole('definition').nth(2)).toHaveText('13 weeks');
+    // The link ends elsewhere; the coach saves.
+    ended = true;
+    const before = asked.length;
+    await section.getByText('Off', { exact: true }).click();
+    await section.getByRole('button', { name: 'Save streak type' }).click();
+    await expect(section.getByRole('button', { name: 'Save streak type' })).toHaveCount(0);
+    // The figures as the ended link kept them: its streak type (Off), not the client's (Weekly).
+    await expect(section.getByRole('definition')).toHaveText(['8', '1,815', 'Off', 'Off']);
+    await expect(section.getByRole('term').nth(2)).toHaveText('Streak when coaching ended');
+    // The client's own settings are never read again once the save was refused.
+    expect(asked.slice(before).filter((a) => a.includes('GET /rest/v1/client_settings'))).toEqual([]);
   });
 
   test('points and streak: the history is read only within the link', async ({ page }) => {

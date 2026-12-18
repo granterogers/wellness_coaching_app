@@ -260,3 +260,10 @@ false })` gives a client who hasn't been through it. No test or assertion change
   the client's screening versions, so `openDetail` routes `screenings` and `mark_health_seen` and
   returns their state (`health`), added to its one return line (one changed line). Every existing
   assertion unchanged; four tests added.
+- 2026-12-18 · `supabase/tests/030_rls_fuzz.sql` (PR `claude/ended-coach-consents`). The rule changed:
+  an ended link's coach reads only the health-data and voice-note consents, and not the client's
+  settings (the game settings in force are kept on the link). The oracle's one line for settings and
+  consents becomes those rules (one changed line, rules added), and a fixture adds a reminders
+  change Nuno makes after his link ends. Each old policy, put back, fails the read check.
+- 2026-12-18 · `supabase/tests/032_roster_pulse.sql` (same PR). `plan` 39 → 40 for one added test: an
+  ended link's coach hears nothing of a reminders change (one changed line).

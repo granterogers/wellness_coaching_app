@@ -308,9 +308,13 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Points in the database: game settings on `client_settings` (coach-only `set_game_settings`)
       and `progress_days` (per-day counts, ≤366 days, paused-logging days ask nothing); pgTAP
       `026_points.sql` + fuzz
-- [ ] Follow-up (rls-auditor, pre-existing): `consents_select_coach` and
-      `client_settings_select_coach` aren't limited to before `ended_at`, so a former coach still
-      reads consent events and settings (now game settings too) a later coach set
+- [x] Follow-up (rls-auditor, pre-existing): an ended link's coach reads only the health-data and
+      voice-note consents (`app.coach_reads_consent`), and the game settings kept on the link as it
+      ended (`coach_clients.ended_*`), not `client_settings`; pulses follow. pgTAP `035`, fuzz
+      oracle + fixture, `032` (reminders), e2e (an ended link scores by its kept settings)
+- [ ] Ask the coach (pre-existing, rls-auditor): a client who withdrew health-data consent and later
+      agrees again for a new coach also re-opens a former coach's view of their own time. Should a
+      former coach's view stay closed after a withdrawal?
 - [x] Points on the client: Today's points line (+N as a practice is ticked), level as the
       orbit's halo, milestone cards once each, streak on Week, progress on Me; a lazy chunk that
       stays quiet if it fails; `src/shared/progress.ts` + `e2e/points.spec.ts`
