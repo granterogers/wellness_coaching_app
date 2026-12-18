@@ -642,6 +642,174 @@
     position: absolute;
   }
 
+  /* Coach bar: the two areas, as plain links; the current one carries the weight and the line. */
+  .coach-nav {
+    display: flex;
+    gap: var(--space-6);
+    margin-inline-end: auto;
+    margin-inline-start: var(--space-8);
+  }
+  .coach-nav-link {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--tap-min);
+    color: var(--color-muted);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    text-decoration: underline;
+    text-decoration-color: transparent;
+    text-underline-offset: 0.35em;
+    border-radius: var(--radius-control);
+  }
+  .coach-nav-link:hover {
+    color: var(--color-ink);
+    text-decoration-color: var(--color-rule-strong);
+  }
+  .coach-nav-link[aria-current='page'] {
+    color: var(--color-ink);
+    font-weight: 600;
+    text-decoration-color: var(--color-accent);
+    text-decoration-thickness: var(--underline-current);
+  }
+
+  /* Practice library: one list per type, a reading measure wide. */
+  .library {
+    max-inline-size: var(--coach-max);
+  }
+  .library > :not(.library-head) {
+    max-inline-size: var(--measure-roster);
+  }
+  .library-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    max-inline-size: var(--measure-roster);
+  }
+  .library-new {
+    text-decoration: none;
+  }
+  .library-intro {
+    margin-block-start: calc(-1 * var(--space-6));
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .library-notice {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .library-notice:empty {
+    position: absolute;
+  }
+  .library-group,
+  .library-archived {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .library-archived > summary {
+    min-block-size: var(--tap-min);
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    border-radius: var(--radius-control);
+  }
+  .library-list {
+    display: grid;
+    border-block-start: var(--hairline) solid var(--color-rule);
+  }
+  .library-row {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: var(--space-4);
+    padding-block: var(--space-3);
+    border-block-end: var(--hairline) solid var(--color-rule);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .library-tint {
+    display: grid;
+    place-items: center;
+    inline-size: var(--space-12);
+    block-size: var(--space-12);
+    border-radius: var(--radius-control);
+    color: var(--color-ink);
+  }
+  .library-names {
+    display: grid;
+    min-inline-size: 0;
+  }
+  .library-title {
+    justify-self: start;
+    color: var(--color-ink);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: var(--color-rule-strong);
+    text-underline-offset: 0.2em;
+    overflow-wrap: anywhere;
+    border-radius: var(--radius-control);
+  }
+  .library-title:hover {
+    text-decoration-color: var(--color-accent);
+  }
+  .library-facts {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+  }
+  .library-template {
+    color: var(--color-ink);
+    padding-inline: var(--space-2);
+    border: var(--hairline) solid var(--color-rule-strong);
+    border-radius: var(--radius-control);
+  }
+
+  /* Practice editor: the two languages side by side on desktop. */
+  .library-editor {
+    max-inline-size: var(--coach-max);
+  }
+  .library-editor > * {
+    max-inline-size: var(--measure-roster);
+  }
+  .library-form {
+    display: grid;
+    gap: var(--space-6);
+  }
+  .library-language {
+    display: grid;
+    gap: var(--space-4);
+    min-inline-size: 0;
+  }
+  .library-instructions {
+    resize: vertical;
+  }
+  .library-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4);
+  }
+  .library-lifecycle {
+    display: grid;
+    gap: var(--space-2);
+    padding-block-start: var(--space-6);
+    border-block-start: var(--hairline) solid var(--color-rule);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  @media (min-width: 64rem) {
+    .library-form {
+      grid-template-columns: 1fr 1fr;
+      column-gap: var(--space-8);
+    }
+    .library-wide {
+      grid-column: 1 / -1;
+    }
+  }
+
   /* Coach roster: a dense table (desktop-first), those needing attention first. Two type sizes:
      names in body, everything else secondary. */
   .roster {
