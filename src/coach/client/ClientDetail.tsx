@@ -32,6 +32,7 @@ import { HealthSection } from './HealthSection';
 import { ManageSection } from './ManageSection';
 import { NotesSection } from './NotesSection';
 import { PointsSection } from './PointsSection';
+import { SessionsSection } from './SessionsSection';
 import { VoicePlayer } from './VoicePlayer';
 
 /**
@@ -120,6 +121,15 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
   const notes = (
     <NotesSection key={clientId} clientId={clientId} status={status} programmeId={summary.programmeId} />
   );
+  const sessions = (
+    <SessionsSection
+      key={`sessions-${clientId}`}
+      clientId={clientId}
+      status={status}
+      name={entry.name ?? t('coach.programme.theClient')}
+      clientTimeZone={summary.timeZone}
+    />
+  );
   // Last in the side column: changing the link is rarer than anything above it.
   const manage = (
     <ManageSection
@@ -175,6 +185,7 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
               {points}
             </div>
             <div className="client-side">
+              {sessions}
               {notes}
               {manage}
             </div>
@@ -220,6 +231,7 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
                 timeZone={summary.timeZone}
                 showEarlier
               />
+              {sessions}
               {notes}
               <FeedSection
                 days={feed(

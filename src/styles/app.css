@@ -1731,6 +1731,73 @@
   .client-sub {
     color: var(--color-muted);
   }
+  /* Sessions: coming up, then past; each a time line, a quiet state line and its actions. */
+  .client-sessions-said:empty {
+    position: absolute;
+  }
+  .client-sessions-add {
+    justify-self: start;
+    margin-block-start: var(--space-4);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .client-sessions-group {
+    margin-block-start: var(--space-6);
+    color: var(--color-muted);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    font-weight: 400;
+  }
+  .client-sessions-list {
+    display: grid;
+    gap: var(--space-3);
+    margin-block-start: var(--space-2);
+  }
+  .client-session {
+    display: grid;
+    gap: var(--space-1);
+    padding-block-start: var(--space-3);
+    border-block-start: var(--hairline) solid var(--color-rule);
+  }
+  .client-session-time {
+    font-weight: 600;
+  }
+  .client-session-theirs,
+  .client-session-meta {
+    color: var(--color-muted);
+    font-weight: 400;
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .client-session-meta a {
+    color: var(--color-accent);
+  }
+  .client-sessions .btn {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .client-sessions .client-notes-actions > .btn-quiet:first-child {
+    margin-inline-start: calc(var(--space-3) * -1);
+  }
+  .client-sessions-form {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    gap: var(--space-3);
+    max-inline-size: var(--measure);
+    margin-block-start: var(--space-4);
+  }
+  .client-sessions-wide {
+    grid-column: 1 / -1;
+  }
+  /* Live regions stay in the page (so they announce) but take no room while empty. */
+  .client-sessions-form > .field-error:empty,
+  .client-sessions-form > .client-sub:empty {
+    position: absolute;
+  }
+  .client-sessions-more {
+    justify-self: start;
+    margin-inline-start: calc(var(--space-3) * -1);
+  }
   /* Shared states sit at the page's start and in its sizes (three per screen). */
   .client .state {
     justify-items: start;

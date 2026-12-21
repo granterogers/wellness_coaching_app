@@ -236,7 +236,71 @@ interface Options {
   noteLoads?: number[];
   /** Deleting a note matches nothing (RLS hid it). */
   noteDeleteRefused?: boolean;
+  /** The answers to adding sessions, one per add (then 201): `lost` commits, then the answer is lost. */
+  sessionAdds?: (201 | 403 | 'lost')[];
+  /** Changing a session: `refused` matches nothing (RLS hid it); `rule` is the guard's 23514. */
+  sessionChange?: 'refused' | 'rule';
 }
+
+/**
+ * Sessions around the fixed now (Wednesday 16 December, 12:00 UTC), for Ana unless named: one to
+ * come by hand with a link, a Calendly booking, one past and never marked, one completed with a
+ * note, one cancelled, a superseded booking (never listed) and three older ones; Leo's (ended) last.
+ */
+const SESSION_NOW = Date.parse('2026-12-16T12:00:00Z');
+const sessionAt = (hours: number) => new Date(SESSION_NOW + hours * 3_600_000).toISOString();
+const sessionRows = () =>
+  [
+    {
+      id: 's-up',
+      client_id: ANA,
+      at: 46,
+      status: 'scheduled',
+      source: 'manual',
+      url: 'https://meet.example.test/ana',
+    },
+    {
+      id: 's-cal',
+      client_id: ANA,
+      at: 141,
+      status: 'scheduled',
+      source: 'calendly',
+      url: 'https://meet.example.test/cal',
+    },
+    { id: 's-mark', client_id: ANA, at: -26, status: 'scheduled', source: 'manual', url: null },
+    {
+      id: 's-done',
+      client_id: ANA,
+      at: -170,
+      status: 'completed',
+      source: 'manual',
+      url: null,
+      note: 'Knee better.',
+    },
+    { id: 's-off', client_id: ANA, at: -338, status: 'cancelled', source: 'manual', url: null },
+    { id: 's-sup', client_id: ANA, at: -340, status: 'superseded', source: 'calendly', url: null },
+    { id: 's-old1', client_id: ANA, at: -506, status: 'completed', source: 'manual', url: null },
+    { id: 's-old2', client_id: ANA, at: -674, status: 'completed', source: 'manual', url: null },
+    { id: 's-old3', client_id: ANA, at: -842, status: 'completed', source: 'manual', url: null },
+    {
+      id: 's-leo',
+      client_id: LEO,
+      at: -1600,
+      status: 'completed',
+      source: 'manual',
+      url: null,
+      note: 'Last one.',
+    },
+  ].map((r) => ({
+    id: r.id,
+    client_id: r.client_id,
+    starts_at: sessionAt(r.at),
+    ends_at: sessionAt(r.at + 50 / 60),
+    status: r.status,
+    source: r.source,
+    meeting_url: r.url,
+    note: r.note ?? null,
+  }));
 
 /** Thirty seconds of silence as a WAV (8 kHz, 16-bit mono): something every browser can play. */
 function silence(): Buffer {
@@ -556,10 +620,119 @@ async function openDetail(page: Page, path = '/coach', options: Options = {}) {
       });
     }),
   );
+  // Sessions and the coach's notes on them, as PostgREST answers them (notes embedded as a list).
+  const sessions = {
+    rows: sessionRows(),
+    added: [] as Record<string, unknown>[],
+    changed: [] as { id: string; values: Record<string, unknown> }[],
+    noteWrites: [] as { method: string; session: string; body?: unknown }[],
+    adds: [...(options.sessionAdds ?? [])],
+  };
+  await page.route(
+    `${BACKEND}/rest/v1/sessions*`,
+    record(async (route) => {
+      const req = route.request();
+      const url = new URL(req.url());
+      if (req.method() === 'POST') {
+        const body = req.postDataJSON() as Record<string, string | null>;
+        sessions.added.push(body);
+        if (sessions.rows.some((r) => r.id === body.client_generated_id)) {
+          await json(409, { code: '23505', message: 'duplicate key value' })(route);
+          return;
+        }
+        const answer = sessions.adds.shift() ?? 201;
+        if (answer === 403) {
+          await json(403, { code: '42501', message: 'new row violates row-level security policy' })(route);
+          return;
+        }
+        sessions.rows.push({
+          id: String(body.client_generated_id),
+          client_id: String(body.client_id),
+          starts_at: String(body.starts_at),
+          ends_at: String(body.ends_at),
+          status: 'scheduled',
+          source: 'manual',
+          meeting_url: body.meeting_url ?? null,
+          note: null,
+        });
+        if (answer === 'lost') await route.abort('failed');
+        else await route.fulfill({ status: 201, body: '' });
+        return;
+      }
+      if (req.method() === 'PATCH') {
+        const id = url.searchParams.get('id')?.replace('eq.', '') ?? '';
+        const values = req.postDataJSON() as Record<string, unknown>;
+        sessions.changed.push({ id, values });
+        if (options.sessionChange === 'rule') {
+          await json(400, { code: '23514', message: 'check violation' })(route);
+          return;
+        }
+        const row = sessions.rows.find((r) => r.id === id);
+        if (!row || options.sessionChange === 'refused') {
+          await json(200, [])(route);
+          return;
+        }
+        Object.assign(row, values);
+        await json(200, [{ id }])(route);
+        return;
+      }
+      const client = url.searchParams.get('client_id')?.replace('eq.', '');
+      await json(
+        200,
+        sessions.rows
+          .filter((r) => r.client_id === client)
+          .sort((a, b) => b.starts_at.localeCompare(a.starts_at))
+          .map((r) => ({
+            id: r.id,
+            starts_at: r.starts_at,
+            ends_at: r.ends_at,
+            status: r.status,
+            source: r.source,
+            meeting_url: r.meeting_url,
+            session_notes: r.note === null ? [] : [{ body: r.note }],
+          })),
+      )(route);
+    }),
+  );
+  await page.route(
+    `${BACKEND}/rest/v1/session_notes*`,
+    record(async (route) => {
+      const req = route.request();
+      const url = new URL(req.url());
+      const fromQuery = url.searchParams.get('session_id')?.replace('eq.', '') ?? '';
+      if (req.method() === 'POST') {
+        const body = req.postDataJSON() as { session_id: string; body: string };
+        sessions.noteWrites.push({ method: 'POST', session: body.session_id, body: req.postDataJSON() });
+        const row = sessions.rows.find((r) => r.id === body.session_id);
+        if (row) row.note = body.body;
+        await route.fulfill({ status: 201, body: '' });
+        return;
+      }
+      const row = sessions.rows.find((r) => r.id === fromQuery);
+      if (req.method() === 'PATCH') {
+        const body = req.postDataJSON() as { body: string };
+        sessions.noteWrites.push({ method: 'PATCH', session: fromQuery, body });
+        if (!row || row.note === null) {
+          await json(200, [])(route);
+          return;
+        }
+        row.note = body.body;
+        await json(200, [{ session_id: fromQuery }])(route);
+        return;
+      }
+      if (req.method() === 'DELETE') {
+        sessions.noteWrites.push({ method: 'DELETE', session: fromQuery });
+        if (row) row.note = null;
+        await route.fulfill({ status: 204 });
+        return;
+      }
+      await json(200, [])(route);
+    }),
+  );
   const realtime = fakeRealtime();
   await page.routeWebSocket(/\/realtime\/v1\/websocket/, realtime.handler);
   await openSignedIn(page, coachSession('aal2', FACTORS), path);
-  return { attempted, asked, weeks, heard, voice, summary, realtime, game, played, notes, health };
+  return { attempted, asked, weeks, heard, voice, summary, realtime, game, played, notes, health, sessions };
 }
 
 test.describe('client detail', () => {
@@ -1705,3 +1878,215 @@ async function raiseHealthFlag(
   });
   return reads;
 }
+
+// Sessions on client detail: the coach in Madrid, Ana in London (an hour behind), a fixed now.
+test.describe('client detail: sessions', () => {
+  test.use({ timezoneId: 'Europe/Madrid' });
+
+  const open = async (page: Page, client = ANA, options: Options = {}) => {
+    await page.clock.setFixedTime(SESSION_NOW);
+    const opened = await openDetail(page, `/coach/clients/${client}`, options);
+    const section = page.getByRole('region', { name: 'Sessions' });
+    await expect(section.getByRole('heading', { name: 'Coming up' })).toBeVisible();
+    return { ...opened, section };
+  };
+  const item = (section: ReturnType<Page['getByRole']>, text: string | RegExp) =>
+    section.getByRole('listitem').filter({ hasText: text });
+
+  test('coming up and past in the coach’s time with the client’s beside it; a session added by hand @core', async ({
+    page,
+  }) => {
+    const { section, sessions, attempted } = await open(page);
+    const lists = section.getByRole('list');
+    const upcoming = lists.first().getByRole('listitem');
+    await expect(upcoming).toHaveCount(2);
+    await expect(upcoming.first()).toContainText(/Fri,? 18 Dec 11:00–11:50 \(10:00 for Ana Ruiz\)/);
+    await expect(upcoming.first().getByRole('link', { name: 'Joining link' })).toHaveAttribute(
+      'href',
+      'https://meet.example.test/ana',
+    );
+    // A Calendly booking changes in Calendly: no Move or Cancel here.
+    await expect(upcoming.last()).toContainText('Booked in Calendly');
+    await expect(upcoming.last().getByRole('button', { name: 'Move' })).toHaveCount(0);
+    await expect(upcoming.last().getByRole('button', { name: 'Cancel session' })).toHaveCount(0);
+    // Past: latest first, five shown, the superseded booking never.
+    const past = lists.nth(1).getByRole('listitem');
+    await expect(past).toHaveCount(5);
+    await expect(past.first()).toContainText('Not marked as completed');
+    await expect(past.nth(1)).toContainText('Completed');
+    await expect(past.nth(1)).toContainText('Knee better.');
+    await expect(past.nth(2)).toContainText('Cancelled');
+    await section.getByRole('button', { name: 'Show 1 earlier session' }).click();
+    await expect(past).toHaveCount(6);
+
+    await section.getByRole('button', { name: 'Add a session' }).click();
+    const form = section.getByRole('form', { name: 'Add a session' });
+    await expect(form.getByLabel('Date')).toBeFocused();
+    await form.getByLabel('Date').fill('2026-12-21');
+    await form.getByLabel('Start').fill('09:30');
+    await form.getByLabel('Length in minutes').fill('60');
+    await form.getByLabel('Joining link (optional)').fill(' https://meet.example.test/new ');
+    await expect(form.getByText('That’s 08:30 for Ana Ruiz.')).toBeVisible();
+    await noSeriousAxeViolations(page);
+    await form.getByRole('button', { name: 'Add session' }).click();
+    await expect(section.getByRole('status')).toHaveText('Session added.');
+    await expect(section.getByRole('button', { name: 'Add a session' })).toBeFocused();
+    await expect(upcoming).toHaveCount(3);
+    await expect(upcoming.nth(1)).toContainText(/Mon,? 21 Dec 09:30–10:30 \(08:30 for Ana Ruiz\)/);
+    expect(sessions.added).toEqual([
+      {
+        coach_id: COACH_ID,
+        client_id: ANA,
+        client_generated_id: expect.stringMatching(/^[0-9a-f-]{36}$/) as unknown,
+        starts_at: '2026-12-21T08:30:00.000Z',
+        ends_at: '2026-12-21T09:30:00.000Z',
+        meeting_url: 'https://meet.example.test/new',
+      },
+    ]);
+    expect(attempted).toEqual([]);
+    await noSeriousAxeViolations(page);
+  });
+
+  test('moved, cancelled after asking, and one that happened marked completed', async ({ page }) => {
+    const { section, sessions } = await open(page);
+    const next = item(section, /Fri,? 18 Dec/);
+    await next.getByRole('button', { name: 'Move' }).click();
+    const form = section.getByRole('form', { name: 'Move this session' });
+    await expect(form.getByLabel('Date')).toHaveValue('2026-12-18');
+    await expect(form.getByLabel('Start')).toHaveValue('11:00');
+    await expect(form.getByLabel('Length in minutes')).toHaveValue('50');
+    await expect(form.getByLabel('Joining link (optional)')).toHaveValue('https://meet.example.test/ana');
+    await form.getByLabel('Start').fill('12:00');
+    await form.getByRole('button', { name: 'Save new time' }).click();
+    await expect(section.getByRole('status')).toHaveText('Session moved.');
+    expect(sessions.changed).toEqual([
+      {
+        id: 's-up',
+        values: {
+          starts_at: '2026-12-18T11:00:00.000Z',
+          ends_at: '2026-12-18T11:50:00.000Z',
+          meeting_url: 'https://meet.example.test/ana',
+        },
+      },
+    ]);
+    const moved = item(section, /Fri,? 18 Dec 12:00–12:50/);
+    await expect(moved.getByRole('button', { name: 'Move' })).toBeFocused();
+
+    // Cancelling asks first; keeping it puts focus back.
+    await moved.getByRole('button', { name: 'Cancel session' }).click();
+    await expect(moved.getByRole('group', { name: 'Cancel this session?' })).toBeVisible();
+    await expect(moved.getByRole('button', { name: 'Keep it' })).toBeFocused();
+    await moved.getByRole('button', { name: 'Keep it' }).click();
+    await expect(moved.getByRole('button', { name: 'Cancel session' })).toBeFocused();
+    await moved.getByRole('button', { name: 'Cancel session' }).click();
+    await moved.getByRole('button', { name: 'Cancel it' }).click();
+    await expect(section.getByRole('status')).toHaveText('Session cancelled.');
+    expect(sessions.changed.at(-1)).toEqual({ id: 's-up', values: { status: 'cancelled' } });
+    await expect(section.getByRole('list').first().getByRole('listitem')).toHaveCount(1);
+    await expect(item(section, /Fri,? 18 Dec/)).toContainText('Cancelled');
+
+    await item(section, 'Not marked as completed').getByRole('button', { name: 'Mark completed' }).click();
+    await expect(section.getByRole('status')).toHaveText('Marked completed.');
+    expect(sessions.changed.at(-1)).toEqual({ id: 's-mark', values: { status: 'completed' } });
+    await expect(section.getByText('Not marked as completed')).toHaveCount(0);
+  });
+
+  test('a private note on a session: added, changed, then deleted by saving it empty', async ({ page }) => {
+    const { section, sessions } = await open(page);
+    const marked = item(section, 'Not marked as completed');
+    await marked.getByRole('button', { name: 'Add note' }).click();
+    const input = marked.getByLabel('Private note on this session');
+    await expect(input).toBeFocused();
+    await input.fill('  Talked about sleep.  ');
+    await marked.getByRole('button', { name: 'Save note' }).click();
+    await expect(section.getByRole('status')).toHaveText('Note saved.');
+    await expect(marked).toContainText('Talked about sleep.');
+    await expect(marked.getByRole('button', { name: 'Edit note' })).toBeFocused();
+    // No note yet: the change matches nothing, so it is added.
+    expect(sessions.noteWrites).toEqual([
+      { method: 'PATCH', session: 's-mark', body: { body: 'Talked about sleep.' } },
+      {
+        method: 'POST',
+        session: 's-mark',
+        body: { session_id: 's-mark', coach_id: COACH_ID, client_id: ANA, body: 'Talked about sleep.' },
+      },
+    ]);
+    await marked.getByRole('button', { name: 'Edit note' }).click();
+    await input.fill('Talked about sleep and work.');
+    await marked.getByRole('button', { name: 'Save note' }).click();
+    await expect(marked).toContainText('Talked about sleep and work.');
+    expect(sessions.noteWrites.at(-1)).toEqual({
+      method: 'PATCH',
+      session: 's-mark',
+      body: { body: 'Talked about sleep and work.' },
+    });
+    await marked.getByRole('button', { name: 'Edit note' }).click();
+    await input.fill('   ');
+    await marked.getByRole('button', { name: 'Delete note' }).click();
+    await expect(section.getByRole('status')).toHaveText('Note deleted.');
+    expect(sessions.noteWrites.at(-1)).toEqual({ method: 'DELETE', session: 's-mark' });
+    await expect(marked.getByRole('button', { name: 'Add note' })).toBeVisible();
+  });
+
+  test('checked before saving; a refused add says so and keeps the draft; sent again it lands once', async ({
+    page,
+  }) => {
+    const { section, sessions } = await open(page, ANA, { sessionAdds: [403, 'lost'] });
+    await section.getByRole('button', { name: 'Add a session' }).click();
+    const form = section.getByRole('form', { name: 'Add a session' });
+    await form.getByLabel('Length in minutes').fill('3');
+    await form.getByLabel('Joining link (optional)').fill('http://meet.example.test/x');
+    await form.getByRole('button', { name: 'Add session' }).click();
+    await expect(form.getByText('Between 5 and 480 minutes.')).toBeVisible();
+    await expect(form.getByText('Use a link that starts with https:// and has no spaces.')).toBeVisible();
+    await expect(form.getByLabel('Length in minutes')).toBeFocused();
+    expect(sessions.added).toEqual([]);
+    await form.getByLabel('Length in minutes').fill('45');
+    await form.getByLabel('Joining link (optional)').fill('');
+    await form.getByRole('button', { name: 'Add session' }).click();
+    await expect(form.getByRole('alert').filter({ hasText: /\S/ })).toHaveText(
+      'That didn’t go through: coaching may have changed. The list now shows what’s stored.',
+    );
+    await expect(form.getByLabel('Length in minutes')).toHaveValue('45');
+    // The second try commits but its answer is lost; the third is the same write, so it lands once.
+    await form.getByRole('button', { name: 'Add session' }).click();
+    await expect(form.getByRole('alert').filter({ hasText: /\S/ })).toHaveText(
+      'Couldn’t save. Check the connection and try again.',
+    );
+    await form.getByRole('button', { name: 'Add session' }).click();
+    await expect(section.getByRole('status')).toHaveText('Session added.');
+    expect(new Set(sessions.added.map((a) => a.client_generated_id)).size).toBe(1);
+    expect(sessions.rows.filter((r) => r.starts_at === '2026-12-17T09:00:00.000Z')).toHaveLength(1);
+  });
+
+  test('a change the database refuses says so', async ({ page }) => {
+    const { section } = await open(page, ANA, { sessionChange: 'rule' });
+    const marked = item(section, 'Not marked as completed');
+    await marked.getByRole('button', { name: 'Mark completed' }).click();
+    await expect(marked.getByRole('alert')).toHaveText(
+      'That change isn’t possible for this session any more. The list now shows it as it is.',
+    );
+  });
+
+  test('an ended link: read-only, notes shown, nothing to change', async ({ page }) => {
+    const { section } = await open(page, LEO);
+    await expect(section.getByText('Coaching has ended, so these are read-only.')).toBeVisible();
+    await expect(section.getByRole('button')).toHaveCount(0);
+    await expect(section.getByText('Nothing booked.')).toBeVisible();
+    await expect(section.getByRole('listitem')).toContainText('Last one.');
+  });
+
+  test('in Spanish, with dark mode and the form open, nothing for axe', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.addInitScript(() => {
+      localStorage.setItem('grw-prefs', JSON.stringify({ locale: 'es' }));
+    });
+    await page.clock.setFixedTime(SESSION_NOW);
+    await openDetail(page, `/coach/clients/${ANA}`);
+    const section = page.getByRole('region', { name: 'Sesiones' });
+    await expect(section.getByText('vie, 18 dic 11:00–11:50 (10:00 para Ana Ruiz)')).toBeVisible();
+    await section.getByRole('button', { name: 'Añadir una sesión' }).click();
+    await expect(section.getByRole('form', { name: 'Añadir una sesión' })).toBeVisible();
+    await noSeriousAxeViolations(page);
+  });
+});

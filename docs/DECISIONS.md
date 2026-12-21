@@ -866,8 +866,15 @@ including the game settings a later coach chose. Now:
 - **A coach's write to a session or session note holds the open link** (share lock) until it
   commits, as a programme going live does: an ending waits for it and cancels a session still to
   come, a deletion waits and takes it out of sight; either one first makes the write refuse. A session under way when coaching ends, or a past one never marked completed, stays
-  `scheduled` (nobody may change an ended link's sessions); the client app shows any session that
-  has started as past.
+  `scheduled` (nobody may change an ended link's sessions); the apps show a session as past once
+  it has ended (one under way is still coming up).
+- **Sessions on client detail (Phase 6.2).** Times are in the coach's device zone, with the
+  client's time beside them when their zone differs; a time typed for a day the clocks skip moves
+  forward by the gap, and one they repeat takes the first. Only manual sessions still to come can be
+  moved or cancelled (a Calendly booking changes in Calendly); any session that has started and is
+  still scheduled can be marked completed. A note saves as one row per session: the last save
+  wins, and saving it empty deletes it. A refusal from the database says the change wasn't saved
+  and why (coaching closed, or the session changed meanwhile), and the list refetches.
 - **A deleted link** (an invite deleted while open or after withdrawal, an ended link purged at
   retention) cancels its sessions still to come and stamps every session from it
   `link_deleted_at`: the coach never reads those again, even after inviting the person anew, so

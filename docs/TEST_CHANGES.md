@@ -305,3 +305,6 @@ false })` gives a client who hasn't been through it. No test or assertion change
   write on every programme, item and practice also takes sessions and session notes (its comment and
   relation list change: three lines). Fixtures, relations and forgeries are added. Every existing
   case and assertion unchanged.
+- 2026-12-21 · `e2e/client-detail.spec.ts` (PR `claude/coach-sessions-ui`). The helper that opens a
+  client's page also returns the fake sessions back end it sets up (`sessions` added to its return
+  object: one changed line), for the new sessions tests. Every existing test and assertion unchanged.
