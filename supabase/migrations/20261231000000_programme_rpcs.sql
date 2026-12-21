@@ -6,6 +6,11 @@
 -- app.latest_today() (the latest date anywhere on earth). A change to a started item is a new
 -- version from the day after that, so no tick already possible anywhere falls outside its version.
 
+-- A programme or item the coach adds carries an id made on the device, as practices do
+-- (20261230000000_practice_writes.sql): a save sent again after a lost answer is a duplicate key,
+-- which means saved. RLS and the guards still decide; an id is only a uuid.
+grant insert (id) on public.programmes, public.programme_items to authenticated;
+
 -- Change a practice in a programme: its practice, cadence, days, times a week and time of day. An
 -- item not yet started (in a draft, or starting later) changes in place; a started one is
 -- end-dated and a new version starts the next day, keeping its place and its planned end. Returns

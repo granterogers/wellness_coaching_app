@@ -764,3 +764,19 @@ including the game settings a later coach chose. Now:
   refuses it); otherwise archive. A delete whose answer was lost is done once the practice is gone.
 - **Templates** are practices marked `is_template`: listed first, and a new practice can start
   from one (copied as an ordinary practice). Typed work is replaced only after asking.
+
+## 2026-12-21 · The programme editor's writes
+
+- **Multi-row edits are RPCs that run as the coach** (`revise_programme_item`,
+  `end_programme_item`, `start_programme`): the policies and guards still decide; the functions
+  only make the change atomic and date it by the database. A change to a started item is a new
+  version from the day after the latest date on earth (UTC+14), the guards' own "today", so no
+  tick already possible anywhere falls outside its version. Reordering is a plain `sort_order`
+  update (allowed on started items).
+- **Starting a draft ends the coach's live programme for that client** in the same step. A
+  programme goes live only under a share lock on its open link, so it can't race the link ending
+  (checked by hand, TESTING.md).
+- **New programmes and items carry an id made on the device**, as practices do, so a save resent
+  after a lost answer lands once. The same accepted trade-off as practices: a coach at AAL2 who
+  already knows another coach's programme or item id learns from a 23505 that it is taken, and
+  nothing else; a client is refused before the key is checked (pgTAP 037).

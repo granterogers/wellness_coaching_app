@@ -3,7 +3,7 @@
 -- and that nobody else gets through them. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(49);
+select plan(57);
 
 -- Coach C, coach D. A active with C, E ended with C, B active with D.
 insert into auth.users (id, email) values
@@ -164,6 +164,43 @@ select lives_ok($$ select public.end_programme_item('00000000-0000-4000-8000-000
 select is((select count(*)::int from public.programme_items where id = '00000000-0000-4000-8000-0000000037d3'), 0,
   'it is deleted');
 
+-- Ids made on the device: a resend is a duplicate key. As with practices (DECISIONS 2026-12-21),
+-- another coach at AAL2 who already knows a uuid learns it is taken, and nothing else; a client
+-- is refused before the key is checked.
+select lives_ok($$ insert into public.programme_items (id, programme_id, practice_id, cadence, valid_from)
+                   values ('00000000-0000-4000-8000-0000000037b1', '00000000-0000-4000-8000-0000000037e1',
+                           '00000000-0000-4000-8000-0000000037f1', 'daily', app.latest_today() + 2) $$,
+  'the coach adds an item with an id made on the device');
+select throws_ok($$ insert into public.programme_items (id, programme_id, practice_id, cadence, valid_from)
+                    values ('00000000-0000-4000-8000-0000000037b1', '00000000-0000-4000-8000-0000000037e1',
+                            '00000000-0000-4000-8000-0000000037f1', 'daily', app.latest_today() + 2) $$,
+  '23505', null, 'sent again, it lands once');
+select lives_ok($$ insert into public.programmes (id, coach_id, client_id, title, starts_on, ends_on)
+                   values ('00000000-0000-4000-8000-0000000037b2', '00000000-0000-4000-8000-0000000037c0',
+                           '00000000-0000-4000-8000-0000000037a1', 'Spring', current_date + 90, current_date + 120) $$,
+  'the coach adds a draft with an id made on the device');
+select throws_ok($$ insert into public.programmes (id, coach_id, client_id, title, starts_on, ends_on)
+                    values ('00000000-0000-4000-8000-0000000037b2', '00000000-0000-4000-8000-0000000037c0',
+                            '00000000-0000-4000-8000-0000000037a1', 'Spring', current_date + 90, current_date + 120) $$,
+  '23505', null, 'sent again, it lands once');
+select pg_temp.as_('00000000-0000-4000-8000-0000000037d0', 'aal2');
+select throws_ok($$ insert into public.programme_items (id, programme_id, practice_id, cadence, valid_from)
+                    values ('00000000-0000-4000-8000-0000000037b1', '00000000-0000-4000-8000-0000000037e4',
+                            '00000000-0000-4000-8000-0000000037f3', 'daily', app.latest_today() + 2) $$,
+  '23505', null, 'another coach sending a taken item id into their own programme: a duplicate key, no more');
+select throws_ok($$ insert into public.programmes (id, coach_id, client_id, title, starts_on, ends_on)
+                    values ('00000000-0000-4000-8000-0000000037b2', '00000000-0000-4000-8000-0000000037d0',
+                            '00000000-0000-4000-8000-0000000037a2', 'X', current_date, current_date + 10) $$,
+  '23505', null, 'another coach sending a taken programme id for their own client: a duplicate key');
+select is((select count(*)::int from public.programme_items where programme_id = '00000000-0000-4000-8000-0000000037e4'), 1,
+  'and their programme is unchanged');
+select pg_temp.as_('00000000-0000-4000-8000-0000000037a1', 'aal2');
+select throws_ok($$ insert into public.programme_items (id, programme_id, practice_id, cadence, valid_from)
+                    values ('00000000-0000-4000-8000-0000000037b1', '00000000-0000-4000-8000-0000000037e1',
+                            '00000000-0000-4000-8000-0000000037f1', 'daily', app.latest_today() + 2) $$,
+  '42501', null, 'the client sending a taken item id: 42501, not 23505');
+select pg_temp.as_('00000000-0000-4000-8000-0000000037c0', 'aal2');
+
 -- Going live locks the link (the lock itself is checked by hand with two sessions, TESTING.md): the
 -- helper takes only the caller's own open link.
 select is(app.lock_open_link('00000000-0000-4000-8000-0000000037c0', '00000000-0000-4000-8000-0000000037a1'), true,
@@ -175,7 +212,8 @@ select is(app.lock_open_link('00000000-0000-4000-8000-0000000037d0', '00000000-0
 
 -- Starting the draft ends the live one, in one step; only a draft starts.
 select lives_ok($$ select public.start_programme('00000000-0000-4000-8000-0000000037e2') $$, 'the coach starts the draft');
-select is((select string_agg(status, ',' order by id) from public.programmes where client_id = '00000000-0000-4000-8000-0000000037a1'),
+select is((select string_agg(status, ',' order by id) from public.programmes
+            where id in ('00000000-0000-4000-8000-0000000037e1', '00000000-0000-4000-8000-0000000037e2')),
   'ended,active', 'the live programme ended and the draft is live');
 select throws_ok($$ select public.start_programme('00000000-0000-4000-8000-0000000037e2') $$,
   '23514', null, 'a live programme doesn''t start again');
