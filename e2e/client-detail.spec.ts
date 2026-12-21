@@ -1492,23 +1492,24 @@ test.describe('client detail', () => {
 });
 
 test.describe('client detail: pause, resume, end, withdraw', () => {
-  /** Answers the status RPC as set_client_status would, and the summary with the status it set. */
+  /** Answers the status RPC, and the summary with the status it set. */
   async function routeStatus(
     page: Page,
     client: string,
     start: string,
-    answers: ('ok' | 'lost' | { code: string; moveTo?: string })[] = [],
+    /** ok; lost: it landed, the answer didn't come; dropped: nothing landed, no answer. */
+    answers: ('ok' | 'lost' | 'dropped' | { code: string; moveTo?: string })[] = [],
   ) {
     const state = { status: start, sent: [] as unknown[] };
     await page.route(`${BACKEND}/rest/v1/coach_client_summary*`, async (route) => {
       const id = new URL(route.request().url()).searchParams.get('client_id')?.replace('eq.', '');
-      // An ended link carries when it ended: local midnight at the end of today (London, GMT).
+      // An ended link carries when it ended (the database stamps the moment), its programme ended.
       const rows = SUMMARY.map((r) =>
         r.client_id === client
           ? {
               ...r,
               status: state.status,
-              ...(state.status === 'ended' && { ended_at: `${date(1)}T00:00:00Z` }),
+              ...(state.status === 'ended' && { ended_at: `${TODAY}T09:00:00Z`, programme_id: null }),
             }
           : r,
       );
@@ -1529,6 +1530,10 @@ test.describe('client detail: pause, resume, end, withdraw', () => {
         await json(400, { code: a.code, message: 'invalid status change' })(route);
         return;
       }
+      if (a === 'dropped') {
+        await route.abort('failed');
+        return;
+      }
       state.status = body.new_status;
       if (a === 'lost') await route.abort('failed');
       else await route.fulfill({ status: 204 });
@@ -1543,7 +1548,7 @@ test.describe('client detail: pause, resume, end, withdraw', () => {
     await manage.getByRole('button', { name: 'Pause coaching' }).click();
     await expect(
       manage.getByText(
-        'Pause coaching with Ana Ruiz? Their programme stays as it is and they can keep practising. You can resume at any time.',
+        'Pause coaching with Ana Ruiz? Nothing changes for them: their programme carries on and their days still count. They won’t show under Needs attention until you resume.',
       ),
     ).toBeVisible();
     await expect(manage.getByRole('button', { name: 'Keep as it is' })).toBeFocused();
@@ -1557,7 +1562,7 @@ test.describe('client detail: pause, resume, end, withdraw', () => {
     await manage.getByRole('button', { name: 'End coaching' }).click();
     await expect(
       manage.getByText(
-        'End coaching with Ana Ruiz? Their programme ends today. You’ll still be able to read their history but not change it, and this can’t be undone.',
+        'End coaching with Ana Ruiz? Their programme stops now and they won’t be able to log anything more. You can still read their history, but not change it. This can’t be undone.',
       ),
     ).toBeVisible();
     await noSeriousAxeViolations(page);
@@ -1591,6 +1596,33 @@ test.describe('client detail: pause, resume, end, withdraw', () => {
     expect(state.sent).toHaveLength(1);
   });
 
+  test('nothing landed: it says so, the question stays with focus, and trying again works', async ({
+    page,
+  }) => {
+    await openDetail(page, `/coach/clients/${ANA}`);
+    const state = await routeStatus(page, ANA, 'active', ['dropped']);
+    const manage = page.getByRole('region', { name: 'Coaching' });
+    await manage.getByRole('button', { name: 'Pause coaching' }).click();
+    await manage.getByRole('button', { name: 'Pause it' }).click();
+    await expect(manage.getByRole('alert')).toHaveText('That didn’t go through. Try again.');
+    await expect(manage.getByRole('button', { name: 'Pause it' })).toBeFocused();
+    await manage.getByRole('button', { name: 'Pause it' }).click();
+    await expect(manage.getByRole('status')).toHaveText('Coaching with Ana Ruiz is paused.');
+    expect(state.sent).toHaveLength(2);
+  });
+
+  test('a refusal for the sign-in says to sign in again', async ({ page }) => {
+    await openDetail(page, `/coach/clients/${ANA}`);
+    await routeStatus(page, ANA, 'active', [{ code: '42501' }]);
+    const manage = page.getByRole('region', { name: 'Coaching' });
+    await manage.getByRole('button', { name: 'End coaching' }).click();
+    await manage.getByRole('button', { name: 'End coaching' }).click();
+    await expect(manage.getByRole('alert')).toHaveText(
+      'That couldn’t be changed from this sign-in. Sign in again, then try once more.',
+    );
+    await expect(manage.getByRole('button', { name: 'End coaching' })).toBeFocused();
+  });
+
   test('a change refused because the status moved on says so, and shows where it is now', async ({
     page,
   }) => {
@@ -1600,9 +1632,10 @@ test.describe('client detail: pause, resume, end, withdraw', () => {
     await manage.getByRole('button', { name: 'Pause coaching' }).click();
     await manage.getByRole('button', { name: 'Pause it' }).click();
     await expect(manage.getByRole('alert')).toHaveText(
-      'That didn’t change: their status had already changed. It’s been reloaded, so check it.',
+      'Their status had already changed to “Ended”, so nothing was done.',
     );
     await expect(manage.getByRole('button')).toHaveCount(0);
+    await expect(manage.getByRole('heading', { name: 'Coaching' })).toBeFocused();
     await expect(page.locator('.client-facts .client-dl')).toContainText('Ended');
   });
 
@@ -1617,11 +1650,13 @@ test.describe('client detail: pause, resume, end, withdraw', () => {
     await expect(
       manage.getByText('Withdraw the invite to Sam Patel? They won’t be able to join from it.'),
     ).toBeVisible();
+    // One thing at a time while asking.
+    await expect(manage.getByText('To send the invite again', { exact: false })).toHaveCount(0);
     await manage.getByRole('button', { name: 'Withdraw it' }).click();
     // A withdrawn invite has no page: back to the client list, which says so.
     await expect(page).toHaveURL(/\/coach$/);
     await expect(page.getByRole('main').getByRole('status').first()).toHaveText(
-      'The invite to Sam Patel is withdrawn.',
+      'The invite to Sam Patel has been withdrawn.',
     );
     expect(state.sent).toEqual([{ client: SAM, new_status: 'withdrawn' }]);
   });
@@ -1638,11 +1673,11 @@ test.describe('client detail: pause, resume, end, withdraw', () => {
     });
     await openDetail(page, `/coach/clients/${ANA}`);
     await routeStatus(page, ANA, 'active');
-    const manage = page.getByRole('region', { name: 'Acompañamiento' });
-    await manage.getByRole('button', { name: 'Terminar el acompañamiento' }).click();
+    const manage = page.getByRole('region', { name: 'Coaching' });
+    await manage.getByRole('button', { name: 'Terminar el coaching' }).click();
     await expect(
       manage.getByText(
-        '¿Terminar el acompañamiento de Ana Ruiz? Su programa termina hoy. Podrás seguir leyendo su historial, pero no cambiarlo, y no se puede deshacer.',
+        '¿Terminar el coaching de Ana Ruiz? Su programa se detiene ahora y ya no podrá registrar nada más. Podrás seguir leyendo su historial, pero no cambiarlo. No se puede deshacer.',
       ),
     ).toBeVisible();
     await expect(manage.getByRole('button', { name: 'Dejarlo como está' })).toBeFocused();

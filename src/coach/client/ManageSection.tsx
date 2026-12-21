@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { LinkStatus } from '@/shared/flags';
@@ -23,6 +23,9 @@ export function ManageSection({
   const askId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const keep = useRef<HTMLButtonElement>(null);
+  const confirm = useRef<HTMLButtonElement>(null);
+  // The change last confirmed, until it is seen to land or the coach moves on.
+  const target = useRef<StatusChange | null>(null);
   const [asking, setAsking] = useState<StatusChange | null>(null);
   const [said, setSaid] = useState('');
   const set = useSetStatus(clientId);
@@ -32,6 +35,36 @@ export function ManageSection({
   useEffect(() => {
     if (asking) keep.current?.focus();
   }, [asking]);
+  // After a failure. The button was disabled while sending, so focus went to the page: back to it
+  // if the question still stands (to try again), else to the section. Done after the commit that
+  // enables it again, as the promise can settle before that render.
+  const refocus = useRef(false);
+  const [, rendered] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (!refocus.current || set.isPending) return;
+    refocus.current = false;
+    (confirm.current?.isConnected ? confirm.current : heading.current)?.focus();
+  });
+  // The status as the page now reads it. A change whose answer was lost but which landed (the
+  // refresh shows it) is said as done; a question the status has moved past goes, and focus
+  // stays in the section rather than dropping to the page.
+  useEffect(() => {
+    const to = target.current;
+    if (to !== null && status === to) {
+      target.current = null;
+      set.reset();
+      setAsking(null);
+      setSaid(t(`coach.manage.said.${to}`, { name }));
+      heading.current?.focus();
+      return;
+    }
+    if (asking !== null && !changesFrom(status).includes(asking)) {
+      if (document.activeElement === null || document.activeElement === document.body)
+        heading.current?.focus();
+    }
+    // Only a change of status says anything here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status]);
 
   const failure =
     set.error instanceof StatusFailed
@@ -42,6 +75,7 @@ export function ManageSection({
             auth: 'coach.manage.failedAuth',
             other: 'coach.manage.failedOther',
           }[set.error.reason],
+          { status: t(`coach.roster.status.${status}`) },
         )
       : set.error
         ? t('coach.manage.failedOther')
@@ -58,7 +92,7 @@ export function ManageSection({
       <p className="client-sub" role="status">
         {said}
       </p>
-      {status === 'invited' && <p className="client-sub">{t('coach.manage.resend')}</p>}
+      {status === 'invited' && !ask && <p className="client-sub">{t('coach.manage.resend')}</p>}
       {ask ? (
         <div className="client-manage-ask" role="group" aria-labelledby={askId}>
           <p id={askId}>{t(`coach.manage.ask.${ask}`, { name })}</p>
@@ -69,6 +103,7 @@ export function ManageSection({
               disabled={set.isPending}
               onClick={() => {
                 const was = ask;
+                target.current = null;
                 set.reset();
                 setAsking(null);
                 requestAnimationFrame(() => buttons.current.get(was)?.focus());
@@ -77,24 +112,32 @@ export function ManageSection({
               {t('coach.manage.keep')}
             </Button>
             <Button
+              ref={confirm}
               variant={ask === 'active' ? 'primary' : 'quiet'}
               loading={set.isPending}
               onClick={() => {
                 const to = ask;
+                target.current = to;
                 // The promise, not mutate's callbacks: it settles after the refetch.
                 void set.mutateAsync(to).then(
                   () => {
+                    target.current = null;
                     const text = t(`coach.manage.said.${to}`, { name });
-                    // A withdrawn invite has no page: back to the list, which says it.
+                    // A withdrawn invite has no page: back to the list, which says it (in place of
+                    // this page, so Back doesn't return to it).
                     if (to === 'withdrawn') {
-                      void navigate('/coach', { state: { said: text } });
+                      void navigate('/coach', { replace: true, state: { said: text } });
                       return;
                     }
                     setAsking(null);
                     setSaid(text);
                     heading.current?.focus();
                   },
-                  () => undefined,
+                  () => {
+                    // Focused once the page shows the failure (the button enabled again).
+                    refocus.current = true;
+                    rendered();
+                  },
                 );
               }}
             >
@@ -112,7 +155,7 @@ export function ManageSection({
                   if (el) buttons.current.set(change, el);
                   else buttons.current.delete(change);
                 }}
-                variant={change === 'active' ? 'primary' : 'secondary'}
+                variant="secondary"
                 onClick={() => {
                   set.reset();
                   setSaid('');

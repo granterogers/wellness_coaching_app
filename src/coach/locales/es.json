@@ -443,34 +443,34 @@
     }
   },
   "manage": {
-    "title": "Acompañamiento",
-    "paused": "Pausar el acompañamiento",
-    "active": "Reanudar el acompañamiento",
-    "ended": "Terminar el acompañamiento",
+    "title": "Coaching",
+    "paused": "Pausar el coaching",
+    "active": "Reanudar el coaching",
+    "ended": "Terminar el coaching",
     "withdrawn": "Retirar la invitación",
     "ask": {
-      "paused": "¿Pausar el acompañamiento de {{name}}? Su programa sigue igual y puede seguir practicando. Puedes reanudarlo cuando quieras.",
-      "active": "¿Reanudar el acompañamiento de {{name}}?",
-      "ended": "¿Terminar el acompañamiento de {{name}}? Su programa termina hoy. Podrás seguir leyendo su historial, pero no cambiarlo, y no se puede deshacer.",
-      "withdrawn": "¿Retirar la invitación de {{name}}? Ya no podrá unirse con ella."
+      "paused": "¿Pausar el coaching de {{name}}? Para esa persona no cambia nada: su programa continúa y sus días siguen contando. No aparecerá en Necesita atención hasta que lo reanudes.",
+      "active": "¿Reanudar el coaching de {{name}}?",
+      "ended": "¿Terminar el coaching de {{name}}? Su programa se detiene ahora y ya no podrá registrar nada más. Podrás seguir leyendo su historial, pero no cambiarlo. No se puede deshacer.",
+      "withdrawn": "¿Retirar la invitación a {{name}}? Ya no podrá unirse con ella."
     },
     "yes": {
-      "paused": "Pausar",
-      "active": "Reanudar",
-      "ended": "Terminar el acompañamiento",
+      "paused": "Pausarlo",
+      "active": "Reanudarlo",
+      "ended": "Terminar el coaching",
       "withdrawn": "Retirarla"
     },
     "keep": "Dejarlo como está",
     "said": {
-      "paused": "El acompañamiento de {{name}} está en pausa.",
-      "active": "Se ha reanudado el acompañamiento de {{name}}.",
-      "ended": "Ha terminado el acompañamiento de {{name}}.",
-      "withdrawn": "Se ha retirado la invitación de {{name}}."
+      "paused": "El coaching de {{name}} está en pausa.",
+      "active": "Se ha reanudado el coaching de {{name}}.",
+      "ended": "Ha terminado el coaching de {{name}}.",
+      "withdrawn": "Se ha retirado la invitación a {{name}}."
     },
-    "resend": "Para enviar la invitación de nuevo, vuelve a invitar con el mismo correo desde tu lista.",
+    "resend": "Para enviar la invitación de nuevo, vuelve a invitar con el mismo correo desde tu lista de clientes.",
     "failedNetwork": "No llegó respuesta, así que puede que haya cambiado o no. Revisa el estado y vuelve a intentarlo.",
-    "failedRefused": "No cambió: su estado ya había cambiado. Se ha vuelto a cargar, así que revísalo.",
-    "failedAuth": "Tu sesión terminó. Vuelve a iniciar sesión e inténtalo de nuevo.",
-    "failedOther": "No se pudo cambiar ahora mismo. Inténtalo de nuevo."
+    "failedRefused": "Su estado ya había cambiado a «{{status}}», así que no se hizo nada.",
+    "failedAuth": "No se pudo cambiar con este inicio de sesión. Vuelve a iniciar sesión e inténtalo otra vez.",
+    "failedOther": "No se completó. Inténtalo de nuevo."
   }
 }

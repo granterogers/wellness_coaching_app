@@ -330,7 +330,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Client management: pause, resume and end coaching, or withdraw an invite, from the client
       page, each asked about first (`set_client_status`; a lost answer is checked against the link).
       A withdrawn invite goes back to the client list, which says so; sending an invite again is
-      the invite form's resend. `e2e/client-detail.spec.ts` + axe
+      the invite form’s resend. `e2e/client-detail.spec.ts` + axe; reviewer and design-critic
+      findings folded in (nothing above minor)
 - [ ] Usage panel: database and storage size, emails sent today, function invocations
 - [ ] A coach can still add an item to a live programme with a `valid_from` in the past through the
       API (the editor never does): consider the same "client's today or later" rule as programmes

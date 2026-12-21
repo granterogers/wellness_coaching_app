@@ -118,15 +118,16 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
     />
   );
   const notes = (
-    <>
-      <NotesSection key={clientId} clientId={clientId} status={status} programmeId={summary.programmeId} />
-      <ManageSection
-        key={`manage-${clientId}`}
-        clientId={clientId}
-        name={entry.name ?? t('coach.programme.theClient')}
-        status={status}
-      />
-    </>
+    <NotesSection key={clientId} clientId={clientId} status={status} programmeId={summary.programmeId} />
+  );
+  // Last in the side column: changing the link is rarer than anything above it.
+  const manage = (
+    <ManageSection
+      key={`manage-${clientId}`}
+      clientId={clientId}
+      name={entry.name ?? t('coach.programme.theClient')}
+      status={status}
+    />
   );
   return (
     <>
@@ -173,7 +174,10 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
               />
               {points}
             </div>
-            <div className="client-side">{notes}</div>
+            <div className="client-side">
+              {notes}
+              {manage}
+            </div>
           </div>
         </>
       ) : (
@@ -230,6 +234,7 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
                 timeZone={summary.timeZone}
                 clientId={clientId}
               />
+              {manage}
             </div>
           </div>
         </>

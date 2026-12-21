@@ -44,12 +44,19 @@ export function useSetStatus(clientId: string) {
         .eq('coach_id', localUserId() ?? '')
         .maybeSingle<{ status: LinkStatus }>();
       if (!now.error && now.data?.status === to) return;
-      // PostgREST answers a request that never reached the database with no code.
+      // PostgREST answers a request that never reached the database with no code: if the link
+      // could be read and hasn't changed, nothing went through; if not, nobody knows yet.
       const code = res.error.code;
-      if (!code) throw new StatusFailed('network');
-      if (code.startsWith('PGRST30')) throw new StatusFailed('auth');
-      throw new StatusFailed(code === '22023' || code === '42501' ? 'refused' : 'other');
+      if (!code) throw new StatusFailed(now.error ? 'network' : 'other');
+      // Not coaching this person any more, or the sign-in no longer counts as the coach (AAL2).
+      if (code === '42501' || code.startsWith('PGRST30')) throw new StatusFailed('auth');
+      throw new StatusFailed(code === '22023' ? 'refused' : 'other');
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: COACH_KEY }),
+    // A withdrawn invite has no page: its detail isn't waited for (it would read "not found"
+    // before the coach is taken back to the list).
+    onSettled: (_data, error, to) => {
+      const refresh = queryClient.invalidateQueries({ queryKey: COACH_KEY });
+      return error === null && to === 'withdrawn' ? undefined : refresh;
+    },
   });
 }

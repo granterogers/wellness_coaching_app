@@ -449,9 +449,9 @@
     "ended": "End coaching",
     "withdrawn": "Withdraw invite",
     "ask": {
-      "paused": "Pause coaching with {{name}}? Their programme stays as it is and they can keep practising. You can resume at any time.",
+      "paused": "Pause coaching with {{name}}? Nothing changes for them: their programme carries on and their days still count. They won’t show under Needs attention until you resume.",
       "active": "Resume coaching with {{name}}?",
-      "ended": "End coaching with {{name}}? Their programme ends today. You’ll still be able to read their history but not change it, and this can’t be undone.",
+      "ended": "End coaching with {{name}}? Their programme stops now and they won’t be able to log anything more. You can still read their history, but not change it. This can’t be undone.",
       "withdrawn": "Withdraw the invite to {{name}}? They won’t be able to join from it."
     },
     "yes": {
@@ -465,12 +465,12 @@
       "paused": "Coaching with {{name}} is paused.",
       "active": "Coaching with {{name}} has resumed.",
       "ended": "Coaching with {{name}} has ended.",
-      "withdrawn": "The invite to {{name}} is withdrawn."
+      "withdrawn": "The invite to {{name}} has been withdrawn."
     },
     "resend": "To send the invite again, invite them with the same email from your client list.",
     "failedNetwork": "No answer came back, so it may or may not have changed. Check the status and try again.",
-    "failedRefused": "That didn’t change: their status had already changed. It’s been reloaded, so check it.",
-    "failedAuth": "Your sign-in has run out. Sign in again, then try once more.",
-    "failedOther": "That couldn’t change just now. Try again."
+    "failedRefused": "Their status had already changed to “{{status}}”, so nothing was done.",
+    "failedAuth": "That couldn’t be changed from this sign-in. Sign in again, then try once more.",
+    "failedOther": "That didn’t go through. Try again."
   }
 }
