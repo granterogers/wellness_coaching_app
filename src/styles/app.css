@@ -712,6 +712,11 @@
     line-height: var(--leading-secondary);
   }
   /* Its line is kept, so the notice arriving moves nothing. */
+  /* The title and, under it, a message from the page the coach came from. */
+  .coach-head {
+    display: grid;
+    gap: var(--space-2);
+  }
   .library-notice {
     min-block-size: var(--leading-secondary);
     font-size: var(--text-secondary);
@@ -1543,6 +1548,24 @@
   }
   .client-notes .client-points-error > .btn-quiet {
     margin-inline-start: calc(var(--space-3) * -1);
+  }
+  .client-manage-ask {
+    display: grid;
+    gap: var(--space-3);
+    max-inline-size: var(--measure);
+  }
+  .client-manage-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .client-manage .btn {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .client-manage .field-error:empty {
+    display: none;
   }
   .client-notes-actions {
     display: flex;

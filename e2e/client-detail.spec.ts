@@ -1491,6 +1491,164 @@ test.describe('client detail', () => {
   });
 });
 
+test.describe('client detail: pause, resume, end, withdraw', () => {
+  /** Answers the status RPC as set_client_status would, and the summary with the status it set. */
+  async function routeStatus(
+    page: Page,
+    client: string,
+    start: string,
+    answers: ('ok' | 'lost' | { code: string; moveTo?: string })[] = [],
+  ) {
+    const state = { status: start, sent: [] as unknown[] };
+    await page.route(`${BACKEND}/rest/v1/coach_client_summary*`, async (route) => {
+      const id = new URL(route.request().url()).searchParams.get('client_id')?.replace('eq.', '');
+      // An ended link carries when it ended: local midnight at the end of today (London, GMT).
+      const rows = SUMMARY.map((r) =>
+        r.client_id === client
+          ? {
+              ...r,
+              status: state.status,
+              ...(state.status === 'ended' && { ended_at: `${date(1)}T00:00:00Z` }),
+            }
+          : r,
+      );
+      await json(200, id ? rows.filter((r) => r.client_id === id) : rows)(route);
+    });
+    await page.route(`${BACKEND}/rest/v1/coach_clients*`, async (route) => {
+      const url = new URL(route.request().url());
+      if (url.searchParams.get('client_id') === `eq.${client}` && url.searchParams.get('select') === 'status')
+        await json(200, { status: state.status })(route);
+      else await route.fallback();
+    });
+    await page.route(`${BACKEND}/rest/v1/rpc/set_client_status`, async (route) => {
+      const body = route.request().postDataJSON() as { client: string; new_status: string };
+      state.sent.push(body);
+      const a = answers.shift() ?? 'ok';
+      if (typeof a === 'object') {
+        if (a.moveTo) state.status = a.moveTo;
+        await json(400, { code: a.code, message: 'invalid status change' })(route);
+        return;
+      }
+      state.status = body.new_status;
+      if (a === 'lost') await route.abort('failed');
+      else await route.fulfill({ status: 204 });
+    });
+    return state;
+  }
+
+  test('pauses, resumes and ends coaching, asking first each time', async ({ page }) => {
+    await openDetail(page, `/coach/clients/${ANA}`);
+    const state = await routeStatus(page, ANA, 'active');
+    const manage = page.getByRole('region', { name: 'Coaching' });
+    await manage.getByRole('button', { name: 'Pause coaching' }).click();
+    await expect(
+      manage.getByText(
+        'Pause coaching with Ana Ruiz? Their programme stays as it is and they can keep practising. You can resume at any time.',
+      ),
+    ).toBeVisible();
+    await expect(manage.getByRole('button', { name: 'Keep as it is' })).toBeFocused();
+    await manage.getByRole('button', { name: 'Pause it' }).click();
+    await expect(manage.getByRole('status')).toHaveText('Coaching with Ana Ruiz is paused.');
+    await expect(manage.getByRole('heading', { name: 'Coaching' })).toBeFocused();
+    await expect(page.locator('.client-facts .client-dl')).toContainText('Paused');
+    await manage.getByRole('button', { name: 'Resume coaching' }).click();
+    await manage.getByRole('button', { name: 'Resume it' }).click();
+    await expect(manage.getByRole('status')).toHaveText('Coaching with Ana Ruiz has resumed.');
+    await manage.getByRole('button', { name: 'End coaching' }).click();
+    await expect(
+      manage.getByText(
+        'End coaching with Ana Ruiz? Their programme ends today. You’ll still be able to read their history but not change it, and this can’t be undone.',
+      ),
+    ).toBeVisible();
+    await noSeriousAxeViolations(page);
+    await manage.getByRole('button', { name: 'End coaching' }).click();
+    await expect(manage.getByRole('status')).toHaveText('Coaching with Ana Ruiz has ended.');
+    await expect(manage.getByRole('button')).toHaveCount(0);
+    expect(state.sent).toEqual([
+      { client: ANA, new_status: 'paused' },
+      { client: ANA, new_status: 'active' },
+      { client: ANA, new_status: 'ended' },
+    ]);
+  });
+
+  test('keeping it as it is sends nothing and returns to the button', async ({ page }) => {
+    await openDetail(page, `/coach/clients/${ANA}`);
+    const state = await routeStatus(page, ANA, 'active');
+    const manage = page.getByRole('region', { name: 'Coaching' });
+    await manage.getByRole('button', { name: 'End coaching' }).click();
+    await manage.getByRole('button', { name: 'Keep as it is' }).click();
+    await expect(manage.getByRole('button', { name: 'End coaching' })).toBeFocused();
+    expect(state.sent).toEqual([]);
+  });
+
+  test('a lost answer: the link is checked, and a change that landed counts as done', async ({ page }) => {
+    await openDetail(page, `/coach/clients/${ANA}`);
+    const state = await routeStatus(page, ANA, 'active', ['lost']);
+    const manage = page.getByRole('region', { name: 'Coaching' });
+    await manage.getByRole('button', { name: 'Pause coaching' }).click();
+    await manage.getByRole('button', { name: 'Pause it' }).click();
+    await expect(manage.getByRole('status')).toHaveText('Coaching with Ana Ruiz is paused.');
+    expect(state.sent).toHaveLength(1);
+  });
+
+  test('a change refused because the status moved on says so, and shows where it is now', async ({
+    page,
+  }) => {
+    await openDetail(page, `/coach/clients/${ANA}`);
+    await routeStatus(page, ANA, 'active', [{ code: '22023', moveTo: 'ended' }]);
+    const manage = page.getByRole('region', { name: 'Coaching' });
+    await manage.getByRole('button', { name: 'Pause coaching' }).click();
+    await manage.getByRole('button', { name: 'Pause it' }).click();
+    await expect(manage.getByRole('alert')).toHaveText(
+      'That didn’t change: their status had already changed. It’s been reloaded, so check it.',
+    );
+    await expect(manage.getByRole('button')).toHaveCount(0);
+    await expect(page.locator('.client-facts .client-dl')).toContainText('Ended');
+  });
+
+  test('an invite can be withdrawn; sending it again is done from the client list', async ({ page }) => {
+    await openDetail(page, `/coach/clients/${SAM}`);
+    const state = await routeStatus(page, SAM, 'invited');
+    const manage = page.getByRole('region', { name: 'Coaching' });
+    await expect(
+      manage.getByText('To send the invite again, invite them with the same email from your client list.'),
+    ).toBeVisible();
+    await manage.getByRole('button', { name: 'Withdraw invite' }).click();
+    await expect(
+      manage.getByText('Withdraw the invite to Sam Patel? They won’t be able to join from it.'),
+    ).toBeVisible();
+    await manage.getByRole('button', { name: 'Withdraw it' }).click();
+    // A withdrawn invite has no page: back to the client list, which says so.
+    await expect(page).toHaveURL(/\/coach$/);
+    await expect(page.getByRole('main').getByRole('status').first()).toHaveText(
+      'The invite to Sam Patel is withdrawn.',
+    );
+    expect(state.sent).toEqual([{ client: SAM, new_status: 'withdrawn' }]);
+  });
+
+  test('once coaching has ended there is nothing to change', async ({ page }) => {
+    await openDetail(page, `/coach/clients/${LEO}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Leo Park' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Coaching' })).toHaveCount(0);
+  });
+
+  test('in Spanish', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('grw-prefs', JSON.stringify({ locale: 'es' }));
+    });
+    await openDetail(page, `/coach/clients/${ANA}`);
+    await routeStatus(page, ANA, 'active');
+    const manage = page.getByRole('region', { name: 'Acompañamiento' });
+    await manage.getByRole('button', { name: 'Terminar el acompañamiento' }).click();
+    await expect(
+      manage.getByText(
+        '¿Terminar el acompañamiento de Ana Ruiz? Su programa termina hoy. Podrás seguir leyendo su historial, pero no cambiarlo, y no se puede deshacer.',
+      ),
+    ).toBeVisible();
+    await expect(manage.getByRole('button', { name: 'Dejarlo como está' })).toBeFocused();
+  });
+});
+
 /**
  * Ana's newest screening is new to the coach until `mark_health_seen` names it (or a later one);
  * the summary says so, as the database would. Counts the summary reads.

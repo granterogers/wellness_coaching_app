@@ -327,7 +327,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] Ending a live programme that hasn't started can leave items dated before the client's today
       due (an item added with a past `valid_from`, see below); and the service role can still write
       a live programme with a past start. Consider the "client's today or later" rule for both
-- [ ] Client management, usage panel; coach e2e + axe
+- [x] Client management: pause, resume and end coaching, or withdraw an invite, from the client
+      page, each asked about first (`set_client_status`; a lost answer is checked against the link).
+      A withdrawn invite goes back to the client list, which says so; sending an invite again is
+      the invite form's resend. `e2e/client-detail.spec.ts` + axe
+- [ ] Usage panel: database and storage size, emails sent today, function invocations
 - [ ] A coach can still add an item to a live programme with a `valid_from` in the past through the
       API (the editor never does): consider the same "client's today or later" rule as programmes
 - [x] Points rules (`src/shared/points.ts`, property tests): points per practice, partial, feeling,
