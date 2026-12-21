@@ -229,9 +229,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Seed data (brief §18): 14 practices, programmes (active, ended, draft, a versioned item),
       six weeks of ticks with a gap, rest days, feedback, voice notes (both formats, rows only),
       reflections. Sessions and the reschedule chain landed with Phase 6.1
-- [ ] Phase 6 `send-reminders` and roster sparklines run without a user, so they can't use
-      `todays_items`/`due_items` (no service_role grant; `sees_logs` is false): add a dedicated
-      SECURITY DEFINER helper then
+- [x] Phase 6 `send-reminders` runs without a user, so it can't use `todays_items`/`due_items`:
+      `app.due_items_core` (due_items' body, ticks read when asked) serves both (6.4b). Roster
+      sparklines still to check
 - [ ] Consistency: decide whether days while logging is paused (consent withdrawn) or the link is
       paused should leave the count, as rest days do (today they count as scheduled)
 
@@ -396,7 +396,14 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
   before go-live; handle `pushsubscriptionchange` in the service worker; Me (pre-existing) uses four
   type sizes, its checkbox is white on light, and the group spacing is uneven; a failed device
   message looks like a hint.
-- [ ] Phase 6.4b `send-reminders` (cron every 15 min, window, practices left, one per day), weekly reflection reminder
+- [x] Phase 6.4b `send-reminders` (`20270106000000_send_reminders.sql`, pgTAP 043, Deno
+      `send_reminders_test.ts`): pg_cron every 15 minutes, the hour after each client's reminder time in
+      their zone, practices left, one per day, the weekly reflection Sunday 18:00, gone devices deleted,
+      the log pruned
+- Before go-live (Phase 7 release): deploy `send-reminders` (never `push-selftest`), set its secrets
+  `VAPID_KEYS_JWK` (and optionally `VAPID_CONTACT`; defaults to the app's address) and `CRON_SECRET`;
+  a live test of a real send needs a local push receiver the function may post to (today only the
+  self-test can)
 - [ ] Phase 6.5 Calendly webhook and sync (service-role grants on `sessions` arrive then; needs the
       coach's Calendly link and a personal access token). Cancel the Calendly booking too when
       coaching ends (today only the app's copy is cancelled)

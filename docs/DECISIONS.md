@@ -951,3 +951,25 @@ arrive with Calendly (6.5).
   `pushsubscriptionchange` isn't handled yet (the next open re-saves).
 - **Headless Chromium never grants notifications**, so the e2e test of the service worker records
   what `showNotification` was asked to show, after a real push event delivered over CDP.
+
+## 2026-12-21: Daily and weekly reminders (send-reminders)
+
+- **When.** The daily reminder goes in the hour after the client's reminder time, in their own zone;
+  runs every 15 minutes (at :04, :19, :34, :49), so it arrives up to 15 minutes after, and a late or
+  missed run still sends inside the hour. A time skipped by a clock change sends an hour later in
+  clock terms, once. The weekly reflection reminder: Sunday from 18:00 local, unless that week's
+  reflection is written.
+- **Who.** Clients only (a coach's session reminders come with session-reminders), while coaching is
+  **active** (not paused: a pause is a break, so no nudges), with health-data consent (ticks and
+  reflections need it), Gentle reminders on, no withdrawn reminders consent, and a device. The daily
+  one only with practices left that day (a partial tick counts as done) and not on a rest day.
+- **At most once, never twice.** Postgres claims each reminder by writing its log row first
+  (`claim_reminders`, one statement, `on conflict do nothing`), so overlapping or repeated runs can't
+  send one twice; a push that fails isn't retried. Daily and weekly rows are kept two weeks, session
+  rows 30 days after sending; each run prunes.
+- **Words.** "A gentle reminder: One practice left for today, whenever suits you." / "Un recordatorio
+  amable: Te queda una práctica para hoy, cuando te venga bien." The reflection: "Your week: A few
+  quiet minutes to look back on your week?" / "Tu semana: ¿Unos minutos tranquilos para repasar tu
+  semana?" The badge shows what's left. Copy lives in the function (server-side, en/es).
+- **Devices.** A push service's 404/410 deletes the device; a success notes `last_success_at`.
+  Logs carry counts only.
