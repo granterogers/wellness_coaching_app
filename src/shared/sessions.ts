@@ -2,7 +2,7 @@
  * Coaching sessions: wall-clock times in a time zone, which sessions are still to come, and the
  * checks on a session the coach adds by hand. Pure functions only.
  */
-import { asLocalDate, type LocalDate } from './time';
+import { asLocalDate, daysBetween, localDateIn, type LocalDate } from './time';
 
 export type SessionStatus = 'scheduled' | 'cancelled' | 'completed' | 'superseded';
 export type SessionSource = 'manual' | 'calendly';
@@ -186,4 +186,89 @@ export function checkDraft(
     endsAt: new Date(start.getTime() + draft.minutes * 60_000).toISOString(),
     meetingUrl: url === '' ? null : url,
   };
+}
+
+/** How long until a session, for the client's countdown: calendar days in their zone, else hours or minutes. */
+export type Countdown =
+  | { kind: 'days'; n: number }
+  | { kind: 'hours'; n: number }
+  | { kind: 'minutes'; n: number }
+  | { kind: 'underWay' }
+  | { kind: 'over' };
+
+/**
+ * The countdown to a session: on a later day in the client's zone, how many calendar days away
+ * (tomorrow is 1, whatever the hour); on the same day, whole hours, or minutes (at least 1) in the
+ * last hour; under way from its start until its end; then over.
+ */
+export function countdown(startsAt: string, endsAt: string, now: Date, timeZone: string): Countdown {
+  const start = Date.parse(startsAt);
+  if (Date.parse(endsAt) <= now.getTime()) return { kind: 'over' };
+  if (start <= now.getTime()) return { kind: 'underWay' };
+  const days = daysBetween(localDateIn(now, timeZone), localDateIn(new Date(start), timeZone));
+  if (days >= 1) return { kind: 'days', n: days };
+  const minutes = Math.ceil((start - now.getTime()) / 60_000);
+  return minutes >= 60 ? { kind: 'hours', n: Math.floor(minutes / 60) } : { kind: 'minutes', n: minutes };
+}
+
+/** A UTC time in iCalendar's basic form: 20261218T100000Z. */
+const icsTime = (instant: string | Date) =>
+  new Date(instant)
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace(/\.\d{3}/, '');
+
+/** Text escaped for an iCalendar value (RFC 5545 §3.3.11). */
+const icsText = (text: string) =>
+  text.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+
+/** A content line folded at 75 octets (RFC 5545 §3.1), never inside a character. */
+function fold(line: string): string {
+  const parts: string[] = [];
+  let current = '';
+  let bytes = 0;
+  const encoder = new TextEncoder();
+  for (const ch of line) {
+    const size = encoder.encode(ch).length;
+    const limit = parts.length === 0 ? 75 : 74;
+    if (bytes + size > limit) {
+      parts.push(current);
+      current = '';
+      bytes = 0;
+    }
+    current += ch;
+    bytes += size;
+  }
+  parts.push(current);
+  return parts.join('\r\n ');
+}
+
+/**
+ * One session as an iCalendar file to add to a calendar: a generic title (no health detail), the
+ * joining link when there is one, and a UID stable across downloads, so adding it again updates
+ * the same event.
+ */
+export function sessionIcs(
+  session: Pick<Session, 'id' | 'startsAt' | 'endsAt' | 'meetingUrl'>,
+  title: string,
+  now: Date,
+): string {
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//GR Wellness//Sessions//EN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
+    `UID:${session.id}@grantrogerswellness.com`,
+    `DTSTAMP:${icsTime(now)}`,
+    `DTSTART:${icsTime(session.startsAt)}`,
+    `DTEND:${icsTime(session.endsAt)}`,
+    `SUMMARY:${icsText(title)}`,
+    ...(session.meetingUrl ? [`URL:${session.meetingUrl}`, `LOCATION:${icsText(session.meetingUrl)}`] : []),
+    'STATUS:CONFIRMED',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ];
+  return lines.map(fold).join('\r\n') + '\r\n';
 }

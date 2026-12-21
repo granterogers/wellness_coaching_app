@@ -222,7 +222,24 @@
   },
   "sessions": {
     "title": "Sessions",
-    "empty": "No sessions booked yet."
+    "empty": "No sessions booked yet.",
+    "next": "Next session",
+    "noneBooked": "Nothing booked just now. Your next session will show here.",
+    "timeRange": "{{from}}–{{to}}",
+    "startsIn": "Starts {{when}}",
+    "underWay": "Happening now",
+    "join": "Join session",
+    "addToCalendar": "Add to calendar",
+    "calendarTitle": "Coaching session · GR Wellness",
+    "later": "Coming up",
+    "past": "Past sessions",
+    "status": {
+      "cancelled": "Cancelled",
+      "completed": "Done"
+    },
+    "showEarlier_one": "Show {{count}} earlier session",
+    "showEarlier_other": "Show {{count}} earlier sessions",
+    "zoneHint": "Times are in {{zone}}, the time zone in your settings."
   },
   "me": {
     "title": "Me",

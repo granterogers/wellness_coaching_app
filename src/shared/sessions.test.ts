@@ -3,11 +3,13 @@ import fc from 'fast-check';
 import {
   awaitsCompletion,
   checkDraft,
+  countdown,
   editable,
   instantIn,
   isWallTime,
   nextSessions,
   pastSessions,
+  sessionIcs,
   upcomingSessions,
   wallClockIn,
   zoneOffsetMs,
@@ -304,6 +306,103 @@ describe('nextSessions', () => {
           const soonest = open.map((r) => r.startsAt).sort()[0];
           expect(next.get(client)).toBe(soonest);
         }
+      }),
+    );
+  });
+});
+
+describe('countdown', () => {
+  const tz = 'Europe/London';
+  const now = new Date('2026-12-16T21:30:00Z');
+  const c = (start: string, minutes = 50) =>
+    countdown(start, new Date(Date.parse(start) + minutes * 60_000).toISOString(), now, tz);
+
+  it('calendar days on a later day, whatever the hour; else hours, then minutes', () => {
+    expect(c('2026-12-17T00:30:00Z')).toEqual({ kind: 'days', n: 1 });
+    expect(c('2026-12-19T09:00:00Z')).toEqual({ kind: 'days', n: 3 });
+    expect(c('2026-12-16T23:45:00Z')).toEqual({ kind: 'hours', n: 2 });
+    expect(c('2026-12-16T22:30:00Z')).toEqual({ kind: 'hours', n: 1 });
+    expect(c('2026-12-16T22:29:00Z')).toEqual({ kind: 'minutes', n: 59 });
+    expect(c('2026-12-16T21:30:30Z')).toEqual({ kind: 'minutes', n: 1 });
+  });
+
+  it('under way from its start until its end, then over', () => {
+    expect(c('2026-12-16T21:30:00Z')).toEqual({ kind: 'underWay' });
+    expect(c('2026-12-16T20:45:00Z', 45)).toEqual({ kind: 'over' });
+  });
+
+  it('days follow the client’s zone, not UTC', () => {
+    // 21:30 UTC is already the 17th in Tokyo: a session at 02:00 UTC on the 17th is today there.
+    expect(countdown('2026-12-17T02:00:00Z', '2026-12-17T02:50:00Z', now, 'Asia/Tokyo')).toEqual({
+      kind: 'hours',
+      n: 4,
+    });
+  });
+
+  it('never counts up: a session later never shows a smaller countdown of the same kind', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 60 * 24 * 30 }), fc.integer({ min: 1, max: 60 }), (m, extra) => {
+        const at = (mins: number) => new Date(now.getTime() + mins * 60_000).toISOString();
+        const a = countdown(at(m), at(m + 50), now, tz);
+        const b = countdown(at(m + extra), at(m + extra + 50), now, tz);
+        const rank = { underWay: 0, over: -1, minutes: 1, hours: 2, days: 3 } as const;
+        expect(rank[b.kind]).toBeGreaterThanOrEqual(rank[a.kind]);
+        if (a.kind === b.kind && 'n' in a && 'n' in b) expect(b.n).toBeGreaterThanOrEqual(a.n);
+      }),
+    );
+  });
+});
+
+describe('sessionIcs', () => {
+  const s = {
+    id: 's1',
+    startsAt: '2026-12-18T10:00:00.000Z',
+    endsAt: '2026-12-18T10:50:00.000Z',
+    meetingUrl: 'https://meet.example.test/ana',
+  };
+
+  it('one event in UTC with a stable id, the title escaped and the link', () => {
+    const ics = sessionIcs(s, 'Coaching session; with Grant, online', new Date('2026-12-16T12:00:00Z'));
+    const lines = ics.split('\r\n');
+    expect(lines).toEqual([
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//GR Wellness//Sessions//EN',
+      'CALSCALE:GREGORIAN',
+      'METHOD:PUBLISH',
+      'BEGIN:VEVENT',
+      'UID:s1@grantrogerswellness.com',
+      'DTSTAMP:20261216T120000Z',
+      'DTSTART:20261218T100000Z',
+      'DTEND:20261218T105000Z',
+      'SUMMARY:Coaching session\\; with Grant\\, online',
+      'URL:https://meet.example.test/ana',
+      'LOCATION:https://meet.example.test/ana',
+      'STATUS:CONFIRMED',
+      'END:VEVENT',
+      'END:VCALENDAR',
+      '',
+    ]);
+    expect(sessionIcs({ ...s, meetingUrl: null }, 'Sesión', new Date())).not.toContain('URL:');
+  });
+
+  it('folds long lines at 75 octets without splitting a character', () => {
+    fc.assert(
+      fc.property(fc.string({ unit: 'grapheme', minLength: 1, maxLength: 300 }), (title) => {
+        const ics = sessionIcs(s, title, new Date('2026-12-16T12:00:00Z'));
+        const encoder = new TextEncoder();
+        for (const line of ics.split('\r\n')) expect(encoder.encode(line).length).toBeLessThanOrEqual(75);
+        // Unfolded, the title comes back whole.
+        const summary = ics
+          .replace(/\r\n /g, '')
+          .split('\r\n')
+          .find((l) => l.startsWith('SUMMARY:'));
+        expect(
+          summary
+            ?.slice('SUMMARY:'.length)
+            .replace(/\\([\\;,])/g, '$1')
+            .replace(/\\n/g, '\n'),
+        ).toBe(title.replace(/\r?\n/g, '\n'));
       }),
     );
   });

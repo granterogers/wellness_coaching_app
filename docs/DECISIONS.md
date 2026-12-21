@@ -898,3 +898,13 @@ including the game settings a later coach chose. Now:
   moves on every minute. The roster's widest grows to 1280 px to fit it. A change to a
   session pulses its coach's roster topic (`app.sessions_pulse`, pgTAP `041`), once per statement,
   not for a deleted link's sessions; the pulse also refreshes an open client's sessions.
+
+## 2026-12-21: The client's Sessions tab
+
+Times are in the zone from the client's settings (the one their reminders use), with a line naming
+it when the device is elsewhere. The countdown says calendar days in that zone ("tomorrow" from any
+hour of the day before), then hours, then minutes, through `Intl.RelativeTimeFormat`, and "Happening
+now" until the session ends. "Add to calendar" is a `data:text/calendar` link, not a blob, so it
+works in an installed iOS web app; the file carries a generic title, the joining link and a UID
+stable per session, so adding it again updates the same event. Superseded sessions (moved) aren't
+shown; cancelled ones still to come are, marked. Booking and rescheduling arrive with Calendly (6.5).

@@ -222,7 +222,24 @@
   },
   "sessions": {
     "title": "Sesiones",
-    "empty": "Aún no tienes sesiones reservadas."
+    "empty": "Aún no tienes sesiones reservadas.",
+    "next": "Próxima sesión",
+    "noneBooked": "Ahora mismo no hay nada reservado. Tu próxima sesión aparecerá aquí.",
+    "timeRange": "{{from}}–{{to}}",
+    "startsIn": "Empieza {{when}}",
+    "underWay": "En curso ahora",
+    "join": "Unirte a la sesión",
+    "addToCalendar": "Añadir al calendario",
+    "calendarTitle": "Sesión de coaching · GR Wellness",
+    "later": "Próximamente",
+    "past": "Sesiones pasadas",
+    "status": {
+      "cancelled": "Cancelada",
+      "completed": "Hecha"
+    },
+    "showEarlier_one": "Ver {{count}} sesión anterior",
+    "showEarlier_other": "Ver {{count}} sesiones anteriores",
+    "zoneHint": "Las horas están en {{zone}}, la zona horaria de tus ajustes."
   },
   "me": {
     "title": "Yo",

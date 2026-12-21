@@ -1,0 +1,210 @@
+import { expect, test, type Page, type Route } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { BACKEND, blockBackend, signIn } from './session';
+
+// The client's Sessions tab (brief §8, Phase 6.3) against routed Supabase answers: the next
+// session in their own time zone with a countdown, its joining link and a calendar file, what's
+// coming up (cancelled ones marked) and past sessions. Every call is routed; anything else is refused.
+
+test.use({ serviceWorkers: 'block', timezoneId: 'Europe/London' });
+
+/** Thursday 17 December 2026, 09:00 in London. */
+const NOW = new Date('2026-12-17T09:00:00Z');
+
+interface Row {
+  id: string;
+  starts_at: string;
+  ends_at: string;
+  status: 'scheduled' | 'cancelled' | 'completed' | 'superseded';
+  source: 'manual' | 'calendly';
+  meeting_url: string | null;
+}
+
+const session = (id: string, startsAt: string, over: Partial<Row> = {}): Row => ({
+  id,
+  starts_at: startsAt,
+  ends_at: new Date(Date.parse(startsAt) + 50 * 60_000).toISOString(),
+  status: 'scheduled',
+  source: 'manual',
+  meeting_url: null,
+  ...over,
+});
+
+const NEXT_ID = '11111111-1111-4111-8111-111111111111';
+
+/** Tomorrow 10:00 (next), a cancelled one after it, a later one, and three past (one superseded). */
+function sample(): Row[] {
+  return [
+    session(NEXT_ID, '2026-12-18T10:00:00Z', { meeting_url: 'https://meet.example.com/abc' }),
+    session('22222222-2222-4222-8222-222222222222', '2026-12-22T10:00:00Z', { status: 'cancelled' }),
+    session('33333333-3333-4333-8333-333333333333', '2027-01-05T15:30:00Z'),
+    session('44444444-4444-4444-8444-444444444444', '2026-12-10T10:00:00Z', { status: 'completed' }),
+    session('55555555-5555-4555-8555-555555555555', '2026-12-03T10:00:00Z', { status: 'cancelled' }),
+    session('66666666-6666-4666-8666-666666666666', '2026-12-01T10:00:00Z', { status: 'superseded' }),
+  ];
+}
+
+async function open(
+  page: Page,
+  rows: Row[] | 'fail',
+  { timezone = 'Europe/London', locale = 'en' }: { timezone?: string; locale?: string } = {},
+) {
+  const attempted = await blockBackend(page);
+  const answer = (body: unknown) => (route: Route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  await page.route(`${BACKEND}/rest/v1/profiles*`, answer({ full_name: 'Ana López', timezone, locale }));
+  await page.route(
+    `${BACKEND}/rest/v1/client_settings*`,
+    answer({ reminders_enabled: true, theme: 'system' }),
+  );
+  await page.route(`${BACKEND}/rest/v1/current_consents*`, answer([]));
+  const reads: string[] = [];
+  const state = { rows };
+  await page.route(`${BACKEND}/rest/v1/sessions*`, async (route) => {
+    reads.push(route.request().url());
+    if (state.rows === 'fail') return route.fulfill({ status: 500, body: '{}' });
+    return answer(state.rows)(route);
+  });
+  if (locale === 'es')
+    await page.addInitScript(() => {
+      localStorage.setItem('grw-prefs', JSON.stringify({ locale: 'es' }));
+    });
+  await signIn(page);
+  await page.clock.install({ time: NOW });
+  await page.goto('/sessions');
+  return { attempted, reads, state };
+}
+
+test.describe('client sessions @core', () => {
+  test('shows the next session with a countdown, its link and a calendar file', async ({ page }) => {
+    const { reads } = await open(page, sample());
+    const next = page.getByRole('region', { name: 'Next session' });
+    await expect(next).toContainText('Friday 18 December');
+    await expect(next).toContainText('10:00–10:50');
+    await expect(next).toContainText('Starts tomorrow');
+
+    const join = next.getByRole('link', { name: 'Join session' });
+    await expect(join).toHaveAttribute('href', 'https://meet.example.com/abc');
+    await expect(join).toHaveAttribute('target', '_blank');
+    await expect(join).toHaveAttribute('rel', /noopener/);
+
+    const calendar = next.getByRole('link', { name: 'Add to calendar' });
+    await expect(calendar).toHaveAttribute('download', 'session-2026-12-18.ics');
+    const href = (await calendar.getAttribute('href')) ?? '';
+    expect(href.startsWith('data:text/calendar;charset=utf-8,')).toBe(true);
+    const ics = decodeURIComponent(href.slice(href.indexOf(',') + 1));
+    expect(ics).toContain(`UID:${NEXT_ID}@grantrogerswellness.com`);
+    expect(ics).toContain('DTSTART:20261218T100000Z');
+    expect(ics).toContain('DTEND:20261218T105000Z');
+    expect(ics).toContain('SUMMARY:Coaching session · GR Wellness');
+    expect(ics).toContain('URL:https://meet.example.com/abc');
+
+    // Only the client's own sessions, and only the columns the screen shows.
+    expect(reads.length).toBeGreaterThan(0);
+    for (const url of reads) {
+      const q = new URL(url).searchParams;
+      expect(q.get('select')).toBe('id,starts_at,ends_at,status,source,meeting_url');
+      expect(q.get('client_id')).toMatch(/^eq\./);
+    }
+
+    const results = await new AxeBuilder({ page }).analyze();
+    expect(results.violations).toEqual([]);
+  });
+
+  test('lists what is coming up and what has passed, cancelled ones marked', async ({ page }) => {
+    await open(page, sample());
+    const later = page.getByRole('region', { name: 'Coming up' }).getByRole('listitem');
+    await expect(later).toHaveCount(2);
+    await expect(later.nth(0)).toContainText('Tuesday 22 December');
+    await expect(later.nth(0)).toContainText('Cancelled');
+    // Next year's session says its year.
+    await expect(later.nth(1)).toContainText(/Tuesday,? 5 January 2027/);
+    await expect(later.nth(1)).toContainText('15:30–16:20');
+    await expect(later.nth(1)).not.toContainText('Cancelled');
+
+    const past = page.getByRole('region', { name: 'Past sessions' }).getByRole('listitem');
+    // The superseded one (moved to another time) isn't shown.
+    await expect(past).toHaveCount(2);
+    await expect(past.nth(0)).toContainText('Thursday 10 December');
+    await expect(past.nth(0)).toContainText('Done');
+    await expect(past.nth(1)).toContainText('Thursday 3 December');
+    await expect(past.nth(1)).toContainText('Cancelled');
+    await expect(page.getByText(/the time zone in your settings/)).toHaveCount(0);
+  });
+
+  test('shows five past sessions, then the rest on request', async ({ page }) => {
+    const rows = Array.from({ length: 7 }, (_, i) =>
+      session(
+        `aaaaaaaa-aaaa-4aaa-8aaa-00000000000${i}`,
+        new Date(Date.parse('2026-12-14T10:00:00Z') - i * 7 * 86_400_000).toISOString(),
+        {
+          status: 'completed',
+        },
+      ),
+    );
+    await open(page, rows);
+    const past = page.getByRole('region', { name: 'Past sessions' });
+    await expect(past.getByRole('listitem')).toHaveCount(5);
+    await past.getByRole('button', { name: 'Show 2 earlier sessions' }).click();
+    await expect(past.getByRole('listitem')).toHaveCount(7);
+    await expect(past.getByRole('button')).toHaveCount(0);
+    // Focus lands on the first session the button brought in.
+    await expect(past.getByRole('listitem').nth(5)).toBeFocused();
+  });
+
+  test('says when nothing is booked', async ({ page }) => {
+    await open(page, [session('44444444-4444-4444-8444-444444444444', '2026-12-10T10:00:00Z')]);
+    await expect(page.getByText('Nothing booked just now. Your next session will show here.')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Next session' })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Past sessions' }).getByRole('listitem')).toHaveCount(1);
+  });
+
+  test('says when there has never been a session', async ({ page }) => {
+    await open(page, []);
+    await expect(page.getByText('No sessions booked yet.')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Past sessions' })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Next session' })).toHaveCount(0);
+  });
+
+  test('counts down in hours and minutes on the day, then says it is happening', async ({ page }) => {
+    await open(page, [
+      session(NEXT_ID, '2026-12-17T11:30:00Z'),
+      session('22222222-2222-4222-8222-222222222222', '2026-12-17T09:10:00Z'),
+    ]);
+    // 09:10 first: ten minutes away (the 11:30 one waits under Coming up).
+    const next = page.getByRole('region', { name: 'Next session' });
+    await expect(next).toContainText('Starts in 10 minutes');
+    await page.clock.runFor(15 * 60_000);
+    await expect(next).toContainText('Happening now');
+    await expect(next.getByRole('link', { name: 'Join session' })).toHaveCount(0);
+    // Once it ends (10:00), the 11:30 one is next: 1 hour and 25 minutes away, so "in 1 hour".
+    await page.clock.runFor(50 * 60_000);
+    await expect(next).toContainText('Starts in 1 hour');
+    await expect(next).toContainText('11:30–12:20');
+  });
+
+  test('keeps to the zone in their settings, says so, and speaks Spanish', async ({ page }) => {
+    await open(page, sample(), { timezone: 'America/New_York', locale: 'es' });
+    const next = page.getByRole('region', { name: 'Próxima sesión' });
+    await expect(next).toContainText('viernes, 18 de diciembre');
+    await expect(next).toContainText('05:00–05:50');
+    await expect(next).toContainText('Empieza mañana');
+    await expect(next.getByRole('link', { name: 'Unirte a la sesión' })).toBeVisible();
+    await expect(next.getByRole('link', { name: 'Añadir al calendario' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Próximamente' })).toContainText('Cancelada');
+    await expect(page.getByRole('region', { name: 'Sesiones pasadas' })).toContainText('Hecha');
+    await expect(
+      page.getByText('Las horas están en America/New_York, la zona horaria de tus ajustes.'),
+    ).toBeVisible();
+  });
+
+  test('a failed load says so calmly and tries again', async ({ page }) => {
+    const { state } = await open(page, 'fail');
+    await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeVisible();
+    const retry = page.getByRole('button', { name: 'Try again' });
+    await expect(retry).toBeVisible();
+    state.rows = sample();
+    await retry.click();
+    await expect(page.getByRole('region', { name: 'Next session' })).toContainText('Starts tomorrow');
+  });
+});
