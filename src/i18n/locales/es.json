@@ -298,15 +298,18 @@
     "deleteUnknown": "No hemos podido confirmar que tu cuenta se haya eliminado. Revisa tu conexión e inténtalo de nuevo.",
     "device": {
       "title": "Recordatorios en este dispositivo",
-      "on": "Activados. Los recordatorios llegan a este dispositivo.",
-      "off": "Desactivados en este dispositivo.",
-      "turnOn": "Activar aquí",
-      "turnOff": "Desactivar aquí",
-      "blocked": "Las notificaciones de esta app están bloqueadas. Puedes permitirlas en los ajustes del navegador.",
-      "installFirst": "En iPhone y iPad, los recordatorios solo llegan a la app de tu pantalla de inicio. Añádela allí y actívalos aquí.",
-      "unsupported": "Este navegador no puede mostrar recordatorios.",
-      "failed": "No se pudieron activar ahora. Inténtalo de nuevo en un momento.",
-      "offFailed": "No se pudieron desactivar ahora. Inténtalo de nuevo en un momento."
+      "on": "Activados. Los recordatorios llegarán aquí.",
+      "off": "Desactivados por ahora.",
+      "turnOn": "Activar",
+      "turnOff": "Desactivar",
+      "blocked": "Las notificaciones de esta app están bloqueadas. Puedes permitirlas en los ajustes del navegador o del teléfono.",
+      "installFirst": "En iPhone y iPad, los recordatorios solo llegan a la app de tu pantalla de inicio. En Safari, toca Compartir y luego Añadir a pantalla de inicio. Abre la app desde allí y actívalos en Yo.",
+      "unsupported": "Este navegador no puede mostrar recordatorios. Siguen llegando a cualquier otro dispositivo donde los hayas activado.",
+      "failed": "No se pudieron activar los recordatorios ahora. Inténtalo de nuevo en un momento.",
+      "offFailed": "No se pudieron desactivar los recordatorios ahora. Inténtalo de nuevo en un momento.",
+      "turnedOn": "Recordatorios activados en este dispositivo.",
+      "turnedOff": "Recordatorios desactivados en este dispositivo.",
+      "onButPaused": "Activados aquí, pero los recordatorios suaves están desactivados arriba, así que no llegará ninguno."
     }
   },
   "welcome": {

@@ -923,8 +923,11 @@ arrive with Calendly (6.5).
 
 - **Server-only tables.** Nobody reads a subscription through the API, not even its owner: the browser
   knows whether it is subscribed, and Me asks the browser. Saving and forgetting go through two
-  caller-only RPCs; a browser saved by another account becomes the caller's (whoever holds the
-  endpoint is signed in there now). Ten devices per person; the oldest goes.
+  caller-only RPCs (`save_push_subscription(endpoint, p256dh, auth_secret)`, `forget_push_subscription`).
+  A browser saved by another account becomes the caller's only when the caller also has its keys
+  (the browser re-subscribed for them), so an endpoint seen elsewhere can't be taken over. Ten
+  devices per person, by when each was last saved; the oldest goes. The coach saves devices only at
+  AAL2. No user agent or other browser details are kept.
 - **Endpoints are limited to the push services** (FCM, Mozilla, Apple, Windows) by a check
   constraint, so send-reminders never posts to an address a client made up (no SSRF through push).
   A new push service means a migration.
@@ -936,5 +939,8 @@ arrive with Calendly (6.5).
 - **Builds need `VITE_VAPID_PUBLIC_KEY`** (from `scripts/gen-vapid.ts`; the private half goes to the
   Edge Functions as `VAPID_KEYS_JWK`). Without it, Me says the browser can't show reminders. Test
   builds use a public key whose private half was thrown away.
+- **A new push key re-subscribes.** On open, a subscription made with another key is dropped and
+  made again with the current one, so rotating the VAPID key needs no action from anyone.
+  `pushsubscriptionchange` isn't handled yet (the next open re-saves).
 - **Headless Chromium never grants notifications**, so the e2e test of the service worker records
   what `showNotification` was asked to show, after a real push event delivered over CDP.

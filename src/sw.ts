@@ -60,11 +60,14 @@ self.addEventListener('notificationclick', (event) => {
   const url = sameOriginUrl((event.notification.data as { url?: unknown } | null)?.url, self.location.origin);
   event.waitUntil(
     (async () => {
+      if ('clearAppBadge' in self.navigator) await self.navigator.clearAppBadge().catch(() => undefined);
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       const open = windows.find((w) => new URL(w.url).origin === self.location.origin);
       if (open) {
+        // The app routes there itself (no reload: a note being typed stays), even before this
+        // worker controls the page.
         await open.focus();
-        await open.navigate(url).catch(() => undefined);
+        open.postMessage({ type: 'open', url });
         return;
       }
       await self.clients.openWindow(url);

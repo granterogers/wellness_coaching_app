@@ -3,7 +3,7 @@
 -- person, kind, day and session. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(30);
+select plan(44);
 
 insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-0000000042a1', 'a@push.example.test'),
@@ -16,21 +16,21 @@ insert into public.profiles (id, role, full_name, timezone) values
 
 -- Valid keys: 87 and 22 base64url characters.
 create function pg_temp.key(n int, c text default 'A') returns text language sql as $$ select repeat(c, n) $$;
-create function pg_temp.login(who uuid) returns void language plpgsql as $$
+create function pg_temp.login(who uuid, aal text default 'aal1') returns void language plpgsql as $$
 begin
   reset role;
-  perform set_config('request.jwt.claims', json_build_object('sub', who, 'role', 'authenticated', 'aal', 'aal1')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', who, 'role', 'authenticated', 'aal', aal)::text, true);
   set local role authenticated;
 end $$;
 -- Runs a statement as `who` (null: no user, as anon) and returns 'ok' or the error code.
-create function pg_temp.try(stmt text, who uuid) returns text language plpgsql as $$
+create function pg_temp.try(stmt text, who uuid, aal text default 'aal1') returns text language plpgsql as $$
 begin
   reset role;
   if who is null then
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);
     set local role anon;
   else
-    perform pg_temp.login(who);
+    perform pg_temp.login(who, aal);
   end if;
   execute stmt;
   reset role;
@@ -39,8 +39,9 @@ exception when others then
   reset role;
   return sqlstate;
 end $$;
-create function pg_temp.save(endpoint text, ua text default 'Test') returns text language sql as $$
-  select format('select public.save_push_subscription(%L, %L, %L, %L)', endpoint, pg_temp.key(87), pg_temp.key(22), ua)
+-- The statement that saves `endpoint` with keys made of `k`.
+create function pg_temp.save(endpoint text, k text default 'A') returns text language sql as $$
+  select format('select public.save_push_subscription(%L, %L, %L)', endpoint, pg_temp.key(87, k), pg_temp.key(22, k))
 $$;
 create function pg_temp.owner(endpoint text) returns uuid language sql as $$
   select user_id from public.push_subscriptions where push_subscriptions.endpoint = owner.endpoint
@@ -64,7 +65,7 @@ select ok(has_table_privilege('service_role', 'public.push_subscriptions', 'sele
 select ok(has_table_privilege('service_role', 'public.notification_log', 'insert')
           and not has_table_privilege('service_role', 'public.notification_log', 'update'),
   'server code writes the log and never rewrites it');
-select ok(not has_function_privilege('anon', 'public.save_push_subscription(text, text, text, text)', 'execute')
+select ok(not has_function_privilege('anon', 'public.save_push_subscription(text, text, text)', 'execute')
           and not has_function_privilege('anon', 'public.forget_push_subscription(text)', 'execute'),
   'anon can call neither RPC');
 
@@ -72,24 +73,29 @@ select ok(not has_function_privilege('anon', 'public.save_push_subscription(text
 select is(pg_temp.try(pg_temp.save('https://fcm.googleapis.com/fcm/send/a1'), '00000000-0000-4000-8000-0000000042a1'),
   'ok', 'a client saves their browser');
 select is(pg_temp.owner('https://fcm.googleapis.com/fcm/send/a1'), '00000000-0000-4000-8000-0000000042a1'::uuid, 'as theirs');
-select is(pg_temp.try(format('select public.save_push_subscription(%L, %L, %L)', 'https://fcm.googleapis.com/fcm/send/a1',
-                             pg_temp.key(87, 'B'), pg_temp.key(22, 'B')), '00000000-0000-4000-8000-0000000042a1'),
+select is(pg_temp.try(pg_temp.save('https://fcm.googleapis.com/fcm/send/a1', 'B'), '00000000-0000-4000-8000-0000000042a1'),
   'ok', 'saving it again (new keys) is fine');
 select is((select row(count(*), min(p256dh) = pg_temp.key(87, 'B'))::text from public.push_subscriptions
             where endpoint = 'https://fcm.googleapis.com/fcm/send/a1'),
   '(1,t)', 'one row, with the new keys');
-select is(pg_temp.try(pg_temp.save('https://web.push.apple.com/QWxs'), '00000000-0000-4000-8000-0000000042c0'),
-  'ok', 'the coach saves theirs too (session reminders)');
+select is(pg_temp.try(pg_temp.save('https://web.push.apple.com/QWxs'), '00000000-0000-4000-8000-0000000042c0', 'aal2'),
+  'ok', 'the coach saves theirs at AAL2 (session reminders)');
+select is(pg_temp.try(pg_temp.save('https://web.push.apple.com/aal1'), '00000000-0000-4000-8000-0000000042c0', 'aal1'),
+  '42501', 'but not at AAL1: their reminders name clients');
 select is(pg_temp.try(pg_temp.save('https://updates.push.services.mozilla.com/wpush/v2/x'), '00000000-0000-4000-8000-0000000042a2'),
   'ok', 'Firefox''s push service is accepted');
 select is(pg_temp.try(pg_temp.save('https://wns2-par02p.notify.windows.com/w/?token=x'), '00000000-0000-4000-8000-0000000042a2'),
   'ok', 'and Windows''');
 
--- Another account on the same browser takes it over.
+-- Another account on the same browser takes it over; knowing the endpoint alone isn't enough.
 update public.push_subscriptions set last_success_at = now() - interval '1 day', created_at = now() - interval '5 days'
  where endpoint = 'https://fcm.googleapis.com/fcm/send/a1';
-select is(pg_temp.try(pg_temp.save('https://fcm.googleapis.com/fcm/send/a1'), '00000000-0000-4000-8000-0000000042a2'),
-  'ok', 'B signs in on A''s browser and turns reminders on');
+select is(pg_temp.try(pg_temp.save('https://fcm.googleapis.com/fcm/send/a1', 'Z'), '00000000-0000-4000-8000-0000000042a2'),
+  '42501', 'B can''t take A''s endpoint with other keys');
+select is(pg_temp.owner('https://fcm.googleapis.com/fcm/send/a1'), '00000000-0000-4000-8000-0000000042a1'::uuid,
+  'A still has it, keys untouched');
+select is(pg_temp.try(pg_temp.save('https://fcm.googleapis.com/fcm/send/a1', 'B'), '00000000-0000-4000-8000-0000000042a2'),
+  'ok', 'B signs in on A''s browser (the same subscription, same keys) and turns reminders on');
 select is((select row(user_id, last_success_at is null, created_at > now() - interval '1 minute')::text
              from public.push_subscriptions where endpoint = 'https://fcm.googleapis.com/fcm/send/a1'),
   '(00000000-0000-4000-8000-0000000042a2,t,t)', 'the browser is now B''s, starting afresh');
@@ -104,27 +110,46 @@ select is(pg_temp.try(pg_temp.save('https://fcm.googleapis.com.evil.example.test
   '23514', 'nor a look-alike host');
 select is(pg_temp.try(pg_temp.save('https://127.0.0.1/x'), '00000000-0000-4000-8000-0000000042a1'),
   '23514', 'nor a local one');
+select is(pg_temp.try(pg_temp.save('https://fcm.googleapis.com@evil.example.test/x'), '00000000-0000-4000-8000-0000000042a1'),
+  '23514', 'nor a push host as userinfo');
+select is(pg_temp.try(pg_temp.save('https://fcm.googleapis.com:8443/x'), '00000000-0000-4000-8000-0000000042a1'),
+  '23514', 'nor a port');
+select is(pg_temp.try(pg_temp.save('https://x.notify.windows.com.evil.example.test/x'), '00000000-0000-4000-8000-0000000042a1'),
+  '23514', 'nor a look-alike Windows host');
+select is(pg_temp.try(pg_temp.save(e'https://fcm.googleapis.com/fcm/send/x\nHost: evil'), '00000000-0000-4000-8000-0000000042a1'),
+  '23514', 'nor a line break or space in the path');
+select is(pg_temp.try(pg_temp.save('https://android.googleapis.com/gcm/send/x'), '00000000-0000-4000-8000-0000000042a1'),
+  '23514', 'nor a host send-reminders wouldn''t post to (the lists match)');
+select is(pg_temp.try(pg_temp.save('https://fcm.googleapis.com/fcm/send/gone'), '00000000-0000-4000-8000-0000000042ff'),
+  '23503', 'a token whose account is gone saves nothing');
 select is(pg_temp.try(format('select public.save_push_subscription(%L, %L, %L)', 'https://fcm.googleapis.com/fcm/send/k',
                              'not a key', pg_temp.key(22)), '00000000-0000-4000-8000-0000000042a1'),
   '23514', 'a malformed public key is refused');
 select is(pg_temp.try(format('select public.save_push_subscription(%L, %L, %L)', 'https://fcm.googleapis.com/fcm/send/k',
                              pg_temp.key(87), pg_temp.key(30)), '00000000-0000-4000-8000-0000000042a1'),
   '23514', 'a secret of the wrong length is refused');
-select is(pg_temp.try(pg_temp.save('https://fcm.googleapis.com/fcm/send/ua', repeat('x', 900)), '00000000-0000-4000-8000-0000000042a1'),
-  'ok', 'a long user agent is cut, not refused');
-select is((select length(user_agent) from public.push_subscriptions where endpoint = 'https://fcm.googleapis.com/fcm/send/ua'),
-  500, 'to 500 characters');
+select ok(not exists (select 1 from information_schema.columns
+                       where table_schema = 'public' and table_name = 'push_subscriptions' and column_name = 'user_agent'),
+  'no user agent is kept');
 
--- Ten devices at most: the oldest goes.
+-- Ten devices at most: the one saved least recently goes, and saving again counts as recent.
+select is(pg_temp.try(pg_temp.save('https://fcm.googleapis.com/fcm/send/old'), '00000000-0000-4000-8000-0000000042a1'),
+  'ok', 'A saves a device');
 do $$ begin
   perform pg_temp.try(pg_temp.save('https://fcm.googleapis.com/fcm/send/many' || n), '00000000-0000-4000-8000-0000000042a1')
-     from generate_series(1, 12) n;
+     from generate_series(1, 9) n;
+  -- The first of them is opened again (re-saved), then two more come.
+  perform pg_temp.try(pg_temp.save('https://fcm.googleapis.com/fcm/send/many1'), '00000000-0000-4000-8000-0000000042a1');
+  perform pg_temp.try(pg_temp.save('https://fcm.googleapis.com/fcm/send/many' || n), '00000000-0000-4000-8000-0000000042a1')
+     from generate_series(10, 11) n;
 end $$;
 select is((select count(*) from public.push_subscriptions where user_id = '00000000-0000-4000-8000-0000000042a1'),
   10::bigint, 'A keeps ten devices');
-select ok(not exists (select 1 from public.push_subscriptions where endpoint = 'https://fcm.googleapis.com/fcm/send/ua')
-          and exists (select 1 from public.push_subscriptions where endpoint = 'https://fcm.googleapis.com/fcm/send/many12'),
-  'the oldest went, the newest stayed');
+select ok(not exists (select 1 from public.push_subscriptions where endpoint in ('https://fcm.googleapis.com/fcm/send/old',
+                                                                                 'https://fcm.googleapis.com/fcm/send/many2'))
+          and exists (select 1 from public.push_subscriptions where endpoint = 'https://fcm.googleapis.com/fcm/send/many1')
+          and exists (select 1 from public.push_subscriptions where endpoint = 'https://fcm.googleapis.com/fcm/send/many11'),
+  'the two saved least recently went; the one opened again and the newest stayed');
 
 -- Forgetting: only one's own.
 do $d$ begin
@@ -138,6 +163,8 @@ do $d$ begin
                       '00000000-0000-4000-8000-0000000042a2');
 end $d$;
 select is(pg_temp.owner('https://fcm.googleapis.com/fcm/send/a1'), null, 'B forgets it');
+select is(pg_temp.try($$ select public.forget_push_subscription('https://fcm.googleapis.com/fcm/send/nothing') $$,
+                      '00000000-0000-4000-8000-0000000042a2'), 'ok', 'forgetting what isn''t there is quiet');
 
 -- The log: once per person, kind, day and session.
 insert into public.notification_log (user_id, kind, local_date) values ('00000000-0000-4000-8000-0000000042a1', 'daily', '2027-01-05');
@@ -149,6 +176,18 @@ insert into public.notification_log (user_id, kind, local_date, ref_id) values
   ('00000000-0000-4000-8000-0000000042a1', 'session_1h', '2027-01-05', '00000000-0000-4000-8000-0000000042e2');
 select is((select count(*) from public.notification_log where user_id = '00000000-0000-4000-8000-0000000042a1'),
   3::bigint, 'reminders for two sessions on one day are two rows');
+select throws_ok($$ insert into public.notification_log (user_id, kind, local_date, ref_id) values
+  ('00000000-0000-4000-8000-0000000042a1', 'session_1h', '2027-01-06', '00000000-0000-4000-8000-0000000042e1') $$,
+  '23505', null, 'a session''s reminder once, even if a run computes another local date (midnight, a zone change)');
+select throws_ok($$ insert into public.notification_log (user_id, kind, local_date, ref_id) values
+  ('00000000-0000-4000-8000-0000000042a1', 'daily', '2027-01-07', '00000000-0000-4000-8000-0000000042e3') $$,
+  '23514', null, 'a daily reminder names no session');
+select throws_ok($$ insert into public.notification_log (user_id, kind, local_date) values
+  ('00000000-0000-4000-8000-0000000042a1', 'session_24h', '2027-01-07') $$,
+  '23514', null, 'a session reminder names its session');
+insert into public.notification_log (user_id, kind, local_date) values ('00000000-0000-4000-8000-0000000042a1', 'reflection', '2027-01-05');
+select is((select count(*) from public.notification_log where user_id = '00000000-0000-4000-8000-0000000042a1' and local_date = '2027-01-05'),
+  4::bigint, 'the weekly reflection reminder is its own kind on the same day');
 
 -- Gone with the account.
 delete from auth.users where id = '00000000-0000-4000-8000-0000000042a1';

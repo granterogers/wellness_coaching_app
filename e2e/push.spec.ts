@@ -10,6 +10,8 @@ const json = (status: number, body: unknown) => (route: Route) =>
   route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
 const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/e2e-device';
+/** The test builds' public key (package.json build:e2e, ci.yml). */
+const VAPID = 'BJcAdNKqtZL1HRPXH_LmMSVlIPrl5h0yHsMNTMWZR_7epw1GXgEOw5PzfcbdlcjIiWZR1ya8YEI1fA6M8-_Av9o';
 
 interface FakeOptions {
   permission?: NotificationPermission;
@@ -20,12 +22,14 @@ interface FakeOptions {
   noPush?: boolean;
   /** Running as the installed app (iPhone's push needs it). */
   standalone?: boolean;
+  /** The existing subscription was made with another (rotated) key. */
+  oldKey?: boolean;
 }
 
 /** Fakes Notification, the service worker registration and its PushManager; records what was done. */
 async function fakePush(page: Page, options: FakeOptions = {}) {
   await page.addInitScript(
-    ({ permission, answer, subscribed, noPush, standalone, endpoint }) => {
+    ({ permission, answer, subscribed, noPush, standalone, endpoint, oldKey, vapid }) => {
       const log: string[] = [];
       Object.assign(window, { __push: log });
       let state: NotificationPermission = permission;
@@ -51,8 +55,11 @@ async function fakePush(page: Page, options: FakeOptions = {}) {
         Object.defineProperty(window, 'PushManager', { configurable: true, value: {} });
       const bytes = (n: number, v: number) => new Uint8Array(n).fill(v).buffer;
       let current: object | null = null;
-      const subscription = () => ({
+      const keyBytes = (text: string) =>
+        Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)).buffer;
+      const subscription = (key: ArrayBuffer) => ({
         endpoint,
+        options: { userVisibleOnly: true, applicationServerKey: key },
         getKey: (name: string) => (name === 'p256dh' ? bytes(65, 4) : bytes(16, 7)),
         unsubscribe: () => {
           log.push('unsubscribed');
@@ -60,13 +67,14 @@ async function fakePush(page: Page, options: FakeOptions = {}) {
           return Promise.resolve(true);
         },
       });
-      if (subscribed) current = subscription();
+      if (subscribed) current = subscription(oldKey ? bytes(65, 9) : keyBytes(vapid));
       const registration = {
+        active: {},
         pushManager: {
           getSubscription: () => Promise.resolve(current),
           subscribe: (opts: { userVisibleOnly: boolean; applicationServerKey: Uint8Array }) => {
             log.push(`subscribed ${opts.userVisibleOnly} ${opts.applicationServerKey.byteLength}`);
-            current = subscription();
+            current = subscription(opts.applicationServerKey.slice().buffer);
             return Promise.resolve(current);
           },
         },
@@ -83,6 +91,8 @@ async function fakePush(page: Page, options: FakeOptions = {}) {
       noPush: options.noPush ?? false,
       standalone: options.standalone ?? true,
       endpoint: ENDPOINT,
+      oldKey: options.oldKey ?? false,
+      vapid: VAPID,
     },
   );
 }
@@ -92,9 +102,14 @@ const pushLog = (page: Page) => page.evaluate(() => (window as unknown as { __pu
 /** Routes Me's reads and the two push RPCs; `failSave` answers the save with an error. */
 async function routeMe(
   page: Page,
-  { failSave = false, locale = 'en' }: { failSave?: boolean; locale?: string } = {},
+  {
+    failSave = false,
+    locale = 'en',
+    failSaves = failSave ? Infinity : 0,
+    remindersEnabled = true,
+  }: { failSave?: boolean; locale?: string; failSaves?: number; remindersEnabled?: boolean } = {},
 ) {
-  const rpcs: { name: string; body: Record<string, unknown> }[] = [];
+  const rpcs: { name: string; body: Record<string, unknown>; auth: string | undefined }[] = [];
   await blockBackend(page);
   await page.route(
     `${BACKEND}/rest/v1/profiles*`,
@@ -102,13 +117,18 @@ async function routeMe(
   );
   await page.route(
     `${BACKEND}/rest/v1/client_settings*`,
-    json(200, { reminders_enabled: true, theme: 'system' }),
+    json(200, { reminders_enabled: remindersEnabled, theme: 'system' }),
   );
   await page.route(`${BACKEND}/rest/v1/current_consents*`, json(200, []));
   for (const name of ['save_push_subscription', 'forget_push_subscription'])
     await page.route(`${BACKEND}/rest/v1/rpc/${name}`, async (route) => {
-      rpcs.push({ name, body: route.request().postDataJSON() as Record<string, unknown> });
-      if (failSave && name === 'save_push_subscription') return json(503, { message: 'unavailable' })(route);
+      rpcs.push({
+        name,
+        body: route.request().postDataJSON() as Record<string, unknown>,
+        auth: route.request().headers().authorization,
+      });
+      if (name === 'save_push_subscription' && failSaves-- > 0)
+        return json(503, { message: 'unavailable' })(route);
       await route.fulfill({ status: 204, body: '' });
     });
   await page.route(`${BACKEND}/auth/v1/logout*`, (route) => route.fulfill({ status: 204, body: '' }));
@@ -125,9 +145,9 @@ test.describe('reminders on this device', () => {
     const rpcs = await routeMe(page);
     await signIn(page);
     await page.goto('/me');
-    await expect(device(page)).toContainText('Off on this device.');
-    await device(page).getByRole('button', { name: 'Turn on here' }).click();
-    await expect(device(page)).toContainText('On. Reminders come to this device.');
+    await expect(device(page)).toContainText('Off for now.');
+    await device(page).getByRole('button', { name: 'Turn on' }).click();
+    await expect(device(page)).toContainText('On. Reminders will come here.');
     expect(await pushLog(page)).toEqual(['asked', 'subscribed true 65']);
     expect(rpcs).toHaveLength(1);
     expect(rpcs[0]?.name).toBe('save_push_subscription');
@@ -137,7 +157,8 @@ test.describe('reminders on this device', () => {
       p256dh: `${'BAQE'.repeat(21)}BAQ`,
       auth_secret: `${'BwcH'.repeat(5)}Bw`,
     });
-    expect(typeof rpcs[0]?.body.user_agent).toBe('string');
+    // Nothing about the browser beyond its push address and keys.
+    expect(Object.keys(rpcs[0]?.body ?? {}).sort()).toEqual(['auth_secret', 'endpoint', 'p256dh']);
   });
 
   test('turned off: the server forgets this browser, then the browser drops it', async ({ page }) => {
@@ -145,13 +166,26 @@ test.describe('reminders on this device', () => {
     const rpcs = await routeMe(page);
     await signIn(page);
     await page.goto('/me');
-    await expect(device(page)).toContainText('On. Reminders come to this device.');
-    await device(page).getByRole('button', { name: 'Turn off here' }).click();
-    await expect(device(page)).toContainText('Off on this device.');
-    // Opening the app saved it once (renewed keys); turning off forgot it.
-    expect(rpcs.map((r) => r.name)).toEqual(['save_push_subscription', 'forget_push_subscription']);
-    expect(rpcs[1]?.body).toEqual({ endpoint: ENDPOINT });
+    await expect(device(page)).toContainText('On. Reminders will come here.');
+    // Opening the app saved it once (renewed keys, or another account had it).
+    await expect.poll(() => rpcs.filter((r) => r.name === 'save_push_subscription').length).toBe(1);
+    await device(page).getByRole('button', { name: 'Turn off' }).click();
+    await expect(device(page)).toContainText('Off for now.');
+    await expect(page.getByRole('status').first()).toHaveText('Reminders are off for this device.');
+    expect(rpcs.filter((r) => r.name === 'forget_push_subscription').map((r) => r.body)).toEqual([
+      { endpoint: ENDPOINT },
+    ]);
     expect(await pushLog(page)).toEqual(['unsubscribed']);
+  });
+
+  test('opening the app after the push key changed subscribes afresh with the new key', async ({ page }) => {
+    await fakePush(page, { permission: 'granted', subscribed: true, oldKey: true });
+    const rpcs = await routeMe(page);
+    await signIn(page);
+    await page.goto('/me');
+    await expect.poll(() => rpcs.filter((r) => r.name === 'save_push_subscription').length).toBe(1);
+    expect(await pushLog(page)).toEqual(['unsubscribed', 'subscribed true 65']);
+    await expect(device(page)).toContainText('On. Reminders will come here.');
   });
 
   test('a save that fails says so and leaves nothing half done', async ({ page }) => {
@@ -159,12 +193,36 @@ test.describe('reminders on this device', () => {
     await routeMe(page, { failSave: true });
     await signIn(page);
     await page.goto('/me');
-    await device(page).getByRole('button', { name: 'Turn on here' }).click();
+    await device(page).getByRole('button', { name: 'Turn on' }).click();
     await expect(page.getByRole('status').first()).toHaveText(
-      'Couldn’t turn them on just now. Try again in a moment.',
+      'Couldn’t turn on reminders just now. Try again in a moment.',
     );
-    await expect(device(page)).toContainText('Off on this device.');
+    await expect(device(page)).toContainText('Off for now.');
     expect(await pushLog(page)).toEqual(['asked', 'subscribed true 65', 'unsubscribed']);
+  });
+
+  test('a try that works after one that failed leaves no failure behind', async ({ page }) => {
+    await fakePush(page);
+    await routeMe(page, { failSaves: 1 });
+    await signIn(page);
+    await page.goto('/me');
+    const status = page.getByRole('status').first();
+    await device(page).getByRole('button', { name: 'Turn on' }).click();
+    await expect(status).toHaveText('Couldn’t turn on reminders just now. Try again in a moment.');
+    await device(page).getByRole('button', { name: 'Turn on' }).click();
+    await expect(status).toHaveText('Reminders are on for this device.');
+    await expect(device(page)).toContainText('On. Reminders will come here.');
+  });
+
+  test('on here while Gentle reminders is off says none will come', async ({ page }) => {
+    await fakePush(page, { permission: 'granted', subscribed: true });
+    await routeMe(page, { remindersEnabled: false });
+    await signIn(page);
+    await page.goto('/me');
+    await expect(device(page)).toContainText(
+      'On here, but Gentle reminders is off above, so none will come.',
+    );
+    await expect(device(page).getByRole('button', { name: 'Turn off' })).toBeVisible();
   });
 
   test('says no to the browser: blocked, with where to change it', async ({ page }) => {
@@ -172,7 +230,7 @@ test.describe('reminders on this device', () => {
     await routeMe(page);
     await signIn(page);
     await page.goto('/me');
-    await device(page).getByRole('button', { name: 'Turn on here' }).click();
+    await device(page).getByRole('button', { name: 'Turn on' }).click();
     await expect(device(page)).toContainText('Notifications are blocked for this app.');
     await expect(device(page).getByRole('button')).toHaveCount(0);
   });
@@ -182,7 +240,9 @@ test.describe('reminders on this device', () => {
     await routeMe(page);
     await signIn(page);
     await page.goto('/me');
-    await expect(device(page)).toContainText('This browser can’t show reminders.');
+    await expect(device(page)).toContainText(
+      'This browser can’t show reminders. They still come to any other device where you’ve turned them on.',
+    );
     await expect(device(page).getByRole('button')).toHaveCount(0);
   });
 
@@ -192,9 +252,16 @@ test.describe('reminders on this device', () => {
     await signIn(page);
     await page.goto('/me');
     await expect(device(page)).toContainText('On.');
+    const token = await page.evaluate(
+      () => (JSON.parse(localStorage.getItem('grw-auth') ?? '{}') as { access_token?: string }).access_token,
+    );
     await page.getByRole('button', { name: 'Sign out' }).click();
     await expect(page).toHaveURL(/\/join/);
-    expect(rpcs.map((r) => r.name)).toEqual(['save_push_subscription', 'forget_push_subscription']);
+    // Forgotten while still signed in (with the person's own token, so the server knows whose it
+    // is), and dropped by the browser too.
+    const forgets = rpcs.filter((r) => r.name === 'forget_push_subscription');
+    expect(forgets.map((r) => [r.body, r.auth])).toEqual([[{ endpoint: ENDPOINT }, `Bearer ${token ?? ''}`]]);
+    expect(token).toBeTruthy();
   });
 
   test('in Spanish', async ({ page }) => {
@@ -203,8 +270,8 @@ test.describe('reminders on this device', () => {
     await signIn(page);
     await page.goto('/me');
     const group = page.getByRole('group', { name: 'Recordatorios en este dispositivo' });
-    await expect(group).toContainText('Desactivados en este dispositivo.');
-    await expect(group.getByRole('button', { name: 'Activar aquí' })).toBeVisible();
+    await expect(group).toContainText('Desactivados por ahora.');
+    await expect(group.getByRole('button', { name: 'Activar' })).toBeVisible();
   });
 });
 
@@ -221,7 +288,7 @@ test.describe('reminders in an iPhone tab', () => {
     await signIn(page);
     await page.goto('/me');
     await expect(device(page)).toContainText(
-      'On iPhone and iPad, reminders come only to the app on your Home Screen.',
+      'In Safari, tap Share, then Add to Home Screen. Open the app from there and turn them on in Me.',
     );
     await expect(device(page).getByRole('button')).toHaveCount(0);
   });
@@ -229,7 +296,7 @@ test.describe('reminders in an iPhone tab', () => {
 
 // Tagged @chromium-only: Playwright's WebKit build cannot run service workers (docs/TESTING.md).
 // Headless Chromium never grants notifications, so the worker's showNotification is recorded, not shown.
-test.describe('the service worker and a push @chromium-only', () => {
+test.describe('the service worker and a push @core @chromium-only', () => {
   test('shows the reminder in the push’s language, opening a page on this site only', async ({
     page,
     context,

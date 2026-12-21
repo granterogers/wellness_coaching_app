@@ -200,7 +200,7 @@ function MeLoaded({ data }: { data: MeData }) {
           <span>{t('me.reminders')}</span>
         </label>
 
-        <DeviceReminders say={say} />
+        <DeviceReminders say={say} accountOn={data.remindersEnabled} />
 
         <p className="field-hint" role="status">
           {status && <span key={status.n}>{t(status.key)}</span>}
@@ -470,7 +470,7 @@ function DeleteAccount() {
  * Push on this browser (brief §9): its state in plain words and the one action that fits. A problem
  * is said in the settings' status line (`say`), so the screen keeps one live region for settings.
  */
-function DeviceReminders({ say }: { say: (key: string) => void }) {
+function DeviceReminders({ say, accountOn }: { say: (key: string) => void; accountOn: boolean }) {
   const { t } = useTranslation();
   const id = useId();
   const [state, setState] = useState<PushState | 'loading'>('loading');
@@ -484,23 +484,44 @@ function DeviceReminders({ say }: { say: (key: string) => void }) {
       live = false;
     };
   }, []);
+  const group = useRef<HTMLDivElement>(null);
   const act = async (on: boolean) => {
     setBusy(true);
-    if (on) {
-      const result = await turnOnPush();
-      if (result === 'failed') say('me.device.failed');
-      else setState(result);
-    } else if (await turnOffPush()) setState('off');
-    else say('me.device.offFailed');
-    setBusy(false);
+    try {
+      // Every outcome is said, so an earlier failure never lingers after a try that worked.
+      if (on) {
+        const result = await turnOnPush();
+        say(
+          result === 'on'
+            ? 'me.device.turnedOn'
+            : result === 'blocked'
+              ? 'me.device.blocked'
+              : 'me.device.failed',
+        );
+        if (result !== 'failed') setState(result);
+        // Blocked: the button goes, so focus stays in the row.
+        if (result === 'blocked') group.current?.focus();
+      } else if (await turnOffPush()) {
+        say('me.device.turnedOff');
+        setState('off');
+      } else say('me.device.offFailed');
+    } finally {
+      setBusy(false);
+    }
   };
   if (state === 'loading') return null;
   return (
-    <div className="me-row" role="group" aria-labelledby={`${id}-title`}>
+    <div ref={group} className="me-row" role="group" aria-labelledby={`${id}-title`} tabIndex={-1}>
       <span id={`${id}-title`} className="field-label">
         {t('me.device.title')}
       </span>
-      <p className="field-hint">{t(`me.device.${state === 'install-first' ? 'installFirst' : state}`)}</p>
+      <p className="field-hint">
+        {t(
+          state === 'on' && !accountOn
+            ? 'me.device.onButPaused'
+            : `me.device.${state === 'install-first' ? 'installFirst' : state}`,
+        )}
+      </p>
       {(state === 'off' || state === 'on') && (
         <Button variant="secondary" loading={busy} onClick={() => void act(state === 'off')}>
           {t(state === 'off' ? 'me.device.turnOn' : 'me.device.turnOff')}

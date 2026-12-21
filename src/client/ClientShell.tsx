@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { localUserId } from '@/adapters/auth';
 import { syncPush } from '@/adapters/push';
 import { Navigate, NavLink, Outlet } from 'react-router';
 import { useTranslation } from 'react-i18next';
@@ -45,7 +46,7 @@ export function ClientShell() {
   // With reminders allowed here, the browser's subscription is saved again (renewed, or another
   // account saved it in between).
   useEffect(() => {
-    void syncPush();
+    void syncPush(localUserId());
   }, []);
   // A client who hasn't onboarded goes there first; can't tell (offline): the app opens anyway.
   if (!settled && onboarding !== 'done' && onboarding !== 'unknown' && onboarding !== 'loading') {

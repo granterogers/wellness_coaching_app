@@ -390,6 +390,10 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
   - Follow-up: check "Add to calendar" on a real iPhone (home-screen app) and Android; if it fails, serve the file from the 6.6 `ics` function.
   - Follow-up (app-wide, from the design review): the tab bar spreads across wide screens instead of the content width; route changes have no transition yet (design direction, Motion).
 - [x] Phase 6.4a Push subscriptions and the notification log (`20270105000000_push.sql`, pgTAP 042), Me's "Reminders on this device", onboarding subscribes, sign-out forgets, service worker `push`/`notificationclick` (e2e `push.spec.ts`)
+- Follow-ups from 6.4a: production builds need `VITE_VAPID_PUBLIC_KEY` set in the release workflow
+  before go-live; handle `pushsubscriptionchange` in the service worker; Me (pre-existing) uses four
+  type sizes, its checkbox is white on light, and the group spacing is uneven; a failed device
+  message looks like a hint.
 - [ ] Phase 6.4b `send-reminders` (cron every 15 min, window, practices left, one per day), weekly reflection reminder
 - [ ] Phase 6.5 Calendly webhook and sync (service-role grants on `sessions` arrive then; needs the
       coach's Calendly link and a personal access token). Cancel the Calendly booking too when

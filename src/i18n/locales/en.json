@@ -298,15 +298,18 @@
     "deleteUnknown": "We couldn’t confirm your account was deleted. Check your connection and try again.",
     "device": {
       "title": "Reminders on this device",
-      "on": "On. Reminders come to this device.",
-      "off": "Off on this device.",
-      "turnOn": "Turn on here",
-      "turnOff": "Turn off here",
-      "blocked": "Notifications are blocked for this app. You can allow them in your browser’s settings.",
-      "installFirst": "On iPhone and iPad, reminders come only to the app on your Home Screen. Add it there, then turn them on here.",
-      "unsupported": "This browser can’t show reminders.",
-      "failed": "Couldn’t turn them on just now. Try again in a moment.",
-      "offFailed": "Couldn’t turn them off just now. Try again in a moment."
+      "on": "On. Reminders will come here.",
+      "off": "Off for now.",
+      "turnOn": "Turn on",
+      "turnOff": "Turn off",
+      "blocked": "Notifications are blocked for this app. You can allow them in your browser or phone settings.",
+      "installFirst": "On iPhone and iPad, reminders come only to the app on your Home Screen. In Safari, tap Share, then Add to Home Screen. Open the app from there and turn them on in Me.",
+      "unsupported": "This browser can’t show reminders. They still come to any other device where you’ve turned them on.",
+      "failed": "Couldn’t turn on reminders just now. Try again in a moment.",
+      "offFailed": "Couldn’t turn off reminders just now. Try again in a moment.",
+      "turnedOn": "Reminders are on for this device.",
+      "turnedOff": "Reminders are off for this device.",
+      "onButPaused": "On here, but Gentle reminders is off above, so none will come."
     }
   },
   "welcome": {

@@ -53,6 +53,22 @@ async function registration(): Promise<ServiceWorkerRegistration | undefined> {
   return navigator.serviceWorker.getRegistration().catch(() => undefined);
 }
 
+/**
+ * A registration whose worker is active (subscribing needs one): on an installed app's first
+ * launch the worker may still be installing, so wait for it, briefly. None at all: undefined.
+ */
+async function activeRegistration(): Promise<ServiceWorkerRegistration | undefined> {
+  const reg = await registration();
+  if (!reg || reg.active) return reg;
+  return withTimeout(navigator.serviceWorker.ready).catch(() => undefined);
+}
+
+/** Whether a subscription was made with the app's current key (a rotated key needs a new one). */
+function madeWithKey(sub: PushSubscription, key: string): boolean {
+  const used = sub.options.applicationServerKey;
+  return used === null || base64url(used) === key.replace(/=+$/, '');
+}
+
 async function subscription(): Promise<PushSubscription | null> {
   const reg = await registration();
   return reg ? reg.pushManager.getSubscription().catch(() => null) : null;
@@ -82,7 +98,6 @@ async function save(sub: PushSubscription): Promise<boolean> {
           endpoint: sub.endpoint,
           p256dh: base64url(sub.getKey('p256dh')),
           auth_secret: base64url(sub.getKey('auth')),
-          user_agent: navigator.userAgent.slice(0, 500),
         }),
       ),
     );
@@ -111,21 +126,27 @@ export async function turnOnPush(): Promise<'on' | 'blocked' | 'failed'> {
   const permission = await Notification.requestPermission().catch(() => 'default');
   if (permission === 'denied') return 'blocked';
   if (permission !== 'granted' || !supported()) return 'failed';
-  const reg = await registration();
+  const reg = await activeRegistration();
   const key = vapidKey();
   if (!reg || !key) return 'failed';
   try {
-    const sub =
-      (await reg.pushManager.getSubscription()) ??
-      (await withTimeout(
-        reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromBase64url(key) }),
-      ));
+    const sub = await subscribe(reg, key);
     if (await save(sub)) return 'on';
     await sub.unsubscribe().catch(() => false);
     return 'failed';
   } catch {
     return 'failed';
   }
+}
+
+/** This browser's subscription with the current key: the existing one, or a new one. */
+async function subscribe(reg: ServiceWorkerRegistration, key: string): Promise<PushSubscription> {
+  const existing = await reg.pushManager.getSubscription();
+  if (existing && madeWithKey(existing, key)) return existing;
+  if (existing) await existing.unsubscribe().catch(() => false);
+  return withTimeout(
+    reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromBase64url(key) }),
+  );
 }
 
 /** Turns reminders off here: the server forgets this browser, then the browser drops it. */
@@ -164,12 +185,19 @@ export async function forgetThisDevice(): Promise<void> {
 
 /**
  * Opening the app with reminders on saves the subscription again: the browser may have renewed it,
- * or another account saved it in between. Quiet; once per page load.
+ * another account may have saved it in between, or the app's key changed (then it subscribes
+ * afresh). Quiet; once per person per page load, counted only once the server has it.
  */
-let synced = false;
-export async function syncPush(): Promise<void> {
-  if (synced || !supported() || Notification.permission !== 'granted') return;
-  synced = true;
-  const sub = await subscription();
-  if (sub) await save(sub);
+let syncedFor: string | null = null;
+export async function syncPush(userId: string | null): Promise<void> {
+  if (!userId || syncedFor === userId || !supported() || Notification.permission !== 'granted') return;
+  const reg = await registration();
+  const key = vapidKey();
+  const sub = reg ? await reg.pushManager.getSubscription().catch(() => null) : null;
+  if (!reg || !key || !sub) return;
+  try {
+    if (await save(madeWithKey(sub, key) ? sub : await subscribe(reg, key))) syncedFor = userId;
+  } catch {
+    // Offline or no answer: the next open tries again.
+  }
 }
