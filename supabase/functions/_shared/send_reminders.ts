@@ -23,6 +23,8 @@ export interface Due {
   local_date: string;
   locale: Locale;
   left_count: number;
+  /** When it stops being true (the client's midnight for "today", the end of Sunday). */
+  expires_at: string;
   devices: Device[];
 }
 
@@ -33,24 +35,46 @@ export interface Sent {
 
 export interface ReminderDeps {
   claim(atIso: string, max: number): Promise<Due[]>;
-  send(device: Device, payload: string): Promise<Sent>;
+  /** `ttl`: seconds the push service may hold it for a device that is offline. */
+  send(device: Device, payload: string, ttl: number): Promise<Sent>;
   forget(ids: string[]): Promise<void>;
   noteSuccess(ids: string[]): Promise<void>;
   now(): number;
 }
 
-export const BATCH = 500;
+/**
+ * Reminders claimed a call. Small, so each batch's crypto (one key agreement per device) stays well
+ * inside an Edge Function's CPU time; the loop claims again until none are left. PostgREST's
+ * max_rows must stay at or above it (Supabase's default is 1000).
+ */
+export const BATCH = 50;
 /** Pushes in flight at once. */
 export const CONCURRENCY = 8;
 export const BUDGET_MS = 20_000;
+/** One push gets this long; a slow push service can't hold up the run (that reminder is lost, not resent). */
+export const SEND_TIMEOUT_MS = 8_000;
+
+async function timeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      p,
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('push timeout')), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 const COPY: Record<Locale, { daily: (n: number) => [string, string]; reflection: [string, string] }> = {
   en: {
     daily: (n) => [
       'A gentle reminder',
       n === 1
-        ? 'One practice left for today, whenever suits you.'
-        : `${n} practices left for today, whenever suits you.`,
+        ? 'Your practice for today is waiting, whenever suits you.'
+        : `Your ${n} practices for today are waiting, whenever suits you.`,
     ],
     reflection: ['Your week', 'A few quiet minutes to look back on your week?'],
   },
@@ -58,8 +82,8 @@ const COPY: Record<Locale, { daily: (n: number) => [string, string]; reflection:
     daily: (n) => [
       'Un recordatorio amable',
       n === 1
-        ? 'Te queda una práctica para hoy, cuando te venga bien.'
-        : `Te quedan ${n} prácticas para hoy, cuando te venga bien.`,
+        ? 'Tu práctica de hoy te espera, cuando te venga bien.'
+        : `Tus ${n} prácticas de hoy te esperan, cuando te venga bien.`,
     ],
     reflection: ['Tu semana', '¿Unos minutos tranquilos para repasar tu semana?'],
   },
@@ -98,18 +122,30 @@ export interface RunResult {
   sent: number;
   gone: number;
   failed: number;
+  /** Devices of reminders already past their expiry when their turn came: not sent. */
+  expired: number;
   more: boolean;
 }
 
 /** Claims what's due and sends it, batch by batch, until none are left or the time is spent. */
-export async function sendDue(deps: ReminderDeps, appUrl: string): Promise<RunResult> {
+export async function sendDue(
+  deps: ReminderDeps,
+  appUrl: string,
+  sendTimeoutMs = SEND_TIMEOUT_MS,
+): Promise<RunResult> {
   const started = deps.now();
   const at = new Date(started).toISOString();
-  const result: RunResult = { claimed: 0, sent: 0, gone: 0, failed: 0, more: false };
+  const result: RunResult = { claimed: 0, sent: 0, gone: 0, failed: 0, expired: 0, more: false };
   for (;;) {
     const due = await deps.claim(at, BATCH);
     result.claimed += due.length;
+    const nowMs = deps.now();
     const jobs = due.flatMap((d) => {
+      const ttl = Math.floor((Date.parse(d.expires_at) - nowMs) / 1000);
+      if (!(ttl > 0)) {
+        result.expired += d.devices.length;
+        return [];
+      }
       let payload: string;
       try {
         payload = reminderPayload(d, appUrl);
@@ -117,13 +153,13 @@ export async function sendDue(deps: ReminderDeps, appUrl: string): Promise<RunRe
         result.failed += d.devices.length;
         return [];
       }
-      return d.devices.map((device) => ({ device, payload }));
+      return d.devices.map((device) => ({ device, payload, ttl }));
     });
     const gone: string[] = [];
     const ok: string[] = [];
-    await pool(jobs, CONCURRENCY, async ({ device, payload }) => {
+    await pool(jobs, CONCURRENCY, async ({ device, payload, ttl }) => {
       try {
-        const r = await deps.send(device, payload);
+        const r = await timeout(deps.send(device, payload, ttl), sendTimeoutMs);
         if (r.ok) ok.push(device.id);
         else if (r.gone) gone.push(device.id);
         else result.failed++;
@@ -135,7 +171,9 @@ export async function sendDue(deps: ReminderDeps, appUrl: string): Promise<RunRe
     if (ok.length) await deps.noteSuccess(ok);
     result.sent += ok.length;
     result.gone += gone.length;
-    if (due.length < BATCH) return result;
+    // Until a claim finds nothing (not just a short batch: a run overlapping this one may have taken
+    // part of it, and more can remain), or the time is spent.
+    if (due.length === 0) return result;
     if (deps.now() - started >= BUDGET_MS) return { ...result, more: true };
   }
 }
@@ -158,7 +196,8 @@ export async function handleReminders(
     const result = await sendDue(deps, appUrl);
     if (result.claimed > 0) {
       console.log(
-        `send-reminders: claimed ${result.claimed}, sent ${result.sent}, gone ${result.gone}, failed ${result.failed}`,
+        `send-reminders: ${result.claimed} reminders; devices sent ${result.sent}, gone ${result.gone}, ` +
+          `failed ${result.failed}, expired ${result.expired}`,
       );
     }
     return reply(200, result);

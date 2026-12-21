@@ -403,7 +403,10 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - Before go-live (Phase 7 release): deploy `send-reminders` (never `push-selftest`), set its secrets
   `VAPID_KEYS_JWK` (and optionally `VAPID_CONTACT`; defaults to the app's address) and `CRON_SECRET`;
   a live test of a real send needs a local push receiver the function may post to (today only the
-  self-test can)
+  self-test can). On staging set `APP_URL` to the staging address (it defaults to production, and
+  notifications open it). Keep PostgREST's max rows at or above 50 (the default is 1000).
+  `send-reminders/index.ts` itself is covered by `deno check` only; its logic is in
+  `_shared/send_reminders.ts` (tested)
 - [ ] Phase 6.5 Calendly webhook and sync (service-role grants on `sessions` arrive then; needs the
       coach's Calendly link and a personal access token). Cancel the Calendly booking too when
       coaching ends (today only the app's copy is cancelled)

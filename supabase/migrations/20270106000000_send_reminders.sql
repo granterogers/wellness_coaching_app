@@ -3,10 +3,13 @@
 --
 -- Daily: a client whose reminder time (in their own zone) passed within the last hour, who still has
 -- practices left that day and hasn't rested it, gets one reminder per local date. The hour, run every
--- 15 minutes, lets a late or missed run still send it; the log keeps it to one. Weekly reflection:
--- Sunday from 18:00 local, for the hour, unless that week's reflection is written.
+-- 15 minutes, lets a late or missed run still send it, but never past their midnight (it says
+-- "today"); the log keeps it to one. Weekly reflection: Sunday from 18:00 local, for the hour, for a
+-- week with something due in it, unless that week's reflection is written. Each comes back with when
+-- it stops being true (expires_at), which send-reminders passes on as the push's time to live.
 -- Both only while coaching is active (not paused, ended or still an invite), with health-data consent
--- (ticks and reflections need it), Gentle reminders on, no withdrawn reminders consent, and a device.
+-- (ticks and reflections need it), Gentle reminders on (the only switch: the `reminders` consent row
+-- is not read, DECISIONS 2026-12-16), and a device.
 -- Coaches get neither (their session reminders come later, from session-reminders).
 
 -- What's due on a client's days, with or without their ticks: due_items' body, the ticks read only
@@ -70,19 +73,22 @@ as $$
 $$;
 
 -- The reminders due at `at_time`, claimed: each is written to notification_log first (a reminder
--- another run already claimed is skipped), then returned with the person's language, what's left
--- and their devices. At most `max_rows` (1–1000) a call; the rest are claimed by the next call.
+-- another run already claimed is skipped), then returned with the person's language, what's left,
+-- when it expires and their devices. At most `max_rows` (1–1000) a call; the rest are claimed by the next call.
 -- Also clears log rows nothing will read again. The service role only (send-reminders).
 create function public.claim_reminders(at_time timestamptz default now(), max_rows integer default 500)
-returns table (user_id uuid, kind text, local_date date, locale text, left_count integer, devices jsonb)
+returns table (user_id uuid, kind text, local_date date, locale text, left_count integer, expires_at timestamptz,
+               devices jsonb)
 language plpgsql security definer
 set search_path = ''
 as $$
 #variable_conflict use_column
 begin
+  -- By the server's clock (sent_at), never the caller's: a run with a clock far ahead must not clear
+  -- today's rows and so send them again.
   delete from public.notification_log l
-   where (l.ref_id is null and l.local_date < (claim_reminders.at_time at time zone 'UTC')::date - 14)
-      or (l.ref_id is not null and l.sent_at < claim_reminders.at_time - interval '30 days');
+   where (l.ref_id is null and l.sent_at < now() - interval '14 days')
+      or (l.ref_id is not null and l.sent_at < now() - interval '30 days');
 
   return query
   with people as (
@@ -92,26 +98,30 @@ begin
      where p.role = 'client'
        and exists (select 1 from public.coach_clients cc where cc.client_id = p.id and cc.status = 'active')
        and exists (select 1 from public.push_subscriptions ps where ps.user_id = p.id)
-       and app.has_health_consent(p.id)
-       and coalesce((select c.granted from public.consents c where c.user_id = p.id and c.kind = 'reminders'
-                      order by c.id desc limit 1), true)),
+       and app.has_health_consent(p.id)),
+  -- Only the client's own today: a reminder says "today", so it is never sent, nor kept by the push
+  -- service (expires_at, the push's time to live), past their midnight.
+  days as (
+    select pe.*, pe.local_now::date as day, (((pe.local_now::date + 1)::timestamp) at time zone pe.timezone) as day_ends
+      from people pe),
   daily as (
-    select pe.id, 'daily'::text as kind, d.day, pe.locale,
-           (select count(*)::integer from app.due_items_core(pe.id, d.day, d.day, false, true) x where x.status is null) as left_count
-      from people pe
-      cross join lateral (values (pe.local_now::date), (pe.local_now::date - 1)) d(day)
-     where pe.reminder_time is not null
-       and ((d.day + pe.reminder_time) at time zone pe.timezone) <= claim_reminders.at_time
-       and claim_reminders.at_time < ((d.day + pe.reminder_time) at time zone pe.timezone) + interval '1 hour'
-       and not exists (select 1 from public.rest_days r where r.client_id = pe.id and r.local_date = d.day)),
+    select d.id, 'daily'::text as kind, d.day, d.locale,
+           (select count(*)::integer from app.due_items_core(d.id, d.day, d.day, false, true) x where x.status is null) as left_count,
+           least(d.day_ends, claim_reminders.at_time + interval '2 hours') as expires_at
+      from days d
+     where d.reminder_time is not null
+       and ((d.day + d.reminder_time) at time zone d.timezone) <= claim_reminders.at_time
+       and claim_reminders.at_time < ((d.day + d.reminder_time) at time zone d.timezone) + interval '1 hour'
+       and not exists (select 1 from public.rest_days r where r.client_id = d.id and r.local_date = d.day)),
+  -- Sunday from 18:00, for a week that had something in it, unless written.
   reflection as (
-    select pe.id, 'reflection'::text as kind, d.day, pe.locale, 0 as left_count
-      from people pe
-      cross join lateral (values (pe.local_now::date), (pe.local_now::date - 1)) d(day)
+    select d.id, 'reflection'::text as kind, d.day, d.locale, 0 as left_count, d.day_ends as expires_at
+      from days d
      where extract(isodow from d.day) = 7
-       and ((d.day + time '18:00') at time zone pe.timezone) <= claim_reminders.at_time
-       and claim_reminders.at_time < ((d.day + time '18:00') at time zone pe.timezone) + interval '1 hour'
-       and not exists (select 1 from public.reflections f where f.client_id = pe.id and f.week_start = d.day - 6)),
+       and ((d.day + time '18:00') at time zone d.timezone) <= claim_reminders.at_time
+       and claim_reminders.at_time < ((d.day + time '18:00') at time zone d.timezone) + interval '1 hour'
+       and exists (select 1 from app.due_items_core(d.id, d.day - 6, d.day, false, false))
+       and not exists (select 1 from public.reflections f where f.client_id = d.id and f.week_start = d.day - 6)),
   due as (
     select * from (select * from daily where daily.left_count > 0 union all select * from reflection) d
      where not exists (select 1 from public.notification_log l
@@ -123,7 +133,7 @@ begin
     select due.id, due.kind, due.day from due
     on conflict do nothing
     returning l.user_id, l.kind, l.local_date)
-  select c.user_id, c.kind, c.local_date, due.locale, due.left_count,
+  select c.user_id, c.kind, c.local_date, due.locale, due.left_count, due.expires_at,
          (select jsonb_agg(jsonb_build_object('id', ps.id, 'endpoint', ps.endpoint, 'p256dh', ps.p256dh, 'auth', ps.auth)
                            order by ps.saved_at desc)
             from public.push_subscriptions ps where ps.user_id = c.user_id)

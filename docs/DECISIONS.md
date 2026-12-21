@@ -956,20 +956,29 @@ arrive with Calendly (6.5).
 
 - **When.** The daily reminder goes in the hour after the client's reminder time, in their own zone;
   runs every 15 minutes (at :04, :19, :34, :49), so it arrives up to 15 minutes after, and a late or
-  missed run still sends inside the hour. A time skipped by a clock change sends an hour later in
-  clock terms, once. The weekly reflection reminder: Sunday from 18:00 local, unless that week's
-  reflection is written.
+  missed run still sends inside the hour, but never past the client's midnight (it says "today"). A
+  time skipped by a clock change sends an hour later in clock terms, once; a time that comes twice
+  sends the second time. Each push lives with the push service only while it is true (its time to
+  live: two hours, or until the client's midnight if sooner; the reflection until Sunday ends), so a
+  phone that was off never shows yesterday's "today". The weekly reflection reminder: Sunday from
+  18:00 local, for a week with something due in it, unless that week's reflection is written.
 - **Who.** Clients only (a coach's session reminders come with session-reminders), while coaching is
   **active** (not paused: a pause is a break, so no nudges), with health-data consent (ticks and
-  reflections need it), Gentle reminders on, no withdrawn reminders consent, and a device. The daily
+  reflections need it), Gentle reminders on (the only switch, as decided on 2026-12-16: the `reminders` consent row isn't read), and a device. The daily
   one only with practices left that day (a partial tick counts as done) and not on a rest day.
 - **At most once, never twice.** Postgres claims each reminder by writing its log row first
   (`claim_reminders`, one statement, `on conflict do nothing`), so overlapping or repeated runs can't
   send one twice; a push that fails isn't retried. Daily and weekly rows are kept two weeks, session
-  rows 30 days after sending; each run prunes.
-- **Words.** "A gentle reminder: One practice left for today, whenever suits you." / "Un recordatorio
-  amable: Te queda una práctica para hoy, cuando te venga bien." The reflection: "Your week: A few
-  quiet minutes to look back on your week?" / "Tu semana: ¿Unos minutos tranquilos para repasar tu
-  semana?" The badge shows what's left. Copy lives in the function (server-side, en/es).
+  rows 30 days after sending; each run prunes, by when rows were sent (the server's clock, never the
+  run's), so a run with a wrong clock can't clear the log and resend. A push gets 8 seconds; device
+  updates go a hundred at a time. Reminders are claimed 50 at a time (each device costs a key
+  agreement, and an Edge Function has little CPU time), claiming again until none are left or 20
+  seconds have passed; the next run picks up the rest inside the hour.
+- **Words.** "A gentle reminder: Your practice for today is waiting, whenever suits you." / "Un
+  recordatorio amable: Tu práctica de hoy te espera, cuando te venga bien." (with a number: "Your 3
+  practices for today are waiting…" / "Tus 3 prácticas de hoy te esperan…"). The reflection: "Your
+  week: A few quiet minutes to look back on your week?" / "Tu semana: ¿Unos minutos tranquilos para
+  repasar tu semana?" The badge shows what's left; the reflection leaves it alone. Copy lives in the
+  function (server-side, en/es).
 - **Devices.** A push service's 404/410 deletes the device; a success notes `last_success_at`.
   Logs carry counts only.

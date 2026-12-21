@@ -5,8 +5,8 @@ import {
   type Device,
   type Due,
   handleReminders,
-  reminderPayload,
   type ReminderDeps,
+  reminderPayload,
   sendDue,
 } from './send_reminders.ts';
 import { MAX_PLAINTEXT_BYTES } from './webpush.ts';
@@ -26,6 +26,7 @@ const due = (n: number, devices: Device[], extra: Partial<Due> = {}): Due => ({
   local_date: '2027-01-11',
   locale: 'en',
   left_count: 2,
+  expires_at: '2027-01-11T10:04:00Z',
   devices,
   ...extra,
 });
@@ -35,17 +36,19 @@ function fakes(
   queue: Due[],
   answers: Record<string, 'ok' | 'gone' | 'fail' | 'throw'> = {},
   clockStep = 1,
-): { deps: ReminderDeps; calls: string[]; payloads: Record<string, string> } {
+): { deps: ReminderDeps; calls: string[]; payloads: Record<string, string>; ttls: Record<string, number> } {
   const calls: string[] = [];
   const payloads: Record<string, string> = {};
+  const ttls: Record<string, number> = {};
   let clock = 0;
   const deps: ReminderDeps = {
     claim: (at, max) => {
       calls.push(`claim ${at} ${max}`);
       return Promise.resolve(queue.splice(0, max));
     },
-    send: (d, payload) => {
+    send: (d, payload, ttl) => {
       payloads[d.id] = payload;
+      ttls[d.id] = ttl;
       const a = answers[d.id] ?? 'ok';
       if (a === 'throw') return Promise.reject(new Error('Push send failed: TypeError'));
       return Promise.resolve({ ok: a === 'ok', gone: a === 'gone' });
@@ -60,7 +63,7 @@ function fakes(
     },
     now: () => Date.UTC(2027, 0, 11, 8, 4) + (clock += clockStep) - clockStep,
   };
-  return { deps, calls, payloads };
+  return { deps, calls, payloads, ttls };
 }
 
 Deno.test('the daily reminder: warm, in the person’s language, with what’s left, opening Today', () => {
@@ -68,11 +71,11 @@ Deno.test('the daily reminder: warm, in the person’s language, with what’s l
     reminderPayload({ kind: 'daily', local_date: '2027-01-11', locale: 'en', left_count: 1 }, APP),
   );
   assertEquals(one.title, 'A gentle reminder');
-  assertEquals(one.body, 'One practice left for today, whenever suits you.');
+  assertEquals(one.body, 'Your practice for today is waiting, whenever suits you.');
   assertEquals(one.url, 'https://app.example.test/today');
   assertEquals(one.notification, {
     title: 'A gentle reminder',
-    body: 'One practice left for today, whenever suits you.',
+    body: 'Your practice for today is waiting, whenever suits you.',
     navigate: 'https://app.example.test/today',
     lang: 'en',
     tag: 'daily-2027-01-11',
@@ -83,16 +86,16 @@ Deno.test('the daily reminder: warm, in the person’s language, with what’s l
   );
   assertEquals(
     [es.title, es.body, es.notification.lang],
-    ['Un recordatorio amable', 'Te quedan 3 prácticas para hoy, cuando te venga bien.', 'es'],
+    ['Un recordatorio amable', 'Tus 3 prácticas de hoy te esperan, cuando te venga bien.', 'es'],
   );
   const esOne = JSON.parse(
     reminderPayload({ kind: 'daily', local_date: '2027-01-11', locale: 'es', left_count: 1 }, APP),
   );
-  assertEquals(esOne.body, 'Te queda una práctica para hoy, cuando te venga bien.');
+  assertEquals(esOne.body, 'Tu práctica de hoy te espera, cuando te venga bien.');
   const en = JSON.parse(
     reminderPayload({ kind: 'daily', local_date: '2027-01-11', locale: 'en', left_count: 4 }, APP),
   );
-  assertEquals(en.body, '4 practices left for today, whenever suits you.');
+  assertEquals(en.body, 'Your 4 practices for today are waiting, whenever suits you.');
 });
 
 Deno.test('the weekly reflection reminder opens Week and sets no badge', () => {
@@ -106,7 +109,7 @@ Deno.test('the weekly reflection reminder opens Week and sets no badge', () => {
     assertEquals(p.title, title);
     assertEquals(p.url, 'https://app.example.test/week');
     assertEquals(p.notification.tag, 'reflection-2027-01-17');
-    assertEquals(p.app_badge, undefined);
+    assertEquals([p.app_badge, p.badge], [undefined, undefined]);
   }
 });
 
@@ -132,16 +135,62 @@ Deno.test(
       { b: 'gone', d: 'fail', e: 'throw' },
     );
     const result = await sendDue(deps, APP);
-    assertEquals(result, { claimed: 3, sent: 2, gone: 1, failed: 2, more: false });
-    assertEquals(calls, [`claim 2027-01-11T08:04:00.000Z ${BATCH}`, 'forget b', 'note a,c']);
-    assertStringIncludes(payloads.c ?? '', 'Te queda una práctica');
+    assertEquals(result, { claimed: 3, sent: 2, gone: 1, failed: 2, expired: 0, more: false });
+    // Claims until one finds nothing (a short batch may only mean an overlapping run took the rest).
+    assertEquals(calls, [
+      `claim 2027-01-11T08:04:00.000Z ${BATCH}`,
+      'forget b',
+      'note a,c',
+      `claim 2027-01-11T08:04:00.000Z ${BATCH}`,
+    ]);
+    assertStringIncludes(payloads.c ?? '', 'Tu práctica de hoy');
     assertEquals(payloads.a, payloads.b);
+  },
+);
+
+Deno.test('a push service that doesn’t answer counts as failed, and the run goes on', async () => {
+  const { deps, calls } = fakes([due(1, [device('slow'), device('ok')])]);
+  const send = deps.send;
+  deps.send = (d, p, t) => (d.id === 'slow' ? new Promise(() => undefined) : send(d, p, t));
+  assertEquals(await sendDue(deps, APP, 10), {
+    claimed: 1,
+    sent: 1,
+    gone: 0,
+    failed: 1,
+    expired: 0,
+    more: false,
+  });
+  assert(calls.includes('note ok'));
+});
+
+Deno.test(
+  'each push lives only until its reminder stops being true; one already past it isn’t sent',
+  async () => {
+    const { deps, ttls } = fakes(
+      [
+        due(1, [device('a')]),
+        due(2, [device('b'), device('c')], { expires_at: '2027-01-11T08:04:00Z' }),
+        due(3, [device('d')], { kind: 'reflection', expires_at: '2027-01-11T09:04:00.500Z' }),
+      ],
+      {},
+      0,
+    );
+    const r = await sendDue(deps, APP);
+    assertEquals(r, { claimed: 3, sent: 2, gone: 0, failed: 0, expired: 2, more: false });
+    assertEquals(ttls, { a: 7200, d: 3600 });
   },
 );
 
 Deno.test('nothing due: one claim, nothing else', async () => {
   const { deps, calls } = fakes([]);
-  assertEquals(await sendDue(deps, APP), { claimed: 0, sent: 0, gone: 0, failed: 0, more: false });
+  assertEquals(await sendDue(deps, APP), {
+    claimed: 0,
+    sent: 0,
+    gone: 0,
+    failed: 0,
+    expired: 0,
+    more: false,
+  });
   assertEquals(calls.length, 1);
 });
 
@@ -184,7 +233,7 @@ Deno.test(
     const ok = await handleReminders(post(SECRET), { secret: SECRET, appUrl: APP, deps });
     assertEquals(
       [ok.status, await ok.json()],
-      [200, { claimed: 1, sent: 1, gone: 0, failed: 0, more: false }],
+      [200, { claimed: 1, sent: 1, gone: 0, failed: 0, expired: 0, more: false }],
     );
   },
 );

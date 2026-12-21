@@ -14,9 +14,17 @@ const countUsage = makeUsageCounter(env);
 const SUPABASE_URL = (env.get('SUPABASE_URL') ?? '').replace(/\/+$/, '');
 const SERVICE_ROLE_KEY = env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const CRON_SECRET = env.get('CRON_SECRET') ?? '';
-const APP_URL = env.get('APP_URL') || 'https://app.grantrogerswellness.com';
+// A bad APP_URL leaves the function unconfigured (503) rather than failing to boot.
+const APP_URL = (() => {
+  const raw = env.get('APP_URL') || 'https://app.grantrogerswellness.com';
+  try {
+    return new URL(raw).protocol === 'https:' ? raw : null;
+  } catch {
+    return null;
+  }
+})();
 // Who the push services may contact about this sender (VAPID `sub`): the app's address by default.
-const CONTACT = env.get('VAPID_CONTACT') || new URL(APP_URL).origin;
+const CONTACT = env.get('VAPID_CONTACT') || (APP_URL ? new URL(APP_URL).origin : '');
 const TIMEOUT_MS = 10_000;
 
 function vapidKeys(): ExportedVapidKeys | null {
@@ -63,7 +71,8 @@ async function claim(atIso: string, max: number): Promise<Due[]> {
         typeof r.user_id === 'string' &&
         (r.kind === 'daily' || r.kind === 'reflection') &&
         typeof r.local_date === 'string' &&
-        typeof r.left_count === 'number',
+        typeof r.left_count === 'number' &&
+        typeof r.expires_at === 'string',
     )
     .map((r) => ({
       user_id: r.user_id,
@@ -71,28 +80,36 @@ async function claim(atIso: string, max: number): Promise<Due[]> {
       local_date: r.local_date,
       locale: r.locale === 'es' ? 'es' : 'en',
       left_count: r.left_count,
+      expires_at: r.expires_at,
       devices: Array.isArray(r.devices) ? r.devices.filter(isDevice) : [],
     }));
 }
 
+/** Ids go in the URL, so a hundred at a time. */
 async function onDevices(ids: string[], init: RequestInit, step: string): Promise<void> {
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/push_subscriptions?id=in.(${ids.join(',')})`, {
-    ...init,
-    headers,
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  await res.body?.cancel();
-  if (!res.ok) throw new Error(`${step} ${res.status}`);
+  for (let i = 0; i < ids.length; i += 100) {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/push_subscriptions?id=in.(${ids.slice(i, i + 100).join(',')})`,
+      {
+        ...init,
+        headers,
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      },
+    );
+    await res.body?.cancel();
+    if (!res.ok) throw new Error(`${step} ${res.status}`);
+  }
 }
 
 const deps = (vapid: ExportedVapidKeys): ReminderDeps => ({
   claim,
-  send: (device, payload) =>
+  send: (device, payload, ttl) =>
     sendPush(
       { endpoint: device.endpoint, keys: { p256dh: device.p256dh, auth: device.auth } },
       payload,
       vapid,
       CONTACT,
+      { ttl },
     ),
   forget: (ids) => onDevices(ids, { method: 'DELETE' }, 'forget'),
   noteSuccess: (ids) =>
@@ -106,6 +123,10 @@ const deps = (vapid: ExportedVapidKeys): ReminderDeps => ({
 
 Deno.serve(
   counted('send-reminders', countUsage, (req) =>
-    handleReminders(req, { secret: CRON_SECRET, appUrl: APP_URL, deps: VAPID ? deps(VAPID) : null }),
+    handleReminders(req, {
+      secret: CRON_SECRET,
+      appUrl: APP_URL ?? '',
+      deps: VAPID && APP_URL ? deps(VAPID) : null,
+    }),
   ),
 );
