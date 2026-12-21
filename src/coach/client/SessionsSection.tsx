@@ -15,6 +15,7 @@ import {
   type SessionDraft,
 } from '@/shared/sessions';
 import { Button } from '@/ui/Button';
+import { useMinute } from '../useMinute';
 import { Skeleton } from '@/ui/States';
 import { TextField } from '@/ui/TextField';
 import {
@@ -31,20 +32,6 @@ import {
 const PAST_SHOWN = 5;
 
 const coachZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-/** The time now, moved on every minute, so a session that starts or ends changes list on its own. */
-function useMinute(): Date {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setNow(new Date());
-    }, 60_000);
-    return () => {
-      clearInterval(timer);
-    };
-  }, []);
-  return now;
-}
 
 /** What the section said last, with a count so the same words said again are announced again. */
 type Said = { text: string; n: number };

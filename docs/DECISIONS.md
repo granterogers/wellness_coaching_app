@@ -632,7 +632,7 @@ person is one the coach invited; accepted, and revisited if the usage panel (Pha
 
 Free-plan Realtime limits (checked 2026-12-16 on supabase.com: 200 concurrent connections, 100
 messages a second, 2 million messages a month; a project far over quota can be restricted, never
-billed) are far above one coach's needs: a pulse per client write, a few dozen a day. The roster's "next session" column waits for sessions (Phase 6).
+billed) are far above one coach's needs: a pulse per client write, a few dozen a day. The roster's "next session" column came with sessions (2026-12-21, "The roster's next session").
 
 ## 2026-12-17 · Points, levels and a weekly streak (the coach's change to the brief)
 
@@ -890,3 +890,11 @@ including the game settings a later coach chose. Now:
   coach still reads, deleted with the link
   (a deleted invite, the retention purge), as `coach_notes`. The sessions stay with the client.
 - **Download my data** includes the client's sessions (without the coach's write id), not the notes.
+- **The roster's next session** is each client's soonest scheduled session not yet over (one under
+  way counts, marked "under way"), in the coach's own time, written as on the client's page ("Fri
+  18 Dec 10:00", with the year when it isn't this year), read from `sessions` beside
+  `coach_client_summary` in its own query, soonest first: a failed one says "Couldn't load" in the
+  column (never a dash, which means nothing booked), and the roster itself still shows. The column
+  moves on every minute. The roster's widest grows to 1280 px to fit it. A change to a
+  session pulses its coach's roster topic (`app.sessions_pulse`, pgTAP `041`), once per statement,
+  not for a deleted link's sessions; the pulse also refreshes an open client's sessions.

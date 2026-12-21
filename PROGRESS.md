@@ -382,7 +382,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       client's beside it; add, move, cancel after asking, mark completed; one note per session, the
       last save wins). Times across clock changes in `src/shared/sessions.ts` (property tests).
       DECISIONS 2026-12-21 "Sessions on client detail"
-- [ ] Roster "next session" column and a roster pulse on sessions
+- [x] Roster "next session" column and a roster pulse on sessions (`app.sessions_pulse`, pgTAP 041).
+      DECISIONS 2026-12-21 "The roster's next session"
 - [ ] `coach_notes`: a note written while its link is being deleted can outlive the deletion (no
       link lock, unlike session notes): lock the open link in a guard as `session_notes` does
 - [ ] Phase 6.3 Client Sessions tab (next session with countdown, join link, .ics; past sessions)

@@ -1265,7 +1265,8 @@
   .roster-table td.roster-num {
     text-align: end;
   }
-  /* Client, attention, programme, the two sparks (their own width), last active, to hear. */
+  /* Client, attention, programme, the two sparks (their own width), last active (the rest), next
+     session, to hear. */
   .roster-table th[scope='col']:nth-child(1) {
     inline-size: 16%;
   }
@@ -1280,12 +1281,23 @@
     inline-size: calc(var(--spark-w) + var(--space-3) * 2);
   }
   .roster-table th[scope='col']:nth-child(7) {
-    inline-size: 8%;
+    inline-size: 12%;
+  }
+  .roster-table th[scope='col']:nth-child(8) {
+    inline-size: 7%;
+  }
+  /* A next session breaks only between its day and its time. */
+  .roster-next > span {
+    white-space: nowrap;
   }
   /* On narrower screens the table scrolls; the client column stays in view. */
   @media (width < 64rem) {
     .roster-table th[scope='col']:nth-child(1) {
       inline-size: var(--roster-client-narrow);
+    }
+    /* "Por escuchar" needs its own width at the table's narrowest. */
+    .roster-table th[scope='col']:nth-child(8) {
+      inline-size: 5.5rem;
     }
     .roster-table tr > :first-child {
       position: sticky;

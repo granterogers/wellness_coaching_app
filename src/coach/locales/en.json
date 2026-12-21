@@ -39,6 +39,9 @@
     "colDone": "Practice, last {{days}} days",
     "colFeeling": "Feeling",
     "colLastActive": "Last active",
+    "colNext": "Next session",
+    "nextFailed": "Couldn’t load",
+    "nextUnderWay": "(under way)",
     "colVoice": "To hear",
     "unnamed": "No name yet",
     "status": {

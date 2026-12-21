@@ -107,6 +107,23 @@ export function pastSessions<T extends Session>(sessions: readonly T[], now: Dat
     .sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt) || a.id.localeCompare(b.id));
 }
 
+/**
+ * Each client's next session from a list of scheduled ones: the soonest that isn't over yet (one
+ * under way counts), by client id.
+ */
+export function nextSessions(
+  sessions: readonly { clientId: string; startsAt: string; endsAt: string }[],
+  now: Date,
+): Map<string, string> {
+  const next = new Map<string, string>();
+  for (const s of sessions) {
+    if (Date.parse(s.endsAt) <= now.getTime()) continue;
+    const was = next.get(s.clientId);
+    if (was === undefined || Date.parse(s.startsAt) < Date.parse(was)) next.set(s.clientId, s.startsAt);
+  }
+  return next;
+}
+
 /** A session that has started, is still scheduled and could be marked completed. */
 export function awaitsCompletion(s: Session, now: Date): boolean {
   return s.status === 'scheduled' && Date.parse(s.startsAt) <= now.getTime();

@@ -103,7 +103,7 @@
   --flag-dot: 6px;
   --roster-min: 1000px; /* the roster table's narrowest; below it, it scrolls sideways */
   --roster-client-narrow: 136px; /* the roster's client column while the table scrolls */
-  --measure-roster: 1120px; /* the roster's widest */
+  --measure-roster: 1280px; /* the roster's widest */
   --spark-dash: 1.5px; /* a rest day's dashed ring in the completion spark */
   --heat-cell: 20px; /* a day in the client detail heatmap */
   --heat-key: 12px;
