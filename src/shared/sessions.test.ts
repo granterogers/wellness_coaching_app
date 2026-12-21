@@ -3,11 +3,15 @@ import fc from 'fast-check';
 import {
   awaitsCompletion,
   checkDraft,
+  countdown,
   editable,
   instantIn,
   isWallTime,
   nextSessions,
+  originalSessionId,
   pastSessions,
+  sessionIcs,
+  sessionUid,
   upcomingSessions,
   wallClockIn,
   zoneOffsetMs,
@@ -15,6 +19,7 @@ import {
   type WallTime,
 } from './sessions';
 import { asLocalDate } from './time';
+import { daysBetween, localDateIn } from './time';
 
 const ZONES = [
   'UTC',
@@ -306,5 +311,198 @@ describe('nextSessions', () => {
         }
       }),
     );
+  });
+});
+
+describe('countdown', () => {
+  const tz = 'Europe/London';
+  const now = new Date('2026-12-16T21:30:00Z');
+  const c = (start: string, minutes = 50) =>
+    countdown(start, new Date(Date.parse(start) + minutes * 60_000).toISOString(), now, tz);
+
+  it('minutes in the last hour, hours until 12 hours away, then calendar days', () => {
+    expect(c('2026-12-17T09:30:00Z')).toEqual({ kind: 'days', n: 1 });
+    expect(c('2026-12-19T09:00:00Z')).toEqual({ kind: 'days', n: 3 });
+    // Tomorrow, but close: hours, never "tomorrow" for a session a few hours away.
+    expect(c('2026-12-17T09:29:00Z')).toEqual({ kind: 'hours', n: 11 });
+    expect(c('2026-12-17T00:30:00Z')).toEqual({ kind: 'hours', n: 3 });
+    expect(c('2026-12-16T23:45:00Z')).toEqual({ kind: 'hours', n: 2 });
+    expect(c('2026-12-16T22:30:00Z')).toEqual({ kind: 'hours', n: 1 });
+    expect(c('2026-12-16T22:29:00Z')).toEqual({ kind: 'minutes', n: 59 });
+    expect(c('2026-12-16T21:30:30Z')).toEqual({ kind: 'minutes', n: 1 });
+  });
+
+  it('a session just after midnight, minutes away, counts minutes', () => {
+    // 23:45 in Los Angeles; the session is at 00:00 there (08:00 London).
+    const late = new Date('2026-12-17T07:45:00Z');
+    expect(countdown('2026-12-17T08:00:00Z', '2026-12-17T08:50:00Z', late, 'America/Los_Angeles')).toEqual({
+      kind: 'minutes',
+      n: 15,
+    });
+  });
+
+  it('counts real hours across a clock change', () => {
+    // UK clocks go forward at 01:00 UTC on 28 March 2027: 00:30 GMT to 10:00 BST is 8.5 real hours.
+    expect(
+      countdown('2027-03-28T09:00:00Z', '2027-03-28T09:50:00Z', new Date('2027-03-28T00:30:00Z'), tz),
+    ).toEqual({ kind: 'hours', n: 8 });
+    // A day across the change is still one calendar day.
+    expect(
+      countdown('2027-03-28T20:00:00Z', '2027-03-28T20:50:00Z', new Date('2027-03-27T20:00:00Z'), tz),
+    ).toEqual({ kind: 'days', n: 1 });
+  });
+
+  it('in any zone: minutes and hours are real time, days are calendar days from 12 hours', () => {
+    const zones = [
+      'Europe/London',
+      'America/New_York',
+      'America/Los_Angeles',
+      'Australia/Sydney',
+      'Asia/Kolkata',
+    ];
+    // Across both 2027 clock changes in the north and the south.
+    const from = Date.parse('2027-03-01T00:00:00Z');
+    fc.assert(
+      fc.property(
+        fc.constantFrom(...zones),
+        fc.integer({ min: 0, max: 240 * 24 * 60 }),
+        fc.integer({ min: 1, max: 60 * 24 * 10 }),
+        (zone, offset, ahead) => {
+          const at = new Date(from + offset * 60_000);
+          const start = new Date(at.getTime() + ahead * 60_000);
+          const r = countdown(
+            start.toISOString(),
+            new Date(start.getTime() + 3_000_000).toISOString(),
+            at,
+            zone,
+          );
+          const days = daysBetween(localDateIn(at, zone), localDateIn(start, zone));
+          if (ahead < 60) expect(r).toEqual({ kind: 'minutes', n: ahead });
+          else if (ahead >= 720 && days >= 1) expect(r).toEqual({ kind: 'days', n: days });
+          else expect(r).toEqual({ kind: 'hours', n: Math.floor(ahead / 60) });
+        },
+      ),
+    );
+  });
+
+  it('under way from its start until its end, then over', () => {
+    expect(c('2026-12-16T21:30:00Z')).toEqual({ kind: 'underWay' });
+    expect(c('2026-12-16T20:45:00Z', 45)).toEqual({ kind: 'over' });
+  });
+
+  it('days follow the client’s zone, not UTC', () => {
+    // 21:30 UTC is already the 17th in Tokyo: a session at 02:00 UTC on the 17th is today there.
+    expect(countdown('2026-12-17T02:00:00Z', '2026-12-17T02:50:00Z', now, 'Asia/Tokyo')).toEqual({
+      kind: 'hours',
+      n: 4,
+    });
+  });
+
+  it('never counts up: a session later never shows a smaller countdown of the same kind', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 60 * 24 * 30 }), fc.integer({ min: 1, max: 60 }), (m, extra) => {
+        const at = (mins: number) => new Date(now.getTime() + mins * 60_000).toISOString();
+        const a = countdown(at(m), at(m + 50), now, tz);
+        const b = countdown(at(m + extra), at(m + extra + 50), now, tz);
+        const rank = { underWay: 0, over: -1, minutes: 1, hours: 2, days: 3 } as const;
+        expect(rank[b.kind]).toBeGreaterThanOrEqual(rank[a.kind]);
+        if (a.kind === b.kind && 'n' in a && 'n' in b) expect(b.n).toBeGreaterThanOrEqual(a.n);
+      }),
+    );
+  });
+});
+
+describe('sessionIcs', () => {
+  const s = {
+    id: 's1',
+    startsAt: '2026-12-18T10:00:00.000Z',
+    endsAt: '2026-12-18T10:50:00.000Z',
+    meetingUrl: 'https://meet.example.test/ana',
+  };
+
+  it('one event in UTC with a stable id, the title escaped and the link', () => {
+    const ics = sessionIcs(s, 'Coaching session; with Grant, online', new Date('2026-12-16T12:00:00Z'));
+    const lines = ics.split('\r\n');
+    expect(lines).toEqual([
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//GR Wellness//Sessions//EN',
+      'CALSCALE:GREGORIAN',
+      'METHOD:PUBLISH',
+      'BEGIN:VEVENT',
+      'UID:s1@grantrogerswellness.com',
+      'DTSTAMP:20261216T120000Z',
+      'DTSTART:20261218T100000Z',
+      'DTEND:20261218T105000Z',
+      'SUMMARY:Coaching session\\; with Grant\\, online',
+      'URL:https://meet.example.test/ana',
+      'LOCATION:https://meet.example.test/ana',
+      'STATUS:CONFIRMED',
+      'END:VEVENT',
+      'END:VCALENDAR',
+      '',
+    ]);
+    expect(sessionIcs({ ...s, meetingUrl: null }, 'Sesión', new Date())).not.toContain('URL:');
+  });
+
+  it('folds long lines at 75 octets without splitting a character', () => {
+    const tricky = fc.constantFrom('\\', ';', ',', '\n', '\r\n', 'é', '👩‍👩‍👧', 'n', 'N', ' ');
+    const title = fc
+      .array(fc.oneof(fc.string({ unit: 'grapheme', minLength: 1, maxLength: 4 }), tricky), {
+        minLength: 1,
+        maxLength: 120,
+      })
+      .map((parts) => parts.join(''));
+    fc.assert(
+      fc.property(title, (title) => {
+        const ics = sessionIcs(s, title, new Date('2026-12-16T12:00:00Z'));
+        const encoder = new TextEncoder();
+        for (const line of ics.split('\r\n')) expect(encoder.encode(line).length).toBeLessThanOrEqual(75);
+        // Unfolded and unescaped in one pass, the title comes back whole (line breaks as \n).
+        const summary = ics
+          .replace(/\r\n /g, '')
+          .split('\r\n')
+          .find((l) => l.startsWith('SUMMARY:'));
+        expect(
+          summary
+            ?.slice('SUMMARY:'.length)
+            .replace(/\\([\\;,nN])/g, (_, ch: string) => (ch.toLowerCase() === 'n' ? '\n' : ch)),
+          // eslint-disable-next-line no-control-regex -- the controls the file drops
+        ).toBe(title.replace(/\r\n|\r|\n/g, '\n').replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, ''));
+      }),
+    );
+  });
+
+  it('escapes backslashes and line breaks, and drops other control characters', () => {
+    const ics = sessionIcs(s, 'a\\nb\r\nc\rd\u0007e', new Date('2026-12-16T12:00:00Z'));
+    expect(ics).toContain('SUMMARY:a\\\\nb\\nc\\nde\r\n');
+  });
+});
+
+describe('originalSessionId', () => {
+  it('follows a reschedule chain back to its first session', () => {
+    const rows = [
+      { id: 'c', rescheduledFrom: 'b' },
+      { id: 'b', rescheduledFrom: 'a' },
+      { id: 'a', rescheduledFrom: null },
+      { id: 'x' },
+    ];
+    expect(originalSessionId(rows, 'c')).toBe('a');
+    expect(originalSessionId(rows, 'a')).toBe('a');
+    expect(originalSessionId(rows, 'x')).toBe('x');
+    expect(sessionUid(originalSessionId(rows, 'c'))).toBe('a@grantrogerswellness.com');
+  });
+
+  it('stops at a session it was not given, and at a loop', () => {
+    expect(originalSessionId([{ id: 'b', rescheduledFrom: 'gone' }], 'b')).toBe('b');
+    expect(
+      originalSessionId(
+        [
+          { id: 'a', rescheduledFrom: 'b' },
+          { id: 'b', rescheduledFrom: 'a' },
+        ],
+        'a',
+      ),
+    ).toBe('b');
   });
 });

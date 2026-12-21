@@ -2,7 +2,7 @@
  * Coaching sessions: wall-clock times in a time zone, which sessions are still to come, and the
  * checks on a session the coach adds by hand. Pure functions only.
  */
-import { asLocalDate, type LocalDate } from './time';
+import { asLocalDate, daysBetween, localDateIn, type LocalDate } from './time';
 
 export type SessionStatus = 'scheduled' | 'cancelled' | 'completed' | 'superseded';
 export type SessionSource = 'manual' | 'calendly';
@@ -14,6 +14,8 @@ export interface Session {
   status: SessionStatus;
   source: SessionSource;
   meetingUrl: string | null;
+  /** The session this one replaced when it was moved (a Calendly reschedule). */
+  rescheduledFrom?: string | null;
 }
 
 /** A wall-clock time, `HH:MM` on a 24-hour clock. */
@@ -186,4 +188,121 @@ export function checkDraft(
     endsAt: new Date(start.getTime() + draft.minutes * 60_000).toISOString(),
     meetingUrl: url === '' ? null : url,
   };
+}
+
+/** How long until a session, for the client's countdown: calendar days in their zone, else hours or minutes. */
+export type Countdown =
+  | { kind: 'days'; n: number }
+  | { kind: 'hours'; n: number }
+  | { kind: 'minutes'; n: number }
+  | { kind: 'underWay' }
+  | { kind: 'over' };
+
+/**
+ * The countdown to a session: minutes (at least 1) in the last hour, hours until 12 hours away, then
+ * how many calendar days away in the client's zone (tomorrow is 1); under way from its start until
+ * its end; then over. Close sessions always count hours or minutes, even across midnight.
+ */
+/** From 12 hours away, the countdown says days. */
+export const COUNTDOWN_DAYS_FROM_MINUTES = 12 * 60;
+
+export function countdown(startsAt: string, endsAt: string, now: Date, timeZone: string): Countdown {
+  const start = Date.parse(startsAt);
+  if (Date.parse(endsAt) <= now.getTime()) return { kind: 'over' };
+  if (start <= now.getTime()) return { kind: 'underWay' };
+  const minutes = Math.ceil((start - now.getTime()) / 60_000);
+  if (minutes < 60) return { kind: 'minutes', n: minutes };
+  const days = daysBetween(localDateIn(now, timeZone), localDateIn(new Date(start), timeZone));
+  if (minutes >= COUNTDOWN_DAYS_FROM_MINUTES && days >= 1) return { kind: 'days', n: days };
+  return { kind: 'hours', n: Math.floor(minutes / 60) };
+}
+
+/**
+ * The first session of a reschedule chain (following `rescheduledFrom` back through the sessions
+ * given), so a moved session keeps its calendar event. Stops at a session not given, or a loop.
+ */
+export function originalSessionId(
+  sessions: readonly Pick<Session, 'id' | 'rescheduledFrom'>[],
+  id: string,
+): string {
+  const byId = new Map(sessions.map((s) => [s.id, s]));
+  const seen = new Set([id]);
+  let current = id;
+  for (;;) {
+    const from = byId.get(current)?.rescheduledFrom;
+    if (!from || seen.has(from) || !byId.has(from)) return current;
+    seen.add(from);
+    current = from;
+  }
+}
+
+/** A session's iCalendar UID: one form for the file and the subscription feed (6.6). */
+export const sessionUid = (originalId: string) => `${originalId}@grantrogerswellness.com`;
+
+/** A UTC time in iCalendar's basic form: 20261218T100000Z. */
+const icsTime = (instant: string | Date) =>
+  new Date(instant)
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace(/\.\d{3}/, '');
+
+/** Text escaped for an iCalendar value (RFC 5545 §3.3.11): line breaks as \\n, other controls dropped. */
+const icsText = (text: string) =>
+  text
+    .replace(/\\/g, '\\\\')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,')
+    .replace(/\r\n|\r|\n/g, '\\n')
+    // eslint-disable-next-line no-control-regex -- removing control characters is the point
+    .replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, '');
+
+/** A content line folded at 75 octets (RFC 5545 §3.1), never inside a character. */
+function fold(line: string): string {
+  const parts: string[] = [];
+  let current = '';
+  let bytes = 0;
+  const encoder = new TextEncoder();
+  for (const ch of line) {
+    const size = encoder.encode(ch).length;
+    const limit = parts.length === 0 ? 75 : 74;
+    if (bytes + size > limit) {
+      parts.push(current);
+      current = '';
+      bytes = 0;
+    }
+    current += ch;
+    bytes += size;
+  }
+  parts.push(current);
+  return parts.join('\r\n ');
+}
+
+/**
+ * One session as an iCalendar file to add to a calendar: a generic title (no health detail), the
+ * joining link when there is one, and a UID from `session.id` (pass the chain's original id, from
+ * `originalSessionId`), so adding a moved session again updates the same event.
+ */
+export function sessionIcs(
+  session: Pick<Session, 'id' | 'startsAt' | 'endsAt' | 'meetingUrl'>,
+  title: string,
+  now: Date,
+): string {
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//GR Wellness//Sessions//EN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
+    `UID:${sessionUid(session.id)}`,
+    `DTSTAMP:${icsTime(now)}`,
+    `DTSTART:${icsTime(session.startsAt)}`,
+    `DTEND:${icsTime(session.endsAt)}`,
+    `SUMMARY:${icsText(title)}`,
+    ...(session.meetingUrl ? [`URL:${session.meetingUrl}`, `LOCATION:${icsText(session.meetingUrl)}`] : []),
+    'STATUS:CONFIRMED',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ];
+  return lines.map(fold).join('\r\n') + '\r\n';
 }
