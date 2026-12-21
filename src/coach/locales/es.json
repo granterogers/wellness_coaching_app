@@ -256,6 +256,7 @@
     "label": "Coach",
     "clients": "Clientes",
     "library": "Biblioteca",
+    "bookings": "Reservas",
     "usage": "Uso"
   },
   "library": {
@@ -505,7 +506,7 @@
   },
   "sessions": {
     "title": "Sesiones",
-    "intro": "Las reservas de Calendly aparecerán aquí cuando conectes Calendly. Añade a mano cualquier otra sesión.",
+    "intro": "Las reservas de Calendly aparecen aquí a medida que tus clientes las hacen. Añade a mano cualquier otra sesión.",
     "readOnly": "El acompañamiento ha terminado, así que solo se pueden consultar.",
     "add": "Añadir una sesión",
     "addLabel": "Añadir una sesión",
@@ -565,5 +566,32 @@
       "refused": "No se ha podido guardar: puede que el acompañamiento haya cambiado. La lista muestra lo guardado.",
       "network": "No se ha podido guardar. Revisa la conexión e inténtalo de nuevo."
     }
+  },
+  "bookings": {
+    "title": "Reservas",
+    "intro": "Tus clientes reservan contigo en Calendly. Cada reserva aparece en las sesiones de ese cliente.",
+    "linkTitle": "Tu enlace de reservas",
+    "linkLabel": "Enlace de Calendly",
+    "linkHint": "Usa un tipo de evento secreto, para que solo tus clientes lo encuentren.",
+    "state": {
+      "none": "Aún no hay enlace: tus clientes no pueden reservar desde la app.",
+      "connected": "Conectado. Las reservas están llegando y tus clientes pueden reservar desde la app.",
+      "waiting": "Guardado. Tus clientes podrán reservar cuando Calendly lo confirme, en menos de media hora.",
+      "not-found": "Calendly no ha encontrado este enlace. Comprueba que es uno de tus tipos de evento secretos, copiado tal como lo muestra Calendly. Tus clientes no pueden reservar hasta que se encuentre."
+    },
+    "save": "Guardar enlace",
+    "remove": "Quitar enlace",
+    "invalid": "Ese no es un enlace de Calendly. Empieza por https://calendly.com/",
+    "taken": "Otro coach usa ese enlace.",
+    "offline": "No tienes conexión. Inténtalo de nuevo cuando vuelvas a tenerla.",
+    "saveFailed": "No se pudo guardar el enlace. Inténtalo de nuevo.",
+    "unmatchedTitle": "Reservas sin asignar",
+    "unmatchedIntro": "Las hizo alguien que aún no es cliente, o con otro correo. Invita a esa persona y la próxima sincronización añadirá la reserva a sus sesiones.",
+    "unmatchedEmpty": "No hay nada que asignar. Cada reserva encontró a su cliente.",
+    "when": "{{day}} · {{from}}–{{to}}",
+    "cancelled": "Cancelada",
+    "loading": "Cargando reservas",
+    "errorTitle": "No se pudo cargar",
+    "errorBody": "Revisa tu conexión y vuelve a intentarlo."
   }
 }

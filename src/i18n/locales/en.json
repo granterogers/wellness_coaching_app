@@ -242,8 +242,13 @@
     "zoneHint": "Times are in {{zone}}, as set in {{me}}.",
     "noneBookedBody": "Your next session will show here.",
     "emptyBody": "When your first session is booked, it’ll show here.",
+    "emptyBodyBook": "Book a time that suits you and it’ll show here.",
     "dayWithYear": "{{day}} {{year}}",
-    "withStatus": "{{first}} · {{second}}"
+    "withStatus": "{{first}} · {{second}}",
+    "book": "Book a session",
+    "bookAnother": "Book another session",
+    "opensNewTab": "(opens in a new tab)",
+    "changeHint": "To move or cancel this session, use the link in your Calendly email."
   },
   "me": {
     "title": "Me",
