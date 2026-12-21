@@ -1,9 +1,9 @@
 // Web Push for Edge Functions: jsr:@negrel/webpush (Web Crypto only). See docs/DECISIONS.md (spike).
 import {
   ApplicationServer,
+  type ExportedVapidKeys,
   importVapidKeys,
   PushMessageError,
-  type ExportedVapidKeys,
   type PushSubscription,
 } from 'jsr:@negrel/webpush@0.5.0';
 
@@ -31,7 +31,8 @@ export function buildPushPayload(c: ReminderContent): string {
     title: c.title,
     body: c.body,
     url: c.url,
-    badge: c.badgeCount ?? 0,
+    // No count, no badge field: a reminder without one (the reflection) leaves the badge alone.
+    ...(c.badgeCount !== undefined ? { badge: c.badgeCount } : {}),
     web_push: 8030,
     notification: { title: c.title, body: c.body, navigate: c.url, lang: c.lang, tag: c.tag },
     ...(c.badgeCount !== undefined ? { app_badge: c.badgeCount } : {}),
@@ -67,7 +68,11 @@ export function isKnownPushService(url: URL): boolean {
 export interface SendOptions {
   /** Tests and the local self-test only: which endpoints may be contacted. */
   allowEndpoint?: (url: URL) => boolean;
+  /** Seconds the push service may hold the message for an offline device (default 12 hours). */
+  ttl?: number;
 }
+
+export const DEFAULT_TTL_S = 60 * 60 * 12;
 
 export interface SendResult {
   ok: boolean;
@@ -98,7 +103,9 @@ export async function sendPush(
     vapidKeys: await importVapidKeys(vapid),
   });
   try {
-    await server.subscribe(subscription).pushTextMessage(payload, { ttl: 60 * 60 * 12 });
+    await server.subscribe(subscription).pushTextMessage(payload, {
+      ttl: Math.max(0, Math.min(DEFAULT_TTL_S, Math.floor(options.ttl ?? DEFAULT_TTL_S))),
+    });
     return { ok: true, gone: false, status: 201 };
   } catch (e) {
     if (e instanceof PushMessageError) {

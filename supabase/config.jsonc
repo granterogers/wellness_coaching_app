@@ -472,6 +472,10 @@
     "purge-voice-notes": {
       "verify_jwt": false,
     },
+    // Likewise send-reminders (every 15 minutes, the same shared secret).
+    "send-reminders": {
+      "verify_jwt": false,
+    },
   },
 
   "analytics": {
