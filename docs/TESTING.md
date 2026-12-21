@@ -45,7 +45,7 @@ the repository owner applied them outside the Claude GitHub App (verified via th
 
 `supabase/tests/030_rls_fuzz.sql` checks zero cross-client access from every side, over the seeded
 data plus fixtures: a second coach with their own client and a link with Ana that ended in 2025 (with
-rows from then), a coach with no clients who withdrew an invite, a client with no rows, an ended link
+rows and sessions from then), a coach with no clients who withdrew an invite, a client with no rows, an ended link
 (with a reminders change after it ended), a paused link and withdrawn consent. Actors: every client at both AALs, a token whose account is
 gone, both coaches at AAL1 and AAL2, the coach with no clients and anon. What each may see or write
 comes from an oracle in the test, written from the rules in `ARCHITECTURE.md`, not from the policies:
@@ -76,9 +76,10 @@ open and with consent.
 
 Guard triggers run before the insert policies, so where a guard reads through the caller's own RLS
 (ticks, feedback) it refuses a forged row before the policy is reached: a policy regression there is
-caught only if the guard regresses too. Planted mistakes (2026-12-16): 30, of which 27 fail the test.
-The other three are the two guarded inserts above and a practices policy change that the programme
-policies still contain.
+caught only if the guard regresses too. Planted mistakes (2026-12-16, sessions 2026-12-21): 39, of
+which 35 fail the test. The other four are the two guarded inserts above, a practices policy change
+that the programme policies still contain, and a sessions update policy whose `USING` drops the
+open-link test, which its `WITH CHECK` still holds.
 
 ## Live e2e (ticks against the real back end)
 
@@ -137,6 +138,13 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
   new version and fails with 23514 (under way); a move first makes the revise wait, and it then
   adds its version from tomorrow, joined to the one it replaces, the move's shift already applied
   to the practices not started.
+- adding a session still to come vs ending the link (2026-12-21): every coach write to a session
+  or session note share-locks the open link, so a session first makes the ending wait, and the
+  ending then cancels it; an ending first makes the session wait, then refuses it (42501, "coaching with this client
+  isn't open").
+- adding a session vs the client deleting their account (2026-12-21): the session's write locks
+  the client's profile before the link, in the deletion's order, so one waits for the other and
+  neither deadlocks (40P01).
 - `invite_client` (resend) vs the client's first sign-in (2026-12-15): the sign-in waits for the
   resend, then activates; a resend after that returns `active`.
 

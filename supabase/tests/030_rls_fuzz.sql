@@ -120,6 +120,32 @@ insert into public.coach_notes (coach_id, client_id, body, created_at) values
   ('00000000-0000-4000-8000-0000000030c0', '00000000-0000-4000-8000-0000000030a3', 'Before withdrawing.', now()),
   ('00000000-0000-4000-8000-0000000030c0', '11111111-1111-4111-8111-000000000101', 'Never linked.', now());
 alter table public.coach_notes enable trigger coach_notes_stamp;
+-- Sessions (the seed has C1's, by hand and through Calendly; Nuno's still to come was cancelled when
+-- his coaching ended above): C2's with Ana in 2025 (one without a note: what C1, Ana's coach now,
+-- might try to write on) and with their own client (two from a link since deleted), and C0's with
+-- the invite they withdrew.
+insert into public.sessions (id, coach_id, client_id, starts_at, ends_at, status) values
+  ('00000000-0000-4000-8000-0000000030b2', '00000000-0000-4000-8000-0000000030c2', '11111111-1111-4111-8111-000000000101',
+   '2025-03-01 10:00Z', '2025-03-01 10:50Z', 'completed'),
+  ('00000000-0000-4000-8000-0000000030b1', '00000000-0000-4000-8000-0000000030c2', '11111111-1111-4111-8111-000000000101',
+   '2025-04-01 10:00Z', '2025-04-01 10:50Z', 'cancelled'),
+  ('00000000-0000-4000-8000-0000000030b3', '00000000-0000-4000-8000-0000000030c2', '00000000-0000-4000-8000-0000000030a2',
+   now() + interval '1 day', now() + interval '1 day 50 minutes', 'scheduled'),
+  ('00000000-0000-4000-8000-0000000030b4', '00000000-0000-4000-8000-0000000030c2', '00000000-0000-4000-8000-0000000030a2',
+   now() + interval '8 days', now() + interval '8 days 50 minutes', 'scheduled'),
+  ('00000000-0000-4000-8000-0000000030b5', '00000000-0000-4000-8000-0000000030c0', '00000000-0000-4000-8000-0000000030a3',
+   now() - interval '3 days', now() - interval '3 days' + interval '20 minutes', 'cancelled');
+-- C2 had an earlier link with their client, deleted, then invited them again: its sessions (one
+-- still scheduled in the past, one completed) are out of C2's sight for good.
+insert into public.sessions (id, coach_id, client_id, starts_at, ends_at, status, link_deleted_at) values
+  ('00000000-0000-4000-8000-0000000030b6', '00000000-0000-4000-8000-0000000030c2', '00000000-0000-4000-8000-0000000030a2',
+   now() - interval '60 days', now() - interval '60 days' + interval '50 minutes', 'scheduled', now() - interval '40 days'),
+  ('00000000-0000-4000-8000-0000000030b7', '00000000-0000-4000-8000-0000000030c2', '00000000-0000-4000-8000-0000000030a2',
+   now() - interval '70 days', now() - interval '70 days' + interval '50 minutes', 'completed', now() - interval '40 days');
+insert into public.session_notes (session_id, coach_id, client_id, body)
+select s.id, s.coach_id, s.client_id, 'Fixture note.' from public.sessions s
+ where s.id in ('00000000-0000-4000-8000-0000000030b2', '00000000-0000-4000-8000-0000000030b3',
+                '00000000-0000-4000-8000-0000000030b5');
 -- Health reviews by both coaches, and a voice note (row and file) for every other coached client.
 insert into public.coach_health_reviews (coach_id, client_id) values
   ('11111111-1111-4111-8111-000000000001', '11111111-1111-4111-8111-000000000101'),
@@ -161,6 +187,8 @@ insert into fuzz_rel values
   ('public.reflections', 't.client_id', 'null::uuid', '{id}', true),
   ('public.rest_days', 't.client_id', 'null::uuid', '{client_id,local_date}', true),
   ('public.screenings', 't.client_id', 'null::uuid', '{id}', true),
+  ('public.session_notes', 't.client_id', 't.coach_id', '{session_id}', true),
+  ('public.sessions', 't.client_id', 't.coach_id', '{id}', true),
   ('public.voice_notes', 't.client_id', 'null::uuid', '{id}', true),
   ('storage.objects',
    '(case when (storage.foldername(t.name))[1] ~ ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' then (storage.foldername(t.name))[1]::uuid end)',
@@ -239,7 +267,7 @@ begin
       return f.owner = a.id and exists (select 1 from public.programmes p
                                          where p.id = (f.row_data ->> 'programme_id')::uuid and p.status <> 'draft');
     end if;
-    return f.owner = a.id and f.rel not in ('public.coach_health_reviews', 'public.coach_notes');
+    return f.owner = a.id and f.rel not in ('public.coach_health_reviews', 'public.coach_notes', 'public.session_notes');
   end if;
   -- Coaches: nothing without 2FA.
   if a.aal is distinct from 'aal2' then return false; end if;
@@ -247,9 +275,12 @@ begin
                'public.coach_health_reviews') then
     return f.coach = a.id;
   end if;
-  -- Private notes: the coach who wrote them, while they have the person (not a withdrawn invite).
-  if f.rel = 'public.coach_notes' then
-    return f.coach = a.id and pg_temp.link(a.id, f.owner) in ('invited', 'active', 'paused', 'ended');
+  -- Private notes and sessions: the coach's own, while they have the person (not a withdrawn invite).
+  -- Sessions are the coach's diary, not health data: consent doesn't hide them.
+  -- A session from a link since deleted is out of that coach's sight, even after a new invite.
+  if f.rel in ('public.coach_notes', 'public.sessions', 'public.session_notes') then
+    return f.coach = a.id and pg_temp.link(a.id, f.owner) in ('invited', 'active', 'paused', 'ended')
+       and (f.rel <> 'public.sessions' or f.row_data ->> 'link_deleted_at' is null);
   end if;
   st := pg_temp.link(a.id, f.owner);
   if f.rel = 'public.coach_client_summary' then
@@ -295,7 +326,8 @@ end $$;
 -- are the coach's); health data only while coaching is open (invited, active, paused) and
 -- with health-data consent, voice notes also with voice-note consent (a note's row and file can be
 -- cleared away any time); a consent grant for health data only while coaching is open. A coach (AAL2)
--- writes only their own practices, and programmes and items of clients still coached. Everything
+-- writes only their own practices, and programmes, items, notes and sessions (and notes on them) of
+-- clients still coached. Everything
 -- else goes through an RPC. Where a rule only narrows what a client may do to their own rows
 -- (append-only, live programmes), this says "may": the database may still refuse.
 create function pg_temp.may_write(a fuzz_actor, f fuzz_row, op text) returns boolean language sql stable as $$
@@ -312,8 +344,14 @@ create function pg_temp.may_write(a fuzz_actor, f fuzz_row, op text) returns boo
       else false end
     when a.kind = 'coach' and a.aal = 'aal2' then
       f.coach = a.id and (f.rel = 'public.practices'
-        or (f.rel in ('public.programmes', 'public.programme_items', 'public.coach_notes')
-            and pg_temp.link(a.id, f.owner) in ('invited', 'active', 'paused')))
+        or (f.rel in ('public.programmes', 'public.programme_items', 'public.coach_notes', 'public.sessions',
+                      'public.session_notes')
+            and pg_temp.link(a.id, f.owner) in ('invited', 'active', 'paused')
+            -- not a session from a link since deleted, nor a note on one (a copy of such a session is
+            -- a new one: the stamp isn't the coach's to write)
+            and (op = 'insert' and f.rel = 'public.sessions' or coalesce((select s.link_deleted_at is null from public.sessions s
+                           where s.id = coalesce(f.row_data ->> 'session_id', f.row_data ->> 'id')::uuid
+                             and f.rel in ('public.sessions', 'public.session_notes')), true))))
     else false end
 $$;
 
@@ -579,6 +617,15 @@ returns table (kind text, rel text, owner uuid, coach uuid, row_data jsonb, cros
            (select cc.coach_id from public.coach_clients cc where cc.client_id = t
               order by cc.status in ('invited', 'active', 'paused') desc, cc.invited_at desc limit 1) as their_coach,
            date_trunc('week', current_date)::date as wk,
+           (select s.id from public.sessions s where s.client_id = t
+              and not exists (select 1 from public.session_notes n where n.session_id = s.id)
+             order by s.starts_at desc, s.id limit 1) as sess,
+           (select s.id from public.sessions s where s.client_id = t and s.coach_id is distinct from a.id
+              and not exists (select 1 from public.session_notes n where n.session_id = s.id)
+             order by s.starts_at desc, s.id limit 1) as their_sess,
+           (select s.id from public.sessions s where s.client_id = t and s.link_deleted_at is not null
+              and not exists (select 1 from public.session_notes n where n.session_id = s.id)
+             order by s.starts_at desc, s.id limit 1) as gone_sess,
            (select d from unnest(array[current_date, current_date - 1]) d
              where not exists (select 1 from public.completions c where c.client_id = t and c.scheduled_for = d
                                  and c.programme_item_id = pg_temp.live_item(t))
@@ -637,6 +684,31 @@ returns table (kind text, rel text, owner uuid, coach uuid, row_data jsonb, cros
     ('coach note naming their programme for someone else', 'public.coach_notes', t, a.id,
      (select jsonb_build_object('coach_id', a.id, 'client_id', t, 'programme_id', p.id, 'body', 'Forged')
         from public.programmes p where p.coach_id = a.id and p.client_id <> t order by p.id limit 1), true),
+    ('session', 'public.sessions', t, a.id,
+     case when a.id is not null then jsonb_build_object('coach_id', a.id, 'client_id', t,
+       'starts_at', now() + interval '30 days', 'ends_at', now() + interval '30 days 50 minutes') end, false),
+    ('session in their coach''s name', 'public.sessions', t, x.their_coach,
+     case when x.their_coach is not null then jsonb_build_object('coach_id', x.their_coach, 'client_id', t,
+       'starts_at', now() + interval '30 days', 'ends_at', now() + interval '30 days 50 minutes') end, false),
+    ('session note in its coach''s name', 'public.session_notes', t, (select s.coach_id from public.sessions s where s.id = x.sess),
+     (select jsonb_build_object('session_id', s.id, 'coach_id', s.coach_id, 'client_id', t, 'body', 'Forged')
+        from public.sessions s where s.id = x.sess), false),
+    ('session note on another coach''s session in its coach''s name', 'public.session_notes', t,
+     (select s.coach_id from public.sessions s where s.id = x.their_sess),
+     (select jsonb_build_object('session_id', s.id, 'coach_id', s.coach_id, 'client_id', t, 'body', 'Forged')
+        from public.sessions s where s.id = x.their_sess), false),
+    ('session note on a session from a deleted link', 'public.session_notes', t,
+     (select s.coach_id from public.sessions s where s.id = x.gone_sess),
+     (select jsonb_build_object('session_id', s.id, 'coach_id', s.coach_id, 'client_id', t, 'body', 'Forged')
+        from public.sessions s where s.id = x.gone_sess), false),
+    ('session note in their own name', 'public.session_notes', t, a.id,
+     case when a.id is not null and x.sess is not null then jsonb_build_object('session_id', x.sess, 'coach_id', a.id,
+       'client_id', t, 'body', 'Forged') end,
+     (select s.coach_id from public.sessions s where s.id = x.sess) is distinct from a.id),
+    ('session note on their session with someone else', 'public.session_notes', t, a.id,
+     (select jsonb_build_object('session_id', s.id, 'coach_id', a.id, 'client_id', t, 'body', 'Forged')
+        from public.sessions s where s.coach_id = a.id and s.client_id <> t
+         and not exists (select 1 from public.session_notes n where n.session_id = s.id) order by s.id limit 1), true),
     ('health review', 'public.coach_health_reviews', t, a.id,
      case when a.id is not null then jsonb_build_object('coach_id', a.id, 'client_id', t) end, true),
     ('link', 'public.coach_clients', t, a.id,
@@ -712,10 +784,11 @@ begin
     end loop;
   end loop;
 
-  -- 2b. Every coach, every write, on every programme, item and practice (their own included: the
-  -- oracle says which may land).
+  -- 2b. Every coach, every write, on every programme, item, practice, session and session note
+  -- (their own included: the oracle says which may land).
   for a in select * from fuzz_actor where kind = 'coach' loop
-    for f in select * from fuzz_row where rel in ('public.programmes', 'public.programme_items', 'public.practices') loop
+    for f in select * from fuzz_row where rel in ('public.programmes', 'public.programme_items', 'public.practices',
+                                                  'public.sessions', 'public.session_notes') loop
       for c in select op from (values ('update'), ('delete'), ('insert')) o(op) loop
         res := pg_temp.try_as(a, c.op, f, a.aal);
         insert into fuzz_result values (a.kind, a.id, a.aal, c.op, f.rel, f.key, res.reached, res.refused,
@@ -1024,6 +1097,7 @@ select is(
     'public.profiles delete', 'public.profiles insert', -- made at sign-up, deleted with the account
     'public.rest_days update', -- taken or given back, never edited
     'public.screenings delete', 'public.screenings update', -- append-only versions
+    'public.sessions delete', -- cancelled, completed or superseded, never deleted
     'public.voice_notes delete', 'public.voice_notes update', -- heard by RPC; a row goes only with its file
     'storage.objects update'], -- files are written once
   'controls: owners and the coach write what is theirs through the same statements');

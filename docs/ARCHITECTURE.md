@@ -55,6 +55,15 @@ src/
 - Clients: full access to their own rows except coach-only tables.
 - Coach: linked clients by status — invited or withdrawn (profile + status only; withdrawn only
   while no other coach has the person), active, paused, ended (read-only until retention, and no health data recorded after the link ended (`ended_at`, fixed when it ends); of the client's consents and settings, only the health-data and voice-note consents (whenever made) and the game settings kept on the link as it ended; a client who deletes their account takes it all with them). Writes programmes, items, practices, sessions and private notes (`coach_notes`: read only by the coach who wrote them, written while the link is open).
+- Sessions (`sessions`): the coach's diary, not health data (consent doesn't hide them). The client
+  reads their own; the coach reads theirs while they have the person (not a withdrawn invite), adds
+  and changes manual ones while the link is open, and marks a Calendly booking completed (anything
+  else about it changes in Calendly, through the sync). Never deleted: cancelled, completed, or
+  superseded by a reschedule (`rescheduled_from`). Ending a link or withdrawing or deleting an
+  invite cancels the sessions still to come (a coach's session still to come share-locks the open
+  link, so an ending can't slip past it); a deleted link's sessions leave that coach's sight for
+  good (`link_deleted_at`). One private note per session (`session_notes`), coach only, like
+  `coach_notes`, and gone with the link.
 - Link lifecycle: invited → active (the client's first sign-in, `activate_my_membership`) ⇄ paused
   → ended; invited → withdrawn (coach). Dates follow the status (constraints): invites carry none,
   accepted links a local start date, only ended links an end date. `set_client_status` locks the

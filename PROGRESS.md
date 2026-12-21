@@ -228,7 +228,7 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       `20261223000000_ended_link_window.sql`, pgTAP `025`, DECISIONS 2026-12-16)
 - [x] Seed data (brief §18): 14 practices, programmes (active, ended, draft, a versioned item),
       six weeks of ticks with a gap, rest days, feedback, voice notes (both formats, rows only),
-      reflections. Sessions and the reschedule chain come with Phase 5
+      reflections. Sessions and the reschedule chain landed with Phase 6.1
 - [ ] Phase 6 `send-reminders` and roster sparklines run without a user, so they can't use
       `todays_items`/`due_items` (no service_role grant; `sees_logs` is false): add a dedicated
       SECURITY DEFINER helper then
@@ -296,7 +296,7 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Client detail: health information (current answers, each change shown as "was Yes", earlier
       versions behind a disclosure); opening it while "Health info updated" is raised calls
       `mark_health_seen` with the version shown, then the flag clears. Also first on the brief
-- [ ] Client detail, next: session notes wait for Phase 6
+- [ ] Client detail, next: session notes (table in Phase 6.1; screen in 6.2)
 - [x] Bundle: the coach's strings moved to `src/coach/locales/` and load with the coach chunk
       (initial client JS 168.9 → 163.9 of 170 KB); the parity check reads both and refuses a
       `coach.*` key used outside `src/coach`
@@ -373,7 +373,27 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 
 ## Phase 5–7
 
-- [ ] Seed sessions, including a reschedule chain (brief §18)
+- [x] Seed sessions, including a reschedule chain (brief §18): by hand and through Calendly, past
+      and to come, one superseded by its reschedule, notes on two
+- [x] Phase 6.1 Sessions schema: `sessions` and `session_notes` with RLS, the lifecycle guard, cancel
+      on ending or withdrawing, notes gone with the link, sessions in Download my data. pgTAP `040`,
+      fuzzed (030). DECISIONS 2026-12-21 "Sessions"
+- [ ] Phase 6.2 Coach: add sessions by hand, see them on client detail, session notes (saved as
+      an upsert on the session: the last save wins, one coach); roster "next session" column and a
+      roster pulse on sessions
+- [ ] `coach_notes`: a note written while its link is being deleted can outlive the deletion (no
+      link lock, unlike session notes): lock the open link in a guard as `session_notes` does
+- [ ] Phase 6.3 Client Sessions tab (next session with countdown, join link, .ics; past sessions)
+- [ ] Phase 6.4 Push subscriptions, notification log, `send-reminders`, weekly reflection reminder
+- [ ] Phase 6.5 Calendly webhook and sync (service-role grants on `sessions` arrive then; needs the
+      coach's Calendly link and a personal access token). Cancel the Calendly booking too when
+      coaching ends (today only the app's copy is cancelled)
+- [ ] Phase 6.5 note: the sync writes as the service role, which takes no link lock (it is the
+      coach's own lock): give it its own (profile, then link) and refuse writes to a deleted link
+- [ ] Programmes: `lock_open_link` takes the link before the profile's key share, the reverse of an
+      account deletion; a programme insert racing the deletion could deadlock (40P01, retried).
+      Lock the profile first as `lock_link_for_session` does
+- [ ] Phase 6.6 ICS feed (hashed token); 6.7 session reminders (push + email)
 - [ ] Integration tests use seed clients (Nuno, Lucía, Priya) and leave Nuno without an active
       programme and Lucía without voice-note consent locally: give them a dedicated fixture client
       (needs a `docs/TEST_CHANGES.md` entry)
