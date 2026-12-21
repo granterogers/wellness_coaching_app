@@ -207,7 +207,7 @@ test.describe('client sessions @core', () => {
     await expect(page.getByRole('region', { name: 'Sesiones pasadas' })).toContainText('Realizada');
     // The zone by its name for people (the engine's, "hora oriental") and its city, never its id.
     await expect(next.locator('.sessions-zone')).toHaveText(
-      /^Las horas están en [^/_]+ \(New York\), según tus ajustes en Yo\.$/,
+      /^Las horas son de la [^/_]+ \(New York\), según tus ajustes en Yo\.$/,
     );
   });
 
