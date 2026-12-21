@@ -115,7 +115,11 @@ function SessionsLoaded({ data }: { data: SessionsData }) {
           zoneHint={zoneHint}
         />
       ) : data.sessions.length === 0 ? (
-        <EmptyState title={t('sessions.empty')} body={t('sessions.emptyBody')} />
+        <EmptyState
+          title={t('sessions.empty')}
+          body={t(data.bookUrl ? 'sessions.emptyBodyBook' : 'sessions.emptyBody')}
+          action={data.bookUrl && <BookSession url={data.bookUrl} first />}
+        />
       ) : (
         // Lists follow, so a compact note keeps the screen to three type sizes (not EmptyState's prompt).
         <div className="sessions-none">
@@ -123,10 +127,12 @@ function SessionsLoaded({ data }: { data: SessionsData }) {
           <p className="sessions-zone">{t('sessions.noneBookedBody')}</p>
         </div>
       )}
-      {data.bookUrl && <BookSession url={data.bookUrl} first={!next} />}
+      {data.bookUrl && !next && data.sessions.length > 0 && <BookSession url={data.bookUrl} first />}
       {later.length > 0 && (
         <SessionList id="sessions-later" title={t('sessions.later')} sessions={later} data={data} now={now} />
       )}
+      {/* With a session booked, booking another is rarer: after what's to come, so the dates stay in order. */}
+      {data.bookUrl && next && <BookSession url={data.bookUrl} first={false} />}
       {past.length > 0 && <PastList sessions={past} data={data} now={now} />}
     </main>
   );
@@ -134,7 +140,7 @@ function SessionsLoaded({ data }: { data: SessionsData }) {
 
 /**
  * Booking with the coach in Calendly, in a new tab (the client's details already filled in). The
- * main action only when nothing is booked; beside a booked session, a quieter one.
+ * main action only when nothing is booked; with a session booked, a quieter one.
  */
 function BookSession({ url, first }: { url: string; first: boolean }) {
   const { t } = useTranslation();
@@ -149,7 +155,6 @@ function BookSession({ url, first }: { url: string; first: boolean }) {
         {t(first ? 'sessions.book' : 'sessions.bookAnother')}
         <span className="sr-only"> {t('sessions.opensNewTab')}</span>
       </a>
-      {!first && <p className="sessions-zone">{t('sessions.changeHint')}</p>}
     </div>
   );
 }
@@ -196,6 +201,8 @@ function NextSession({
         {soon === null ? t('sessions.underWay') : t('sessions.startsIn', { when: soon })}
       </p>
       {zoneHint}
+      {/* Moving a Calendly booking happens through Calendly's own email; a session added by hand has none. */}
+      {session.source === 'calendly' && <p className="sessions-zone">{t('sessions.changeHint')}</p>}
       <div className="sessions-next-actions">
         {session.meetingUrl?.startsWith('https://') && (
           <a className="btn btn-primary" href={session.meetingUrl} target="_blank" rel="noopener noreferrer">

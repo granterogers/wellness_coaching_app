@@ -1,3 +1,6 @@
+/** The longest link set_booking_link keeps. */
+export const LINK_MAX = 200;
+
 /**
  * The coach's Calendly link as set_booking_link keeps it: trimmed, in lower case, without its query,
  * fragment or trailing slash. Null when it isn't a calendly.com scheduling link (the server checks
@@ -9,7 +12,9 @@ export function normaliseBookingLink(input: string): string | null {
     .toLowerCase()
     .replace(/[?#].*$/, '')
     .replace(/\/+$/, '');
-  return /^https:\/\/calendly\.com\/[a-z0-9_-]+(\/[a-z0-9_-]+)*$/.test(link) ? link : null;
+  return link.length <= LINK_MAX && /^https:\/\/calendly\.com\/[a-z0-9_-]+(\/[a-z0-9_-]+)*$/.test(link)
+    ? link
+    : null;
 }
 
 /**

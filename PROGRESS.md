@@ -415,9 +415,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Phase 6.5b: the coach's Bookings page (`/coach/bookings`: the Calendly link, checked by the same
       rule as Postgres in `src/shared/booking.ts`, whether bookings arrive, and the bookings to match);
       the client's Book a session button on Sessions (the coach's link with their name, email and
-      client id as `utm_content`, in a new tab; primary only when nothing is booked, with where to
-      move or cancel once something is). Moving or cancelling stays in Calendly's own emails (the app
-      stores no reschedule links)
+      client id as `utm_content`, in a new tab; primary only when nothing is booked, after what's
+      coming up once something is). Clients are offered the link only once the sync has found it
+      (`20270108000000_booking_link_found.sql`, pgTAP 045); the coach's page says when it hasn't after
+      35 minutes. Moving or cancelling a Calendly booking stays in Calendly's own email (said beside a
+      Calendly session; the app stores no reschedule links). Not done: a confirm step on Remove link
 - [ ] Phase 6.5c: cancel the Calendly booking too when coaching ends (today only the app's copy is
       cancelled; needs the coach's token server-side, `POST /scheduled_events/{uuid}/cancellation`)
 - Before go-live (Calendly): deploy `calendly-webhook` and `sync-calendly`; Supabase secrets

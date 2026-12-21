@@ -8,9 +8,28 @@ export const UNMATCHED_KEY = ['coach-unmatched'] as const;
 export type BookingLink = {
   /** The link clients book through, or null before one is set. */
   url: string | null;
-  /** Whether the sync has found its event type (bookings arrive). */
+  /** Whether the sync has found its event type (bookings arrive, and clients are offered it). */
   connected: boolean;
+  /** When it was last saved (or found), or null before one is set. */
+  savedAt: string | null;
 };
+
+/** How long after saving a link not yet found the page says something may be wrong (the sync runs every 30 minutes). */
+export const FIND_WITHIN_MS = 35 * 60_000;
+
+/** What the page says about the link. */
+export function linkState(link: BookingLink, now: number): 'none' | 'connected' | 'waiting' | 'not-found' {
+  if (link.url === null) return 'none';
+  if (link.connected) return 'connected';
+  return link.savedAt !== null && now - Date.parse(link.savedAt) > FIND_WITHIN_MS ? 'not-found' : 'waiting';
+}
+
+/** The link after a save: the same one keeps what it had; a new one waits for the sync. */
+export function afterSave(before: BookingLink, url: string | null, now: Date): BookingLink {
+  if (url === null) return { url: null, connected: false, savedAt: null };
+  if (url === before.url) return before;
+  return { url, connected: false, savedAt: now.toISOString() };
+}
 
 type UnmatchedRow = { name: string; email: string; starts_at: string; ends_at: string; cancelled: boolean };
 
@@ -32,9 +51,13 @@ export function useBookingLink() {
       const sb = await supabase();
       const { data, error } = await sb
         .rpc('coach_booking_link')
-        .maybeSingle<{ booking_url: string | null; connected: boolean | null }>();
+        .maybeSingle<{ booking_url: string | null; connected: boolean | null; saved_at: string | null }>();
       if (error) throw new BookingsFailed('the link');
-      return { url: data?.booking_url ?? null, connected: data?.connected === true };
+      return {
+        url: data?.booking_url ?? null,
+        connected: data?.connected === true,
+        savedAt: data?.saved_at ?? null,
+      };
     },
   });
 }

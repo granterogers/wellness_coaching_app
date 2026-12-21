@@ -11,7 +11,7 @@ test.use({ serviceWorkers: 'block', timezoneId: 'Europe/London' });
 const FACTORS: Factor[] = [{ id: 'f1', factor_type: 'totp', status: 'verified' }];
 const LINK = 'https://calendly.com/coach/session';
 
-type LinkRow = { booking_url: string | null; connected: boolean | null };
+type LinkRow = { booking_url: string | null; connected: boolean | null; saved_at?: string | null };
 type UnmatchedRow = { name: string; email: string; starts_at: string; ends_at: string; cancelled: boolean };
 
 const UNMATCHED: UnmatchedRow[] = [
@@ -83,22 +83,26 @@ test.describe('bookings page', () => {
 
     await field.fill(' https://calendly.com/Coach/Session/?utm_source=x ');
     await page.getByRole('button', { name: 'Save link' }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'Link saved.' })).toBeVisible();
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Saved. Clients can book once Calendly confirms it' }),
+    ).toBeVisible();
     expect(sent).toEqual([LINK]);
     await expect(field).toHaveValue(LINK);
-    await expect(page.getByText('Saved. Bookings start arriving within half an hour.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Remove link' })).toBeVisible();
     await noSeriousAxeViolations(page);
   });
 
   test('a connected link can be removed', async ({ page }) => {
     const { sent } = await open(page, { link: { booking_url: LINK, connected: true } });
-    await expect(page.getByText('Connected. Bookings are arriving.')).toBeVisible();
+    await expect(page.getByText('Connected. Bookings are arriving')).toBeVisible();
     await expect(page.getByLabel('Calendly link')).toHaveValue(LINK);
     await page.getByRole('button', { name: 'Remove link' }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'Link removed.' })).toBeVisible();
+    await expect(
+      page.getByRole('status').filter({ hasText: 'No link yet: clients can’t book from the app.' }),
+    ).toBeVisible();
     expect(sent).toEqual(['']);
-    await expect(page.getByText('No link yet: clients can’t book from the app.')).toBeVisible();
+    // The button went with the link: focus is back on the field.
+    await expect(page.getByLabel('Calendly link')).toBeFocused();
     await expect(page.getByLabel('Calendly link')).toHaveValue('');
   });
 
@@ -126,9 +130,9 @@ test.describe('bookings page', () => {
     await expect(items).toHaveCount(2);
     await expect(items.nth(0)).toContainText('Lee Other');
     await expect(items.nth(0)).toContainText('lee@example.test');
-    await expect(items.nth(0)).toContainText('Fri 8 Jan, 15:00–15:50 · Cancelled');
+    await expect(items.nth(0)).toContainText('Fri 8 Jan · 15:00–15:50 · Cancelled');
     await expect(items.nth(1)).toContainText('Sam Prospect');
-    await expect(items.nth(1)).toContainText('Tue 12 Jan, 10:00–10:50');
+    await expect(items.nth(1)).toContainText('Tue 12 Jan · 10:00–10:50');
     await expect(items.nth(1)).not.toContainText('Cancelled');
   });
 
@@ -151,6 +155,13 @@ test.describe('bookings page', () => {
     await expect(unmatched.getByText('Nothing to match. Every booking found its client.')).toBeVisible();
   });
 
+  test('a link the sync hasn’t found after half an hour says what to check', async ({ page }) => {
+    const saved = new Date(Date.now() - 40 * 60_000).toISOString();
+    await open(page, { link: { booking_url: LINK, connected: false, saved_at: saved } });
+    await expect(page.getByText('Calendly hasn’t found this link.')).toBeVisible();
+    await expect(page.getByText('Clients can’t book until it’s found.')).toBeVisible();
+  });
+
   test('in Spanish', async ({ page }) => {
     await page.addInitScript(() => {
       localStorage.setItem('grw-prefs', JSON.stringify({ locale: 'es' }));
@@ -158,8 +169,8 @@ test.describe('bookings page', () => {
     await open(page, { link: { booking_url: LINK, connected: false } });
     await expect(page.getByRole('heading', { level: 1, name: 'Reservas' })).toBeVisible();
     await expect(
-      page.getByText('Guardado. Las reservas empezarán a llegar en menos de media hora.'),
+      page.getByText('Guardado. Tus clientes podrán reservar cuando Calendly lo confirme'),
     ).toBeVisible();
-    await expect(page.locator('.bookings-item').nth(0)).toContainText('Cancelada');
+    await expect(page.locator('.bookings-item').nth(0)).toContainText('Vie, 8 ene · 15:00–15:50 · Cancelada');
   });
 });

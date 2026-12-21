@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { bookingUrl, normaliseBookingLink } from './booking';
+import { bookingUrl, LINK_MAX, normaliseBookingLink } from './booking';
 
 const segment = fc.stringMatching(/^[a-z0-9_-]{1,12}$/);
 
@@ -20,22 +20,59 @@ describe('normaliseBookingLink (properties)', () => {
     );
   });
 
-  it('is idempotent', () => {
-    fc.assert(
-      fc.property(fc.string(), (input) => {
-        const once = normaliseBookingLink(input);
-        if (once !== null) expect(normaliseBookingLink(once)).toBe(once);
+  // Inputs that are sometimes links worth keeping and sometimes near misses, so both outcomes run.
+  const candidate = fc
+    .tuple(
+      fc.constantFrom(
+        'https://calendly.com/',
+        'HTTPS://Calendly.com/',
+        'http://calendly.com/',
+        'https://calendly.com.evil.example/',
+        'https://evil.example/calendly.com/',
+        'https://user@calendly.com/',
+        'https://calendly.com:8443/',
+        'calendly.com/',
+      ),
+      fc.array(fc.oneof(segment, fc.constantFrom('', 'a b', 'ñ', '..', 'x?y')), {
+        minLength: 0,
+        maxLength: 3,
       }),
+      fc.constantFrom('', '/', '?utm_source=x', '#top', '  '),
+    )
+    .map(([start, parts, end]) => ` ${start}${parts.join('/')}${end}`);
+
+  it('is idempotent, and keeps only a calendly.com link made of plain segments', () => {
+    let kept = 0;
+    let refused = 0;
+    fc.assert(
+      fc.property(candidate, (input) => {
+        const once = normaliseBookingLink(input);
+        if (once === null) {
+          refused++;
+          return;
+        }
+        kept++;
+        expect(normaliseBookingLink(once)).toBe(once);
+        const url = new URL(once);
+        expect(url.protocol + url.host).toBe('https:calendly.com');
+        expect(url.username + url.port + url.search + url.hash).toBe('');
+        expect(
+          url.pathname
+            .split('/')
+            .slice(1)
+            .every((part) => /^[a-z0-9_-]+$/.test(part)),
+        ).toBe(true);
+      }),
+      { numRuns: 500 },
     );
+    expect(kept).toBeGreaterThan(0);
+    expect(refused).toBeGreaterThan(0);
   });
 
-  it('only ever keeps a calendly.com link', () => {
-    fc.assert(
-      fc.property(fc.webUrl(), (url) => {
-        const kept = normaliseBookingLink(url);
-        if (kept !== null) expect(new URL(kept).host).toBe('calendly.com');
-      }),
-    );
+  it('refuses a link longer than the server keeps', () => {
+    const long = `https://calendly.com/${'a'.repeat(LINK_MAX)}`;
+    expect(normaliseBookingLink(long)).toBeNull();
+    expect(normaliseBookingLink(long.slice(0, LINK_MAX))).toBe(long.slice(0, LINK_MAX));
   });
 });
 

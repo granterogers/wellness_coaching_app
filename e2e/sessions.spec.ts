@@ -294,16 +294,17 @@ test.describe('booking with the coach', () => {
     expect(url.searchParams.get('name')).toBe('Ana López');
     expect(url.searchParams.get('email')).toBe('ana@example.com');
     expect(url.searchParams.get('utm_content')).toMatch(/^[0-9a-f-]{36}$/);
-    await expect(page.getByText('To move or cancel a session')).toHaveCount(0);
+    await expect(page.getByText('Book a time that suits you and it’ll show here.')).toBeVisible();
   });
 
-  test('a session booked: a quieter Book another, and where to move or cancel', async ({ page }) => {
+  test('a session booked: a quieter Book another, after what is coming up', async ({ page }) => {
     await withLink(page, sample(), LINK);
     const book = page.getByRole('link', { name: /^Book another session/ });
     await expect(book).toHaveClass(/btn-secondary/);
-    await expect(
-      page.getByText('To move or cancel a session, use the link in your Calendly email.'),
-    ).toBeVisible();
+    // The next session was added by hand: no Calendly email to move it with.
+    await expect(page.getByText('use the link in your Calendly email')).toHaveCount(0);
+    // After what's coming up, so the dates stay in order.
+    await expect(page.locator('.sessions-list + .sessions-book')).toHaveCount(1);
     // Join stays the one primary action on the screen.
     await expect(page.locator('.btn-primary')).toHaveCount(1);
     await expect(page.locator('.btn-primary')).toHaveText('Join session');
@@ -312,6 +313,22 @@ test.describe('booking with the coach', () => {
         (v) => v.impact === 'serious' || v.impact === 'critical',
       ),
     ).toEqual([]);
+  });
+
+  test('a Calendly booking says where to move or cancel it', async ({ page }) => {
+    const rows = sample().map((r) => (r.id === NEXT_ID ? { ...r, source: 'calendly' as const } : r));
+    await withLink(page, rows, LINK);
+    await expect(
+      page
+        .getByRole('region', { name: 'Next session' })
+        .getByText('To move or cancel this session, use the link in your Calendly email.'),
+    ).toBeVisible();
+  });
+
+  test('only past sessions: Book a session is the main action', async ({ page }) => {
+    await withLink(page, sample().slice(3), LINK);
+    await expect(page.getByText('Nothing booked just now.')).toBeVisible();
+    await expect(page.getByRole('link', { name: /^Book a session/ })).toHaveClass(/btn-primary/);
   });
 
   test('no link (none set, or coaching not open): no Book button', async ({ page }) => {

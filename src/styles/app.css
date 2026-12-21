@@ -720,6 +720,22 @@
     align-items: center;
     gap: var(--space-3);
   }
+  .bookings-state {
+    font-weight: 600;
+  }
+  .bookings-alert {
+    font-weight: 600;
+  }
+  .bookings-item[data-cancelled] .bookings-who {
+    color: var(--color-muted);
+    font-weight: 400;
+  }
+  .bookings .state {
+    padding-block: 0;
+  }
+  .bookings .state-title {
+    text-wrap: pretty;
+  }
   .bookings-list {
     display: grid;
   }

@@ -7,8 +7,11 @@ import { Button } from '@/ui/Button';
 import { EmptyState, ErrorState, Skeleton } from '@/ui/States';
 import { TextField } from '@/ui/TextField';
 import { toCoachSignIn } from '../CoachGate';
+import { useMinute } from '../useMinute';
 import {
+  afterSave,
   BOOKING_KEY,
+  linkState,
   saveBookingLink,
   useBookingLink,
   useUnmatched,
@@ -65,26 +68,23 @@ function LinkForm({ link }: { link: BookingLink }) {
   const [value, setValue] = useState(link.url ?? '');
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState<'save' | 'remove' | null>(null);
-  const [result, setResult] = useState<{ tone: 'status' | 'alert'; text: string } | null>(null);
+  // Two regions always in the page, so an answer is announced whichever kind it is.
+  const [alert, setAlert] = useState('');
   const input = useRef<HTMLInputElement>(null);
+  const now = useMinute();
+  const state = linkState(link, now.getTime());
 
   async function save(next: string, action: 'save' | 'remove') {
-    setResult(null);
+    setAlert('');
     setSaving(action);
     const outcome = await saveBookingLink(next);
     setSaving(null);
     switch (outcome.kind) {
       case 'saved':
-        queryClient.setQueryData<BookingLink>(BOOKING_KEY, {
-          url: outcome.url,
-          // A new link is connected by the next sync; the same one stays as it was.
-          connected: outcome.url !== null && outcome.url === link.url && link.connected,
-        });
+        queryClient.setQueryData<BookingLink>(BOOKING_KEY, afterSave(link, outcome.url, new Date()));
         setValue(outcome.url ?? '');
-        setResult({
-          tone: 'status',
-          text: t(outcome.url ? 'coach.bookings.saved' : 'coach.bookings.removed'),
-        });
+        // Remove goes with the link: focus stays in the form, on the field.
+        if (outcome.url === null) input.current?.focus();
         return;
       case 'signed-out':
         void signOut(toCoachSignIn);
@@ -98,10 +98,10 @@ function LinkForm({ link }: { link: BookingLink }) {
         input.current?.focus();
         return;
       case 'offline':
-        setResult({ tone: 'alert', text: t('coach.bookings.offline') });
+        setAlert(t('coach.bookings.offline'));
         return;
       default:
-        setResult({ tone: 'alert', text: t('coach.bookings.saveFailed') });
+        setAlert(t('coach.bookings.saveFailed'));
     }
   }
 
@@ -120,13 +120,6 @@ function LinkForm({ link }: { link: BookingLink }) {
 
   return (
     <form className="bookings-form" onSubmit={onSubmit} noValidate>
-      <p className="bookings-state" data-connected={link.connected || undefined}>
-        {link.url === null
-          ? t('coach.bookings.none')
-          : link.connected
-            ? t('coach.bookings.connected')
-            : t('coach.bookings.waiting')}
-      </p>
       <TextField
         ref={input}
         label={t('coach.bookings.linkLabel')}
@@ -136,7 +129,6 @@ function LinkForm({ link }: { link: BookingLink }) {
         inputMode="url"
         autoComplete="off"
         spellCheck={false}
-        placeholder="https://calendly.com/…"
         value={value}
         onChange={(e) => {
           setValue(e.target.value);
@@ -161,8 +153,12 @@ function LinkForm({ link }: { link: BookingLink }) {
           </Button>
         )}
       </div>
-      <p className="client-sub" role={result?.tone === 'alert' ? 'alert' : 'status'}>
-        {result?.text ?? ''}
+      {/* Saving or removing changes this line, so it says what happened (a live region, always there). */}
+      <p className="bookings-state" data-state={state} role="status">
+        {t(`coach.bookings.state.${state}`)}
+      </p>
+      <p className="bookings-alert" role="alert">
+        {alert}
       </p>
     </form>
   );
@@ -179,9 +175,11 @@ function UnmatchedList() {
     }),
     [lang],
   );
+  // A line of its own, so it starts with a capital (Spanish weekdays are lower case).
+  const capital = (text: string) => text.charAt(0).toLocaleUpperCase(lang) + text.slice(1);
   const when = (u: Unmatched) =>
     t('coach.bookings.when', {
-      day: formats.day.format(new Date(u.startsAt)),
+      day: capital(formats.day.format(new Date(u.startsAt))),
       from: formats.time.format(new Date(u.startsAt)),
       to: formats.time.format(new Date(u.endsAt)),
     });
@@ -197,9 +195,10 @@ function UnmatchedList() {
           <EmptyState title={t('coach.bookings.unmatchedEmpty')} />
         ) : (
           <ul className="bookings-list">
-            {unmatched.data.map((u) => (
+            {unmatched.data.map((u, i) => (
               <li
-                key={`${u.startsAt} ${u.email}`}
+                // A cancelled booking and its rebooking can share a time and an email.
+                key={`${i} ${u.startsAt} ${u.email}`}
                 className="bookings-item"
                 data-cancelled={u.cancelled || undefined}
               >

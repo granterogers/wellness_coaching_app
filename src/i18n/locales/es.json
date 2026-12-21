@@ -242,12 +242,13 @@
     "zoneHint": "Las horas son de la {{zone}}, según tus ajustes en {{me}}.",
     "noneBookedBody": "Tu próxima sesión aparecerá aquí.",
     "emptyBody": "Cuando se reserve tu primera sesión, aparecerá aquí.",
+    "emptyBodyBook": "Reserva un momento que te venga bien y aparecerá aquí.",
     "dayWithYear": "{{day}} de {{year}}",
     "withStatus": "{{first}} · {{second}}",
     "book": "Reservar una sesión",
     "bookAnother": "Reservar otra sesión",
     "opensNewTab": "(se abre en una pestaña nueva)",
-    "changeHint": "Para cambiar o cancelar una sesión, usa el enlace de tu correo de Calendly."
+    "changeHint": "Para cambiar o cancelar esta sesión, usa el enlace de tu correo de Calendly."
   },
   "me": {
     "title": "Yo",
