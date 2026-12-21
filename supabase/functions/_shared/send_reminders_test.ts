@@ -1,5 +1,6 @@
 import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@1';
 import {
+  appUrlFrom,
   BATCH,
   BUDGET_MS,
   type Device,
@@ -180,6 +181,21 @@ Deno.test(
     assertEquals(ttls, { a: 7200, d: 3600 });
   },
 );
+
+Deno.test('APP_URL: normalised, https only, the production address when unset', () => {
+  assertEquals(appUrlFrom(undefined), 'https://app.grantrogerswellness.com');
+  assertEquals(appUrlFrom(''), 'https://app.grantrogerswellness.com');
+  assertEquals(appUrlFrom(' https://staging.example.test/ \n'), 'https://staging.example.test');
+  assertEquals(appUrlFrom('https://example.test/app//'), 'https://example.test/app');
+  for (const bad of [
+    'http://example.test',
+    'not a url',
+    'https://u:p@example.test',
+    'https://example.test/?x=1',
+  ]) {
+    assertEquals(appUrlFrom(bad), null, bad);
+  }
+});
 
 Deno.test('nothing due: one claim, nothing else', async () => {
   const { deps, calls } = fakes([]);

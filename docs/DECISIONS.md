@@ -956,7 +956,8 @@ arrive with Calendly (6.5).
 
 - **When.** The daily reminder goes in the hour after the client's reminder time, in their own zone;
   runs every 15 minutes (at :04, :19, :34, :49), so it arrives up to 15 minutes after, and a late or
-  missed run still sends inside the hour, but never past the client's midnight (it says "today"). A
+  missed run still sends inside the hour, but never past the client's midnight (it says "today"); a
+  time after 23:45 counts as 23:45, so it still has a run before midnight. A
   time skipped by a clock change sends an hour later in clock terms, once; a time that comes twice
   sends the second time. Each push lives with the push service only while it is true (its time to
   live: two hours, or until the client's midnight if sooner; the reflection until Sunday ends), so a

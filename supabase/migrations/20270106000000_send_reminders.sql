@@ -110,8 +110,10 @@ begin
            least(d.day_ends, claim_reminders.at_time + interval '2 hours') as expires_at
       from days d
      where d.reminder_time is not null
-       and ((d.day + d.reminder_time) at time zone d.timezone) <= claim_reminders.at_time
-       and claim_reminders.at_time < ((d.day + d.reminder_time) at time zone d.timezone) + interval '1 hour'
+       -- A time after 23:45 counts as 23:45: the runs fall at :04, :19, :34 and :49 local in every
+       -- zone, so a later one would have no run before midnight.
+       and ((d.day + least(d.reminder_time, time '23:45')) at time zone d.timezone) <= claim_reminders.at_time
+       and claim_reminders.at_time < ((d.day + least(d.reminder_time, time '23:45')) at time zone d.timezone) + interval '1 hour'
        and not exists (select 1 from public.rest_days r where r.client_id = d.id and r.local_date = d.day)),
   -- Sunday from 18:00, for a week that had something in it, unless written.
   reflection as (
@@ -120,7 +122,8 @@ begin
      where extract(isodow from d.day) = 7
        and ((d.day + time '18:00') at time zone d.timezone) <= claim_reminders.at_time
        and claim_reminders.at_time < ((d.day + time '18:00') at time zone d.timezone) + interval '1 hour'
-       and exists (select 1 from app.due_items_core(d.id, d.day - 6, d.day, false, false))
+       -- Ended programmes count for the days they ran (as on Week): ending one mid-week leaves a week.
+       and exists (select 1 from app.due_items_core(d.id, d.day - 6, d.day, true, false))
        and not exists (select 1 from public.reflections f where f.client_id = d.id and f.week_start = d.day - 6)),
   due as (
     select * from (select * from daily where daily.left_count > 0 union all select * from reflection) d

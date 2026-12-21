@@ -7,7 +7,7 @@
 -- may call it; pg_cron asks the function to run, with the address and secret from Vault. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(44);
+select plan(46);
 
 -- Coach C. Clients, all due at 08:00 London unless said: L (the one who gets reminders), M (Madrid,
 -- 21:30, Spanish), P (paused), E (ended), N (no health consent), O (Gentle reminders off), V (no
@@ -162,6 +162,13 @@ select is(pg_temp.claim('2027-10-31 01:34Z'), 'W daily 2027-10-31 en 1 1', 'but 
 
 -- Weekly reflection: Sunday 17 January from 18:00 London, unless written.
 update public.profiles set reminder_time = null where id = pg_temp.id('W');
+-- A week whose programme the coach ended on Wednesday still had something in it.
+insert into public.programmes (id, coach_id, client_id, title, starts_on, ends_on, status)
+values ('00000000-0000-4000-8000-0000000043fe', pg_temp.id('C'), pg_temp.id('W'), 'Old', '2026-12-14', '2026-12-16', 'ended');
+insert into public.programme_items (programme_id, practice_id, cadence, valid_from)
+values ('00000000-0000-4000-8000-0000000043fe', '00000000-0000-4000-8000-0000000043f0', 'daily', '2026-12-14');
+select is(pg_temp.claim('2026-12-20 18:04Z'), 'W reflection 2026-12-20 en 0 1',
+  'a week whose programme ended mid-week still gets its reflection reminder');
 select is(pg_temp.claim('2027-01-17 16:59Z'), '', 'not before 18:00 on Sunday (17:59 in Madrid)');
 select is(pg_temp.claim('2026-12-27 18:04Z'), '', 'nor for a week with nothing due in it (the programmes start in January)');
 insert into public.reflections (client_id, week_start, mood) values (pg_temp.id('M'), '2027-01-11', 4);
@@ -208,6 +215,9 @@ select is(pg_temp.expiry('2027-01-24 18:04Z'),
 update public.profiles set reminder_time = '23:45' where id = pg_temp.id('M');
 select is(pg_temp.claim('2027-01-16 23:04Z'), '', 'at 00:04 in Madrid, yesterday''s reminder isn''t sent');
 select is(pg_temp.claim('2027-01-16 22:49Z'), 'M daily 2027-01-16 es 1 1', 'at 23:49 it was');
+update public.profiles set reminder_time = '23:52' where id = pg_temp.id('M');
+select is(pg_temp.claim('2027-01-19 22:49Z'), 'M daily 2027-01-19 es 1 1',
+  'a time after 23:45 (23:52) counts as 23:45, so a run before midnight still sends it');
 
 -- At most max_rows a call (at least one); reminders already claimed don't use up the limit.
 create function pg_temp.claimed(at text, n integer) returns integer language plpgsql as $$

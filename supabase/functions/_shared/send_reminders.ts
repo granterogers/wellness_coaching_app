@@ -178,6 +178,20 @@ export async function sendDue(
   }
 }
 
+/**
+ * The app's address from APP_URL, normalised (no spaces, no trailing slash), or null unless it is a
+ * valid https address: a bad one leaves the function unconfigured rather than sending broken links.
+ */
+export function appUrlFrom(raw: string | undefined): string | null {
+  try {
+    const u = new URL((raw || 'https://app.grantrogerswellness.com').trim());
+    if (u.protocol !== 'https:' || u.username || u.password || u.search || u.hash) return null;
+    return u.origin + u.pathname.replace(/\/+$/, '');
+  } catch {
+    return null;
+  }
+}
+
 const reply = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), {
     status,
