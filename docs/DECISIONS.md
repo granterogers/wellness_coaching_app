@@ -1040,6 +1040,21 @@ arrive with Calendly (6.5).
   what it has: status, times, join link), so a run normally costs a handful of requests; at most 45 a
   run (under the Free plan's 50 a minute) and 60 seconds, and one booking failing doesn't stop the
   others.
-- **Not yet:** cancelling the Calendly booking when coaching ends or the account is deleted (the app's
-  copy is cancelled or forgotten; the coach cancels in Calendly); the coach's screen for the link and
-  the unmatched list, and the client's Book button (next PR).
+- **Not yet:** cancelling the Calendly booking when the account is deleted (it's forgotten; the coach
+  cancels in Calendly). The coach's screen and the client's Book button followed (6.5b), and
+  cancelling when coaching ends (below).
+
+## 2026-12-21: Cancelling in Calendly what the app cancels
+
+- When coaching ends, or an invite is withdrawn or deleted, the app cancels the sessions still to come.
+  A Calendly one is then cancelled in Calendly too, by the next sync (within 30 minutes), so the
+  client's calendar and Calendly's emails agree with the app. `calendly_sync_start` names the events
+  of the coach's cancelled Calendly sessions still to come (a deleted invite's included); the sync
+  cancels one (`POST /scheduled_events/{uuid}/cancellation`, reason "Cancelled by your coach in the
+  coaching app.", no client data) only while Calendly lists it active with exactly one active invitee,
+  so a session the client cancelled (already cancelled there) or an event with anyone else on it is
+  never touched. Calendly's cancellation then arrives as a webhook and changes nothing. A failure is
+  counted and logged by status, and tried again next run.
+- The coach's token needs `scheduled_events:write` for this, if Calendly asks for scopes.
+- The coach never cancels a Calendly session in the app (only marks it completed), so "cancelled in
+  the app, active in Calendly" means the app ended it.
