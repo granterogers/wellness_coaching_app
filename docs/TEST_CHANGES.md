@@ -269,6 +269,6 @@ false })` gives a client who hasn't been through it. No test or assertion change
   ended link's coach hears nothing of a reminders change (one changed line).
 - 2026-12-21 · `supabase/tests/030_rls_fuzz.sql` (PR `claude/programme-rpcs`). Three new write RPCs
   (`revise_programme_item`, `end_programme_item`, `start_programme`) are fuzzed like the others: the
-  list of write RPCs tried and the pinned list of callable RPCs each name them (two changed lines),
-  and the oracle's `case` gains their rules before its `end` (lines added). Every existing case and
-  assertion unchanged.
+  list of write RPCs tried and the pinned list of callable RPCs each name them, and the comment
+  above the oracle describes their rules (three changed lines); the oracle's `case` gains their
+  rules before its `end` (lines added). Every existing case and assertion unchanged.

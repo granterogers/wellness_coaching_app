@@ -3,7 +3,7 @@
 -- and that nobody else gets through them. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(74);
+select plan(89);
 
 -- Coach C, coach D. A active with C, E ended with C, B active with D.
 insert into auth.users (id, email) values
@@ -76,14 +76,14 @@ grant all on pg_temp.made to public;
 -- Nobody else gets through: another coach, the coach at AAL1, the client (who reads the item), the
 -- coach of an ended link, and anon.
 select pg_temp.as_('00000000-0000-4000-8000-0000000037d0', 'aal2');
-select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037d1', '00000000-0000-4000-8000-0000000037f1', 'daily', null, null, 'morning') $$,
+select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037d1', null, '00000000-0000-4000-8000-0000000037f1', 'daily', null, null, 'morning') $$,
   '42501', null, 'another coach can''t change the item');
 select throws_ok($$ select public.end_programme_item('00000000-0000-4000-8000-0000000037d1') $$,
   '42501', null, 'another coach can''t end the item');
 select throws_ok($$ select public.start_programme('00000000-0000-4000-8000-0000000037e2') $$,
   '42501', null, 'another coach can''t start the draft');
 select pg_temp.as_('00000000-0000-4000-8000-0000000037c0', 'aal1');
-select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037d1', '00000000-0000-4000-8000-0000000037f1', 'daily', null, null, 'morning') $$,
+select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037d1', null, '00000000-0000-4000-8000-0000000037f1', 'daily', null, null, 'morning') $$,
   '42501', null, 'the coach at AAL1 can''t change the item');
 select throws_ok($$ select public.end_programme_item('00000000-0000-4000-8000-0000000037d1') $$,
   '42501', null, 'the coach at AAL1 can''t end the item');
@@ -92,22 +92,22 @@ select throws_ok($$ select public.start_programme('00000000-0000-4000-8000-00000
 select pg_temp.as_('00000000-0000-4000-8000-0000000037a1', 'aal2');
 select is((select count(*)::int from public.programme_items where id = '00000000-0000-4000-8000-0000000037d1'), 1,
   'control: the client reads the item');
-select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037d1', '00000000-0000-4000-8000-0000000037f1', 'daily', null, null, 'morning') $$,
+select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037d1', null, '00000000-0000-4000-8000-0000000037f1', 'daily', null, null, 'morning') $$,
   '42501', null, 'the client can''t change their item');
 select throws_ok($$ select public.end_programme_item('00000000-0000-4000-8000-0000000037d1') $$,
   '42501', null, 'the client can''t end their item');
 select throws_ok($$ select public.start_programme('00000000-0000-4000-8000-0000000037e2') $$,
   '42501', null, 'the client can''t start a programme');
 select pg_temp.as_('00000000-0000-4000-8000-0000000037c0', 'aal2');
-select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037d5', '00000000-0000-4000-8000-0000000037f1', 'daily', null, null, 'morning') $$,
+select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037d5', null, '00000000-0000-4000-8000-0000000037f1', 'daily', null, null, 'morning') $$,
   '42501', null, 'an ended link''s items don''t change');
 select throws_ok($$ select public.end_programme_item('00000000-0000-4000-8000-0000000037d5') $$,
   '42501', null, 'an ended link''s items don''t end');
 select throws_ok($$ select public.start_programme('00000000-0000-4000-8000-0000000037e5') $$,
   '42501', null, 'an ended link''s draft doesn''t start');
-select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037d6', '00000000-0000-4000-8000-0000000037f1', 'daily', null, null, 'morning') $$,
+select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037d6', null, '00000000-0000-4000-8000-0000000037f1', 'daily', null, null, 'morning') $$,
   '42501', null, 'the coach can''t change another coach''s item');
-select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037da', '00000000-0000-4000-8000-0000000037f1', 'daily', null, null, 'morning') $$,
+select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037da', null, '00000000-0000-4000-8000-0000000037f1', 'daily', null, null, 'morning') $$,
   '42501', null, 'an ended programme''s items don''t change, the link open or not');
 select throws_ok($$ select public.end_programme_item('00000000-0000-4000-8000-0000000037da') $$,
   '42501', null, 'an ended programme''s items don''t end');
@@ -123,7 +123,7 @@ reset role;
 set local role anon;
 select throws_ok($$ select public.start_programme('00000000-0000-4000-8000-0000000037e2') $$,
   '42501', null, 'anon can''t start a programme');
-select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037d1', '00000000-0000-4000-8000-0000000037f1', 'daily', null, null, 'morning') $$,
+select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037d1', null, '00000000-0000-4000-8000-0000000037f1', 'daily', null, null, 'morning') $$,
   '42501', null, 'anon can''t change an item');
 select throws_ok($$ select public.end_programme_item('00000000-0000-4000-8000-0000000037d1') $$,
   '42501', null, 'anon can''t end an item');
@@ -136,6 +136,7 @@ select is((select string_agg(concat_ws(':', id, time_of_day, valid_to), ',' orde
 -- A started item: end-dated tomorrow, and a new version from tomorrow keeps its place.
 select pg_temp.as_('00000000-0000-4000-8000-0000000037c0', 'aal2');
 insert into pg_temp.made values ('d1v2', public.revise_programme_item('00000000-0000-4000-8000-0000000037d1',
+  '00000000-0000-4000-8000-0000000037c1',
   '00000000-0000-4000-8000-0000000037f2', 'specific_days', '{1,3}', null, 'morning'));
 select isnt((select id from pg_temp.made where k = 'd1v2'), '00000000-0000-4000-8000-0000000037d1'::uuid,
   'a started item''s change is a new version');
@@ -145,13 +146,22 @@ select is((select concat_ws('|', practice_id, cadence, days_of_week, time_of_day
              from public.programme_items where id = (select id from pg_temp.made where k = 'd1v2')),
   '00000000-0000-4000-8000-0000000037f2|specific_days|{1,3}|morning|3|t',
   'the new version: the change, the same place, from tomorrow, open-ended');
-select is(public.revise_programme_item('00000000-0000-4000-8000-0000000037d1', '00000000-0000-4000-8000-0000000037f1', 'daily', null, null, 'anytime'),
-  '00000000-0000-4000-8000-0000000037d1'::uuid, 'sending what it already says changes nothing');
+select is((select id from pg_temp.made where k = 'd1v2'), '00000000-0000-4000-8000-0000000037c1'::uuid,
+  'the new version takes the id made on the device');
+select is(public.revise_programme_item('00000000-0000-4000-8000-0000000037d1', '00000000-0000-4000-8000-0000000037c1',
+            '00000000-0000-4000-8000-0000000037f2', 'specific_days', '{1,3}', null, 'morning'),
+  '00000000-0000-4000-8000-0000000037c1'::uuid, 'sent again after a lost answer, the change lands once');
+select is((select count(*)::int from public.programme_items where programme_id = '00000000-0000-4000-8000-0000000037e1'), 7,
+  'no second version');
+select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037d1', null, '00000000-0000-4000-8000-0000000037f1', 'daily', null, null, 'anytime') $$,
+  '23514', null, 'the replaced version takes nothing, not even what it already says');
+select is(public.revise_programme_item('00000000-0000-4000-8000-0000000037d9', null, '00000000-0000-4000-8000-0000000037f1', 'daily', null, null, 'anytime'),
+  '00000000-0000-4000-8000-0000000037d9'::uuid, 'a current version sent what it already says changes nothing');
 select is((select count(*)::int from public.programme_items where programme_id = '00000000-0000-4000-8000-0000000037e1'), 7,
   'no version added for nothing');
-select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037d1', '00000000-0000-4000-8000-0000000037f1', 'daily', null, null, 'evening') $$,
+select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037d1', null, '00000000-0000-4000-8000-0000000037f1', 'daily', null, null, 'evening') $$,
   '23514', null, 'the old version, stopping tomorrow, takes no change (the new one does)');
-select is(public.revise_programme_item((select id from pg_temp.made where k = 'd1v2'), '00000000-0000-4000-8000-0000000037f2', 'times_per_week', null, 3::smallint, 'evening'),
+select is(public.revise_programme_item((select id from pg_temp.made where k = 'd1v2'), null, '00000000-0000-4000-8000-0000000037f2', 'times_per_week', null, 3::smallint, 'evening'),
   (select id from pg_temp.made where k = 'd1v2'), 'the new version, not started yet, changes in place');
 select is((select concat_ws('|', cadence, times_per_week, time_of_day) from public.programme_items where id = (select id from pg_temp.made where k = 'd1v2')),
   'times_per_week|3|evening', 'with the change');
@@ -161,31 +171,36 @@ select is((select valid_to from public.programme_items where id = (select id fro
   'the new version still runs, until it is taken out itself');
 
 -- A started item with a planned end keeps it; one already stopping by tomorrow, or ended, takes none.
-insert into pg_temp.made values ('d8v2', public.revise_programme_item('00000000-0000-4000-8000-0000000037d8',
+insert into pg_temp.made values ('d8v2', public.revise_programme_item('00000000-0000-4000-8000-0000000037d8', null,
   '00000000-0000-4000-8000-0000000037f1', 'weekdays', null, null, 'anytime'));
 select is((select valid_to - app.latest_today() from public.programme_items where id = (select id from pg_temp.made where k = 'd8v2')), 30,
   'the new version keeps the planned end');
 select is((select valid_to - app.latest_today() from public.programme_items where id = '00000000-0000-4000-8000-0000000037d8'), 1,
   'and the old one stops after today');
-select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037db', '00000000-0000-4000-8000-0000000037f1', 'weekdays', null, null, 'anytime') $$,
+select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037db', null, '00000000-0000-4000-8000-0000000037f1', 'weekdays', null, null, 'anytime') $$,
   '23514', null, 'a programme ending today takes no change from tomorrow');
-select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037d7', '00000000-0000-4000-8000-0000000037f1', 'weekdays', null, null, 'anytime') $$,
+reset role;
+update public.programmes set ends_on = app.latest_today() + 1 where id = '00000000-0000-4000-8000-0000000037e9';
+select pg_temp.as_('00000000-0000-4000-8000-0000000037c0', 'aal2');
+select isnt(public.revise_programme_item('00000000-0000-4000-8000-0000000037db', null, '00000000-0000-4000-8000-0000000037f1', 'weekdays', null, null, 'anytime'),
+  '00000000-0000-4000-8000-0000000037db'::uuid, 'one ending tomorrow takes it, for its last day');
+select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037d7', null, '00000000-0000-4000-8000-0000000037f1', 'weekdays', null, null, 'anytime') $$,
   '23514', null, 'an item stopping tomorrow takes no change');
-select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037d4', '00000000-0000-4000-8000-0000000037f1', 'weekdays', null, null, 'anytime') $$,
+select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037d4', null, '00000000-0000-4000-8000-0000000037f1', 'weekdays', null, null, 'anytime') $$,
   '23514', null, 'a version that ended takes no change');
 
 -- Not started yet, or in a draft: changed in place, as the guards check.
-select is(public.revise_programme_item('00000000-0000-4000-8000-0000000037d2', '00000000-0000-4000-8000-0000000037f2', 'weekdays', null, null, 'evening'),
+select is(public.revise_programme_item('00000000-0000-4000-8000-0000000037d2', null, '00000000-0000-4000-8000-0000000037f2', 'weekdays', null, null, 'evening'),
   '00000000-0000-4000-8000-0000000037d2'::uuid, 'an item starting later changes in place');
 select is((select concat_ws('|', practice_id, cadence, time_of_day, valid_from - app.latest_today()) from public.programme_items where id = '00000000-0000-4000-8000-0000000037d2'),
   '00000000-0000-4000-8000-0000000037f2|weekdays|evening|5', 'with the change and its start');
-select is(public.revise_programme_item('00000000-0000-4000-8000-0000000037d3', '00000000-0000-4000-8000-0000000037f2', 'daily', null, null, 'morning'),
+select is(public.revise_programme_item('00000000-0000-4000-8000-0000000037d3', null, '00000000-0000-4000-8000-0000000037f2', 'daily', null, null, 'morning'),
   '00000000-0000-4000-8000-0000000037d3'::uuid, 'a draft''s item changes in place');
-select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037d2', '00000000-0000-4000-8000-0000000037f3', 'daily', null, null, 'morning') $$,
+select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037d2', null, '00000000-0000-4000-8000-0000000037f3', 'daily', null, null, 'morning') $$,
   '23514', null, 'another coach''s practice is refused');
-select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037d9', '00000000-0000-4000-8000-0000000037f3', 'daily', null, null, 'morning') $$,
+select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037d9', null, '00000000-0000-4000-8000-0000000037f3', 'daily', null, null, 'morning') $$,
   '23514', null, 'another coach''s practice is refused for a new version too');
-select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037d2', '00000000-0000-4000-8000-0000000037f1', 'specific_days', null, null, 'morning') $$,
+select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037d2', null, '00000000-0000-4000-8000-0000000037f1', 'specific_days', null, null, 'morning') $$,
   '23514', null, 'specific days need days');
 
 -- Ending: not started → gone; started → stops after today, once.
@@ -195,8 +210,20 @@ select is((select count(*)::int from public.programme_items where id = '00000000
 select lives_ok($$ select public.end_programme_item('00000000-0000-4000-8000-0000000037d9') $$, 'ending a started item');
 select is((select valid_to from public.programme_items where id = '00000000-0000-4000-8000-0000000037d9'), app.latest_today() + 1,
   'it stops after today');
-select throws_ok($$ select public.end_programme_item('00000000-0000-4000-8000-0000000037d4') $$,
-  '23514', null, 'a version that ended can''t be ended again');
+select lives_ok($$ select public.end_programme_item('00000000-0000-4000-8000-0000000037d9') $$,
+  'sent again after a lost answer, it lands once');
+select is((select valid_to from public.programme_items where id = '00000000-0000-4000-8000-0000000037d9'), app.latest_today() + 1,
+  'still stopping after today');
+-- The editor's usual "take out" after a change made today: the new version, not started, goes,
+-- and the old one stops after today, so the practice is out from tomorrow.
+select lives_ok($$ select public.end_programme_item((select id from pg_temp.made where k = 'd8v2')) $$,
+  'taking out a version made today');
+select is((select count(*)::int from public.programme_items where id = (select id from pg_temp.made where k = 'd8v2')), 0,
+  'it is deleted');
+select is((select valid_to - app.latest_today() from public.programme_items where id = '00000000-0000-4000-8000-0000000037d8'), 1,
+  'and the old version still stops after today');
+select lives_ok($$ select public.end_programme_item('00000000-0000-4000-8000-0000000037d4') $$,
+  'a version that ended, with nothing after it, is already out');
 select is((select valid_to - app.latest_today() from public.programme_items where id = '00000000-0000-4000-8000-0000000037d4'), -2,
   'it keeps its end');
 select lives_ok($$ select public.end_programme_item('00000000-0000-4000-8000-0000000037d3') $$, 'ending a draft''s item');
@@ -254,15 +281,37 @@ select lives_ok($$ select public.start_programme('00000000-0000-4000-8000-000000
 select is((select string_agg(status, ',' order by id) from public.programmes
             where id in ('00000000-0000-4000-8000-0000000037e1', '00000000-0000-4000-8000-0000000037e2')),
   'ended,active', 'the live programme ended and the draft is live');
-select throws_ok($$ select public.start_programme('00000000-0000-4000-8000-0000000037e2') $$,
-  '23514', null, 'a live programme doesn''t start again');
+select lives_ok($$ select public.start_programme('00000000-0000-4000-8000-0000000037e2') $$,
+  'sent again after a lost answer, a live programme is left as it is');
+select is((select string_agg(status, ',' order by id) from public.programmes
+            where id in ('00000000-0000-4000-8000-0000000037e1', '00000000-0000-4000-8000-0000000037e2')),
+  'ended,active', 'still the same two');
 select throws_ok($$ select public.start_programme('00000000-0000-4000-8000-0000000037e1') $$,
   '42501', null, 'an ended programme doesn''t start');
 select throws_ok($$ select public.start_programme('00000000-0000-4000-8000-0000000037e7') $$,
   '23514', null, 'a draft already over doesn''t start');
+reset role;
+insert into public.programmes (id, coach_id, client_id, title, starts_on, ends_on, status) values
+  ('00000000-0000-4000-8000-0000000037ec', '00000000-0000-4000-8000-0000000037c0', '00000000-0000-4000-8000-0000000037a5', 'Backdated', (now() at time zone 'Europe/London')::date - 1, app.latest_today() + 20, 'draft'),
+  ('00000000-0000-4000-8000-0000000037ed', '00000000-0000-4000-8000-0000000037c0', '00000000-0000-4000-8000-0000000037a5', 'Last day', (now() at time zone 'Europe/London')::date, app.latest_today(), 'draft');
+update public.profiles set timezone = 'Europe/London' where id = '00000000-0000-4000-8000-0000000037a5';
+select pg_temp.as_('00000000-0000-4000-8000-0000000037c0', 'aal2');
+select throws_ok($$ select public.start_programme('00000000-0000-4000-8000-0000000037ec') $$,
+  '23514', 'a programme starts today or later', 'a draft starting before the client''s today doesn''t start');
+select throws_ok($$ update public.programmes set status = 'active' where id = '00000000-0000-4000-8000-0000000037ec' $$,
+  '23514', 'a programme starts today or later', 'nor by a direct write');
 select lives_ok($$ select public.start_programme('00000000-0000-4000-8000-0000000037e6') $$,
   'a client with no live programme gets one');
 select is((select status from public.programmes where id = '00000000-0000-4000-8000-0000000037e6'), 'active', 'it is live');
+select lives_ok($$ select public.start_programme('00000000-0000-4000-8000-0000000037ed') $$,
+  'a draft ending on the latest today still starts');
+reset role;
+update public.programmes set starts_on = app.latest_today() + 3, ends_on = app.latest_today() + 10
+ where id = '00000000-0000-4000-8000-0000000037ed';
+select pg_temp.as_('00000000-0000-4000-8000-0000000037c0', 'aal2');
+select throws_ok($$ update public.programmes set starts_on = (now() at time zone 'Europe/London')::date - 2
+                     where id = '00000000-0000-4000-8000-0000000037ed' $$,
+  '23514', 'a programme starts today or later', 'a live programme not started yet can''t move its start into the past');
 reset role;
 select is((select status from public.programmes where id = '00000000-0000-4000-8000-0000000037e4'), 'active',
   'another coach''s client keeps their programme');

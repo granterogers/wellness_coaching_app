@@ -771,17 +771,25 @@ including the game settings a later coach chose. Now:
   `end_programme_item`, `start_programme`): the policies and guards still decide; the functions
   only make the change atomic and date it by the database. A change to a started item is a new
   version from the day after the latest date on earth (UTC+14), the guards' own "today", so no
-  tick already possible anywhere falls outside its version. Reordering is a plain `sort_order`
-  update (allowed on started items).
+  tick already possible anywhere falls outside its version; for a client in the west that can be
+  two of their days ahead, so the editor shows the date the new version starts. Reordering is a
+  plain `sort_order` update (allowed on started items).
+- **Each lands once when sent again after a lost answer.** A new version takes an id made on the
+  device (`new_id`), so a resend finds it and returns it; an in-place change is the same change;
+  taking out an item already stopping after today, with nothing after it, is already done;
+  starting a programme already live leaves it as it is. Only the current version of a started
+  item changes or is taken out: a version replaced today refuses both, so a replaced version
+  can't be ended while its successor keeps running.
 - **Starting a draft ends the coach's live programme for that client** in the same step. A
-  programme goes live only under a share lock on its open link, taken before the live programme
-  ends (the order `set_client_status` takes), so it can't race the link ending and the two never
-  deadlock (checked by hand, TESTING.md). A draft starting later leaves the days until then
-  without a programme; the editor says so before the coach starts it. A draft already over
-  doesn't start.
-- **Only the current version of a started item changes or is taken out.** A version that already
-  stops after today (replaced or taken out today) refuses both, so the editor always acts on what
-  it shows and a replaced version can't be ended while its successor keeps running.
+  programme goes live only from the client's today or later (never backdated: days nobody could
+  practise would be due and counted), only while the link is open, and under a share lock on the
+  link taken before the live programme ends (the order `set_client_status` takes), so it can't
+  race the link ending and the two never deadlock (checked by hand, TESTING.md). A draft starting
+  later leaves the days until then without a programme, and a draft already over doesn't start.
+- **The switch day.** The old programme's last day is the day it is replaced, as when any
+  programme ends: what was done that day stays, and what wasn't can no longer be ticked. The
+  editor says so before the coach starts the new one. (Open with the coach: whether the old
+  programme's unticked practices that day should count; see PROGRESS.)
 - **New programmes and items carry an id made on the device**, as practices do, so a save resent
   after a lost answer lands once. The same accepted trade-off as practices: a coach at AAL2 who
   already knows another coach's programme or item id learns from a 23505 that it is taken, and

@@ -506,7 +506,7 @@ begin
       when 'heard' then perform public.mark_voice_note_heard(note);
       when 'play' then perform public.voice_note_to_play(note);
       when 'tick' then perform public.record_completion(item, current_date, 'UTC', 'done', now(), gen_random_uuid());
-      when 'revise' then perform public.revise_programme_item(to_edit.id, to_edit.practice_id, to_edit.cadence,
+      when 'revise' then perform public.revise_programme_item(to_edit.id, null, to_edit.practice_id, to_edit.cadence,
                            to_edit.days_of_week, to_edit.times_per_week,
                            case when to_edit.time_of_day = 'morning' then 'evening' else 'morning' end);
       when 'end item' then perform public.end_programme_item(to_edit.id);
@@ -523,8 +523,9 @@ end $$;
 -- replay of a tick already made succeeds even once logging has closed), and changing the programmes
 -- of a client whose link is open, the coach's own, until they end: a change to a started item is a
 -- new version from the day after app.latest_today(), so the item must run past it, in a programme
--- that does, with a current practice; a started item is taken out unless it already stops by then;
--- a draft not yet over starts unless another coach's programme is live.
+-- that does, with a current practice; a started item is taken out unless it was replaced (a later
+-- version starts where it stops); a draft from the client's today, not yet over, starts unless
+-- another coach's programme is live.
 create function pg_temp.rpc_may(a fuzz_actor, aal text, what text, other uuid) returns boolean language sql stable as $$
   select case what
     when 'status' then a.kind = 'coach' and aal = 'aal2' and pg_temp.link(a.id, other) = 'active'
@@ -551,10 +552,15 @@ create function pg_temp.rpc_may(a fuzz_actor, aal text, what text, other uuid) r
       and exists (select 1 from public.programme_items i join public.programmes p on p.id = i.programme_id
                    where i.id = pg_temp.edit_item(other) and p.coach_id = a.id and p.status <> 'ended'
                      and (p.status = 'draft' or i.valid_from > app.latest_today()
-                          or i.valid_to is null or i.valid_to > app.latest_today() + 1))
+                          or i.valid_to is null or i.valid_to > app.latest_today() + 1
+                          or not exists (select 1 from public.programme_items n
+                                          where n.programme_id = i.programme_id and n.sort_order = i.sort_order
+                                            and n.valid_from = i.valid_to)))
     when 'start' then a.kind = 'coach' and aal = 'aal2' and pg_temp.link(a.id, other) in ('invited', 'active', 'paused')
       and exists (select 1 from public.programmes p where p.id = pg_temp.draft(other) and p.coach_id = a.id
-                    and p.ends_on >= app.latest_today())
+                    and p.ends_on >= app.latest_today()
+                    and p.starts_on >= (select (now() at time zone pr.timezone)::date from public.profiles pr
+                                         where pr.id = other))
       and not exists (select 1 from public.programmes p where p.client_id = other and p.status = 'active'
                         and p.coach_id <> a.id)
   end
