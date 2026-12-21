@@ -3,7 +3,7 @@
 -- and that nobody else gets through them. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(97);
+select plan(103);
 
 -- Coach C, coach D. A active with C, E ended with C, B active with D.
 insert into auth.users (id, email) values
@@ -193,6 +193,36 @@ select throws_ok($$ insert into public.programme_items (programme_id, practice_i
   '23505', null, 'a version is replaced once');
 select throws_ok($$ update public.programme_items set replaces = null where id = '00000000-0000-4000-8000-0000000037c1' $$,
   '42501', null, 'which version an item replaces is written once');
+insert into public.programme_items (id, programme_id, practice_id, cadence, valid_from, valid_to) values
+  ('00000000-0000-4000-8000-0000000037b4', '00000000-0000-4000-8000-0000000037e2', '00000000-0000-4000-8000-0000000037f1', 'daily', app.latest_today() + 1, app.latest_today() + 2),
+  ('00000000-0000-4000-8000-0000000037b5', '00000000-0000-4000-8000-0000000037e1', '00000000-0000-4000-8000-0000000037f1', 'daily', app.latest_today() + 1, app.latest_today() + 3),
+  ('00000000-0000-4000-8000-0000000037b7', '00000000-0000-4000-8000-0000000037e1', '00000000-0000-4000-8000-0000000037f1', 'daily', app.latest_today() - 1, app.latest_today() + 5);
+select throws_ok($$ insert into public.programme_items (programme_id, practice_id, cadence, valid_from, replaces)
+                    values ('00000000-0000-4000-8000-0000000037e1', '00000000-0000-4000-8000-0000000037f1', 'daily', app.latest_today() + 2, '00000000-0000-4000-8000-0000000037b4') $$,
+  '23514', 'a version replaces one in its programme that stops the day it starts',
+  'one stopping that day in another of the coach''s programmes isn''t replaced either');
+select throws_ok($$ insert into public.programme_items (programme_id, practice_id, cadence, valid_from, replaces)
+                    values ('00000000-0000-4000-8000-0000000037e1', '00000000-0000-4000-8000-0000000037f1', 'daily', app.latest_today() + 2, '00000000-0000-4000-8000-0000000037d9') $$,
+  '23514', 'a version replaces one in its programme that stops the day it starts',
+  'nor one that doesn''t stop the day the new one starts');
+select throws_ok($$ insert into public.programme_items (id, programme_id, practice_id, cadence, valid_from, replaces)
+                    values ('00000000-0000-4000-8000-0000000037b9', '00000000-0000-4000-8000-0000000037e1', '00000000-0000-4000-8000-0000000037f1', 'daily', app.latest_today() + 2, '00000000-0000-4000-8000-0000000037b9') $$,
+  '23514', 'a version replaces one in its programme that stops the day it starts',
+  'nor itself');
+insert into public.programme_items (id, programme_id, practice_id, cadence, valid_from, replaces) values
+  ('00000000-0000-4000-8000-0000000037b6', '00000000-0000-4000-8000-0000000037e1', '00000000-0000-4000-8000-0000000037f1', 'daily', app.latest_today() + 3, '00000000-0000-4000-8000-0000000037b5'),
+  ('00000000-0000-4000-8000-0000000037b8', '00000000-0000-4000-8000-0000000037e1', '00000000-0000-4000-8000-0000000037f1', 'daily', app.latest_today() + 5, '00000000-0000-4000-8000-0000000037b7');
+delete from public.programme_items where id = '00000000-0000-4000-8000-0000000037b5';
+select is((select replaces from public.programme_items where id = '00000000-0000-4000-8000-0000000037b6'), null::uuid,
+  'a version whose predecessor (not started) is deleted stays, naming none');
+select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037b7', null, '00000000-0000-4000-8000-0000000037f1', 'weekdays', null, null, 'anytime') $$,
+  '23505', null, 'a change to a version that already has a successor is refused');
+select pg_temp.as_('00000000-0000-4000-8000-0000000037a1', 'aal1');
+select throws_ok($$ insert into public.programme_items (programme_id, practice_id, cadence, valid_from, replaces)
+                    values ('00000000-0000-4000-8000-0000000037e1', '00000000-0000-4000-8000-0000000037f1', 'daily', app.latest_today() + 1, '00000000-0000-4000-8000-0000000037d7') $$,
+  '42501', 'new row violates row-level security policy for table "programme_items"',
+  'a client naming their own item gets RLS''s answer');
+select pg_temp.as_('00000000-0000-4000-8000-0000000037c0', 'aal2');
 
 -- A started item with a planned end keeps it; one already stopping by tomorrow, or ended, takes none.
 insert into pg_temp.made values ('d8v2', public.revise_programme_item('00000000-0000-4000-8000-0000000037d8', null,

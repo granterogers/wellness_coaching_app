@@ -788,6 +788,8 @@ including the game settings a later coach chose. Now:
   link taken before the live programme ends (the order `set_client_status` takes), so it can't
   race the link ending and the two never deadlock (checked by hand, TESTING.md). A draft starting
   later leaves the days until then without a programme, and a draft already over doesn't start.
+  These rules bind the coach; the service role (server code, and the local tests' fixtures) can
+  still write a programme directly, as before. No server code starts programmes today.
 - **The switch day.** The old programme's last day is the day it is replaced, as when any
   programme ends: what was done that day stays, and what wasn't can no longer be ticked. The
   editor says so before the coach starts the new one. (Open with the coach: whether the old

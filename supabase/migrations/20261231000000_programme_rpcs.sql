@@ -25,6 +25,9 @@ language plpgsql
 set search_path = ''
 as $$
 begin
+  if current_user = 'authenticated' and not app.coach_writes_programme(new.programme_id) then
+    return new; -- RLS refuses it.
+  end if;
   if not exists (select 1 from public.programme_items i
                   where i.id = new.replaces and i.programme_id = new.programme_id
                     and i.valid_to = new.valid_from) then
