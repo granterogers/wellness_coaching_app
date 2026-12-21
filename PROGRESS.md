@@ -172,8 +172,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       Continue); `/welcome` relies on `RequireSession` sending the coach to `/coach` once the
       device knows the role, and a withdrawn client signing in again would reach it: check both
       when re-invites land
-- [ ] Phase 6: subscribe to push once permission is granted (onboarding asks; nothing subscribes
-      yet), and offer "Turn on gentle reminders" in Me for clients who onboarded in a browser
+- [x] Phase 6: subscribe to push once permission is granted (onboarding asks and subscribes), and
+      "Reminders on this device" in Me for clients who onboarded in a browser (Phase 6.4a)
 - [x] Voice recorder: the first tap explains who hears it, then the browser asks; a breathing ring,
       timer, Cancel and Send, a two-minute cap that sends what there is; AAC/MP4 first, else
       Opus/WebM; kept on the device and sent in the background (row, then file) on open, online and
@@ -389,7 +389,14 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Phase 6.3 Client Sessions tab (next session with countdown, join link, .ics; coming up with cancelled marked; past sessions, five then the rest; saved for offline use; times in the client's settings zone, with a hint when the device differs; e2e `sessions.spec.ts`)
   - Follow-up: check "Add to calendar" on a real iPhone (home-screen app) and Android; if it fails, serve the file from the 6.6 `ics` function.
   - Follow-up (app-wide, from the design review): the tab bar spreads across wide screens instead of the content width; route changes have no transition yet (design direction, Motion).
-- [ ] Phase 6.4 Push subscriptions, notification log, `send-reminders`, weekly reflection reminder
+- [x] Phase 6.4a Push subscriptions and the notification log (`20270105000000_push.sql`, pgTAP 042), Me's "Reminders on this device", onboarding subscribes, sign-out forgets, service worker `push`/`notificationclick` (e2e `push.spec.ts`)
+- Bundle headroom is about 1 KB (169.0 of 170 KB after 6.4a): the next client feature needs room made first
+  (e.g. lazy-load Me's rarer parts).
+- Follow-ups from 6.4a: production builds need `VITE_VAPID_PUBLIC_KEY` set in the release workflow
+  before go-live; handle `pushsubscriptionchange` in the service worker; Me (pre-existing) uses four
+  type sizes, its checkbox is white on light, and the group spacing is uneven; a failed device
+  message looks like a hint.
+- [ ] Phase 6.4b `send-reminders` (cron every 15 min, window, practices left, one per day), weekly reflection reminder
 - [ ] Phase 6.5 Calendly webhook and sync (service-role grants on `sessions` arrive then; needs the
       coach's Calendly link and a personal access token). Cancel the Calendly booking too when
       coaching ends (today only the app's copy is cancelled)

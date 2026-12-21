@@ -43,6 +43,13 @@ src/
   triggers when something the coach may read changes (a session too, on its own coach's topic, while
   its link isn't deleted); the roster, its next sessions and an open client's sessions refetch
   through RLS.
+- Push (brief §9): `push_subscriptions` (one row per browser, endpoints limited to the browsers'
+  push services) and `notification_log` (one row per person, kind, local date and session, written
+  before a reminder goes out). The API roles reach neither table: the signed-in user saves or forgets
+  their own browser through `save_push_subscription` / `forget_push_subscription` (saving an endpoint
+  another account saved hands it over; ten devices each); server code reads them as the service role.
+  Signing out forgets the browser. The service worker shows a push (classic or declarative fields) and
+  opens a same-origin page on a tap.
 - Storage: private `voice-notes` bucket, `{client_id}/{uuid}.{ext}`; signed URLs ≤10 min.
 
 ## Hosting and delivery

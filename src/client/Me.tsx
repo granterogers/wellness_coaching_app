@@ -1,7 +1,9 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
-import { signOut } from '@/adapters/auth';
+import { localUserId, signOut } from '@/adapters/auth';
+import type { PushState } from '@/adapters/push';
+import { PUSH_CHANGED } from '@/adapters/push-device';
 import type { Theme } from '@/app/preferences';
 import { formatLocale, pickLocale, type Locale } from '@/i18n';
 import { consentsByKind, type Consent, type ConsentKind } from '@/shared/consent';
@@ -22,6 +24,9 @@ function timeZones(current: string): string[] {
 }
 
 const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+// Push code loads with the device row, not with the app's first screen.
+const push = () => import('@/adapters/push');
 
 const MESSAGE = { saved: 'me.saved', refused: 'me.refused', failed: 'me.notSaved' } as const;
 
@@ -59,9 +64,12 @@ function MeLoaded({ data }: { data: MeData }) {
   const { t, i18n } = useTranslation();
   // Kept as a key, so the message follows a switch of language. `n` gives each answer a new node,
   // so a second "Saved" is announced too.
-  const [status, setStatus] = useState<{ result: SaveResult; n: number } | null>(null);
+  const [status, setStatus] = useState<{ key: string; n: number } | null>(null);
+  const say = (key: string) => {
+    setStatus((s) => ({ key, n: (s?.n ?? 0) + 1 }));
+  };
   const report = (result: SaveResult) => {
-    setStatus((s) => ({ result, n: (s?.n ?? 0) + 1 }));
+    say(MESSAGE[result]);
   };
   const zoneId = useId();
   const reminderId = useId();
@@ -196,8 +204,10 @@ function MeLoaded({ data }: { data: MeData }) {
           <span>{t('me.reminders')}</span>
         </label>
 
+        <DeviceReminders say={say} accountOn={data.remindersEnabled} />
+
         <p className="field-hint" role="status">
-          {status && <span key={status.n}>{t(MESSAGE[status.result])}</span>}
+          {status && <span key={status.n}>{t(status.key)}</span>}
         </p>
       </section>
 
@@ -457,5 +467,80 @@ function DeleteAccount() {
         {result && result !== 'deleted' && t(DELETE_MESSAGE[result])}
       </p>
     </section>
+  );
+}
+
+/**
+ * Push on this browser (brief §9): its state in plain words and the one action that fits. A problem
+ * is said in the settings' status line (`say`), so the screen keeps one live region for settings.
+ */
+function DeviceReminders({ say, accountOn }: { say: (key: string) => void; accountOn: boolean }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const [state, setState] = useState<PushState | 'loading'>('loading');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const read = () => {
+      void push()
+        .then((p) => p.pushState(localUserId()))
+        .then((s) => {
+          if (live) setState(s);
+        })
+        // Push code didn't load (offline before it was cached): the row stays hidden.
+        .catch(() => undefined);
+    };
+    read();
+    // Opening the app re-saves (or drops) this device's subscription; show where that left it.
+    window.addEventListener(PUSH_CHANGED, read);
+    return () => {
+      live = false;
+      window.removeEventListener(PUSH_CHANGED, read);
+    };
+  }, []);
+  const group = useRef<HTMLDivElement>(null);
+  const act = async (on: boolean) => {
+    setBusy(true);
+    try {
+      // Every outcome is said, so an earlier failure never lingers after a try that worked.
+      if (on) {
+        const result = await push()
+          .then((p) => p.turnOnPush(localUserId()))
+          .catch(() => 'failed' as const);
+        say(result === 'on' ? 'me.device.turnedOn' : `me.device.${result}`);
+        if (result !== 'failed') setState(result);
+        // Blocked or unsupported: the button goes, so focus stays in the row.
+        if (result === 'blocked' || result === 'unsupported') group.current?.focus();
+      } else if (
+        await push()
+          .then((p) => p.turnOffPush())
+          .catch(() => false)
+      ) {
+        say('me.device.turnedOff');
+        setState('off');
+      } else say('me.device.offFailed');
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (state === 'loading') return null;
+  return (
+    <div ref={group} className="me-row" role="group" aria-labelledby={`${id}-title`} tabIndex={-1}>
+      <span id={`${id}-title`} className="field-label">
+        {t('me.device.title')}
+      </span>
+      <p className="field-hint">
+        {t(
+          state === 'on' && !accountOn
+            ? 'me.device.onButPaused'
+            : `me.device.${state === 'install-first' ? 'installFirst' : state}`,
+        )}
+      </p>
+      {(state === 'off' || state === 'on') && (
+        <Button variant="secondary" loading={busy} onClick={() => void act(state === 'off')}>
+          {t(state === 'off' ? 'me.device.turnOn' : 'me.device.turnOff')}
+        </Button>
+      )}
+    </div>
   );
 }

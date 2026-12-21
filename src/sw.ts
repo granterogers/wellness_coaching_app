@@ -4,6 +4,7 @@ import { NavigationRoute, registerRoute } from 'workbox-routing';
 import { CacheFirst } from 'workbox-strategies';
 import { ExpirationPlugin } from 'workbox-expiration';
 import type { WorkboxPlugin } from 'workbox-core';
+import { notificationFor, sameOriginUrl, windowForTap } from './shared/push';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -26,4 +27,52 @@ registerRoute(
 
 self.addEventListener('message', (event) => {
   if ((event.data as { type?: string } | null)?.type === 'SKIP_WAITING') void self.skipWaiting();
+});
+
+// Reminders (brief §9): show the push (browsers that show declarative pushes themselves may never
+// call this), set the app badge where the browser has one, and open the app on a tap.
+self.addEventListener('push', (event) => {
+  let payload: unknown = null;
+  try {
+    payload = event.data?.json() ?? null;
+  } catch {
+    payload = null;
+  }
+  const shown = notificationFor(payload, self.location.origin, 'GR Wellness');
+  event.waitUntil(
+    Promise.all([
+      self.registration.showNotification(shown.title, {
+        body: shown.body,
+        ...(shown.lang ? { lang: shown.lang } : {}),
+        ...(shown.tag ? { tag: shown.tag } : {}),
+        icon: '/icon-192.png',
+        data: { url: shown.url },
+      }),
+      shown.badge !== undefined && 'setAppBadge' in self.navigator
+        ? self.navigator.setAppBadge(shown.badge).catch(() => undefined)
+        : undefined,
+    ]),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = sameOriginUrl((event.notification.data as { url?: unknown } | null)?.url, self.location.origin);
+  event.waitUntil(
+    (async () => {
+      // The badge is cleared by the page once it is in front (sw-register.ts), not here: clearing it
+      // and then focusing a window crashed the page in Chromium.
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const at = windowForTap(windows, self.location.origin);
+      const open = at === null ? undefined : windows[at];
+      if (open) {
+        // The app routes there itself (no reload: a note being typed stays), even before this
+        // worker controls the page; it goes there even if the browser won't bring it forward.
+        await open.focus().catch(() => undefined);
+        open.postMessage({ type: 'open', url });
+        return;
+      }
+      await self.clients.openWindow(url).catch(() => null);
+    })(),
+  );
 });

@@ -11,4 +11,6 @@ regexes = [
   '''super-secret-jwt-token-with-at-least-32-characters-long''',
   '''sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH''',
   '''sb_secret_N7UND0UgjKTVK-Uodkm0Hg_xSvEMPvz''',
+  # Test builds' VAPID *public* key (its private half was discarded; docs/DECISIONS.md, push)
+  '''BJcAdNKqtZL1HRPXH_LmMSVlIPrl5h0yHsMNTMWZR_7epw1GXgEOw5PzfcbdlcjIiWZR1ya8YEI1fA6M8-_Av9o''',
 ]

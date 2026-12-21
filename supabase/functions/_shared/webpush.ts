@@ -43,12 +43,15 @@ export function buildPushPayload(c: ReminderContent): string {
   return json;
 }
 
-/** Push services browsers actually use. Anything else is refused (SSRF guard, rls-auditor #4). */
+/**
+ * Push services browsers actually use. Anything else is refused (SSRF guard, rls-auditor #4).
+ * The same hosts as the endpoint check on public.push_subscriptions (20270105000000_push.sql).
+ */
 const PUSH_SERVICE_HOSTS = [
   /^fcm\.googleapis\.com$/,
   /^updates\.push\.services\.mozilla\.com$/,
-  /^(?:[a-z0-9-]+\.)*push\.apple\.com$/,
-  /^(?:[a-z0-9-]+\.)*notify\.windows\.com$/,
+  /^web\.push\.apple\.com$/,
+  /^[a-z0-9-]+\.notify\.windows\.com$/,
 ];
 
 export function isKnownPushService(url: URL): boolean {

@@ -27,7 +27,7 @@ createRoot(root).render(
   </StrictMode>,
 );
 
-registerServiceWorker();
+registerServiceWorker((path) => void router.navigate(path));
 
 // Writes saved on this device go out when the app opens, comes back online or is visible again
 // (with nobody signed in this does nothing, and a sign-in later in this page load is covered);

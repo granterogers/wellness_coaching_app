@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { noSeriousAxeViolations } from './coach';
 import { BACKEND, blockBackend, routeTodayReads, signIn, TEST_USER_ID } from './session';
+import { ENDPOINT, fakePush } from './push-fake';
 
 const answer = (status: number, body: unknown) => (route: Route) =>
   route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -395,5 +396,43 @@ test.describe('Onboarding in the installed app', () => {
     expect(await page.evaluate(() => (window as unknown as { __asked: string[] }).__asked)).toEqual([
       'notifications',
     ]);
+  });
+});
+
+test.describe('Onboarding in the installed app, with web push', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('turning on reminders subscribes this browser and saves it for the client', async ({ page }) => {
+    await page.addInitScript(() => {
+      const real = window.matchMedia.bind(window);
+      window.matchMedia = (q: string) =>
+        q === '(display-mode: standalone)'
+          ? ({
+              matches: true,
+              media: q,
+              onchange: null,
+              addEventListener: () => undefined,
+              removeEventListener: () => undefined,
+              dispatchEvent: () => false,
+            } as unknown as MediaQueryList)
+          : real(q);
+    });
+    const done = await fakePush(page);
+    await newClient(page, { consents: [{ kind: 'health_data', granted: true }] });
+    const saves: unknown[] = [];
+    await page.route(`${BACKEND}/rest/v1/rpc/save_push_subscription`, async (route) => {
+      saves.push(route.request().postDataJSON());
+      await route.fulfill({ status: 204, body: '' });
+    });
+    await signIn(page, { onboarded: false });
+    await page.goto('/welcome');
+    for (const name of [/injury/, /health condition/, /pregnant/])
+      await page.getByRole('group', { name }).getByText('No', { exact: true }).click();
+    await page.getByRole('button', { name: 'I understand' }).click();
+    await page.getByRole('button', { name: 'Turn on gentle reminders' }).click();
+    await expect(page).toHaveURL(/\/today$/);
+    expect(done).toEqual(['asked', 'subscribed true 65']);
+    expect(saves).toEqual([expect.objectContaining({ endpoint: ENDPOINT })]);
+    expect(await page.evaluate(() => localStorage.getItem('grw-push-owner'))).toBe(TEST_USER_ID);
   });
 });

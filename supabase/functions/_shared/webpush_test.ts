@@ -135,6 +135,18 @@ Deno.test('only https endpoints at known push services are contacted (SSRF guard
   }
 });
 
+Deno.test('only the hosts the database accepts: no other Apple or deeper Windows host', () => {
+  for (const no of [
+    'https://api.push.apple.com/x',
+    'https://push.apple.com/x',
+    'https://a.b.notify.windows.com/x',
+    'https://notify.windows.com/x',
+    'https://android.googleapis.com/gcm/send/x',
+  ]) {
+    assert(!isKnownPushService(new URL(no)), no);
+  }
+});
+
 Deno.test('network errors are rethrown without the endpoint URL', async () => {
   const ua = await fakeUserAgent();
   const vapid = await newVapid();

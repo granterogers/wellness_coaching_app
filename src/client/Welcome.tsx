@@ -13,6 +13,7 @@ import { UiGlyph, type UiGlyphName } from '@/ui/Glyph';
 import { Segmented } from '@/ui/Segmented';
 import { ErrorState } from '@/ui/States';
 import { TextField } from '@/ui/TextField';
+import { turnOnPush } from '@/adapters/push';
 import { usePreferences } from './ClientShell';
 import { saveMe, setConsent, useMe, type MeData, type SaveResult } from './me/data';
 import { onboardLater, saveScreening, screeningSaved, useOnboarding } from './onboarding/data';
@@ -489,8 +490,9 @@ function Reminders({ onNext }: { onNext: () => void }) {
   const [busy, setBusy] = useState(false);
   const turnOn = async () => {
     setBusy(true);
-    // Asked on the tap itself (browsers ignore a request that no tap started).
-    await Notification.requestPermission().catch(() => 'default');
+    // Asked on the tap itself (browsers ignore a request that no tap started); once allowed, this
+    // browser is saved for reminders. Any outcome moves on: Me can turn them on later.
+    await turnOnPush(localUserId());
     // Asks the browser to keep this app's saved data under storage pressure.
     if ('storage' in navigator && 'persist' in navigator.storage) {
       await navigator.storage.persist().catch(() => false);

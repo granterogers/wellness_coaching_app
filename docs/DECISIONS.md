@@ -918,3 +918,36 @@ under its own UID, so a client who adds both gets two events; the button stays, 
 never open that email. It is hidden while a session is under way. Superseded sessions (moved) aren't
 shown; cancelled ones still to come are, muted, with the status first. Booking and rescheduling
 arrive with Calendly (6.5).
+
+## 2026-12-21: Push subscriptions
+
+- **Server-only tables.** Nobody reads a subscription through the API, not even its owner: the browser
+  knows whether it is subscribed, and Me asks the browser. Saving and forgetting go through two
+  caller-only RPCs (`save_push_subscription(endpoint, p256dh, auth_secret)`, `forget_push_subscription`).
+  A browser saved by another account becomes the caller's only when the caller also has its keys
+  (the browser re-subscribed for them), so an endpoint seen elsewhere can't be taken over. Ten
+  devices per person, by when each was last saved; the oldest goes. The coach saves devices only at
+  AAL2. No user agent or other browser details are kept.
+- **Endpoints are limited to the push services** (FCM, Mozilla, Apple, Windows) by a check
+  constraint, so send-reminders never posts to an address a client made up (no SSRF through push).
+  A new push service means a migration.
+- **Never inherited.** The device remembers who turned reminders on (`grw-push-owner`); opening
+  the app as someone else drops that subscription instead of saving it for them (the previous person
+  may have left without signing out). Push code runs one operation at a time and loads only after the
+  first screen. An address the server refuses (a push service it doesn't know) reads as "this browser
+  can't show reminders", not "try again".
+- **The page clears the app badge**, whenever it is in front; the worker doesn't on a tap (clearing it
+  and then focusing a window crashed the page in Chromium).
+- **Signing out forgets the browser** (server first, then the browser's own subscription), so the
+  next person on a shared device gets no reminders meant for someone else.
+- **Not in Download my data.** A subscription is a browser-issued address with no personal content,
+  and the reminder time and switch already are. The log holds only dates and kinds; send-reminders
+  will keep it short (a later step).
+- **Builds need `VITE_VAPID_PUBLIC_KEY`** (from `scripts/gen-vapid.ts`; the private half goes to the
+  Edge Functions as `VAPID_KEYS_JWK`). Without it, Me says the browser can't show reminders. Test
+  builds use a public key whose private half was thrown away.
+- **A new push key re-subscribes.** On open, a subscription made with another key is dropped and
+  made again with the current one, so rotating the VAPID key needs no action from anyone.
+  `pushsubscriptionchange` isn't handled yet (the next open re-saves).
+- **Headless Chromium never grants notifications**, so the e2e test of the service worker records
+  what `showNotification` was asked to show, after a real push event delivered over CDP.
