@@ -2,7 +2,7 @@
 -- coach saved theirs (coach_booking_link's saved_at). Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(9);
+select plan(11);
 
 -- Coach C with A (active); coach D (no link) with X (active).
 insert into auth.users (id, email) values
@@ -33,6 +33,13 @@ select is((select booking_url || ' ' || connected || ' ' || (saved_at = now()) f
   'https://calendly.com/c/coaching false true', 'the coach reads their link, not yet found, and when they saved it');
 select pg_temp.as_('a1', 'aal1');
 select is(public.my_booking_link(), null, 'A isn''t offered a link the sync hasn''t found');
+reset role;
+update public.booking_links set updated_at = now() - interval '1 hour' where coach_id = '00000000-0000-4000-8000-0000000045c0';
+select pg_temp.as_('c0', 'aal2');
+do $$ begin perform public.set_booking_link('https://calendly.com/c/coaching/'); end $$;
+select is((select saved_at from public.coach_booking_link()), now() - interval '1 hour', 'saving the same link keeps when it was saved');
+do $$ begin perform public.set_booking_link('https://calendly.com/c/first'); perform public.set_booking_link('https://calendly.com/c/coaching'); end $$;
+select is((select saved_at from public.coach_booking_link()), now(), 'a new link moves it');
 
 reset role;
 set local role service_role;

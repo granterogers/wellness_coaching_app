@@ -720,11 +720,14 @@
     align-items: center;
     gap: var(--space-3);
   }
-  .bookings-state {
-    font-weight: 600;
-  }
+  /* Calm states read as body text; only what needs action is set in weight. */
+  .bookings-state[data-state='not-found'],
   .bookings-alert {
     font-weight: 600;
+  }
+  /* An empty alert takes no row, so the page doesn't keep a gap for it. */
+  .bookings-alert:empty {
+    position: absolute;
   }
   .bookings-item[data-cancelled] .bookings-who {
     color: var(--color-muted);
