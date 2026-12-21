@@ -2,29 +2,40 @@
 --
 -- booking_links: each coach's link to their secret "Coaching session" event type (DECISIONS
 -- 2026-12-14). The coach sets it (set_booking_link, at AAL2); their clients read it to book
--- (my_booking_link). sync-calendly resolves it to the event type's URI, stable when the name
--- changes (calendly_set_event_type); only bookings of that event type are ever stored.
+-- (my_booking_link). The Calendly token belongs to one coach (CALENDLY_COACH_ID, an Edge Function
+-- secret), and sync-calendly resolves only that coach's link, only to one of the token's secret
+-- event types (calendly_set_event_type), so no other coach and no other event type (a discovery
+-- call) can ever be fed in. Only bookings of that event type are stored.
 --
 -- calendly_apply: one booking (an invitee and its scheduled event, from the webhook or the sync),
 -- applied to sessions. Bookings of any other event type are ignored and nothing of them is kept.
--- The client is matched by email (case-insensitive), or by the client id the app pre-fills in
--- utm_content, among the coach's clients while coaching is open; anyone else goes to
--- calendly_unmatched, which the coach sees (calendly_unmatched_bookings) until a week after it ends.
--- Applying is idempotent and order-free: a session is keyed by its invitee URI, a duplicate changes
--- nothing, a session that is no longer scheduled never changes again, a cancellation that arrives
--- first is stored as cancelled, a session from a deleted link is left as it was, and a reschedule
--- links the new booking to the old one (rescheduled_from) and supersedes the old one, whichever of
--- the two events comes first. A new session locks the client's profile, then the open link, in the
--- order an account deletion and set_client_status take them, so an ending waits and then cancels it.
+-- The client is the one the app pre-filled in utm_content (unless the email names a different
+-- client: then nobody), else the one whose email it is (case-insensitive), else, for a reschedule,
+-- the one the old booking was for; always among the coach's clients while coaching is open. Anyone
+-- else goes to calendly_unmatched, which the coach sees (calendly_unmatched_bookings) until a week
+-- after it ends. Applying is idempotent and order-free: a session is keyed by its invitee URI, a
+-- duplicate changes nothing, a session that is no longer scheduled never changes again, a
+-- cancellation that arrives first is stored as cancelled, a session changes time or place only
+-- while coaching is open, a session from a deleted link is left as it was, and a reschedule links
+-- the new booking to the old one (rescheduled_from) and supersedes the old one, whichever of the
+-- two events comes first. The sessions involved are locked in one order; a new session then locks
+-- the client's profile, then the open link, in the order an account deletion and set_client_status
+-- take them, so an ending waits and then cancels it.
 --
--- The API roles reach neither table: clients and the coach go through the RPCs below, and server
--- code (the service role) through calendly_sync_start, calendly_set_event_type and calendly_apply.
+-- calendly_forgotten: the invitee URIs of a deleted account's bookings (URIs only), so the next
+-- sync doesn't bring their name and email back as unmatched; an account deletion also clears their
+-- unmatched bookings. Kept 90 days (the sync looks 60 ahead).
+--
+-- The API roles reach none of the tables: clients and the coach go through the RPCs below, and
+-- server code (the service role) through calendly_sync_start, calendly_set_event_type and
+-- calendly_apply.
 
 create table public.booking_links (
   coach_id uuid primary key references public.profiles (id) on delete cascade,
-  -- A Calendly link: https://calendly.com/<path>, no query, no trailing slash.
+  -- A Calendly link: https://calendly.com/<path>, lower case (Calendly's paths aren't), no query, no
+  -- trailing slash.
   booking_url text not null unique
-    check (booking_url ~ '^https://calendly\.com/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$' and length(booking_url) <= 200),
+    check (booking_url ~ '^https://calendly\.com/[a-z0-9_-]+(/[a-z0-9_-]+)*$' and length(booking_url) <= 200),
   event_type_uri text unique
     check (event_type_uri ~ '^https://api\.calendly\.com/event_types/[A-Za-z0-9_-]{1,100}$'),
   updated_at timestamptz not null default now()
@@ -46,26 +57,38 @@ create table public.calendly_unmatched (
 comment on table public.calendly_unmatched is
   'Bookings of a coach''s event type whose invitee isn''t one of their clients: shown to the coach, kept until a week after they end.';
 create index calendly_unmatched_coach_idx on public.calendly_unmatched (coach_id, starts_at);
+create index calendly_unmatched_email_idx on public.calendly_unmatched (lower(email));
+
+create table public.calendly_forgotten (
+  invitee_uri text primary key check (length(invitee_uri) <= 500),
+  forgotten_at timestamptz not null default now()
+);
+comment on table public.calendly_forgotten is
+  'Invitee URIs of deleted accounts'' bookings (no personal data), so the sync never stores them again.';
 
 alter table public.booking_links enable row level security;
 alter table public.calendly_unmatched enable row level security;
+alter table public.calendly_forgotten enable row level security;
 -- The API roles reach neither table (no grant); the policies say so too. The RPCs run as the owner.
 create policy booking_links_no_api on public.booking_links as restrictive for all to authenticated
   using (false) with check (false);
 create policy calendly_unmatched_no_api on public.calendly_unmatched as restrictive for all to authenticated
   using (false) with check (false);
+create policy calendly_forgotten_no_api on public.calendly_forgotten as restrictive for all to authenticated
+  using (false) with check (false);
 revoke all on public.booking_links from anon, authenticated, service_role;
 revoke all on public.calendly_unmatched from anon, authenticated, service_role;
+revoke all on public.calendly_forgotten from anon, authenticated, service_role;
 
 -- ---------------------------------------------------------------------------------------------
 -- The coach sets (or, with null or '', removes) their booking link. Spaces, a query and a trailing
--- slash are dropped; a new link is resolved again by the next sync.
+-- slash are dropped and it is kept in lower case; a new link is resolved again by the next sync.
 create function public.set_booking_link(url text) returns text
 language plpgsql security definer
 set search_path = ''
 as $$
 declare
-  clean text := rtrim(split_part(split_part(btrim(coalesce(url, '')), '?', 1), '#', 1), '/');
+  clean text := lower(rtrim(split_part(split_part(btrim(coalesce(url, '')), '?', 1), '#', 1), '/'));
 begin
   if not app.is_coach() then
     raise exception 'only a coach sets a booking link' using errcode = '42501';
@@ -74,7 +97,7 @@ begin
     delete from public.booking_links where coach_id = (select auth.uid());
     return null;
   end if;
-  if clean !~ '^https://calendly\.com/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$' or length(clean) > 200 then
+  if clean !~ '^https://calendly\.com/[a-z0-9_-]+(/[a-z0-9_-]+)*$' or length(clean) > 200 then
     raise exception 'that isn''t a Calendly link' using errcode = '22023';
   end if;
   insert into public.booking_links as b (coach_id, booking_url)
@@ -139,22 +162,29 @@ revoke all on function public.calendly_unmatched_bookings() from public, anon, s
 grant execute on function public.calendly_unmatched_bookings() to authenticated;
 
 -- ---------------------------------------------------------------------------------------------
--- Server code (sync-calendly): the links to resolve and sync, after clearing unmatched bookings
--- that ended over a week ago.
-create function public.calendly_sync_start() returns table (booking_url text, event_type_uri text)
-language plpgsql security definer
+-- Server code (sync-calendly): the token owner's link, and their Calendly sessions still to come
+-- (by event: its status and what was stored of it), so the sync asks Calendly again only about
+-- what has changed.
+create function public.calendly_sync_start(coach uuid)
+returns table (booking_url text, event_type_uri text, known jsonb)
+language sql stable security definer
 set search_path = ''
 as $$
-begin
-  delete from public.calendly_unmatched u where u.ends_at < now() - interval '7 days';
-  return query select b.booking_url, b.event_type_uri from public.booking_links b order by b.booking_url;
-end
+  select b.booking_url, b.event_type_uri,
+         (select coalesce(jsonb_object_agg(x.calendly_event_uri, jsonb_build_object(
+                   'status', x.status, 'starts_at', x.starts_at, 'ends_at', x.ends_at, 'meeting_url', x.meeting_url)), '{}')
+            from public.sessions x
+           where x.coach_id = b.coach_id and x.source = 'calendly' and x.calendly_event_uri is not null
+             and x.starts_at >= now() and x.link_deleted_at is null)
+    from public.booking_links b
+   where b.coach_id = calendly_sync_start.coach
 $$;
-revoke all on function public.calendly_sync_start() from public, anon, authenticated;
-grant execute on function public.calendly_sync_start() to service_role;
+revoke all on function public.calendly_sync_start(uuid) from public, anon, authenticated;
+grant execute on function public.calendly_sync_start(uuid) to service_role;
 
--- Server code: the event type a link turned out to be. True when a link took it.
-create function public.calendly_set_event_type(booking_url text, event_type_uri text) returns boolean
+-- Server code: the token owner's link turned out to be this event type (one of the token's own
+-- secret event types: the Edge Function checks). True when it changed.
+create function public.calendly_set_event_type(coach uuid, event_type_uri text) returns boolean
 language plpgsql security definer
 set search_path = ''
 as $$
@@ -163,13 +193,13 @@ begin
     raise exception 'not an event type' using errcode = '22023';
   end if;
   update public.booking_links b set event_type_uri = calendly_set_event_type.event_type_uri, updated_at = now()
-   where b.booking_url = calendly_set_event_type.booking_url
+   where b.coach_id = calendly_set_event_type.coach
      and b.event_type_uri is distinct from calendly_set_event_type.event_type_uri;
   return found;
 end
 $$;
-revoke all on function public.calendly_set_event_type(text, text) from public, anon, authenticated;
-grant execute on function public.calendly_set_event_type(text, text) to service_role;
+revoke all on function public.calendly_set_event_type(uuid, text) from public, anon, authenticated;
+grant execute on function public.calendly_set_event_type(uuid, text) to service_role;
 
 -- Server code: one booking. `b` holds invitee_uri, event_uri, event_type_uri, email, name,
 -- utm_content, status (active | canceled), rescheduled, old_invitee, new_invitee, start_time,
@@ -184,16 +214,21 @@ declare
   invitee text := b ->> 'invitee_uri';
   coach uuid;
   client uuid;
+  by_email uuid;
+  utm_id uuid;
   starts timestamptz;
   ends timestamptz;
   st text := b ->> 'status';
   rescheduled boolean := coalesce((b ->> 'rescheduled')::boolean, false);
   url text := b ->> 'join_url';
   event_uri text := b ->> 'event_uri';
+  old_inv text;
+  new_inv text;
   s public.sessions;
   other public.sessions;
   outcome text;
   uri_re constant text := '^https://api\.calendly\.com/scheduled_events/[A-Za-z0-9_-]{1,100}/invitees/[A-Za-z0-9_-]{1,100}$';
+  uuid_re constant text := '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
 begin
   -- Only the coach's own event type: anything else is dropped before it is read further.
   select bl.coach_id into coach from public.booking_links bl
@@ -203,6 +238,10 @@ begin
   end if;
   if invitee is null or invitee !~ uri_re or st is null or st not in ('active', 'canceled') then
     return 'invalid';
+  end if;
+  -- A deleted account's booking: never stored again.
+  if exists (select 1 from public.calendly_forgotten f where f.invitee_uri = invitee) then
+    return 'ignored';
   end if;
   begin
     starts := (b ->> 'start_time')::timestamptz;
@@ -219,22 +258,42 @@ begin
   if event_uri is not null and (event_uri !~ '^https://api\.calendly\.com/scheduled_events/[A-Za-z0-9_-]{1,100}$') then
     event_uri := null;
   end if;
+  old_inv := case when (b ->> 'old_invitee') ~ uri_re then b ->> 'old_invitee' end;
+  new_inv := case when (b ->> 'new_invitee') ~ uri_re then b ->> 'new_invitee' end;
 
-  select * into s from public.sessions x where x.calendly_invitee_uri = invitee for update;
+  -- Every session this booking may touch, locked in one order, so two deliveries about a reschedule
+  -- arriving together wait for each other instead of deadlocking.
+  perform 1 from public.sessions x
+   where x.calendly_invitee_uri in (invitee, old_inv, new_inv)
+   order by x.calendly_invitee_uri
+     for update;
+
+  select * into s from public.sessions x where x.calendly_invitee_uri = invitee;
   if not found then
-    -- Who it is: their email, else the client id the app put in utm_content; one of the coach's
-    -- clients while coaching is open. The profile, then the link, are locked in the order an account
-    -- deletion and set_client_status take them, so an ending waits and then cancels it.
-    select cc.client_id into client
+    -- Who it is, among the coach's clients while coaching is open: the client id the app pre-filled
+    -- (unless the email typed names a different client: then nobody), else the email's owner, else
+    -- for a reschedule the old booking's client.
+    select cc.client_id into by_email
       from public.coach_clients cc join auth.users u on u.id = cc.client_id
      where cc.coach_id = coach and cc.status in ('invited', 'active', 'paused')
        and lower(u.email) = lower(btrim(b ->> 'email'));
-    if client is null and (b ->> 'utm_content') ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+    utm_id := case when (b ->> 'utm_content') ~ uuid_re then (b ->> 'utm_content')::uuid end;
+    if utm_id is not null and by_email is not null and by_email <> utm_id then
+      client := null; -- the email typed names a different client from the id the app pre-filled
+    else
       select cc.client_id into client from public.coach_clients cc
-       where cc.coach_id = coach and cc.client_id = (b ->> 'utm_content')::uuid and cc.status in ('invited', 'active', 'paused');
+       where cc.coach_id = coach and cc.client_id = utm_id and cc.status in ('invited', 'active', 'paused');
+      client := coalesce(client, by_email);
+      if client is null and old_inv is not null then
+        select x.client_id into client from public.sessions x
+         where x.calendly_invitee_uri = old_inv and x.coach_id = coach and x.link_deleted_at is null;
+      end if;
     end if;
     if client is not null then
       perform 1 from public.profiles p where p.id = client for key share;
+      if not found then
+        return 'ignored'; -- the account was deleted while this waited
+      end if;
       perform 1 from public.coach_clients cc
        where cc.coach_id = coach and cc.client_id = client and cc.status in ('invited', 'active', 'paused')
          for share;
@@ -271,12 +330,15 @@ begin
   if outcome is null then
     if s.coach_id <> coach or s.status <> 'scheduled' or s.link_deleted_at is not null then
       -- A session that has ended its life doesn't come back; one from a deleted link stays as it was.
-      outcome := 'unchanged';
+      return 'unchanged';
     elsif st = 'canceled' then
       update public.sessions x set status = case when rescheduled then 'superseded' else 'cancelled' end
        where x.id = s.id returning * into s;
       outcome := case when rescheduled then 'superseded' else 'cancelled' end;
-    elsif (s.starts_at, s.ends_at, s.meeting_url, s.calendly_event_uri) is distinct from (starts, ends, url, event_uri) then
+    elsif (s.starts_at, s.ends_at, s.meeting_url, s.calendly_event_uri) is distinct from (starts, ends, url, event_uri)
+          and exists (select 1 from public.coach_clients cc
+                       where cc.coach_id = s.coach_id and cc.client_id = s.client_id
+                         and cc.status in ('invited', 'active', 'paused')) then
       update public.sessions x set starts_at = starts, ends_at = ends, meeting_url = url, calendly_event_uri = event_uri
        where x.id = s.id returning * into s;
       outcome := 'updated';
@@ -287,10 +349,12 @@ begin
 
   -- A reschedule: the new booking names the old one (old_invitee) and the old one's cancellation
   -- names the new one (new_invitee). Whichever arrives, the new one points at the old one and the
-  -- old one is superseded; only between sessions of the same coach and client.
-  if (b ->> 'old_invitee') ~ uri_re then
-    select * into other from public.sessions x where x.calendly_invitee_uri = b ->> 'old_invitee' for update;
-    if found and other.coach_id = s.coach_id and other.client_id = s.client_id and other.id <> s.id then
+  -- old one is superseded; only between sessions of the same coach and client, neither from a
+  -- deleted link.
+  if old_inv is not null then
+    select * into other from public.sessions x where x.calendly_invitee_uri = old_inv;
+    if found and other.coach_id = s.coach_id and other.client_id = s.client_id and other.id <> s.id
+       and other.link_deleted_at is null then
       if other.status = 'scheduled' then
         update public.sessions x set status = 'superseded' where x.id = other.id;
       end if;
@@ -299,10 +363,10 @@ begin
       end if;
     end if;
   end if;
-  if (b ->> 'new_invitee') ~ uri_re then
-    select * into other from public.sessions x where x.calendly_invitee_uri = b ->> 'new_invitee' for update;
+  if new_inv is not null then
+    select * into other from public.sessions x where x.calendly_invitee_uri = new_inv;
     if found and other.coach_id = s.coach_id and other.client_id = s.client_id and other.id <> s.id
-       and other.status = 'scheduled' and other.rescheduled_from is null then
+       and other.link_deleted_at is null and other.status = 'scheduled' and other.rescheduled_from is null then
       update public.sessions x set rescheduled_from = s.id where x.id = other.id;
     end if;
   end if;
@@ -311,6 +375,45 @@ end
 $$;
 revoke all on function public.calendly_apply(jsonb) from public, anon, authenticated;
 grant execute on function public.calendly_apply(jsonb) to service_role;
+
+-- ---------------------------------------------------------------------------------------------
+-- An account deletion forgets the person's Calendly bookings: their sessions' invitee URIs are kept
+-- (URIs only) so the sync never stores them again, and their unmatched bookings go. On auth.users,
+-- where the email still is (the profile and sessions go by cascade after it).
+create function app.forget_calendly_person() returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  insert into public.calendly_forgotten (invitee_uri)
+  select x.calendly_invitee_uri from public.sessions x
+   where x.client_id = old.id and x.calendly_invitee_uri is not null
+  union
+  select u.invitee_uri from public.calendly_unmatched u
+   where old.email is not null and lower(u.email) = lower(old.email)
+  on conflict do nothing;
+  delete from public.calendly_unmatched u where old.email is not null and lower(u.email) = lower(old.email);
+  return old;
+end
+$$;
+comment on function app.forget_calendly_person() is
+  'Trigger: an account deletion forgets the person''s Calendly bookings (URIs kept, unmatched rows gone).';
+revoke all on function app.forget_calendly_person() from public, anon, authenticated, service_role;
+create trigger forget_calendly_person before delete on auth.users
+  for each row execute function app.forget_calendly_person();
+
+-- Daily, whether or not Calendly can be reached: unmatched bookings a week after they end, and
+-- forgotten URIs after 90 days.
+create function app.calendly_prune() returns void
+language sql
+set search_path = ''
+as $$
+  delete from public.calendly_unmatched u where u.ends_at < now() - interval '7 days';
+  delete from public.calendly_forgotten f where f.forgotten_at < now() - interval '90 days';
+$$;
+comment on function app.calendly_prune() is 'pg_cron: clears unmatched bookings and forgotten URIs no longer needed.';
+revoke all on function app.calendly_prune() from public, anon, authenticated, service_role;
+select cron.schedule('calendly-prune', '27 3 * * *', 'select app.calendly_prune()');
 
 -- ---------------------------------------------------------------------------------------------
 -- Every 30 minutes, like the other jobs: the function's address and the shared secret come from

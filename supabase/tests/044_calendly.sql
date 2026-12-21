@@ -5,7 +5,7 @@
 -- Server code only for the sync functions; pg_cron asks sync-calendly to run. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(86);
+select plan(111);
 
 -- Coach C (link resolved below) with A (active), P (paused), I (invited), E (ended), W (withdrawn);
 -- coach D with their own client X.
@@ -47,19 +47,23 @@ select ok(not has_function_privilege('anon', 'public.set_booking_link(text)', 'e
 select ok(not has_function_privilege('authenticated', 'public.calendly_apply(jsonb)', 'execute')
           and not has_function_privilege('anon', 'public.calendly_apply(jsonb)', 'execute')
           and has_function_privilege('service_role', 'public.calendly_apply(jsonb)', 'execute')
-          and not has_function_privilege('authenticated', 'public.calendly_sync_start()', 'execute')
-          and has_function_privilege('service_role', 'public.calendly_sync_start()', 'execute')
-          and not has_function_privilege('authenticated', 'public.calendly_set_event_type(text, text)', 'execute')
-          and has_function_privilege('service_role', 'public.calendly_set_event_type(text, text)', 'execute'),
+          and not has_function_privilege('authenticated', 'public.calendly_sync_start(uuid)', 'execute')
+          and has_function_privilege('service_role', 'public.calendly_sync_start(uuid)', 'execute')
+          and not has_function_privilege('authenticated', 'public.calendly_set_event_type(uuid, text)', 'execute')
+          and has_function_privilege('service_role', 'public.calendly_set_event_type(uuid, text)', 'execute'),
   'the sync functions: the service role only');
 select ok(not has_function_privilege('service_role', 'app.call_sync_calendly()', 'execute')
-          and not has_function_privilege('authenticated', 'app.call_sync_calendly()', 'execute'),
-  'only pg_cron (as owner) asks sync-calendly to run');
+          and not has_function_privilege('authenticated', 'app.call_sync_calendly()', 'execute')
+          and not has_function_privilege('service_role', 'app.calendly_prune()', 'execute')
+          and not has_function_privilege('authenticated', 'app.calendly_prune()', 'execute'),
+  'only pg_cron (as owner) asks sync-calendly to run, and prunes');
 select ok(not exists (select 1 from information_schema.role_table_grants
-                       where table_schema = 'public' and table_name in ('booking_links', 'calendly_unmatched')
+                       where table_schema = 'public' and table_name in ('booking_links', 'calendly_unmatched', 'calendly_forgotten')
                          and grantee in ('anon', 'authenticated', 'service_role')),
-  'no API role has any grant on booking_links or calendly_unmatched');
-select is((select schedule from cron.job where jobname = 'sync-calendly'), '11,41 * * * *', 'the sync runs every 30 minutes');
+  'no API role has any grant on booking_links, calendly_unmatched or calendly_forgotten');
+select is((select string_agg(jobname || ' ' || schedule, '; ' order by jobname) from cron.job
+            where jobname in ('sync-calendly', 'calendly-prune')),
+  'calendly-prune 27 3 * * *; sync-calendly 11,41 * * * *', 'the sync runs every 30 minutes, the pruning daily');
 
 -- Setting the link.
 select pg_temp.as_('a1', 'aal1');
@@ -67,54 +71,71 @@ select throws_ok($$ select public.set_booking_link('https://calendly.com/c/coach
 select pg_temp.as_('c0', 'aal1');
 select throws_ok($$ select public.set_booking_link('https://calendly.com/c/coaching') $$, '42501', null, 'nor a coach at AAL1');
 select pg_temp.as_('c0', 'aal2');
-select is(public.set_booking_link(' https://calendly.com/c/coaching-123/?utm_source=x '), 'https://calendly.com/c/coaching-123',
-  'the coach sets it: spaces, query and trailing slash dropped');
+select is(public.set_booking_link(' https://calendly.com/C/Coaching-123/?utm_source=x '), 'https://calendly.com/c/coaching-123',
+  'the coach sets it: spaces, query and trailing slash dropped, in lower case');
 select throws_ok($$ select public.set_booking_link('https://example.test/c/coaching') $$, '22023', null, 'only a Calendly link');
 select throws_ok($$ select public.set_booking_link('http://calendly.com/c/coaching') $$, '22023', null, 'over https');
 select is((select booking_url || ' ' || connected from public.coach_booking_link()), 'https://calendly.com/c/coaching-123 false',
   'the coach reads it back, not yet connected');
+select pg_temp.as_('c0', 'aal1');
+select is((select count(*) from public.coach_booking_link()), 0::bigint, 'not at AAL1');
+select pg_temp.as_('a1', 'aal1');
+select is((select count(*) from public.coach_booking_link()), 0::bigint, 'nor as a client');
 reset role;
 select pg_temp.as_('d0', 'aal2');
-select throws_ok($$ select public.set_booking_link('https://calendly.com/c/coaching-123') $$, '23505', null,
-  'another coach can''t take the same link');
+select throws_ok($$ select public.set_booking_link('https://calendly.com/C/COACHING-123') $$, '23505', null,
+  'another coach can''t take the same link, in any case');
 select is(public.set_booking_link('https://calendly.com/d/sessions'), 'https://calendly.com/d/sessions', 'D sets their own');
 select is((select count(*) from public.coach_booking_link()), 1::bigint, 'and reads only their own');
 reset role;
 
--- The sync resolves it.
+-- The sync resolves the token owner's link (C's here), and only theirs.
 set local role service_role;
-select is((select string_agg(booking_url || ' ' || coalesce(event_type_uri, '-'), '; ') from public.calendly_sync_start()),
-  'https://calendly.com/c/coaching-123 -; https://calendly.com/d/sessions -', 'the sync gets both links to resolve');
-select ok(public.calendly_set_event_type('https://calendly.com/c/coaching-123', 'https://api.calendly.com/event_types/ETC'),
+select is((select booking_url || ' ' || coalesce(event_type_uri, '-') || ' ' || known from public.calendly_sync_start(pg_temp.id('c0'))),
+  'https://calendly.com/c/coaching-123 - {}', 'the sync gets the token owner''s link to resolve, nothing else');
+select ok(public.calendly_set_event_type(pg_temp.id('c0'), 'https://api.calendly.com/event_types/ETC'),
   'and records C''s event type');
-select ok(not public.calendly_set_event_type('https://calendly.com/c/coaching-123', 'https://api.calendly.com/event_types/ETC'),
+select ok(not public.calendly_set_event_type(pg_temp.id('c0'), 'https://api.calendly.com/event_types/ETC'),
   'again: nothing changes');
-select throws_ok($$ select public.calendly_set_event_type('https://calendly.com/d/sessions', 'https://evil.example.test/x') $$,
+select throws_ok($$ select public.calendly_set_event_type(pg_temp.id('d0'), 'https://evil.example.test/x') $$,
   '22023', null, 'only a Calendly event type');
 reset role;
+select is((select event_type_uri from public.booking_links where coach_id = pg_temp.id('d0')), null,
+  'D''s link stays unresolved: the token isn''t D''s');
 select pg_temp.as_('c0', 'aal2');
 select is((select connected from public.coach_booking_link()), true, 'C''s link is connected');
 select is(public.set_booking_link('https://calendly.com/c/coaching-123/'), 'https://calendly.com/c/coaching-123', 'setting the same link again');
 select is((select connected from public.coach_booking_link()), true, 'keeps it connected');
-select public.set_booking_link('https://calendly.com/c/other');
+do $$ begin perform public.set_booking_link('https://calendly.com/c/other'); end $$;
 select is((select connected from public.coach_booking_link()), false, 'a new link is resolved again');
-select public.set_booking_link('https://calendly.com/c/coaching-123');
+do $$ begin perform public.set_booking_link(''); end $$;
+select is((select count(*) from public.coach_booking_link()), 0::bigint, 'an empty link removes it');
+do $$ begin perform public.set_booking_link('https://calendly.com/c/coaching-123'); perform public.set_booking_link(null); end $$;
+select is((select count(*) from public.coach_booking_link()), 0::bigint, 'so does none');
+do $$ begin perform public.set_booking_link('https://calendly.com/c/coaching-123'); end $$;
 reset role;
 set local role service_role;
-do $$ begin perform public.calendly_set_event_type('https://calendly.com/c/coaching-123', 'https://api.calendly.com/event_types/ETC'); end $$;
+do $$ begin
+  perform public.calendly_set_event_type(pg_temp.id('c0'), 'https://api.calendly.com/event_types/ETC');
+  perform public.calendly_set_event_type(pg_temp.id('d0'), 'https://api.calendly.com/event_types/ETD');
+end $$;
 reset role;
 
 -- Clients read their coach's link while coaching is open.
 select pg_temp.as_('a1', 'aal1');
 select is(public.my_booking_link(), 'https://calendly.com/c/coaching-123', 'A reads C''s link');
+select pg_temp.as_('a2', 'aal1');
+select is(public.my_booking_link(), 'https://calendly.com/c/coaching-123', 'so does P, paused');
 select pg_temp.as_('a3', 'aal1');
-select is(public.my_booking_link(), 'https://calendly.com/c/coaching-123', 'so does I, still an invite');
+select is(public.my_booking_link(), 'https://calendly.com/c/coaching-123', 'and I, still an invite');
 select pg_temp.as_('a4', 'aal1');
 select is(public.my_booking_link(), null, 'E, whose coaching ended, doesn''t');
 select pg_temp.as_('a5', 'aal1');
 select is(public.my_booking_link(), null, 'nor W, whose invite was withdrawn');
 select pg_temp.as_('a6', 'aal1');
 select is(public.my_booking_link(), 'https://calendly.com/d/sessions', 'X reads D''s');
+select pg_temp.as_('c0', 'aal2');
+select is(public.my_booking_link(), null, 'a coach has no coach''s link');
 reset role;
 
 -- Applying bookings, as the service role. A booking: invitee `n`, C's event type, A's email, in two
@@ -250,16 +271,65 @@ select is(pg_temp.apply('11', '{"email": "i@calendly.example.test", "status": "c
   'a booking from a deleted link isn''t changed');
 select is(pg_temp.s('11'), 'scheduled I', 'it stays as it was');
 
--- The sync clears unmatched bookings a week after they end.
+-- The sync knows what it has: C's Calendly sessions still to come, by event.
+set local role service_role;
+select is((select known -> 'https://api.calendly.com/scheduled_events/EV10' ->> 'status' from public.calendly_sync_start(pg_temp.id('c0'))),
+  'scheduled', 'the sync is told which events it has and their status');
+reset role;
+
+-- The pruning clears unmatched bookings a week after they end.
 update public.calendly_unmatched set starts_at = now() - interval '9 days', ends_at = now() - interval '8 days'
  where invitee_uri = pg_temp.inv('12');
 update public.calendly_unmatched set starts_at = now() - interval '7 days', ends_at = now() - interval '6 days'
  where invitee_uri = pg_temp.inv('13');
-set local role service_role;
-do $$ begin perform public.calendly_sync_start(); end $$;
-reset role;
+do $$ begin perform app.calendly_prune(); end $$;
 select is((select string_agg(right(invitee_uri, 2), ',' order by invitee_uri) from public.calendly_unmatched
             where invitee_uri in (pg_temp.inv('12'), pg_temp.inv('13'))), '13', 'only the one that ended over a week ago goes');
+
+-- D's event type is D's alone.
+select is(pg_temp.apply('30', '{"event_type_uri": "https://api.calendly.com/event_types/ETD", "email": "x@calendly.example.test"}'),
+  'created', 'a booking of D''s event type by D''s client');
+select is((select coach_id = pg_temp.id('d0') from public.sessions where calendly_invitee_uri = pg_temp.inv('30')), true, 'is D''s session');
+select is(pg_temp.apply('31', '{"event_type_uri": "https://api.calendly.com/event_types/ETD", "email": "p@calendly.example.test"}'),
+  'unmatched', 'C''s client booking D''s event type is unmatched for D, not a session with C');
+
+-- An email naming one client and the pre-filled id naming another: nobody.
+select is(pg_temp.apply('32', jsonb_build_object('email', 'p@calendly.example.test', 'utm_content', pg_temp.id('a7'))),
+  'unmatched', 'the email typed doesn''t win over the id the app pre-filled');
+select is(pg_temp.apply('33', jsonb_build_object('email', 'p@calendly.example.test', 'utm_content', '00000000-0000-4000-8000-000000000999')),
+  'unmatched', 'nor over an id that names nobody');
+
+-- A reschedule whose new booking matches nobody belongs to the old booking's client.
+select is(pg_temp.apply('34', '{"email": "p@calendly.example.test"}'), 'created', 'P books');
+select is(pg_temp.apply('35', jsonb_build_object('email', 'p.other@example.test', 'old_invitee', pg_temp.inv('34'))), 'created',
+  'and moves it, typing another email');
+select is(pg_temp.s('34') || '; ' || pg_temp.s('35'), 'superseded P; scheduled P from 34', 'the new booking is still P''s');
+
+-- A session from a deleted link isn't touched by a reschedule either.
+insert into public.sessions (coach_id, client_id, starts_at, ends_at, source, calendly_invitee_uri, link_deleted_at)
+values (pg_temp.id('c0'), pg_temp.id('a3'), now() - interval '4 hours', now() - interval '3 hours', 'calendly', pg_temp.inv('36'), now());
+select is(pg_temp.apply('11', jsonb_build_object('email', 'i@calendly.example.test', 'old_invitee', pg_temp.inv('36'))), 'unchanged',
+  'a booking from a deleted link naming another as rescheduled');
+select is(pg_temp.s('36') || '; ' || pg_temp.s('11'), 'scheduled I; scheduled I', 'touches neither');
+
+-- A deleted account's bookings never come back.
+select is(pg_temp.apply('37', '{"email": "p@calendly.example.test"}'), 'created', 'P books');
+select is(pg_temp.apply('38', '{"email": "p.someone@example.test", "name": "P Again"}'), 'unmatched', 'and books under another address');
+update public.calendly_unmatched set email = 'P@calendly.example.test' where invitee_uri = pg_temp.inv('38');
+delete from auth.users where id = pg_temp.id('a2');
+select is((select count(*) from public.calendly_unmatched where lower(email) = 'p@calendly.example.test'), 0::bigint,
+  'deleting the account clears their unmatched bookings');
+select is(pg_temp.apply('37', '{"email": "p@calendly.example.test", "name": "P Full"}') || ' '
+          || pg_temp.apply('38', '{"email": "p@calendly.example.test", "name": "P Full"}'), 'ignored ignored',
+  'and the next sync ignores both bookings');
+select is((select count(*) from public.calendly_unmatched where invitee_uri in (pg_temp.inv('37'), pg_temp.inv('38'))), 0::bigint,
+  'their name and email aren''t stored again');
+select is((select count(*) from public.calendly_forgotten where invitee_uri in (pg_temp.inv('37'), pg_temp.inv('38'))), 2::bigint,
+  'only the URIs are kept');
+update public.calendly_forgotten set forgotten_at = now() - interval '91 days' where invitee_uri = pg_temp.inv('37');
+do $$ begin perform app.calendly_prune(); end $$;
+select is((select count(*) from public.calendly_forgotten where invitee_uri in (pg_temp.inv('37'), pg_temp.inv('38'))), 1::bigint,
+  'for 90 days');
 
 -- The usage panel counts the functions' calls.
 set local role service_role;

@@ -1,8 +1,8 @@
 // sync-calendly (brief §11): every 30 minutes from pg_cron (app.call_sync_calendly) with the shared
 // secret in `x-cron-secret`; JWT verification is off for this function (config.jsonc), because no
 // user is involved. The coach's Calendly personal access token (CALENDLY_TOKEN) reads Calendly and
-// keeps the webhook subscription alive, made with CALENDLY_SIGNING_KEY; the service-role key passes
-// what it finds to Postgres. See ../_shared/calendly.ts.
+// keeps the webhook subscription alive, made with CALENDLY_SIGNING_KEY, for the coach it belongs to
+// (CALENDLY_COACH_ID); the service-role key passes what it finds to Postgres. See ../_shared/calendly.ts.
 import { API, handleSync, type SyncDeps } from '../_shared/calendly.ts';
 import { calendlyRest } from '../_shared/calendly_rest.ts';
 import { MIN_SECRET_LENGTH } from '../_shared/purge_voice_notes.ts';
@@ -15,6 +15,8 @@ const SERVICE_ROLE_KEY = env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const CRON_SECRET = env.get('CRON_SECRET') ?? '';
 const TOKEN = env.get('CALENDLY_TOKEN') ?? '';
 const SIGNING_KEY = env.get('CALENDLY_SIGNING_KEY') ?? '';
+// The coach whose Calendly the token is: only their link is ever resolved and synced.
+const COACH_ID = env.get('CALENDLY_COACH_ID') ?? '';
 const TIMEOUT_MS = 10_000;
 
 async function calendly(method: 'GET' | 'POST' | 'DELETE', url: string, body?: unknown) {
@@ -40,6 +42,7 @@ Deno.serve(
     handleSync(req, {
       secret: CRON_SECRET,
       deps,
+      coachId: COACH_ID,
       hookUrl: `${SUPABASE_URL}/functions/v1/calendly-webhook`,
       signingKey: SIGNING_KEY,
     }),

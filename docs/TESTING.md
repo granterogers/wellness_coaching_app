@@ -148,6 +148,10 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
 - `calendly_apply` (a new booking) vs ending the link (2026-12-21): a booking first makes the ending
   wait for its link lock, and the ending then cancels it; an ending first makes the booking wait, and
   it is then unmatched (no session).
+- `calendly_apply` vs itself, both halves of a reschedule at once (2026-12-21): the new booking (naming
+  the old) and the old one's cancellation (naming the new) lock the two sessions in one order, so the
+  second waits for the first, then changes nothing; the old one ends superseded and the new one
+  points at it, no deadlock.
 - `claim_reminders` vs itself at the same instant (2026-12-21): the second waits about as long as
   the first's transaction stays open, then claims nothing; the log holds one row.
 - `invite_client` (resend) vs the client's first sign-in (2026-12-15): the sign-in waits for the

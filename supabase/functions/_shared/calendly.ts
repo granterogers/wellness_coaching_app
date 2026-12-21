@@ -17,6 +17,7 @@ export const EVENTS = ['invitee.created', 'invitee.canceled'] as const;
 
 const EVENT_URI = /^https:\/\/api\.calendly\.com\/scheduled_events\/[A-Za-z0-9_-]{1,100}$/;
 const SUBSCRIPTION_URI = /^https:\/\/api\.calendly\.com\/webhook_subscriptions\/[A-Za-z0-9_-]{1,100}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const hex = (bytes: ArrayBuffer) =>
   [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -117,6 +118,32 @@ function logFailure(fn: string, e: unknown) {
   console.error(`${fn}: ${own ? e.message : e instanceof Error ? e.name : 'error'}`);
 }
 
+/** The body as text, or null when it is (or says it is) over `max` bytes: read no further than that. */
+export async function readCapped(req: Request, max: number): Promise<string | null> {
+  if (Number(req.headers.get('content-length') ?? 0) > max) return null;
+  if (!req.body) return '';
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > max) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    all.set(c, at);
+    at += c.length;
+  }
+  return new TextDecoder().decode(all);
+}
+
 /**
  * The webhook: the signature over the raw body, then the booking to Postgres. Answers 2xx for
  * anything signed (Calendly disables a subscription after a day of failures), 500 only when
@@ -128,8 +155,8 @@ export async function handleWebhook(
 ): Promise<Response> {
   if (signingKey.length < MIN_SECRET_LENGTH || apply === null) return reply(503, { error: 'not_configured' });
   if (req.method !== 'POST') return reply(405, { error: 'method_not_allowed' });
-  const raw = await req.text();
-  if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) return reply(413, { error: 'too_large' });
+  const raw = await readCapped(req, MAX_BODY_BYTES);
+  if (raw === null) return reply(413, { error: 'too_large' });
   if (!(await verifySignature(req.headers.get('calendly-webhook-signature'), raw, signingKey, nowS()))) {
     return reply(401, { error: 'unauthorised' });
   }
@@ -149,9 +176,19 @@ export async function handleWebhook(
   }
 }
 
+/** What Postgres has of one Calendly event still to come. */
+export interface Known {
+  status: string;
+  starts_at: string;
+  ends_at: string;
+  meeting_url: string | null;
+}
+
+/** The token owner's link, its event type once resolved, and their Calendly sessions by event. */
 export interface LinkRow {
   booking_url: string;
   event_type_uri: string | null;
+  known: Record<string, Known>;
 }
 
 export interface CalendlyResponse {
@@ -162,8 +199,8 @@ export interface CalendlyResponse {
 export interface SyncDeps {
   /** A Calendly API request (only ever to API), with the coach's token. */
   calendly(method: 'GET' | 'POST' | 'DELETE', url: string, body?: unknown): Promise<CalendlyResponse>;
-  start(): Promise<LinkRow[]>;
-  setEventType(bookingUrl: string, eventTypeUri: string): Promise<void>;
+  start(coach: string): Promise<LinkRow | null>;
+  setEventType(coach: string, eventTypeUri: string): Promise<void>;
   apply: Apply;
   now(): number;
 }
@@ -171,8 +208,10 @@ export interface SyncDeps {
 export interface SyncResult {
   requests: number;
   linked: number;
-  hook: 'ok' | 'created' | 'skipped';
+  hook: 'ok' | 'created' | 'failed' | 'skipped';
   events: number;
+  /** Events Postgres already has as Calendly shows them: their invitees aren't asked for. */
+  unchanged: number;
   outcomes: Record<string, number>;
   more: boolean;
 }
@@ -191,17 +230,33 @@ export function sameLink(a: string, b: string): boolean {
   return x !== null && x === norm(b);
 }
 
+/** True when Postgres already has this event as Calendly lists it (status, times, where to join). */
+export function alreadyHas(known: Known | undefined, ev: Json): boolean {
+  if (!known) return false;
+  const status =
+    ev.status === 'active' ? ['scheduled'] : ev.status === 'canceled' ? ['cancelled', 'superseded'] : [];
+  const join = str(obj(ev.location).join_url);
+  return (
+    status.includes(known.status) &&
+    Date.parse(known.starts_at) === Date.parse(str(ev.start_time) ?? '') &&
+    Date.parse(known.ends_at) === Date.parse(str(ev.end_time) ?? '') &&
+    (known.meeting_url ?? null) === (join && /^https:\/\/\S+$/.test(join) ? join : null)
+  );
+}
+
 class Spent extends Error {}
 
 /**
- * The sync: resolve links to event types, keep the webhook subscription alive (Calendly disables
- * one after a day of failed deliveries; a disabled one is deleted and made again with our signing
- * key, which Calendly never shows back), and apply every booking of the coach's event types in
- * the next 60 days, cancelled ones included. At most MAX_REQUESTS calls to Calendly a run.
+ * The sync, for the coach who owns the token: resolve their link to one of the token's secret event
+ * types; keep the webhook subscription alive (Calendly disables one after a day of failed
+ * deliveries; a disabled one is deleted and made again with our signing key, which Calendly never
+ * shows back) without letting a failure there stop the bookings; and apply every booking of their
+ * event type in the next 60 days, cancelled ones included, asking for the invitees only of events
+ * that are new or changed. At most MAX_REQUESTS calls to Calendly a run.
  */
 export async function syncCalendly(
   deps: SyncDeps,
-  { hookUrl, signingKey }: { hookUrl: string; signingKey: string },
+  { coachId, hookUrl, signingKey }: { coachId: string; hookUrl: string; signingKey: string },
 ): Promise<SyncResult> {
   const started = deps.now();
   const result: SyncResult = {
@@ -209,6 +264,7 @@ export async function syncCalendly(
     linked: 0,
     hook: 'skipped',
     events: 0,
+    unchanged: 0,
     outcomes: {},
     more: false,
   };
@@ -230,61 +286,67 @@ export async function syncCalendly(
       next = token ? `${url}&page_token=${encodeURIComponent(token)}` : null;
     }
   };
+  const tally = (outcome: string) => (result.outcomes[outcome] = (result.outcomes[outcome] ?? 0) + 1);
 
   try {
+    const link = await deps.start(coachId);
+    if (!link) return result; // the coach hasn't set a link: nothing to sync
     const me = obj((await call('GET', `${API}/users/me`)).resource);
     const user = str(me.uri);
     const org = str(me.current_organization);
     if (!user || !org) throw new Error('calendly 502');
-    const links = await deps.start();
-    const types = new Set(links.flatMap((l) => (l.event_type_uri ? [l.event_type_uri] : [])));
+    let type = link.event_type_uri;
 
-    const unresolved = links.filter((l) => !l.event_type_uri);
-    if (unresolved.length) {
+    if (!type) {
       await list(`${API}/event_types?user=${encodeURIComponent(user)}&count=100`, async (et) => {
         const uri = str(et.uri);
-        const link = str(et.scheduling_url);
-        if (!uri || !link) return;
-        for (const l of unresolved) {
-          if (!types.has(uri) && sameLink(l.booking_url, link)) {
-            await deps.setEventType(l.booking_url, uri);
-            types.add(uri);
-            result.linked++;
-          }
+        const url = str(et.scheduling_url);
+        // Only a secret event type (DECISIONS 2026-12-14): a public one, a discovery call, never.
+        if (!type && uri && url && et.secret === true && sameLink(link.booking_url, url)) {
+          await deps.setEventType(coachId, uri);
+          type = uri;
+          result.linked++;
         }
       });
     }
 
     if (signingKey.length >= MIN_SECRET_LENGTH) {
-      let live = false;
-      const stale: string[] = [];
-      await list(
-        `${API}/webhook_subscriptions?organization=${encodeURIComponent(org)}&user=${encodeURIComponent(user)}` +
-          '&scope=user&count=100',
-        (sub) => {
-          if (str(sub.callback_url) === hookUrl) {
-            if (sub.state === 'active') live = true;
-            else if (SUBSCRIPTION_URI.test(str(sub.uri) ?? '')) stale.push(str(sub.uri) as string);
-          }
-          return Promise.resolve();
-        },
-      );
-      if (live) result.hook = 'ok';
-      else {
-        for (const uri of stale) await call('DELETE', uri);
-        await call('POST', `${API}/webhook_subscriptions`, {
-          url: hookUrl,
-          events: EVENTS,
-          organization: org,
-          user,
-          scope: 'user',
-          signing_key: signingKey,
-        });
-        result.hook = 'created';
+      try {
+        let live = false;
+        const stale: string[] = [];
+        await list(
+          `${API}/webhook_subscriptions?organization=${encodeURIComponent(org)}&user=${encodeURIComponent(user)}` +
+            '&scope=user&count=100',
+          (sub) => {
+            if (str(sub.callback_url) === hookUrl) {
+              if (sub.state === 'active') live = true;
+              else if (SUBSCRIPTION_URI.test(str(sub.uri) ?? '')) stale.push(str(sub.uri) as string);
+            }
+            return Promise.resolve();
+          },
+        );
+        if (live) result.hook = 'ok';
+        else {
+          for (const uri of stale) await call('DELETE', uri);
+          await call('POST', `${API}/webhook_subscriptions`, {
+            url: hookUrl,
+            events: EVENTS,
+            organization: org,
+            user,
+            scope: 'user',
+            signing_key: signingKey,
+          });
+          result.hook = 'created';
+        }
+      } catch (e) {
+        if (e instanceof Spent) throw e;
+        // The bookings still sync (this is the safety net when webhooks don't work).
+        result.hook = 'failed';
+        logFailure('sync-calendly (webhook subscription)', e);
       }
     }
 
-    if (types.size) {
+    if (type) {
       const from = new Date(started).toISOString();
       const to = new Date(started + SYNC_DAYS * 86_400_000).toISOString();
       const events: Json[] = [];
@@ -292,14 +354,22 @@ export async function syncCalendly(
         `${API}/scheduled_events?user=${encodeURIComponent(user)}&min_start_time=${from}&max_start_time=${to}` +
           '&sort=start_time:asc&count=100',
         (ev) => {
-          if (types.has(str(ev.event_type) ?? '') && EVENT_URI.test(str(ev.uri) ?? '')) events.push(ev);
+          if (str(ev.event_type) === type && EVENT_URI.test(str(ev.uri) ?? '')) {
+            if (alreadyHas(link.known[str(ev.uri) as string], ev)) result.unchanged++;
+            else events.push(ev);
+          }
           return Promise.resolve();
         },
       );
       for (const ev of events) {
         await list(`${ev.uri}/invitees?count=100`, async (invitee) => {
-          const outcome = await deps.apply(toBooking(invitee, ev));
-          result.outcomes[outcome] = (result.outcomes[outcome] ?? 0) + 1;
+          try {
+            tally(await deps.apply(toBooking(invitee, ev)));
+          } catch (e) {
+            // One booking failing (a deadlock retried by the next run) doesn't stop the others.
+            tally('error');
+            logFailure('sync-calendly', e);
+          }
         });
         result.events++;
       }
@@ -317,18 +387,28 @@ export async function handleSync(
   {
     secret,
     deps,
+    coachId,
     hookUrl,
     signingKey,
-  }: { secret: string; deps: SyncDeps | null; hookUrl: string; signingKey: string },
+  }: {
+    secret: string;
+    deps: SyncDeps | null;
+    coachId: string;
+    hookUrl: string;
+    signingKey: string;
+  },
 ): Promise<Response> {
-  if (secret.length < MIN_SECRET_LENGTH || deps === null) return reply(503, { error: 'not_configured' });
+  if (secret.length < MIN_SECRET_LENGTH || deps === null || !UUID.test(coachId)) {
+    return reply(503, { error: 'not_configured' });
+  }
   if (req.method !== 'POST') return reply(405, { error: 'method_not_allowed' });
   if (!secretMatches(req.headers.get('x-cron-secret'), secret)) return reply(401, { error: 'unauthorised' });
   try {
-    const result = await syncCalendly(deps, { hookUrl, signingKey });
+    const result = await syncCalendly(deps, { coachId, hookUrl, signingKey });
     console.log(
-      `sync-calendly: ${result.requests} requests, ${result.events} events, linked ${result.linked}, ` +
-        `hook ${result.hook}, ${
+      `sync-calendly: ${result.requests} requests, ${result.events} events (${result.unchanged} unchanged), ` +
+        `linked ${result.linked}, hook ${result.hook}, ` +
+        `${
           Object.entries(result.outcomes)
             .map(([k, v]) => `${k} ${v}`)
             .join(', ') || 'no bookings'

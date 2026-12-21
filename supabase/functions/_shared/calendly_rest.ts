@@ -1,6 +1,6 @@
 // The service-role calls the Calendly functions make to Postgres (public.calendly_*). Each throws
 // "<step> <status>" on failure, which is all that is logged.
-import type { Apply, Booking, LinkRow } from './calendly.ts';
+import type { Apply, Booking, Known, LinkRow } from './calendly.ts';
 
 const TIMEOUT_MS = 10_000;
 
@@ -26,22 +26,31 @@ export function calendlyRest(supabaseUrl: string, serviceKey: string) {
     if (typeof out !== 'string') throw new Error('apply 502');
     return out;
   };
-  const start = async (): Promise<LinkRow[]> => {
-    const rows = await rpc('calendly_sync_start', {}, 'start');
+  const start = async (coach: string): Promise<LinkRow | null> => {
+    const rows = await rpc('calendly_sync_start', { coach }, 'start');
     if (!Array.isArray(rows)) throw new Error('start 502');
-    return rows
-      .filter((r) => r && typeof r.booking_url === 'string')
-      .map((r) => ({
-        booking_url: r.booking_url,
-        event_type_uri: typeof r.event_type_uri === 'string' ? r.event_type_uri : null,
-      }));
+    const r = rows[0];
+    if (!r || typeof r.booking_url !== 'string') return null;
+    const known: Record<string, Known> = {};
+    for (const [uri, k] of Object.entries(r.known && typeof r.known === 'object' ? r.known : {})) {
+      const v = k as Record<string, unknown>;
+      if (typeof v.status === 'string' && typeof v.starts_at === 'string' && typeof v.ends_at === 'string') {
+        known[uri] = {
+          status: v.status,
+          starts_at: v.starts_at,
+          ends_at: v.ends_at,
+          meeting_url: typeof v.meeting_url === 'string' ? v.meeting_url : null,
+        };
+      }
+    }
+    return {
+      booking_url: r.booking_url,
+      event_type_uri: typeof r.event_type_uri === 'string' ? r.event_type_uri : null,
+      known,
+    };
   };
-  const setEventType = async (bookingUrl: string, eventTypeUri: string): Promise<void> => {
-    await rpc(
-      'calendly_set_event_type',
-      { booking_url: bookingUrl, event_type_uri: eventTypeUri },
-      'set event type',
-    );
+  const setEventType = async (coach: string, eventTypeUri: string): Promise<void> => {
+    await rpc('calendly_set_event_type', { coach, event_type_uri: eventTypeUri }, 'set event type');
   };
   return { apply, start, setEventType };
 }
