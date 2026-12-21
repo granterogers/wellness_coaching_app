@@ -407,12 +407,23 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
   notifications open it). Keep PostgREST's max rows at or above 50 (the default is 1000).
   `send-reminders/index.ts` itself is covered by `deno check` only; its logic is in
   `_shared/send_reminders.ts` (tested)
-- [ ] Phase 6.5 Calendly webhook and sync (service-role grants on `sessions` arrive then; needs the
-      coach's Calendly link and a personal access token). Cancel the Calendly booking too when
-      coaching ends (today only the app's copy is cancelled)
-      (also: change the coach's sessions intro, `coach.sessions.intro`, which says bookings will show once Calendly is connected)
-- [ ] Phase 6.5 note: the sync writes as the service role, which takes no link lock (it is the
-      coach's own lock): give it its own (profile, then link) and refuse writes to a deleted link
+- [x] Phase 6.5a Calendly back end (`20270107000000_calendly.sql`, pgTAP 044, Deno
+      `calendly_test.ts`): booking links, `calendly_apply` (own event type only, idempotent, order-free,
+      reschedules linked, unmatched list), `calendly-webhook` (HMAC) and `sync-calendly` (every 30
+      minutes, subscription kept alive). The apply locks profile, then link, and leaves a deleted
+      link's sessions alone
+- [ ] Phase 6.5b: the coach's booking-link setting and unmatched list (coach area), the client's Book /
+      Reschedule button (`my_booking_link`, name, email and `utm_content` pre-filled); change
+      `coach.sessions.intro`, which says bookings will show once Calendly is connected. Cancel the
+      Calendly booking too when coaching ends (today only the app's copy is cancelled)
+- Before go-live (Calendly): deploy `calendly-webhook` and `sync-calendly`; Supabase secrets
+  `CALENDLY_TOKEN` (the coach's personal access token, with users:read, event_types:read,
+  webhooks:read, webhooks:write and scheduled_events:read if Calendly asks for scopes),
+  `CALENDLY_SIGNING_KEY` (32+ random characters) and `CALENDLY_COACH_ID` (the coach's user id); the
+  coach pastes their booking link in the app (a secret event type). Check a real booking, reschedule
+  and cancellation arrive (the first real test of Calendly's payloads, written from its docs), and that
+  a retried delivery is signed afresh (make the webhook answer 500 once: a retry signed with the old
+  timestamp would be refused after 5 minutes)
 - [ ] Programmes: `lock_open_link` takes the link before the profile's key share, the reverse of an
       account deletion; a programme insert racing the deletion could deadlock (40P01, retried).
       Lock the profile first as `lock_link_for_session` does

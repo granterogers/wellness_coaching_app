@@ -145,6 +145,22 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
 - adding a session vs the client deleting their account (2026-12-21): the session's write locks
   the client's profile before the link, in the deletion's order, so one waits for the other and
   neither deadlocks (40P01).
+- `calendly_apply` (a new booking) vs ending the link (2026-12-21): a booking first makes the ending
+  wait for its link lock, and the ending then cancels it; an ending first makes the booking wait, and
+  it is then unmatched (no session). The same with a reschedule (a new booking naming a stored one):
+  the ending waits, then cancels the new one; the old one stays superseded.
+- `calendly_apply` vs the client deleting their account (2026-12-21), for a new booking, a reschedule
+  of a stored one, a booking already unmatched now matched, the same with the link held by a third
+  session, an unmatched booking (no link), and a booking naming the client only by id: a booking
+  first makes the deletion wait for its account lock, and the deletion then forgets it (its invitee
+  URI kept, no session or unmatched row left); a deletion first makes the booking wait, and it is
+  then ignored and forgotten, so the next sync ignores it too. The same for a stored reschedule sent
+  again (it locks its sessions' accounts first): a delivery first makes the deletion wait, a deletion
+  first leaves it ignored. No deadlock in any.
+- `calendly_apply` vs itself, both halves of a reschedule at once (2026-12-21): the new booking (naming
+  the old) and the old one's cancellation (naming the new) lock the two sessions in one order, so the
+  second waits for the first, then changes nothing; the old one ends superseded and the new one
+  points at it, no deadlock.
 - `claim_reminders` vs itself at the same instant (2026-12-21): the second waits about as long as
   the first's transaction stays open, then claims nothing; the log holds one row.
 - `invite_client` (resend) vs the client's first sign-in (2026-12-15): the sign-in waits for the

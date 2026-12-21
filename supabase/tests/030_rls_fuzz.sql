@@ -1067,6 +1067,8 @@ select set_eq(
         'record_completion', 'revise_programme_item', 'end_programme_item', 'start_programme', -- fuzzed here
         'activate_my_membership', 'my_account', 'keepalive', 'invite_client', -- caller-only: 012, 022, 015
         'save_push_subscription', 'forget_push_subscription', -- caller's own browser only: 042
+        'set_booking_link', 'coach_booking_link', 'calendly_unmatched_bookings', -- the calling coach's own: 044
+        'my_booking_link', -- the caller's own coach's link, while coaching is open: 044
         'usage_summary'], -- project-wide figures, sizes in whole MiB, accepted with one coach: 039, DECISIONS
   'every RPC the API roles can call is fuzzed here or acts only on the caller');
 

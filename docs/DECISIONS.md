@@ -983,3 +983,63 @@ arrive with Calendly (6.5).
   function (server-side, en/es).
 - **Devices.** A push service's 404/410 deletes the device; a success notes `last_success_at`.
   Logs carry counts only.
+
+## 2026-12-21: Calendly bookings (calendly-webhook, sync-calendly)
+
+- **The link.** The coach pastes their secret event type's link into the app (`set_booking_link`, at
+  AAL2, kept in lower case, unique in any case); it is never in the repository. Clients read it while
+  coaching is open (`my_booking_link`) to book with their name, email and client id (`utm_content`)
+  pre-filled.
+- **One token, one coach.** The Calendly token is the coach's own (`CALENDLY_TOKEN`), and
+  `CALENDLY_COACH_ID` names that coach: the sync resolves only their link, and only to one of the
+  token's **secret** event types whose `scheduling_url` matches. Another coach's account, or a public
+  link pasted by mistake (the discovery call), can never be fed bookings. Only bookings of that event
+  type are applied; anything else is dropped before anything of it is read or kept.
+- **Applying a booking** is Postgres's (`calendly_apply`, service role only): keyed by the invitee URI,
+  so a duplicate delivery changes nothing (Calendly's "deduplicate on `payload.uri` + event"), and
+  order-free: a cancellation that arrives first is stored cancelled, a session no longer scheduled
+  never changes again (a late "active" doesn't revive it), a session changes time or place only while
+  coaching is open, a session from a deleted link is left as it was, and a reschedule links the new
+  booking to the old one and supersedes the old one whichever event comes first. Locks follow an
+  ending's and an account deletion's order (account, unmatched bookings, profile, link, sessions):
+  every booking first locks the accounts it concerns (a stored one: its sessions' clients; a new one:
+  the client id, the email's owner and the old booking's client), so a deletion either waits for it
+  and then forgets it, or commits while it waits and it is forgotten too; a new one then locks the
+  profile and the open link (an ending waits, then cancels it); last, the sessions involved, in one
+  order (both halves of a reschedule arriving together wait, never deadlock). A booking first seen
+  after a deletion has committed is like any other new booking. A booking already stored keeps
+  changing even if the booking it rescheduled was forgotten. Checked by hand (TESTING).
+- **Who it is.** The client id the app pre-filled, unless the email typed names a different client
+  (then nobody: a client can't put a session in someone else's diary by typing their email); else the
+  email's owner (any case); else, for a reschedule, the old booking's client. Always among the coach's
+  clients while coaching is open. Anyone else goes to an unmatched list the coach sees, kept until a
+  week after the booking ends (a daily job, whether or not Calendly can be reached), and is matched by
+  the next sync once invited.
+- **Matching by email alone, by design.** A booking with no client id (someone who booked from the
+  coach's public link rather than the app) goes to the client whose account email it names. The
+  brief asks for email matching, every client was invited by the coach, and the coach sees every
+  session, so a booking under someone else's email is the coach's to cancel in Calendly; the app's
+  own button always sends the client id, which wins.
+- **A deleted account** forgets its bookings: every Calendly session deleted with it (a trigger on
+  `sessions`, so a booking applied while the deletion waited is caught too) and every unmatched
+  booking under its email (a trigger on `auth.users`, where the email still is) leaves its invitee
+  URI, kept until a week after the booking ends (URIs only), so the sync never stores their name and
+  email again, nor a reschedule of one of those bookings.
+- **The webhook** checks `Calendly-Webhook-Signature` (HMAC-SHA256 of `"<t>." + raw body`, hex, 5-minute
+  window, constant-time) on a body of at most 256 KB (refused by its length before it is read) and
+  answers 2xx for anything signed, so Calendly never disables the subscription over a booking we
+  ignore; 500 only when Postgres can't be reached (Calendly retries).
+- **The signing key is ours.** Calendly lets the creator of a subscription supply its signing key and
+  never shows it back, so the key is a Supabase secret (`CALENDLY_SIGNING_KEY`, 32+ characters) and the
+  sync creates the subscription with it. Rotating the key: delete the subscription in Calendly (or let
+  the sync re-create it once Calendly disables it). The token goes only to `api.calendly.com`.
+- **The sync** runs every 30 minutes (:11 and :41): it resolves the link, re-creates the webhook
+  subscription if it is missing or disabled (a failure there is logged and the bookings still sync:
+  polling is the safety net), and lists the coach's events starting in the next 60 days, cancelled
+  ones included. It asks for the invitees only of events that are new or changed (Postgres tells it
+  what it has: status, times, join link), so a run normally costs a handful of requests; at most 45 a
+  run (under the Free plan's 50 a minute) and 60 seconds, and one booking failing doesn't stop the
+  others.
+- **Not yet:** cancelling the Calendly booking when coaching ends or the account is deleted (the app's
+  copy is cancelled or forgotten; the coach cancels in Calendly); the coach's screen for the link and
+  the unmatched list, and the client's Book button (next PR).
