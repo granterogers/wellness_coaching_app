@@ -125,8 +125,8 @@ test.describe('reminders on this device', () => {
     await page.goto('/me');
     await device(page).getByRole('button', { name: 'Turn on' }).click();
     await expect.poll(() => pushLog(page)).toEqual(['asked']);
-    await page.getByRole('button', { name: 'Sign out' }).click();
-    await expect(page).toHaveURL(/\/join/);
+    // signIn's init script signs the next page in again, so catch the navigation itself.
+    await Promise.all([page.waitForURL(/\/join/), page.getByRole('button', { name: 'Sign out' }).click()]);
   });
 
   test('a save that fails says so and leaves nothing half done', async ({ page }) => {
@@ -196,8 +196,8 @@ test.describe('reminders on this device', () => {
     const token = await page.evaluate(
       () => (JSON.parse(localStorage.getItem('grw-auth') ?? '{}') as { access_token?: string }).access_token,
     );
-    await page.getByRole('button', { name: 'Sign out' }).click();
-    await expect(page).toHaveURL(/\/join/);
+    // signIn's init script signs the next page in again, so catch the navigation itself.
+    await Promise.all([page.waitForURL(/\/join/), page.getByRole('button', { name: 'Sign out' }).click()]);
     // Forgotten while still signed in (with the person's own token, so the server knows whose it
     // is), and dropped by the browser too.
     const forgets = rpcs.filter((r) => r.name === 'forget_push_subscription');
