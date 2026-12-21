@@ -421,7 +421,7 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       35 minutes. Moving or cancelling a Calendly booking stays in Calendly's own email (said beside a
       Calendly session; the app stores no reschedule links). Not done: a confirm step on Remove link
 - [x] Phase 6.5c: a Calendly session the app cancels (coaching ended, an invite withdrawn or deleted)
-      is cancelled in Calendly by the next sync (`20270109000000_calendly_cancel.sql`, pgTAP 046, Deno
+      is cancelled in Calendly by the next sync that lists it (within 60 days, 10 a run; `20270109000000_calendly_cancel.sql`, pgTAP 046, Deno
       tests): only while Calendly still has it active with its one invitee. A deleted account's
       bookings are not cancelled (they're forgotten; the coach cancels in Calendly)
 - Before go-live (Calendly): deploy `calendly-webhook` and `sync-calendly`; Supabase secrets
@@ -432,7 +432,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
   coach pastes their booking link in the app (a secret event type). Check a real booking, reschedule
   and cancellation arrive (the first real test of Calendly's payloads, written from its docs), and that
   a retried delivery is signed afresh (make the webhook answer 500 once: a retry signed with the old
-  timestamp would be refused after 5 minutes)
+  timestamp would be refused after 5 minutes). Then end a test client's coaching with a Calendly
+  booking to come and check the next sync cancels it in Calendly (`invitees_counter` and the
+  cancellation call are also written from the docs) and the webhook that follows changes nothing
 - [ ] Programmes: `lock_open_link` takes the link before the profile's key share, the reverse of an
       account deletion; a programme insert racing the deletion could deadlock (40P01, retried).
       Lock the profile first as `lock_link_for_session` does
