@@ -94,11 +94,11 @@ begin
   if current_user in ('authenticated', 'service_role') and new.status = 'completed' and new.starts_at > now() then
     raise exception 'a session is completed only once it has started' using errcode = '23514';
   end if;
-  -- A coach's session still to come holds their open link until they commit (an ending waits for
-  -- it, then cancels it; an ending first makes this refuse). Only for the coach writing their own
-  -- session: for anyone else RLS refuses the row, and this would describe a link they can't see.
-  if current_user = 'authenticated' and new.status = 'scheduled' and new.starts_at > now()
-     and new.coach_id = (select auth.uid()) and app.is_coach()
+  -- A coach's write holds their open link until they commit, so a change to the link waits for it:
+  -- an ending then cancels a session still to come, a deletion takes the session out of sight. A
+  -- change to the link first makes this refuse. Only for the coach writing their own session: for
+  -- anyone else RLS refuses the row, and this would describe a link they can't see.
+  if current_user = 'authenticated' and new.coach_id = (select auth.uid()) and app.is_coach()
      and not app.lock_open_link(new.coach_id, new.client_id) then
     raise exception 'coaching with this client isn''t open' using errcode = '42501';
   end if;
@@ -196,22 +196,45 @@ grant insert (session_id, coach_id, client_id, body) on public.session_notes to 
 grant update (body) on public.session_notes to authenticated;
 alter table public.session_notes enable row level security;
 
--- The session must be this coach's with this client: the foreign key holds the three together, and
--- the policies hold the coach to themselves.
+-- The session must be this coach's with this client: the foreign key holds the three together, the
+-- policies hold the coach to themselves, and the session must be one they still read (not from a
+-- deleted link: the subquery reads sessions through their own policies).
 create policy session_notes_select_coach on public.session_notes for select to authenticated
   using ((select app.is_coach()) and coach_id = (select auth.uid())
-         and app.coach_link_status(client_id) in ('invited', 'active', 'paused', 'ended'));
+         and app.coach_link_status(client_id) in ('invited', 'active', 'paused', 'ended')
+         and exists (select 1 from public.sessions s where s.id = session_id and s.link_deleted_at is null));
 create policy session_notes_insert_coach on public.session_notes for insert to authenticated
   with check ((select app.is_coach()) and coach_id = (select auth.uid())
-              and app.coach_link_status(client_id) in ('invited', 'active', 'paused'));
+              and app.coach_link_status(client_id) in ('invited', 'active', 'paused')
+              and exists (select 1 from public.sessions s where s.id = session_id and s.link_deleted_at is null));
 create policy session_notes_update_coach on public.session_notes for update to authenticated
   using ((select app.is_coach()) and coach_id = (select auth.uid())
-         and app.coach_link_status(client_id) in ('invited', 'active', 'paused'))
+         and app.coach_link_status(client_id) in ('invited', 'active', 'paused')
+         and exists (select 1 from public.sessions s where s.id = session_id and s.link_deleted_at is null))
   with check ((select app.is_coach()) and coach_id = (select auth.uid())
-              and app.coach_link_status(client_id) in ('invited', 'active', 'paused'));
+              and app.coach_link_status(client_id) in ('invited', 'active', 'paused')
+              and exists (select 1 from public.sessions s where s.id = session_id and s.link_deleted_at is null));
 create policy session_notes_delete_coach on public.session_notes for delete to authenticated
   using ((select app.is_coach()) and coach_id = (select auth.uid())
-         and app.coach_link_status(client_id) in ('invited', 'active', 'paused'));
+         and app.coach_link_status(client_id) in ('invited', 'active', 'paused')
+         and exists (select 1 from public.sessions s where s.id = session_id and s.link_deleted_at is null));
+
+-- A note written holds the open link until it commits, as a session does: a deleted link's notes
+-- are deleted after any note being written then, not before it.
+create function app.session_notes_lock_link() returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if current_user = 'authenticated' and new.coach_id = (select auth.uid()) and app.is_coach()
+     and not app.lock_open_link(new.coach_id, new.client_id) then
+    raise exception 'coaching with this client isn''t open' using errcode = '42501';
+  end if;
+  return new;
+end
+$$;
+create trigger session_notes_lock_link before insert or update on public.session_notes
+  for each row execute function app.session_notes_lock_link();
 
 -- The notes go with the link, as coach_notes do. The sessions themselves stay: they are the
 -- client's history too, and without a link the coach no longer reads them.

@@ -378,8 +378,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Phase 6.1 Sessions schema: `sessions` and `session_notes` with RLS, the lifecycle guard, cancel
       on ending or withdrawing, notes gone with the link, sessions in Download my data. pgTAP `040`,
       fuzzed (030). DECISIONS 2026-12-21 "Sessions"
-- [ ] Phase 6.2 Coach: add sessions by hand, see them on client detail, session notes; roster "next
-      session" column and a roster pulse on sessions
+- [ ] Phase 6.2 Coach: add sessions by hand, see them on client detail, session notes (saved as
+      an upsert on the session: the last save wins, one coach); roster "next session" column and a
+      roster pulse on sessions
+- [ ] `coach_notes`: a note written while its link is being deleted can outlive the deletion (no
+      link lock, unlike session notes): lock the open link in a guard as `session_notes` does
 - [ ] Phase 6.3 Client Sessions tab (next session with countdown, join link, .ics; past sessions)
 - [ ] Phase 6.4 Push subscriptions, notification log, `send-reminders`, weekly reflection reminder
 - [ ] Phase 6.5 Calendly webhook and sync (service-role grants on `sessions` arrive then; needs the

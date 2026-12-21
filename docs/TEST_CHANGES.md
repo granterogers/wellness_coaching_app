@@ -301,5 +301,7 @@ false })` gives a client who hasn't been through it. No test or assertion change
   and its coach-notes rule name them, and the comment above `may_write` and its list of what a
   coach writes while coaching is open include them, and a session from a deleted link is out of
   its coach's sight (changed and added lines in the oracle); the pinned list of writes
-  that never land gains `public.sessions delete` (a line added). Fixtures, relations and forgeries
-  are added. Every existing case and assertion unchanged.
+  that never land gains `public.sessions delete` (a line added); the loop that tries every coach
+  write on every programme, item and practice also takes sessions and session notes (its comment and
+  relation list change: three lines). Fixtures, relations and forgeries are added. Every existing
+  case and assertion unchanged.

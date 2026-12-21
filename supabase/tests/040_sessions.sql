@@ -4,7 +4,7 @@
 -- to come; notes go with the link; everything goes with the client's account. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(82);
+select plan(84);
 
 -- Coach C with A (active), P (paused), I (invited), E (active, ended below), W (invited, withdrawn
 -- below); coach D with their own client X and a link with A that ended last year.
@@ -91,7 +91,7 @@ select is(array(select id from public.sessions order by id), array['00000000-000
 reset role;
 
 -- ------------------------------------------------------------------------------ adding sessions
--- A session still to come holds the open link (share lock) until commit, so an ending waits for it.
+-- A coach's write holds the open link (share lock) until commit, so an ending waits for it.
 -- Run as plain statements: lives_ok's subtransaction would release the lock.
 reset role;
 select pg_temp.as_('00000000-0000-4000-8000-0000000040c0', 'aal2');
@@ -100,7 +100,13 @@ insert into public.sessions (coach_id, client_id, starts_at, ends_at)
 reset role;
 select is((select xmax::text from public.coach_clients where coach_id = '00000000-0000-4000-8000-0000000040c0' and client_id = '00000000-0000-4000-8000-0000000040a2'),
   (pg_current_xact_id()::text::bigint % 4294967296)::text,
-  'adding a session still to come share-locks the open link, so an ending can''t slip past it');
+  'adding a session share-locks the open link, so a change to the link can''t slip past it');
+reset role;
+select pg_temp.as_('00000000-0000-4000-8000-0000000040c0', 'aal2');
+update public.sessions set starts_at = starts_at + interval '1 hour', ends_at = ends_at + interval '1 hour' where id = '00000000-0000-4000-8000-0000000040bd';
+reset role;
+select is((select xmax::text from public.coach_clients where coach_id = '00000000-0000-4000-8000-0000000040c0' and client_id = '00000000-0000-4000-8000-0000000040a3'),
+  (pg_current_xact_id()::text::bigint % 4294967296)::text, 'so does changing one');
 reset role;
 select pg_temp.as_('00000000-0000-4000-8000-0000000040c0', 'aal2');
 select lives_ok($$ insert into public.sessions (coach_id, client_id, client_generated_id, starts_at, ends_at, meeting_url)
@@ -149,14 +155,6 @@ select throws_ok($$ insert into public.sessions (coach_id, client_id, starts_at,
 reset role;
 
 -- ---------------------------------------------------------------------------- changing sessions
-reset role;
-select pg_temp.as_('00000000-0000-4000-8000-0000000040c0', 'aal2');
-update public.sessions set starts_at = now() + interval '4 days', ends_at = now() + interval '4 days 50 minutes'
- where client_id = '00000000-0000-4000-8000-0000000040a3' and starts_at < now();
-reset role;
-select is((select xmax::text from public.coach_clients where coach_id = '00000000-0000-4000-8000-0000000040c0' and client_id = '00000000-0000-4000-8000-0000000040a3'),
-  (pg_current_xact_id()::text::bigint % 4294967296)::text,
-  'so does moving a session into the future');
 reset role;
 select pg_temp.as_('00000000-0000-4000-8000-0000000040c0', 'aal2');
 update public.sessions set starts_at = starts_at + interval '1 hour', ends_at = ends_at + interval '1 hour',
@@ -216,7 +214,7 @@ select lives_ok($$ insert into public.session_notes (session_id, coach_id, clien
 select throws_ok($$ insert into public.session_notes (session_id, coach_id, client_id, body) values ('00000000-0000-4000-8000-0000000040b1', '00000000-0000-4000-8000-0000000040c0', '00000000-0000-4000-8000-0000000040a1', 'Again.') $$,
   '23505', null, 'one note per session');
 select throws_ok($$ insert into public.session_notes (session_id, coach_id, client_id, body) values ('00000000-0000-4000-8000-0000000040be', '00000000-0000-4000-8000-0000000040c0', '00000000-0000-4000-8000-0000000040a1', 'Forged.') $$,
-  '23503', null, 'not on another coach''s session');
+  '42501', null, 'not on another coach''s session');
 select throws_ok($$ insert into public.session_notes (session_id, coach_id, client_id, body) values ('00000000-0000-4000-8000-0000000040ba', '00000000-0000-4000-8000-0000000040c0', '00000000-0000-4000-8000-0000000040a1', 'Forged.') $$,
   '23503', null, 'nor naming another client than the session''s');
 select throws_ok($$ insert into public.session_notes (session_id, coach_id, client_id, body) values ('00000000-0000-4000-8000-0000000040bb', '00000000-0000-4000-8000-0000000040d0', '00000000-0000-4000-8000-0000000040a6', 'Forged.') $$,
@@ -273,8 +271,8 @@ select set_config('role', 'service_role', true);
 delete from public.coach_clients where coach_id = '00000000-0000-4000-8000-0000000040c0' and client_id = '00000000-0000-4000-8000-0000000040a3';
 reset role;
 select is(array(select status || ' ' || (link_deleted_at is not null) from public.sessions where client_id = '00000000-0000-4000-8000-0000000040a3' order by starts_at),
-  array['cancelled true', 'cancelled true'],
-  'deleting an open invite cancels its sessions still to come and takes them out of the coach''s sight');
+  array['scheduled true', 'cancelled true'],
+  'deleting an open invite cancels its sessions still to come and takes them all out of the coach''s sight');
 insert into public.coach_clients (coach_id, client_id) values ('00000000-0000-4000-8000-0000000040c0', '00000000-0000-4000-8000-0000000040a3');
 reset role;
 select pg_temp.as_('00000000-0000-4000-8000-0000000040c0', 'aal2');
@@ -282,6 +280,12 @@ insert into public.sessions (coach_id, client_id, starts_at, ends_at)
   values ('00000000-0000-4000-8000-0000000040c0', '00000000-0000-4000-8000-0000000040a3', now() + interval '5 days', now() + interval '5 days 50 minutes');
 select is((select count(*) from public.sessions where client_id = '00000000-0000-4000-8000-0000000040a3'), 1::bigint,
   'a new invite to the same person starts clean: the old link''s sessions don''t come back');
+select throws_ok($$ insert into public.session_notes (session_id, coach_id, client_id, body) values ('00000000-0000-4000-8000-0000000040bd', '00000000-0000-4000-8000-0000000040c0', '00000000-0000-4000-8000-0000000040a3', 'Old.') $$,
+  '42501', null, 'nor can the coach write a note on one of them');
+update public.sessions set meeting_url = 'https://meet.example.test/again' where id = '00000000-0000-4000-8000-0000000040bd';
+reset role;
+select is((select meeting_url from public.sessions where id = '00000000-0000-4000-8000-0000000040bd'), 'https://meet.example.test/bd',
+  'or change one');
 reset role;
 select pg_temp.as_('00000000-0000-4000-8000-0000000040a3', 'aal1');
 select is((select count(*) from public.sessions), 3::bigint, 'the client keeps them all');
