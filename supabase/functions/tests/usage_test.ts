@@ -43,7 +43,12 @@ Deno.test('a function call is counted, and the coach sees it in the figures', as
     body: '{}',
   });
   await res.body?.cancel();
-  const after = await callsToday();
+  // The count runs after the answer (EdgeRuntime.waitUntil), so it may land a moment later.
+  let after = await callsToday();
+  for (let i = 0; i < 30 && after < before + 1; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    after = await callsToday();
+  }
   assert(after >= before + 1, `calls today went from ${before} to ${after}`);
 });
 

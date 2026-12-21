@@ -488,13 +488,14 @@
     "databaseNote": "Everything the app keeps, apart from files.",
     "storage": "File storage",
     "storageNote": "Voice notes.",
-    "emails": "Emails today",
+    "emails": "Invite emails today",
     "emailsNote": "This month: {{used}} of {{limit}}. The daily limit starts again at midnight UTC.",
     "calls": "Server tasks this month",
-    "callsNote": "Today: {{today}}. Each invite, voice note played and reminder is one.",
+    "callsNote": "Today: {{today}}. Each invite sent and voice note played is one.",
     "near": "Getting close to the limit.",
     "countedSince": "Emails and server tasks counted since {{day}}.",
     "notCounted": "No emails or server tasks counted yet.",
-    "signInCodes": "Sign-in codes go through the same email account but aren’t counted here: Resend’s dashboard has the full number."
+    "signInCodes": "Sign-in codes go through the same email account but aren’t counted here, so Resend’s own limit may be closer: its dashboard has the full number.",
+    "refreshFailed": "Those figures couldn’t be refreshed, so they’re the last ones loaded. Try again in a moment."
   }
 }

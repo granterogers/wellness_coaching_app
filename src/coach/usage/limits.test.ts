@@ -22,6 +22,15 @@ describe('usage limits', () => {
     expect(formatBytes(5.25 * 1024 * 1024, 'es')).toBe('5,3 MB');
   });
 
+  it('moves up a unit when rounding reaches 1,024, and never calls a few bytes nothing', () => {
+    expect(formatBytes(1023.7 * 1024 * 1024, 'en-GB')).toBe('1 GB');
+    expect(formatBytes(1023.9 * 1024, 'en-GB')).toBe('1 MB');
+    expect(formatBytes(1023.4 * 1024, 'en-GB')).toBe('1,023 kB');
+    expect(formatBytes(1, 'en-GB')).toBe('< 1 kB');
+    expect(formatBytes(511, 'en-GB')).toBe('< 1 kB');
+    expect(formatBytes(2 * 1024 * 1024 * 1024, 'en-GB')).toBe('2 GB');
+  });
+
   it('writes counts with the language’s grouping', () => {
     expect(formatCount(500_000, 'en-GB')).toBe('500,000');
     expect(formatCount(3000, 'en-GB')).toBe('3,000');

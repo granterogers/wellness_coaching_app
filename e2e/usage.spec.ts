@@ -57,15 +57,17 @@ test.describe('usage panel', () => {
     );
     await expect(row(page, 'Database').locator('.usage-figure')).toHaveText('14 MB of 500 MB');
     await expect(row(page, 'File storage').locator('.usage-figure')).toHaveText('3.3 kB of 1 GB');
-    await expect(row(page, 'Emails today').locator('.usage-figure')).toHaveText('85 of 100');
-    await expect(row(page, 'Emails today')).toContainText('This month: 412 of 3,000.');
+    await expect(row(page, 'Invite emails today').locator('.usage-figure')).toHaveText('85 of 100');
+    await expect(row(page, 'Invite emails today')).toContainText('This month: 412 of 3,000.');
     await expect(row(page, 'Server tasks this month').locator('.usage-figure')).toHaveText(
       '1,234 of 500,000',
     );
     await expect(row(page, 'Server tasks this month')).toContainText('Today: 38.');
     // 85 of 100 emails today: close. Nothing else is.
     await expect(page.locator('.usage-near')).toHaveCount(1);
-    await expect(row(page, 'Emails today').locator('.usage-near')).toHaveText('Getting close to the limit.');
+    await expect(row(page, 'Invite emails today').locator('.usage-near')).toHaveText(
+      'Getting close to the limit.',
+    );
     await expect(page.getByText('Emails and server tasks counted since 1 December 2026.')).toBeVisible();
     await expect(
       page.getByText('Sign-in codes go through the same email account', { exact: false }),
@@ -84,6 +86,19 @@ test.describe('usage panel', () => {
     );
     await expect(row(page, 'Server tasks this month')).toContainText('Today: 104.');
     expect(state.calls).toBe(2);
+  });
+
+  test('a refresh that fails keeps the figures and says they are the last ones loaded', async ({ page }) => {
+    await open(page, [FIGURES, 'fail', 'fail', { ...FIGURES, emails_today: 2 }]);
+    await expect(row(page, 'Invite emails today').locator('.usage-figure')).toHaveText('85 of 100');
+    await page.getByRole('button', { name: 'Check again' }).click();
+    await expect(page.getByRole('alert')).toHaveText(
+      'Those figures couldn’t be refreshed, so they’re the last ones loaded. Try again in a moment.',
+    );
+    await expect(row(page, 'Invite emails today').locator('.usage-figure')).toHaveText('85 of 100');
+    await page.getByRole('button', { name: 'Check again' }).click();
+    await expect(row(page, 'Invite emails today').locator('.usage-figure')).toHaveText('2 of 100');
+    await expect(page.getByRole('alert')).toHaveText('');
   });
 
   test('a failed load says so calmly, and trying again works', async ({ page }) => {

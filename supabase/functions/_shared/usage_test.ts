@@ -1,6 +1,8 @@
 import { assertEquals, assertRejects } from 'jsr:@std/assert@1';
 import { counted, countingSent, makeUsageCounter, type UsageKind } from './usage.ts';
 
+const WAIT = null; // no runtime to keep work alive: wait for the count
+
 const env = (vars: Record<string, string>) => ({ get: (k: string) => vars[k] });
 const CONFIGURED = { SUPABASE_URL: 'https://x.supabase.co/', SUPABASE_SERVICE_ROLE_KEY: 'service' };
 
@@ -63,10 +65,15 @@ Deno.test('every call is counted once, answered by the handler, and the count is
     await new Promise((r) => setTimeout(r, 5));
     order.push('counted');
   };
-  const serve = counted('voice-note-url', count, () => {
-    order.push('handled');
-    return new Response('ok', { status: 201 });
-  });
+  const serve = counted(
+    'voice-note-url',
+    count,
+    () => {
+      order.push('handled');
+      return new Response('ok', { status: 201 });
+    },
+    WAIT,
+  );
   const res = await serve(new Request('https://f.example/voice-note-url', { method: 'OPTIONS' }));
   assertEquals(res.status, 201);
   assertEquals(order, ['count function voice-note-url', 'handled', 'counted']);
@@ -81,6 +88,7 @@ Deno.test('a handler that throws is still counted, and its error goes on', async
       return Promise.resolve();
     },
     () => Promise.reject(new Error('boom')),
+    WAIT,
   );
   await assertRejects(() => serve(new Request('https://f.example/delete-account')), Error, 'boom');
   assertEquals(counts, ['delete-account']);
@@ -93,9 +101,66 @@ Deno.test('only emails accepted for sending are counted', async () => {
     return Promise.resolve();
   };
   let accept = true;
-  const send = countingSent('invite', count, (_e: { to: string }) => Promise.resolve(accept));
+  const send = countingSent('invite', count, (_e: { to: string }) => Promise.resolve(accept), WAIT);
   assertEquals(await send({ to: 'a@example.test' }), true);
   accept = false;
   assertEquals(await send({ to: 'b@example.test' }), false);
   assertEquals(counts, ['email invite']);
+});
+
+Deno.test('on the runtime the count runs after the answer, which does not wait for it', async () => {
+  const kept: Promise<void>[] = [];
+  let release = () => {};
+  const count = () => new Promise<void>((r) => (release = r));
+  const serve = counted(
+    'invite-client',
+    count,
+    () => new Response('ok'),
+    (p) => kept.push(p),
+  );
+  const res = await serve(new Request('https://f.example/invite-client'));
+  assertEquals(await res.text(), 'ok');
+  assertEquals(kept.length, 1);
+  release();
+  await kept[0];
+  const sent: Promise<void>[] = [];
+  const send = countingSent(
+    'invite',
+    count,
+    () => Promise.resolve(true),
+    (p) => sent.push(p),
+  );
+  assertEquals(await send({}), true);
+  assertEquals(sent.length, 1);
+  release();
+  await sent[0];
+});
+
+Deno.test('a counter that throws or rejects never fails the request', async () => {
+  const rejects = () => Promise.reject(new Error('down'));
+  const throws = (): Promise<void> => {
+    throw new Error('broken');
+  };
+  for (const count of [rejects, throws]) {
+    const res = await counted(
+      'delete-account',
+      count,
+      () => new Response('ok'),
+      WAIT,
+    )(new Request('https://f.example/delete-account'));
+    assertEquals(await res.text(), 'ok');
+    assertEquals(await countingSent('invite', count, () => Promise.resolve(true), WAIT)({}), true);
+  }
+});
+
+Deno.test('a count that hangs gives up at its timeout', async () => {
+  const logs: string[] = [];
+  const hangs: typeof fetch = (_input, init) =>
+    new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+    });
+  const started = Date.now();
+  await makeUsageCounter(env(CONFIGURED), hangs, (m) => logs.push(m), 50)('function', 'voice-note-url');
+  assertEquals(logs, ['usage: unreachable']);
+  assertEquals(Date.now() - started < 2_000, true);
 });

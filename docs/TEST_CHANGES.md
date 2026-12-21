@@ -282,6 +282,7 @@ false })` gives a client who hasn't been through it. No test or assertion change
   line, plus the key read and checked): the coach can no longer start a programme before the client's
   today. Every assertion unchanged.
 - 2026-12-21 · `supabase/tests/030_rls_fuzz.sql` (PR `claude/usage-panel`). The pinned list of RPCs
-  the API roles can call gains `usage_summary` (one changed line, one added): it returns project
-  figures about no client, to a coach at AAL2 only, and `039_usage.sql` tests who may call it. The
+  the API roles can call gains `usage_summary` (one changed line, one added): it returns
+  project-wide figures (sizes in whole MiB) to a coach at AAL2 only, accepted with one coach
+  (DECISIONS, "Before a second coach account"), and `039_usage.sql` tests who may call it. The
   assertion is unchanged.

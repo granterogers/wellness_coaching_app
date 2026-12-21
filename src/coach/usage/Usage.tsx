@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatLocale } from '@/i18n';
 import { Button } from '@/ui/Button';
-import { EmptyState, ErrorState, Skeleton } from '@/ui/States';
+import { EmptyState, ErrorState, OfflineBadge, Skeleton } from '@/ui/States';
 import { useUsage, type Usage as UsageFigures } from './data';
 import { formatBytes, formatCount, isNear, LIMITS } from './limits';
 
@@ -14,10 +14,18 @@ export function Usage() {
   const { t } = useTranslation();
   const usage = useUsage();
   const heading = useRef<HTMLHeadingElement>(null);
-  // On arrival, and whenever the page's state swaps (a retry's button goes with the error).
+  // On arrival, and when a retry from the error state takes its button away. Not when figures
+  // first arrive: a coach already moving through the page keeps their place.
+  const retried = useRef(false);
   useEffect(() => {
     heading.current?.focus();
-  }, [usage.status]);
+  }, []);
+  useEffect(() => {
+    if (retried.current && usage.isSuccess) {
+      retried.current = false;
+      heading.current?.focus();
+    }
+  }, [usage.isSuccess]);
 
   let body;
   if (usage.isPending)
@@ -27,18 +35,26 @@ export function Usage() {
       ) : (
         <Skeleton lines={4} label={t('coach.usage.loading')} />
       );
-  else if (usage.isError)
+  // Figures already shown stay through a failed refresh, with a line saying so.
+  else if (usage.isError && usage.data === undefined)
     body = (
       <ErrorState
         title={t('coach.usage.errorTitle')}
         body={t('coach.usage.errorBody')}
         retryLabel={t('coach.retry')}
-        onRetry={() => void usage.refetch()}
+        onRetry={() => {
+          retried.current = true;
+          void usage.refetch();
+        }}
       />
     );
   else
     body = (
       <>
+        {usage.fetchStatus === 'paused' && <OfflineBadge label={t('coach.usage.offlineTitle')} />}
+        <p className="field-error" role="alert">
+          {usage.isError && !usage.isFetching ? t('coach.usage.refreshFailed') : ''}
+        </p>
         <Figures figures={usage.data} />
         <div className="usage-foot">
           <Button variant="quiet" loading={usage.isFetching} onClick={() => void usage.refetch()}>
@@ -113,9 +129,12 @@ function Figures({ figures }: { figures: UsageFigures }) {
         {figures.countedSince === null
           ? t('coach.usage.notCounted')
           : t('coach.usage.countedSince', {
-              day: new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'long', year: 'numeric' }).format(
-                new Date(`${figures.countedSince}T12:00:00Z`),
-              ),
+              day: new Intl.DateTimeFormat(lang, {
+                day: 'numeric',
+                month: 'long',
+                year: 'numeric',
+                timeZone: 'UTC',
+              }).format(new Date(`${figures.countedSince}T12:00:00Z`)),
             })}
       </p>
       <p className="client-sub">{t('coach.usage.signInCodes')}</p>

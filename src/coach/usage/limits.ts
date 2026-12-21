@@ -22,20 +22,25 @@ export function isNear(used: number, limit: number): boolean {
   return limit > 0 && used >= limit * NEAR;
 }
 
-/** A size in KB, MB or GB, to a precision that shows movement without noise. */
+type Unit = 'kilobyte' | 'megabyte' | 'gigabyte';
+const SIZE: Record<Unit, number> = { kilobyte: 1024, megabyte: MB, gigabyte: MB * 1024 };
+const NEXT: Record<Unit, Unit | null> = { kilobyte: 'megabyte', megabyte: 'gigabyte', gigabyte: null };
+
+/**
+ * A size in kB, MB or GB, to a precision that shows movement without noise: one decimal below
+ * ten, none above. A value that rounds to 1,024 of a unit is written in the next one.
+ */
 export function formatBytes(bytes: number, locale: string): string {
-  const units = [
-    ['gigabyte', MB * 1024],
-    ['megabyte', MB],
-    ['kilobyte', 1024],
-  ] as const;
-  const [unit, size] = units.find(([, s]) => bytes >= s) ?? units[2];
-  const value = bytes / size;
-  return new Intl.NumberFormat(locale, {
-    style: 'unit',
-    unit,
-    maximumFractionDigits: value < 10 && bytes >= 1024 ? 1 : 0,
-  }).format(value);
+  const format = (value: number, unit: Unit, digits: number) =>
+    new Intl.NumberFormat(locale, { style: 'unit', unit, maximumFractionDigits: digits }).format(value);
+  if (bytes > 0 && bytes < 512) return `< ${format(1, 'kilobyte', 0)}`;
+  const digitsFor = (value: number) => (value < 10 && bytes >= 1024 ? 1 : 0);
+  let unit: Unit = bytes >= SIZE.gigabyte ? 'gigabyte' : bytes >= SIZE.megabyte ? 'megabyte' : 'kilobyte';
+  const value = bytes / SIZE[unit];
+  const factor = 10 ** digitsFor(value);
+  const next = NEXT[unit];
+  if (next !== null && Math.round(value * factor) / factor >= 1024) unit = next;
+  return format(bytes / SIZE[unit], unit, digitsFor(bytes / SIZE[unit]));
 }
 
 export function formatCount(n: number, locale: string): string {

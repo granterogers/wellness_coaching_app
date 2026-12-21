@@ -32,10 +32,10 @@ src/
 - Auth: email OTP (6 digits, 600 s), sign-ups disabled, invite-only. Coach requires TOTP; coach
   policies require `(auth.jwt()->>'aal') = 'aal2'`.
 - Edge Functions: `invite-client` (Postgres decides via `invite_client` with the coach's JWT;
-  service key only for creating the sign-in account), `delete-account`, `send-reminders`, `session-reminders`,
+  service key only for creating the sign-in account, and for counting usage), `delete-account`, `send-reminders`, `session-reminders`,
   `calendly-webhook` (HMAC), `sync-calendly`, `ics` (hashed token), `purge-voice-notes` (cron
   secret; voice notes after a withdrawn consent), `voice-note-url` (Postgres names the file via
-  `voice_note_to_play` with the coach's JWT; service key only to sign it, ≤ 600 s). The coach has
+  `voice_note_to_play` with the coach's JWT; service key only to sign it, ≤ 600 s, and to count usage). The coach has
   no direct read on voice-note files. Every function counts its calls (and invite-client its
   emails) through `note_usage` for the coach's usage panel (`usage_summary`, coach at AAL2).
 - pg_cron + pg_net drive scheduled functions; the shared secret lives in Vault.
