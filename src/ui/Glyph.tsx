@@ -171,6 +171,17 @@ const UI = {
       <path d="M6 11.5a6 6 0 0 0 12 0M12 17.5v3" />
     </>
   ),
+  // Grip: two columns of three points, for a row that can be dragged.
+  grip: (
+    <>
+      <circle cx="9" cy="6.5" r="1.25" />
+      <circle cx="15" cy="6.5" r="1.25" />
+      <circle cx="9" cy="12" r="1.25" />
+      <circle cx="15" cy="12" r="1.25" />
+      <circle cx="9" cy="17.5" r="1.25" />
+      <circle cx="15" cy="17.5" r="1.25" />
+    </>
+  ),
   // More: three points in a row, for a practice's details.
   more: (
     <>

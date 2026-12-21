@@ -1308,6 +1308,15 @@ test.describe('client detail', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Ana Ruiz' })).toBeVisible();
   });
 
+  test('links to the client’s programme, and the editor leads back', async ({ page }) => {
+    await openDetail(page, `/coach/clients/${ANA}`);
+    await page.getByRole('link', { name: 'Programme', exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/coach/clients/${ANA}/programme$`));
+    await expect(page.getByRole('heading', { level: 1, name: 'Ana Ruiz’s programme' })).toBeFocused();
+    await page.getByRole('link', { name: 'Back to Ana Ruiz' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Ana Ruiz' })).toBeFocused();
+  });
+
   test('the pre-session brief without consent: who they are and your notes, nothing they logged', async ({
     page,
   }) => {

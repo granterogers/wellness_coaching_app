@@ -883,6 +883,219 @@
     }
   }
 
+  /* Programme editor: each programme a band of rows in the client's order. Three type sizes: the
+     page title, body for names, secondary for the rest. */
+  .programme {
+    max-inline-size: var(--coach-max);
+  }
+  .programme > * {
+    max-inline-size: var(--measure-roster);
+  }
+  .programme-said {
+    min-block-size: var(--leading-secondary);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .programme-section {
+    display: grid;
+    gap: var(--space-4);
+    padding-block-start: var(--space-6);
+    border-block-start: var(--hairline) solid var(--color-rule);
+  }
+  .programme-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--space-4);
+  }
+  .programme-name {
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .programme-kind,
+  .programme-dates {
+    color: var(--color-muted);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .programme-head .btn {
+    margin-inline-start: auto;
+  }
+  .programme-items {
+    display: grid;
+    border-block-start: var(--hairline) solid var(--color-rule);
+  }
+  .programme-item {
+    display: grid;
+    gap: var(--space-4);
+    padding-block: var(--space-3);
+    border-block-end: var(--hairline) solid var(--color-rule);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .programme-item[draggable='true'] {
+    cursor: grab;
+  }
+  /* Where a dragged row lands: an accent rule above it. */
+  .programme-item[data-drop] {
+    box-shadow: inset 0 var(--underline-current) 0 var(--color-accent);
+  }
+  .programme-item-row {
+    display: grid;
+    grid-template-columns: auto auto 1fr auto;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .programme-item-row:not(:has(.programme-grip)) {
+    grid-template-columns: auto 1fr auto;
+  }
+  .programme-grip {
+    color: var(--color-muted);
+  }
+  .programme-tint {
+    display: grid;
+    place-items: center;
+    inline-size: var(--space-12);
+    block-size: var(--space-12);
+    border-radius: var(--radius-control);
+    color: var(--color-ink);
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
+  }
+  .programme-tint[data-tint] {
+    box-shadow: none;
+  }
+  .programme-item-text {
+    display: grid;
+    min-inline-size: 0;
+  }
+  .programme-item-title {
+    color: var(--color-ink);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .programme-item-when {
+    color: var(--color-muted);
+  }
+  .programme-item-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: end;
+    gap: var(--space-1);
+  }
+  .programme-empty {
+    margin: 0;
+  }
+  .programme-add,
+  .programme-new {
+    justify-self: start;
+  }
+  .programme-adding {
+    display: grid;
+    gap: var(--space-4);
+  }
+  .programme-form {
+    display: grid;
+    gap: var(--space-4) var(--space-6);
+    align-items: start;
+  }
+  .programme-days {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+  }
+  .programme-days > legend {
+    inline-size: 100%;
+    margin-block-end: var(--space-2);
+  }
+  .programme-days .field-error {
+    flex-basis: 100%;
+  }
+  .programme-day {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: var(--tap-min);
+  }
+  .programme-actions,
+  .programme-draft-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4);
+  }
+  .programme-actions > span {
+    flex-basis: 100%;
+  }
+  .programme-actions > .field-error,
+  .programme-draft-actions > .field-hint {
+    flex-basis: 100%;
+    margin: 0;
+  }
+  .programme-past > summary {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    min-block-size: var(--tap-min);
+    inline-size: fit-content;
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    cursor: pointer;
+    border-radius: var(--radius-control);
+  }
+  .programme-past > summary::-webkit-details-marker {
+    display: none;
+  }
+  .programme-past ul {
+    display: grid;
+    gap: var(--space-2);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .programme .state {
+    justify-items: start;
+    text-align: start;
+    padding-inline: 0;
+  }
+  .programme .state-title {
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    letter-spacing: normal;
+    font-weight: 600;
+  }
+  .programme .state-body {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  @media (min-width: 64rem) {
+    .programme-form {
+      grid-template-columns: 1fr 1fr;
+    }
+    .programme-wide {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (max-width: 40rem) {
+    .programme-item-row {
+      grid-template-columns: auto 1fr;
+    }
+    .programme-item-row:not(:has(.programme-grip)) {
+      grid-template-columns: auto 1fr;
+    }
+    .programme-grip {
+      display: none;
+    }
+    .programme-item-actions {
+      grid-column: 1 / -1;
+      justify-content: start;
+    }
+  }
+
   /* Coach roster: a dense table (desktop-first), those needing attention first. Two type sizes:
      names in body, everything else secondary. */
   .roster {
@@ -1086,6 +1299,13 @@
     outline-offset: var(--space-1);
     border-radius: var(--radius-control);
   }
+  .client-links {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--space-6);
+    justify-self: start;
+    margin-block-start: calc(var(--space-4) * -1);
+  }
   .client-brief-link {
     justify-self: start;
     color: var(--color-accent);
@@ -1093,7 +1313,6 @@
     text-underline-offset: 0.2em;
     font-size: var(--text-secondary);
     line-height: var(--leading-secondary);
-    margin-block-start: calc(var(--space-4) * -1);
   }
 
   /* The pre-session brief: one reading column where the client page starts, set to print on a

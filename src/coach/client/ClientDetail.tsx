@@ -85,9 +85,14 @@ export function ClientDetail() {
         {name ?? (detail.isPending ? t('coach.client.loading') : t('coach.client.title'))}
       </h1>
       {detail.isSuccess && (
-        <Link to={`/coach/clients/${clientId}/brief`} className="client-brief-link">
-          {t('coach.brief.open')}
-        </Link>
+        <p className="client-links">
+          <Link to={`/coach/clients/${clientId}/brief`} className="client-brief-link">
+            {t('coach.brief.open')}
+          </Link>
+          <Link to={`/coach/clients/${clientId}/programme`} className="client-brief-link">
+            {t('coach.programme.open')}
+          </Link>
+        </p>
       )}
       {body}
     </main>
