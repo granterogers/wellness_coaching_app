@@ -3,9 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { localUserId, signOut } from '@/adapters/auth';
 import type { PushState } from '@/adapters/push';
-
-// Push code loads with this row, not with the app's first screen.
-const push = () => import('@/adapters/push');
+import { PUSH_CHANGED } from '@/adapters/push-device';
 import type { Theme } from '@/app/preferences';
 import { formatLocale, pickLocale, type Locale } from '@/i18n';
 import { consentsByKind, type Consent, type ConsentKind } from '@/shared/consent';
@@ -26,6 +24,9 @@ function timeZones(current: string): string[] {
 }
 
 const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+// Push code loads with the device row, not with the app's first screen.
+const push = () => import('@/adapters/push');
 
 const MESSAGE = { saved: 'me.saved', refused: 'me.refused', failed: 'me.notSaved' } as const;
 
@@ -480,16 +481,21 @@ function DeviceReminders({ say, accountOn }: { say: (key: string) => void; accou
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let live = true;
-    void push()
-      .then((p) => p.pushState(localUserId()))
-      .then((s) => {
-        if (live) setState(s);
-      })
-      .catch(() => {
-        if (live) setState('unsupported');
-      });
+    const read = () => {
+      void push()
+        .then((p) => p.pushState(localUserId()))
+        .then((s) => {
+          if (live) setState(s);
+        })
+        // Push code didn't load (offline before it was cached): the row stays hidden.
+        .catch(() => undefined);
+    };
+    read();
+    // Opening the app re-saves (or drops) this device's subscription; show where that left it.
+    window.addEventListener(PUSH_CHANGED, read);
     return () => {
       live = false;
+      window.removeEventListener(PUSH_CHANGED, read);
     };
   }, []);
   const group = useRef<HTMLDivElement>(null);
@@ -503,8 +509,8 @@ function DeviceReminders({ say, accountOn }: { say: (key: string) => void; accou
           .catch(() => 'failed' as const);
         say(result === 'on' ? 'me.device.turnedOn' : `me.device.${result}`);
         if (result !== 'failed') setState(result);
-        // Blocked: the button goes, so focus stays in the row.
-        if (result === 'blocked') group.current?.focus();
+        // Blocked or unsupported: the button goes, so focus stays in the row.
+        if (result === 'blocked' || result === 'unsupported') group.current?.focus();
       } else if (
         await push()
           .then((p) => p.turnOffPush())

@@ -1,4 +1,7 @@
 import { supabase } from './supabase';
+import { forget, owner, PUSH_CHANGED, setOwner, withTimeout } from './push-device';
+
+export { forgetThisDevice } from './push-device';
 
 /**
  * Web push on this device (brief §9): whether reminders can show here, and turning them on or off.
@@ -15,25 +18,6 @@ import { supabase } from './supabase';
  * else (who left without signing out) is dropped on the next open, never inherited.
  */
 export type PushState = 'unsupported' | 'install-first' | 'blocked' | 'off' | 'on';
-
-const TIMEOUT_MS = 8000;
-const OWNER_KEY = 'grw-push-owner';
-
-function owner(): string | null {
-  try {
-    return localStorage.getItem(OWNER_KEY);
-  } catch {
-    return null;
-  }
-}
-function setOwner(userId: string | null): void {
-  try {
-    if (userId) localStorage.setItem(OWNER_KEY, userId);
-    else localStorage.removeItem(OWNER_KEY);
-  } catch {
-    // Storage unavailable: the next open treats the device as off, which is safe.
-  }
-}
 
 /** Who this page last saved the subscription for (a sync after that is not needed). */
 let syncedFor: string | null = null;
@@ -70,16 +54,6 @@ function appleTab(): boolean {
     (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   return apple && nav.standalone !== true;
 }
-
-const withTimeout = <T>(p: Promise<T>): Promise<T> =>
-  Promise.race([
-    p,
-    new Promise<T>((_, reject) => {
-      setTimeout(() => {
-        reject(new Error('push: no answer'));
-      }, TIMEOUT_MS);
-    }),
-  ]);
 
 async function registration(): Promise<ServiceWorkerRegistration | undefined> {
   return navigator.serviceWorker.getRegistration().catch(() => undefined);
@@ -143,17 +117,6 @@ async function save(sub: PushSubscription): Promise<'saved' | 'refused' | 'faile
   }
 }
 
-/** Tells the server to forget an address. True when it answered. */
-async function forget(endpoint: string): Promise<boolean> {
-  try {
-    const sb = await supabase();
-    const { error } = await withTimeout(Promise.resolve(sb.rpc('forget_push_subscription', { endpoint })));
-    return !error;
-  } catch {
-    return false;
-  }
-}
-
 /** Where reminders stand on this device for `userId` (the signed-in person). */
 export function pushState(userId: string | null): Promise<PushState> {
   return serial(async () => {
@@ -171,12 +134,15 @@ export function pushState(userId: string | null): Promise<PushState> {
  * the server won't take this browser's push service. Nothing is left half done: a subscription the
  * server didn't save is undone.
  */
-export function turnOnPush(userId: string | null): Promise<'on' | 'blocked' | 'failed' | 'unsupported'> {
+export async function turnOnPush(
+  userId: string | null,
+): Promise<'on' | 'blocked' | 'failed' | 'unsupported'> {
+  if (!('Notification' in window) || !userId) return 'failed';
+  // Asked outside the queue: a prompt left open must not hold up anything else (sign-out above all).
+  const permission = await Notification.requestPermission().catch(() => 'default');
+  if (permission === 'denied') return 'blocked';
+  if (permission !== 'granted' || !supported()) return 'failed';
   return serial(async () => {
-    if (!('Notification' in window) || !userId) return 'failed';
-    const permission = await Notification.requestPermission().catch(() => 'default');
-    if (permission === 'denied') return 'blocked';
-    if (permission !== 'granted' || !supported()) return 'failed';
     const reg = await activeRegistration();
     const key = vapidKey();
     if (!reg || !key) return 'failed';
@@ -226,22 +192,6 @@ export function turnOffPush(): Promise<boolean> {
 }
 
 /**
- * On sign-out: the next person on this browser mustn't get these reminders. Best effort and quick
- * (the browser's subscription goes even if the server can't be told; send-reminders drops
- * subscriptions the push service says are gone).
- */
-export function forgetThisDevice(): Promise<void> {
-  return serial(async () => {
-    setOwner(null);
-    const sub = await subscription();
-    if (!sub) return;
-    // Offline or no answer: the unsubscribe below still stops reminders here.
-    await forget(sub.endpoint);
-    await sub.unsubscribe().catch(() => false);
-  });
-}
-
-/**
  * Opening the app with reminders on saves the subscription again: the browser may have renewed it,
  * another account may have saved it in between, or the app's key changed (then it subscribes
  * afresh). A subscription someone else turned on here is dropped instead. Quiet; once per person per
@@ -265,5 +215,8 @@ export function syncPush(userId: string | null): Promise<void> {
     } catch {
       // Offline or no answer: the next open tries again.
     }
+  }).finally(() => {
+    // Anything showing this device's state reads it again (a sync may have re-subscribed or dropped it).
+    window.dispatchEvent(new Event(PUSH_CHANGED));
   });
 }

@@ -111,6 +111,22 @@ test.describe('reminders on this device', () => {
     await expect.poll(() => rpcs.filter((r) => r.name === 'save_push_subscription').length).toBe(1);
     expect(await pushLog(page)).toEqual(['unsubscribed', 'subscribed true 65']);
     await expect(device(page)).toContainText('On. Reminders will come here.');
+    // The old address is forgotten first (it would hold one of the ten places), then the new one saved.
+    expect(rpcs.map((r) => [r.name, r.body.endpoint])).toEqual([
+      ['forget_push_subscription', `${ENDPOINT}-old`],
+      ['save_push_subscription', ENDPOINT],
+    ]);
+  });
+
+  test('a permission prompt left open doesn’t hold up signing out', async ({ page }) => {
+    await fakePush(page, { answer: 'pending' });
+    await routeMe(page);
+    await signIn(page);
+    await page.goto('/me');
+    await device(page).getByRole('button', { name: 'Turn on' }).click();
+    await expect.poll(() => pushLog(page)).toEqual(['asked']);
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await expect(page).toHaveURL(/\/join/);
   });
 
   test('a save that fails says so and leaves nothing half done', async ({ page }) => {
@@ -387,7 +403,7 @@ test.describe('the service worker and a push @core @chromium-only', () => {
         new MessageEvent('message', { data: { type: 'open', url: 'https://evil.example.test/join?x=1' } }),
       );
     });
-    await expect(page).not.toHaveURL(/x=1/);
-    expect(new URL(page.url()).origin).toBe(origin);
+    // Another site's address becomes Today here (and Today, signed out, is the sign-in page).
+    await expect(page).toHaveURL(`${origin}/join`);
   });
 });

@@ -10,8 +10,8 @@ const VAPID = 'BJcAdNKqtZL1HRPXH_LmMSVlIPrl5h0yHsMNTMWZR_7epw1GXgEOw5PzfcbdlcjIi
 
 export interface FakeOptions {
   permission?: NotificationPermission;
-  /** What the browser answers when asked. */
-  answer?: NotificationPermission;
+  /** What the browser answers when asked ('pending': the prompt stays open, unanswered). */
+  answer?: NotificationPermission | 'pending';
   subscribed?: boolean;
   /** No PushManager: a browser without web push. */
   noPush?: boolean;
@@ -42,7 +42,7 @@ export async function fakePush(page: Page, options: FakeOptions = {}): Promise<s
         },
       };
       Object.assign(window, { __push: seen });
-      // Set once per test (not again after a reload or sign-out).
+      // Set once per page session (sign-out clears session storage, so it is set again after it).
       if (ownerId !== null && sessionStorage.getItem('e2e-push-owner-set') === null) {
         sessionStorage.setItem('e2e-push-owner-set', '1');
         localStorage.setItem('grw-push-owner', ownerId);
@@ -54,7 +54,11 @@ export async function fakePush(page: Page, options: FakeOptions = {}): Promise<s
           get permission() {
             return state;
           },
-          requestPermission: () => {
+          requestPermission: (): Promise<NotificationPermission> => {
+            if (answer === 'pending') {
+              log.push('asked');
+              return new Promise(() => undefined);
+            }
             log.push('asked');
             state = answer;
             return Promise.resolve(answer);
@@ -72,8 +76,8 @@ export async function fakePush(page: Page, options: FakeOptions = {}): Promise<s
       let current: object | null = null;
       const keyBytes = (text: string) =>
         Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)).buffer;
-      const subscription = (key: ArrayBuffer) => ({
-        endpoint,
+      const subscription = (key: ArrayBuffer, at = endpoint) => ({
+        endpoint: at,
         options: { userVisibleOnly: true, applicationServerKey: key },
         getKey: (name: string) => (name === 'p256dh' ? bytes(65, 4) : bytes(16, 7)),
         unsubscribe: () => {
@@ -82,7 +86,9 @@ export async function fakePush(page: Page, options: FakeOptions = {}): Promise<s
           return Promise.resolve(true);
         },
       });
-      if (subscribed) current = subscription(oldKey ? bytes(65, 9) : keyBytes(vapid));
+      // A subscription made with an old key has its own address (a new one gets ENDPOINT).
+      if (subscribed)
+        current = oldKey ? subscription(bytes(65, 9), `${endpoint}-old`) : subscription(keyBytes(vapid));
       const registration = {
         active: {},
         pushManager: {

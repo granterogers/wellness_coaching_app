@@ -1,5 +1,6 @@
 import { clear as clearKeyval } from 'idb-keyval';
 import { AUTH_STORAGE_KEY, supabase } from './supabase';
+import { forgetThisDevice } from './push-device';
 
 /**
  * Email + 6-digit code sign-in (brief §5). Sign-ups are off on the server; `shouldCreateUser:
@@ -191,8 +192,7 @@ export async function signOut(
 ): Promise<void> {
   try {
     // While still signed in: the server forgets this browser, so the next person here gets no reminders.
-    // (Push code loads only here and where reminders are shown, not with the app's first screen.)
-    await import('./push').then((push) => push.forgetThisDevice()).catch(() => undefined);
+    await forgetThisDevice().catch(() => undefined);
     const sb = await supabase();
     await sb.auth.signOut({ scope: 'local' });
   } catch {
