@@ -13,6 +13,7 @@ import {
   type SparkDay,
 } from '@/shared/roster';
 import { nextSessions } from '@/shared/sessions';
+import { useMinute } from '../useMinute';
 import { useNextSessions, useRoster } from './data';
 import { CompletionSpark, MoodSpark } from './Spark';
 
@@ -73,7 +74,15 @@ function RosterTable({ entries, caption }: { entries: readonly RosterEntry[]; ca
   const { t } = useTranslation();
   const [ref, overflows] = useOverflows();
   const sessions = useNextSessions();
-  const next = nextSessions(sessions.data ?? [], new Date());
+  const now = useMinute();
+  const next = nextSessions(sessions.data ?? [], now);
+  // While loading, the column says nothing; a failed load says so, never "nothing booked".
+  const nextCell = (id: string) => {
+    const at = next.get(id);
+    if (at !== undefined) return <NextSession at={at} now={now} />;
+    if (sessions.isError) return <span className="roster-none">{t('coach.roster.nextFailed')}</span>;
+    return sessions.isPending ? null : <Dash />;
+  };
   if (entries.length === 0) return null;
   // Only when it scrolls sideways does the table's frame take focus (to be scrolled by keyboard),
   // and then it is a named region; otherwise the table's own caption names it once.
@@ -98,7 +107,7 @@ function RosterTable({ entries, caption }: { entries: readonly RosterEntry[]; ca
         </thead>
         <tbody>
           {entries.map((e) => (
-            <Row key={e.id} entry={e} next={next.get(e.id) ?? null} />
+            <Row key={e.id} entry={e} next={nextCell(e.id)} />
           ))}
         </tbody>
       </table>
@@ -106,7 +115,7 @@ function RosterTable({ entries, caption }: { entries: readonly RosterEntry[]; ca
   );
 }
 
-function Row({ entry: e, next }: { entry: RosterEntry; next: string | null }) {
+function Row({ entry: e, next }: { entry: RosterEntry; next: ReactNode }) {
   const { t, i18n } = useTranslation();
   const locale = formatLocale(i18n.language);
   const status = e.summary.status;
@@ -178,7 +187,7 @@ function Row({ entry: e, next }: { entry: RosterEntry; next: string | null }) {
       <td>
         <LastActive entry={e} />
       </td>
-      <td>{next === null ? <Dash /> : <NextSession at={next} />}</td>
+      <td>{next}</td>
       <td className="roster-num">
         {e.summary.seesLogs ? (
           <span className={e.summary.unheardVoiceNotes === 0 ? 'roster-data roster-none' : 'roster-data'}>
@@ -222,19 +231,27 @@ export function LastActive({ entry: e }: { entry: RosterEntry }) {
   return <>{text.charAt(0).toLocaleUpperCase(locale) + text.slice(1)}</>;
 }
 
-/** When the next session starts, in the coach's own time: "Fri 18 Dec, 11:00". */
-export function NextSession({ at }: { at: string }) {
-  const { i18n } = useTranslation();
+/**
+ * When the next session starts, in the coach's own time, as the client's page writes it:
+ * "Fri 18 Dec 10:00" (with the year when it isn't this year). One under way says so.
+ */
+export function NextSession({ at, now }: { at: string; now: Date }) {
+  const { t, i18n } = useTranslation();
   const locale = formatLocale(i18n.language);
   const when = new Date(at);
-  const day = new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' }).format(
-    when,
-  );
+  const thisYear = when.getFullYear() === now.getFullYear();
+  const day = new Intl.DateTimeFormat(locale, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    ...(thisYear ? {} : { year: 'numeric' }),
+  }).format(when);
   const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(when);
   return (
-    <span className="roster-next">
-      {day}, <span className="roster-data">{time}</span>
-    </span>
+    <time dateTime={at} className="roster-next">
+      <span>{day}</span>{' '}
+      <span>{when.getTime() <= now.getTime() ? t('coach.roster.nextUnderWay', { time }) : time}</span>
+    </time>
   );
 }
 

@@ -1,9 +1,10 @@
 -- The roster's next session (brief §10) stays live: a change to a session sends the same empty
 -- "roster" broadcast as the roster's other tables (20261225000000_roster_pulse.sql), on the topic of
--- the session's own coach, who reads it while they have the person. A session of a deleted link
--- (link_deleted_at set) is out of its coach's sight, so changing it after that sends nothing; the
--- link's deletion pulses on its own. One pulse per coach per statement, none for an update that
--- changed nothing (updated_at aside).
+-- the session's own coach, and only while that coach may read it (as sessions_select_coach): a link
+-- invited, active, paused or ended, and not a deleted link's session (link_deleted_at set, out of
+-- sight even after a new invite to the same person). A withdrawal or a link's deletion pulses on its
+-- own (coach_clients). One pulse per coach per statement, none for an update that changed nothing
+-- (updated_at aside), so a bulk change, or many links deleted in one statement, is one pulse.
 
 create function app.sessions_pulse() returns trigger
 language plpgsql security definer
@@ -23,9 +24,13 @@ begin
       union
       (select to_jsonb(o) - 'updated_at' from old_rows o except select to_jsonb(n) - 'updated_at' from new_rows n)) d;
   end if;
-  -- Both versions of a changed row are in `changed`: the one before a detachment still pulses.
   for coach in
-    select distinct (r ->> 'coach_id')::uuid from unnest(changed) r where r ->> 'link_deleted_at' is null
+    select distinct c.coach
+      from (select distinct (r ->> 'coach_id')::uuid as coach, (r ->> 'client_id')::uuid as client
+              from unnest(changed) r where r ->> 'link_deleted_at' is null) c
+      join public.coach_clients cc
+        on cc.coach_id = c.coach and cc.client_id = c.client
+       and cc.status in ('invited', 'active', 'paused', 'ended')
   loop
     perform realtime.send('{}'::jsonb, 'roster', 'roster:' || coach::text, true);
   end loop;

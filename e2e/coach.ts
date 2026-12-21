@@ -50,8 +50,8 @@ export async function openSignedIn(page: Page, session: object, path = '/coach')
 
 /**
  * The routes every coach test needs: who the user is, their factors and their role, and the
- * roster on the coach home and its live channel (empty unless a test routes its own: later routes
- * win).
+ * roster on the coach home (its rows and its next sessions) and its live channel (empty unless a
+ * test routes its own: later routes win).
  */
 export async function routeCoach(page: Page, { role = 'coach', factors = [] as Factor[] } = {}) {
   const attempted = await blockBackend(page);

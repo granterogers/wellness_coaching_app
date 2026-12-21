@@ -6,6 +6,7 @@ import { localUserId } from '@/adapters/auth';
 import { supabase } from '@/adapters/supabase';
 import { queryClient } from '@/app/queryClient';
 import { buildRoster, type Roster, type RosterRow } from '@/shared/roster';
+import { SESSIONS_ROOT } from '../client/sessions';
 
 /** Coach data is never written to disk (see queryClient: only `client` keys are saved). */
 export const ROSTER_KEY = ['coach', 'roster'] as const;
@@ -178,6 +179,8 @@ export function useNextSessions() {
         .eq('coach_id', coach)
         .eq('status', 'scheduled')
         .gt('ends_at', new Date().toISOString())
+        // Soonest first, so a capped answer (PostgREST's max rows) still holds each next session.
+        .order('starts_at')
         .overrideTypes<{ client_id: string; starts_at: string; ends_at: string }[], { merge: false }>();
       if (error) throw new NextSessionsFailed();
       return data.map((r) => ({ clientId: r.client_id, startsAt: r.starts_at, endsAt: r.ends_at }));
@@ -204,7 +207,7 @@ export function useRosterLive(): void {
         const stop = await joinRosterChannel(sb, coach, () => {
           void queryClient.invalidateQueries({ queryKey: COACH_KEY });
           // A client's sessions on their detail page (kept off the coach key; see client/sessions.ts).
-          void queryClient.invalidateQueries({ queryKey: ['coach-sessions'] });
+          void queryClient.invalidateQueries({ queryKey: SESSIONS_ROOT });
         });
         if (unmounted.signal.aborted) stop();
         else leave = stop;

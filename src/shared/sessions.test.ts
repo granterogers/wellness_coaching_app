@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import {
-  nextSessions,
   awaitsCompletion,
   checkDraft,
   editable,
   instantIn,
   isWallTime,
+  nextSessions,
   pastSessions,
   upcomingSessions,
   wallClockIn,
@@ -280,5 +280,31 @@ describe('nextSessions', () => {
       ['a', at(5)],
       ['b', at(-0.5)],
     ]);
+    // One that ends right now is over.
+    expect(nextSessions([row('d', -1)], NOW).size).toBe(0);
+  });
+
+  it('is the earliest start among those not over, per client, whatever the order', () => {
+    const arbRow = fc.record({
+      clientId: fc.constantFrom('a', 'b', 'c'),
+      startH: fc.integer({ min: -100, max: 100 }),
+      lengthH: fc.integer({ min: 1, max: 8 }),
+    });
+    fc.assert(
+      fc.property(fc.array(arbRow, { maxLength: 15 }), (raw) => {
+        const rows = raw.map((r) => ({
+          clientId: r.clientId,
+          startsAt: at(r.startH),
+          endsAt: at(r.startH + r.lengthH),
+        }));
+        const next = nextSessions(rows, NOW);
+        expect(nextSessions([...rows].reverse(), NOW)).toEqual(next);
+        for (const client of ['a', 'b', 'c']) {
+          const open = rows.filter((r) => r.clientId === client && Date.parse(r.endsAt) > NOW.getTime());
+          const soonest = open.map((r) => r.startsAt).sort()[0];
+          expect(next.get(client)).toBe(soonest);
+        }
+      }),
+    );
   });
 });

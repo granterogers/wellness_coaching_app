@@ -275,15 +275,19 @@ test.describe('roster', () => {
     expect(asked.length).toBe(before + 1);
   });
 
+  // The coach in Kolkata (UTC+05:30), so the coach's own time can't be mistaken for UTC or the
+  // client's zone (every row here is in UTC).
   test.describe('next session', () => {
-    test.use({ timezoneId: 'Europe/London' });
+    test.use({ timezoneId: 'Asia/Kolkata' });
     test('each client’s next session, in the coach’s time; a pulse brings a new one in', async ({ page }) => {
       await page.clock.setFixedTime(new Date(`${TODAY}T12:00:00Z`));
       let sessions = [
-        // Lucía's session under way is her next; Ana's soonest of two; one already over is left out.
+        // Ana's soonest of two; Lucía's under way; Priya's on the next day in Kolkata, not in UTC;
+        // Tomás's already over (left out).
         { client_id: 'ana', starts_at: '2026-12-18T10:00:00Z', ends_at: '2026-12-18T10:50:00Z' },
         { client_id: 'ana', starts_at: '2026-12-22T09:30:00Z', ends_at: '2026-12-22T10:20:00Z' },
         { client_id: 'lucia', starts_at: '2026-12-16T11:30:00Z', ends_at: '2026-12-16T12:20:00Z' },
+        { client_id: 'priya', starts_at: '2026-12-18T23:30:00Z', ends_at: '2026-12-19T00:20:00Z' },
         { client_id: 'tomas', starts_at: '2026-12-16T09:00:00Z', ends_at: '2026-12-16T09:50:00Z' },
       ];
       const askedSessions: string[] = [];
@@ -295,26 +299,58 @@ test.describe('roster', () => {
       await page.reload();
       // (The fixed clock makes Sam's invite new, so the order differs: not what this test is about.)
       await expect(row(page, 'Ana Ruiz')).toBeVisible();
+      await expect(page.getByRole('columnheader', { name: 'Next session' }).first()).toBeVisible();
       const next = (name: string) => row(page, name).locator('td').nth(-2);
-      await expect(next('Ana Ruiz')).toHaveText(/^Fri,? 18 Dec, 10:00$/);
-      await expect(next('Lucía Marín')).toHaveText(/^Wed,? 16 Dec, 11:30$/);
+      await expect(next('Ana Ruiz')).toHaveText(/^Fri,? 18 Dec 15:30$/);
+      await expect(next('Ana Ruiz').locator('time')).toHaveAttribute('datetime', '2026-12-18T10:00:00Z');
+      await expect(next('Lucía Marín')).toHaveText(/^Wed,? 16 Dec 17:00 \(under way\)$/);
+      await expect(next('Priya Shah')).toHaveText(/^Sat,? 19 Dec 05:00$/);
       await expect(next('Tomás Ortega')).toContainText('Nothing to show');
       await expect(next('Mei Chen')).toContainText('Nothing to show');
-      // Only the coach's own scheduled sessions not yet over are asked for.
+      // Only the coach's own scheduled sessions not yet over are asked for, soonest first.
       const url = new URL(askedSessions[0] ?? '');
       expect(url.searchParams.get('coach_id')).toBe(`eq.${COACH_ID}`);
       expect(url.searchParams.get('status')).toBe('eq.scheduled');
       expect(url.searchParams.get('ends_at')).toBe('gt.2026-12-16T12:00:00.000Z');
+      expect(url.searchParams.get('order')).toBe('starts_at.asc');
 
       // A session booked for Mei: the database pulses and the column catches up.
       sessions = [
         ...sessions,
-        { client_id: 'mei', starts_at: '2026-12-17T15:00:00Z', ends_at: '2026-12-17T15:50:00Z' },
+        { client_id: 'mei', starts_at: '2027-01-07T15:00:00Z', ends_at: '2027-01-07T15:50:00Z' },
       ];
       await expect.poll(() => realtime.joins.length).toBeGreaterThan(0);
       realtime.pulse(realtime.joins.at(-1)?.topic ?? '');
-      await expect(next('Mei Chen')).toHaveText(/^Thu,? 17 Dec, 15:00$/);
+      // Next year, so the year shows.
+      await expect(next('Mei Chen')).toHaveText(/^Thu,? 7 Jan 2027 20:30$/);
       expect(attempted).toEqual([]);
+    });
+
+    test('a failed load says so in the column; the roster itself is there', async ({ page }) => {
+      const { attempted } = await openRoster(page);
+      await page.route(`${BACKEND}/rest/v1/sessions*`, json(500, { message: 'down' }));
+      await page.reload();
+      await expect(row(page, 'Ana Ruiz')).toBeVisible();
+      await expect(row(page, 'Ana Ruiz').locator('td').nth(-2)).toHaveText('Couldn’t load', {
+        timeout: 15_000,
+      });
+      await expect(row(page, 'Mei Chen').locator('td').nth(-2)).toHaveText('Couldn’t load');
+      expect(attempted).toEqual([]);
+    });
+
+    test('in Spanish', async ({ page }) => {
+      await page.addInitScript(() => {
+        localStorage.setItem('grw-prefs', JSON.stringify({ locale: 'es' }));
+      });
+      await page.clock.setFixedTime(new Date(`${TODAY}T12:00:00Z`));
+      await openRoster(page);
+      await page.route(
+        `${BACKEND}/rest/v1/sessions*`,
+        json(200, [{ client_id: 'ana', starts_at: '2026-12-18T10:00:00Z', ends_at: '2026-12-18T10:50:00Z' }]),
+      );
+      await page.reload();
+      await expect(page.getByRole('columnheader', { name: 'Próxima sesión' }).first()).toBeVisible();
+      await expect(row(page, 'Ana Ruiz').locator('td').nth(-2)).toHaveText(/^vie,? 18 dic 15:30$/);
     });
   });
 

@@ -30,7 +30,9 @@ class SessionsFailed extends Error {
 
 // Off the ['coach'] key, as private notes are: sessions change here, or (later) through the sync.
 // A status change on this page cancels sessions too, so it refreshes this key (manage.ts).
-export const sessionsKey = (clientId: string) => ['coach-sessions', clientId] as const;
+/** Every client's sessions, as one prefix: the roster's pulse refreshes them (roster/data.ts). */
+export const SESSIONS_ROOT = ['coach-sessions'] as const;
+export const sessionsKey = (clientId: string) => [...SESSIONS_ROOT, clientId] as const;
 
 type NoteEmbed = { body: string } | { body: string }[] | null;
 interface Row {

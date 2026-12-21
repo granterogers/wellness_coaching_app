@@ -938,6 +938,27 @@ test.describe('client detail', () => {
     await expect(page.getByRole('button', { name: 'Mark heard' })).toHaveCount(2);
   });
 
+  test('a pulse also brings in a session booked meanwhile', async ({ page }) => {
+    await page.clock.setFixedTime(SESSION_NOW);
+    const { realtime, sessions } = await openDetail(page, `/coach/clients/${ANA}`);
+    const section = page.getByRole('region', { name: 'Sessions' });
+    await expect(section.getByRole('list').first().getByRole('listitem')).toHaveCount(2);
+    await expect.poll(() => realtime.joined()).toBe(true);
+    // As the Calendly sync will: a booking lands, and the database pulses.
+    sessions.rows.push({
+      id: 's-new',
+      client_id: ANA,
+      starts_at: '2026-12-17T15:00:00.000Z',
+      ends_at: '2026-12-17T15:50:00.000Z',
+      status: 'scheduled',
+      source: 'calendly',
+      meeting_url: null,
+      note: null,
+    });
+    realtime.pulse();
+    await expect(section.getByRole('list').first().getByRole('listitem')).toHaveCount(3);
+  });
+
   test('on a phone nothing scrolls sideways: the twelve weeks fit', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openDetail(page, `/coach/clients/${ANA}`);
