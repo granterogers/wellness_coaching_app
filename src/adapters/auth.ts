@@ -1,4 +1,5 @@
 import { clear as clearKeyval } from 'idb-keyval';
+import { forgetThisDevice } from './push';
 import { AUTH_STORAGE_KEY, supabase } from './supabase';
 
 /**
@@ -190,6 +191,8 @@ export async function signOut(
   },
 ): Promise<void> {
   try {
+    // While still signed in: the server forgets this browser, so the next person here gets no reminders.
+    await forgetThisDevice().catch(() => undefined);
     const sb = await supabase();
     await sb.auth.signOut({ scope: 'local' });
   } catch {

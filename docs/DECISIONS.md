@@ -918,3 +918,23 @@ under its own UID, so a client who adds both gets two events; the button stays, 
 never open that email. It is hidden while a session is under way. Superseded sessions (moved) aren't
 shown; cancelled ones still to come are, muted, with the status first. Booking and rescheduling
 arrive with Calendly (6.5).
+
+## 2026-12-21: Push subscriptions
+
+- **Server-only tables.** Nobody reads a subscription through the API, not even its owner: the browser
+  knows whether it is subscribed, and Me asks the browser. Saving and forgetting go through two
+  caller-only RPCs; a browser saved by another account becomes the caller's (whoever holds the
+  endpoint is signed in there now). Ten devices per person; the oldest goes.
+- **Endpoints are limited to the push services** (FCM, Mozilla, Apple, Windows) by a check
+  constraint, so send-reminders never posts to an address a client made up (no SSRF through push).
+  A new push service means a migration.
+- **Signing out forgets the browser** (server first, then the browser's own subscription), so the
+  next person on a shared device gets no reminders meant for someone else.
+- **Not in Download my data.** A subscription is a browser-issued address with no personal content,
+  and the reminder time and switch already are. The log holds only dates and kinds; send-reminders
+  will keep it short (a later step).
+- **Builds need `VITE_VAPID_PUBLIC_KEY`** (from `scripts/gen-vapid.ts`; the private half goes to the
+  Edge Functions as `VAPID_KEYS_JWK`). Without it, Me says the browser can't show reminders. Test
+  builds use a public key whose private half was thrown away.
+- **Headless Chromium never grants notifications**, so the e2e test of the service worker records
+  what `showNotification` was asked to show, after a real push event delivered over CDP.

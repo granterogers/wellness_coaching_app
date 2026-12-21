@@ -295,7 +295,19 @@
     "deleteConfirm": "Sí, eliminar todo",
     "deleteFailed": "Tu cuenta no se ha eliminado. Inténtalo de nuevo en un momento.",
     "deleteRefused": "Esta cuenta no se puede eliminar aquí.",
-    "deleteUnknown": "No hemos podido confirmar que tu cuenta se haya eliminado. Revisa tu conexión e inténtalo de nuevo."
+    "deleteUnknown": "No hemos podido confirmar que tu cuenta se haya eliminado. Revisa tu conexión e inténtalo de nuevo.",
+    "device": {
+      "title": "Recordatorios en este dispositivo",
+      "on": "Activados. Los recordatorios llegan a este dispositivo.",
+      "off": "Desactivados en este dispositivo.",
+      "turnOn": "Activar aquí",
+      "turnOff": "Desactivar aquí",
+      "blocked": "Las notificaciones de esta app están bloqueadas. Puedes permitirlas en los ajustes del navegador.",
+      "installFirst": "En iPhone y iPad, los recordatorios solo llegan a la app de tu pantalla de inicio. Añádela allí y actívalos aquí.",
+      "unsupported": "Este navegador no puede mostrar recordatorios.",
+      "failed": "No se pudieron activar ahora. Inténtalo de nuevo en un momento.",
+      "offFailed": "No se pudieron desactivar ahora. Inténtalo de nuevo en un momento."
+    }
   },
   "welcome": {
     "title": "Te doy la bienvenida, {{name}}",

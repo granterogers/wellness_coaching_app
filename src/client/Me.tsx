@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { signOut } from '@/adapters/auth';
+import { pushState, turnOffPush, turnOnPush, type PushState } from '@/adapters/push';
 import type { Theme } from '@/app/preferences';
 import { formatLocale, pickLocale, type Locale } from '@/i18n';
 import { consentsByKind, type Consent, type ConsentKind } from '@/shared/consent';
@@ -59,9 +60,12 @@ function MeLoaded({ data }: { data: MeData }) {
   const { t, i18n } = useTranslation();
   // Kept as a key, so the message follows a switch of language. `n` gives each answer a new node,
   // so a second "Saved" is announced too.
-  const [status, setStatus] = useState<{ result: SaveResult; n: number } | null>(null);
+  const [status, setStatus] = useState<{ key: string; n: number } | null>(null);
+  const say = (key: string) => {
+    setStatus((s) => ({ key, n: (s?.n ?? 0) + 1 }));
+  };
   const report = (result: SaveResult) => {
-    setStatus((s) => ({ result, n: (s?.n ?? 0) + 1 }));
+    say(MESSAGE[result]);
   };
   const zoneId = useId();
   const reminderId = useId();
@@ -196,8 +200,10 @@ function MeLoaded({ data }: { data: MeData }) {
           <span>{t('me.reminders')}</span>
         </label>
 
+        <DeviceReminders say={say} />
+
         <p className="field-hint" role="status">
-          {status && <span key={status.n}>{t(MESSAGE[status.result])}</span>}
+          {status && <span key={status.n}>{t(status.key)}</span>}
         </p>
       </section>
 
@@ -457,5 +463,49 @@ function DeleteAccount() {
         {result && result !== 'deleted' && t(DELETE_MESSAGE[result])}
       </p>
     </section>
+  );
+}
+
+/**
+ * Push on this browser (brief §9): its state in plain words and the one action that fits. A problem
+ * is said in the settings' status line (`say`), so the screen keeps one live region for settings.
+ */
+function DeviceReminders({ say }: { say: (key: string) => void }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const [state, setState] = useState<PushState | 'loading'>('loading');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void pushState().then((s) => {
+      if (live) setState(s);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  const act = async (on: boolean) => {
+    setBusy(true);
+    if (on) {
+      const result = await turnOnPush();
+      if (result === 'failed') say('me.device.failed');
+      else setState(result);
+    } else if (await turnOffPush()) setState('off');
+    else say('me.device.offFailed');
+    setBusy(false);
+  };
+  if (state === 'loading') return null;
+  return (
+    <div className="me-row" role="group" aria-labelledby={`${id}-title`}>
+      <span id={`${id}-title`} className="field-label">
+        {t('me.device.title')}
+      </span>
+      <p className="field-hint">{t(`me.device.${state === 'install-first' ? 'installFirst' : state}`)}</p>
+      {(state === 'off' || state === 'on') && (
+        <Button variant="secondary" loading={busy} onClick={() => void act(state === 'off')}>
+          {t(state === 'off' ? 'me.device.turnOn' : 'me.device.turnOff')}
+        </Button>
+      )}
+    </div>
   );
 }

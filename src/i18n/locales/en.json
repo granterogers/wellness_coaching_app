@@ -295,7 +295,19 @@
     "deleteConfirm": "Yes, delete everything",
     "deleteFailed": "Your account wasn’t deleted. Try again in a moment.",
     "deleteRefused": "This account can’t be deleted here.",
-    "deleteUnknown": "We couldn’t confirm your account was deleted. Check your connection and try again."
+    "deleteUnknown": "We couldn’t confirm your account was deleted. Check your connection and try again.",
+    "device": {
+      "title": "Reminders on this device",
+      "on": "On. Reminders come to this device.",
+      "off": "Off on this device.",
+      "turnOn": "Turn on here",
+      "turnOff": "Turn off here",
+      "blocked": "Notifications are blocked for this app. You can allow them in your browser’s settings.",
+      "installFirst": "On iPhone and iPad, reminders come only to the app on your Home Screen. Add it there, then turn them on here.",
+      "unsupported": "This browser can’t show reminders.",
+      "failed": "Couldn’t turn them on just now. Try again in a moment.",
+      "offFailed": "Couldn’t turn them off just now. Try again in a moment."
+    }
   },
   "welcome": {
     "title": "Welcome, {{name}}",
