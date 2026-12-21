@@ -252,7 +252,8 @@
   "nav": {
     "label": "Coach",
     "clients": "Clientes",
-    "library": "Biblioteca"
+    "library": "Biblioteca",
+    "usage": "Uso"
   },
   "library": {
     "title": "Biblioteca de prácticas",
@@ -472,5 +473,31 @@
     "failedRefused": "Su estado ya había cambiado a «{{status}}», así que no se hizo nada.",
     "failedAuth": "No se pudo cambiar con este inicio de sesión. Vuelve a iniciar sesión e inténtalo otra vez.",
     "failedOther": "No se completó. Inténtalo de nuevo."
+  },
+  "usage": {
+    "title": "Uso",
+    "intro": "Lo cerca que está la app de los límites de sus planes gratuitos. Aquí no hay datos de clientes.",
+    "loading": "Cargando las cifras",
+    "offlineTitle": "Estás sin conexión",
+    "offlineBody": "Las cifras se cargarán cuando vuelvas a tener conexión.",
+    "errorTitle": "Las cifras no se cargaron",
+    "errorBody": "Puede ser la conexión. Inténtalo de nuevo en un momento.",
+    "refresh": "Comprobar de nuevo",
+    "of": "{{used}} de {{limit}}",
+    "database": "Base de datos",
+    "databaseNote": "Todo lo que guarda la app, salvo los archivos.",
+    "storage": "Archivos",
+    "storageNote": "Notas de voz.",
+    "emails": "Correos de invitación hoy",
+    "emailsNote": "Este mes: {{used}} de {{limit}}. El límite diario vuelve a empezar a medianoche UTC.",
+    "calls": "Tareas del servidor este mes",
+    "callsNote": "Hoy: {{today}}. Cada invitación enviada y nota de voz escuchada cuenta como una.",
+    "near": "Cerca del límite.",
+    "countedSince": "Correos y tareas del servidor contados desde el {{day}}.",
+    "notCounted": "Aún no se ha contado ningún correo ni tarea del servidor.",
+    "signInCodes": "Los códigos para iniciar sesión salen de la misma cuenta de correo, pero no se cuentan aquí, así que el límite de Resend puede estar más cerca: su panel tiene la cifra completa.",
+    "refreshFailed": "Son las últimas cifras cargadas; no se pudieron actualizar. Inténtalo de nuevo en un momento.",
+    "nearDay": "Cerca del límite de hoy.",
+    "nearMonth": "Cerca del límite del mes."
   }
 }

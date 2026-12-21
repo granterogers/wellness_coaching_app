@@ -281,3 +281,14 @@ false })` gives a client who hasn't been through it. No test or assertion change
   started five days ago is made with the local service key instead of the coach's token (one changed
   line, plus the key read and checked): the coach can no longer start a programme before the client's
   today. Every assertion unchanged.
+- 2026-12-21 · `supabase/tests/030_rls_fuzz.sql` (PR `claude/usage-panel`). The pinned list of RPCs
+  the API roles can call gains `usage_summary` (one changed line, one added): it returns
+  project-wide figures (sizes in whole MiB) to a coach at AAL2 only, accepted with one coach
+  (DECISIONS, "Before a second coach account"), and `039_usage.sql` tests who may call it. The
+  assertion is unchanged.
+- 2026-12-21 · `e2e/points.spec.ts` (PR `claude/usage-panel`). "leaving Today before a card shows
+  keeps it for next time" was flaky on CI: it stops the clock 50 ms after the tick, and the points
+  total updates on timers, so on a slow runner the total could stay at 440 while the clock stood
+  still. The check for "450 points" now moves the stopped clock on 10 ms at a time until it shows
+  (one changed line becomes a poll), far short of the card's 700 ms wait. The assertion and the rest
+  of the test are unchanged.

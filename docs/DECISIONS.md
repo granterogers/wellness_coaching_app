@@ -301,6 +301,10 @@ else may cost money without asking first.
     start. Health-data consent belongs to the person, not the link, so a former client's health
     data would reach a coach whose invite they never saw. Make accepting explicit for anyone who
     has signed in before, and tie consent to the link or ask again when a new link starts.
+  - **The usage panel is project-wide** (2026-12-21, rls-auditor on the usage PR). Any coach at
+    AAL2 reads the whole project's figures, so a second coach would see totals move with the first
+    coach's clients' uploads, purges, invites and plays. Sizes are rounded up to whole MiB so a
+    single upload rarely shows, but counts are exact. Limit `usage_summary` to an owner coach first.
   - **Withdrawn rows never expire.** They keep reading the live profile, and the "nobody else has
     the person" rule reopens once another coach's row is deleted at retention. Time-limit them, or
     delete them at retention.
@@ -817,3 +821,27 @@ including the game settings a later coach chose. Now:
   nothing else; a client is refused before the key is checked (pgTAP 037). As with practices, a
   resend that arrives after the row was deleted (a draft, or an item not yet started, removed from
   another device) brings it back; the editor shows it and it can be removed again.
+
+## 2026-12-21 · Usage panel
+
+- **What it shows** (brief §10, §16): database size (`pg_database_size`) against Supabase Free's
+  500 MB, file storage (the sum of `storage.objects` sizes) against 1 GB, both rounded up to whole
+  MiB, invite emails sent today and this month against Resend Free's 100 a day (reset at 00:00 UTC) and 3,000 a month, and Edge Function
+  calls this month against 500,000. From four fifths of a limit it says which limit is close
+  ("Close to today's limit.", "Close to this month's limit.") in plain text (never red). Sizes are binary, as Supabase reports them.
+- **Counting.** Each Edge Function wraps its handler in `counted()` and calls `note_usage` with the
+  runtime's service key, after the answer (`EdgeRuntime.waitUntil`), so it never slows or fails a
+  request; invite-client also counts each email Resend accepted (a repeated invite that Resend
+  sends once, by its idempotency key, is counted twice: the figure errs high). The function and
+  email names are a fixed list in the table's check, and `scripts/checks/functions-counted.test.ts`
+  fails if a function doesn't count, or isn't on that list. One row per UTC day,
+  kind and function name (`app.usage_counts`, not exposed, RLS on, no grant to the API roles), kept
+  400 days. Counts only: no ids, addresses or request details. A count that can't be written is
+  logged as a status and dropped, so it never fails the request. Preflights answered by the gateway
+  never reach a function, so they aren't counted; the plan's own figure may be a little higher.
+- **Months are calendar months (UTC).** Supabase counts calls per billing cycle, which may start on
+  another day; the panel is a guide, and the Supabase and Resend dashboards hold the exact figures.
+- **Sign-in codes** go through Supabase Auth's SMTP (the same Resend account) and aren't counted;
+  the panel says so. Counting them would need an Auth "send email" hook (not worth it on Free yet).
+- **Reading.** `usage_summary()` is SECURITY DEFINER and answers only a coach at AAL2 (42501
+  otherwise); it is listed in the fuzz's pinned RPCs and tested in pgTAP 039.

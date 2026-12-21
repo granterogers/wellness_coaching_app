@@ -3,8 +3,10 @@
 // only: signing that file, for at most 600 s. Plain fetch: nothing to download at cold start.
 import { corsOrigin, json } from '../_shared/invite.ts';
 import { handleVoiceNoteUrl } from '../_shared/voice_note_url.ts';
+import { counted, makeUsageCounter } from '../_shared/usage.ts';
 
 const env = Deno.env;
+const countUsage = makeUsageCounter(env);
 const SUPABASE_URL = (env.get('SUPABASE_URL') ?? '').replace(/\/+$/, '');
 const ANON_KEY = env.get('SUPABASE_ANON_KEY') ?? '';
 const SERVICE_ROLE_KEY = env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
@@ -51,15 +53,17 @@ async function sign(path: string, expiresIn: number): Promise<string> {
   return body.signedURL as string;
 }
 
-Deno.serve(async (req) => {
-  try {
-    return await handleVoiceNoteUrl(req, {
-      pathFor: pathFor(req.headers.get('authorization') ?? ''),
-      sign,
-      allowedOrigins: ALLOWED_ORIGINS,
-    });
-  } catch (e) {
-    console.error(`voice-note-url: ${e instanceof Error ? e.name : 'error'}`);
-    return json(500, { error: 'try_again' }, corsOrigin(req, ALLOWED_ORIGINS));
-  }
-});
+Deno.serve(
+  counted('voice-note-url', countUsage, async (req) => {
+    try {
+      return await handleVoiceNoteUrl(req, {
+        pathFor: pathFor(req.headers.get('authorization') ?? ''),
+        sign,
+        allowedOrigins: ALLOWED_ORIGINS,
+      });
+    } catch (e) {
+      console.error(`voice-note-url: ${e instanceof Error ? e.name : 'error'}`);
+      return json(500, { error: 'try_again' }, corsOrigin(req, ALLOWED_ORIGINS));
+    }
+  }),
+);

@@ -332,7 +332,12 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       A withdrawn invite goes back to the client list, which says so; sending an invite again is
       the invite form’s resend. `e2e/client-detail.spec.ts` + axe; reviewer and design-critic
       findings folded in (nothing above minor)
-- [ ] Usage panel: database and storage size, emails sent today, function invocations
+- [x] Usage panel (`/coach/usage`): database and file storage size, emails today and this month,
+      server tasks (Edge Function calls) this month, each against its free plan's limit, with a
+      note from four fifths on. Functions count into `app.usage_counts` via `note_usage` (service
+      role); the coach reads `usage_summary` (AAL2). pgTAP 039, Deno unit + integration,
+      `e2e/usage.spec.ts` + axe. DECISIONS 2026-12-21
+- [ ] Count sign-in code emails too (an Auth "send email" hook), if Resend's daily limit gets close
 - [ ] A coach can still add an item to a live programme with a `valid_from` in the past through the
       API (the editor never does): consider the same "client's today or later" rule as programmes
 - [x] Points rules (`src/shared/points.ts`, property tests): points per practice, partial, feeling,

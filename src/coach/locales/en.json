@@ -252,7 +252,8 @@
   "nav": {
     "label": "Coach",
     "clients": "Clients",
-    "library": "Library"
+    "library": "Library",
+    "usage": "Usage"
   },
   "library": {
     "title": "Practice library",
@@ -472,5 +473,31 @@
     "failedRefused": "Their status had already changed to “{{status}}”, so nothing was done.",
     "failedAuth": "That couldn’t be changed from this sign-in. Sign in again, then try once more.",
     "failedOther": "That didn’t go through. Try again."
+  },
+  "usage": {
+    "title": "Usage",
+    "intro": "How close the app is to its free plans’ limits. None of this is client data.",
+    "loading": "Loading the figures",
+    "offlineTitle": "You’re offline",
+    "offlineBody": "The figures load when you’re back online.",
+    "errorTitle": "The figures didn’t load",
+    "errorBody": "It may be the connection. Try again in a moment.",
+    "refresh": "Check again",
+    "of": "{{used}} of {{limit}}",
+    "database": "Database",
+    "databaseNote": "Everything the app keeps, apart from files.",
+    "storage": "File storage",
+    "storageNote": "Voice notes.",
+    "emails": "Invite emails today",
+    "emailsNote": "This month: {{used}} of {{limit}}. The daily limit starts again at midnight UTC.",
+    "calls": "Server tasks this month",
+    "callsNote": "Today: {{today}}. Each invite sent and voice note played is one.",
+    "near": "Close to the limit.",
+    "countedSince": "Emails and server tasks counted since {{day}}.",
+    "notCounted": "No emails or server tasks counted yet.",
+    "signInCodes": "Sign-in codes go through the same email account but aren’t counted here, so Resend’s own limit may be closer: its dashboard has the full number.",
+    "refreshFailed": "These are the last figures loaded; checking again didn’t work. Try again in a moment.",
+    "nearDay": "Close to today’s limit.",
+    "nearMonth": "Close to this month’s limit."
   }
 }

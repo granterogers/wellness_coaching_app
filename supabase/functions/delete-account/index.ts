@@ -6,8 +6,10 @@
 // start. See ../_shared/delete_account.ts for the order of steps.
 import { type Account, handleDeleteAccount } from '../_shared/delete_account.ts';
 import { corsOrigin, json } from '../_shared/invite.ts';
+import { counted, makeUsageCounter } from '../_shared/usage.ts';
 
 const env = Deno.env;
+const countUsage = makeUsageCounter(env);
 const SUPABASE_URL = (env.get('SUPABASE_URL') ?? '').replace(/\/+$/, '');
 const ANON_KEY = env.get('SUPABASE_ANON_KEY') ?? '';
 const SERVICE_ROLE_KEY = env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
@@ -99,15 +101,17 @@ async function deleteUser(id: string): Promise<boolean> {
   return res.status === 404 && body?.error_code === 'user_not_found';
 }
 
-Deno.serve(async (req) => {
-  try {
-    return await handleDeleteAccount(req, {
-      ...asCaller(req.headers.get('authorization') ?? ''),
-      deleteUser,
-      allowedOrigins: ALLOWED_ORIGINS,
-    });
-  } catch (e) {
-    console.error(`delete-account: ${e instanceof Error ? e.name : 'error'}`);
-    return json(500, { error: 'try_again' }, corsOrigin(req, ALLOWED_ORIGINS));
-  }
-});
+Deno.serve(
+  counted('delete-account', countUsage, async (req) => {
+    try {
+      return await handleDeleteAccount(req, {
+        ...asCaller(req.headers.get('authorization') ?? ''),
+        deleteUser,
+        allowedOrigins: ALLOWED_ORIGINS,
+      });
+    } catch (e) {
+      console.error(`delete-account: ${e instanceof Error ? e.name : 'error'}`);
+      return json(500, { error: 'try_again' }, corsOrigin(req, ALLOWED_ORIGINS));
+    }
+  }),
+);

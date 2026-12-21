@@ -262,7 +262,14 @@ test.describe('Points @core', () => {
     // it was never seen and isn't recorded.
     await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 50);
     await card(page, 'Box breathing').click();
-    await expect(pointsLine(page)).toContainText('450 points');
+    // The total updates on timers too, so the stopped clock moves on in small steps until it
+    // shows, far short of the card's wait.
+    await expect
+      .poll(async () => {
+        await page.clock.runFor(10);
+        return pointsLine(page).textContent();
+      })
+      .toContain('450 points');
     await tabs(page).getByRole('link', { name: 'Week' }).click();
     await page.clock.resume();
     await expect(page.getByRole('heading', { level: 1, name: 'Your week' })).toBeVisible();
