@@ -1295,6 +1295,10 @@
     .roster-table th[scope='col']:nth-child(1) {
       inline-size: var(--roster-client-narrow);
     }
+    /* "Por escuchar" needs its own width at the table's narrowest. */
+    .roster-table th[scope='col']:nth-child(8) {
+      inline-size: 5.5rem;
+    }
     .roster-table tr > :first-child {
       position: sticky;
       inset-inline-start: 0;

@@ -249,8 +249,9 @@ export function NextSession({ at, now }: { at: string; now: Date }) {
   const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(when);
   return (
     <time dateTime={at} className="roster-next">
-      <span>{day}</span>{' '}
-      <span>{when.getTime() <= now.getTime() ? t('coach.roster.nextUnderWay', { time }) : time}</span>
+      <span>{day}</span> <span>{time}</span>
+      {/* Free to wrap onto its own line in a narrow column. */}
+      {when.getTime() <= now.getTime() && ` ${t('coach.roster.nextUnderWay')}`}
     </time>
   );
 }

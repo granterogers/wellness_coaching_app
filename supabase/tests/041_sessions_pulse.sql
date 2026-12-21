@@ -2,7 +2,7 @@
 -- once per statement, never another coach, and not for a deleted link's session. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(19);
+select plan(24);
 
 -- Coach X with A (active) and B (active); coach Y with D (active).
 insert into auth.users (id, email) values
@@ -108,7 +108,7 @@ insert into public.coach_clients (coach_id, client_id, status, invited_at) value
 insert into public.coach_clients (coach_id, client_id, status, invited_at, started_on) values
   ('00000000-0000-4000-8000-0000000041c0', '00000000-0000-4000-8000-0000000041a6', 'active', now() - interval '10 days', current_date - 9);
 
--- 10. Only the coach's topic, a private broadcast named roster (the front end listens for that event).
+-- Only the coach's topic, a private broadcast named roster (the front end listens for that event).
 select is(pg_temp.total($$ insert into public.sessions (coach_id, client_id, client_generated_id, starts_at, ends_at) values
   ('00000000-0000-4000-8000-0000000041c0', '00000000-0000-4000-8000-0000000041a6', '00000000-0000-4000-8000-0000000041e1',
    now() + interval '1 day', now() + interval '1 day 50 minutes') $$, '00000000-0000-4000-8000-0000000041c0'),
@@ -117,7 +117,7 @@ select is((select array[event, extension, private::text] from realtime.messages
             where topic = 'roster:00000000-0000-4000-8000-0000000041c0' order by inserted_at desc, id limit 1),
   array['roster', 'broadcast', 'true'], 'it is a private broadcast named roster');
 
--- 12. A withdrawn invite's coach no longer reads its sessions: a later change sends them nothing.
+-- A withdrawn invite's coach no longer reads its sessions: a later change sends them nothing.
 insert into public.sessions (coach_id, client_id, client_generated_id, starts_at, ends_at) values
   ('00000000-0000-4000-8000-0000000041c0', '00000000-0000-4000-8000-0000000041a4', '00000000-0000-4000-8000-0000000041e2',
    now() - interval '2 days', now() - interval '2 days' + interval '50 minutes');
@@ -126,28 +126,56 @@ select is(pg_temp.pulses($$ update public.sessions set meeting_url = 'https://me
   where client_generated_id = '00000000-0000-4000-8000-0000000041e2' $$),
   array[0, 0]::bigint[], 'a withdrawn invite''s session changing sends nothing');
 
--- 13. A session of a pair with no link at all (e.g. a Calendly booking the sync files before the invite).
+-- A session of a pair with no link at all (e.g. a Calendly booking the sync files before the invite).
 select is(pg_temp.pulses($$ insert into public.sessions (coach_id, client_id, starts_at, ends_at) values
   ('00000000-0000-4000-8000-0000000041c0', '00000000-0000-4000-8000-0000000041a5', now() + interval '1 day', now() + interval '1 day 1 hour') $$),
   array[0, 0]::bigint[], 'a session the coach can''t read (no link) sends nothing');
 
--- 14. A deleted link's sessions stay out of sight after a new invite to the same person.
+-- A deleted link's sessions stay out of sight after a new invite to the same person.
 insert into public.coach_clients (coach_id, client_id, status, invited_at) values
   ('00000000-0000-4000-8000-0000000041c0', '00000000-0000-4000-8000-0000000041a2', 'invited', now());
 select is(pg_temp.pulses($$ update public.sessions set meeting_url = 'https://meet.example.test/again'
   where client_generated_id = '00000000-0000-4000-8000-0000000041d2' $$),
   array[0, 0]::bigint[], 'a deleted link''s session sends nothing, even once the person is invited again');
 
--- 15. Delete path: the trigger exists and pulses (sessions are deleted only by cascade, but the trigger must fire).
+-- Delete path: the trigger exists and pulses (sessions are deleted only by cascade, but the trigger must fire).
 select is(pg_temp.pulses($$ delete from public.sessions where client_generated_id = '00000000-0000-4000-8000-0000000041e1' $$),
   array[1, 0]::bigint[], 'deleting a session the coach reads pulses');
 
--- 16-17. Account deletion: bounded, and only the coach's topic.
+-- An invited link's coach reads its sessions: a change pulses them.
+select is(pg_temp.pulses($$ insert into public.sessions (coach_id, client_id, client_generated_id, starts_at, ends_at) values
+  ('00000000-0000-4000-8000-0000000041c0', '00000000-0000-4000-8000-0000000041a2', '00000000-0000-4000-8000-0000000041e3',
+   now() + interval '4 days', now() + interval '4 days 50 minutes') $$),
+  array[1, 0]::bigint[], 'a session under an invited link pulses its coach');
+-- A paused link's coach reads its sessions too.
+update public.coach_clients set status = 'paused' where client_id = '00000000-0000-4000-8000-0000000041a1';
+select is(pg_temp.pulses($$ update public.sessions set meeting_url = 'https://meet.example.test/paused'
+  where client_generated_id = '00000000-0000-4000-8000-0000000041d1' $$),
+  array[1, 0]::bigint[], 'a session under a paused link pulses its coach');
+-- The link must be the session's own coach's: another coach's link with the person doesn't count.
+select is(pg_temp.pulses($$ insert into public.sessions (coach_id, client_id, starts_at, ends_at) values
+  ('00000000-0000-4000-8000-0000000041c1', '00000000-0000-4000-8000-0000000041a1', now() + interval '5 days', now() + interval '5 days 1 hour') $$),
+  array[0, 0]::bigint[], 'a coach with no link of their own to the person gets nothing, though another coach has them');
+-- Withdrawing an invite that cancels a session still to come: only the link's pulse.
+insert into auth.users (id, email) values ('00000000-0000-4000-8000-0000000041a7', 'v@spulse.example.test');
+insert into public.profiles (id, role, full_name, timezone) values ('00000000-0000-4000-8000-0000000041a7', 'client', 'V', 'Europe/London');
+insert into public.coach_clients (coach_id, client_id, status, invited_at) values
+  ('00000000-0000-4000-8000-0000000041c0', '00000000-0000-4000-8000-0000000041a7', 'invited', now() - interval '1 day');
+insert into public.sessions (coach_id, client_id, starts_at, ends_at) values
+  ('00000000-0000-4000-8000-0000000041c0', '00000000-0000-4000-8000-0000000041a7', now() + interval '1 day', now() + interval '1 day 1 hour');
+select is(pg_temp.pulses($$ select public.set_client_status('00000000-0000-4000-8000-0000000041a7', 'withdrawn') $$,
+  '00000000-0000-4000-8000-0000000041c0'), array[1, 0]::bigint[],
+  'withdrawing an invite: one pulse for the link, none for the sessions it cancelled');
+-- Deleting an open link with sessions: only the link's pulse (the detach runs after the row is gone).
+select is(pg_temp.pulses($$ delete from public.coach_clients where client_id = '00000000-0000-4000-8000-0000000041a2' $$),
+  array[1, 0]::bigint[], 'deleting a link: one pulse for the link, none for the sessions it detached');
+
+-- Account deletion: bounded, and only the coach's topic.
 insert into public.sessions (coach_id, client_id, starts_at, ends_at)
   select '00000000-0000-4000-8000-0000000041c0', '00000000-0000-4000-8000-0000000041a6', now() + i * interval '1 day', now() + i * interval '1 day' + interval '1 hour'
     from generate_series(1, 20) i;
-select cmp_ok(pg_temp.total($$ delete from auth.users where id = '00000000-0000-4000-8000-0000000041a6' $$),
-  '<=', 2::bigint, 'a client deleting their account with 20 sessions sends at most two messages');
+select is(pg_temp.total($$ delete from auth.users where id = '00000000-0000-4000-8000-0000000041a6' $$),
+  1::bigint, 'a client deleting their account with 20 sessions sends one message');
 select is(pg_temp.pulses($$ delete from auth.users where id = '00000000-0000-4000-8000-0000000041a5' $$),
   array[0, 0]::bigint[], 'deleting an account whose sessions no coach reads sends nothing');
 

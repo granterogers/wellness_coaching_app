@@ -41,7 +41,7 @@
     "colLastActive": "Última actividad",
     "colNext": "Próxima sesión",
     "nextFailed": "No se ha podido cargar",
-    "nextUnderWay": "{{time}} (en curso)",
+    "nextUnderWay": "(en curso)",
     "colVoice": "Por escuchar",
     "unnamed": "Sin nombre aún",
     "status": {
