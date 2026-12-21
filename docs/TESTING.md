@@ -62,8 +62,9 @@ open and with consent.
   decide (a keyed write also passes the select policies, which would hide a write-only mistake).
   Nobody touches more rows than the oracle lets them write.
 - RPCs: the read RPCs say nothing about a client to anyone not coaching them, and `export_my_data`
-  names nobody else; each write RPC (status, rest allowance, game settings, health seen, voice note heard, voice note to play, tick) is
-  tried by every actor on every client and must succeed exactly when the oracle says so.
+  names nobody else; each write RPC (status, rest allowance, game settings, health seen, voice note
+  heard, voice note to play, tick, programme item revised or ended, programme started) is tried by
+  every actor on every client and must succeed exactly when the oracle says so.
 - Controls: clients and the coach read their own rows through the same queries; owners and the coach
   write through the same statements (the list of writes that go only through an RPC, or are
   append-only, is pinned); allowed forged rows land; every refusal is a permission, constraint or
@@ -123,6 +124,13 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
   first's lock, then returns the same `invited_at`, so both emails carry one idempotency key.
 - `set_game_settings` vs ending the link (2026-12-18): the ending waits for the settings write, and
   the link keeps the settings just written (`ended_*`).
+- `start_programme` vs ending the link (2026-12-21): a start first makes the ending wait for its
+  link lock, and the ending then ends the programme just started; an ending first makes the start
+  wait, then refuses it (42501) and the draft stays a draft.
+- `revise_programme_item` vs itself on one started item (2026-12-21): the second waits for the row
+  lock, then sees the version already stopping tomorrow and fails with 23514.
+- `start_programme` vs itself, two drafts of one client (2026-12-21): the second waits, then fails
+  on the one-live-programme index (23505).
 - `invite_client` (resend) vs the client's first sign-in (2026-12-15): the sign-in waits for the
   resend, then activates; a resend after that returns `active`.
 

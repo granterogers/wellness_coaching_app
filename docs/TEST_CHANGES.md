@@ -267,3 +267,8 @@ false })` gives a client who hasn't been through it. No test or assertion change
   change Nuno makes after his link ends. Each old policy, put back, fails the read check.
 - 2026-12-18 · `supabase/tests/032_roster_pulse.sql` (same PR). `plan` 39 → 40 for one added test: an
   ended link's coach hears nothing of a reminders change (one changed line).
+- 2026-12-21 · `supabase/tests/030_rls_fuzz.sql` (PR `claude/programme-rpcs`). Three new write RPCs
+  (`revise_programme_item`, `end_programme_item`, `start_programme`) are fuzzed like the others: the
+  list of write RPCs tried and the pinned list of callable RPCs each name them (two changed lines),
+  and the oracle's `case` gains their rules before its `end` (lines added). Every existing case and
+  assertion unchanged.
