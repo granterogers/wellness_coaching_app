@@ -145,6 +145,9 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
 - adding a session vs the client deleting their account (2026-12-21): the session's write locks
   the client's profile before the link, in the deletion's order, so one waits for the other and
   neither deadlocks (40P01).
+- `calendly_apply` (a new booking) vs ending the link (2026-12-21): a booking first makes the ending
+  wait for its link lock, and the ending then cancels it; an ending first makes the booking wait, and
+  it is then unmatched (no session).
 - `claim_reminders` vs itself at the same instant (2026-12-21): the second waits about as long as
   the first's transaction stays open, then claims nothing; the log holds one row.
 - `invite_client` (resend) vs the client's first sign-in (2026-12-15): the sign-in waits for the
