@@ -632,3 +632,151 @@ Deno.test(
     assertEquals(logged, ['sync-calendly: 4 requests, 1 events (0 unchanged), linked 0, hook ok, created 1']);
   },
 );
+
+// The app's cancelled sessions (calendly_sync_start's cancel), on the token owner's link.
+import { CANCEL_REASON, type LinkRow, MAX_CANCELS } from './calendly.ts';
+const withCancel = (cancel: string[]): LinkRow => ({
+  booking_url: LINK,
+  event_type_uri: ET,
+  known: {},
+  cancel,
+});
+
+Deno.test('a booking the app cancelled is cancelled in Calendly while it is still active there', async () => {
+  const one = { invitees_counter: { total: 1, active: 1, limit: 1 } };
+  const s = syncDeps(
+    {
+      ...basics,
+      [`GET ${API}/scheduled_events?`]: () =>
+        page([
+          { ...event('1'), ...one },
+          { ...event('2'), ...one, status: 'canceled' },
+          { ...event('3'), invitees_counter: { total: 2, active: 2, limit: 2 } },
+          { ...event('4') },
+          { ...event('5'), ...one },
+        ]),
+      [`POST ${API}/scheduled_events/EV1/cancellation`]: () => ({ status: 201, body: {} }),
+      [`GET ${API}/scheduled_events/EV`]: () => page([invitee('x')]),
+    },
+    withCancel([1, 2, 3, 4].map((n) => `${API}/scheduled_events/EV${n}`)),
+  );
+  const r = await syncCalendly(s.deps, opts);
+  assertEquals([r.cancelled, r.cancelFailed], [1, 0]);
+  assertEquals(
+    s.calls.filter((c) => c.startsWith('POST')),
+    [`POST ${API}/scheduled_events/EV1/cancellation`],
+    'only the active one-to-one event the app cancelled',
+  );
+  assertEquals(s.bodies, [{ reason: CANCEL_REASON }]);
+  assertEquals(
+    s.calls.filter((c) => c.includes('/invitees')).map((c) => c.split('/')[4]),
+    ['EV2', 'EV3', 'EV4', 'EV5'],
+    'the cancelled one isn’t asked about; the others sync as before (EV3 has someone else on it, EV4 no count)',
+  );
+});
+
+Deno.test(
+  'a failed cancellation is counted, logged and tried again next run; the sync carries on',
+  async () => {
+    const logged: string[] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => logged.push(args.join(' '));
+    try {
+      const s = syncDeps(
+        {
+          ...basics,
+          [`GET ${API}/scheduled_events?`]: () =>
+            page([{ ...event('1'), invitees_counter: { active: 1, limit: 1 } }, event('2')]),
+          [`POST ${API}/scheduled_events/EV1/cancellation`]: () => ({
+            status: 403,
+            body: { title: 'x@example.test' },
+          }),
+          [`GET ${API}/scheduled_events/EV2/invitees`]: () => page([invitee('2')]),
+        },
+        withCancel([`${API}/scheduled_events/EV1`]),
+      );
+      const r = await syncCalendly(s.deps, opts);
+      assertEquals([r.cancelled, r.cancelFailed, r.events, r.outcomes], [0, 1, 1, { created: 1 }]);
+      assert(!logged.join(' ').includes('example.test'), 'nothing Calendly sent is logged');
+    } finally {
+      console.error = original;
+    }
+  },
+);
+
+Deno.test('the run’s log line says what was cancelled', async () => {
+  const logged: string[] = [];
+  const original = console.log;
+  console.log = (...args: unknown[]) => logged.push(args.join(' '));
+  try {
+    const s = syncDeps(
+      {
+        ...basics,
+        [`GET ${API}/scheduled_events?`]: () =>
+          page([{ ...event('1'), invitees_counter: { active: 1, limit: 1 } }]),
+        [`POST ${API}/scheduled_events/EV1/cancellation`]: () => ({ status: 201, body: {} }),
+      },
+      withCancel([`${API}/scheduled_events/EV1`]),
+    );
+    const res = await handleSync(
+      new Request('http://local/sync-calendly', { method: 'POST', headers: { 'x-cron-secret': SECRET } }),
+      { secret: SECRET, deps: s.deps, ...opts },
+    );
+    assertEquals(res.status, 200);
+    assertEquals(logged, [
+      'sync-calendly: 4 requests, 0 events (0 unchanged), cancelled 1 (0 failed), linked 0, hook ok, no bookings',
+    ]);
+  } finally {
+    console.log = original;
+  }
+});
+
+Deno.test('a group event with someone else still booked is never cancelled', async () => {
+  const s = syncDeps(
+    {
+      ...basics,
+      [`GET ${API}/scheduled_events?`]: () =>
+        page([{ ...event('1'), invitees_counter: { total: 2, active: 1, limit: 4 } }]),
+      [`GET ${API}/scheduled_events/EV1/invitees`]: () => page([invitee('1')]),
+    },
+    withCancel([`${API}/scheduled_events/EV1`]),
+  );
+  const r = await syncCalendly(s.deps, opts);
+  assertEquals(
+    s.calls.filter((c) => c.startsWith('POST')),
+    [],
+  );
+  assertEquals([r.cancelled, r.events], [0, 1]);
+});
+
+Deno.test('cancellations that fail, or are many, leave the bookings their turn', async () => {
+  const original = console.error;
+  console.error = () => {};
+  try {
+    const many = Array.from({ length: 42 }, (_, i) => `${i + 1}`);
+    const one = { invitees_counter: { total: 1, active: 1, limit: 1 } };
+    const routes = (status: number) => ({
+      ...basics,
+      [`GET ${API}/scheduled_events?`]: () =>
+        page([...many.map((n) => ({ ...event(n), ...one })), event('99')]),
+      [`POST ${API}/scheduled_events/EV`]: () => ({ status, body: {} }),
+      [`GET ${API}/scheduled_events/EV99/invitees`]: () => page([invitee('99')]),
+    });
+    const cancel = many.map((n) => `${API}/scheduled_events/EV${n}`);
+
+    const refused = syncDeps(routes(403), withCancel(cancel));
+    const r1 = await syncCalendly(refused.deps, opts);
+    assertEquals([r1.cancelled, r1.cancelFailed, r1.outcomes, r1.more], [0, 1, { created: 1 }, false]);
+    assertEquals(
+      refused.calls.filter((c) => c.startsWith('POST')).length,
+      1,
+      'the first refusal stops the rest',
+    );
+
+    const fine = syncDeps(routes(201), withCancel(cancel));
+    const r2 = await syncCalendly(fine.deps, opts);
+    assertEquals([r2.cancelled, r2.outcomes, r2.more], [MAX_CANCELS, { created: 1 }, false]);
+  } finally {
+    console.error = original;
+  }
+});

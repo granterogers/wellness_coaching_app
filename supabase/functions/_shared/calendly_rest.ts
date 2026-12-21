@@ -47,6 +47,9 @@ export function calendlyRest(supabaseUrl: string, serviceKey: string) {
       booking_url: r.booking_url,
       event_type_uri: typeof r.event_type_uri === 'string' ? r.event_type_uri : null,
       known,
+      cancel: Array.isArray(r.cancel)
+        ? r.cancel.filter((u: unknown): u is string => typeof u === 'string')
+        : [],
     };
   };
   const setEventType = async (coach: string, eventTypeUri: string): Promise<void> => {

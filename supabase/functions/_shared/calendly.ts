@@ -14,6 +14,11 @@ export const MAX_REQUESTS = 45;
 export const SYNC_BUDGET_MS = 60_000;
 export const SYNC_DAYS = 60;
 export const EVENTS = ['invitee.created', 'invitee.canceled'] as const;
+/** What Calendly tells the invitee when the app cancels a booking: both languages, no client data. */
+export const CANCEL_REASON =
+  'Cancelled by your coach in the coaching app. / Cancelada por tu coach en la app.';
+/** At most this many cancellations a run, so the bookings themselves always get their turn. */
+export const MAX_CANCELS = 10;
 
 const EVENT_URI = /^https:\/\/api\.calendly\.com\/scheduled_events\/[A-Za-z0-9_-]{1,100}$/;
 const SUBSCRIPTION_URI = /^https:\/\/api\.calendly\.com\/webhook_subscriptions\/[A-Za-z0-9_-]{1,100}$/;
@@ -189,6 +194,8 @@ export interface LinkRow {
   booking_url: string;
   event_type_uri: string | null;
   known: Record<string, Known>;
+  /** Events of sessions still to come that the app cancelled (coaching ended, an invite withdrawn or deleted). */
+  cancel?: string[];
 }
 
 export interface CalendlyResponse {
@@ -212,6 +219,9 @@ export interface SyncResult {
   events: number;
   /** Events Postgres already has as Calendly shows them: their invitees aren't asked for. */
   unchanged: number;
+  /** Events the app had cancelled, cancelled in Calendly this run (and failures doing so). */
+  cancelled: number;
+  cancelFailed: number;
   outcomes: Record<string, number>;
   more: boolean;
 }
@@ -265,6 +275,8 @@ export async function syncCalendly(
     hook: 'skipped',
     events: 0,
     unchanged: 0,
+    cancelled: 0,
+    cancelFailed: 0,
     outcomes: {},
     more: false,
   };
@@ -350,17 +362,38 @@ export async function syncCalendly(
       const from = new Date(started).toISOString();
       const to = new Date(started + SYNC_DAYS * 86_400_000).toISOString();
       const events: Json[] = [];
+      const cancel = new Set(link.cancel ?? []);
+      const toCancel: string[] = [];
       await list(
         `${API}/scheduled_events?user=${encodeURIComponent(user)}&min_start_time=${from}&max_start_time=${to}` +
           '&sort=start_time:asc&count=100',
         (ev) => {
           if (str(ev.event_type) === type && EVENT_URI.test(str(ev.uri) ?? '')) {
-            if (alreadyHas(link.known[str(ev.uri) as string], ev)) result.unchanged++;
+            const uri = str(ev.uri) as string;
+            // The app cancelled it and Calendly still has it, as a one-person event with its one
+            // invitee: cancel it there. Never an event that can hold anyone else (a group event).
+            const count = obj(ev.invitees_counter);
+            if (ev.status === 'active' && cancel.has(uri) && count.limit === 1 && count.active === 1)
+              toCancel.push(uri);
+            else if (alreadyHas(link.known[uri], ev)) result.unchanged++;
             else events.push(ev);
           }
           return Promise.resolve();
         },
       );
+      for (const uri of toCancel.slice(0, MAX_CANCELS)) {
+        try {
+          await call('POST', `${uri}/cancellation`, { reason: CANCEL_REASON });
+          result.cancelled++;
+        } catch (e) {
+          if (e instanceof Spent) throw e;
+          // Tried again next run (it is still cancelled in the app and active in Calendly). One
+          // failure stops the rest this run: a token without the scope would fail them all.
+          result.cancelFailed++;
+          logFailure('sync-calendly (cancel)', e);
+          break;
+        }
+      }
       for (const ev of events) {
         await list(`${ev.uri}/invitees?count=100`, async (invitee) => {
           try {
@@ -407,6 +440,10 @@ export async function handleSync(
     const result = await syncCalendly(deps, { coachId, hookUrl, signingKey });
     console.log(
       `sync-calendly: ${result.requests} requests, ${result.events} events (${result.unchanged} unchanged), ` +
+        // Said only when there was something to cancel.
+        (result.cancelled + result.cancelFailed > 0
+          ? `cancelled ${result.cancelled} (${result.cancelFailed} failed), `
+          : '') +
         `linked ${result.linked}, hook ${result.hook}, ` +
         `${
           Object.entries(result.outcomes)

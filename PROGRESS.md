@@ -420,11 +420,14 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       (`20270108000000_booking_link_found.sql`, pgTAP 045); the coach's page says when it hasn't after
       35 minutes. Moving or cancelling a Calendly booking stays in Calendly's own email (said beside a
       Calendly session; the app stores no reschedule links). Not done: a confirm step on Remove link
-- [ ] Phase 6.5c: cancel the Calendly booking too when coaching ends (today only the app's copy is
-      cancelled; needs the coach's token server-side, `POST /scheduled_events/{uuid}/cancellation`)
+- [x] Phase 6.5c: a Calendly session the app cancels (coaching ended, an invite withdrawn or deleted)
+      is cancelled in Calendly by the next sync (`20270109000000_calendly_cancel.sql`, pgTAP 046, Deno
+      tests): only while Calendly still has it active with its one invitee. A deleted account's
+      bookings are not cancelled (they're forgotten; the coach cancels in Calendly)
 - Before go-live (Calendly): deploy `calendly-webhook` and `sync-calendly`; Supabase secrets
   `CALENDLY_TOKEN` (the coach's personal access token, with users:read, event_types:read,
-  webhooks:read, webhooks:write and scheduled_events:read if Calendly asks for scopes),
+  webhooks:read, webhooks:write, scheduled_events:read and scheduled_events:write if Calendly asks
+  for scopes),
   `CALENDLY_SIGNING_KEY` (32+ random characters) and `CALENDLY_COACH_ID` (the coach's user id); the
   coach pastes their booking link in the app (a secret event type). Check a real booking, reschedule
   and cancellation arrive (the first real test of Calendly's payloads, written from its docs), and that
