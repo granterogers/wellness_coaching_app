@@ -1,10 +1,11 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { useRef } from 'react';
 import { localUserId } from '@/adapters/auth';
 import { supabase } from '@/adapters/supabase';
 import { queryClient } from '@/app/queryClient';
 import { CADENCES, TIMES_OF_DAY, type ScheduleItem, type ScheduleProgramme } from '@/shared/cadence';
-import type { ItemRow } from '@/shared/programme';
-import { asLocalDate } from '@/shared/time';
+import { editorItems, type ItemRow } from '@/shared/programme';
+import { asLocalDate, type LocalDate } from '@/shared/time';
 import { LIBRARY_KEY } from '../library/data';
 import { COACH_KEY } from '../roster/data';
 
@@ -144,7 +145,18 @@ export type ProgrammeDetails = { title: string; starts_on: string; ends_on: stri
 export function useSaveProgramme(clientId: string) {
   return useMutation({
     networkMode: 'always',
-    mutationFn: async ({ id, isNew, details }: { id: string; isNew: boolean; details: ProgrammeDetails }) => {
+    mutationFn: async ({
+      id,
+      isNew,
+      details,
+      before,
+    }: {
+      id: string;
+      isNew: boolean;
+      details: ProgrammeDetails;
+      /** The details as the editor shows them, for an existing programme. */
+      before?: ProgrammeDetails;
+    }) => {
       const sb = await supabase();
       if (isNew) {
         const coach = localUserId();
@@ -155,7 +167,15 @@ export function useSaveProgramme(clientId: string) {
         if (!res.error) return;
         if (res.error.code !== '23505') throw new ProgrammeFailed('add', reasonOf(res.error));
       }
-      const res = await sb.from('programmes').update(details, { count: 'exact' }).eq('id', id);
+      // Only what changed: a save that leaves the start alone doesn't take the link's lock
+      // (programmes_lock_link) or move any practice.
+      const changed = before
+        ? Object.fromEntries(
+            Object.entries(details).filter(([k, v]) => before[k as keyof ProgrammeDetails] !== v),
+          )
+        : details;
+      if (Object.keys(changed).length === 0) return;
+      const res = await sb.from('programmes').update(changed, { count: 'exact' }).eq('id', id);
       if (res.error) throw new ProgrammeFailed('save', reasonOf(res.error));
       if (res.count !== 1) throw new ProgrammeFailed('save', 'refused');
     },
@@ -282,10 +302,12 @@ export function useEndItem(clientId: string) {
  * Writes a new order: one update per item whose place changed. The list shows the new order at
  * once; if any update fails, the refetch puts back what the database holds. Moves go one at a time
  * (one scope per client), so a quick second press never mixes with the first, and the list is
- * refetched only after the last.
+ * refetched only after the last. A move queued behind one that failed isn't written: it was
+ * worked out from an order the database never took.
  */
 export function useReorder(clientId: string) {
   const mutationKey = ['programme-reorder', clientId];
+  const blocked = useRef<Error | null>(null);
   return useMutation({
     mutationKey,
     scope: { id: `programme-reorder-${clientId}` },
@@ -296,6 +318,7 @@ export function useReorder(clientId: string) {
       programmeId: string;
       updates: { id: string; sortOrder: number }[];
     }) => {
+      if (blocked.current !== null) throw blocked.current;
       const sb = await supabase();
       const results = await Promise.all(
         updates.map((u) =>
@@ -317,6 +340,23 @@ export function useReorder(clientId: string) {
           },
       );
     },
-    onSettled: () => (queryClient.isMutating({ mutationKey }) <= 1 ? settle(clientId) : undefined),
+    onError: (error) => {
+      blocked.current ??= error;
+    },
+    onSettled: () => {
+      if (queryClient.isMutating({ mutationKey }) > 1) return undefined;
+      blocked.current = null;
+      return settle(clientId);
+    },
   });
+}
+
+/**
+ * Whether the editor shows `itemId` in the programmes held now. A write's promise settles once
+ * its refetch has landed but before the page is drawn again, so this tells whether its row is
+ * about to go.
+ */
+export function shownNow(clientId: string, programme: EditorProgramme, latest: LocalDate, itemId: string) {
+  const data = queryClient.getQueryData<ClientProgrammes>(programmesKey(clientId));
+  return data !== undefined && editorItems(data.items, programme, latest).some((i) => i.id === itemId);
 }

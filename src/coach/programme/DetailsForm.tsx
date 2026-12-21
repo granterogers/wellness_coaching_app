@@ -67,6 +67,9 @@ export function DetailsForm({
             id: programme?.id ?? newId,
             isNew: programme === null,
             details: { title, starts_on: draft.startsOn, ends_on: draft.endsOn },
+            ...(programme && {
+              before: { title: programme.title, starts_on: programme.startsOn, ends_on: programme.endsOn },
+            }),
           })
           .then(
             () => {

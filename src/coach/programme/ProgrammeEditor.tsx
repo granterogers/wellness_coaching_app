@@ -23,6 +23,7 @@ import { EmptyState, ErrorState, OfflineBadge, Skeleton } from '@/ui/States';
 import { usePractices } from '../library/data';
 import { useRoster } from '../roster/data';
 import {
+  shownNow,
   useAddItem,
   useDeleteDraft,
   useEndItem,
@@ -65,7 +66,6 @@ type Context = {
  * are listed. For an ended link everything is read-only.
  */
 const ignore = () => undefined;
-const newIds = () => ({ id: crypto.randomUUID(), revise: crypto.randomUUID() });
 
 export function ProgrammeEditor() {
   const { clientId = '' } = useParams();
@@ -83,7 +83,7 @@ export function ProgrammeEditor() {
   const queries = [roster, programmes, practices];
   const pending = queries.some((q) => q.isPending);
   // Only a first load that failed: a refresh that fails keeps what is on the page (an open form
-  // included) and says it is offline.
+  // included) and says it may be out of date.
   const failed = queries.find((q) => q.isError && q.data === undefined);
   useEffect(() => {
     heading.current?.focus();
@@ -138,8 +138,14 @@ export function ProgrammeEditor() {
     const locale = formatLocale(i18n.language);
     body = (
       <>
-        {queries.some((q) => q.fetchStatus === 'paused' || q.isError) && (
+        {queries.some((q) => q.fetchStatus === 'paused') ? (
           <OfflineBadge label={t('coach.programme.offlineTitle')} />
+        ) : (
+          queries.some((q) => q.isError) && (
+            <p className="client-sub" role="status">
+              {t('coach.programme.stale')}
+            </p>
+          )
         )}
         {!ctx.editable && <p className="client-sub">{t('coach.programme.readOnly')}</p>}
         {live ? (
@@ -266,9 +272,15 @@ function ProgrammeSection({ programme, ctx }: { programme: EditorProgramme; ctx:
   const items = editorItems(ctx.items, programme, ctx.latest);
   const addFrom = newItemFrom(programme, ctx.clientToday);
   const add = useAddItem(ctx.clientId);
-  // Fresh ids for each add (the item's, and its new version's if a resend finds it started): a
-  // lost answer, sent again, lands once, and the next practice added is never taken for it.
-  const [ids, setIds] = useState(newIds);
+  // A fresh id for each add: a lost answer, sent again, lands once, and the next practice added
+  // is never taken for it. If a resend finds the item already started, the change becomes a new
+  // version, whose id is kept only while the same values are sent again (as an edit's is).
+  const [addId, setAddId] = useState(() => crypto.randomUUID());
+  const addRevise = useRef<{ key: string; id: string } | null>(null);
+  const freshAdd = () => {
+    setAddId(crypto.randomUUID());
+    addRevise.current = null;
+  };
   const isDraft = programme.status === 'draft';
   // A button to focus once it is back on the page (the form it replaced is closing).
   const returnTo = useRef<React.RefObject<HTMLButtonElement | null> | null>(null);
@@ -362,17 +374,19 @@ function ProgrammeSection({ programme, ctx }: { programme: EditorProgramme; ctx:
               submitLabel={t('coach.programme.add')}
               onCancel={() => {
                 add.reset();
-                setIds(newIds());
+                freshAdd();
                 setAdding(false);
                 back(addButton);
               }}
               onSubmit={(row) => {
+                const key = JSON.stringify(row);
+                if (addRevise.current?.key !== key) addRevise.current = { key, id: crypto.randomUUID() };
                 // The promise, not mutate's callbacks: it settles after the refetch, even if
                 // what started it has been replaced by then.
                 void add
                   .mutateAsync({
-                    id: ids.id,
-                    reviseId: ids.revise,
+                    id: addId,
+                    reviseId: addRevise.current.id,
                     programmeId: programme.id,
                     row,
                     sortOrder: nextSortOrder(items),
@@ -385,7 +399,7 @@ function ProgrammeSection({ programme, ctx }: { programme: EditorProgramme; ctx:
                         title: practice ? titleIn(practice, i18n.language) : '',
                       }),
                     );
-                    setIds(newIds());
+                    freshAdd();
                     setAdding(false);
                     back(addButton);
                   }, ignore);
@@ -399,7 +413,7 @@ function ProgrammeSection({ programme, ctx }: { programme: EditorProgramme; ctx:
             className="programme-add"
             onClick={() => {
               add.reset();
-              setIds(newIds());
+              freshAdd();
               setAdding(true);
             }}
           >
@@ -577,6 +591,14 @@ function ItemRowView({
   // The new version's id, made on the device: kept only while the same change is sent again, so
   // a lost answer lands once and a different change is never taken for it.
   const sent = useRef<{ key: string; id: string } | null>(null);
+  // A failed write whose row the refetch takes away (a version replaced it): its form's message
+  // goes with it, so the page says it and focus goes to the section.
+  const failedAway = (error: unknown) => {
+    const text = failureText(error, t);
+    if (text === null || shownNow(ctx.clientId, programme, ctx.latest, item.id)) return;
+    ctx.announce(text);
+    ctx.focus(`section:${programme.id}`);
+  };
   const end = useEndItem(ctx.clientId);
   const editButton = useRef<HTMLButtonElement>(null);
   const keepButton = useRef<HTMLButtonElement>(null);
@@ -700,7 +722,7 @@ function ItemRowView({
               setMode('view');
               // A started item's change is a new version, which replaces this row.
               focusLater(`${id}:edit`);
-            }, ignore);
+            }, failedAway);
           }}
         />
       )}
@@ -722,7 +744,7 @@ function ItemRowView({
                 ctx.announce(t('coach.programme.said.removed', { title }));
                 if (neighbour !== null) focusLater(`${neighbour}:edit`);
                 else onEmptied();
-              }, ignore);
+              }, failedAway);
             }}
           >
             {t('coach.programme.removeYes')}

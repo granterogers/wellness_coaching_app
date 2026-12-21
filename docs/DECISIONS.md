@@ -792,16 +792,21 @@ including the game settings a later coach chose. Now:
   (`programmes_move_items`, 2027-01-01 migration): each practice not yet started shifts by the
   same number of days, both ends, so the plan keeps its shape, versions stay joined and moving
   there and back is a round trip. Without it, a draft moved earlier and started would leave the
-  client nothing to do until the old date. It runs as the caller (policies and guards decide), an
-  ended programme's practices stay, a live start never moves into the client's past (not even for
-  the service role), and a version not started can't move away from a started one it follows
-  (23514). The end date is the coach's to set: practices past it simply aren't due. Known gap: a
-  direct start change on a live programme takes the programme row, then the link (share), then
-  the items, while ending a link takes the link first; the two could deadlock (one fails, 40P01,
-  and is retried by hand). Both are the coach's own actions, so it's left for an RPC that locks
-  the link first if it is ever seen.
+  client nothing to do until the old date. It runs as the caller (policies and guards decide). A
+  start moves on its own: moving it in the same write that starts or ends the programme is
+  refused (23514), as either would leave practices on the wrong days. A move never takes a live
+  start into the client's past (also for the service role), and a version not started can't move
+  away from a started one it follows (23514; the move locks the programme's practices first, so a
+  revision committing meanwhile is waited for and seen). The end date is the coach's to set:
+  practices past it simply aren't due. The editor sends only the details that changed, so a
+  title or end-date save doesn't touch the start. Known gap: a start change on a live programme
+  takes the programme row, then the link (share), then the items, while ending a link (or the
+  client deleting their account) takes the link first; the two could deadlock (one fails with
+  40P01 and is tried again). It needs a start move at the same moment, so it's left for an RPC
+  that locks the link first if it is ever seen.
   These rules bind the coach; the service role (server code, and the local tests' fixtures) can
-  still write a programme directly, as before. No server code starts programmes today.
+  still write a programme directly, as before, including a live one with a past start (only a
+  move is checked for it). No server code starts programmes today.
 - **The switch day.** The old programme's last day is the day it is replaced, as when any
   programme ends: what was done that day stays, and what wasn't can no longer be ticked. The
   editor says so before the coach starts the new one. (Open with the coach: whether the old

@@ -9,20 +9,18 @@ export function focusTargets() {
   /** The last element focused by key: if a refetch remounts it, focus follows to the new one. */
   let focused: { key: string; el: HTMLElement } | null = null;
   const flush = () => {
-    const el = wanted === null ? undefined : targets.get(wanted);
-    if (el && wanted !== null) {
-      el.focus();
-      focused = { key: wanted, el };
-      wanted = null;
-    }
+    if (wanted === null) return;
+    const el = targets.get(wanted);
+    // An element React has let go of may still be in the map: wait for the one on the page.
+    if (!el?.isConnected) return;
+    el.focus();
+    focused = { key: wanted, el };
+    wanted = null;
   };
   return {
     /** A callback ref that registers the element under `key`. */
     target: (key: string) => (el: HTMLElement | null) => {
-      if (!el) {
-        if (targets.get(key)?.isConnected === false) targets.delete(key);
-        return;
-      }
+      if (!el) return;
       targets.set(key, el);
       if (
         focused?.key === key &&

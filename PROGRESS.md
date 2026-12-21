@@ -322,7 +322,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       along (`programmes_move_items`, pgTAP `038`). `src/shared/programme.ts` + property tests,
       `e2e/programme.spec.ts` + axe
 - [ ] Moving a live programme's start (direct update) locks programme → link → items; ending a link
-      locks link → programmes, so the two could deadlock: an RPC locking the link first if it's seen
+      (or deleting the account) locks link → programmes, so the two could deadlock: an RPC locking
+      the link first if it's seen
+- [ ] Ending a live programme that hasn't started can leave items dated before the client's today
+      due (an item added with a past `valid_from`, see below); and the service role can still write
+      a live programme with a past start. Consider the "client's today or later" rule for both
 - [ ] Client management, usage panel; coach e2e + axe
 - [ ] A coach can still add an item to a live programme with a `valid_from` in the past through the
       API (the editor never does): consider the same "client's today or later" rule as programmes

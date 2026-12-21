@@ -233,11 +233,28 @@ async function routeProgrammes(
       await reply(route, how, () => route.fulfill({ status: 201, body: '' }));
     } else if (req.method() === 'PATCH') {
       const target = state.programmes.find((p) => p.id === id);
-      const before = target?.starts_on;
-      if (target) Object.assign(target, req.postDataJSON());
-      // programmes_move_items: one not started shifts its practices not started by as many days.
-      if (target && before && target.starts_on !== before && (target.status === 'draft' || before > LATEST)) {
-        const shift = (Date.parse(target.starts_on) - Date.parse(before)) / 86_400_000;
+      const before = target && { ...target };
+      const sent = req.postDataJSON() as Partial<Programme>;
+      // programmes_move_items: a start moves on its own, never as the programme starts or ends.
+      if (
+        before &&
+        sent.starts_on !== undefined &&
+        sent.starts_on !== before.starts_on &&
+        sent.status !== undefined &&
+        sent.status !== before.status
+      ) {
+        await json(400, { code: '23514', message: 'move a programme’s start on its own' })(route);
+        return;
+      }
+      if (target) Object.assign(target, sent);
+      // One not started shifts its practices not started by as many days.
+      if (
+        target &&
+        before &&
+        target.starts_on !== before.starts_on &&
+        (target.status === 'draft' || before.starts_on > LATEST)
+      ) {
+        const shift = (Date.parse(target.starts_on) - Date.parse(before.starts_on)) / 86_400_000;
         const move = (day: string) =>
           new Date(Date.parse(day) + shift * 86_400_000).toISOString().slice(0, 10);
         for (const i of state.items)
@@ -468,7 +485,7 @@ test.describe('programme editor', () => {
     await live.getByLabel('Practice').selectOption('p-scan');
     await live.getByRole('button', { name: 'Add', exact: true }).click();
     await expect(
-      live.getByText('No answer came back, so it may not have saved. Check the list and try again.'),
+      live.getByText('No answer came back, so it may or may not have saved. Check the list and try again.'),
     ).toBeVisible();
     await live.getByRole('button', { name: 'Add', exact: true }).click();
     await expect(said(page)).toHaveText('Body scan added.');
@@ -715,7 +732,8 @@ test.describe('programme editor', () => {
         method: 'PATCH',
         path: 'programmes',
         id: 'prog-live',
-        body: { title: 'Calm and steady', starts_on: date(-20), ends_on: date(60) },
+        // Only what changed: the start, unchanged, isn't sent.
+        body: { title: 'Calm and steady', ends_on: date(60) },
       },
     ]);
     await expect(
@@ -759,7 +777,7 @@ test.describe('programme editor', () => {
     await draft.getByRole('button', { name: 'Start this programme' }).click();
     await draft.getByRole('button', { name: 'Start it' }).click();
     await expect(
-      draft.getByText('No answer came back, so it may not have saved. Check the list and try again.'),
+      draft.getByText('No answer came back, so it may or may not have saved. Check the list and try again.'),
     ).toBeVisible();
     await draft.getByRole('button', { name: 'Start it' }).click();
     await expect(
@@ -789,7 +807,7 @@ test.describe('programme editor', () => {
     await live.getByLabel('Practice').selectOption('p-scan');
     await live.getByRole('button', { name: 'Add', exact: true }).click();
     await expect(
-      live.getByText('No answer came back, so it may not have saved. Check the list and try again.'),
+      live.getByText('No answer came back, so it may or may not have saved. Check the list and try again.'),
     ).toBeVisible();
     // It had saved: the list shows it. The coach cancels and adds another.
     await expect(titles(page, 'Calm start')).toHaveText([
@@ -826,27 +844,27 @@ test.describe('programme editor', () => {
     await live.getByLabel('Times a week').selectOption('3');
     await live.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(
-      live.getByText('No answer came back, so it may not have saved. Check the list and try again.'),
+      live.getByText('No answer came back, so it may or may not have saved. Check the list and try again.'),
     ).toBeVisible();
-    await expect(
-      page.locator('.offline-badge, [role="status"]').filter({ hasText: 'offline' }).first(),
-    ).toBeVisible();
+    await expect(page.getByText('This didn’t refresh, so it may be out of date.')).toBeVisible();
     // Sent again as it was: the same new version, found.
     state.failLoads = 2;
     await live.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect.poll(() => state.writes.length).toBe(2);
     await expect(
-      live.getByText('No answer came back, so it may not have saved. Check the list and try again.'),
+      live.getByText('No answer came back, so it may or may not have saved. Check the list and try again.'),
     ).toBeVisible();
-    // A different change: a new id, and the database says the old version already stops.
+    // A different change: a new id, and the database says the old version already stops. The
+    // refresh replaces the row (and its form) with the version made first, so the page says so.
     await live.getByLabel('Times a week').selectOption('4');
     await live.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(
-      page.getByText(
-        'That didn’t save: the programme had changed. It’s been reloaded, so check it and try again.',
-      ),
-    ).toHaveCount(0);
+    await expect(said(page)).toHaveText(
+      'That didn’t save: the programme had changed. It’s been reloaded, so check it and try again.',
+    );
+    await expect(page.getByRole('heading', { level: 2, name: 'Calm start' })).toBeFocused();
+    await expect(page.getByText('This didn’t refresh, so it may be out of date.')).toHaveCount(0);
+    expect(state.writes).toHaveLength(3);
     const ids = state.writes.map((w) => (w.body as { new_id: string }).new_id);
-    expect(ids).toHaveLength(3);
     expect(ids[1]).toBe(ids[0]);
     expect(ids[2]).not.toBe(ids[0]);
     expect(state.items.filter((i) => i.practice_id === 'p-box')).toHaveLength(2);
@@ -958,6 +976,16 @@ test.describe('programme editor', () => {
     await expect(page.locator('.programme-past summary')).toHaveText('Past programme (1)');
     await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
     await noSeriousAxeViolations(page);
+  });
+
+  test('a save sends only what changed, so a new title leaves the dates alone', async ({ page }) => {
+    const state = await open(page);
+    const live = section(page, 'Calm start');
+    await live.getByRole('button', { name: 'Edit title and dates' }).click();
+    await live.getByLabel('Title').fill('Calm start, part one');
+    await live.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(said(page)).toHaveText('“Calm start, part one” saved.');
+    expect(state.writes.map((w) => w.body)).toEqual([{ title: 'Calm start, part one' }]);
   });
 
   test('in Spanish', async ({ page }) => {
