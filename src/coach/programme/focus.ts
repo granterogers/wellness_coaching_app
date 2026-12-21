@@ -9,6 +9,8 @@ export function focusTargets() {
   /** The last element focused by key: if a refetch remounts it, focus follows to the new one. */
   let focused: { key: string; el: HTMLElement } | null = null;
   const flush = () => {
+    // Let go of elements no longer on the page.
+    for (const [key, el] of targets) if (!el.isConnected) targets.delete(key);
     if (wanted === null) return;
     const el = targets.get(wanted);
     // An element React has let go of may still be in the map: wait for the one on the page.

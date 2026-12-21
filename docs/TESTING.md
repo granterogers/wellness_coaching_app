@@ -132,6 +132,11 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
   lock, then sees the version already stopping tomorrow and fails with 23514.
 - `start_programme` vs itself, two drafts of one client (2026-12-21): the second waits, then fails
   on the one-live-programme index (23505).
+- moving a live programme's start vs `revise_programme_item` on one of its started items
+  (2026-12-21): a revise first makes the move wait for the item's lock, and the move then sees the
+  new version and fails with 23514 (under way); a move first makes the revise wait, and it then
+  adds its version from tomorrow, joined to the one it replaces, the move's shift already applied
+  to the practices not started.
 - `invite_client` (resend) vs the client's first sign-in (2026-12-15): the sign-in waits for the
   resend, then activates; a resend after that returns `active`.
 

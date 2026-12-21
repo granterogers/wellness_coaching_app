@@ -1,5 +1,4 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useRef } from 'react';
 import { localUserId } from '@/adapters/auth';
 import { supabase } from '@/adapters/supabase';
 import { queryClient } from '@/app/queryClient';
@@ -305,20 +304,38 @@ export function useEndItem(clientId: string) {
  * refetched only after the last. A move queued behind one that failed isn't written: it was
  * worked out from an order the database never took.
  */
+/** Per client: reorder failures so far (a move carries the count from when it was pressed). */
+const reorders = new Map<string, { failures: number; error: Error | null; reloading: boolean }>();
+const reorderState = (clientId: string) => {
+  let state = reorders.get(clientId);
+  if (!state) {
+    state = { failures: 0, error: null, reloading: false };
+    reorders.set(clientId, state);
+  }
+  return state;
+};
+/** What a move pressed now carries: it is written only if no move failed since. */
+export const reorderTicket = (clientId: string) => reorderState(clientId).failures;
+
 export function useReorder(clientId: string) {
   const mutationKey = ['programme-reorder', clientId];
-  const blocked = useRef<Error | null>(null);
   return useMutation({
     mutationKey,
     scope: { id: `programme-reorder-${clientId}` },
     networkMode: 'always',
     mutationFn: async ({
       updates,
+      ticket,
     }: {
       programmeId: string;
       updates: { id: string; sortOrder: number }[];
+      ticket: number;
     }) => {
-      if (blocked.current !== null) throw blocked.current;
+      // Pressed before a move failed, or while the list reloads after one: it was worked out from
+      // an order the database never took.
+      const state = reorderState(clientId);
+      if (state.reloading || ticket !== state.failures)
+        throw state.error ?? new ProgrammeFailed('reorder', 'refused');
       const sb = await supabase();
       const results = await Promise.all(
         updates.map((u) =>
@@ -340,13 +357,21 @@ export function useReorder(clientId: string) {
           },
       );
     },
-    onError: (error) => {
-      blocked.current ??= error;
+    onError: (error, { ticket }) => {
+      const state = reorderState(clientId);
+      if (ticket === state.failures) {
+        state.failures += 1;
+        state.error = error;
+      }
+      state.reloading = true;
     },
-    onSettled: () => {
-      if (queryClient.isMutating({ mutationKey }) > 1) return undefined;
-      blocked.current = null;
-      return settle(clientId);
+    onSettled: async () => {
+      if (queryClient.isMutating({ mutationKey }) > 1) return;
+      try {
+        await settle(clientId);
+      } finally {
+        reorderState(clientId).reloading = false;
+      }
     },
   });
 }

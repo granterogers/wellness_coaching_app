@@ -27,6 +27,7 @@ import {
   useAddItem,
   useDeleteDraft,
   useEndItem,
+  reorderTicket,
   useProgrammes,
   useReorder,
   useReviseItem,
@@ -468,12 +469,14 @@ function ItemList({
     const { updates } = reorder(items, from, to);
     if (updates.length === 0) return;
     const item = items[from];
-    void move.mutateAsync({ programmeId: programme.id, updates }).then(() => {
-      if (item)
-        ctx.announce(
-          t('coach.programme.said.moved', { title: titleOf(item), place: to + 1, count: items.length }),
-        );
-    }, ignore);
+    void move
+      .mutateAsync({ programmeId: programme.id, updates, ticket: reorderTicket(ctx.clientId) })
+      .then(() => {
+        if (item)
+          ctx.announce(
+            t('coach.programme.said.moved', { title: titleOf(item), place: to + 1, count: items.length }),
+          );
+      }, ignore);
     if (focusKey && item) {
       // At the top or bottom the button pressed is disabled there: the other one keeps focus.
       const way =

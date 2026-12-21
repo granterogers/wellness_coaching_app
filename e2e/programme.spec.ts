@@ -636,6 +636,42 @@ test.describe('programme editor', () => {
     await expect(titles(page, 'Calm start')).toHaveText(['Sun salutation', 'Box breathing', 'Hip circles']);
   });
 
+  test('a move queued behind a refused one writes nothing', async ({ page }) => {
+    const state = await open(page, { answers: [{ code: '42501' }, { code: '42501' }] });
+    // The first move's writes wait until the second move has been pressed.
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(`${BACKEND}/rest/v1/programme_items*`, async (route) => {
+      if (route.request().method() === 'PATCH') await gate;
+      await route.fallback();
+    });
+    const live = section(page, 'Calm start');
+    const down = live.getByRole('button', { name: 'Move Sun salutation down' });
+    await down.click();
+    await down.click();
+    await expect(titles(page, 'Calm start')).toHaveText(['Box breathing', 'Hip circles', 'Sun salutation']);
+    release();
+    await expect(
+      live.getByText(
+        'That didn’t save: the programme had changed. It’s been reloaded, so check it and try again.',
+      ),
+    ).toBeVisible();
+    await expect(titles(page, 'Calm start')).toHaveText(['Sun salutation', 'Box breathing', 'Hip circles']);
+    // Only the first move's two writes were sent; the second, worked out from them, never was.
+    expect(state.writes).toHaveLength(2);
+    expect(
+      state.items
+        .filter((i) => i.programme_id === 'prog-live' && i.valid_to === null)
+        .map((i) => [i.id, i.sort_order]),
+    ).toEqual([
+      ['i-sun', 0],
+      ['i-box', 1],
+      ['i-hip', 2],
+    ]);
+  });
+
   test('@core starting the draft ends the live programme today', async ({ page }) => {
     const state = await open(page);
     const draft = section(page, 'Spring');
