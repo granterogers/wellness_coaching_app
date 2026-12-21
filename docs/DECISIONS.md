@@ -845,3 +845,24 @@ including the game settings a later coach chose. Now:
   the panel says so. Counting them would need an Auth "send email" hook (not worth it on Free yet).
 - **Reading.** `usage_summary()` is SECURITY DEFINER and answers only a coach at AAL2 (42501
   otherwise); it is listed in the fuzz's pinned RPCs and tested in pgTAP 039.
+
+## 2026-12-21 · Sessions
+
+- **Not health data.** A session is the coach's diary entry (when, where to join, whether it
+  happened), so withdrawn health-data consent doesn't hide it, unlike logs and reflections. What
+  was said goes in the coach's private `session_notes`, never on the session row the client reads.
+- **Who reads.** The client reads all their own sessions, with every coach they had. A coach reads
+  theirs while they have the person (invited, active, paused or ended; not a withdrawn invite),
+  like `coach_notes`. An ended link's sessions are read-only.
+- **Who writes.** The coach adds sessions by hand (scheduled, manual) and moves them, changes the
+  link, cancels or completes them while the link is open. A Calendly booking is moved or cancelled
+  in Calendly (the sync brings the change); here the coach can only mark it completed. Completed
+  only once it has started; a cancelled, completed or superseded session doesn't change. Only a
+  reschedule supersedes (the sync, as the service role, which gets its grants with Phase 6.5).
+  Nobody deletes a session. https joining links only.
+- **Ending coaching** (or withdrawing an invite) cancels the coach's sessions still to come with the
+  person, Calendly's included; pausing keeps them. The Calendly booking itself stays until the
+  coach cancels it in Calendly (or the sync learns to, Phase 6.5).
+- **Notes** (one per session): coach only, written while the link is open, deleted with the link
+  (a deleted invite, the retention purge), as `coach_notes`. The sessions stay with the client.
+- **Download my data** includes the client's sessions (without the coach's write id), not the notes.

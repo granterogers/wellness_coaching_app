@@ -1,5 +1,4 @@
--- Seed data for local development and CI: fake people only (brief §18). Sessions arrive with
--- Phase 5. Sign in locally with any of these emails; codes land in Mailpit
+-- Seed data for local development and CI: fake people only (brief §18). Sign in locally with any of these emails; codes land in Mailpit
 -- (http://127.0.0.1:54324).
 insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, raw_app_meta_data,
   raw_user_meta_data, created_at, updated_at, confirmation_token, recovery_token, email_change,
@@ -278,3 +277,42 @@ from (values
   ('11111111-1111-4111-8111-000000000102', 'Hip openers going well; try the longer flow from week 8.', '6 days')
 ) as n(client, body, ago);
 alter table public.coach_notes enable trigger coach_notes_stamp;
+
+-- Sessions: past and to come, by hand and through Calendly (fake addresses). Ana moved her
+-- Calendly booking from tomorrow to Thursday's slot: the first is superseded by the second.
+insert into public.sessions (id, coach_id, client_id, starts_at, ends_at, status, meeting_url, source,
+                             calendly_event_uri, calendly_invitee_uri, rescheduled_from)
+select s.id::uuid, '11111111-1111-4111-8111-000000000001', s.client::uuid, t.starts, t.starts + s.len::interval,
+       s.status, s.url, s.source, s.event, s.invitee, s.prev::uuid
+from (values
+  ('22222222-2222-4222-8222-000000000001', '11111111-1111-4111-8111-000000000101', '-14 days', '50 minutes', 'completed',
+   'https://meet.example.test/ana', 'manual', null, null, null),
+  ('22222222-2222-4222-8222-000000000002', '11111111-1111-4111-8111-000000000101', '1 day', '50 minutes', 'superseded',
+   'https://meet.example.test/ana', 'calendly', 'https://api.calendly.example.test/scheduled_events/seed-ana-1',
+   'https://api.calendly.example.test/scheduled_events/seed-ana-1/invitees/seed-1', null),
+  ('22222222-2222-4222-8222-000000000003', '11111111-1111-4111-8111-000000000101', '3 days', '50 minutes', 'scheduled',
+   'https://meet.example.test/ana', 'calendly', 'https://api.calendly.example.test/scheduled_events/seed-ana-2',
+   'https://api.calendly.example.test/scheduled_events/seed-ana-2/invitees/seed-2', '22222222-2222-4222-8222-000000000002'),
+  ('22222222-2222-4222-8222-000000000004', '11111111-1111-4111-8111-000000000102', '-7 days', '50 minutes', 'cancelled',
+   null, 'manual', null, null, null),
+  ('22222222-2222-4222-8222-000000000005', '11111111-1111-4111-8111-000000000102', '-2 days', '50 minutes', 'scheduled',
+   'https://meet.example.test/lucia', 'calendly', 'https://api.calendly.example.test/scheduled_events/seed-lucia-1',
+   'https://api.calendly.example.test/scheduled_events/seed-lucia-1/invitees/seed-3', null),
+  ('22222222-2222-4222-8222-000000000006', '11111111-1111-4111-8111-000000000103', '2 days', '20 minutes', 'scheduled',
+   'https://meet.example.test/intro', 'manual', null, null, null),
+  ('22222222-2222-4222-8222-000000000007', '11111111-1111-4111-8111-000000000104', '6 days', '50 minutes', 'scheduled',
+   null, 'manual', null, null, null),
+  ('22222222-2222-4222-8222-000000000008', '11111111-1111-4111-8111-000000000105', '-30 days', '50 minutes', 'completed',
+   'https://meet.example.test/nuno', 'manual', null, null, null),
+  ('22222222-2222-4222-8222-000000000009', '11111111-1111-4111-8111-000000000105', '10 days', '50 minutes', 'scheduled',
+   'https://meet.example.test/nuno', 'manual', null, null, null)
+) as s(id, client, at, len, status, url, source, event, invitee, prev)
+cross join lateral (select date_trunc('hour', now()) + s.at::interval as starts) t;
+
+-- The coach's private notes on two of them.
+insert into public.session_notes (session_id, coach_id, client_id, body)
+select s.id, s.coach_id, s.client_id, n.body from public.sessions s
+join (values
+  ('22222222-2222-4222-8222-000000000001'::uuid, 'Knee better. Moved strength to twice a week.'),
+  ('22222222-2222-4222-8222-000000000008'::uuid, 'Ready to wind down: last block next month.')
+) as n(id, body) on n.id = s.id;

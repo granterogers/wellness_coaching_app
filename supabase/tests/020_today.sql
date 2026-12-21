@@ -250,7 +250,7 @@ select pg_temp.login('00000000-0000-4000-8000-0000000005b1');
 create temp table ex on commit drop as select public.export_my_data() as j;
 grant select on ex to public;
 select is((select array_agg(k order by k) from ex, jsonb_object_keys(j) k),
-          '{coaching,completions,consents,exported_at,feedback,practices,profile,programme_items,programmes,reflections,rest_days,screenings,settings,voice_notes}'::text[],
+          '{coaching,completions,consents,exported_at,feedback,practices,profile,programme_items,programmes,reflections,rest_days,screenings,sessions,settings,voice_notes}'::text[],
           'the export''s sections (nothing coach-only)');
 select is((select j->'profile'->>'full_name' from ex), 'Ana', 'A''s own profile');
 select is((select jsonb_array_length(j->'completions') from ex), 8, 'A''s eight ticks, nobody else''s');
