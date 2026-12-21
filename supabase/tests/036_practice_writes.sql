@@ -2,7 +2,7 @@
 -- database's. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(9);
+select plan(18);
 
 insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-0000000036c0', 'c@library.example.test'),
@@ -36,9 +36,16 @@ select is((select count(*)::int from public.practices where coach_id = '00000000
 update public.practices set archived_at = '2001-01-01T00:00:00Z' where id = '00000000-0000-4000-8000-0000000036e1';
 select is((select archived_at from public.practices where id = '00000000-0000-4000-8000-0000000036e1'), now(),
   'archiving stamps the database''s time, not the one sent');
+-- pgTAP runs in one transaction (now() doesn't move), so the first time is set in the past, as the
+-- owner may (migrations, seed), before the coach archives again.
+reset role;
+update public.practices set archived_at = '2020-01-01T00:00:00Z' where id = '00000000-0000-4000-8000-0000000036e1';
+select is((select archived_at from public.practices where id = '00000000-0000-4000-8000-0000000036e1'),
+  '2020-01-01T00:00:00Z'::timestamptz, 'the owner (migrations, seed) may set any archive time');
+select pg_temp.as_('00000000-0000-4000-8000-0000000036c0', 'aal2');
 update public.practices set archived_at = '2030-01-01T00:00:00Z' where id = '00000000-0000-4000-8000-0000000036e1';
-select is((select archived_at from public.practices where id = '00000000-0000-4000-8000-0000000036e1'), now(),
-  'archiving an archived practice keeps its first time');
+select is((select archived_at from public.practices where id = '00000000-0000-4000-8000-0000000036e1'),
+  '2020-01-01T00:00:00Z'::timestamptz, 'archiving an archived practice keeps its first time');
 update public.practices set archived_at = null where id = '00000000-0000-4000-8000-0000000036e1';
 select is((select archived_at from public.practices where id = '00000000-0000-4000-8000-0000000036e1'), null::timestamptz,
   'restoring clears it');
@@ -59,6 +66,49 @@ select throws_ok(
   $$ insert into public.practices (id, coach_id, type, title_en, title_es, duration_min)
      values ('00000000-0000-4000-8000-0000000036e4', '00000000-0000-4000-8000-0000000036c0', 'yoga', 'Flow', 'Flujo', 10) $$,
   '42501', null, 'the coach at AAL1 can''t add a practice');
+
+-- Outsiders sending an id that exists get the same answer as with a fresh one: never told it's taken.
+select pg_temp.as_('00000000-0000-4000-8000-0000000036d0', 'aal2');
+select throws_ok(
+  $$ insert into public.practices (id, coach_id, type, title_en, title_es, duration_min)
+     values ('00000000-0000-4000-8000-0000000036e1', '00000000-0000-4000-8000-0000000036c0', 'yoga', 'X', 'X', 10) $$,
+  '42501', null, 'another coach sending an existing id in its owner''s name: refused, not told it exists');
+select pg_temp.as_('00000000-0000-4000-8000-0000000036a1', 'aal2');
+select throws_ok(
+  $$ insert into public.practices (id, coach_id, type, title_en, title_es, duration_min)
+     values ('00000000-0000-4000-8000-0000000036e1', '00000000-0000-4000-8000-0000000036c0', 'yoga', 'X', 'X', 10) $$,
+  '42501', null, 'a client sending an existing id in the coach''s name: 42501, not 23505');
+select throws_ok(
+  $$ insert into public.practices (id, coach_id, type, title_en, title_es, duration_min)
+     values ('00000000-0000-4000-8000-0000000036e1', '00000000-0000-4000-8000-0000000036a1', 'yoga', 'X', 'X', 10) $$,
+  '23514', null, 'a client sending an existing id in their own name: the guard, not 23505');
+select pg_temp.as_('00000000-0000-4000-8000-0000000036c0', 'aal1');
+select throws_ok(
+  $$ insert into public.practices (id, coach_id, type, title_en, title_es, duration_min)
+     values ('00000000-0000-4000-8000-0000000036e1', '00000000-0000-4000-8000-0000000036c0', 'yoga', 'X', 'X', 10) $$,
+  '42501', null, 'the coach at AAL1 resending their own id: 42501, not 23505');
+-- Accepted (DECISIONS 2026-12-21): a coach at AAL2 who already knows a uuid learns only that it is
+-- taken, as with any key chosen by its writer, and still reads nothing of it.
+select pg_temp.as_('00000000-0000-4000-8000-0000000036d0', 'aal2');
+select throws_ok(
+  $$ insert into public.practices (id, coach_id, type, title_en, title_es, duration_min)
+     values ('00000000-0000-4000-8000-0000000036e1', '00000000-0000-4000-8000-0000000036d0', 'yoga', 'X', 'X', 10) $$,
+  '23505', null, 'accepted: a coach at AAL2 who knows a uuid learns only that it is taken');
+select is((select count(*)::int from public.practices where id = '00000000-0000-4000-8000-0000000036e1'), 0,
+  'and still can''t read it');
+
+-- service_role is stamped too, on insert and on update.
+reset role;
+set local role service_role;
+insert into public.practices (id, coach_id, type, title_en, title_es, duration_min, archived_at)
+  values ('00000000-0000-4000-8000-0000000036e5', '00000000-0000-4000-8000-0000000036c0', 'yoga', 'S', 'S', 10,
+          '2001-01-01T00:00:00Z');
+select is((select archived_at from public.practices where id = '00000000-0000-4000-8000-0000000036e5'), now(),
+  'service_role insert: the archive time is the database''s');
+update public.practices set archived_at = null where id = '00000000-0000-4000-8000-0000000036e5';
+update public.practices set archived_at = '2001-01-01T00:00:00Z' where id = '00000000-0000-4000-8000-0000000036e5';
+select is((select archived_at from public.practices where id = '00000000-0000-4000-8000-0000000036e5'), now(),
+  'service_role update: stamped');
 
 reset role;
 select * from finish();

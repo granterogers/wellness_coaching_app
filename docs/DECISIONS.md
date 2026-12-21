@@ -750,6 +750,9 @@ including the game settings a later coach chose. Now:
   the form is open. A save whose answer was lost, sent again, hits the duplicate key and is then
   written over by id (RLS: only the coach's own), so it lands once and as last typed. An id is only a
   uuid: whose practice it is stays RLS's and `practices_check_coach`'s decision.
+  Accepted (RLS audit): a coach at AAL2 who already knows another coach's practice id learns from a
+  23505 that it is taken, and nothing else; ids are random and only a client of both could pass one
+  on. Everyone else sending an existing id gets the same refusal as with a new one (pgTAP 036).
 - **Archive time is the database's** (`practices_archived_at`): archiving stamps `now()`,
   archiving again keeps the first time, restoring clears it. The device's clock is not believed.
 - **A practice a started programme uses keeps its type and length** (`practices_guard`, Phase 4).
