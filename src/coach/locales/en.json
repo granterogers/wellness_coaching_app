@@ -502,7 +502,7 @@
   },
   "sessions": {
     "title": "Sessions",
-    "intro": "Calendly bookings will show here once Calendly is connected. Add any other session by hand.",
+    "intro": "Calendly bookings appear here on their own. Add any other session by hand.",
     "readOnly": "Coaching has ended, so these are read-only.",
     "add": "Add a session",
     "addLabel": "Add a session",
@@ -543,6 +543,7 @@
     "date": "Date",
     "start": "Start",
     "zoneHint": "Your time ({{zone}})",
+    "zoneHintTheirs": "Your time ({{zone}}). That’s {{time}} for {{name}}.",
     "minutes": "Length in minutes",
     "url": "Joining link (optional)",
     "urlHint": "Starts with https://",
@@ -558,7 +559,7 @@
     },
     "failed": {
       "rule": "That change isn’t possible for this session any more. The list now shows it as it is.",
-      "refused": "That didn’t go through: coaching may have changed. The list now shows what’s stored.",
+      "refused": "Couldn’t save this: coaching may have changed. The list shows what’s saved.",
       "network": "Couldn’t save. Check the connection and try again."
     }
   }

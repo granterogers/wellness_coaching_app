@@ -84,16 +84,21 @@ export function instantIn(date: LocalDate, time: WallTime, timeZone: string): Da
   return new Date(wall - before);
 }
 
-/** Still to come, or under way: scheduled and not yet over. Soonest first. */
+/**
+ * Coming up: not yet over (one under way included), scheduled or cancelled (a cancelled one stays
+ * in its place, marked, until its time has passed). Soonest first.
+ */
 export function upcomingSessions<T extends Session>(sessions: readonly T[], now: Date): T[] {
   return sessions
-    .filter((s) => s.status === 'scheduled' && Date.parse(s.endsAt) > now.getTime())
+    .filter(
+      (s) => (s.status === 'scheduled' || s.status === 'cancelled') && Date.parse(s.endsAt) > now.getTime(),
+    )
     .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt) || a.id.localeCompare(b.id));
 }
 
 /**
- * Over: anything not still to come, latest first. A superseded booking is left out (its
- * reschedule stands for it).
+ * Past: everything else, latest first. A superseded booking is left out (its reschedule stands for
+ * it).
  */
 export function pastSessions<T extends Session>(sessions: readonly T[], now: Date): T[] {
   const upcoming = new Set(upcomingSessions(sessions, now).map((s) => s.id));

@@ -29,7 +29,8 @@ class SessionsFailed extends Error {
 }
 
 // Off the ['coach'] key, as private notes are: sessions change here, or (later) through the sync.
-const sessionsKey = (clientId: string) => ['coach-sessions', clientId] as const;
+// A status change on this page cancels sessions too, so it refreshes this key (manage.ts).
+export const sessionsKey = (clientId: string) => ['coach-sessions', clientId] as const;
 
 type NoteEmbed = { body: string } | { body: string }[] | null;
 interface Row {
@@ -83,8 +84,9 @@ async function myId(): Promise<string> {
 
 /**
  * Adds a session by hand (RLS and the guard check it is the coach's own, at AAL2, while coaching is
- * open). Nothing is queued: offline it fails at once. `writeId` stays the same while the coach
- * retries one draft, so a save whose answer was lost lands once (a duplicate key means saved).
+ * open). Nothing is queued: offline it fails at once. `writeId` stays the same for the life of the
+ * form, so a save whose answer was lost lands once: a duplicate key means the first save landed,
+ * and the draft as it is now is written over it.
  */
 export function useAddSession(clientId: string) {
   return useMutation({
@@ -105,7 +107,16 @@ export function useAddSession(clientId: string) {
         ends_at: s.endsAt,
         meeting_url: s.meetingUrl,
       });
-      if (error && error.code !== '23505') throw new SessionWriteFailed('add', reasonOf(error));
+      if (!error) return;
+      if (error.code !== '23505') throw new SessionWriteFailed('add', reasonOf(error));
+      const again = await sb
+        .from('sessions')
+        .update({ starts_at: s.startsAt, ends_at: s.endsAt, meeting_url: s.meetingUrl })
+        .eq('coach_id', coach)
+        .eq('client_generated_id', s.writeId)
+        .select('id');
+      if (again.error || again.data.length === 0)
+        throw new SessionWriteFailed('add', reasonOf(again.error ?? { code: 'none' }));
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: sessionsKey(clientId) }),
   });
@@ -145,8 +156,13 @@ export function useSaveSessionNote(clientId: string) {
     mutationFn: async ({ sessionId, body }: { sessionId: string; body: string }) => {
       const sb = await supabase();
       if (body === '') {
-        const { error } = await sb.from('session_notes').delete().eq('session_id', sessionId);
-        if (error) throw new SessionWriteFailed('delete the note', reasonOf(error));
+        // Nothing deleted means RLS hid the note (coaching closed meanwhile): a refusal.
+        const { error, count } = await sb
+          .from('session_notes')
+          .delete({ count: 'exact' })
+          .eq('session_id', sessionId);
+        if (error || count === 0)
+          throw new SessionWriteFailed('delete the note', reasonOf(error ?? { code: 'none' }));
         return;
       }
       const change = async () => {

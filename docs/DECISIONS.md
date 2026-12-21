@@ -870,11 +870,16 @@ including the game settings a later coach chose. Now:
   it has ended (one under way is still coming up).
 - **Sessions on client detail (Phase 6.2).** Times are in the coach's device zone, with the
   client's time beside them when their zone differs; a time typed for a day the clocks skip moves
-  forward by the gap, and one they repeat takes the first. Only manual sessions still to come can be
-  moved or cancelled (a Calendly booking changes in Calendly); any session that has started and is
-  still scheduled can be marked completed. A note saves as one row per session: the last save
-  wins, and saving it empty deletes it. A refusal from the database says the change wasn't saved
-  and why (coaching closed, or the session changed meanwhile), and the list refetches.
+  forward by the gap, and one they repeat takes the first (a move that leaves the date and time as
+  they were keeps the stored start exactly). Coming up holds what isn't over yet, a cancelled
+  session included (marked, in its place) until its time has passed; Past holds the rest, latest
+  first, without superseded bookings. Only manual sessions still to come can be moved or cancelled
+  (a Calendly booking changes in Calendly); any session that has started and is still scheduled
+  can be marked completed. A session may be added for a past date (one logged afterwards). One
+  write id per add form: an answer lost, then the draft changed and saved again, changes the
+  session it added. A note saves as one row per session: the last save wins, and saving it empty
+  deletes it. A refusal from the database (an error, or nothing changed) says the change wasn't
+  saved and why, and the list refetches; ending or withdrawing coaching on the page refreshes it too.
 - **A deleted link** (an invite deleted while open or after withdrawal, an ended link purged at
   retention) cancels its sessions still to come and stamps every session from it
   `link_deleted_at`: the coach never reads those again, even after inviting the person anew, so

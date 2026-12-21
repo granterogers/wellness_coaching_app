@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatLocale } from '@/i18n';
 import type { LinkStatus } from '@/shared/flags';
+import { addDays } from '@/shared/time';
 import {
   SESSION_MINUTES,
   awaitsCompletion,
@@ -31,6 +32,23 @@ const PAST_SHOWN = 5;
 
 const coachZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
+/** The time now, moved on every minute, so a session that starts or ends changes list on its own. */
+function useMinute(): Date {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNow(new Date());
+    }, 60_000);
+    return () => {
+      clearInterval(timer);
+    };
+  }, []);
+  return now;
+}
+
+/** What the section said last, with a count so the same words said again are announced again. */
+type Said = { text: string; n: number };
+
 /**
  * The client's sessions (brief §10, §11): still to come, then past, each with the coach's private
  * note. While coaching is open the coach adds sessions by hand, moves or cancels them, and marks one
@@ -53,7 +71,12 @@ export function SessionsSection({
   const open = status === 'invited' || status === 'active' || status === 'paused';
   const sessions = useClientSessions(clientId);
   const [adding, setAdding] = useState(false);
-  const [said, setSaid] = useState('');
+  const [said, setSaidState] = useState<Said>({ text: '', n: 0 });
+  // A session that moves list (cancelled, completed) is rebuilt there, so focus goes to the heading.
+  const say = (text: string, refocus = false) => {
+    setSaidState((x) => ({ text, n: x.n + 1 }));
+    if (refocus) heading.current?.focus();
+  };
   const [showAll, setShowAll] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -62,7 +85,7 @@ export function SessionsSection({
   useEffect(() => {
     if (closed.current && !adding) addButton.current?.focus();
   }, [adding]);
-  const now = new Date();
+  const now = useMinute();
   const zone = coachZone();
   const upcoming = sessions.data ? upcomingSessions(sessions.data, now) : [];
   const past = sessions.data ? pastSessions(sessions.data, now) : [];
@@ -76,7 +99,8 @@ export function SessionsSection({
       name={name}
       zone={zone}
       clientTimeZone={clientTimeZone}
-      onSaid={setSaid}
+      now={now}
+      onSaid={say}
     />
   );
   return (
@@ -86,7 +110,7 @@ export function SessionsSection({
       </h2>
       <p className="client-sub">{open ? t('coach.sessions.intro') : t('coach.sessions.readOnly')}</p>
       <p role="status" className="client-sessions-said">
-        {said}
+        {said.text && <span key={said.n}>{said.text}</span>}
       </p>
       {open &&
         (adding ? (
@@ -99,7 +123,7 @@ export function SessionsSection({
             onDone={(done) => {
               closed.current = true;
               setAdding(false);
-              if (done) setSaid(t('coach.sessions.added'));
+              if (done) say(t('coach.sessions.added'));
             }}
           />
         ) : (
@@ -108,7 +132,7 @@ export function SessionsSection({
             variant="secondary"
             className="client-sessions-add"
             onClick={() => {
-              setSaid('');
+              setSaidState((x) => ({ text: '', n: x.n }));
               setAdding(true);
             }}
           >
@@ -133,11 +157,13 @@ export function SessionsSection({
         </div>
       ) : (
         <>
-          <h3 className="client-sessions-group">{t('coach.sessions.upcoming')}</h3>
-          {upcoming.length === 0 ? (
-            <p className="client-sub">{t('coach.sessions.noneUpcoming')}</p>
-          ) : (
+          {(open || upcoming.length > 0) && (
+            <h3 className="client-sessions-group">{t('coach.sessions.upcoming')}</h3>
+          )}
+          {upcoming.length > 0 ? (
             <ul className="client-sessions-list">{upcoming.map(item)}</ul>
+          ) : (
+            open && <p className="client-sub">{t('coach.sessions.noneUpcoming')}</p>
           )}
           {past.length > 0 && (
             <>
@@ -165,6 +191,10 @@ export function SessionsSection({
 function useTimes(zone: string, clientTimeZone: string) {
   const { i18n } = useTranslation();
   const locale = formatLocale(i18n.language);
+  return useMemo(() => timesIn(locale, zone, clientTimeZone), [locale, zone, clientTimeZone]);
+}
+
+function timesIn(locale: string, zone: string, clientTimeZone: string) {
   const day = new Intl.DateTimeFormat(locale, {
     weekday: 'short',
     day: 'numeric',
@@ -213,6 +243,7 @@ function SessionItem({
   name,
   zone,
   clientTimeZone,
+  now,
   onSaid,
 }: {
   session: CoachSession;
@@ -221,7 +252,8 @@ function SessionItem({
   name: string;
   zone: string;
   clientTimeZone: string;
-  onSaid: (text: string) => void;
+  now: Date;
+  onSaid: (text: string, refocus?: boolean) => void;
 }) {
   const { t } = useTranslation();
   const times = useTimes(zone, clientTimeZone);
@@ -244,7 +276,6 @@ function SessionItem({
   }, [mode]);
   const starts = new Date(s.startsAt);
   const ends = new Date(s.endsAt);
-  const now = new Date();
   const upcoming = s.status === 'scheduled' && ends.getTime() > now.getTime();
   const theirs = times.theirs(starts);
   const state =
@@ -313,14 +344,13 @@ function SessionItem({
             variant="quiet"
             loading={change.isPending}
             onClick={() => {
-              change.mutate(
-                { id: s.id, change: { kind: 'cancel' } },
-                {
-                  onSuccess: () => {
-                    onSaid(t('coach.sessions.cancelledSaid'));
-                    setMode('view');
-                  },
+              // Awaited on the mutation itself, so it is said even once this item has moved list.
+              change.mutateAsync({ id: s.id, change: { kind: 'cancel' } }).then(
+                () => {
+                  setMode('view');
+                  onSaid(t('coach.sessions.cancelledSaid'), true);
                 },
+                () => undefined,
               );
             }}
           >
@@ -375,13 +405,11 @@ function SessionItem({
                   aria-describedby={timeId}
                   loading={change.isPending}
                   onClick={() => {
-                    change.mutate(
-                      { id: s.id, change: { kind: 'complete' } },
-                      {
-                        onSuccess: () => {
-                          onSaid(t('coach.sessions.completedSaid'));
-                        },
+                    change.mutateAsync({ id: s.id, change: { kind: 'complete' } }).then(
+                      () => {
+                        onSaid(t('coach.sessions.completedSaid'), true);
                       },
+                      () => undefined,
                     );
                   }}
                 >
@@ -442,13 +470,21 @@ function SessionForm({
         url: session.meetingUrl ?? '',
       };
     }
-    const tomorrow = wallClockIn(new Date(Date.now() + 86_400_000), zone);
-    return { date: tomorrow.date, time: '10:00', minutes: SESSION_MINUTES.default, url: '' };
+    return {
+      date: addDays(wallClockIn(new Date(), zone).date, 1),
+      time: '10:00',
+      minutes: SESSION_MINUTES.default,
+      url: '',
+    };
   });
   const [minutesText, setMinutesText] = useState(String(draft.minutes));
   const [tried, setTried] = useState(false);
-  // One write id per draft: kept while the coach retries it, new once it changes.
-  const [writeId, setWriteId] = useState(() => crypto.randomUUID());
+  // One write id for the life of the form: a save whose answer was lost, then edited and saved
+  // again, changes the session it added instead of adding a second.
+  const [writeId] = useState(() => crypto.randomUUID());
+  // Where the session starts now, as the form first shows it: kept as it is unless the date or time
+  // is changed (an hour the clocks repeat would otherwise read as its first instant).
+  const [original] = useState(() => (session ? { ...wallClockIn(new Date(session.startsAt), zone) } : null));
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
     form.current?.querySelector<HTMLElement>('input')?.focus();
@@ -458,7 +494,6 @@ function SessionForm({
   const error = (p: DraftProblem) => (problems.includes(p) ? t(`coach.sessions.error.${p}`) : undefined);
   const update = (patch: Partial<SessionDraft>) => {
     setDraft((d) => ({ ...d, ...patch }));
-    setWriteId(crypto.randomUUID());
     save.reset();
   };
   const theirs = checked.ok ? times.theirs(new Date(checked.startsAt)) : null;
@@ -479,7 +514,12 @@ function SessionForm({
           });
           return;
         }
-        const values = { startsAt: checked.startsAt, endsAt: checked.endsAt, meetingUrl: checked.meetingUrl };
+        const unmoved = session && original?.date === draft.date && original.time === draft.time;
+        const startsAt = unmoved ? session.startsAt : checked.startsAt;
+        const endsAt = unmoved
+          ? new Date(Date.parse(session.startsAt) + draft.minutes * 60_000).toISOString()
+          : checked.endsAt;
+        const values = { startsAt, endsAt, meetingUrl: checked.meetingUrl };
         const done = () => {
           onDone(true);
         };
@@ -501,7 +541,11 @@ function SessionForm({
         label={t('coach.sessions.start')}
         type="time"
         value={draft.time}
-        hint={t('coach.sessions.zoneHint', { zone })}
+        hint={
+          theirs
+            ? t('coach.sessions.zoneHintTheirs', { zone, name, time: theirs })
+            : t('coach.sessions.zoneHint', { zone })
+        }
         error={error('time')}
         onChange={(e) => {
           update({ time: e.target.value });
@@ -521,6 +565,7 @@ function SessionForm({
         }}
       />
       <TextField
+        className="client-sessions-url"
         label={t('coach.sessions.url')}
         type="url"
         inputMode="url"
@@ -532,7 +577,7 @@ function SessionForm({
           update({ url: e.target.value });
         }}
       />
-      <p className="client-sub client-sessions-wide" aria-live="polite">
+      <p className="sr-only" aria-live="polite">
         {theirs ? t('coach.sessions.theirTimeDraft', { name, time: theirs }) : ''}
       </p>
       <p className="field-error client-sessions-wide" role="alert">
@@ -626,7 +671,9 @@ function NoteForm({
         </Button>
         {save.isError && (
           <span role="alert" className="client-points-alert">
-            {t('coach.sessions.noteFailed')}
+            {save.error instanceof SessionWriteFailed && save.error.reason !== 'network'
+              ? t(`coach.sessions.failed.${save.error.reason}`)
+              : t('coach.sessions.noteFailed')}
           </span>
         )}
       </div>

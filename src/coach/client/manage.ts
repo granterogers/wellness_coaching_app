@@ -4,6 +4,7 @@ import { supabase } from '@/adapters/supabase';
 import { queryClient } from '@/app/queryClient';
 import type { LinkStatus } from '@/shared/flags';
 import { COACH_KEY } from '../roster/data';
+import { sessionsKey } from './sessions';
 
 /** The changes the coach makes to a link (`public.set_client_status` decides which are allowed). */
 export type StatusChange = 'paused' | 'active' | 'ended' | 'withdrawn';
@@ -54,7 +55,9 @@ export function useSetStatus(clientId: string) {
     },
     // A withdrawn invite has no page: its detail isn't waited for (it would read "not found"
     // before the coach is taken back to the list).
+    // Ending or withdrawing cancels the sessions still to come, so they refresh too.
     onSettled: (_data, error, to) => {
+      void queryClient.invalidateQueries({ queryKey: sessionsKey(clientId) });
       const refresh = queryClient.invalidateQueries({ queryKey: COACH_KEY });
       return error === null && to === 'withdrawn' ? undefined : refresh;
     },

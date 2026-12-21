@@ -240,6 +240,8 @@ interface Options {
   sessionAdds?: (201 | 403 | 'lost')[];
   /** Changing a session: `refused` matches nothing (RLS hid it); `rule` is the guard's 23514. */
   sessionChange?: 'refused' | 'rule';
+  /** Session notes: changing, adding and deleting one are refused (RLS: coaching closed meanwhile). */
+  sessionNotesRefused?: boolean;
 }
 
 /**
@@ -660,7 +662,10 @@ async function openDetail(page: Page, path = '/coach', options: Options = {}) {
         return;
       }
       if (req.method() === 'PATCH') {
-        const id = url.searchParams.get('id')?.replace('eq.', '') ?? '';
+        // By id, or (a lost add saved again) by its write id, which is the fake's row id.
+        const id =
+          (url.searchParams.get('id') ?? url.searchParams.get('client_generated_id'))?.replace('eq.', '') ??
+          '';
         const values = req.postDataJSON() as Record<string, unknown>;
         sessions.changed.push({ id, values });
         if (options.sessionChange === 'rule') {
@@ -703,6 +708,10 @@ async function openDetail(page: Page, path = '/coach', options: Options = {}) {
       if (req.method() === 'POST') {
         const body = req.postDataJSON() as { session_id: string; body: string };
         sessions.noteWrites.push({ method: 'POST', session: body.session_id, body: req.postDataJSON() });
+        if (options.sessionNotesRefused) {
+          await json(403, { code: '42501', message: 'new row violates row-level security policy' })(route);
+          return;
+        }
         const row = sessions.rows.find((r) => r.id === body.session_id);
         if (row) row.note = body.body;
         await route.fulfill({ status: 201, body: '' });
@@ -712,7 +721,7 @@ async function openDetail(page: Page, path = '/coach', options: Options = {}) {
       if (req.method() === 'PATCH') {
         const body = req.postDataJSON() as { body: string };
         sessions.noteWrites.push({ method: 'PATCH', session: fromQuery, body });
-        if (!row || row.note === null) {
+        if (!row || row.note === null || options.sessionNotesRefused) {
           await json(200, [])(route);
           return;
         }
@@ -722,8 +731,16 @@ async function openDetail(page: Page, path = '/coach', options: Options = {}) {
       }
       if (req.method() === 'DELETE') {
         sessions.noteWrites.push({ method: 'DELETE', session: fromQuery });
-        if (row) row.note = null;
-        await route.fulfill({ status: 204 });
+        const gone = Boolean(row && row.note !== null && !options.sessionNotesRefused);
+        if (gone && row) row.note = null;
+        await route.fulfill({
+          status: 204,
+          headers: {
+            'access-control-allow-origin': '*',
+            'access-control-expose-headers': 'content-range',
+            'content-range': `*/${gone ? 1 : 0}`,
+          },
+        });
         return;
       }
       await json(200, [])(route);
@@ -1887,7 +1904,7 @@ test.describe('client detail: sessions', () => {
     await page.clock.setFixedTime(SESSION_NOW);
     const opened = await openDetail(page, `/coach/clients/${client}`, options);
     const section = page.getByRole('region', { name: 'Sessions' });
-    await expect(section.getByRole('heading', { name: 'Coming up' })).toBeVisible();
+    await expect(section.getByRole('heading', { name: 'Past' })).toBeVisible();
     return { ...opened, section };
   };
   const item = (section: ReturnType<Page['getByRole']>, text: string | RegExp) =>
@@ -1926,7 +1943,9 @@ test.describe('client detail: sessions', () => {
     await form.getByLabel('Start').fill('09:30');
     await form.getByLabel('Length in minutes').fill('60');
     await form.getByLabel('Joining link (optional)').fill(' https://meet.example.test/new ');
-    await expect(form.getByText('That’s 08:30 for Ana Ruiz.')).toBeVisible();
+    await expect(form.getByLabel('Start')).toHaveAccessibleDescription(
+      'Your time (Europe/Madrid). That’s 08:30 for Ana Ruiz.',
+    );
     await noSeriousAxeViolations(page);
     await form.getByRole('button', { name: 'Add session' }).click();
     await expect(section.getByRole('status')).toHaveText('Session added.');
@@ -1981,12 +2000,18 @@ test.describe('client detail: sessions', () => {
     await moved.getByRole('button', { name: 'Cancel session' }).click();
     await moved.getByRole('button', { name: 'Cancel it' }).click();
     await expect(section.getByRole('status')).toHaveText('Session cancelled.');
+    await expect(section.getByRole('heading', { name: 'Sessions' })).toBeFocused();
     expect(sessions.changed.at(-1)).toEqual({ id: 's-up', values: { status: 'cancelled' } });
-    await expect(section.getByRole('list').first().getByRole('listitem')).toHaveCount(1);
-    await expect(item(section, /Fri,? 18 Dec/)).toContainText('Cancelled');
+    // Still coming up, in its place, marked: nothing left to change but its note.
+    const upcoming = section.getByRole('list').first().getByRole('listitem');
+    await expect(upcoming).toHaveCount(2);
+    await expect(upcoming.first()).toContainText('Cancelled');
+    await expect(upcoming.first().getByRole('button', { name: 'Move' })).toHaveCount(0);
+    await expect(upcoming.first().getByRole('link', { name: 'Joining link' })).toHaveCount(0);
 
     await item(section, 'Not marked as completed').getByRole('button', { name: 'Mark completed' }).click();
     await expect(section.getByRole('status')).toHaveText('Marked completed.');
+    await expect(section.getByRole('heading', { name: 'Sessions' })).toBeFocused();
     expect(sessions.changed.at(-1)).toEqual({ id: 's-mark', values: { status: 'completed' } });
     await expect(section.getByText('Not marked as completed')).toHaveCount(0);
   });
@@ -2045,7 +2070,7 @@ test.describe('client detail: sessions', () => {
     await form.getByLabel('Joining link (optional)').fill('');
     await form.getByRole('button', { name: 'Add session' }).click();
     await expect(form.getByRole('alert').filter({ hasText: /\S/ })).toHaveText(
-      'That didn’t go through: coaching may have changed. The list now shows what’s stored.',
+      'Couldn’t save this: coaching may have changed. The list shows what’s saved.',
     );
     await expect(form.getByLabel('Length in minutes')).toHaveValue('45');
     // The second try commits but its answer is lost; the third is the same write, so it lands once.
@@ -2072,8 +2097,110 @@ test.describe('client detail: sessions', () => {
     const { section } = await open(page, LEO);
     await expect(section.getByText('Coaching has ended, so these are read-only.')).toBeVisible();
     await expect(section.getByRole('button')).toHaveCount(0);
-    await expect(section.getByText('Nothing booked.')).toBeVisible();
+    // Nothing can be booked any more, so no empty "Coming up".
+    await expect(section.getByRole('heading', { name: 'Coming up' })).toHaveCount(0);
     await expect(section.getByRole('listitem')).toContainText('Last one.');
+  });
+
+  test('moved with only its length changed: the start stays exactly as it was', async ({ page }) => {
+    const { section, sessions } = await open(page);
+    await item(section, /Fri,? 18 Dec/)
+      .getByRole('button', { name: 'Move' })
+      .click();
+    const form = section.getByRole('form', { name: 'Move this session' });
+    await form.getByLabel('Length in minutes').fill('60');
+    await form.getByRole('button', { name: 'Save new time' }).click();
+    await expect(section.getByRole('status')).toHaveText('Session moved.');
+    expect(sessions.changed).toEqual([
+      {
+        id: 's-up',
+        values: {
+          starts_at: '2026-12-18T10:00:00.000Z',
+          ends_at: '2026-12-18T11:00:00.000Z',
+          meeting_url: 'https://meet.example.test/ana',
+        },
+      },
+    ]);
+  });
+
+  test('an add whose answer was lost, then changed and saved again, changes that session', async ({
+    page,
+  }) => {
+    const { section, sessions } = await open(page, ANA, { sessionAdds: ['lost'] });
+    await section.getByRole('button', { name: 'Add a session' }).click();
+    const form = section.getByRole('form', { name: 'Add a session' });
+    await form.getByRole('button', { name: 'Add session' }).click();
+    await expect(form.getByRole('alert').filter({ hasText: /\S/ })).toHaveText(
+      'Couldn’t save. Check the connection and try again.',
+    );
+    await form.getByLabel('Start').fill('11:00');
+    await form.getByRole('button', { name: 'Add session' }).click();
+    await expect(section.getByRole('status')).toHaveText('Session added.');
+    const ids = new Set(sessions.added.map((a) => a.client_generated_id));
+    expect(ids.size).toBe(1);
+    const [id] = [...ids];
+    expect(sessions.rows.filter((r) => r.id === id)).toMatchObject([
+      { starts_at: '2026-12-17T10:00:00.000Z', ends_at: '2026-12-17T10:50:00.000Z' },
+    ]);
+    expect(sessions.changed).toEqual([
+      {
+        id,
+        values: {
+          starts_at: '2026-12-17T10:00:00.000Z',
+          ends_at: '2026-12-17T10:50:00.000Z',
+          meeting_url: null,
+        },
+      },
+    ]);
+  });
+
+  test('a cancel that matches nothing says so and changes nothing', async ({ page }) => {
+    const { section, sessions } = await open(page, ANA, { sessionChange: 'refused' });
+    const next = item(section, /Fri,? 18 Dec/);
+    await next.getByRole('button', { name: 'Cancel session' }).click();
+    await next.getByRole('button', { name: 'Cancel it' }).click();
+    await expect(next.getByRole('alert')).toHaveText(
+      'Couldn’t save this: coaching may have changed. The list shows what’s saved.',
+    );
+    await expect(section.getByRole('status')).toHaveText('');
+    expect(sessions.rows.find((r) => r.id === 's-up')?.status).toBe('scheduled');
+  });
+
+  test('a note the database refuses says so, and so does a delete that matches nothing', async ({ page }) => {
+    const { section } = await open(page, ANA, { sessionNotesRefused: true });
+    // The one completed with a note (second in Past); its text gives way to the form once opened.
+    const done = section.getByRole('list').nth(1).getByRole('listitem').nth(1);
+    await expect(done).toContainText('Knee better.');
+    await done.getByRole('button', { name: 'Edit note' }).click();
+    await done.getByLabel('Private note on this session').fill('Knee much better.');
+    await done.getByRole('button', { name: 'Save note' }).click();
+    await expect(done.getByRole('alert')).toHaveText(
+      'Couldn’t save this: coaching may have changed. The list shows what’s saved.',
+    );
+    await done.getByLabel('Private note on this session').fill('');
+    await done.getByRole('button', { name: 'Delete note' }).click();
+    await expect(done.getByRole('alert')).toHaveText(
+      'Couldn’t save this: coaching may have changed. The list shows what’s saved.',
+    );
+    await expect(section.getByRole('status')).toHaveText('');
+  });
+
+  test('ending coaching here refreshes the sessions it cancelled', async ({ page }) => {
+    const { section, sessions } = await open(page);
+    // As the database's trigger does: ending cancels the sessions still to come.
+    await page.route(`${BACKEND}/rest/v1/rpc/set_client_status`, async (route) => {
+      for (const r of sessions.rows)
+        if (r.client_id === ANA && r.status === 'scheduled' && Date.parse(r.starts_at) > SESSION_NOW)
+          r.status = 'cancelled';
+      await route.fulfill({ status: 204 });
+    });
+    const manage = page.getByRole('region', { name: 'Coaching' });
+    await manage.getByRole('button', { name: 'End coaching' }).click();
+    await manage.getByRole('button', { name: 'End coaching' }).click();
+    const upcoming = section.getByRole('list').first().getByRole('listitem');
+    await expect(upcoming.first()).toContainText('Cancelled');
+    await expect(upcoming.last()).toContainText('Cancelled');
+    await expect(section.getByRole('link', { name: 'Joining link' })).toHaveCount(0);
   });
 
   test('in Spanish, with dark mode and the form open, nothing for axe', async ({ page }) => {

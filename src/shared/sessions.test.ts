@@ -98,7 +98,7 @@ describe('instantIn', () => {
     );
   });
 
-  it('is monotonic: a later wall-clock time on the same day is never an earlier instant', () => {
+  it('is monotonic over times the clocks show: a later one on the same day is never an earlier instant', () => {
     fc.assert(
       fc.property(
         arbInstant,
@@ -110,11 +110,25 @@ describe('instantIn', () => {
           const hm = (m: number) =>
             t(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
           const [lo, hi] = a <= b ? [a, b] : [b, a];
+          // A skipped time moves past the gap, so it can land after a later time that exists.
+          if (wallClockIn(instantIn(date, hm(lo), zone), zone).time !== hm(lo)) return;
           expect(instantIn(date, hm(lo), zone).getTime()).toBeLessThanOrEqual(
             instantIn(date, hm(hi), zone).getTime(),
           );
         },
       ),
+    );
+  });
+});
+
+describe('instantIn around the gap', () => {
+  it('a skipped time can land after a later time that exists', () => {
+    // 01:30 on the UK's spring morning is 02:30 BST (01:30Z); 02:00 is 02:00 BST (01:00Z).
+    expect(instantIn(d('2026-03-29'), t('01:30'), 'Europe/London').toISOString()).toBe(
+      '2026-03-29T01:30:00.000Z',
+    );
+    expect(instantIn(d('2026-03-29'), t('02:00'), 'Europe/London').toISOString()).toBe(
+      '2026-03-29T01:00:00.000Z',
     );
   });
 });
@@ -146,12 +160,16 @@ describe('upcoming and past sessions', () => {
     session('moved', 3, 'superseded'),
   ];
 
-  it('still to come: scheduled and not over (one under way included), soonest first', () => {
-    expect(upcomingSessions(all, NOW).map((s) => s.id)).toEqual(['now', 'soon', 'later']);
+  it('coming up: scheduled or cancelled and not over (one under way included), soonest first', () => {
+    expect(upcomingSessions(all, NOW).map((s) => s.id)).toEqual(['now', 'soon', 'off', 'later']);
   });
 
   it('past: the rest, latest first, without superseded bookings', () => {
-    expect(pastSessions(all, NOW).map((s) => s.id)).toEqual(['off', 'done', 'missed']);
+    expect(pastSessions(all, NOW).map((s) => s.id)).toEqual(['done', 'missed']);
+  });
+
+  it('a cancelled session moves to past once its time is over', () => {
+    expect(pastSessions([session('off', -5, 'cancelled')], NOW).map((s) => s.id)).toEqual(['off']);
   });
 
   it('every session but a superseded one is in exactly one list', () => {
