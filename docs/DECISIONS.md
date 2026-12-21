@@ -827,8 +827,8 @@ including the game settings a later coach chose. Now:
 - **What it shows** (brief §10, §16): database size (`pg_database_size`) against Supabase Free's
   500 MB, file storage (the sum of `storage.objects` sizes) against 1 GB, both rounded up to whole
   MiB, invite emails sent today and this month against Resend Free's 100 a day (reset at 00:00 UTC) and 3,000 a month, and Edge Function
-  calls this month against 500,000. From four fifths of a limit it says "Getting close to the
-  limit." in plain text (never red). Sizes are binary, as Supabase reports them.
+  calls this month against 500,000. From four fifths of a limit it says which limit is close
+  ("Close to today's limit.", "Close to this month's limit.") in plain text (never red). Sizes are binary, as Supabase reports them.
 - **Counting.** Each Edge Function wraps its handler in `counted()` and calls `note_usage` with the
   runtime's service key, after the answer (`EdgeRuntime.waitUntil`), so it never slows or fails a
   request; invite-client also counts each email Resend accepted (a repeated invite that Resend

@@ -66,7 +66,7 @@ test.describe('usage panel', () => {
     // 85 of 100 emails today: close. Nothing else is.
     await expect(page.locator('.usage-near')).toHaveCount(1);
     await expect(row(page, 'Invite emails today').locator('.usage-near')).toHaveText(
-      'Getting close to the limit.',
+      'Close to today’s limit.',
     );
     await expect(page.getByText('Emails and server tasks counted since 1 December 2026.')).toBeVisible();
     await expect(
@@ -93,7 +93,7 @@ test.describe('usage panel', () => {
     await expect(row(page, 'Invite emails today').locator('.usage-figure')).toHaveText('85 of 100');
     await page.getByRole('button', { name: 'Check again' }).click();
     await expect(page.getByRole('alert')).toHaveText(
-      'Those figures couldn’t be refreshed, so they’re the last ones loaded. Try again in a moment.',
+      'These are the last figures loaded; checking again didn’t work. Try again in a moment.',
     );
     await expect(row(page, 'Invite emails today').locator('.usage-figure')).toHaveText('85 of 100');
     await page.getByRole('button', { name: 'Check again' }).click();
@@ -139,7 +139,7 @@ test.describe('usage panel', () => {
     );
     // 401,000 of 500,000 calls is past four fifths.
     await expect(row(page, 'Tareas del servidor este mes').locator('.usage-near')).toHaveText(
-      'Cerca del límite.',
+      'Cerca del límite del mes.',
     );
     await expect(
       page.getByText('Correos y tareas del servidor contados desde el 1 de diciembre de 2026.'),

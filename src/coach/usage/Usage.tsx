@@ -52,24 +52,28 @@ export function Usage() {
     body = (
       <>
         {usage.fetchStatus === 'paused' && <OfflineBadge label={t('coach.usage.offlineTitle')} />}
-        <p className="field-error" role="alert">
-          {usage.isError && !usage.isFetching ? t('coach.usage.refreshFailed') : ''}
-        </p>
         <Figures figures={usage.data} />
+        {/* The answer to "Check again" sits beside it, so nothing above moves. */}
         <div className="usage-foot">
           <Button variant="quiet" loading={usage.isFetching} onClick={() => void usage.refetch()}>
             {t('coach.usage.refresh')}
           </Button>
+          <p className="client-sub" role="alert">
+            {usage.isError && !usage.isFetching ? t('coach.usage.refreshFailed') : ''}
+          </p>
         </div>
+        <Footnotes countedSince={usage.data.countedSince} />
       </>
     );
 
   return (
     <main className="coach-main usage">
-      <h1 ref={heading} tabIndex={-1} className="font-display text-title">
-        {t('coach.usage.title')}
-      </h1>
-      <p className="client-sub">{t('coach.usage.intro')}</p>
+      <header className="usage-head">
+        <h1 ref={heading} tabIndex={-1} className="font-display text-title">
+          {t('coach.usage.title')}
+        </h1>
+        <p className="client-sub">{t('coach.usage.intro')}</p>
+      </header>
       {body}
     </main>
   );
@@ -85,21 +89,25 @@ function Figures({ figures }: { figures: UsageFigures }) {
       key: 'database',
       used: bytes(figures.databaseBytes),
       limit: bytes(LIMITS.databaseBytes),
-      near: isNear(figures.databaseBytes, LIMITS.databaseBytes),
+      near: isNear(figures.databaseBytes, LIMITS.databaseBytes) ? 'near' : null,
       note: t('coach.usage.databaseNote'),
     },
     {
       key: 'storage',
       used: bytes(figures.storageBytes),
       limit: bytes(LIMITS.storageBytes),
-      near: isNear(figures.storageBytes, LIMITS.storageBytes),
+      near: isNear(figures.storageBytes, LIMITS.storageBytes) ? 'near' : null,
       note: t('coach.usage.storageNote'),
     },
     {
       key: 'emails',
       used: count(figures.emailsToday),
       limit: count(LIMITS.emailsDay),
-      near: isNear(figures.emailsToday, LIMITS.emailsDay) || isNear(figures.emailsMonth, LIMITS.emailsMonth),
+      near: isNear(figures.emailsToday, LIMITS.emailsDay)
+        ? 'nearDay'
+        : isNear(figures.emailsMonth, LIMITS.emailsMonth)
+          ? 'nearMonth'
+          : null,
       note: t('coach.usage.emailsNote', {
         used: count(figures.emailsMonth),
         limit: count(LIMITS.emailsMonth),
@@ -109,24 +117,31 @@ function Figures({ figures }: { figures: UsageFigures }) {
       key: 'calls',
       used: count(figures.callsMonth),
       limit: count(LIMITS.callsMonth),
-      near: isNear(figures.callsMonth, LIMITS.callsMonth),
+      near: isNear(figures.callsMonth, LIMITS.callsMonth) ? 'nearMonth' : null,
       note: t('coach.usage.callsNote', { today: count(figures.callsToday) }),
     },
   ];
   return (
-    <>
-      <dl className="usage-dl">
-        {rows.map((r) => (
-          <div key={r.key} className="usage-row">
-            <dt className="client-label">{t(`coach.usage.${r.key}`)}</dt>
-            <dd className="usage-figure">{t('coach.usage.of', { used: r.used, limit: r.limit })}</dd>
-            <dd className="client-sub">{r.note}</dd>
-            {r.near && <dd className="usage-near">{t('coach.usage.near')}</dd>}
-          </div>
-        ))}
-      </dl>
+    <dl className="usage-dl">
+      {rows.map((r) => (
+        <div key={r.key} className="usage-row">
+          <dt className="client-label">{t(`coach.usage.${r.key}`)}</dt>
+          <dd className="usage-figure">{t('coach.usage.of', { used: r.used, limit: r.limit })}</dd>
+          <dd className="client-sub">{r.note}</dd>
+          {r.near && <dd className="usage-near">{t(`coach.usage.${r.near}`)}</dd>}
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Footnotes({ countedSince }: { countedSince: string | null }) {
+  const { t, i18n } = useTranslation();
+  const lang = formatLocale(i18n.language);
+  return (
+    <div className="usage-notes">
       <p className="client-sub">
-        {figures.countedSince === null
+        {countedSince === null
           ? t('coach.usage.notCounted')
           : t('coach.usage.countedSince', {
               day: new Intl.DateTimeFormat(lang, {
@@ -134,10 +149,10 @@ function Figures({ figures }: { figures: UsageFigures }) {
                 month: 'long',
                 year: 'numeric',
                 timeZone: 'UTC',
-              }).format(new Date(`${figures.countedSince}T12:00:00Z`)),
+              }).format(new Date(`${countedSince}T12:00:00Z`)),
             })}
       </p>
       <p className="client-sub">{t('coach.usage.signInCodes')}</p>
-    </>
+    </div>
   );
 }

@@ -476,7 +476,7 @@
   },
   "usage": {
     "title": "Uso",
-    "intro": "Lo cerca que está la app de los límites de sus planes gratuitos. Nada de esto trata de clientes.",
+    "intro": "Lo cerca que está la app de los límites de sus planes gratuitos. Aquí no hay datos de clientes.",
     "loading": "Cargando las cifras",
     "offlineTitle": "Estás sin conexión",
     "offlineBody": "Las cifras se cargarán cuando vuelvas a tener conexión.",
@@ -496,6 +496,8 @@
     "countedSince": "Correos y tareas del servidor contados desde el {{day}}.",
     "notCounted": "Aún no se ha contado ningún correo ni tarea del servidor.",
     "signInCodes": "Los códigos para iniciar sesión salen de la misma cuenta de correo, pero no se cuentan aquí, así que el límite de Resend puede estar más cerca: su panel tiene la cifra completa.",
-    "refreshFailed": "No se pudieron actualizar las cifras, así que son las últimas que se cargaron. Inténtalo de nuevo en un momento."
+    "refreshFailed": "Son las últimas cifras cargadas; no se pudieron actualizar. Inténtalo de nuevo en un momento.",
+    "nearDay": "Cerca del límite de hoy.",
+    "nearMonth": "Cerca del límite del mes."
   }
 }

@@ -476,7 +476,7 @@
   },
   "usage": {
     "title": "Usage",
-    "intro": "How close the app is to its free plans’ limits. Nothing here is about a client.",
+    "intro": "How close the app is to its free plans’ limits. None of this is client data.",
     "loading": "Loading the figures",
     "offlineTitle": "You’re offline",
     "offlineBody": "The figures load when you’re back online.",
@@ -492,10 +492,12 @@
     "emailsNote": "This month: {{used}} of {{limit}}. The daily limit starts again at midnight UTC.",
     "calls": "Server tasks this month",
     "callsNote": "Today: {{today}}. Each invite sent and voice note played is one.",
-    "near": "Getting close to the limit.",
+    "near": "Close to the limit.",
     "countedSince": "Emails and server tasks counted since {{day}}.",
     "notCounted": "No emails or server tasks counted yet.",
     "signInCodes": "Sign-in codes go through the same email account but aren’t counted here, so Resend’s own limit may be closer: its dashboard has the full number.",
-    "refreshFailed": "Those figures couldn’t be refreshed, so they’re the last ones loaded. Try again in a moment."
+    "refreshFailed": "These are the last figures loaded; checking again didn’t work. Try again in a moment.",
+    "nearDay": "Close to today’s limit.",
+    "nearMonth": "Close to this month’s limit."
   }
 }
