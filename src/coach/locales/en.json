@@ -316,9 +316,11 @@
     "deleteNo": "Keep it",
     "deleteFailed": "Not deleted. Try again.",
     "deleteUsed": "Not deleted: a programme uses it now. Archive it instead.",
-    "replaceAsk": "Replace what you’ve typed with this template?",
+    "replaceAsk": "Replace what you’ve typed with “{{title}}”?",
     "replaceYes": "Replace",
     "replaceNo": "Keep mine",
-    "saveFirst": "Save or undo your changes above first."
+    "saveFirst": "Save your changes above first, or change them back.",
+    "replaceAskBlank": "Clear what you’ve typed?",
+    "saveRefused": "Not saved. Try again in a moment."
   }
 }

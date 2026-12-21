@@ -26,6 +26,13 @@ import type { LibraryNotice } from './Library';
 
 const BACK = '/coach/library';
 
+/** A failed save, by what the page knows of why. */
+const SAVE_FAILED = {
+  inUse: 'coach.library.saveInUse',
+  network: 'coach.library.saveFailed',
+  used: 'coach.library.saveRefused',
+} as const;
+
 /**
  * Adds a practice (`/coach/library/new`, optionally from a template) or edits one: its type and
  * length, its title and instructions in English and Spanish, a link, and whether it is a template.
@@ -187,9 +194,11 @@ function PracticeForm({ practice, templates }: { practice: Practice | null; temp
                 id={templateId}
                 ref={templateSelect}
                 className="field-input"
-                value={template}
-                disabled={replacing !== null}
+                value={replacing ?? template}
                 onChange={(e) => {
+                  // Choosing what is already shown changes nothing (a repeated change event
+                  // must never replace what was typed since).
+                  if (e.target.value === (replacing ?? template)) return;
                   // Typed work is replaced only once the coach says so.
                   if (changed) setReplacing(e.target.value);
                   else applyTemplate(e.target.value);
@@ -206,7 +215,26 @@ function PracticeForm({ practice, templates }: { practice: Practice | null; temp
             </span>
             {replacing !== null && (
               <span className="library-actions" role="group" aria-labelledby={replaceId}>
-                <span id={replaceId}>{t('coach.library.replaceAsk')}</span>
+                <span id={replaceId}>
+                  {replacing === ''
+                    ? t('coach.library.replaceAskBlank')
+                    : t('coach.library.replaceAsk', {
+                        title: titleIn(
+                          templates.find((p) => p.id === replacing) ?? { titleEn: '', titleEs: '' },
+                          i18n.language,
+                        ),
+                      })}
+                </span>
+                <Button
+                  ref={keepMine}
+                  variant="secondary"
+                  onClick={() => {
+                    setReplacing(null);
+                    requestAnimationFrame(() => templateSelect.current?.focus());
+                  }}
+                >
+                  {t('coach.library.replaceNo')}
+                </Button>
                 <Button
                   variant="quiet"
                   onClick={() => {
@@ -215,16 +243,6 @@ function PracticeForm({ practice, templates }: { practice: Practice | null; temp
                   }}
                 >
                   {t('coach.library.replaceYes')}
-                </Button>
-                <Button
-                  ref={keepMine}
-                  variant="quiet"
-                  onClick={() => {
-                    setReplacing(null);
-                    requestAnimationFrame(() => templateSelect.current?.focus());
-                  }}
-                >
-                  {t('coach.library.replaceNo')}
                 </Button>
               </span>
             )}
@@ -330,9 +348,9 @@ function PracticeForm({ practice, templates }: { practice: Practice | null; temp
           <span role="alert" className="client-points-alert">
             {save.isError &&
               t(
-                save.error instanceof LibraryFailed && save.error.reason === 'inUse'
-                  ? 'coach.library.saveInUse'
-                  : 'coach.library.saveFailed',
+                save.error instanceof LibraryFailed && save.error.reason !== null
+                  ? SAVE_FAILED[save.error.reason]
+                  : 'coach.library.saveRefused',
               )}
           </span>
         </div>

@@ -316,9 +316,11 @@
     "deleteNo": "Conservarla",
     "deleteFailed": "No se eliminó. Inténtalo de nuevo.",
     "deleteUsed": "No se eliminó: ahora la usa un programa. Archívala.",
-    "replaceAsk": "¿Cambiar lo que escribiste por esta plantilla?",
+    "replaceAsk": "¿Cambiar lo que escribiste por «{{title}}»?",
     "replaceYes": "Cambiar",
     "replaceNo": "Conservar lo mío",
-    "saveFirst": "Primero guarda o deshaz los cambios de arriba."
+    "saveFirst": "Primero guarda los cambios de arriba, o déjalos como estaban.",
+    "replaceAskBlank": "¿Borrar lo que escribiste?",
+    "saveRefused": "No se guardó. Inténtalo de nuevo en un momento."
   }
 }

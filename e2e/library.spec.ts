@@ -355,22 +355,40 @@ test.describe('practice library', () => {
   test('choosing a template over typed work asks first', async ({ page }) => {
     await open(page, '/coach/library/new');
     await english(page).getByLabel('Title').fill('My own');
+    await expect(english(page).getByLabel('Title')).toHaveValue('My own');
     const select = page.getByLabel('Start from a template');
     await select.selectOption({ label: 'Warrior flow' });
-    await expect(
-      page.getByRole('group', { name: 'Replace what you’ve typed with this template?' }),
-    ).toBeVisible();
+    const ask = page.getByRole('group', { name: 'Replace what you’ve typed with “Warrior flow”?' });
+    await expect(ask).toBeVisible();
+    // Keep mine comes first and takes focus; the select shows what was picked while asking.
+    await expect(ask.getByRole('button')).toHaveText(['Keep mine', 'Replace']);
     await expect(page.getByRole('button', { name: 'Keep mine' })).toBeFocused();
-    await expect(select).toHaveValue('');
+    await expect(select).toHaveValue('p-warrior');
     await page.getByRole('button', { name: 'Keep mine' }).click();
     await expect(select).toBeFocused();
+    await expect(select).toHaveValue('');
     await expect(english(page).getByLabel('Title')).toHaveValue('My own');
     await select.selectOption({ label: 'Warrior flow' });
     await page.getByRole('button', { name: 'Replace' }).click();
     await expect(english(page).getByLabel('Title')).toHaveValue('Warrior flow');
     await expect(select).toHaveValue('p-warrior');
-    // Untouched since, another template replaces it without asking.
+    // Untouched since, another choice replaces it without asking.
     await select.selectOption({ label: 'No template' });
+    await expect(english(page).getByLabel('Title')).toHaveValue('');
+    // Typed on again, choosing no template asks before clearing it.
+    // As a person would: into the field first (mobile WebKit can keep focus on the select).
+    await english(page).getByLabel('Title').click();
+    await english(page).getByLabel('Title').fill('Mine again');
+    await expect(english(page).getByLabel('Title')).toHaveValue('Mine again');
+    await select.selectOption({ label: 'Warrior flow' });
+    await page.getByRole('button', { name: 'Replace' }).click();
+    // As a person would: into the field first (mobile WebKit can keep focus on the select).
+    await english(page).getByLabel('Title').click();
+    await english(page).getByLabel('Title').fill('Changed');
+    await expect(english(page).getByLabel('Title')).toHaveValue('Changed');
+    await select.selectOption({ label: 'No template' });
+    await expect(page.getByRole('group', { name: 'Clear what you’ve typed?' })).toBeVisible();
+    await page.getByRole('button', { name: 'Replace' }).click();
     await expect(english(page).getByLabel('Title')).toHaveValue('');
   });
 
@@ -419,7 +437,7 @@ test.describe('practice library', () => {
     expect(state.writes[1]?.body).toMatchObject({ duration_min: 15, instructions_en: 'Slowly.' });
   });
 
-  test('other refusals are plain failures, not "in use"', async ({ page }) => {
+  test('other refusals are plain failures, not "in use" nor the connection', async ({ page }) => {
     // A check the page didn't foresee (23514 without a type or length change), a server error, and
     // a write that changed nothing (another tab deleted the practice).
     await open(page, '/coach/library/p-sun', { answers: [{ code: '23514' }, { code: '500' }, 'none'] });
@@ -427,7 +445,7 @@ test.describe('practice library', () => {
     const alert = page.getByRole('alert').filter({ hasText: 'Not saved' });
     for (let i = 0; i < 3; i++) {
       await page.getByRole('button', { name: 'Save practice' }).click();
-      await expect(alert).toHaveText('Not saved. Check the connection and try again.');
+      await expect(alert).toHaveText('Not saved. Try again in a moment.');
       await spanish(page)
         .getByLabel('Title')
         .fill(`Saludo al sol, lento ${String(i)}`);
@@ -466,7 +484,7 @@ test.describe('practice library', () => {
   test('unsaved changes hold back archive and delete', async ({ page }) => {
     const state = await open(page, '/coach/library/p-sun');
     await english(page).getByLabel('Title').fill('Sun salutation B');
-    await expect(page.getByText('Save or undo your changes above first.')).toBeVisible();
+    await expect(page.getByText('Save your changes above first, or change them back.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Archive practice' })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Delete practice' })).toBeDisabled();
     // Typed back as it was (spaces aside), nothing is changed.

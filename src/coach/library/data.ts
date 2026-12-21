@@ -31,7 +31,7 @@ export class LibraryFailed extends Error {
   constructor(
     what: string,
     /** The database refused it for a reason the page can name. */
-    readonly reason: 'inUse' | 'used' | null = null,
+    readonly reason: 'inUse' | 'used' | 'network' | null = null,
   ) {
     super(`Practice library: couldn't ${what}`);
     this.name = 'LibraryFailed';
@@ -106,11 +106,15 @@ export function useSavePractice() {
         if (coach === null) throw new LibraryFailed('add (signed out)');
         const res = await sb.from('practices').insert({ ...row, id, coach_id: coach });
         if (!res.error) return;
-        if (res.error.code !== '23505') throw new LibraryFailed('add');
+        if (res.error.code !== '23505') throw new LibraryFailed('add', res.error.code ? null : 'network');
       }
       const res = await sb.from('practices').update(row, { count: 'exact' }).eq('id', id);
       if (res.error)
-        throw new LibraryFailed('save', res.error.code === '23514' && changesFixed ? 'inUse' : null);
+        throw new LibraryFailed(
+          'save',
+          // No code: the request never got an answer (offline, or the answer was lost).
+          !res.error.code ? 'network' : res.error.code === '23514' && changesFixed ? 'inUse' : null,
+        );
       // RLS hides a practice that isn't the coach's: nothing changed is a refusal too.
       if (res.count !== 1) throw new LibraryFailed('save');
     },
