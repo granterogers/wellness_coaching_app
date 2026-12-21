@@ -992,7 +992,8 @@ select set_eq(
   array['todays_items', 'week_items', 'consistency', 'progress_days', 'export_my_data', 'set_client_status',
         'set_rest_allowance', 'set_game_settings', 'mark_health_seen', 'mark_voice_note_heard', 'voice_note_to_play',
         'record_completion', 'revise_programme_item', 'end_programme_item', 'start_programme', -- fuzzed here
-        'activate_my_membership', 'my_account', 'keepalive', 'invite_client'], -- caller-only: 012, 022, 015
+        'activate_my_membership', 'my_account', 'keepalive', 'invite_client', -- caller-only: 012, 022, 015
+        'usage_summary'], -- project figures about no client, for a coach at AAL2: 039
   'every RPC the API roles can call is fuzzed here or acts only on the caller');
 
 -- Controls.

@@ -695,6 +695,29 @@
   .library > :not(.library-head) {
     max-inline-size: var(--measure-roster);
   }
+  /* Usage: one figure per row, read down the page. */
+  .usage > * {
+    max-inline-size: var(--measure-roster);
+  }
+  .usage-dl {
+    display: grid;
+    gap: var(--space-6);
+  }
+  .usage-row {
+    display: grid;
+    gap: var(--space-1);
+    padding-block-end: var(--space-6);
+    border-block-end: var(--hairline) solid var(--color-rule);
+  }
+  .usage-figure {
+    font-variant-numeric: tabular-nums;
+  }
+  .usage-near {
+    font-weight: 600;
+  }
+  .usage-foot {
+    margin-inline-start: calc(var(--space-3) * -1);
+  }
   .library-head {
     display: flex;
     flex-wrap: wrap;

@@ -1,0 +1,124 @@
+import { useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
+import { formatLocale } from '@/i18n';
+import { Button } from '@/ui/Button';
+import { EmptyState, ErrorState, Skeleton } from '@/ui/States';
+import { useUsage, type Usage as UsageFigures } from './data';
+import { formatBytes, formatCount, isNear, LIMITS } from './limits';
+
+/**
+ * How close the app is to its free plans' limits (brief §10, §16): database and file storage,
+ * emails sent and Edge Function calls. Project-wide; nothing about a client.
+ */
+export function Usage() {
+  const { t } = useTranslation();
+  const usage = useUsage();
+  const heading = useRef<HTMLHeadingElement>(null);
+  // On arrival, and whenever the page's state swaps (a retry's button goes with the error).
+  useEffect(() => {
+    heading.current?.focus();
+  }, [usage.status]);
+
+  let body;
+  if (usage.isPending)
+    body =
+      usage.fetchStatus === 'paused' ? (
+        <EmptyState title={t('coach.usage.offlineTitle')} body={t('coach.usage.offlineBody')} />
+      ) : (
+        <Skeleton lines={4} label={t('coach.usage.loading')} />
+      );
+  else if (usage.isError)
+    body = (
+      <ErrorState
+        title={t('coach.usage.errorTitle')}
+        body={t('coach.usage.errorBody')}
+        retryLabel={t('coach.retry')}
+        onRetry={() => void usage.refetch()}
+      />
+    );
+  else
+    body = (
+      <>
+        <Figures figures={usage.data} />
+        <div className="usage-foot">
+          <Button variant="quiet" loading={usage.isFetching} onClick={() => void usage.refetch()}>
+            {t('coach.usage.refresh')}
+          </Button>
+        </div>
+      </>
+    );
+
+  return (
+    <main className="coach-main usage">
+      <h1 ref={heading} tabIndex={-1} className="font-display text-title">
+        {t('coach.usage.title')}
+      </h1>
+      <p className="client-sub">{t('coach.usage.intro')}</p>
+      {body}
+    </main>
+  );
+}
+
+function Figures({ figures }: { figures: UsageFigures }) {
+  const { t, i18n } = useTranslation();
+  const lang = formatLocale(i18n.language);
+  const bytes = (n: number) => formatBytes(n, lang);
+  const count = (n: number) => formatCount(n, lang);
+  const rows = [
+    {
+      key: 'database',
+      used: bytes(figures.databaseBytes),
+      limit: bytes(LIMITS.databaseBytes),
+      near: isNear(figures.databaseBytes, LIMITS.databaseBytes),
+      note: t('coach.usage.databaseNote'),
+    },
+    {
+      key: 'storage',
+      used: bytes(figures.storageBytes),
+      limit: bytes(LIMITS.storageBytes),
+      near: isNear(figures.storageBytes, LIMITS.storageBytes),
+      note: t('coach.usage.storageNote'),
+    },
+    {
+      key: 'emails',
+      used: count(figures.emailsToday),
+      limit: count(LIMITS.emailsDay),
+      near: isNear(figures.emailsToday, LIMITS.emailsDay) || isNear(figures.emailsMonth, LIMITS.emailsMonth),
+      note: t('coach.usage.emailsNote', {
+        used: count(figures.emailsMonth),
+        limit: count(LIMITS.emailsMonth),
+      }),
+    },
+    {
+      key: 'calls',
+      used: count(figures.callsMonth),
+      limit: count(LIMITS.callsMonth),
+      near: isNear(figures.callsMonth, LIMITS.callsMonth),
+      note: t('coach.usage.callsNote', { today: count(figures.callsToday) }),
+    },
+  ];
+  return (
+    <>
+      <dl className="usage-dl">
+        {rows.map((r) => (
+          <div key={r.key} className="usage-row">
+            <dt className="client-label">{t(`coach.usage.${r.key}`)}</dt>
+            <dd className="usage-figure">{t('coach.usage.of', { used: r.used, limit: r.limit })}</dd>
+            <dd className="client-sub">{r.note}</dd>
+            {r.near && <dd className="usage-near">{t('coach.usage.near')}</dd>}
+          </div>
+        ))}
+      </dl>
+      <p className="client-sub">
+        {figures.countedSince === null
+          ? t('coach.usage.notCounted')
+          : t('coach.usage.countedSince', {
+              day: new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'long', year: 'numeric' }).format(
+                new Date(`${figures.countedSince}T12:00:00Z`),
+              ),
+            })}
+      </p>
+      <p className="client-sub">{t('coach.usage.signInCodes')}</p>
+    </>
+  );
+}

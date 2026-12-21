@@ -817,3 +817,23 @@ including the game settings a later coach chose. Now:
   nothing else; a client is refused before the key is checked (pgTAP 037). As with practices, a
   resend that arrives after the row was deleted (a draft, or an item not yet started, removed from
   another device) brings it back; the editor shows it and it can be removed again.
+
+## 2026-12-21 · Usage panel
+
+- **What it shows** (brief §10, §16): database size (`pg_database_size`) against Supabase Free's
+  500 MB, file storage (the sum of `storage.objects` sizes) against 1 GB, emails sent today and this
+  month against Resend Free's 100 a day (reset at 00:00 UTC) and 3,000 a month, and Edge Function
+  calls this month against 500,000. From four fifths of a limit it says "Getting close to the
+  limit." in plain text (never red). Sizes are binary, as Supabase reports them.
+- **Counting.** Each Edge Function wraps its handler in `counted()` and calls `note_usage` with the
+  runtime's service key; invite-client also counts each email Resend accepted. One row per UTC day,
+  kind and function name (`app.usage_counts`, not exposed, RLS on, no grant to the API roles), kept
+  400 days. Counts only: no ids, addresses or request details. A count that can't be written is
+  logged as a status and dropped, so it never fails the request. Preflights answered by the gateway
+  never reach a function, so they aren't counted; the plan's own figure may be a little higher.
+- **Months are calendar months (UTC).** Supabase counts calls per billing cycle, which may start on
+  another day; the panel is a guide, and the Supabase and Resend dashboards hold the exact figures.
+- **Sign-in codes** go through Supabase Auth's SMTP (the same Resend account) and aren't counted;
+  the panel says so. Counting them would need an Auth "send email" hook (not worth it on Free yet).
+- **Reading.** `usage_summary()` is SECURITY DEFINER and answers only a coach at AAL2 (42501
+  otherwise); it is listed in the fuzz's pinned RPCs and tested in pgTAP 039.

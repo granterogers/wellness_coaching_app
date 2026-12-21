@@ -5,6 +5,7 @@
 // Plain fetch to PostgREST and Auth: no dependencies to download at cold start.
 import { corsOrigin, handleInvite, json, type InviteInput, type RpcResult } from '../_shared/invite.ts';
 import { makeResendSender } from '../_shared/resend.ts';
+import { counted, countingSent, makeUsageCounter } from '../_shared/usage.ts';
 
 const env = Deno.env;
 const SUPABASE_URL = (env.get('SUPABASE_URL') ?? '').replace(/\/+$/, '');
@@ -21,7 +22,8 @@ const ALLOWED_ORIGINS = [
     .filter(Boolean),
 ];
 
-const sendEmail = makeResendSender(env);
+const countUsage = makeUsageCounter(env);
+const sendEmail = countingSent('invite', countUsage, makeResendSender(env));
 
 async function inviteRpc(authorization: string, input: InviteInput) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/invite_client`, {
@@ -57,18 +59,20 @@ async function createUser(email: string) {
   return { error: { code: typeof body?.error_code === 'string' ? body.error_code : String(res.status) } };
 }
 
-Deno.serve(async (req) => {
-  const authorization = req.headers.get('authorization') ?? '';
-  try {
-    return await handleInvite(req, {
-      inviteRpc: (input) => inviteRpc(authorization, input),
-      createUser,
-      sendEmail,
-      appUrl: APP_URL,
-      allowedOrigins: ALLOWED_ORIGINS,
-    });
-  } catch (e) {
-    console.error(`invite-client: ${e instanceof Error ? e.name : 'error'}`);
-    return json(500, { error: 'server_error' }, corsOrigin(req, ALLOWED_ORIGINS));
-  }
-});
+Deno.serve(
+  counted('invite-client', countUsage, async (req) => {
+    const authorization = req.headers.get('authorization') ?? '';
+    try {
+      return await handleInvite(req, {
+        inviteRpc: (input) => inviteRpc(authorization, input),
+        createUser,
+        sendEmail,
+        appUrl: APP_URL,
+        allowedOrigins: ALLOWED_ORIGINS,
+      });
+    } catch (e) {
+      console.error(`invite-client: ${e instanceof Error ? e.name : 'error'}`);
+      return json(500, { error: 'server_error' }, corsOrigin(req, ALLOWED_ORIGINS));
+    }
+  }),
+);

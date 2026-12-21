@@ -4,8 +4,10 @@
 // is involved. The service-role key reads the due notes and removes their files and rows. Plain
 // fetch: nothing to download at cold start. See ../_shared/purge_voice_notes.ts.
 import { type DueNote, handlePurge } from '../_shared/purge_voice_notes.ts';
+import { counted, makeUsageCounter } from '../_shared/usage.ts';
 
 const env = Deno.env;
+const countUsage = makeUsageCounter(env);
 const SUPABASE_URL = (env.get('SUPABASE_URL') ?? '').replace(/\/+$/, '');
 const SERVICE_ROLE_KEY = env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const CRON_SECRET = env.get('CRON_SECRET') ?? '';
@@ -54,9 +56,11 @@ async function deleteRows(ids: number[]): Promise<number> {
   return body.length;
 }
 
-Deno.serve((req) =>
-  handlePurge(req, {
-    secret: CRON_SECRET,
-    deps: { listDue, removeFiles, deleteRows, now: () => Date.now() },
-  }),
+Deno.serve(
+  counted('purge-voice-notes', countUsage, (req) =>
+    handlePurge(req, {
+      secret: CRON_SECRET,
+      deps: { listDue, removeFiles, deleteRows, now: () => Date.now() },
+    }),
+  ),
 );

@@ -15,6 +15,7 @@ import { ProgrammeEditor } from './programme/ProgrammeEditor';
 import { useRosterLive } from './roster/data';
 import './i18n';
 import { RosterPanel } from './roster/Roster';
+import { Usage } from './usage/Usage';
 
 export default function CoachApp() {
   return (
@@ -43,6 +44,9 @@ function CoachShell() {
           <NavLink to="/coach/library" className="coach-nav-link">
             {t('coach.nav.library')}
           </NavLink>
+          <NavLink to="/coach/usage" className="coach-nav-link">
+            {t('coach.nav.usage')}
+          </NavLink>
         </nav>
         <Button variant="quiet" onClick={() => void signOut(toCoachSignIn)}>
           {t('coach.signOut')}
@@ -56,6 +60,7 @@ function CoachShell() {
         <Route path="library" element={<Library />} />
         <Route path="library/new" element={<PracticeEditor />} />
         <Route path="library/:practiceId" element={<PracticeEditor />} />
+        <Route path="usage" element={<Usage />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
     </>
