@@ -40,7 +40,9 @@ src/
   emails) through `note_usage` for the coach's usage panel (`usage_summary`, coach at AAL2).
 - pg_cron + pg_net drive scheduled functions; the shared secret lives in Vault.
 - Realtime: one private broadcast topic per coach, `roster:<coach id>`, carrying an empty pulse from
-  triggers when something the coach may read changes; the roster refetches through RLS.
+  triggers when something the coach may read changes (a session too, on its own coach's topic, while
+  its link isn't deleted); the roster, its next sessions and an open client's sessions refetch
+  through RLS.
 - Storage: private `voice-notes` bucket, `{client_id}/{uuid}.{ext}`; signed URLs ≤10 min.
 
 ## Hosting and delivery

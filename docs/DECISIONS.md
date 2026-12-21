@@ -890,3 +890,8 @@ including the game settings a later coach chose. Now:
   coach still reads, deleted with the link
   (a deleted invite, the retention purge), as `coach_notes`. The sessions stay with the client.
 - **Download my data** includes the client's sessions (without the coach's write id), not the notes.
+- **The roster's next session** is each client's soonest scheduled session not yet over (one under
+  way counts), in the coach's own time, read from `sessions` beside `coach_client_summary` (its own
+  query: a failed one leaves the column with dashes, not the roster with an error). A change to a
+  session pulses its coach's roster topic (`app.sessions_pulse`, pgTAP `041`), once per statement,
+  not for a deleted link's sessions; the pulse also refreshes an open client's sessions.

@@ -275,6 +275,49 @@ test.describe('roster', () => {
     expect(asked.length).toBe(before + 1);
   });
 
+  test.describe('next session', () => {
+    test.use({ timezoneId: 'Europe/London' });
+    test('each client’s next session, in the coach’s time; a pulse brings a new one in', async ({ page }) => {
+      await page.clock.setFixedTime(new Date(`${TODAY}T12:00:00Z`));
+      let sessions = [
+        // Lucía's session under way is her next; Ana's soonest of two; one already over is left out.
+        { client_id: 'ana', starts_at: '2026-12-18T10:00:00Z', ends_at: '2026-12-18T10:50:00Z' },
+        { client_id: 'ana', starts_at: '2026-12-22T09:30:00Z', ends_at: '2026-12-22T10:20:00Z' },
+        { client_id: 'lucia', starts_at: '2026-12-16T11:30:00Z', ends_at: '2026-12-16T12:20:00Z' },
+        { client_id: 'tomas', starts_at: '2026-12-16T09:00:00Z', ends_at: '2026-12-16T09:50:00Z' },
+      ];
+      const askedSessions: string[] = [];
+      const { attempted, realtime } = await openRoster(page);
+      await page.route(`${BACKEND}/rest/v1/sessions*`, async (route) => {
+        askedSessions.push(route.request().url());
+        await json(200, sessions)(route);
+      });
+      await page.reload();
+      // (The fixed clock makes Sam's invite new, so the order differs: not what this test is about.)
+      await expect(row(page, 'Ana Ruiz')).toBeVisible();
+      const next = (name: string) => row(page, name).locator('td').nth(-2);
+      await expect(next('Ana Ruiz')).toHaveText(/^Fri,? 18 Dec, 10:00$/);
+      await expect(next('Lucía Marín')).toHaveText(/^Wed,? 16 Dec, 11:30$/);
+      await expect(next('Tomás Ortega')).toContainText('Nothing to show');
+      await expect(next('Mei Chen')).toContainText('Nothing to show');
+      // Only the coach's own scheduled sessions not yet over are asked for.
+      const url = new URL(askedSessions[0] ?? '');
+      expect(url.searchParams.get('coach_id')).toBe(`eq.${COACH_ID}`);
+      expect(url.searchParams.get('status')).toBe('eq.scheduled');
+      expect(url.searchParams.get('ends_at')).toBe('gt.2026-12-16T12:00:00.000Z');
+
+      // A session booked for Mei: the database pulses and the column catches up.
+      sessions = [
+        ...sessions,
+        { client_id: 'mei', starts_at: '2026-12-17T15:00:00Z', ends_at: '2026-12-17T15:50:00Z' },
+      ];
+      await expect.poll(() => realtime.joins.length).toBeGreaterThan(0);
+      realtime.pulse(realtime.joins.at(-1)?.topic ?? '');
+      await expect(next('Mei Chen')).toHaveText(/^Thu,? 17 Dec, 15:00$/);
+      expect(attempted).toEqual([]);
+    });
+  });
+
   test('in Spanish, with dark mode', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.addInitScript(() => {

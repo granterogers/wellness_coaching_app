@@ -58,6 +58,7 @@ export async function routeCoach(page: Page, { role = 'coach', factors = [] as F
   await page.route(`${BACKEND}/auth/v1/user`, json(200, { ...coachSession('aal1').user, factors }));
   await page.route(`${BACKEND}/rest/v1/profiles*`, json(200, [{ role }]));
   await page.route(`${BACKEND}/rest/v1/coach_client_summary*`, json(200, []));
+  await page.route(`${BACKEND}/rest/v1/sessions*`, json(200, []));
   // The roster's live channel: page.route doesn't see WebSockets, so without this the socket would
   // reach a real local Supabase if one runs. Held open and never answered (later routes win).
   await page.routeWebSocket(/\/realtime\/v1\/websocket/, () => {});

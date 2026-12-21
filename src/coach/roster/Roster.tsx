@@ -12,7 +12,8 @@ import {
   type RosterEntry,
   type SparkDay,
 } from '@/shared/roster';
-import { useRoster } from './data';
+import { nextSessions } from '@/shared/sessions';
+import { useNextSessions, useRoster } from './data';
 import { CompletionSpark, MoodSpark } from './Spark';
 
 /**
@@ -71,6 +72,8 @@ export function RosterPanel() {
 function RosterTable({ entries, caption }: { entries: readonly RosterEntry[]; caption: string }) {
   const { t } = useTranslation();
   const [ref, overflows] = useOverflows();
+  const sessions = useNextSessions();
+  const next = nextSessions(sessions.data ?? [], new Date());
   if (entries.length === 0) return null;
   // Only when it scrolls sideways does the table's frame take focus (to be scrolled by keyboard),
   // and then it is a named region; otherwise the table's own caption names it once.
@@ -87,6 +90,7 @@ function RosterTable({ entries, caption }: { entries: readonly RosterEntry[]; ca
             <th scope="col">{t('coach.roster.colDone', { days: SPARK_DAYS })}</th>
             <th scope="col">{t('coach.roster.colFeeling')}</th>
             <th scope="col">{t('coach.roster.colLastActive')}</th>
+            <th scope="col">{t('coach.roster.colNext')}</th>
             <th scope="col" className="roster-num">
               {t('coach.roster.colVoice')}
             </th>
@@ -94,7 +98,7 @@ function RosterTable({ entries, caption }: { entries: readonly RosterEntry[]; ca
         </thead>
         <tbody>
           {entries.map((e) => (
-            <Row key={e.id} entry={e} />
+            <Row key={e.id} entry={e} next={next.get(e.id) ?? null} />
           ))}
         </tbody>
       </table>
@@ -102,7 +106,7 @@ function RosterTable({ entries, caption }: { entries: readonly RosterEntry[]; ca
   );
 }
 
-function Row({ entry: e }: { entry: RosterEntry }) {
+function Row({ entry: e, next }: { entry: RosterEntry; next: string | null }) {
   const { t, i18n } = useTranslation();
   const locale = formatLocale(i18n.language);
   const status = e.summary.status;
@@ -174,6 +178,7 @@ function Row({ entry: e }: { entry: RosterEntry }) {
       <td>
         <LastActive entry={e} />
       </td>
+      <td>{next === null ? <Dash /> : <NextSession at={next} />}</td>
       <td className="roster-num">
         {e.summary.seesLogs ? (
           <span className={e.summary.unheardVoiceNotes === 0 ? 'roster-data roster-none' : 'roster-data'}>
@@ -215,6 +220,22 @@ export function LastActive({ entry: e }: { entry: RosterEntry }) {
   const locale = formatLocale(i18n.language);
   const text = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(-a.days, 'day');
   return <>{text.charAt(0).toLocaleUpperCase(locale) + text.slice(1)}</>;
+}
+
+/** When the next session starts, in the coach's own time: "Fri 18 Dec, 11:00". */
+export function NextSession({ at }: { at: string }) {
+  const { i18n } = useTranslation();
+  const locale = formatLocale(i18n.language);
+  const when = new Date(at);
+  const day = new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' }).format(
+    when,
+  );
+  const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(when);
+  return (
+    <span className="roster-next">
+      {day}, <span className="roster-data">{time}</span>
+    </span>
+  );
 }
 
 export function FlagList({ flags }: { flags: readonly FlagKind[] }) {

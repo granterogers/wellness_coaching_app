@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import {
+  nextSessions,
   awaitsCompletion,
   checkDraft,
   editable,
@@ -264,5 +265,20 @@ describe('checkDraft', () => {
         expect(len).toBeLessThanOrEqual(8 * 3_600_000);
       }),
     );
+  });
+});
+
+describe('nextSessions', () => {
+  it('the soonest session not yet over for each client (one under way counts)', () => {
+    const row = (clientId: string, startH: number) => ({
+      clientId,
+      startsAt: at(startH),
+      endsAt: at(startH + 1),
+    });
+    const next = nextSessions([row('a', 30), row('a', 5), row('b', -0.5), row('c', -3)], NOW);
+    expect([...next.entries()].sort()).toEqual([
+      ['a', at(5)],
+      ['b', at(-0.5)],
+    ]);
   });
 });

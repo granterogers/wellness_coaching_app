@@ -149,6 +149,44 @@ let joining: Promise<unknown> = Promise.resolve();
 /** Every coach query (roster, client detail) lives under this key, so one pulse refreshes them all. */
 export const COACH_KEY = ['coach'] as const;
 
+/** The coach's scheduled sessions not yet over, for the roster's next session (RLS: their own). */
+export const NEXT_SESSIONS_KEY = [...COACH_KEY, 'next-sessions'] as const;
+
+export interface NextSessionRow {
+  clientId: string;
+  startsAt: string;
+  endsAt: string;
+}
+
+class NextSessionsFailed extends Error {
+  constructor() {
+    super('Roster: could not load the next sessions');
+    this.name = 'NextSessionsFailed';
+  }
+}
+
+export function useNextSessions() {
+  return useQuery({
+    queryKey: NEXT_SESSIONS_KEY,
+    queryFn: async (): Promise<NextSessionRow[]> => {
+      const sb = await supabase();
+      const coach = localUserId();
+      if (coach === null) throw new NextSessionsFailed();
+      const { data, error } = await sb
+        .from('sessions')
+        .select('client_id, starts_at, ends_at')
+        .eq('coach_id', coach)
+        .eq('status', 'scheduled')
+        .gt('ends_at', new Date().toISOString())
+        .overrideTypes<{ client_id: string; starts_at: string; ends_at: string }[], { merge: false }>();
+      if (error) throw new NextSessionsFailed();
+      return data.map((r) => ({ clientId: r.client_id, startsAt: r.starts_at, endsAt: r.ends_at }));
+    },
+    networkMode: 'online',
+    refetchInterval: ROSTER_REFRESH_MS,
+  });
+}
+
 /**
  * Keeps the coach area live (brief §10): each settled pulse refetches whatever coach data is on
  * screen (the roster, a client's detail) through RLS; the message itself carries nothing. Focus,
@@ -165,6 +203,8 @@ export function useRosterLive(): void {
         const sb = await supabase();
         const stop = await joinRosterChannel(sb, coach, () => {
           void queryClient.invalidateQueries({ queryKey: COACH_KEY });
+          // A client's sessions on their detail page (kept off the coach key; see client/sessions.ts).
+          void queryClient.invalidateQueries({ queryKey: ['coach-sessions'] });
         });
         if (unmounted.signal.aborted) stop();
         else leave = stop;
