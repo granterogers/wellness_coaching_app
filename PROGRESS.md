@@ -310,7 +310,26 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       existing coach e2e tests assert the "Coach" heading, so it needs TEST_CHANGES entries
 - [ ] Coach: `.me-switch` checkboxes are the browser's grey in dark (pre-existing); the coach bar's
       Sign out ends past the content's right edge (pre-existing)
-- [ ] Programme editor, client management, usage panel; coach e2e + axe
+- [x] Programme RPCs (#63): `revise_programme_item` (in place until it starts, then a new version
+      from the day after the latest date on earth, naming the version it replaces),
+      `end_programme_item`, `start_programme` (ends the live one under a share lock on the link);
+      no backdated starts; each lands once when sent again. pgTAP `037`, fuzzed, races checked by
+      hand (TESTING.md). DECISIONS 2026-12-21
+- [x] Programme editor (`/coach/clients/:id/programme`): live programme and next draft, add /
+      change / take out / reorder (buttons or drag) practices, title and dates, start a draft,
+      delete one, past programmes; read-only once coaching ends. A started practice's change names
+      the date it applies from. Moving a programme's start before it begins takes its practices
+      along (`programmes_move_items`, pgTAP `038`). `src/shared/programme.ts` + property tests,
+      `e2e/programme.spec.ts` + axe
+- [ ] Moving a live programme's start (direct update) locks programme → link → items; ending a link
+      (or deleting the account) locks link → programmes, so the two could deadlock: an RPC locking
+      the link first if it's seen
+- [ ] Ending a live programme that hasn't started can leave items dated before the client's today
+      due (an item added with a past `valid_from`, see below); and the service role can still write
+      a live programme with a past start. Consider the "client's today or later" rule for both
+- [ ] Client management, usage panel; coach e2e + axe
+- [ ] A coach can still add an item to a live programme with a `valid_from` in the past through the
+      API (the editor never does): consider the same "client's today or later" rule as programmes
 - [x] Points rules (`src/shared/points.ts`, property tests): points per practice, partial, feeling,
       note, full day, rest day, reflection; levels; weekly, protected daily, classic daily or no
       streak; milestones; points for a tick. DECISIONS 2026-12-17 has the numbers
