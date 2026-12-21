@@ -711,6 +711,17 @@
     font-size: var(--text-secondary);
     line-height: var(--leading-secondary);
   }
+  /* The title and, under it, a message from the page the coach came from; its line is kept, so
+     the message arriving moves nothing. */
+  .coach-head {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .coach-head > [role='status'] {
+    min-block-size: var(--leading-secondary);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
   /* Its line is kept, so the notice arriving moves nothing. */
   .library-notice {
     min-block-size: var(--leading-secondary);
@@ -1543,6 +1554,25 @@
   }
   .client-notes .client-points-error > .btn-quiet {
     margin-inline-start: calc(var(--space-3) * -1);
+  }
+  /* Nothing said yet: out of the flow, so it leaves no gap under the heading. */
+  .client-manage > [role='status']:empty {
+    position: absolute;
+  }
+  .client-manage-ask {
+    display: grid;
+    gap: var(--space-3);
+    max-inline-size: var(--measure);
+  }
+  .client-manage-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .client-manage .btn {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
   }
   .client-notes-actions {
     display: flex;

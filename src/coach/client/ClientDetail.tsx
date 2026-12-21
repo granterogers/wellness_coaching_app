@@ -29,6 +29,7 @@ import { FlagList, LastActive, Programme, formatMood } from '../roster/Roster';
 import { useOverflows } from '../useOverflows';
 import { ClientNotFound, useClientDetail, useMarkHeard, type ClientDetailData } from './data';
 import { HealthSection } from './HealthSection';
+import { ManageSection } from './ManageSection';
 import { NotesSection } from './NotesSection';
 import { PointsSection } from './PointsSection';
 import { VoicePlayer } from './VoicePlayer';
@@ -119,6 +120,15 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
   const notes = (
     <NotesSection key={clientId} clientId={clientId} status={status} programmeId={summary.programmeId} />
   );
+  // Last in the side column: changing the link is rarer than anything above it.
+  const manage = (
+    <ManageSection
+      key={`manage-${clientId}`}
+      clientId={clientId}
+      name={entry.name ?? t('coach.programme.theClient')}
+      status={status}
+    />
+  );
   return (
     <>
       <section className="client-facts" aria-label={t('coach.client.factsLabel')}>
@@ -164,7 +174,10 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
               />
               {points}
             </div>
-            <div className="client-side">{notes}</div>
+            <div className="client-side">
+              {notes}
+              {manage}
+            </div>
           </div>
         </>
       ) : (
@@ -221,6 +234,7 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
                 timeZone={summary.timeZone}
                 clientId={clientId}
               />
+              {manage}
             </div>
           </div>
         </>

@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, NavLink, Route, Routes, useMatch } from 'react-router';
+import { Link, NavLink, Route, Routes, useLocation, useMatch, useNavigate } from 'react-router';
 import { signOut } from '@/adapters/auth';
 import { Brand } from '@/ui/Brand';
 import { Button } from '@/ui/Button';
@@ -69,11 +69,40 @@ function CoachHome() {
   useEffect(() => {
     heading.current?.focus();
   }, []);
+  // A message from the page the coach came from (an invite withdrawn there): taken out of history
+  // at once, and written into the region a moment after mounting, so it is announced.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [notice, setNotice] = useState('');
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    const state: unknown = location.state;
+    if (typeof state !== 'object' || state === null || !('said' in state) || typeof state.said !== 'string')
+      return;
+    const said = state.said;
+    void navigate('.', { replace: true, state: null });
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      setNotice(said);
+    }, 150);
+  }, [location.state, navigate]);
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+    },
+    [],
+  );
   return (
     <main className="coach-main">
-      <h1 ref={heading} tabIndex={-1} className="font-display text-title">
-        {t('coach.title')}
-      </h1>
+      <header className="coach-head">
+        <h1 ref={heading} tabIndex={-1} className="font-display text-title">
+          {t('coach.title')}
+        </h1>
+        {/* Empty when the page mounts; the notice arrives as a change, so it is announced. */}
+        <p className="client-sub" role="status">
+          {notice}
+        </p>
+      </header>
       <RosterPanel />
       <InviteForm />
     </main>

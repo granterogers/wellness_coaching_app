@@ -441,5 +441,36 @@
       "deleted": "Borrador «{{title}}» eliminado.",
       "changedFrom": "Práctica cambiada desde el {{day}}: {{title}}."
     }
+  },
+  "manage": {
+    "title": "Coaching",
+    "paused": "Pausar el coaching",
+    "active": "Reanudar el coaching",
+    "ended": "Terminar el coaching",
+    "withdrawn": "Retirar la invitación",
+    "ask": {
+      "paused": "¿Pausar el coaching de {{name}}? Para esa persona no cambia nada: su programa continúa y sus días siguen contando. No aparecerá en Necesita atención hasta que lo reanudes.",
+      "active": "¿Reanudar el coaching de {{name}}?",
+      "ended": "¿Terminar el coaching de {{name}}? Su programa se detiene ahora y ya no podrá registrar nada más. Podrás seguir leyendo su historial, pero no cambiarlo. No se puede deshacer.",
+      "withdrawn": "¿Retirar la invitación a {{name}}? Ya no podrá unirse con ella."
+    },
+    "yes": {
+      "paused": "Pausarlo",
+      "active": "Reanudarlo",
+      "ended": "Terminar el coaching",
+      "withdrawn": "Retirarla"
+    },
+    "keep": "Dejarlo como está",
+    "said": {
+      "paused": "El coaching de {{name}} está en pausa.",
+      "active": "Se ha reanudado el coaching de {{name}}.",
+      "ended": "Ha terminado el coaching de {{name}}.",
+      "withdrawn": "Se ha retirado la invitación a {{name}}."
+    },
+    "resend": "Para enviar la invitación de nuevo, vuelve a invitar con el mismo correo desde tu lista de clientes.",
+    "failedNetwork": "No llegó respuesta, así que puede que haya cambiado o no. Revisa el estado y vuelve a intentarlo.",
+    "failedRefused": "Su estado ya había cambiado a «{{status}}», así que no se hizo nada.",
+    "failedAuth": "No se pudo cambiar con este inicio de sesión. Vuelve a iniciar sesión e inténtalo otra vez.",
+    "failedOther": "No se completó. Inténtalo de nuevo."
   }
 }
