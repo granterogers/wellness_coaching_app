@@ -502,7 +502,7 @@
   },
   "sessions": {
     "title": "Sesiones",
-    "intro": "Las reservas de Calendly aparecen aquí solas. Añade a mano cualquier otra sesión.",
+    "intro": "Las reservas de Calendly aparecerán aquí cuando conectes Calendly. Añade a mano cualquier otra sesión.",
     "readOnly": "El acompañamiento ha terminado, así que solo se pueden consultar.",
     "add": "Añadir una sesión",
     "addLabel": "Añadir una sesión",

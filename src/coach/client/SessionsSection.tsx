@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatLocale } from '@/i18n';
 import type { LinkStatus } from '@/shared/flags';
@@ -72,7 +72,7 @@ export function SessionsSection({
   const sessions = useClientSessions(clientId);
   const [adding, setAdding] = useState(false);
   const [said, setSaidState] = useState<Said>({ text: '', n: 0 });
-  // A session that moves list (cancelled, completed) is rebuilt there, so focus goes to the heading.
+  // An item that has moved list is rebuilt there (its buttons gone), so focus goes to the heading.
   const say = (text: string, refocus = false) => {
     setSaidState((x) => ({ text, n: x.n + 1 }));
     if (refocus) heading.current?.focus();
@@ -85,7 +85,23 @@ export function SessionsSection({
   useEffect(() => {
     if (closed.current && !adding) addButton.current?.focus();
   }, [adding]);
-  const now = useMinute();
+  const minute = useMinute();
+  // While a form or question is open, the lists hold still: an item that moved list would be
+  // rebuilt there, losing what was typed. They catch up once it closes.
+  const editing = useRef(new Set<string>());
+  const [held, setHeld] = useState<Date | null>(null);
+  const minuteNow = useRef(minute);
+  useEffect(() => {
+    minuteNow.current = minute;
+  }, [minute]);
+  const onEditing = useCallback((id: string, on: boolean) => {
+    const was = editing.current.size;
+    if (on) editing.current.add(id);
+    else editing.current.delete(id);
+    if (was === 0 && editing.current.size > 0) setHeld(minuteNow.current);
+    else if (was > 0 && editing.current.size === 0) setHeld(null);
+  }, []);
+  const now = held ?? minute;
   const zone = coachZone();
   const upcoming = sessions.data ? upcomingSessions(sessions.data, now) : [];
   const past = sessions.data ? pastSessions(sessions.data, now) : [];
@@ -101,6 +117,7 @@ export function SessionsSection({
       clientTimeZone={clientTimeZone}
       now={now}
       onSaid={say}
+      onEditing={onEditing}
     />
   );
   return (
@@ -245,6 +262,7 @@ function SessionItem({
   clientTimeZone,
   now,
   onSaid,
+  onEditing,
 }: {
   session: CoachSession;
   clientId: string;
@@ -254,6 +272,7 @@ function SessionItem({
   clientTimeZone: string;
   now: Date;
   onSaid: (text: string, refocus?: boolean) => void;
+  onEditing: (id: string, on: boolean) => void;
 }) {
   const { t } = useTranslation();
   const times = useTimes(zone, clientTimeZone);
@@ -265,6 +284,7 @@ function SessionItem({
   const keepButton = useRef<HTMLButtonElement>(null);
   const cancelButton = useRef<HTMLButtonElement>(null);
   // Focus follows each swap: into the question, back to the button that opened a form.
+  // After a cancel the Cancel button is gone, so focus lands on the note button beside it.
   const last = useRef<'view' | 'move' | 'cancel' | 'note'>('view');
   useEffect(() => {
     const from = last.current;
@@ -272,8 +292,24 @@ function SessionItem({
     if (mode === 'cancel') keepButton.current?.focus();
     else if (mode === 'view' && from === 'move') moveButton.current?.focus();
     else if (mode === 'view' && from === 'note') noteButton.current?.focus();
-    else if (mode === 'view' && from === 'cancel') cancelButton.current?.focus();
+    else if (mode === 'view' && from === 'cancel') (cancelButton.current ?? noteButton.current)?.focus();
   }, [mode]);
+  // Tells the section while a form or question is open here (and that it closed, if this goes).
+  const editingNow = mode !== 'view';
+  useEffect(() => {
+    onEditing(s.id, editingNow);
+    return () => {
+      onEditing(s.id, false);
+    };
+  }, [onEditing, s.id, editingNow]);
+  // Whether this item is still on the page once a write has settled (it may have moved list).
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const starts = new Date(s.startsAt);
   const ends = new Date(s.endsAt);
   const upcoming = s.status === 'scheduled' && ends.getTime() > now.getTime();
@@ -348,7 +384,7 @@ function SessionItem({
               change.mutateAsync({ id: s.id, change: { kind: 'cancel' } }).then(
                 () => {
                   setMode('view');
-                  onSaid(t('coach.sessions.cancelledSaid'), true);
+                  onSaid(t('coach.sessions.cancelledSaid'), !alive.current);
                 },
                 () => undefined,
               );
@@ -407,7 +443,9 @@ function SessionItem({
                   onClick={() => {
                     change.mutateAsync({ id: s.id, change: { kind: 'complete' } }).then(
                       () => {
-                        onSaid(t('coach.sessions.completedSaid'), true);
+                        // Still here (and its button gone): focus its note button; moved: the heading.
+                        onSaid(t('coach.sessions.completedSaid'), !alive.current);
+                        if (alive.current) noteButton.current?.focus();
                       },
                       () => undefined,
                     );
@@ -482,14 +520,11 @@ function SessionForm({
   // One write id for the life of the form: a save whose answer was lost, then edited and saved
   // again, changes the session it added instead of adding a second.
   const [writeId] = useState(() => crypto.randomUUID());
-  // Where the session starts now, as the form first shows it: kept as it is unless the date or time
-  // is changed (an hour the clocks repeat would otherwise read as its first instant).
-  const [original] = useState(() => (session ? { ...wallClockIn(new Date(session.startsAt), zone) } : null));
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
     form.current?.querySelector<HTMLElement>('input')?.focus();
   }, []);
-  const checked = checkDraft(draft, zone);
+  const checked = checkDraft(draft, zone, session?.startsAt);
   const problems = tried && !checked.ok ? checked.problems : [];
   const error = (p: DraftProblem) => (problems.includes(p) ? t(`coach.sessions.error.${p}`) : undefined);
   const update = (patch: Partial<SessionDraft>) => {
@@ -514,12 +549,7 @@ function SessionForm({
           });
           return;
         }
-        const unmoved = session && original?.date === draft.date && original.time === draft.time;
-        const startsAt = unmoved ? session.startsAt : checked.startsAt;
-        const endsAt = unmoved
-          ? new Date(Date.parse(session.startsAt) + draft.minutes * 60_000).toISOString()
-          : checked.endsAt;
-        const values = { startsAt, endsAt, meetingUrl: checked.meetingUrl };
+        const values = { startsAt: checked.startsAt, endsAt: checked.endsAt, meetingUrl: checked.meetingUrl };
         const done = () => {
           onDone(true);
         };
@@ -577,9 +607,6 @@ function SessionForm({
           update({ url: e.target.value });
         }}
       />
-      <p className="sr-only" aria-live="polite">
-        {theirs ? t('coach.sessions.theirTimeDraft', { name, time: theirs }) : ''}
-      </p>
       <p className="field-error client-sessions-wide" role="alert">
         {failed ? t(`coach.sessions.failed.${failed}`) : ''}
       </p>

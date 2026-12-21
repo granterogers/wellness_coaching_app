@@ -879,7 +879,9 @@ including the game settings a later coach chose. Now:
   write id per add form: an answer lost, then the draft changed and saved again, changes the
   session it added. A note saves as one row per session: the last save wins, and saving it empty
   deletes it. A refusal from the database (an error, or nothing changed) says the change wasn't
-  saved and why, and the list refetches; ending or withdrawing coaching on the page refreshes it too.
+  saved and why, and the list refetches; ending or withdrawing coaching on the page refreshes it too. The lists
+  move on every minute, but hold still while a form or question is open in them (an item that
+  moved list would lose what was typed).
 - **A deleted link** (an invite deleted while open or after withdrawal, an ended link purged at
   retention) cancels its sessions still to come and stamps every session from it
   `link_deleted_at`: the coach never reads those again, even after inviting the person anew, so

@@ -502,7 +502,7 @@
   },
   "sessions": {
     "title": "Sessions",
-    "intro": "Calendly bookings appear here on their own. Add any other session by hand.",
+    "intro": "Calendly bookings will show here once Calendly is connected. Add any other session by hand.",
     "readOnly": "Coaching has ended, so these are read-only.",
     "add": "Add a session",
     "addLabel": "Add a session",

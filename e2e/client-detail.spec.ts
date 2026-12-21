@@ -733,14 +733,7 @@ async function openDetail(page: Page, path = '/coach', options: Options = {}) {
         sessions.noteWrites.push({ method: 'DELETE', session: fromQuery });
         const gone = Boolean(row && row.note !== null && !options.sessionNotesRefused);
         if (gone && row) row.note = null;
-        await route.fulfill({
-          status: 204,
-          headers: {
-            'access-control-allow-origin': '*',
-            'access-control-expose-headers': 'content-range',
-            'content-range': `*/${gone ? 1 : 0}`,
-          },
-        });
+        await json(200, gone ? [{ session_id: fromQuery }] : [])(route);
         return;
       }
       await json(200, [])(route);
@@ -2000,7 +1993,8 @@ test.describe('client detail: sessions', () => {
     await moved.getByRole('button', { name: 'Cancel session' }).click();
     await moved.getByRole('button', { name: 'Cancel it' }).click();
     await expect(section.getByRole('status')).toHaveText('Session cancelled.');
-    await expect(section.getByRole('heading', { name: 'Sessions' })).toBeFocused();
+    // Still in its place, so focus stays with it (its Cancel button gone).
+    await expect(item(section, /Fri,? 18 Dec/).getByRole('button', { name: 'Add note' })).toBeFocused();
     expect(sessions.changed.at(-1)).toEqual({ id: 's-up', values: { status: 'cancelled' } });
     // Still coming up, in its place, marked: nothing left to change but its note.
     const upcoming = section.getByRole('list').first().getByRole('listitem');
@@ -2011,7 +2005,15 @@ test.describe('client detail: sessions', () => {
 
     await item(section, 'Not marked as completed').getByRole('button', { name: 'Mark completed' }).click();
     await expect(section.getByRole('status')).toHaveText('Marked completed.');
-    await expect(section.getByRole('heading', { name: 'Sessions' })).toBeFocused();
+    // Still first in Past: focus goes to its note button (Mark completed is gone).
+    await expect(
+      section
+        .getByRole('list')
+        .nth(1)
+        .getByRole('listitem')
+        .first()
+        .getByRole('button', { name: 'Add note' }),
+    ).toBeFocused();
     expect(sessions.changed.at(-1)).toEqual({ id: 's-mark', values: { status: 'completed' } });
     await expect(section.getByText('Not marked as completed')).toHaveCount(0);
   });
@@ -2036,10 +2038,14 @@ test.describe('client detail: sessions', () => {
         body: { session_id: 's-mark', coach_id: COACH_ID, client_id: ANA, body: 'Talked about sleep.' },
       },
     ]);
+    // The same words said again are announced again (a new node in the live region).
+    const said = await section.getByRole('status').locator('span').elementHandle();
     await marked.getByRole('button', { name: 'Edit note' }).click();
     await input.fill('Talked about sleep and work.');
     await marked.getByRole('button', { name: 'Save note' }).click();
     await expect(marked).toContainText('Talked about sleep and work.');
+    await expect(section.getByRole('status')).toHaveText('Note saved.');
+    expect(await said.evaluate((e) => e.isConnected)).toBe(false);
     expect(sessions.noteWrites.at(-1)).toEqual({
       method: 'PATCH',
       session: 's-mark',
@@ -2163,7 +2169,7 @@ test.describe('client detail: sessions', () => {
       'Couldn’t save this: coaching may have changed. The list shows what’s saved.',
     );
     await expect(section.getByRole('status')).toHaveText('');
-    expect(sessions.rows.find((r) => r.id === 's-up')?.status).toBe('scheduled');
+    expect(sessions.changed).toEqual([{ id: 's-up', values: { status: 'cancelled' } }]);
   });
 
   test('a note the database refuses says so, and so does a delete that matches nothing', async ({ page }) => {
@@ -2201,6 +2207,31 @@ test.describe('client detail: sessions', () => {
     await expect(upcoming.first()).toContainText('Cancelled');
     await expect(upcoming.last()).toContainText('Cancelled');
     await expect(section.getByRole('link', { name: 'Joining link' })).toHaveCount(0);
+  });
+
+  test('a note being written stays open when its session ends; the lists catch up after', async ({
+    page,
+  }) => {
+    // Five minutes before the end of Friday's session (10:00–10:50 UTC).
+    await page.clock.install({ time: new Date('2026-12-18T10:45:00Z') });
+    await openDetail(page, `/coach/clients/${ANA}`);
+    const section = page.getByRole('region', { name: 'Sessions' });
+    const upcoming = section.getByRole('list').first();
+    const next = upcoming.getByRole('listitem').first();
+    await expect(next).toContainText('Under way');
+    await next.getByRole('button', { name: 'Add note' }).click();
+    const input = next.getByLabel('Private note on this session');
+    await input.fill('Good energy today.');
+    await page.clock.fastForward('06:00');
+    await expect(input).toHaveValue('Good energy today.');
+    await expect(input).toBeFocused();
+    await next.getByRole('button', { name: 'Save note' }).click();
+    await expect(section.getByRole('status')).toHaveText('Note saved.');
+    // Over now: it has gone to Past, not marked as completed, with its note.
+    const past = section.getByRole('list').nth(1).getByRole('listitem').first();
+    await expect(past).toContainText('Not marked as completed');
+    await expect(past).toContainText('Good energy today.');
+    await expect(upcoming.getByRole('listitem')).toHaveCount(1);
   });
 
   test('in Spanish, with dark mode and the form open, nothing for axe', async ({ page }) => {

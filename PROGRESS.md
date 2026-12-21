@@ -390,6 +390,7 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] Phase 6.5 Calendly webhook and sync (service-role grants on `sessions` arrive then; needs the
       coach's Calendly link and a personal access token). Cancel the Calendly booking too when
       coaching ends (today only the app's copy is cancelled)
+      (also: change the coach's sessions intro, `coach.sessions.intro`, which says bookings will show once Calendly is connected)
 - [ ] Phase 6.5 note: the sync writes as the service role, which takes no link lock (it is the
       coach's own lock): give it its own (profile, then link) and refuse writes to a deleted link
 - [ ] Programmes: `lock_open_link` takes the link before the profile's key share, the reverse of an

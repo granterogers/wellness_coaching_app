@@ -133,6 +133,8 @@ export interface SessionDraft {
 export function checkDraft(
   draft: SessionDraft,
   timeZone: string,
+  /** The start already stored, when moving a session: kept exactly while the date and time are. */
+  stored?: string,
 ):
   | { ok: true; startsAt: string; endsAt: string; meetingUrl: string | null }
   | { ok: false; problems: DraftProblem[] } {
@@ -154,7 +156,13 @@ export function checkDraft(
   const url = draft.url.trim();
   if (url !== '' && !(/^https:\/\/\S+$/.test(url) && url.length <= MEETING_URL_MAX)) problems.push('url');
   if (problems.length > 0 || date === null) return { ok: false, problems };
-  const start = instantIn(date, draft.time as WallTime, timeZone);
+  // A start in an hour the clocks repeat reads back as its first instant, so one left as it was
+  // keeps the instant stored.
+  const was = stored === undefined ? null : wallClockIn(new Date(stored), timeZone);
+  const start =
+    stored !== undefined && was?.date === draft.date && was.time === draft.time
+      ? new Date(stored)
+      : instantIn(date, draft.time as WallTime, timeZone);
   return {
     ok: true,
     startsAt: start.toISOString(),

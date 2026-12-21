@@ -111,7 +111,7 @@ describe('instantIn', () => {
             t(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
           const [lo, hi] = a <= b ? [a, b] : [b, a];
           // A skipped time moves past the gap, so it can land after a later time that exists.
-          if (wallClockIn(instantIn(date, hm(lo), zone), zone).time !== hm(lo)) return;
+          fc.pre(wallClockIn(instantIn(date, hm(lo), zone), zone).time === hm(lo));
           expect(instantIn(date, hm(lo), zone).getTime()).toBeLessThanOrEqual(
             instantIn(date, hm(hi), zone).getTime(),
           );
@@ -206,6 +206,25 @@ describe('upcoming and past sessions', () => {
 
 describe('checkDraft', () => {
   const ok = { date: '2026-12-22', time: '10:00', minutes: 50, url: '' };
+
+  it('moving a session: a start left as it was is kept exactly, even in an hour the clocks repeat', () => {
+    // 01:30Z on 25 October is the second 02:30 in Madrid, which reads back as the first (00:30Z).
+    const stored = '2026-10-25T01:30:00.000Z';
+    const same = { date: '2026-10-25', time: '02:30', minutes: 60, url: '' };
+    expect(checkDraft(same, 'Europe/Madrid')).toMatchObject({ startsAt: '2026-10-25T00:30:00.000Z' });
+    expect(checkDraft(same, 'Europe/Madrid', stored)).toMatchObject({
+      ok: true,
+      startsAt: stored,
+      endsAt: '2026-10-25T02:30:00.000Z',
+    });
+    // Changed, it is read afresh.
+    expect(checkDraft({ ...same, time: '03:00' }, 'Europe/Madrid', stored)).toMatchObject({
+      startsAt: '2026-10-25T02:00:00.000Z',
+    });
+    expect(checkDraft({ ...same, date: '2026-10-26' }, 'Europe/Madrid', stored)).toMatchObject({
+      startsAt: '2026-10-26T01:30:00.000Z',
+    });
+  });
 
   it('gives the times in the zone and the link', () => {
     expect(checkDraft({ ...ok, url: ' https://meet.example.test/a ' }, 'Europe/Madrid')).toEqual({

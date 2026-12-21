@@ -157,11 +157,12 @@ export function useSaveSessionNote(clientId: string) {
       const sb = await supabase();
       if (body === '') {
         // Nothing deleted means RLS hid the note (coaching closed meanwhile): a refusal.
-        const { error, count } = await sb
+        const { error, data } = await sb
           .from('session_notes')
-          .delete({ count: 'exact' })
-          .eq('session_id', sessionId);
-        if (error || count === 0)
+          .delete()
+          .eq('session_id', sessionId)
+          .select('session_id');
+        if (error || data.length === 0)
           throw new SessionWriteFailed('delete the note', reasonOf(error ?? { code: 'none' }));
         return;
       }
