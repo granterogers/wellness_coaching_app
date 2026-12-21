@@ -7,7 +7,10 @@
 -- withdrawn invite), adds and changes manual ones while coaching is open, and marks a Calendly
 -- booking completed (anything else about it changes in Calendly). Nobody deletes a session: it is
 -- cancelled, completed, or superseded by its reschedule (`rescheduled_from` on the new one).
--- Ending coaching, or withdrawing an invite, cancels what was still to come.
+-- Ending coaching, withdrawing an invite or deleting one cancels what was still to come; a coach
+-- writing a session still to come holds the open link (share lock) until they commit, so an ending
+-- can't slip past it. A deleted link (a deleted invite, the retention purge) leaves its sessions
+-- with the client and out of that coach's sight for good, even if they invite the person again.
 --
 -- session_notes: one private note per session, coach only, never read by the client (RLS works on
 -- rows, so private text never sits on a table clients read). Written while coaching is open,
@@ -30,6 +33,8 @@ create table public.sessions (
   calendly_invitee_uri text unique check (length(calendly_invitee_uri) <= 500),
   -- The booking this one replaced (Calendly's reschedule: the old one is superseded).
   rescheduled_from uuid references public.sessions (id) on delete set null,
+  -- When the coaching link it was booked under was deleted: the coach no longer reads it.
+  link_deleted_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (coach_id, client_generated_id),
@@ -63,8 +68,9 @@ begin
     end if;
     new.updated_at := now();
     if current_user in ('authenticated', 'service_role') then
-      if (new.id, new.coach_id, new.client_id, new.client_generated_id, new.source)
-         is distinct from (old.id, old.coach_id, old.client_id, old.client_generated_id, old.source) then
+      if (new.id, new.coach_id, new.client_id, new.client_generated_id, new.source, new.link_deleted_at)
+         is distinct from (old.id, old.coach_id, old.client_id, old.client_generated_id, old.source,
+                           old.link_deleted_at) then
         raise exception 'a session keeps its coach, client and source' using errcode = '23514';
       end if;
       if old.status <> 'scheduled' then
@@ -88,6 +94,14 @@ begin
   if current_user in ('authenticated', 'service_role') and new.status = 'completed' and new.starts_at > now() then
     raise exception 'a session is completed only once it has started' using errcode = '23514';
   end if;
+  -- A coach's session still to come holds their open link until they commit (an ending waits for
+  -- it, then cancels it; an ending first makes this refuse). Only for the coach writing their own
+  -- session: for anyone else RLS refuses the row, and this would describe a link they can't see.
+  if current_user = 'authenticated' and new.status = 'scheduled' and new.starts_at > now()
+     and new.coach_id = (select auth.uid()) and app.is_coach()
+     and not app.lock_open_link(new.coach_id, new.client_id) then
+    raise exception 'coaching with this client isn''t open' using errcode = '42501';
+  end if;
   return new;
 end
 $$;
@@ -106,19 +120,19 @@ alter table public.sessions enable row level security;
 create policy sessions_select_self on public.sessions for select to authenticated
   using (client_id = (select auth.uid()));
 create policy sessions_select_coach on public.sessions for select to authenticated
-  using ((select app.is_coach()) and coach_id = (select auth.uid())
+  using ((select app.is_coach()) and coach_id = (select auth.uid()) and link_deleted_at is null
          and app.coach_link_status(client_id) in ('invited', 'active', 'paused', 'ended'));
 create policy sessions_insert_coach on public.sessions for insert to authenticated
   with check ((select app.is_coach()) and coach_id = (select auth.uid()) and source = 'manual'
               and app.coach_link_status(client_id) in ('invited', 'active', 'paused'));
 create policy sessions_update_coach on public.sessions for update to authenticated
-  using ((select app.is_coach()) and coach_id = (select auth.uid())
+  using ((select app.is_coach()) and coach_id = (select auth.uid()) and link_deleted_at is null
          and app.coach_link_status(client_id) in ('invited', 'active', 'paused'))
   with check ((select app.is_coach()) and coach_id = (select auth.uid())
               and app.coach_link_status(client_id) in ('invited', 'active', 'paused'));
 
 -- Ending coaching or withdrawing an invite cancels that coach's sessions still to come with the
--- person, whatever their source (a Calendly booking also needs cancelling in Calendly: DECISIONS).
+-- person (a coach's session still to come share-locks the open link, so none slips past), whatever their source (a Calendly booking also needs cancelling in Calendly: DECISIONS).
 -- Pausing keeps them. Runs as the owner: the link is no longer open, so the coach's policies
 -- wouldn't reach them.
 create function app.coach_clients_cancel_sessions() returns trigger
@@ -137,6 +151,27 @@ revoke all on function app.coach_clients_cancel_sessions() from public, anon, au
 create trigger coach_clients_cancel_sessions after update of status on public.coach_clients
   for each row when (new.status in ('ended', 'withdrawn') and old.status is distinct from new.status)
   execute function app.coach_clients_cancel_sessions();
+
+-- A deleted link (an invite deleted while open or after withdrawal, an ended link at retention):
+-- what was still to come is cancelled, and every session from it leaves the coach's sight, so a
+-- new invite to the same person doesn't bring them back. The client keeps them.
+create function app.coach_clients_detach_sessions() returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  update public.sessions
+     set status = case when status = 'scheduled' and starts_at > now() then 'cancelled' else status end,
+         link_deleted_at = now()
+   where coach_id = old.coach_id and client_id = old.client_id and link_deleted_at is null;
+  return old;
+end
+$$;
+comment on function app.coach_clients_detach_sessions() is
+  'Trigger: a deleted link cancels its sessions still to come and takes the rest out of that coach''s sight.';
+revoke all on function app.coach_clients_detach_sessions() from public, anon, authenticated;
+create trigger coach_clients_detach_sessions after delete on public.coach_clients
+  for each row execute function app.coach_clients_detach_sessions();
 
 -- ---------------------------------------------------------------------------------------------
 create table public.session_notes (

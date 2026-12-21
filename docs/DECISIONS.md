@@ -863,6 +863,15 @@ including the game settings a later coach chose. Now:
 - **Ending coaching** (or withdrawing an invite) cancels the coach's sessions still to come with the
   person, Calendly's included; pausing keeps them. The Calendly booking itself stays until the
   coach cancels it in Calendly (or the sync learns to, Phase 6.5).
+- **A coach's session still to come holds the open link** (share lock) until it commits, as a
+  programme going live does: an ending waits for it and cancels it, or goes first and the session
+  is refused. A session under way when coaching ends, or a past one never marked completed, stays
+  `scheduled` (nobody may change an ended link's sessions); the client app shows any session that
+  has started as past.
+- **A deleted link** (an invite deleted while open or after withdrawal, an ended link purged at
+  retention) cancels its sessions still to come and stamps every session from it
+  `link_deleted_at`: the coach never reads those again, even after inviting the person anew, so
+  nothing about the person stays with that coach (as with their notes). The client keeps them.
 - **Notes** (one per session): coach only, written while the link is open, deleted with the link
   (a deleted invite, the retention purge), as `coach_notes`. The sessions stay with the client.
 - **Download my data** includes the client's sessions (without the coach's write id), not the notes.

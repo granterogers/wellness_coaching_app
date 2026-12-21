@@ -4,7 +4,7 @@
 -- to come; notes go with the link; everything goes with the client's account. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(76);
+select plan(82);
 
 -- Coach C with A (active), P (paused), I (invited), E (active, ended below), W (invited, withdrawn
 -- below); coach D with their own client X and a link with A that ended last year.
@@ -91,6 +91,16 @@ select is(array(select id from public.sessions order by id), array['00000000-000
 reset role;
 
 -- ------------------------------------------------------------------------------ adding sessions
+-- A session still to come holds the open link (share lock) until commit, so an ending waits for it.
+-- Run as plain statements: lives_ok's subtransaction would release the lock.
+reset role;
+select pg_temp.as_('00000000-0000-4000-8000-0000000040c0', 'aal2');
+insert into public.sessions (coach_id, client_id, starts_at, ends_at)
+  values ('00000000-0000-4000-8000-0000000040c0', '00000000-0000-4000-8000-0000000040a2', now() + interval '3 days', now() + interval '3 days 50 minutes');
+reset role;
+select is((select xmax::text from public.coach_clients where coach_id = '00000000-0000-4000-8000-0000000040c0' and client_id = '00000000-0000-4000-8000-0000000040a2'),
+  (pg_current_xact_id()::text::bigint % 4294967296)::text,
+  'adding a session still to come share-locks the open link, so an ending can''t slip past it');
 reset role;
 select pg_temp.as_('00000000-0000-4000-8000-0000000040c0', 'aal2');
 select lives_ok($$ insert into public.sessions (coach_id, client_id, client_generated_id, starts_at, ends_at, meeting_url)
@@ -139,6 +149,14 @@ select throws_ok($$ insert into public.sessions (coach_id, client_id, starts_at,
 reset role;
 
 -- ---------------------------------------------------------------------------- changing sessions
+reset role;
+select pg_temp.as_('00000000-0000-4000-8000-0000000040c0', 'aal2');
+update public.sessions set starts_at = now() + interval '4 days', ends_at = now() + interval '4 days 50 minutes'
+ where client_id = '00000000-0000-4000-8000-0000000040a3' and starts_at < now();
+reset role;
+select is((select xmax::text from public.coach_clients where coach_id = '00000000-0000-4000-8000-0000000040c0' and client_id = '00000000-0000-4000-8000-0000000040a3'),
+  (pg_current_xact_id()::text::bigint % 4294967296)::text,
+  'so does moving a session into the future');
 reset role;
 select pg_temp.as_('00000000-0000-4000-8000-0000000040c0', 'aal2');
 update public.sessions set starts_at = starts_at + interval '1 hour', ends_at = ends_at + interval '1 hour',
@@ -251,6 +269,23 @@ select is((select array[s.status, n.body] from public.sessions s, public.session
   array['scheduled', 'E''s last.'], 'and its sessions and notes are read-only');
 
 -- ----------------------------------------------------------------- the link goes, its notes go
+select set_config('role', 'service_role', true);
+delete from public.coach_clients where coach_id = '00000000-0000-4000-8000-0000000040c0' and client_id = '00000000-0000-4000-8000-0000000040a3';
+reset role;
+select is(array(select status || ' ' || (link_deleted_at is not null) from public.sessions where client_id = '00000000-0000-4000-8000-0000000040a3' order by starts_at),
+  array['cancelled true', 'cancelled true'],
+  'deleting an open invite cancels its sessions still to come and takes them out of the coach''s sight');
+insert into public.coach_clients (coach_id, client_id) values ('00000000-0000-4000-8000-0000000040c0', '00000000-0000-4000-8000-0000000040a3');
+reset role;
+select pg_temp.as_('00000000-0000-4000-8000-0000000040c0', 'aal2');
+insert into public.sessions (coach_id, client_id, starts_at, ends_at)
+  values ('00000000-0000-4000-8000-0000000040c0', '00000000-0000-4000-8000-0000000040a3', now() + interval '5 days', now() + interval '5 days 50 minutes');
+select is((select count(*) from public.sessions where client_id = '00000000-0000-4000-8000-0000000040a3'), 1::bigint,
+  'a new invite to the same person starts clean: the old link''s sessions don''t come back');
+reset role;
+select pg_temp.as_('00000000-0000-4000-8000-0000000040a3', 'aal1');
+select is((select count(*) from public.sessions), 3::bigint, 'the client keeps them all');
+reset role;
 delete from public.coach_clients where coach_id = '00000000-0000-4000-8000-0000000040c0' and client_id = '00000000-0000-4000-8000-0000000040a5';
 select is(array[(select count(*) from public.session_notes where client_id = '00000000-0000-4000-8000-0000000040a5'),
                  (select count(*) from public.sessions where client_id = '00000000-0000-4000-8000-0000000040a5')], array[0, 1]::bigint[],
@@ -258,6 +293,8 @@ select is(array[(select count(*) from public.session_notes where client_id = '00
 delete from public.coach_clients where coach_id = '00000000-0000-4000-8000-0000000040d0' and client_id = '00000000-0000-4000-8000-0000000040a1';
 select is(array(select session_id from public.session_notes where client_id = '00000000-0000-4000-8000-0000000040a1' order by session_id), array['00000000-0000-4000-8000-0000000040b2']::uuid[],
   'purging an ended link deletes that coach''s notes only');
+select is((select link_deleted_at is not null from public.sessions where id = '00000000-0000-4000-8000-0000000040bc'), true,
+  'and takes its sessions out of that coach''s sight');
 
 -- ----------------------------------------------------------------------- download my data
 -- As the owner with A's token (export_my_data reads only the caller's rows), so the answer can be

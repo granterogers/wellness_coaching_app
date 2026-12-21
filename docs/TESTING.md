@@ -138,6 +138,10 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
   new version and fails with 23514 (under way); a move first makes the revise wait, and it then
   adds its version from tomorrow, joined to the one it replaces, the move's shift already applied
   to the practices not started.
+- adding a session still to come (or moving one into the future) vs ending the link (2026-12-21): a
+  session first makes the ending wait for its share lock on the link, and the ending then cancels
+  it; an ending first makes the session wait, then refuses it (42501, "coaching with this client
+  isn't open").
 - `invite_client` (resend) vs the client's first sign-in (2026-12-15): the sign-in waits for the
   resend, then activates; a resend after that returns `active`.
 

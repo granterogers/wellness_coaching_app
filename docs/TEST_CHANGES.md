@@ -299,6 +299,7 @@ false })` gives a client who hasn't been through it. No test or assertion change
 - 2026-12-21 · `supabase/tests/030_rls_fuzz.sql` (PR `claude/sessions-schema`). The new `sessions`
   and `session_notes` tables are fuzzed like `coach_notes`: the oracle's list of coach-only tables
   and its coach-notes rule name them, and the comment above `may_write` and its list of what a
-  coach writes while coaching is open include them (five changed lines); the pinned list of writes
+  coach writes while coaching is open include them, and a session from a deleted link is out of
+  its coach's sight (changed and added lines in the oracle); the pinned list of writes
   that never land gains `public.sessions delete` (a line added). Fixtures, relations and forgeries
   are added. Every existing case and assertion unchanged.

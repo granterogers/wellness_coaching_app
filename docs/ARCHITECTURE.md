@@ -59,8 +59,10 @@ src/
   reads their own; the coach reads theirs while they have the person (not a withdrawn invite), adds
   and changes manual ones while the link is open, and marks a Calendly booking completed (anything
   else about it changes in Calendly, through the sync). Never deleted: cancelled, completed, or
-  superseded by a reschedule (`rescheduled_from`). Ending a link or withdrawing an invite cancels
-  the sessions still to come. One private note per session (`session_notes`), coach only, like
+  superseded by a reschedule (`rescheduled_from`). Ending a link or withdrawing or deleting an
+  invite cancels the sessions still to come (a coach's session still to come share-locks the open
+  link, so an ending can't slip past it); a deleted link's sessions leave that coach's sight for
+  good (`link_deleted_at`). One private note per session (`session_notes`), coach only, like
   `coach_notes`, and gone with the link.
 - Link lifecycle: invited → active (the client's first sign-in, `activate_my_membership`) ⇄ paused
   → ended; invited → withdrawn (coach). Dates follow the status (constraints): invites carry none,

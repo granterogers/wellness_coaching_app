@@ -269,8 +269,10 @@ begin
   end if;
   -- Private notes and sessions: the coach's own, while they have the person (not a withdrawn invite).
   -- Sessions are the coach's diary, not health data: consent doesn't hide them.
+  -- A session from a link since deleted is out of that coach's sight, even after a new invite.
   if f.rel in ('public.coach_notes', 'public.sessions', 'public.session_notes') then
-    return f.coach = a.id and pg_temp.link(a.id, f.owner) in ('invited', 'active', 'paused', 'ended');
+    return f.coach = a.id and pg_temp.link(a.id, f.owner) in ('invited', 'active', 'paused', 'ended')
+       and (f.rel <> 'public.sessions' or f.row_data ->> 'link_deleted_at' is null);
   end if;
   st := pg_temp.link(a.id, f.owner);
   if f.rel = 'public.coach_client_summary' then
