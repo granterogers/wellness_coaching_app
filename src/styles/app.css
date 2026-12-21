@@ -1731,6 +1731,90 @@
   .client-sub {
     color: var(--color-muted);
   }
+  /* Sessions: coming up, then past; each a time line, a quiet state line and its actions. */
+  .client-sessions-said:empty {
+    position: absolute;
+  }
+  .client-sessions-add {
+    justify-self: start;
+    margin-block-start: var(--space-4);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .client-sessions-group {
+    margin-block-start: var(--space-6);
+    color: var(--color-ink);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    font-weight: 600;
+  }
+  .client-sessions-list {
+    display: grid;
+    gap: var(--space-3);
+    margin-block-start: var(--space-2);
+  }
+  .client-session {
+    display: grid;
+    gap: var(--space-1);
+    padding-block-start: var(--space-4);
+    border-block-start: var(--hairline) solid var(--color-rule);
+  }
+  .client-session-time {
+    font-weight: 600;
+  }
+  /* Plex Mono is self-hosted at 400 and 500 only: no faux bold on the times. */
+  .client-session-time .roster-data {
+    font-weight: 500;
+  }
+  .client-session-theirs,
+  .client-session-meta {
+    color: var(--color-muted);
+    font-weight: 400;
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .client-session-meta a {
+    color: var(--color-accent);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .client-sessions .btn {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  /* Quiet buttons space themselves (their padding), so a wrapped one lines up with the text too;
+     the row gives back the space a 44 px target adds under the last line. */
+  .client-session > .client-notes-actions {
+    margin-inline-start: calc(var(--space-3) * -1);
+    column-gap: 0;
+    margin-block-end: calc((var(--leading-secondary) - var(--tap-min)) / 2);
+  }
+  .client-session > .client-notes-actions > span {
+    padding-inline: var(--space-3);
+  }
+  .client-sessions-form {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    gap: var(--space-3);
+    align-items: start;
+    min-inline-size: 0;
+    max-inline-size: var(--measure);
+    margin-block-start: var(--space-4);
+  }
+  .client-sessions-wide,
+  .client-sessions-form > .field:has(.client-sessions-url) {
+    grid-column: 1 / -1;
+  }
+  /* Live regions stay in the page (so they announce) but take no room while empty. */
+  .client-sessions-form > .field-error:empty,
+  .client-sessions-form > .client-sub:empty {
+    position: absolute;
+  }
+  .client-sessions-more {
+    justify-self: start;
+    margin-inline-start: calc(var(--space-3) * -1);
+  }
   /* Shared states sit at the page's start and in its sizes (three per screen). */
   .client .state {
     justify-items: start;

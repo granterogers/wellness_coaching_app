@@ -1,0 +1,268 @@
+import { describe, expect, it } from 'vitest';
+import fc from 'fast-check';
+import {
+  awaitsCompletion,
+  checkDraft,
+  editable,
+  instantIn,
+  isWallTime,
+  pastSessions,
+  upcomingSessions,
+  wallClockIn,
+  zoneOffsetMs,
+  type Session,
+  type WallTime,
+} from './sessions';
+import { asLocalDate } from './time';
+
+const ZONES = [
+  'UTC',
+  'Europe/London',
+  'Europe/Madrid',
+  'America/New_York',
+  'America/St_Johns',
+  'Asia/Kolkata',
+  'Asia/Kathmandu',
+  'Atlantic/Cape_Verde',
+  'Australia/Lord_Howe',
+  'Pacific/Chatham',
+  'Pacific/Kiritimati',
+];
+const arbZone = fc.constantFrom(...ZONES);
+const arbInstant = fc
+  .integer({ min: Date.UTC(2000, 0, 1), max: Date.UTC(2100, 0, 1) })
+  .map((ms) => new Date(Math.floor(ms / 60_000) * 60_000));
+
+const t = (s: string) => s as WallTime;
+const d = asLocalDate;
+
+describe('wall-clock times', () => {
+  it('accepts HH:MM on a 24-hour clock only', () => {
+    expect(isWallTime('00:00')).toBe(true);
+    expect(isWallTime('23:59')).toBe(true);
+    expect(isWallTime('24:00')).toBe(false);
+    expect(isWallTime('9:30')).toBe(false);
+    expect(isWallTime('12:60')).toBe(false);
+  });
+
+  it('reads the date and time of an instant in a zone, and its offset', () => {
+    const at = new Date('2026-07-01T23:30:00Z');
+    expect(wallClockIn(at, 'Europe/London')).toEqual({ date: '2026-07-02', time: '00:30' });
+    expect(wallClockIn(at, 'Asia/Kolkata')).toEqual({ date: '2026-07-02', time: '05:00' });
+    expect(wallClockIn(at, 'America/St_Johns')).toEqual({ date: '2026-07-01', time: '21:00' });
+    expect(zoneOffsetMs(at, 'Asia/Kathmandu')).toBe((5 * 60 + 45) * 60_000);
+    expect(zoneOffsetMs(at, 'Atlantic/Cape_Verde')).toBe(-60 * 60_000);
+  });
+});
+
+describe('instantIn', () => {
+  it('turns a wall-clock time in a zone into the instant', () => {
+    expect(instantIn(d('2026-07-02'), t('10:00'), 'Europe/London').toISOString()).toBe(
+      '2026-07-02T09:00:00.000Z',
+    );
+    expect(instantIn(d('2026-01-15'), t('10:00'), 'Europe/London').toISOString()).toBe(
+      '2026-01-15T10:00:00.000Z',
+    );
+    expect(instantIn(d('2026-01-15'), t('10:00'), 'Asia/Kolkata').toISOString()).toBe(
+      '2026-01-15T04:30:00.000Z',
+    );
+    expect(instantIn(d('2026-01-15'), t('00:15'), 'Pacific/Kiritimati').toISOString()).toBe(
+      '2026-01-14T10:15:00.000Z',
+    );
+  });
+
+  it('moves a time the clocks skip forward by the gap, and takes the first of a time they show twice', () => {
+    // UK: 01:00 → 02:00 on 29 March 2026; 02:00 → 01:00 on 25 October 2026.
+    expect(instantIn(d('2026-03-29'), t('01:30'), 'Europe/London').toISOString()).toBe(
+      '2026-03-29T01:30:00.000Z',
+    );
+    expect(instantIn(d('2026-10-25'), t('01:30'), 'Europe/London').toISOString()).toBe(
+      '2026-10-25T00:30:00.000Z',
+    );
+    // Lord Howe changes by half an hour.
+    expect(instantIn(d('2026-10-04'), t('02:15'), 'Australia/Lord_Howe').toISOString()).toBe(
+      '2026-10-03T15:45:00.000Z',
+    );
+  });
+
+  it('round-trips: the wall clock of any instant leads back to it, or to the first instant showing it', () => {
+    fc.assert(
+      fc.property(arbInstant, arbZone, (at, zone) => {
+        const { date, time } = wallClockIn(at, zone);
+        const back = instantIn(date, time, zone);
+        expect(wallClockIn(back, zone)).toEqual({ date, time });
+        expect(back.getTime()).toBeLessThanOrEqual(at.getTime());
+        // Only a repeated hour gives an earlier instant, and never more than the change (≤ 2 h).
+        expect(at.getTime() - back.getTime()).toBeLessThanOrEqual(2 * 3_600_000);
+      }),
+    );
+  });
+
+  it('is monotonic over times the clocks show: a later one on the same day is never an earlier instant', () => {
+    fc.assert(
+      fc.property(
+        arbInstant,
+        arbZone,
+        fc.integer({ min: 0, max: 1439 }),
+        fc.integer({ min: 0, max: 1439 }),
+        (at, zone, a, b) => {
+          const { date } = wallClockIn(at, zone);
+          const hm = (m: number) =>
+            t(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
+          const [lo, hi] = a <= b ? [a, b] : [b, a];
+          // A skipped time moves past the gap, so it can land after a later time that exists.
+          fc.pre(wallClockIn(instantIn(date, hm(lo), zone), zone).time === hm(lo));
+          expect(instantIn(date, hm(lo), zone).getTime()).toBeLessThanOrEqual(
+            instantIn(date, hm(hi), zone).getTime(),
+          );
+        },
+      ),
+    );
+  });
+});
+
+describe('instantIn around the gap', () => {
+  it('a skipped time can land after a later time that exists', () => {
+    // 01:30 on the UK's spring morning is 02:30 BST (01:30Z); 02:00 is 02:00 BST (01:00Z).
+    expect(instantIn(d('2026-03-29'), t('01:30'), 'Europe/London').toISOString()).toBe(
+      '2026-03-29T01:30:00.000Z',
+    );
+    expect(instantIn(d('2026-03-29'), t('02:00'), 'Europe/London').toISOString()).toBe(
+      '2026-03-29T01:00:00.000Z',
+    );
+  });
+});
+
+const NOW = new Date('2026-12-21T12:00:00Z');
+const at = (h: number) => new Date(NOW.getTime() + h * 3_600_000).toISOString();
+const session = (
+  id: string,
+  startH: number,
+  status: Session['status'] = 'scheduled',
+  source: Session['source'] = 'manual',
+): Session => ({
+  id,
+  startsAt: at(startH),
+  endsAt: at(startH + 1),
+  status,
+  source,
+  meetingUrl: null,
+});
+
+describe('upcoming and past sessions', () => {
+  const all = [
+    session('later', 48),
+    session('soon', 2),
+    session('now', -0.5),
+    session('done', -24, 'completed'),
+    session('missed', -48),
+    session('off', 5, 'cancelled'),
+    session('moved', 3, 'superseded'),
+  ];
+
+  it('coming up: scheduled or cancelled and not over (one under way included), soonest first', () => {
+    expect(upcomingSessions(all, NOW).map((s) => s.id)).toEqual(['now', 'soon', 'off', 'later']);
+  });
+
+  it('past: the rest, latest first, without superseded bookings', () => {
+    expect(pastSessions(all, NOW).map((s) => s.id)).toEqual(['done', 'missed']);
+  });
+
+  it('a cancelled session moves to past once its time is over', () => {
+    expect(pastSessions([session('off', -5, 'cancelled')], NOW).map((s) => s.id)).toEqual(['off']);
+  });
+
+  it('every session but a superseded one is in exactly one list', () => {
+    const arbSession = fc.record({
+      id: fc.uuid(),
+      startH: fc.integer({ min: -2000, max: 2000 }),
+      status: fc.constantFrom<Session['status']>('scheduled', 'cancelled', 'completed', 'superseded'),
+    });
+    fc.assert(
+      fc.property(fc.array(arbSession, { maxLength: 20 }), (raw) => {
+        const list = raw.map((r) => session(r.id, r.startH, r.status));
+        const up = upcomingSessions(list, NOW).map((s) => s.id);
+        const past = pastSessions(list, NOW).map((s) => s.id);
+        expect(up.filter((id) => past.includes(id))).toEqual([]);
+        expect([...up, ...past].sort()).toEqual(
+          list
+            .filter((s) => s.status !== 'superseded')
+            .map((s) => s.id)
+            .sort(),
+        );
+      }),
+    );
+  });
+
+  it('a session that has started and is still scheduled awaits completion; only manual scheduled ones are editable', () => {
+    expect(awaitsCompletion(session('a', -1), NOW)).toBe(true);
+    expect(awaitsCompletion(session('b', 1), NOW)).toBe(false);
+    expect(awaitsCompletion(session('c', -1, 'cancelled'), NOW)).toBe(false);
+    expect(editable(session('d', 1))).toBe(true);
+    expect(editable(session('e', 1, 'scheduled', 'calendly'))).toBe(false);
+    expect(editable(session('f', 1, 'completed'))).toBe(false);
+  });
+});
+
+describe('checkDraft', () => {
+  const ok = { date: '2026-12-22', time: '10:00', minutes: 50, url: '' };
+
+  it('moving a session: a start left as it was is kept exactly, even in an hour the clocks repeat', () => {
+    // 01:30Z on 25 October is the second 02:30 in Madrid, which reads back as the first (00:30Z).
+    const stored = '2026-10-25T01:30:00.000Z';
+    const same = { date: '2026-10-25', time: '02:30', minutes: 60, url: '' };
+    expect(checkDraft(same, 'Europe/Madrid')).toMatchObject({ startsAt: '2026-10-25T00:30:00.000Z' });
+    expect(checkDraft(same, 'Europe/Madrid', stored)).toMatchObject({
+      ok: true,
+      startsAt: stored,
+      endsAt: '2026-10-25T02:30:00.000Z',
+    });
+    // Changed, it is read afresh.
+    expect(checkDraft({ ...same, time: '03:00' }, 'Europe/Madrid', stored)).toMatchObject({
+      startsAt: '2026-10-25T02:00:00.000Z',
+    });
+    expect(checkDraft({ ...same, date: '2026-10-26' }, 'Europe/Madrid', stored)).toMatchObject({
+      startsAt: '2026-10-26T01:30:00.000Z',
+    });
+  });
+
+  it('gives the times in the zone and the link', () => {
+    expect(checkDraft({ ...ok, url: ' https://meet.example.test/a ' }, 'Europe/Madrid')).toEqual({
+      ok: true,
+      startsAt: '2026-12-22T09:00:00.000Z',
+      endsAt: '2026-12-22T09:50:00.000Z',
+      meetingUrl: 'https://meet.example.test/a',
+    });
+    expect(checkDraft(ok, 'UTC')).toMatchObject({ ok: true, meetingUrl: null });
+  });
+
+  it('names everything wrong with a draft', () => {
+    expect(
+      checkDraft({ date: '2026-02-30', time: '25:00', minutes: 4, url: 'http://x.test' }, 'UTC'),
+    ).toEqual({
+      ok: false,
+      problems: ['date', 'time', 'minutes', 'url'],
+    });
+    expect(checkDraft({ ...ok, minutes: 481 }, 'UTC')).toEqual({ ok: false, problems: ['minutes'] });
+    expect(checkDraft({ ...ok, minutes: 50.5 }, 'UTC')).toEqual({ ok: false, problems: ['minutes'] });
+    expect(checkDraft({ ...ok, url: 'https://a b' }, 'UTC')).toEqual({ ok: false, problems: ['url'] });
+    expect(checkDraft({ ...ok, url: `https://${'a'.repeat(1993)}` }, 'UTC')).toEqual({
+      ok: false,
+      problems: ['url'],
+    });
+    expect(checkDraft({ ...ok, minutes: 480 }, 'UTC')).toMatchObject({ ok: true });
+  });
+
+  it("a session it accepts always ends after it starts, within the database's eight hours", () => {
+    fc.assert(
+      fc.property(arbInstant, arbZone, fc.integer({ min: 5, max: 480 }), (when, zone, minutes) => {
+        const { date, time } = wallClockIn(when, zone);
+        const r = checkDraft({ date, time, minutes, url: '' }, zone);
+        if (!r.ok) throw new Error('refused');
+        const len = Date.parse(r.endsAt) - Date.parse(r.startsAt);
+        expect(len).toBe(minutes * 60_000);
+        expect(len).toBeLessThanOrEqual(8 * 3_600_000);
+      }),
+    );
+  });
+});

@@ -296,7 +296,7 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Client detail: health information (current answers, each change shown as "was Yes", earlier
       versions behind a disclosure); opening it while "Health info updated" is raised calls
       `mark_health_seen` with the version shown, then the flag clears. Also first on the brief
-- [ ] Client detail, next: session notes (table in Phase 6.1; screen in 6.2)
+- [x] Client detail: sessions and session notes (Phase 6.2)
 - [x] Bundle: the coach's strings moved to `src/coach/locales/` and load with the coach chunk
       (initial client JS 168.9 → 163.9 of 170 KB); the parity check reads both and refuses a
       `coach.*` key used outside `src/coach`
@@ -378,9 +378,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Phase 6.1 Sessions schema: `sessions` and `session_notes` with RLS, the lifecycle guard, cancel
       on ending or withdrawing, notes gone with the link, sessions in Download my data. pgTAP `040`,
       fuzzed (030). DECISIONS 2026-12-21 "Sessions"
-- [ ] Phase 6.2 Coach: add sessions by hand, see them on client detail, session notes (saved as
-      an upsert on the session: the last save wins, one coach); roster "next session" column and a
-      roster pulse on sessions
+- [x] Phase 6.2 Coach: sessions on client detail (coming up and past in the coach's time with the
+      client's beside it; add, move, cancel after asking, mark completed; one note per session, the
+      last save wins). Times across clock changes in `src/shared/sessions.ts` (property tests).
+      DECISIONS 2026-12-21 "Sessions on client detail"
+- [ ] Roster "next session" column and a roster pulse on sessions
 - [ ] `coach_notes`: a note written while its link is being deleted can outlive the deletion (no
       link lock, unlike session notes): lock the open link in a guard as `session_notes` does
 - [ ] Phase 6.3 Client Sessions tab (next session with countdown, join link, .ics; past sessions)
@@ -388,6 +390,7 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] Phase 6.5 Calendly webhook and sync (service-role grants on `sessions` arrive then; needs the
       coach's Calendly link and a personal access token). Cancel the Calendly booking too when
       coaching ends (today only the app's copy is cancelled)
+      (also: change the coach's sessions intro, `coach.sessions.intro`, which says bookings will show once Calendly is connected)
 - [ ] Phase 6.5 note: the sync writes as the service role, which takes no link lock (it is the
       coach's own lock): give it its own (profile, then link) and refuse writes to a deleted link
 - [ ] Programmes: `lock_open_link` takes the link before the profile's key share, the reverse of an

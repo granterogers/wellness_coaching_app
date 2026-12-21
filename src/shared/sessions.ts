@@ -1,0 +1,172 @@
+/**
+ * Coaching sessions: wall-clock times in a time zone, which sessions are still to come, and the
+ * checks on a session the coach adds by hand. Pure functions only.
+ */
+import { asLocalDate, type LocalDate } from './time';
+
+export type SessionStatus = 'scheduled' | 'cancelled' | 'completed' | 'superseded';
+export type SessionSource = 'manual' | 'calendly';
+
+export interface Session {
+  id: string;
+  startsAt: string;
+  endsAt: string;
+  status: SessionStatus;
+  source: SessionSource;
+  meetingUrl: string | null;
+}
+
+/** A wall-clock time, `HH:MM` on a 24-hour clock. */
+export type WallTime = string & { readonly __brand: 'WallTime' };
+
+const WALL_TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+export function isWallTime(value: string): value is WallTime {
+  return WALL_TIME_RE.test(value);
+}
+
+const partsCache = new Map<string, Intl.DateTimeFormat>();
+
+function partsFormatter(timeZone: string): Intl.DateTimeFormat {
+  let f = partsCache.get(timeZone);
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    });
+    partsCache.set(timeZone, f);
+  }
+  return f;
+}
+
+/** The date and wall-clock time of `instant` in `timeZone` (seconds dropped). Throws on an unknown zone. */
+export function wallClockIn(instant: Date, timeZone: string): { date: LocalDate; time: WallTime } {
+  const parts = partsFormatter(timeZone).formatToParts(instant);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return {
+    date: asLocalDate(`${get('year')}-${get('month')}-${get('day')}`),
+    time: `${get('hour')}:${get('minute')}` as WallTime,
+  };
+}
+
+/** How far `timeZone` is ahead of UTC at `instant`, in milliseconds (whole minutes). */
+export function zoneOffsetMs(instant: Date, timeZone: string): number {
+  const parts = partsFormatter(timeZone).formatToParts(instant);
+  const n = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  const asUtc = Date.UTC(n('year'), n('month') - 1, n('day'), n('hour'), n('minute'), n('second'));
+  const whole = Math.floor(instant.getTime() / 1000) * 1000;
+  return asUtc - whole;
+}
+
+/**
+ * The instant when clocks in `timeZone` show `time` on `date`. A time the clocks skip (the hour
+ * they go forward) lands as far past the gap as it was into it (01:30 on the UK's spring morning
+ * is 02:30 BST); a time they show twice (the hour they go back) is the first of the two.
+ */
+export function instantIn(date: LocalDate, time: WallTime, timeZone: string): Date {
+  const [y, mo, d] = date.split('-').map(Number) as [number, number, number];
+  const [h, mi] = time.split(':').map(Number) as [number, number];
+  const wall = Date.UTC(y, mo - 1, d, h, mi);
+  // The offsets either side of the wall time cover both sides of any change near it.
+  const before = zoneOffsetMs(new Date(wall - 86_400_000), timeZone);
+  const after = zoneOffsetMs(new Date(wall + 86_400_000), timeZone);
+  const candidates = [wall - before, wall - after].filter(
+    (t) => wall - zoneOffsetMs(new Date(t), timeZone) === t,
+  );
+  if (candidates.length > 0) return new Date(Math.min(...candidates));
+  // Skipped: read it with the offset from before the change.
+  return new Date(wall - before);
+}
+
+/**
+ * Coming up: not yet over (one under way included), scheduled or cancelled (a cancelled one stays
+ * in its place, marked, until its time has passed). Soonest first.
+ */
+export function upcomingSessions<T extends Session>(sessions: readonly T[], now: Date): T[] {
+  return sessions
+    .filter(
+      (s) => (s.status === 'scheduled' || s.status === 'cancelled') && Date.parse(s.endsAt) > now.getTime(),
+    )
+    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt) || a.id.localeCompare(b.id));
+}
+
+/**
+ * Past: everything else, latest first. A superseded booking is left out (its reschedule stands for
+ * it).
+ */
+export function pastSessions<T extends Session>(sessions: readonly T[], now: Date): T[] {
+  const upcoming = new Set(upcomingSessions(sessions, now).map((s) => s.id));
+  return sessions
+    .filter((s) => s.status !== 'superseded' && !upcoming.has(s.id))
+    .sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt) || a.id.localeCompare(b.id));
+}
+
+/** A session that has started, is still scheduled and could be marked completed. */
+export function awaitsCompletion(s: Session, now: Date): boolean {
+  return s.status === 'scheduled' && Date.parse(s.startsAt) <= now.getTime();
+}
+
+/** What the coach may still change about a session by hand (the database decides; this mirrors it). */
+export function editable(s: Session): boolean {
+  return s.status === 'scheduled' && s.source === 'manual';
+}
+
+export const SESSION_MINUTES = { min: 5, max: 480, default: 50 } as const;
+export const MEETING_URL_MAX = 2000;
+
+export type DraftProblem = 'date' | 'time' | 'minutes' | 'url';
+
+export interface SessionDraft {
+  date: string;
+  time: string;
+  minutes: number;
+  url: string;
+}
+
+/** The times and link of a session the coach adds or moves, or what is wrong with the draft. */
+export function checkDraft(
+  draft: SessionDraft,
+  timeZone: string,
+  /** The start already stored, when moving a session: kept exactly while the date and time are. */
+  stored?: string,
+):
+  | { ok: true; startsAt: string; endsAt: string; meetingUrl: string | null }
+  | { ok: false; problems: DraftProblem[] } {
+  const problems: DraftProblem[] = [];
+  let date: LocalDate | null = null;
+  try {
+    date = asLocalDate(draft.date);
+  } catch {
+    problems.push('date');
+  }
+  if (!isWallTime(draft.time)) problems.push('time');
+  if (
+    !Number.isInteger(draft.minutes) ||
+    draft.minutes < SESSION_MINUTES.min ||
+    draft.minutes > SESSION_MINUTES.max
+  ) {
+    problems.push('minutes');
+  }
+  const url = draft.url.trim();
+  if (url !== '' && !(/^https:\/\/\S+$/.test(url) && url.length <= MEETING_URL_MAX)) problems.push('url');
+  if (problems.length > 0 || date === null) return { ok: false, problems };
+  // A start in an hour the clocks repeat reads back as its first instant, so one left as it was
+  // keeps the instant stored.
+  const was = stored === undefined ? null : wallClockIn(new Date(stored), timeZone);
+  const start =
+    stored !== undefined && was?.date === draft.date && was.time === draft.time
+      ? new Date(stored)
+      : instantIn(date, draft.time as WallTime, timeZone);
+  return {
+    ok: true,
+    startsAt: start.toISOString(),
+    endsAt: new Date(start.getTime() + draft.minutes * 60_000).toISOString(),
+    meetingUrl: url === '' ? null : url,
+  };
+}
