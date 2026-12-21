@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Route, Routes } from 'react-router';
+import { Link, NavLink, Route, Routes, useMatch } from 'react-router';
 import { signOut } from '@/adapters/auth';
 import { Brand } from '@/ui/Brand';
 import { Button } from '@/ui/Button';
@@ -9,6 +9,8 @@ import { CoachGate, toCoachSignIn } from './CoachGate';
 import { InviteForm } from './InviteForm';
 import { ClientBrief } from './client/ClientBrief';
 import { ClientDetail } from './client/ClientDetail';
+import { Library } from './library/Library';
+import { PracticeEditor } from './library/PracticeEditor';
 import { useRosterLive } from './roster/data';
 import './i18n';
 import { RosterPanel } from './roster/Roster';
@@ -25,10 +27,22 @@ export default function CoachApp() {
 function CoachShell() {
   const { t } = useTranslation();
   useRosterLive();
+  // The roster and every client's pages are the Clients area.
+  const home = useMatch('/coach');
+  const client = useMatch('/coach/clients/*');
+  const inClients = home !== null || client !== null;
   return (
     <>
       <header className="coach-bar">
         <Brand />
+        <nav className="coach-nav" aria-label={t('coach.nav.label')}>
+          <Link to="/coach" className="coach-nav-link" aria-current={inClients ? 'page' : undefined}>
+            {t('coach.nav.clients')}
+          </Link>
+          <NavLink to="/coach/library" className="coach-nav-link">
+            {t('coach.nav.library')}
+          </NavLink>
+        </nav>
         <Button variant="quiet" onClick={() => void signOut(toCoachSignIn)}>
           {t('coach.signOut')}
         </Button>
@@ -37,6 +51,9 @@ function CoachShell() {
         <Route index element={<CoachHome />} />
         <Route path="clients/:clientId" element={<ClientDetail />} />
         <Route path="clients/:clientId/brief" element={<ClientBrief />} />
+        <Route path="library" element={<Library />} />
+        <Route path="library/new" element={<PracticeEditor />} />
+        <Route path="library/:practiceId" element={<PracticeEditor />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
     </>

@@ -603,7 +603,7 @@
 
   /* Coach home: one panel per task, in a readable column on wide screens. */
   /* The page heading takes focus on arrival for screen readers; it is not a control, so no ring. */
-  .coach-main > h1[tabindex='-1']:focus-visible {
+  .coach-main h1[tabindex='-1']:focus-visible {
     outline: none;
   }
   .coach-panel {
@@ -640,6 +640,247 @@
   }
   .invite-result:empty {
     position: absolute;
+  }
+
+  /* Coach bar: the two areas, as plain links; the current one carries the weight and the line. */
+  .coach-nav {
+    display: flex;
+    gap: var(--space-6);
+    margin-inline-end: auto;
+    margin-inline-start: var(--space-8);
+  }
+  .coach-nav-link {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--tap-min);
+    color: var(--color-muted);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    text-decoration: underline;
+    text-decoration-color: transparent;
+    text-underline-offset: 0.35em;
+    border-radius: var(--radius-control);
+  }
+  /* Phones: the bar keeps the name and Sign out on one line; the areas go beneath. */
+  .coach-bar .brand-wordmark,
+  .coach-bar .btn {
+    white-space: nowrap;
+  }
+  @media (max-width: 40rem) {
+    .coach-bar {
+      flex-wrap: wrap;
+      row-gap: 0;
+    }
+    .coach-nav {
+      order: 3;
+      flex-basis: 100%;
+      margin-inline-start: 0;
+    }
+  }
+  .coach-nav-link:hover {
+    color: var(--color-ink);
+    text-decoration-color: var(--color-rule-strong);
+  }
+  .coach-nav-link[aria-current='page'] {
+    color: var(--color-ink);
+    font-weight: 600;
+    text-decoration-color: var(--color-accent);
+    text-decoration-thickness: var(--underline-current);
+  }
+
+  /* Practice library: one list per type, a reading measure wide. */
+  .library {
+    max-inline-size: var(--coach-max);
+  }
+  .library > :not(.library-head) {
+    max-inline-size: var(--measure-roster);
+  }
+  .library-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    max-inline-size: var(--measure-roster);
+  }
+  .library-new {
+    text-decoration: none;
+  }
+  .library-intro {
+    margin-block-start: calc(-1 * var(--space-6));
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  /* Its line is kept, so the notice arriving moves nothing. */
+  .library-notice {
+    min-block-size: var(--leading-secondary);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .library-group,
+  .library-archived {
+    display: grid;
+    gap: var(--space-2);
+  }
+  /* The disclosure is a control: accent and underlined, unlike the type headings. */
+  .library-archived > summary {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    min-block-size: var(--tap-min);
+    inline-size: fit-content;
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    cursor: pointer;
+    border-radius: var(--radius-control);
+  }
+  .library-archived > summary::-webkit-details-marker {
+    display: none;
+  }
+  /* Archived practices keep their type's shape but not its fill. */
+  .library-archived .library-tint {
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
+  }
+  .library-list {
+    display: grid;
+    border-block-start: var(--hairline) solid var(--color-rule);
+  }
+  .library-row {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: var(--space-4);
+    padding-block: var(--space-3);
+    border-block-end: var(--hairline) solid var(--color-rule);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .library-tint {
+    display: grid;
+    place-items: center;
+    inline-size: var(--space-12);
+    block-size: var(--space-12);
+    border-radius: var(--radius-control);
+    color: var(--color-ink);
+  }
+  .library-names {
+    display: grid;
+    min-inline-size: 0;
+  }
+  .library-title {
+    justify-self: start;
+    color: var(--color-ink);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: var(--color-rule-strong);
+    text-underline-offset: 0.2em;
+    overflow-wrap: anywhere;
+    border-radius: var(--radius-control);
+  }
+  .library-title:hover {
+    text-decoration-color: var(--color-accent);
+  }
+  .library-facts {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+  }
+  .library-template {
+    color: var(--color-muted);
+  }
+  .library-facts .roster-data {
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-label);
+  }
+
+  /* Practice editor: the two languages side by side on desktop. */
+  .library-editor {
+    max-inline-size: var(--coach-max);
+  }
+  .library-editor > * {
+    max-inline-size: var(--measure-roster);
+  }
+  .library-form {
+    display: grid;
+    gap: var(--space-6);
+    align-items: start;
+  }
+  .library-form .field-input[inputmode='numeric'] {
+    max-inline-size: var(--field-number-max);
+  }
+  /* Locked type and length: one look, read in full ink, plainly not for editing. */
+  .library-form .field-input:is([readonly], :disabled) {
+    opacity: 1;
+    color: var(--color-ink);
+    /* The page's own colour: sunk into it in both themes (dark bg-alt is the surface). */
+    background: var(--color-bg);
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-rule);
+  }
+  .library-form .field-select:has(:disabled) .field-select-glyph {
+    display: none;
+  }
+  /* The language's name heads its two fields, apart from their labels. */
+  .library-language > legend {
+    inline-size: 100%;
+    margin-block-end: var(--space-2);
+    padding-block-end: var(--space-2);
+    border-block-end: var(--hairline) solid var(--color-rule);
+  }
+  .library-language {
+    display: grid;
+    gap: var(--space-4);
+    min-inline-size: 0;
+  }
+  .library-instructions {
+    resize: vertical;
+  }
+  .library-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4);
+  }
+  /* Shared states sit at the page's start, in its sizes. */
+  .library .state,
+  .library-editor .state {
+    justify-items: start;
+    text-align: start;
+    padding-inline: 0;
+  }
+  .library .state-title,
+  .library-editor .state-title {
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    letter-spacing: normal;
+    font-weight: 600;
+  }
+  .library .state-body {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .library-lifecycle [role='group'] {
+    flex-basis: 100%;
+  }
+  .library-lifecycle {
+    display: grid;
+    gap: var(--space-2);
+    padding-block-start: var(--space-6);
+    border-block-start: var(--hairline) solid var(--color-rule);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  @media (min-width: 64rem) {
+    .library-form {
+      grid-template-columns: 1fr 1fr;
+      column-gap: var(--space-8);
+    }
+    .library-wide {
+      grid-column: 1 / -1;
+    }
   }
 
   /* Coach roster: a dense table (desktop-first), those needing attention first. Two type sizes:

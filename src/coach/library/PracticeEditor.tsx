@@ -1,0 +1,557 @@
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link, useNavigate, useParams } from 'react-router';
+import {
+  checkDraft,
+  draftOf,
+  emptyDraft,
+  INSTRUCTIONS_MAX,
+  MEDIA_URL_MAX,
+  rowOf,
+  sameDraft,
+  TITLE_MAX,
+  titleIn,
+  type DraftError,
+  type DraftField,
+  type Practice,
+  type PracticeDraft,
+} from '@/shared/library';
+import { PRACTICE_TYPES, isPracticeType } from '@/shared/practice';
+import { Button } from '@/ui/Button';
+import { UiGlyph } from '@/ui/Glyph';
+import { EmptyState, ErrorState, Skeleton } from '@/ui/States';
+import { TextField } from '@/ui/TextField';
+import { LibraryFailed, useArchivePractice, useDeletePractice, usePractices, useSavePractice } from './data';
+import type { LibraryNotice } from './Library';
+
+const BACK = '/coach/library';
+
+/** A failed save, by what the page knows of why. */
+const SAVE_FAILED = {
+  inUse: 'coach.library.saveInUse',
+  network: 'coach.library.saveFailed',
+  used: 'coach.library.saveRefused',
+} as const;
+
+/**
+ * Adds a practice (`/coach/library/new`, optionally from a template) or edits one: its type and
+ * length, its title and instructions in English and Spanish, a link, and whether it is a template.
+ * A practice a started programme uses keeps its type and length (the database refuses a change).
+ */
+export function PracticeEditor() {
+  const { practiceId } = useParams();
+  const { t } = useTranslation();
+  const practices = usePractices();
+  const isNew = practiceId === undefined;
+  const heading = useRef<HTMLHeadingElement>(null);
+  // On arrival, and whenever the page's state swaps (a retry's button goes with the error).
+  useEffect(() => {
+    heading.current?.focus();
+  }, [practiceId, practices.status]);
+
+  let title = t(isNew ? 'coach.library.newTitle' : 'coach.library.editTitle');
+  let body: ReactNode;
+  if (practices.isPending)
+    body =
+      practices.fetchStatus === 'paused' ? (
+        <EmptyState title={t('coach.library.offlineTitle')} body={t('coach.library.offlineBody')} />
+      ) : (
+        <Skeleton lines={4} label={t('coach.library.loading')} />
+      );
+  else if (practices.isError)
+    body = (
+      <ErrorState
+        title={t('coach.library.errorTitle')}
+        body={t('coach.library.errorBody')}
+        retryLabel={t('coach.retry')}
+        onRetry={() => void practices.refetch()}
+      />
+    );
+  else {
+    const practice = isNew ? null : practices.data.find((p) => p.id === practiceId);
+    if (practice === undefined) {
+      title = t('coach.library.notFoundTitle');
+      body = <EmptyState title={t('coach.library.notFoundBody')} />;
+    } else {
+      const templates = practices.data.filter((p) => p.isTemplate && p.archivedAt === null);
+      // Keyed by practice, so moving between practices starts a fresh form.
+      body = <PracticeForm key={practiceId ?? 'new'} practice={practice} templates={templates} />;
+    }
+  }
+
+  return (
+    <main className="coach-main library-editor">
+      <Link to={BACK} className="client-back">
+        {t('coach.library.back')}
+      </Link>
+      <h1 ref={heading} tabIndex={-1} className="font-display text-title">
+        {title}
+      </h1>
+      {body}
+    </main>
+  );
+}
+
+function PracticeForm({ practice, templates }: { practice: Practice | null; templates: Practice[] }) {
+  const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const save = useSavePractice();
+  // What the form started from: the practice, a blank draft, or the template last chosen.
+  const [base, setBase] = useState<PracticeDraft>(() => (practice ? draftOf(practice) : emptyDraft()));
+  const [typed, setDraft] = useState<PracticeDraft>(base);
+  // A new practice's id, made here and kept while the form is open (see useSavePractice).
+  const [newId] = useState(() => crypto.randomUUID());
+  // Problems show once the coach has tried to save, then follow their typing.
+  const [tried, setTried] = useState(false);
+  const [template, setTemplate] = useState('');
+  const [replacing, setReplacing] = useState<string | null>(null);
+  const typeId = useId();
+  const templateId = useId();
+  const replaceId = useId();
+  const form = useRef<HTMLFormElement>(null);
+  const keepMine = useRef<HTMLButtonElement>(null);
+  const templateSelect = useRef<HTMLSelectElement>(null);
+  // A programme can take the practice up while it is open (the refetch after a refused save shows
+  // it): from then its type and length are the stored ones, which are all the database will keep.
+  const locked = practice?.inUse ?? false;
+  const fixed = (d: PracticeDraft): PracticeDraft =>
+    locked && practice ? { ...d, type: practice.type, duration: String(practice.durationMin) } : d;
+  const draft = fixed(typed);
+  const changed = !sameDraft(draft, fixed(base));
+  const errors = tried ? checkDraft(draft) : {};
+
+  useEffect(() => {
+    if (replacing !== null) keepMine.current?.focus();
+  }, [replacing]);
+
+  const set = <K extends keyof PracticeDraft>(field: K, value: PracticeDraft[K]) => {
+    setDraft((d) => ({ ...d, [field]: value }));
+    save.reset();
+  };
+  const applyTemplate = (id: string) => {
+    const from = templates.find((p) => p.id === id);
+    const next = from ? draftOf(from, { copy: true }) : emptyDraft();
+    setTemplate(id);
+    setBase(next);
+    setDraft(next);
+    setTried(false);
+    setReplacing(null);
+    save.reset();
+  };
+  const message = (field: DraftField) => {
+    const e: DraftError | undefined = errors[field];
+    if (e === undefined) return undefined;
+    const key = e === 'required' ? (field === 'duration' ? 'durationRequired' : 'titleRequired') : e;
+    return t(`coach.library.error.${key}`, {
+      max: field.startsWith('title')
+        ? TITLE_MAX
+        : field.startsWith('instructions')
+          ? INSTRUCTIONS_MAX
+          : MEDIA_URL_MAX,
+    });
+  };
+  const back = (notice: LibraryNotice) => void navigate(BACK, { state: notice });
+
+  return (
+    <>
+      <form
+        ref={form}
+        className="library-form"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          setTried(true);
+          const row = rowOf(draft);
+          if (row === null) {
+            // Focus the first field with a problem, once React has rendered the messages.
+            requestAnimationFrame(() => {
+              form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+            });
+            return;
+          }
+          const changesFixed =
+            practice !== null && (row.type !== practice.type || row.duration_min !== practice.durationMin);
+          save.mutate(
+            { id: practice?.id ?? newId, isNew: practice === null, row, changesFixed },
+            {
+              onSuccess: () => {
+                back({
+                  notice: 'saved',
+                  title: titleIn({ titleEn: row.title_en, titleEs: row.title_es }, i18n.language),
+                });
+              },
+            },
+          );
+        }}
+      >
+        {practice === null && templates.length > 0 && (
+          <div className="field library-wide">
+            <label htmlFor={templateId} className="field-label">
+              {t('coach.library.fromTemplate')}
+            </label>
+            <span className="field-select">
+              <select
+                id={templateId}
+                ref={templateSelect}
+                className="field-input"
+                value={replacing ?? template}
+                onChange={(e) => {
+                  // Choosing what is already shown changes nothing (a repeated change event
+                  // must never replace what was typed since).
+                  if (e.target.value === (replacing ?? template)) return;
+                  // Typed work is replaced only once the coach says so.
+                  if (changed) setReplacing(e.target.value);
+                  else applyTemplate(e.target.value);
+                }}
+              >
+                <option value="">{t('coach.library.noTemplate')}</option>
+                {templates.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {titleIn(p, i18n.language)}
+                  </option>
+                ))}
+              </select>
+              <UiGlyph name="chevron" className="field-select-glyph" />
+            </span>
+            {replacing !== null && (
+              <span className="library-actions" role="group" aria-labelledby={replaceId}>
+                <span id={replaceId}>
+                  {replacing === ''
+                    ? t('coach.library.replaceAskBlank')
+                    : t('coach.library.replaceAsk', {
+                        title: titleIn(
+                          templates.find((p) => p.id === replacing) ?? { titleEn: '', titleEs: '' },
+                          i18n.language,
+                        ),
+                      })}
+                </span>
+                <Button
+                  ref={keepMine}
+                  variant="secondary"
+                  onClick={() => {
+                    setReplacing(null);
+                    requestAnimationFrame(() => templateSelect.current?.focus());
+                  }}
+                >
+                  {t('coach.library.replaceNo')}
+                </Button>
+                <Button
+                  variant="quiet"
+                  onClick={() => {
+                    applyTemplate(replacing);
+                    requestAnimationFrame(() => templateSelect.current?.focus());
+                  }}
+                >
+                  {t('coach.library.replaceYes')}
+                </Button>
+              </span>
+            )}
+          </div>
+        )}
+        <div className="field">
+          <label htmlFor={typeId} className="field-label">
+            {t('coach.library.type')}
+          </label>
+          <span className="field-select">
+            <select
+              id={typeId}
+              className="field-input"
+              value={draft.type}
+              disabled={locked}
+              aria-describedby={locked ? `${typeId}-locked` : undefined}
+              onChange={(e) => {
+                if (isPracticeType(e.target.value)) set('type', e.target.value);
+              }}
+            >
+              {PRACTICE_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {t(`practice.${type}`)}
+                </option>
+              ))}
+            </select>
+            <UiGlyph name="chevron" className="field-select-glyph" />
+          </span>
+        </div>
+        <TextField
+          label={t('coach.library.duration')}
+          inputMode="numeric"
+          value={draft.duration}
+          readOnly={locked}
+          aria-describedby={locked ? `${typeId}-locked` : undefined}
+          hint={locked ? undefined : t('coach.library.durationHint')}
+          error={message('duration')}
+          onChange={(e) => {
+            set('duration', e.target.value);
+          }}
+        />
+        {locked && (
+          <p id={`${typeId}-locked`} className="field-hint library-wide">
+            {t('coach.library.locked')}
+          </p>
+        )}
+        <Language
+          lang="en"
+          heading="English"
+          title={draft.titleEn}
+          instructions={draft.instructionsEn}
+          titleError={message('titleEn')}
+          instructionsError={message('instructionsEn')}
+          onTitle={(v) => {
+            set('titleEn', v);
+          }}
+          onInstructions={(v) => {
+            set('instructionsEn', v);
+          }}
+        />
+        <Language
+          lang="es"
+          heading="Español"
+          title={draft.titleEs}
+          instructions={draft.instructionsEs}
+          titleError={message('titleEs')}
+          instructionsError={message('instructionsEs')}
+          onTitle={(v) => {
+            set('titleEs', v);
+          }}
+          onInstructions={(v) => {
+            set('instructionsEs', v);
+          }}
+        />
+        <div className="library-wide">
+          <TextField
+            label={t('coach.library.media')}
+            type="url"
+            inputMode="url"
+            autoComplete="off"
+            value={draft.mediaUrl}
+            hint={t('coach.library.mediaHint')}
+            error={message('mediaUrl')}
+            onChange={(e) => {
+              set('mediaUrl', e.target.value);
+            }}
+          />
+        </div>
+        <label className="me-switch library-wide">
+          <input
+            type="checkbox"
+            checked={draft.isTemplate}
+            onChange={(e) => {
+              set('isTemplate', e.target.checked);
+            }}
+          />
+          <span>{t('coach.library.isTemplate')}</span>
+        </label>
+        <div className="library-actions library-wide">
+          <Button type="submit" loading={save.isPending}>
+            {t('coach.library.save')}
+          </Button>
+          <span role="alert" className="client-points-alert">
+            {save.isError &&
+              t(
+                save.error instanceof LibraryFailed && save.error.reason !== null
+                  ? SAVE_FAILED[save.error.reason]
+                  : 'coach.library.saveRefused',
+              )}
+          </span>
+        </div>
+      </form>
+      {practice !== null && <Lifecycle practice={practice} changed={changed} onDone={back} />}
+    </>
+  );
+}
+
+function Language({
+  lang,
+  heading,
+  title,
+  instructions,
+  titleError,
+  instructionsError,
+  onTitle,
+  onInstructions,
+}: {
+  lang: 'en' | 'es';
+  heading: string;
+  title: string;
+  instructions: string;
+  titleError: string | undefined;
+  instructionsError: string | undefined;
+  onTitle: (v: string) => void;
+  onInstructions: (v: string) => void;
+}) {
+  const { t } = useTranslation();
+  const textId = useId();
+  // Only the language's own name and text carry its `lang`: labels and messages are the coach's.
+  return (
+    <fieldset className="library-language">
+      <legend className="client-label" lang={lang}>
+        {heading}
+      </legend>
+      <TextField
+        label={t('coach.library.titleField')}
+        value={title}
+        error={titleError}
+        autoComplete="off"
+        lang={lang}
+        onChange={(e) => {
+          onTitle(e.target.value);
+        }}
+      />
+      <div className="field">
+        <label htmlFor={textId} className="field-label">
+          {t('coach.library.instructions')}
+        </label>
+        <textarea
+          id={textId}
+          lang={lang}
+          className="field-input library-instructions"
+          rows={4}
+          value={instructions}
+          aria-invalid={instructionsError ? true : undefined}
+          aria-describedby={`${textId}-error`}
+          onChange={(e) => {
+            onInstructions(e.target.value);
+          }}
+        />
+        <p id={`${textId}-error`} className="field-error" role="alert">
+          {instructionsError}
+        </p>
+      </div>
+    </fieldset>
+  );
+}
+
+/**
+ * Archive or restore; delete only a practice no programme has used. Each leaves the page, so they
+ * wait while the form above has unsaved changes.
+ */
+function Lifecycle({
+  practice,
+  changed,
+  onDone,
+}: {
+  practice: Practice;
+  changed: boolean;
+  onDone: (n: LibraryNotice) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const archive = useArchivePractice();
+  const remove = useDeletePractice();
+  const [confirming, setConfirming] = useState(false);
+  const titleId = useId();
+  const askId = useId();
+  const changedId = useId();
+  const keep = useRef<HTMLButtonElement>(null);
+  const del = useRef<HTMLButtonElement>(null);
+  const archiveButton = useRef<HTMLButtonElement>(null);
+  const swapped = useRef(false);
+  useEffect(() => {
+    if (!swapped.current) return;
+    (confirming ? keep : del).current?.focus();
+  }, [confirming]);
+  // Once enabled again after the refusal, Archive is what is left to do.
+  const usedNow = remove.error instanceof LibraryFailed && remove.error.reason === 'used';
+  useEffect(() => {
+    if (usedNow && !remove.isPending) archiveButton.current?.focus();
+  }, [usedNow, remove.isPending]);
+  const name = titleIn(practice, i18n.language);
+  const archived = practice.archivedAt !== null;
+  const ask = (next: boolean) => {
+    swapped.current = true;
+    setConfirming(next);
+    remove.reset();
+  };
+  const describedBy = changed ? changedId : undefined;
+  return (
+    <section className="library-lifecycle" aria-labelledby={titleId}>
+      <h2 id={titleId} className="client-label">
+        {t(archived ? 'coach.library.archivedTitle' : 'coach.library.archiveTitle')}
+      </h2>
+      <p className="client-sub">{t(archived ? 'coach.library.restoreBody' : 'coach.library.archiveBody')}</p>
+      {changed && (
+        <p id={changedId} className="client-sub">
+          {t('coach.library.saveFirst')}
+        </p>
+      )}
+      <div className="library-actions">
+        <Button
+          ref={archiveButton}
+          variant="secondary"
+          loading={archive.isPending}
+          disabled={remove.isPending || changed}
+          aria-describedby={describedBy}
+          onClick={() => {
+            archive.mutate(
+              { id: practice.id, archive: !archived },
+              {
+                onSuccess: () => {
+                  onDone({ notice: archived ? 'restored' : 'archived', title: name });
+                },
+              },
+            );
+          }}
+        >
+          {t(archived ? 'coach.library.restore' : 'coach.library.archive')}
+        </Button>
+        {!practice.used && !confirming && (
+          <Button
+            ref={del}
+            variant="quiet"
+            disabled={changed}
+            aria-describedby={describedBy}
+            onClick={() => {
+              ask(true);
+            }}
+          >
+            {t('coach.library.delete')}
+          </Button>
+        )}
+        {!practice.used && confirming && (
+          <span className="library-actions" role="group" aria-labelledby={askId}>
+            <span id={askId}>{t('coach.library.deleteAsk')}</span>
+            <Button
+              ref={keep}
+              variant="secondary"
+              disabled={remove.isPending}
+              onClick={() => {
+                ask(false);
+              }}
+            >
+              {t('coach.library.deleteNo')}
+            </Button>
+            <Button
+              variant="quiet"
+              loading={remove.isPending}
+              disabled={changed}
+              onClick={() => {
+                remove.mutate(practice.id, {
+                  onSuccess: () => {
+                    onDone({ notice: 'deleted', title: name });
+                  },
+                  // A programme took it up: the question goes (focus moves to Archive, below).
+                  onError: (e) => {
+                    if (e instanceof LibraryFailed && e.reason === 'used') {
+                      swapped.current = false;
+                      setConfirming(false);
+                    }
+                  },
+                });
+              }}
+            >
+              {t('coach.library.deleteYes')}
+            </Button>
+          </span>
+        )}
+      </div>
+      <span role="alert" className="client-points-alert">
+        {archive.isError && t(archived ? 'coach.library.restoreFailed' : 'coach.library.archiveFailed')}
+        {remove.isError &&
+          t(
+            remove.error instanceof LibraryFailed && remove.error.reason === 'used'
+              ? 'coach.library.deleteUsed'
+              : 'coach.library.deleteFailed',
+          )}
+      </span>
+    </section>
+  );
+}

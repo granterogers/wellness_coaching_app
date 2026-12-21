@@ -743,3 +743,24 @@ including the game settings a later coach chose. Now:
 - Realtime follows: no pulse to an ended link's coach for a reminders change.
 - Open question for the coach (pre-existing): a client who withdrew health-data consent and agrees
   again for a new coach also re-opens a former coach's view of their own time.
+
+## 2026-12-21 · The practice library's writes
+
+- **A new practice's id is made on the device** (`insert (id)` granted on `practices`), kept while
+  the form is open. A save whose answer was lost, sent again, hits the duplicate key and is then
+  written over by id (RLS: only the coach's own), so it lands once and as last typed. An id is only a
+  uuid: whose practice it is stays RLS's and `practices_check_coach`'s decision.
+  Accepted (RLS audit): a coach at AAL2 who already knows another coach's practice id learns from a
+  23505 that it is taken, and nothing else; ids are random and only a client of both could pass one
+  on. Everyone else sending an existing id gets the same refusal as with a new one (pgTAP 036).
+- **Archive time is the database's** (`practices_archived_at`): archiving stamps `now()`,
+  archiving again keeps the first time, restoring clears it. The device's clock is not believed.
+- **A practice a started programme uses keeps its type and length** (`practices_guard`, Phase 4).
+  The editor locks both with the reason; if a programme takes the practice up while the editor is
+  open, the refusal is named and the form goes back to the stored type and length, keeping the
+  other changes for the next save. Only a refusal of a save that changed either is named that way;
+  any other refusal is a plain failure.
+- **Delete** only a practice no programme has used (any status, drafts included: the foreign key
+  refuses it); otherwise archive. A delete whose answer was lost is done once the practice is gone.
+- **Templates** are practices marked `is_template`: listed first, and a new practice can start
+  from one (copied as an ordinary practice). Typed work is replaced only after asking.
