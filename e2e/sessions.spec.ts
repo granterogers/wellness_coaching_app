@@ -18,6 +18,7 @@ interface Row {
   status: 'scheduled' | 'cancelled' | 'completed' | 'superseded';
   source: 'manual' | 'calendly';
   meeting_url: string | null;
+  rescheduled_from: string | null;
 }
 
 const session = (id: string, startsAt: string, over: Partial<Row> = {}): Row => ({
@@ -27,6 +28,7 @@ const session = (id: string, startsAt: string, over: Partial<Row> = {}): Row => 
   status: 'scheduled',
   source: 'manual',
   meeting_url: null,
+  rescheduled_from: null,
   ...over,
 });
 
@@ -59,9 +61,10 @@ async function open(
   );
   await page.route(`${BACKEND}/rest/v1/current_consents*`, answer([]));
   const reads: string[] = [];
-  const state = { rows };
+  const state = { rows, offline: false };
   await page.route(`${BACKEND}/rest/v1/sessions*`, async (route) => {
     reads.push(route.request().url());
+    if (state.offline) return route.abort('internetdisconnected');
     if (state.rows === 'fail') return route.fulfill({ status: 500, body: '{}' });
     return answer(state.rows)(route);
   });
@@ -103,7 +106,7 @@ test.describe('client sessions @core', () => {
     expect(reads.length).toBeGreaterThan(0);
     for (const url of reads) {
       const q = new URL(url).searchParams;
-      expect(q.get('select')).toBe('id,starts_at,ends_at,status,source,meeting_url');
+      expect(q.get('select')).toBe('id,starts_at,ends_at,status,source,meeting_url,rescheduled_from');
       expect(q.get('client_id')).toMatch(/^eq\./);
     }
 
@@ -116,9 +119,9 @@ test.describe('client sessions @core', () => {
     const later = page.getByRole('region', { name: 'Coming up' }).getByRole('listitem');
     await expect(later).toHaveCount(2);
     await expect(later.nth(0)).toContainText('Tuesday 22 December');
-    await expect(later.nth(0)).toContainText('Cancelled');
+    await expect(later.nth(0)).toContainText('Cancelled · 10:00–10:50');
     // Next year's session says its year.
-    await expect(later.nth(1)).toContainText(/Tuesday,? 5 January 2027/);
+    await expect(later.nth(1)).toContainText('Tuesday 5 January 2027');
     await expect(later.nth(1)).toContainText('15:30–16:20');
     await expect(later.nth(1)).not.toContainText('Cancelled');
 
@@ -126,10 +129,10 @@ test.describe('client sessions @core', () => {
     // The superseded one (moved to another time) isn't shown.
     await expect(past).toHaveCount(2);
     await expect(past.nth(0)).toContainText('Thursday 10 December');
-    await expect(past.nth(0)).toContainText('Done');
+    await expect(past.nth(0)).toContainText('10:00–10:50 · Done');
     await expect(past.nth(1)).toContainText('Thursday 3 December');
     await expect(past.nth(1)).toContainText('Cancelled');
-    await expect(page.getByText(/the time zone in your settings/)).toHaveCount(0);
+    await expect(page.getByText(/your settings’ time zone/)).toHaveCount(0);
   });
 
   test('shows five past sessions, then the rest on request', async ({ page }) => {
@@ -154,7 +157,8 @@ test.describe('client sessions @core', () => {
 
   test('says when nothing is booked', async ({ page }) => {
     await open(page, [session('44444444-4444-4444-8444-444444444444', '2026-12-10T10:00:00Z')]);
-    await expect(page.getByText('Nothing booked just now. Your next session will show here.')).toBeVisible();
+    await expect(page.getByText('Nothing booked just now.')).toBeVisible();
+    await expect(page.getByText('Your next session will show here.')).toBeVisible();
     await expect(page.getByRole('region', { name: 'Next session' })).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Past sessions' }).getByRole('listitem')).toHaveCount(1);
   });
@@ -162,6 +166,7 @@ test.describe('client sessions @core', () => {
   test('says when there has never been a session', async ({ page }) => {
     await open(page, []);
     await expect(page.getByText('No sessions booked yet.')).toBeVisible();
+    await expect(page.getByText('When your first session is booked, it’ll show here.')).toBeVisible();
     await expect(page.getByRole('region', { name: 'Past sessions' })).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Next session' })).toHaveCount(0);
   });
@@ -169,14 +174,21 @@ test.describe('client sessions @core', () => {
   test('counts down in hours and minutes on the day, then says it is happening', async ({ page }) => {
     await open(page, [
       session(NEXT_ID, '2026-12-17T11:30:00Z'),
-      session('22222222-2222-4222-8222-222222222222', '2026-12-17T09:10:00Z'),
+      session('22222222-2222-4222-8222-222222222222', '2026-12-17T09:10:00Z', {
+        meeting_url: 'https://meet.example.com/now',
+      }),
     ]);
     // 09:10 first: ten minutes away (the 11:30 one waits under Coming up).
     const next = page.getByRole('region', { name: 'Next session' });
     await expect(next).toContainText('Starts in 10 minutes');
     await page.clock.runFor(15 * 60_000);
     await expect(next).toContainText('Happening now');
-    await expect(next.getByRole('link', { name: 'Join session' })).toHaveCount(0);
+    // Nothing to add to a calendar now; the link matters most, so it stays.
+    await expect(next.getByRole('link', { name: 'Add to calendar' })).toHaveCount(0);
+    await expect(next.getByRole('link', { name: 'Join session' })).toHaveAttribute(
+      'href',
+      'https://meet.example.com/now',
+    );
     // Once it ends (10:00), the 11:30 one is next: 1 hour and 25 minutes away, so "in 1 hour".
     await page.clock.runFor(50 * 60_000);
     await expect(next).toContainText('Starts in 1 hour');
@@ -186,16 +198,17 @@ test.describe('client sessions @core', () => {
   test('keeps to the zone in their settings, says so, and speaks Spanish', async ({ page }) => {
     await open(page, sample(), { timezone: 'America/New_York', locale: 'es' });
     const next = page.getByRole('region', { name: 'Próxima sesión' });
-    await expect(next).toContainText('viernes, 18 de diciembre');
+    await expect(next).toContainText('Viernes, 18 de diciembre');
     await expect(next).toContainText('05:00–05:50');
     await expect(next).toContainText('Empieza mañana');
     await expect(next.getByRole('link', { name: 'Unirte a la sesión' })).toBeVisible();
     await expect(next.getByRole('link', { name: 'Añadir al calendario' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Próximamente' })).toContainText('Cancelada');
-    await expect(page.getByRole('region', { name: 'Sesiones pasadas' })).toContainText('Hecha');
-    await expect(
-      page.getByText('Las horas están en America/New_York, la zona horaria de tus ajustes.'),
-    ).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Más adelante' })).toContainText('Cancelada');
+    await expect(page.getByRole('region', { name: 'Sesiones pasadas' })).toContainText('Realizada');
+    // The zone by its name for people (the engine's: "hora oriental"), never its id, beside the times.
+    await expect(next.locator('.sessions-zone')).toHaveText(
+      /^Las horas están en la zona horaria de tus ajustes: [^/_]+\. Puedes cambiarla en Yo\.$/,
+    );
   });
 
   test('a failed load says so calmly and tries again', async ({ page }) => {
@@ -206,5 +219,52 @@ test.describe('client sessions @core', () => {
     state.rows = sample();
     await retry.click();
     await expect(page.getByRole('region', { name: 'Next session' })).toContainText('Starts tomorrow');
+  });
+
+  test('a moved session keeps its calendar event', async ({ page }) => {
+    const first = '77777777-7777-4777-8777-777777777777';
+    await open(page, [
+      session(first, '2026-12-16T10:00:00Z', { status: 'superseded', source: 'calendly' }),
+      session('88888888-8888-4888-8888-888888888888', '2026-12-17T10:00:00Z', {
+        status: 'superseded',
+        source: 'calendly',
+        rescheduled_from: first,
+      }),
+      session(NEXT_ID, '2026-12-18T10:00:00Z', {
+        source: 'calendly',
+        rescheduled_from: '88888888-8888-4888-8888-888888888888',
+      }),
+    ]);
+    const href =
+      (await page
+        .getByRole('region', { name: 'Next session' })
+        .getByRole('link', { name: 'Add to calendar' })
+        .getAttribute('href')) ?? '';
+    const ics = decodeURIComponent(href.slice(href.indexOf(',') + 1));
+    expect(ics).toContain(`UID:${first}@grantrogerswellness.com`);
+    expect(ics).toContain('DTSTART:20261218T100000Z');
+    // Moved sessions aren't listed as past.
+    await expect(page.getByRole('region', { name: 'Past sessions' })).toHaveCount(0);
+  });
+
+  test('keeps the next session and its link on the device when the back end is out of reach', async ({
+    page,
+  }) => {
+    const { state, reads } = await open(page, sample());
+    const next = page.getByRole('region', { name: 'Next session' });
+    await expect(next).toContainText('Starts tomorrow');
+    state.offline = true;
+    // Long enough for the saved copy to be written and to count as stale, so opening again asks.
+    await page.clock.runFor(60_000);
+    const before = reads.length;
+    await page.reload();
+    await expect(next).toContainText('Friday 18 December');
+    await expect(next).toContainText('Starts tomorrow');
+    await expect(next.getByRole('link', { name: 'Join session' })).toHaveAttribute(
+      'href',
+      'https://meet.example.com/abc',
+    );
+    await expect.poll(() => reads.length).toBeGreaterThan(before);
+    await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
   });
 });

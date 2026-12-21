@@ -901,10 +901,20 @@ including the game settings a later coach chose. Now:
 
 ## 2026-12-21: The client's Sessions tab
 
-Times are in the zone from the client's settings (the one their reminders use), with a line naming
-it when the device is elsewhere. The countdown says calendar days in that zone ("tomorrow" from any
-hour of the day before), then hours, then minutes, through `Intl.RelativeTimeFormat`, and "Happening
-now" until the session ends. "Add to calendar" is a `data:text/calendar` link, not a blob, so it
-works in an installed iOS web app; the file carries a generic title, the joining link and a UID
-stable per session, so adding it again updates the same event. Superseded sessions (moved) aren't
-shown; cancelled ones still to come are, marked. Booking and rescheduling arrive with Calendly (6.5).
+Times are in the zone from the client's settings (the one their reminders use). When the device is
+elsewhere, the next session's card names that zone in words ("Eastern Time", from
+`Intl.DateTimeFormat` `longGeneric`, else the city), never its id. The countdown says minutes in
+the last hour, hours until 12 hours away, then calendar days in that zone ("tomorrow"), through
+`Intl.RelativeTimeFormat`, and "Happening now" until the session ends; a session minutes away just
+after midnight never says "tomorrow".
+
+"Add to calendar" is a `data:text/calendar` link with `download`. It is not yet checked on a real
+iPhone home-screen app or on Android (Google Calendar can't open a downloaded file): a device check
+is a follow-up in PROGRESS, and if it fails, the 6.6 `ics` function serves the same file per session
+over https. The file carries a generic title, the joining link, and a UID from the first session of
+its reschedule chain (`originalSessionId`, `sessionUid`, which the 6.6 feed will use too), so adding a
+moved session again updates the same event. Calendly also emails its own invitation for a booking,
+under its own UID, so a client who adds both gets two events; the button stays, since many clients
+never open that email. It is hidden while a session is under way. Superseded sessions (moved) aren't
+shown; cancelled ones still to come are, muted, with the status first. Booking and rescheduling
+arrive with Calendly (6.5).

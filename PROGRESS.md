@@ -387,6 +387,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] `coach_notes`: a note written while its link is being deleted can outlive the deletion (no
       link lock, unlike session notes): lock the open link in a guard as `session_notes` does
 - [x] Phase 6.3 Client Sessions tab (next session with countdown, join link, .ics; coming up with cancelled marked; past sessions, five then the rest; saved for offline use; times in the client's settings zone, with a hint when the device differs; e2e `sessions.spec.ts`)
+  - Follow-up: check "Add to calendar" on a real iPhone (home-screen app) and Android; if it fails, serve the file from the 6.6 `ics` function.
+  - Follow-up (app-wide, from the design review): the tab bar spreads across wide screens instead of the content width; route changes have no transition yet (design direction, Motion).
 - [ ] Phase 6.4 Push subscriptions, notification log, `send-reminders`, weekly reflection reminder
 - [ ] Phase 6.5 Calendly webhook and sync (service-role grants on `sessions` arrive then; needs the
       coach's Calendly link and a personal access token). Cancel the Calendly booking too when

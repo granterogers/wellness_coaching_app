@@ -85,7 +85,7 @@ one line of `tokens.css` if the coach prefers another.
 | Title     | Newsreader     | 26 / 32     | Screen titles; −0.01em                      |
 | Prompt    | Newsreader     | 20 / 28     | Reflection prompts, sheet titles; −0.01em   |
 | Body      | Hanken Grotesk | 17 / 26     | UI and body; inputs never below 16 px       |
-| Secondary | Hanken Grotesk | 15 / 22     | Supporting lines                            |
+| Secondary | Hanken Grotesk | 15 / 20     | Supporting lines                            |
 | Caption   | Hanken Grotesk | 13 / 18     | Timestamps, helper text                     |
 | Label     | IBM Plex Mono  | 12 / 16     | Data only, uppercase, +0.06em, tabular nums |
 

@@ -24,6 +24,7 @@ interface Row {
   status: SessionStatus;
   source: SessionSource;
   meeting_url: string | null;
+  rescheduled_from: string | null;
 }
 
 /** The client's own sessions (RLS: theirs alone; never the coach's notes) and their zone. */
@@ -33,7 +34,7 @@ async function loadSessions(userId: string): Promise<SessionsData> {
     sb.from('profiles').select('timezone').eq('id', userId).maybeSingle<{ timezone: string }>(),
     sb
       .from('sessions')
-      .select('id, starts_at, ends_at, status, source, meeting_url')
+      .select('id, starts_at, ends_at, status, source, meeting_url, rescheduled_from')
       .eq('client_id', userId)
       .order('starts_at', { ascending: false })
       .overrideTypes<Row[], { merge: false }>(),
@@ -49,6 +50,7 @@ async function loadSessions(userId: string): Promise<SessionsData> {
       status: r.status,
       source: r.source,
       meetingUrl: r.meeting_url,
+      rescheduledFrom: r.rescheduled_from,
     })),
   };
 }
