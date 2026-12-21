@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CADENCES, TIMES_OF_DAY, type Cadence, type TimeOfDay } from '@/shared/cadence';
 import { groupLibrary, titleIn, type Practice } from '@/shared/library';
@@ -39,6 +39,10 @@ export function ItemForm({
   const [tried, setTried] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const id = useId();
+  // Opened from a button that has gone: the first field takes focus.
+  useEffect(() => {
+    form.current?.querySelector<HTMLElement>('select')?.focus();
+  }, []);
   const errors = tried ? checkItem(draft) : {};
   const set = <K extends keyof ItemDraft>(key: K, value: ItemDraft[K]) => {
     setDraft((d) => ({ ...d, [key]: value }));

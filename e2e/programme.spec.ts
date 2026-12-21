@@ -33,9 +33,13 @@ const dateIn = (zone: string, at = new Date()) =>
   }).format(at);
 const addDays = (day: string, n: number) =>
   new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-/** The client's today (London) and the database's: the latest date on earth. */
-const TODAY = dateIn('Europe/London');
-const LATEST = dateIn('Etc/GMT-14');
+/**
+ * One instant for the test and the page (the page's clock is fixed to it), so a day can't turn
+ * between them. The client's today (London), and the database's: the latest date on earth.
+ */
+const NOW = new Date();
+const TODAY = dateIn('Europe/London', NOW);
+const LATEST = dateIn('Etc/GMT-14', NOW);
 const NEXT = addDays(LATEST, 1);
 const date = (n: number) => addDays(TODAY, n);
 const shown = (day: string, locale = 'en-GB') =>
@@ -157,6 +161,8 @@ async function routeProgrammes(
     items: items.map((i) => ({ ...i })),
     writes: [] as Write[],
     answers: [...answers],
+    /** Loads of the programmes to fail from now on (each query tries twice). */
+    failLoads: 0,
   };
   const counted = (route: Route, count: number) =>
     route.fulfill({
@@ -204,6 +210,11 @@ async function routeProgrammes(
         )(route);
         return;
       }
+      if (state.failLoads > 0) {
+        state.failLoads -= 1;
+        await json(500, { message: 'unavailable' })(route);
+        return;
+      }
       const rows = [...state.programmes]
         .sort((a, b) => a.starts_on.localeCompare(b.starts_on))
         .map((p) => ({ ...p, programme_items: state.items.filter((i) => i.programme_id === p.id) }));
@@ -222,7 +233,19 @@ async function routeProgrammes(
       await reply(route, how, () => route.fulfill({ status: 201, body: '' }));
     } else if (req.method() === 'PATCH') {
       const target = state.programmes.find((p) => p.id === id);
+      const before = target?.starts_on;
       if (target) Object.assign(target, req.postDataJSON());
+      // programmes_move_items: one not started shifts its practices not started by as many days.
+      if (target && before && target.starts_on !== before && (target.status === 'draft' || before > LATEST)) {
+        const shift = (Date.parse(target.starts_on) - Date.parse(before)) / 86_400_000;
+        const move = (day: string) =>
+          new Date(Date.parse(day) + shift * 86_400_000).toISOString().slice(0, 10);
+        for (const i of state.items)
+          if (i.programme_id === target.id && (target.status === 'draft' || i.valid_from > LATEST)) {
+            i.valid_from = move(i.valid_from);
+            if (i.valid_to !== null) i.valid_to = move(i.valid_to);
+          }
+      }
       await reply(route, how, () => counted(route, target ? 1 : 0));
     } else {
       const before = state.programmes.length;
@@ -341,6 +364,7 @@ async function open(
   await page.route(`${BACKEND}/rest/v1/coach_client_summary*`, json(200, [summaryRow(options.summary)]));
   await page.route(`${BACKEND}/rest/v1/practices*`, json(200, PRACTICES));
   const state = await routeProgrammes(page, options);
+  await page.clock.setFixedTime(NOW);
   await openSignedIn(page, coachSession('aal2', FACTORS), PATH);
   await expect(
     page.getByRole('heading', { level: 1, name: options.heading ?? 'Ana Ruiz’s programme' }),
@@ -390,7 +414,7 @@ test.describe('programme editor', () => {
     const state = await open(page);
     const live = section(page, 'Calm start');
     await live.getByRole('button', { name: 'Add a practice' }).click();
-    await expect(live.getByText('It shows on the client’s Today straight away.')).toBeVisible();
+    await expect(live.getByText('It shows on Ana Ruiz’s Today straight away.')).toBeVisible();
     // Archived practices aren't offered.
     await expect(live.getByLabel('Practice').locator('option')).toHaveText([
       'Choose a practice',
@@ -443,7 +467,9 @@ test.describe('programme editor', () => {
     await live.getByRole('button', { name: 'Add a practice' }).click();
     await live.getByLabel('Practice').selectOption('p-scan');
     await live.getByRole('button', { name: 'Add', exact: true }).click();
-    await expect(live.getByText('That didn’t save: no connection. Try again in a moment.')).toBeVisible();
+    await expect(
+      live.getByText('No answer came back, so it may not have saved. Check the list and try again.'),
+    ).toBeVisible();
     await live.getByRole('button', { name: 'Add', exact: true }).click();
     await expect(said(page)).toHaveText('Body scan added.');
     expect(state.writes.map((w) => w.path)).toEqual([
@@ -474,7 +500,7 @@ test.describe('programme editor', () => {
     const live = section(page, 'Calm start');
     await live.getByRole('button', { name: 'Edit Box breathing' }).click();
     await expect(
-      live.getByText(`Changes apply from ${shown(NEXT)}; the days before stay as the client has them.`),
+      live.getByText(`Changes apply from ${shown(NEXT)}; the days before stay as Ana Ruiz has them.`),
     ).toBeVisible();
     await expect(live.getByLabel('How often')).toHaveValue('weekdays');
     await live.getByLabel('How often').selectOption('times_per_week');
@@ -526,7 +552,9 @@ test.describe('programme editor', () => {
     const live = section(page, 'Calm start');
     await live.getByRole('button', { name: 'Remove Hip circles' }).click();
     await expect(
-      live.getByText(`Hip circles stops from ${shown(NEXT)}; the days before stay as they are.`),
+      live.getByText(
+        `Hip circles comes off the programme from ${shown(NEXT)}; the days before stay as they are.`,
+      ),
     ).toBeVisible();
     await expect(live.getByRole('button', { name: 'Keep it' })).toBeFocused();
     await live.getByRole('button', { name: 'Keep it' }).click();
@@ -602,7 +630,7 @@ test.describe('programme editor', () => {
     ).toBeVisible();
     await expect(draft.getByRole('button', { name: 'Keep editing' })).toBeFocused();
     await draft.getByRole('button', { name: 'Start it' }).click();
-    await expect(said(page)).toHaveText('“Spring” has started.');
+    await expect(said(page)).toHaveText('“Spring” is now the live programme.');
     expect(state.writes).toEqual([
       { method: 'POST', path: 'start_programme', body: { programme: 'prog-draft' } },
     ]);
@@ -665,7 +693,7 @@ test.describe('programme editor', () => {
     });
     expect((state.writes[0]?.body as { id: string }).id).toMatch(UUID);
     await draft.getByRole('button', { name: 'Add a practice' }).click();
-    await expect(draft.getByText('Nothing reaches the client until you start the programme.')).toBeVisible();
+    await expect(draft.getByText('Nothing reaches Ana Ruiz until you start the programme.')).toBeVisible();
     await noSeriousAxeViolations(page);
   });
 
@@ -730,7 +758,9 @@ test.describe('programme editor', () => {
     const draft = section(page, 'Spring');
     await draft.getByRole('button', { name: 'Start this programme' }).click();
     await draft.getByRole('button', { name: 'Start it' }).click();
-    await expect(draft.getByText('That didn’t save: no connection. Try again in a moment.')).toBeVisible();
+    await expect(
+      draft.getByText('No answer came back, so it may not have saved. Check the list and try again.'),
+    ).toBeVisible();
     await draft.getByRole('button', { name: 'Start it' }).click();
     await expect(
       draft.getByText(
@@ -751,6 +781,185 @@ test.describe('programme editor', () => {
     await expect(page.locator('.programme-grip')).toHaveCount(0);
   });
 
+  test('after a lost answer, the next practice added is its own', async ({ page }) => {
+    const state = await open(page, { answers: ['lost'] });
+    const live = section(page, 'Calm start');
+    await live.getByRole('button', { name: 'Add a practice' }).click();
+    await expect(live.getByLabel('Practice')).toBeFocused();
+    await live.getByLabel('Practice').selectOption('p-scan');
+    await live.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(
+      live.getByText('No answer came back, so it may not have saved. Check the list and try again.'),
+    ).toBeVisible();
+    // It had saved: the list shows it. The coach cancels and adds another.
+    await expect(titles(page, 'Calm start')).toHaveText([
+      'Sun salutation',
+      'Box breathing',
+      'Hip circles',
+      'Body scan',
+    ]);
+    await live.getByRole('button', { name: 'Cancel' }).click();
+    await live.getByRole('button', { name: 'Add a practice' }).click();
+    await live.getByLabel('Practice').selectOption('p-sun');
+    await live.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(said(page)).toHaveText('Sun salutation added.');
+    await expect(titles(page, 'Calm start')).toHaveText([
+      'Sun salutation',
+      'Box breathing',
+      'Hip circles',
+      'Body scan',
+      'Sun salutation',
+    ]);
+    expect(state.writes.map((w) => w.path)).toEqual(['programme_items', 'programme_items']);
+    expect((state.writes[0]?.body as Item).id).not.toBe((state.writes[1]?.body as Item).id);
+  });
+
+  test('a change sent again lands once; a different one after a lost answer is never taken for it', async ({
+    page,
+  }) => {
+    const state = await open(page, { answers: ['lost', 'lost'] });
+    const live = section(page, 'Calm start');
+    // The answer is lost and the refresh fails too: the form stays open, the list as it was.
+    state.failLoads = 2;
+    await live.getByRole('button', { name: 'Edit Box breathing' }).click();
+    await live.getByLabel('How often').selectOption('times_per_week');
+    await live.getByLabel('Times a week').selectOption('3');
+    await live.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(
+      live.getByText('No answer came back, so it may not have saved. Check the list and try again.'),
+    ).toBeVisible();
+    await expect(
+      page.locator('.offline-badge, [role="status"]').filter({ hasText: 'offline' }).first(),
+    ).toBeVisible();
+    // Sent again as it was: the same new version, found.
+    state.failLoads = 2;
+    await live.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(
+      live.getByText('No answer came back, so it may not have saved. Check the list and try again.'),
+    ).toBeVisible();
+    // A different change: a new id, and the database says the old version already stops.
+    await live.getByLabel('Times a week').selectOption('4');
+    await live.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(
+      page.getByText(
+        'That didn’t save: the programme had changed. It’s been reloaded, so check it and try again.',
+      ),
+    ).toHaveCount(0);
+    const ids = state.writes.map((w) => (w.body as { new_id: string }).new_id);
+    expect(ids).toHaveLength(3);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
+    expect(state.items.filter((i) => i.practice_id === 'p-box')).toHaveLength(2);
+    // The refresh brings the version made first: 3 times a week, from its date.
+    await expect(live.locator('.programme-item-when').nth(1)).toContainText('3 times a week');
+  });
+
+  test('two quick moves land in order', async ({ page }) => {
+    const state = await open(page);
+    const live = section(page, 'Calm start');
+    const down = live.getByRole('button', { name: 'Move Sun salutation down' });
+    await down.click();
+    await down.click();
+    await expect(titles(page, 'Calm start')).toHaveText(['Box breathing', 'Hip circles', 'Sun salutation']);
+    await expect(live.getByRole('button', { name: 'Move Sun salutation up' })).toBeFocused();
+    await expect
+      .poll(() =>
+        Object.fromEntries(
+          state.items
+            .filter((i) => i.valid_to === null && i.programme_id === 'prog-live')
+            .map((i) => [i.id, i.sort_order]),
+        ),
+      )
+      .toEqual({ 'i-box': 0, 'i-hip': 1, 'i-sun': 2 });
+  });
+
+  test('dragging a row down puts it below the row it is dropped on', async ({ page }) => {
+    await open(page);
+    const live = section(page, 'Calm start');
+    await live
+      .locator('.programme-item')
+      .filter({ hasText: 'Sun salutation' })
+      .dragTo(live.locator('.programme-item').filter({ hasText: 'Hip circles' }));
+    await expect(titles(page, 'Calm start')).toHaveText(['Box breathing', 'Hip circles', 'Sun salutation']);
+    await expect(said(page)).toHaveText('Sun salutation moved to 3 of 3.');
+  });
+
+  test('focus: forms take it as they open, and it lands where the work left off', async ({ page }) => {
+    await open(page, {
+      programmes: [PROGRAMMES[1] as Programme],
+      items: [item('i-sun', 'prog-live', 'p-sun', { valid_from: date(1) })],
+    });
+    const live = section(page, 'Calm start');
+    await live.getByRole('button', { name: 'Edit title and dates' }).click();
+    await expect(live.getByLabel('Title')).toBeFocused();
+    await live.getByRole('button', { name: 'Cancel' }).click();
+    await expect(live.getByRole('button', { name: 'Edit title and dates' })).toBeFocused();
+    await live.getByRole('button', { name: 'Edit Sun salutation' }).click();
+    await expect(live.getByLabel('Practice')).toBeFocused();
+    await live.getByRole('button', { name: 'Cancel' }).click();
+    // The last practice taken out: focus moves on to adding one.
+    await live.getByRole('button', { name: 'Remove Sun salutation' }).click();
+    await live.getByRole('button', { name: 'Remove', exact: true }).click();
+    await expect(live.getByText('No practices yet.')).toBeVisible();
+    await expect(live.getByRole('button', { name: 'Add a practice' })).toBeFocused();
+
+    // A new draft: its heading takes focus; started, it keeps it; deleted, the page's title does.
+    await page.getByRole('button', { name: 'Write the next programme' }).click();
+    const form = page.getByRole('region', { name: 'New programme' });
+    await expect(form.getByLabel('Title')).toBeFocused();
+    await form.getByLabel('Title').fill('Spring');
+    await form.getByRole('button', { name: 'Create draft' }).click();
+    await expect(page.getByRole('heading', { level: 2, name: 'Spring' })).toBeFocused();
+    await section(page, 'Spring').getByRole('button', { name: 'Delete draft' }).click();
+    await section(page, 'Spring').getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Ana Ruiz’s programme' })).toBeFocused();
+  });
+
+  test('a first programme starts with no gap, and its heading keeps focus', async ({ page }) => {
+    const state = await open(page, {
+      programmes: [
+        { id: 'prog-draft', title: 'Spring', starts_on: TODAY, ends_on: date(40), status: 'draft' },
+      ],
+      items: [item('i-scan', 'prog-draft', 'p-scan', { valid_from: TODAY })],
+      summary: { programme_id: null },
+    });
+    const draft = section(page, 'Spring');
+    await draft.getByRole('button', { name: 'Start this programme' }).click();
+    await expect(draft.getByText('Ana Ruiz sees “Spring” once it starts.', { exact: true })).toBeVisible();
+    await draft.getByRole('button', { name: 'Start it' }).click();
+    await expect(said(page)).toHaveText('“Spring” is now the live programme.');
+    await expect(page.getByRole('heading', { level: 2, name: 'Spring' })).toBeFocused();
+    expect(state.programmes[0]?.status).toBe('active');
+  });
+
+  test('a draft moved to start sooner takes its practices along', async ({ page }) => {
+    const state = await open(page);
+    const draft = section(page, 'Spring');
+    await draft.getByRole('button', { name: 'Edit title and dates' }).click();
+    await draft.getByLabel('Starts').fill(date(1));
+    await draft.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(said(page)).toHaveText('“Spring” saved.');
+    expect(state.items.find((i) => i.id === 'i-scan')?.valid_from).toBe(date(1));
+    await draft.getByRole('button', { name: 'Start this programme' }).click();
+    await expect(draft.getByText(`Its practices begin on ${shown(date(1))}`, { exact: false })).toBeVisible();
+  });
+
+  test('once coaching has ended, the last programme is there to read', async ({ page }) => {
+    await open(page, {
+      programmes: PROGRAMMES.filter((p) => p.id !== 'prog-draft').map((p) =>
+        p.id === 'prog-live' ? { ...p, ends_on: date(-2), status: 'ended' } : p,
+      ),
+      summary: { status: 'ended', ended_at: `${date(-2)}T00:00:00Z`, programme_id: null },
+    });
+    await expect(page.getByText('No programme yet')).toHaveCount(0);
+    const last = section(page, 'Calm start');
+    await expect(last).toContainText('Ended');
+    await expect(titles(page, 'Calm start')).toHaveText(['Sun salutation', 'Box breathing', 'Hip circles']);
+    await expect(page.locator('.programme-past summary')).toHaveText('Past programme (1)');
+    await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
+    await noSeriousAxeViolations(page);
+  });
+
   test('in Spanish', async ({ page }) => {
     await page.addInitScript(() => {
       localStorage.setItem('grw-prefs', JSON.stringify({ locale: 'es' }));
@@ -767,7 +976,7 @@ test.describe('programme editor', () => {
     await live.getByRole('button', { name: 'Quitar Círculos de cadera' }).click();
     await expect(
       live.getByText(
-        `Círculos de cadera deja de estar desde el ${shown(NEXT, 'es')}; los días anteriores quedan como están.`,
+        `Círculos de cadera sale del programa el ${shown(NEXT, 'es')}; los días anteriores quedan como están.`,
       ),
     ).toBeVisible();
     await noSeriousAxeViolations(page);

@@ -318,7 +318,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Programme editor (`/coach/clients/:id/programme`): live programme and next draft, add /
       change / take out / reorder (buttons or drag) practices, title and dates, start a draft,
       delete one, past programmes; read-only once coaching ends. A started practice's change names
-      the date it applies from. `src/shared/programme.ts` + property tests, `e2e/programme.spec.ts` + axe
+      the date it applies from. Moving a programme's start before it begins takes its practices
+      along (`programmes_move_items`, pgTAP `038`). `src/shared/programme.ts` + property tests,
+      `e2e/programme.spec.ts` + axe
+- [ ] Moving a live programme's start (direct update) locks programme → link → items; ending a link
+      locks link → programmes, so the two could deadlock: an RPC locking the link first if it's seen
 - [ ] Client management, usage panel; coach e2e + axe
 - [ ] A coach can still add an item to a live programme with a `valid_from` in the past through the
       API (the editor never does): consider the same "client's today or later" rule as programmes

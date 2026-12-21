@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { checkProgramme, type ProgrammeDraft, type ProgrammeError } from '@/shared/programme';
 import { addDays, type LocalDate } from '@/shared/time';
@@ -13,7 +13,7 @@ const DEFAULT_DAYS = 55;
 /**
  * A programme's title and dates. `programme` null: a new draft, from the client's today. A live
  * programme that has started keeps its start date; it can't end before today. `onDone` gets the
- * saved title, or null when cancelled.
+ * saved title and the programme's id, or null when cancelled.
  */
 export function DetailsForm({
   clientId,
@@ -26,7 +26,7 @@ export function DetailsForm({
   programme: EditorProgramme | null;
   clientToday: LocalDate;
   latest: LocalDate;
-  onDone: (title: string | null) => void;
+  onDone: (done: { title: string; id: string } | null) => void;
 }) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState<ProgrammeDraft>(() =>
@@ -38,6 +38,10 @@ export function DetailsForm({
   const [newId] = useState(() => crypto.randomUUID());
   const save = useSaveProgramme(clientId);
   const form = useRef<HTMLFormElement>(null);
+  // Opened from a button that has gone: the title takes focus.
+  useEffect(() => {
+    form.current?.querySelector<HTMLElement>('input')?.focus();
+  }, []);
   const startLocked = programme !== null && programme.status === 'active' && programme.startsOn <= latest;
   const errors = tried ? checkProgramme(draft, programme, latest, clientToday) : {};
   const message = (e: ProgrammeError | undefined) => (e ? t(`coach.programme.error.${e}`) : undefined);
@@ -66,7 +70,7 @@ export function DetailsForm({
           })
           .then(
             () => {
-              onDone(title);
+              onDone({ title, id: programme?.id ?? newId });
             },
             () => undefined,
           );

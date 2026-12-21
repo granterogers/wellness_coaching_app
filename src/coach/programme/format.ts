@@ -46,7 +46,9 @@ export function cadenceText(
 /** A failed write, in words: no answer, or the database said no (it changed meanwhile). */
 export function failureText(error: unknown, t: (key: string) => string): string | null {
   if (error === null || error === undefined) return null;
-  return error instanceof ProgrammeFailed && error.reason === 'network'
-    ? t('coach.programme.failedNetwork')
-    : t('coach.programme.failedRefused');
+  const reason = error instanceof ProgrammeFailed ? error.reason : null;
+  if (reason === 'network') return t('coach.programme.failedNetwork');
+  if (reason === 'refused') return t('coach.programme.failedRefused');
+  if (reason === 'auth') return t('coach.programme.failedAuth');
+  return t('coach.programme.failedOther');
 }

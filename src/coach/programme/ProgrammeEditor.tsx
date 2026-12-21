@@ -16,7 +16,7 @@ import {
   nextSortOrder,
   reorder,
 } from '@/shared/programme';
-import { addDays, type LocalDate } from '@/shared/time';
+import { addDays, localDateIn, type LocalDate } from '@/shared/time';
 import { Button } from '@/ui/Button';
 import { PracticeGlyph, UiGlyph } from '@/ui/Glyph';
 import { EmptyState, ErrorState, OfflineBadge, Skeleton } from '@/ui/States';
@@ -33,6 +33,7 @@ import {
   type EditorProgramme,
 } from './data';
 import { DetailsForm } from './DetailsForm';
+import { focusTargets } from './focus';
 import { cadenceText, dayText, failureText } from './format';
 import { ItemForm } from './ItemForm';
 
@@ -50,16 +51,21 @@ type Context = {
   live: EditorProgramme | undefined;
   /** Says what just happened, in the page's live region. */
   announce: (text: string) => void;
+  /** Focuses a registered target now, or once it is on the page (a write's refetch may bring it). */
+  focus: (key: string) => void;
+  /** A ref that registers an element as a focus target under `key`. */
+  target: (key: string) => (el: HTMLElement | null) => void;
 };
 
 /**
  * One client's programmes, for the coach (brief §10): the live one and any drafts, each with its
  * practices in the client's order (drag, or Move up and down), how often and when; a change to a
- * practice that has started applies from tomorrow (a new version), and taking one out stops it
- * after today. A draft starts when the coach says so, ending the live programme. Past programmes
+ * practice that has started applies from the day after the latest date on earth (a new version),
+ * and taking one out stops it then; the editor names that date. A draft starts when the coach says so, ending the live programme. Past programmes
  * are listed. For an ended link everything is read-only.
  */
 const ignore = () => undefined;
+const newIds = () => ({ id: crypto.randomUUID(), revise: crypto.randomUUID() });
 
 export function ProgrammeEditor() {
   const { clientId = '' } = useParams();
@@ -69,10 +75,16 @@ export function ProgrammeEditor() {
   const practices = usePractices();
   const heading = useRef<HTMLHeadingElement>(null);
   const [said, setSaid] = useState('');
+  const [targets] = useState(focusTargets);
+  useEffect(() => {
+    targets.flush();
+  });
   const entry = roster.data && [...roster.data.current, ...roster.data.past].find((e) => e.id === clientId);
   const queries = [roster, programmes, practices];
   const pending = queries.some((q) => q.isPending);
-  const failed = queries.find((q) => q.isError);
+  // Only a first load that failed: a refresh that fails keeps what is on the page (an open form
+  // included) and says it is offline.
+  const failed = queries.find((q) => q.isError && q.data === undefined);
   useEffect(() => {
     heading.current?.focus();
   }, [clientId, pending]);
@@ -106,7 +118,8 @@ export function ProgrammeEditor() {
     const ctx: Context = {
       clientId,
       name: entry.name ?? t('coach.programme.theClient'),
-      clientToday: entry.summary.today,
+      // Both read now, not from the roster's last load: a day can turn while the page is open.
+      clientToday: localDateIn(new Date(), entry.summary.timeZone),
       latest: latestToday(new Date()),
       editable: status === 'invited' || status === 'active' || status === 'paused',
       practices: practices.data,
@@ -119,18 +132,21 @@ export function ProgrammeEditor() {
           setSaid(text);
         });
       },
+      focus: targets.focus,
+      target: targets.target,
     };
     const locale = formatLocale(i18n.language);
     body = (
       <>
-        {queries.some((q) => q.fetchStatus === 'paused') && (
+        {queries.some((q) => q.fetchStatus === 'paused' || q.isError) && (
           <OfflineBadge label={t('coach.programme.offlineTitle')} />
         )}
         {!ctx.editable && <p className="client-sub">{t('coach.programme.readOnly')}</p>}
         {live ? (
           <ProgrammeSection key={live.id} programme={live} ctx={ctx} />
         ) : (
-          drafts.length === 0 && (
+          drafts.length === 0 &&
+          ctx.editable && (
             <EmptyState
               title={t('coach.programme.noneTitle')}
               body={t('coach.programme.noneBody', { name: ctx.name })}
@@ -141,11 +157,18 @@ export function ProgrammeEditor() {
           <ProgrammeSection key={d.id} programme={d} ctx={ctx} />
         ))}
         {ctx.editable && drafts.length === 0 && <NewDraft ctx={ctx} />}
-        {past.length > 0 && (
+        {!ctx.editable && !live && past[0] && (
+          // Coaching has ended: the last programme, to read, as it was when it ended.
+          <ProgrammeSection key={past[0].id} programme={past[0]} ctx={ctx} />
+        )}
+        {past.length > (ctx.editable || live ? 0 : 1) && (
           <details className="programme-past">
-            <summary>{t('coach.programme.past', { count: past.length })}</summary>
+            <summary>
+              {t('coach.programme.past', { count: past.length - (ctx.editable || live ? 0 : 1) })}
+              <UiGlyph name="chevron" className="programme-past-glyph" />
+            </summary>
             <ul>
-              {past.map((p) => (
+              {past.slice(ctx.editable || live ? 0 : 1).map((p) => (
                 <li key={p.id}>
                   <span>{p.title}</span>{' '}
                   <span className="client-sub">
@@ -159,6 +182,9 @@ export function ProgrammeEditor() {
             </ul>
           </details>
         )}
+        {!ctx.editable && !live && drafts.length === 0 && past.length === 0 && (
+          <EmptyState title={t('coach.programme.noneTitle')} />
+        )}
       </>
     );
   }
@@ -168,12 +194,21 @@ export function ProgrammeEditor() {
       <Link to={`/coach/clients/${clientId}`} className="client-back">
         {entry?.name ? t('coach.programme.backTo', { name: entry.name }) : t('coach.client.back')}
       </Link>
-      <h1 ref={heading} tabIndex={-1} className="font-display text-title">
-        {entry?.name ? t('coach.programme.title', { name: entry.name }) : t('coach.programme.titlePlain')}
-      </h1>
-      <p className="programme-said" role="status">
-        {said}
-      </p>
+      <header className="programme-header">
+        <h1
+          ref={(el) => {
+            heading.current = el;
+            targets.target('h1')(el);
+          }}
+          tabIndex={-1}
+          className="font-display text-title"
+        >
+          {entry?.name ? t('coach.programme.title', { name: entry.name }) : t('coach.programme.titlePlain')}
+        </h1>
+        <p className="programme-said" role="status">
+          {said}
+        </p>
+      </header>
       {body}
     </main>
   );
@@ -183,11 +218,11 @@ export function ProgrammeEditor() {
 function NewDraft({ ctx }: { ctx: Context }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
+  const headingId = useId();
   if (!open)
     return (
       <Button
-        ref={button}
+        ref={ctx.target('new')}
         variant="secondary"
         className="programme-new"
         onClick={() => {
@@ -198,15 +233,22 @@ function NewDraft({ ctx }: { ctx: Context }) {
       </Button>
     );
   return (
-    <section className="programme-section" aria-label={t('coach.programme.newLabel')}>
+    <section className="programme-section" aria-labelledby={headingId}>
+      <h2 id={headingId} className="programme-name">
+        {t('coach.programme.newLabel')}
+      </h2>
       <DetailsForm
         clientId={ctx.clientId}
         programme={null}
         clientToday={ctx.clientToday}
         latest={ctx.latest}
-        onDone={(title) => {
+        onDone={(done) => {
           setOpen(false);
-          if (title !== null) ctx.announce(t('coach.programme.said.created', { title }));
+          if (done === null) ctx.focus('new');
+          else {
+            ctx.announce(t('coach.programme.said.created', { title: done.title }));
+            ctx.focus(`section:${done.id}`);
+          }
         }}
       />
     </section>
@@ -224,7 +266,9 @@ function ProgrammeSection({ programme, ctx }: { programme: EditorProgramme; ctx:
   const items = editorItems(ctx.items, programme, ctx.latest);
   const addFrom = newItemFrom(programme, ctx.clientToday);
   const add = useAddItem(ctx.clientId);
-  const [newId, setNewId] = useState(() => crypto.randomUUID());
+  // Fresh ids for each add (the item's, and its new version's if a resend finds it started): a
+  // lost answer, sent again, lands once, and the next practice added is never taken for it.
+  const [ids, setIds] = useState(newIds);
   const isDraft = programme.status === 'draft';
   // A button to focus once it is back on the page (the form it replaced is closing).
   const returnTo = useRef<React.RefObject<HTMLButtonElement | null> | null>(null);
@@ -242,11 +286,22 @@ function ProgrammeSection({ programme, ctx }: { programme: EditorProgramme; ctx:
   return (
     <section className="programme-section" aria-labelledby={headingId}>
       <div className="programme-head">
-        <h2 id={headingId} className="programme-name">
+        <h2
+          id={headingId}
+          ref={ctx.target(`section:${programme.id}`)}
+          tabIndex={-1}
+          className="programme-name"
+        >
           {programme.title}
         </h2>
         <span className="programme-kind">
-          {t(isDraft ? 'coach.programme.draft' : 'coach.programme.live')}
+          {t(
+            isDraft
+              ? 'coach.programme.draft'
+              : programme.status === 'ended'
+                ? 'coach.programme.ended'
+                : 'coach.programme.live',
+          )}
         </span>
         <p className="client-sub programme-dates">
           {t('coach.programme.dates', {
@@ -272,14 +327,21 @@ function ProgrammeSection({ programme, ctx }: { programme: EditorProgramme; ctx:
           programme={programme}
           clientToday={ctx.clientToday}
           latest={ctx.latest}
-          onDone={(title) => {
+          onDone={(done) => {
             setEditing(false);
-            if (title !== null) ctx.announce(t('coach.programme.said.details', { title }));
+            if (done !== null) ctx.announce(t('coach.programme.said.details', { title: done.title }));
             back(editButton);
           }}
         />
       )}
-      <ItemList programme={programme} items={items} ctx={ctx} />
+      <ItemList
+        programme={programme}
+        items={items}
+        ctx={ctx}
+        onEmptied={() => {
+          back(addButton);
+        }}
+      />
       {ctx.editable &&
         addFrom !== null &&
         (adding ? (
@@ -290,9 +352,9 @@ function ProgrammeSection({ programme, ctx }: { programme: EditorProgramme; ctx:
               practices={ctx.practices}
               note={
                 isDraft
-                  ? t('coach.programme.noteDraft')
+                  ? t('coach.programme.noteDraft', { name: ctx.name })
                   : addFrom === ctx.clientToday
-                    ? t('coach.programme.noteToday')
+                    ? t('coach.programme.noteToday', { name: ctx.name })
                     : t('coach.programme.noteFrom', { day: dayText(locale, addFrom) })
               }
               saving={add.isPending}
@@ -300,6 +362,7 @@ function ProgrammeSection({ programme, ctx }: { programme: EditorProgramme; ctx:
               submitLabel={t('coach.programme.add')}
               onCancel={() => {
                 add.reset();
+                setIds(newIds());
                 setAdding(false);
                 back(addButton);
               }}
@@ -308,7 +371,8 @@ function ProgrammeSection({ programme, ctx }: { programme: EditorProgramme; ctx:
                 // what started it has been replaced by then.
                 void add
                   .mutateAsync({
-                    id: newId,
+                    id: ids.id,
+                    reviseId: ids.revise,
                     programmeId: programme.id,
                     row,
                     sortOrder: nextSortOrder(items),
@@ -321,7 +385,7 @@ function ProgrammeSection({ programme, ctx }: { programme: EditorProgramme; ctx:
                         title: practice ? titleIn(practice, i18n.language) : '',
                       }),
                     );
-                    setNewId(crypto.randomUUID());
+                    setIds(newIds());
                     setAdding(false);
                     back(addButton);
                   }, ignore);
@@ -334,6 +398,8 @@ function ProgrammeSection({ programme, ctx }: { programme: EditorProgramme; ctx:
             variant="secondary"
             className="programme-add"
             onClick={() => {
+              add.reset();
+              setIds(newIds());
               setAdding(true);
             }}
           >
@@ -349,10 +415,13 @@ function ItemList({
   programme,
   items,
   ctx,
+  onEmptied,
 }: {
   programme: EditorProgramme;
   items: ScheduleItem[];
   ctx: Context;
+  /** The last practice was taken out: focus moves on from the list. */
+  onEmptied: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const move = useReorder(ctx.clientId);
@@ -399,7 +468,12 @@ function ItemList({
     }
   };
 
-  if (items.length === 0) return <p className="client-sub programme-empty">{t('coach.programme.noItems')}</p>;
+  if (items.length === 0)
+    return (
+      <div className="programme-empty">
+        <EmptyState title={t('coach.programme.noItems')} />
+      </div>
+    );
   return (
     <>
       <ol className="programme-items">
@@ -412,10 +486,17 @@ function ItemList({
             title={titleOf(item)}
             programme={programme}
             ctx={ctx}
-            dropTarget={over === index && dragging !== null && dragging !== item.id}
+            dropTarget={
+              over === index && dragging !== null && dragging !== item.id
+                ? items.findIndex((i) => i.id === dragging) < index
+                  ? 'after'
+                  : 'before'
+                : undefined
+            }
             buttons={buttons}
             neighbour={(items[index + 1] ?? items[index - 1])?.id ?? null}
             focusLater={focusLater}
+            onEmptied={onEmptied}
             onMove={(to, key) => {
               moveTo(index, to, key);
             }}
@@ -435,6 +516,7 @@ function ItemList({
                 const from = items.findIndex((i) => i.id === dragging);
                 setDragging(null);
                 setOver(null);
+                // It takes the row's place: dragged down, below it; up, above it (as the rule shows).
                 if (from >= 0) moveTo(from, index);
               },
               onDragEnd: () => {
@@ -468,6 +550,7 @@ function ItemRowView({
   buttons,
   neighbour,
   focusLater,
+  onEmptied,
   onMove,
   drag,
 }: {
@@ -477,11 +560,13 @@ function ItemRowView({
   title: string;
   programme: EditorProgramme;
   ctx: Context;
-  dropTarget: boolean;
+  /** Where a dragged row would land, if over this one. */
+  dropTarget: 'before' | 'after' | undefined;
   buttons: React.RefObject<Map<string, HTMLButtonElement>>;
   /** The row whose edit button takes focus if this one goes. */
   neighbour: string | null;
   focusLater: (key: string) => void;
+  onEmptied: () => void;
   onMove: (to: number, focusKey: string) => void;
   drag: DragHandlers;
 }) {
@@ -489,7 +574,9 @@ function ItemRowView({
   const locale = formatLocale(i18n.language);
   const [mode, setMode] = useState<'view' | 'edit' | 'remove'>('view');
   const revise = useReviseItem(ctx.clientId);
-  const [newId, setNewId] = useState(() => crypto.randomUUID());
+  // The new version's id, made on the device: kept only while the same change is sent again, so
+  // a lost answer lands once and a different change is never taken for it.
+  const sent = useRef<{ key: string; id: string } | null>(null);
   const end = useEndItem(ctx.clientId);
   const editButton = useRef<HTMLButtonElement>(null);
   const keepButton = useRef<HTMLButtonElement>(null);
@@ -518,13 +605,17 @@ function ItemRowView({
   return (
     <li
       className="programme-item"
-      data-drop={dropTarget || undefined}
+      data-drop={dropTarget}
       draggable={ctx.editable && mode === 'view'}
       {...(ctx.editable && mode === 'view' ? drag : {})}
     >
       <div className="programme-item-row">
         {ctx.editable && <UiGlyph name="grip" className="programme-grip" />}
-        <span className="programme-tint" data-tint={practice ? PRACTICE_TINT[practice.type] : undefined}>
+        <span
+          className="programme-tint"
+          data-tint={practice ? PRACTICE_TINT[practice.type] : undefined}
+          style={practice ? { background: `var(--tint-${String(PRACTICE_TINT[practice.type])})` } : undefined}
+        >
           {practice && <PracticeGlyph type={practice.type} />}
         </span>
         <span className="programme-item-text">
@@ -564,6 +655,7 @@ function ItemRowView({
               aria-label={t('coach.programme.editItem', { title })}
               onClick={() => {
                 revise.reset();
+                sent.current = null;
                 setMode('edit');
               }}
             >
@@ -587,20 +679,24 @@ function ItemRowView({
           initial={itemDraftOf(item)}
           practices={ctx.practices}
           note={
-            started ? t('coach.programme.noteStarted', { day: nextDay }) : t('coach.programme.noteNotStarted')
+            started
+              ? t('coach.programme.noteStarted', { day: nextDay, name: ctx.name })
+              : t('coach.programme.noteNotStarted')
           }
           saving={revise.isPending}
           failure={failureText(revise.error, t)}
           submitLabel={t('coach.programme.save')}
           onCancel={toView}
           onSubmit={(row) => {
-            void revise.mutateAsync({ id: item.id, newId, row }).then((id) => {
+            const key = JSON.stringify(row);
+            if (sent.current?.key !== key) sent.current = { key, id: crypto.randomUUID() };
+            void revise.mutateAsync({ id: item.id, newId: sent.current.id, row }).then((id) => {
               ctx.announce(
                 started
                   ? t('coach.programme.said.changedFrom', { title, day: nextDay })
                   : t('coach.programme.said.changed', { title }),
               );
-              setNewId(crypto.randomUUID());
+              sent.current = null;
               setMode('view');
               // A started item's change is a new version, which replaces this row.
               focusLater(`${id}:edit`);
@@ -625,6 +721,7 @@ function ItemRowView({
               void end.mutateAsync(item.id).then(() => {
                 ctx.announce(t('coach.programme.said.removed', { title }));
                 if (neighbour !== null) focusLater(`${neighbour}:edit`);
+                else onEmptied();
               }, ignore);
             }}
           >
@@ -726,6 +823,7 @@ function DraftActions({
             onClick={() => {
               void start.mutateAsync(programme.id).then(() => {
                 ctx.announce(t('coach.programme.said.started', { title: programme.title }));
+                ctx.focus(`section:${programme.id}`);
               }, ignore);
             }}
           >
@@ -748,6 +846,7 @@ function DraftActions({
             onClick={() => {
               void remove.mutateAsync(programme.id).then(() => {
                 ctx.announce(t('coach.programme.said.deleted', { title: programme.title }));
+                ctx.focus('h1');
               }, ignore);
             }}
           >

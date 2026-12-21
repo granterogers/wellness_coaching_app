@@ -46,17 +46,24 @@ type Row = {
 export class ProgrammeFailed extends Error {
   constructor(
     what: string,
-    /** network: no answer came back; refused: the database said no (it changed meanwhile, or a rule). */
-    readonly reason: 'network' | 'refused' | null = null,
+    /**
+     * network: no answer came back (it may have saved); refused: the database said no (it changed
+     * meanwhile, or a rule); auth: the sign-in has run out.
+     */
+    readonly reason: FailReason = null,
   ) {
     super(`Programme editor: couldn't ${what}`);
     this.name = 'ProgrammeFailed';
   }
 }
 
-function reasonOf(error: { code?: string } | null): 'network' | 'refused' | null {
+export type FailReason = 'network' | 'refused' | 'auth' | null;
+
+function reasonOf(error: { code?: string } | null): FailReason {
   if (error === null) return null;
   if (!error.code) return 'network';
+  // The sign-in has expired or isn't valid: nothing was refused about the programme.
+  if (error.code.startsWith('PGRST30')) return 'auth';
   return ['23514', '42501', '23505', '23503', 'P0001'].includes(error.code) ? 'refused' : null;
 }
 
@@ -207,6 +214,8 @@ export function useAddItem(clientId: string) {
     networkMode: 'always',
     mutationFn: async (v: {
       id: string;
+      /** The new version's id, if a resend finds the item already started (kept per add). */
+      reviseId: string;
       programmeId: string;
       row: ItemRow;
       sortOrder: number;
@@ -222,7 +231,7 @@ export function useAddItem(clientId: string) {
       });
       if (!res.error) return;
       if (res.error.code !== '23505') throw new ProgrammeFailed('add an item', reasonOf(res.error));
-      const again = await sb.rpc('revise_programme_item', rpcArgs(v.id, crypto.randomUUID(), v.row));
+      const again = await sb.rpc('revise_programme_item', rpcArgs(v.id, v.reviseId, v.row));
       if (again.error) throw new ProgrammeFailed('add an item', reasonOf(again.error));
     },
     onSettled: () => settle(clientId),
@@ -271,10 +280,15 @@ export function useEndItem(clientId: string) {
 
 /**
  * Writes a new order: one update per item whose place changed. The list shows the new order at
- * once; if any update fails, the refetch puts back what the database holds.
+ * once; if any update fails, the refetch puts back what the database holds. Moves go one at a time
+ * (one scope per client), so a quick second press never mixes with the first, and the list is
+ * refetched only after the last.
  */
 export function useReorder(clientId: string) {
+  const mutationKey = ['programme-reorder', clientId];
   return useMutation({
+    mutationKey,
+    scope: { id: `programme-reorder-${clientId}` },
     networkMode: 'always',
     mutationFn: async ({
       updates,
@@ -303,6 +317,6 @@ export function useReorder(clientId: string) {
           },
       );
     },
-    onSettled: () => settle(clientId),
+    onSettled: () => (queryClient.isMutating({ mutationKey }) <= 1 ? settle(clientId) : undefined),
   });
 }

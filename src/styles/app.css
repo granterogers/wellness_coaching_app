@@ -891,6 +891,11 @@
   .programme > * {
     max-inline-size: var(--measure-roster);
   }
+  /* The title and its status line read as one block: the reserved line sits just under it. */
+  .programme-header {
+    display: grid;
+    gap: var(--space-2);
+  }
   .programme-said {
     min-block-size: var(--leading-secondary);
     font-size: var(--text-secondary);
@@ -914,14 +919,21 @@
     font-weight: 600;
     overflow-wrap: anywhere;
   }
+  /* A programme's name in the display face (same size), so sections stand apart from rows. */
+  h2.programme-name {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
   .programme-kind,
   .programme-dates {
     color: var(--color-muted);
     font-size: var(--text-secondary);
     line-height: var(--leading-secondary);
   }
+  /* Quiet actions keep their padding as tap area but line their text up with the column. */
   .programme-head .btn {
     margin-inline-start: auto;
+    margin-inline-end: calc(var(--space-3) * -1);
   }
   .programme-items {
     display: grid;
@@ -938,9 +950,17 @@
   .programme-item[draggable='true'] {
     cursor: grab;
   }
-  /* Where a dragged row lands: an accent rule above it. */
-  .programme-item[data-drop] {
+  /* Where a dragged row lands: an accent rule on the side it will take. */
+  .programme-item[data-drop='before'] {
     box-shadow: inset 0 var(--underline-current) 0 var(--color-accent);
+  }
+  .programme-item[data-drop='after'] {
+    box-shadow: inset 0 calc(var(--underline-current) * -1) 0 var(--color-accent);
+  }
+  /* An open form or question in a row lines up with the row's text, on the alternate band. */
+  .programme-item > .programme-form,
+  .programme-item > .programme-actions {
+    margin-inline-start: calc(var(--space-12) + var(--space-3) * 2 + var(--space-6));
   }
   .programme-item-row {
     display: grid;
@@ -985,9 +1005,14 @@
     flex-wrap: wrap;
     justify-content: end;
     gap: var(--space-1);
+    margin-inline-end: calc(var(--space-3) * -1);
   }
-  .programme-empty {
-    margin: 0;
+  /* Up at the top, Down at the bottom: not a link, so no underline. */
+  .programme-item-actions .btn-quiet:disabled {
+    text-decoration: none;
+  }
+  .programme-empty .state {
+    padding-block: var(--space-2);
   }
   .programme-add,
   .programme-new {
@@ -1001,6 +1026,7 @@
     display: grid;
     gap: var(--space-4) var(--space-6);
     align-items: start;
+    max-inline-size: var(--measure);
   }
   .programme-days {
     display: flex;
@@ -1020,6 +1046,12 @@
     gap: var(--space-2);
     min-block-size: var(--tap-min);
   }
+  .programme-day input {
+    inline-size: var(--space-6);
+    block-size: var(--space-6);
+    margin: 0;
+    accent-color: var(--color-accent);
+  }
   .programme-actions,
   .programme-draft-actions {
     display: flex;
@@ -1035,6 +1067,12 @@
     flex-basis: 100%;
     margin: 0;
   }
+  /* Starting or deleting the draft is its own step, apart from adding practices. */
+  .programme-draft-actions {
+    margin-block-start: var(--space-4);
+    padding-block-start: var(--space-4);
+    border-block-start: var(--hairline) solid var(--color-rule);
+  }
   .programme-past > summary {
     list-style: none;
     display: flex;
@@ -1049,6 +1087,13 @@
   }
   .programme-past > summary::-webkit-details-marker {
     display: none;
+  }
+  .programme-past-glyph {
+    margin-inline-start: var(--space-1);
+    transition: transform var(--dur-quick) var(--ease-standard);
+  }
+  .programme-past[open] > summary .programme-past-glyph {
+    transform: rotate(180deg);
   }
   .programme-past ul {
     display: grid;
@@ -1093,6 +1138,11 @@
     .programme-item-actions {
       grid-column: 1 / -1;
       justify-content: start;
+      margin-inline: calc(var(--space-3) * -1) 0;
+    }
+    .programme-item > .programme-form,
+    .programme-item > .programme-actions {
+      margin-inline-start: 0;
     }
   }
 

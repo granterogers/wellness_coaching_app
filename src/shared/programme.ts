@@ -172,7 +172,7 @@ export type ProgrammeError =
  */
 export function checkProgramme(
   d: ProgrammeDraft,
-  programme: Pick<ScheduleProgramme, 'status' | 'startsOn'> | null,
+  programme: Pick<ScheduleProgramme, 'status' | 'startsOn' | 'endsOn'> | null,
   latest: LocalDate,
   clientToday: LocalDate,
 ): Partial<Record<ProgrammeField, ProgrammeError>> {
@@ -190,7 +190,9 @@ export function checkProgramme(
   if (isLocalDate(start) && isLocalDate(end)) {
     if (end < start) errors.endsOn = 'beforeStart';
     else if (end > addDays(start, PROGRAMME_MAX_DAYS)) errors.endsOn = 'tooLongSpan';
-    else if (programme?.status === 'active' && end < latest) errors.endsOn = 'past';
+    // Only a new end: a live programme past its end keeps it while its title changes.
+    else if (programme?.status === 'active' && end !== programme.endsOn && end < latest)
+      errors.endsOn = 'past';
   }
   return errors;
 }

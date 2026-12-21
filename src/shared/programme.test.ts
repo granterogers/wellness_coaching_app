@@ -19,7 +19,7 @@ import {
   sameItem,
   type ItemDraft,
 } from './programme';
-import { addDays, asLocalDate, type LocalDate } from './time';
+import { addDays, asLocalDate, localDateIn, type LocalDate } from './time';
 
 const d = asLocalDate;
 const T = d('2027-01-10');
@@ -48,6 +48,33 @@ const live: ScheduleProgramme = {
 const draft: ScheduleProgramme = { ...live, status: 'draft' };
 
 describe('latestToday', () => {
+  it('is never before the date anywhere on earth', () => {
+    const zones = [
+      'Pacific/Pago_Pago',
+      'America/Los_Angeles',
+      'Europe/London',
+      'Asia/Kolkata',
+      'Pacific/Kiritimati',
+    ];
+    fc.assert(
+      fc.property(
+        fc.date({
+          min: new Date('2020-01-01T00:00:00Z'),
+          max: new Date('2035-12-31T23:59:59Z'),
+          noInvalidDate: true,
+        }),
+        fc.constantFrom(...zones),
+        (now, zone) => {
+          const local = localDateIn(now, zone);
+          const latest = latestToday(now);
+          expect(local <= latest).toBe(true);
+          // And at most two days ahead of anyone's date (UTC-11 to UTC+14).
+          expect(addDays(local, 2) >= latest).toBe(true);
+        },
+      ),
+    );
+  });
+
   it('is the date at UTC+14', () => {
     expect(latestToday(new Date('2027-01-10T09:59:00Z'))).toBe('2027-01-10');
     expect(latestToday(new Date('2027-01-10T10:00:00Z'))).toBe('2027-01-11');
@@ -79,6 +106,40 @@ describe('editorItems', () => {
 
   it('shows every item of a draft', () => {
     expect(editorItems(items, draft, T).map((i) => i.id)).toEqual(['old', 'new', 'b', 'gone', 'later']);
+  });
+
+  it('in a live programme, shows exactly the versions running past tomorrow, in place order', () => {
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.record({
+            sortOrder: fc.integer({ min: 0, max: 5 }),
+            from: fc.integer({ min: -20, max: 5 }),
+            to: fc.option(fc.integer({ min: 1, max: 30 }), { nil: null }),
+            other: fc.boolean(),
+          }),
+          { maxLength: 12 },
+        ),
+        (rows) => {
+          const all = rows.map((r, n) =>
+            item({
+              id: `i${String(n).padStart(2, '0')}`,
+              programmeId: r.other ? 'p2' : 'p1',
+              sortOrder: r.sortOrder,
+              validFrom: addDays(T, r.from),
+              validTo: r.to === null ? null : addDays(T, r.from + r.to),
+            }),
+          );
+          const shown = editorItems(all, live, T);
+          const expected = all.filter(
+            (i) => i.programmeId === 'p1' && (i.validTo === null || i.validTo > addDays(T, 1)),
+          );
+          expect(new Set(shown.map((i) => i.id))).toEqual(new Set(expected.map((i) => i.id)));
+          for (let n = 1; n < shown.length; n++)
+            expect((shown[n - 1]?.sortOrder ?? 0) <= (shown[n]?.sortOrder ?? 0)).toBe(true);
+        },
+      ),
+    );
   });
 
   it('breaks ties by start, then id', () => {
@@ -286,17 +347,34 @@ describe('checkProgramme', () => {
 
   it('keeps a live programme from ending before today', () => {
     const past = { ...ok, startsOn: '2027-01-01', endsOn: '2027-01-09' };
-    expect(checkProgramme(past, { status: 'active', startsOn: d('2027-01-01') }, T, T)).toEqual({
+    expect(
+      checkProgramme(past, { status: 'active', startsOn: d('2027-01-01'), endsOn: d('2027-03-01') }, T, T),
+    ).toEqual({
       endsOn: 'past',
     });
-    expect(checkProgramme(past, { status: 'draft', startsOn: d('2027-01-01') }, T, T)).toEqual({});
     expect(
-      checkProgramme({ ...past, endsOn: T }, { status: 'active', startsOn: d('2027-01-01') }, T, T),
+      checkProgramme(past, { status: 'draft', startsOn: d('2027-01-01'), endsOn: d('2027-03-01') }, T, T),
+    ).toEqual({});
+    expect(
+      checkProgramme(
+        { ...past, endsOn: T },
+        { status: 'active', startsOn: d('2027-01-01'), endsOn: d('2027-03-01') },
+        T,
+        T,
+      ),
     ).toEqual({});
   });
 
+  it('lets a live programme past its end keep that end while its title changes', () => {
+    const over = { status: 'active' as const, startsOn: d('2027-01-01'), endsOn: d('2027-01-09') };
+    expect(checkProgramme({ ...ok, startsOn: '2027-01-01', endsOn: '2027-01-09' }, over, T, T)).toEqual({});
+    expect(checkProgramme({ ...ok, startsOn: '2027-01-01', endsOn: '2027-01-08' }, over, T, T)).toEqual({
+      endsOn: 'past',
+    });
+  });
+
   it("moves a live programme's start only to the client's today or later", () => {
-    const live = { status: 'active' as const, startsOn: d('2027-01-20') };
+    const live = { status: 'active' as const, startsOn: d('2027-01-20'), endsOn: d('2027-03-01') };
     const today = d('2027-01-09');
     expect(checkProgramme({ ...ok, startsOn: '2027-01-08' }, live, T, today)).toEqual({
       startsOn: 'startPast',
