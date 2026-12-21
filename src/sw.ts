@@ -4,7 +4,7 @@ import { NavigationRoute, registerRoute } from 'workbox-routing';
 import { CacheFirst } from 'workbox-strategies';
 import { ExpirationPlugin } from 'workbox-expiration';
 import type { WorkboxPlugin } from 'workbox-core';
-import { notificationFor, sameOriginUrl } from './shared/push';
+import { notificationFor, sameOriginUrl, windowForTap } from './shared/push';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -60,17 +60,19 @@ self.addEventListener('notificationclick', (event) => {
   const url = sameOriginUrl((event.notification.data as { url?: unknown } | null)?.url, self.location.origin);
   event.waitUntil(
     (async () => {
-      if ('clearAppBadge' in self.navigator) await self.navigator.clearAppBadge().catch(() => undefined);
+      // The badge is cleared by the page once it is in front (sw-register.ts), not here: clearing it
+      // and then focusing a window crashed the page in Chromium.
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-      const open = windows.find((w) => new URL(w.url).origin === self.location.origin);
+      const at = windowForTap(windows, self.location.origin);
+      const open = at === null ? undefined : windows[at];
       if (open) {
         // The app routes there itself (no reload: a note being typed stays), even before this
-        // worker controls the page.
-        await open.focus();
+        // worker controls the page; it goes there even if the browser won't bring it forward.
+        await open.focus().catch(() => undefined);
         open.postMessage({ type: 'open', url });
         return;
       }
-      await self.clients.openWindow(url);
+      await self.clients.openWindow(url).catch(() => null);
     })(),
   );
 });

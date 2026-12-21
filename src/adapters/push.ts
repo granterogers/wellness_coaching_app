@@ -8,16 +8,48 @@ import { supabase } from './supabase';
  * - unsupported: this browser can't show web push (or the app has no push key configured);
  * - install-first: iPhone and iPad show push only in the app added to the Home Screen;
  * - blocked: the person said no in the browser (only browser settings can change that);
- * - off / on: whether this browser has a subscription.
+ * - off / on: whether this browser has a subscription that the signed-in person turned on.
+ *
+ * Every operation here runs one at a time (a state read waits for a sync that is re-subscribing), and
+ * the device remembers who turned reminders on (`grw-push-owner`): a subscription left by someone
+ * else (who left without signing out) is dropped on the next open, never inherited.
  */
 export type PushState = 'unsupported' | 'install-first' | 'blocked' | 'off' | 'on';
 
 const TIMEOUT_MS = 8000;
+const OWNER_KEY = 'grw-push-owner';
 
-/** The app's public VAPID key (base64url), or null when the build has none. */
+function owner(): string | null {
+  try {
+    return localStorage.getItem(OWNER_KEY);
+  } catch {
+    return null;
+  }
+}
+function setOwner(userId: string | null): void {
+  try {
+    if (userId) localStorage.setItem(OWNER_KEY, userId);
+    else localStorage.removeItem(OWNER_KEY);
+  } catch {
+    // Storage unavailable: the next open treats the device as off, which is safe.
+  }
+}
+
+/** Who this page last saved the subscription for (a sync after that is not needed). */
+let syncedFor: string | null = null;
+
+let chain: Promise<unknown> = Promise.resolve();
+/** Runs `task` after every earlier push operation on this page has finished. */
+function serial<T>(task: () => Promise<T>): Promise<T> {
+  const run = chain.then(task, task);
+  chain = run.catch(() => undefined);
+  return run;
+}
+
+/** The app's public VAPID key (base64url, an uncompressed P-256 point), or null when the build has none. */
 export function vapidKey(): string | null {
   const key = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined;
-  return key && /^[A-Za-z0-9_-]{86,88}$/.test(key) ? key : null;
+  return key && /^B[A-Za-z0-9_-]{86}$/.test(key) ? key : null;
 }
 
 function supported(): boolean {
@@ -66,7 +98,7 @@ async function activeRegistration(): Promise<ServiceWorkerRegistration | undefin
 /** Whether a subscription was made with the app's current key (a rotated key needs a new one). */
 function madeWithKey(sub: PushSubscription, key: string): boolean {
   const used = sub.options.applicationServerKey;
-  return used === null || base64url(used) === key.replace(/=+$/, '');
+  return used === null || base64url(used) === key;
 }
 
 async function subscription(): Promise<PushSubscription | null> {
@@ -88,8 +120,11 @@ function fromBase64url(text: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-/** Saves the subscription for the signed-in person. True when the server has it. */
-async function save(sub: PushSubscription): Promise<boolean> {
+/**
+ * Saves the subscription for the signed-in person. 'refused': the server won't take this address
+ * (a push service it doesn't know), so trying again won't help.
+ */
+async function save(sub: PushSubscription): Promise<'saved' | 'refused' | 'failed'> {
   try {
     const sb = await supabase();
     const { error } = await withTimeout(
@@ -101,69 +136,93 @@ async function save(sub: PushSubscription): Promise<boolean> {
         }),
       ),
     );
+    if (!error) return 'saved';
+    return error.code === '23514' ? 'refused' : 'failed';
+  } catch {
+    return 'failed';
+  }
+}
+
+/** Tells the server to forget an address. True when it answered. */
+async function forget(endpoint: string): Promise<boolean> {
+  try {
+    const sb = await supabase();
+    const { error } = await withTimeout(Promise.resolve(sb.rpc('forget_push_subscription', { endpoint })));
     return !error;
   } catch {
     return false;
   }
 }
 
-/** Where reminders stand on this device. */
-export async function pushState(): Promise<PushState> {
-  if (appleTab()) return 'install-first';
-  if (!supported()) return 'unsupported';
-  if (Notification.permission === 'denied') return 'blocked';
-  if (Notification.permission !== 'granted') return 'off';
-  return (await subscription()) ? 'on' : 'off';
+/** Where reminders stand on this device for `userId` (the signed-in person). */
+export function pushState(userId: string | null): Promise<PushState> {
+  return serial(async () => {
+    if (appleTab()) return 'install-first';
+    if (!supported()) return 'unsupported';
+    if (Notification.permission === 'denied') return 'blocked';
+    if (Notification.permission !== 'granted' || !userId || owner() !== userId) return 'off';
+    return (await subscription()) ? 'on' : 'off';
+  });
 }
 
 /**
- * Turns reminders on here. Call it from a tap: the browser asks for permission only then.
- * 'failed': no service worker, the push service or the server didn't answer (nothing is left
- * half done: a subscription the server didn't save is undone).
+ * Turns reminders on here for `userId`. Call it from a tap: the browser asks for permission only
+ * then. 'failed': no service worker, the push service or the server didn't answer; 'unsupported':
+ * the server won't take this browser's push service. Nothing is left half done: a subscription the
+ * server didn't save is undone.
  */
-export async function turnOnPush(): Promise<'on' | 'blocked' | 'failed'> {
-  if (!('Notification' in window)) return 'failed';
-  const permission = await Notification.requestPermission().catch(() => 'default');
-  if (permission === 'denied') return 'blocked';
-  if (permission !== 'granted' || !supported()) return 'failed';
-  const reg = await activeRegistration();
-  const key = vapidKey();
-  if (!reg || !key) return 'failed';
-  try {
-    const sub = await subscribe(reg, key);
-    if (await save(sub)) return 'on';
-    await sub.unsubscribe().catch(() => false);
-    return 'failed';
-  } catch {
-    return 'failed';
-  }
+export function turnOnPush(userId: string | null): Promise<'on' | 'blocked' | 'failed' | 'unsupported'> {
+  return serial(async () => {
+    if (!('Notification' in window) || !userId) return 'failed';
+    const permission = await Notification.requestPermission().catch(() => 'default');
+    if (permission === 'denied') return 'blocked';
+    if (permission !== 'granted' || !supported()) return 'failed';
+    const reg = await activeRegistration();
+    const key = vapidKey();
+    if (!reg || !key) return 'failed';
+    try {
+      const sub = await subscribe(reg, key);
+      const saved = await save(sub);
+      if (saved === 'saved') {
+        setOwner(userId);
+        syncedFor = userId;
+        return 'on';
+      }
+      await sub.unsubscribe().catch(() => false);
+      return saved === 'refused' ? 'unsupported' : 'failed';
+    } catch {
+      return 'failed';
+    }
+  });
 }
 
-/** This browser's subscription with the current key: the existing one, or a new one. */
+/**
+ * This browser's subscription with the current key: the existing one, or a new one (the old one is
+ * forgotten on the server first, best effort, so it doesn't hold one of the ten places).
+ */
 async function subscribe(reg: ServiceWorkerRegistration, key: string): Promise<PushSubscription> {
   const existing = await reg.pushManager.getSubscription();
   if (existing && madeWithKey(existing, key)) return existing;
-  if (existing) await existing.unsubscribe().catch(() => false);
+  if (existing) {
+    await forget(existing.endpoint);
+    await existing.unsubscribe().catch(() => false);
+  }
   return withTimeout(
     reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromBase64url(key) }),
   );
 }
 
 /** Turns reminders off here: the server forgets this browser, then the browser drops it. */
-export async function turnOffPush(): Promise<boolean> {
-  const sub = await subscription();
-  if (!sub) return true;
-  try {
-    const sb = await supabase();
-    const { error } = await withTimeout(
-      Promise.resolve(sb.rpc('forget_push_subscription', { endpoint: sub.endpoint })),
-    );
-    if (error) return false;
-  } catch {
-    return false;
-  }
-  await sub.unsubscribe().catch(() => false);
-  return true;
+export function turnOffPush(): Promise<boolean> {
+  return serial(async () => {
+    const sub = await subscription();
+    if (sub) {
+      if (!(await forget(sub.endpoint))) return false;
+      await sub.unsubscribe().catch(() => false);
+    }
+    setOwner(null);
+    return true;
+  });
 }
 
 /**
@@ -171,33 +230,40 @@ export async function turnOffPush(): Promise<boolean> {
  * (the browser's subscription goes even if the server can't be told; send-reminders drops
  * subscriptions the push service says are gone).
  */
-export async function forgetThisDevice(): Promise<void> {
-  const sub = await subscription();
-  if (!sub) return;
-  try {
-    const sb = await supabase();
-    await withTimeout(Promise.resolve(sb.rpc('forget_push_subscription', { endpoint: sub.endpoint })));
-  } catch {
+export function forgetThisDevice(): Promise<void> {
+  return serial(async () => {
+    setOwner(null);
+    const sub = await subscription();
+    if (!sub) return;
     // Offline or no answer: the unsubscribe below still stops reminders here.
-  }
-  await sub.unsubscribe().catch(() => false);
+    await forget(sub.endpoint);
+    await sub.unsubscribe().catch(() => false);
+  });
 }
 
 /**
  * Opening the app with reminders on saves the subscription again: the browser may have renewed it,
  * another account may have saved it in between, or the app's key changed (then it subscribes
- * afresh). Quiet; once per person per page load, counted only once the server has it.
+ * afresh). A subscription someone else turned on here is dropped instead. Quiet; once per person per
+ * page load, counted only once the server has it.
  */
-let syncedFor: string | null = null;
-export async function syncPush(userId: string | null): Promise<void> {
-  if (!userId || syncedFor === userId || !supported() || Notification.permission !== 'granted') return;
-  const reg = await registration();
-  const key = vapidKey();
-  const sub = reg ? await reg.pushManager.getSubscription().catch(() => null) : null;
-  if (!reg || !key || !sub) return;
-  try {
-    if (await save(madeWithKey(sub, key) ? sub : await subscribe(reg, key))) syncedFor = userId;
-  } catch {
-    // Offline or no answer: the next open tries again.
-  }
+export function syncPush(userId: string | null): Promise<void> {
+  return serial(async () => {
+    if (!userId || syncedFor === userId || !supported() || Notification.permission !== 'granted') return;
+    const reg = await registration();
+    const key = vapidKey();
+    const sub = reg ? await reg.pushManager.getSubscription().catch(() => null) : null;
+    if (!reg || !key || !sub) return;
+    if (owner() !== userId) {
+      // Not this person's: the browser drops it (the push service then tells the server it's gone).
+      await sub.unsubscribe().catch(() => false);
+      return;
+    }
+    try {
+      if ((await save(madeWithKey(sub, key) ? sub : await subscribe(reg, key))) === 'saved')
+        syncedFor = userId;
+    } catch {
+      // Offline or no answer: the next open tries again.
+    }
+  });
 }

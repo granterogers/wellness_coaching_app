@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { ENDPOINT, fakePush, pushLog } from './push-fake';
 import { BACKEND, blockBackend, signIn } from './session';
 
 // Reminders on this device (brief §9): Me says where push stands here and turns it on or off,
@@ -9,96 +10,6 @@ import { BACKEND, blockBackend, signIn } from './session';
 const json = (status: number, body: unknown) => (route: Route) =>
   route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
-const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/e2e-device';
-/** The test builds' public key (package.json build:e2e, ci.yml). */
-const VAPID = 'BJcAdNKqtZL1HRPXH_LmMSVlIPrl5h0yHsMNTMWZR_7epw1GXgEOw5PzfcbdlcjIiWZR1ya8YEI1fA6M8-_Av9o';
-
-interface FakeOptions {
-  permission?: NotificationPermission;
-  /** What the browser answers when asked. */
-  answer?: NotificationPermission;
-  subscribed?: boolean;
-  /** No PushManager: a browser without web push. */
-  noPush?: boolean;
-  /** Running as the installed app (iPhone's push needs it). */
-  standalone?: boolean;
-  /** The existing subscription was made with another (rotated) key. */
-  oldKey?: boolean;
-}
-
-/** Fakes Notification, the service worker registration and its PushManager; records what was done. */
-async function fakePush(page: Page, options: FakeOptions = {}) {
-  await page.addInitScript(
-    ({ permission, answer, subscribed, noPush, standalone, endpoint, oldKey, vapid }) => {
-      const log: string[] = [];
-      Object.assign(window, { __push: log });
-      let state: NotificationPermission = permission;
-      Object.defineProperty(window, 'Notification', {
-        configurable: true,
-        value: {
-          get permission() {
-            return state;
-          },
-          requestPermission: () => {
-            log.push('asked');
-            state = answer;
-            return Promise.resolve(answer);
-          },
-        },
-      });
-      if (standalone) Object.defineProperty(navigator, 'standalone', { configurable: true, value: true });
-      if (noPush) {
-        Reflect.deleteProperty(window, 'PushManager');
-        return;
-      }
-      if (!('PushManager' in window))
-        Object.defineProperty(window, 'PushManager', { configurable: true, value: {} });
-      const bytes = (n: number, v: number) => new Uint8Array(n).fill(v).buffer;
-      let current: object | null = null;
-      const keyBytes = (text: string) =>
-        Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)).buffer;
-      const subscription = (key: ArrayBuffer) => ({
-        endpoint,
-        options: { userVisibleOnly: true, applicationServerKey: key },
-        getKey: (name: string) => (name === 'p256dh' ? bytes(65, 4) : bytes(16, 7)),
-        unsubscribe: () => {
-          log.push('unsubscribed');
-          current = null;
-          return Promise.resolve(true);
-        },
-      });
-      if (subscribed) current = subscription(oldKey ? bytes(65, 9) : keyBytes(vapid));
-      const registration = {
-        active: {},
-        pushManager: {
-          getSubscription: () => Promise.resolve(current),
-          subscribe: (opts: { userVisibleOnly: boolean; applicationServerKey: Uint8Array }) => {
-            log.push(`subscribed ${opts.userVisibleOnly} ${opts.applicationServerKey.byteLength}`);
-            current = subscription(opts.applicationServerKey.slice().buffer);
-            return Promise.resolve(current);
-          },
-        },
-      };
-      Object.defineProperty(navigator.serviceWorker, 'getRegistration', {
-        configurable: true,
-        value: () => Promise.resolve(registration),
-      });
-    },
-    {
-      permission: options.permission ?? 'default',
-      answer: options.answer ?? 'granted',
-      subscribed: options.subscribed ?? false,
-      noPush: options.noPush ?? false,
-      standalone: options.standalone ?? true,
-      endpoint: ENDPOINT,
-      oldKey: options.oldKey ?? false,
-      vapid: VAPID,
-    },
-  );
-}
-
-const pushLog = (page: Page) => page.evaluate(() => (window as unknown as { __push: string[] }).__push);
-
 /** Routes Me's reads and the two push RPCs; `failSave` answers the save with an error. */
 async function routeMe(
   page: Page,
@@ -107,7 +18,17 @@ async function routeMe(
     locale = 'en',
     failSaves = failSave ? Infinity : 0,
     remindersEnabled = true,
-  }: { failSave?: boolean; locale?: string; failSaves?: number; remindersEnabled?: boolean } = {},
+    failForget = false,
+    refuseSave = false,
+  }: {
+    failSave?: boolean;
+    locale?: string;
+    failSaves?: number;
+    remindersEnabled?: boolean;
+    failForget?: boolean;
+    /** The server refuses the address (a push service it doesn't know: 23514). */
+    refuseSave?: boolean;
+  } = {},
 ) {
   const rpcs: { name: string; body: Record<string, unknown>; auth: string | undefined }[] = [];
   await blockBackend(page);
@@ -127,7 +48,11 @@ async function routeMe(
         body: route.request().postDataJSON() as Record<string, unknown>,
         auth: route.request().headers().authorization,
       });
+      if (name === 'save_push_subscription' && refuseSave)
+        return json(400, { code: '23514', message: 'violates check constraint' })(route);
       if (name === 'save_push_subscription' && failSaves-- > 0)
+        return json(503, { message: 'unavailable' })(route);
+      if (name === 'forget_push_subscription' && failForget)
         return json(503, { message: 'unavailable' })(route);
       await route.fulfill({ status: 204, body: '' });
     });
@@ -247,7 +172,7 @@ test.describe('reminders on this device', () => {
   });
 
   test('signing out forgets this browser, so the next person gets no reminders', async ({ page }) => {
-    await fakePush(page, { permission: 'granted', subscribed: true });
+    const done = await fakePush(page, { permission: 'granted', subscribed: true });
     const rpcs = await routeMe(page);
     await signIn(page);
     await page.goto('/me');
@@ -262,6 +187,50 @@ test.describe('reminders on this device', () => {
     const forgets = rpcs.filter((r) => r.name === 'forget_push_subscription');
     expect(forgets.map((r) => [r.body, r.auth])).toEqual([[{ endpoint: ENDPOINT }, `Bearer ${token ?? ''}`]]);
     expect(token).toBeTruthy();
+    expect(done).toContain('unsubscribed');
+  });
+
+  test('a subscription someone else turned on here is dropped, never taken over', async ({ page }) => {
+    await fakePush(page, { permission: 'granted', subscribed: true, owner: 'other' });
+    const rpcs = await routeMe(page);
+    await signIn(page);
+    await page.goto('/me');
+    await expect(device(page)).toContainText('Off for now.');
+    await expect.poll(() => pushLog(page)).toEqual(['unsubscribed']);
+    expect(rpcs).toEqual([]);
+  });
+
+  test('turning off when the server can’t be told says so and stays on', async ({ page }) => {
+    await fakePush(page, { permission: 'granted', subscribed: true });
+    await routeMe(page, { failForget: true });
+    await signIn(page);
+    await page.goto('/me');
+    await device(page).getByRole('button', { name: 'Turn off' }).click();
+    await expect(page.getByRole('status').first()).toHaveText(
+      'Couldn’t turn off reminders just now. Try again in a moment.',
+    );
+    await expect(device(page)).toContainText('On. Reminders will come here.');
+    expect(await pushLog(page)).toEqual([]);
+  });
+
+  test('already blocked in the browser: says where to change it, nothing to press', async ({ page }) => {
+    await fakePush(page, { permission: 'denied' });
+    await routeMe(page);
+    await signIn(page);
+    await page.goto('/me');
+    await expect(device(page)).toContainText('Notifications are blocked for this app.');
+    await expect(device(page).getByRole('button')).toHaveCount(0);
+  });
+
+  test('a push service the server won’t take says this browser can’t, not “try again”', async ({ page }) => {
+    await fakePush(page);
+    await routeMe(page, { refuseSave: true });
+    await signIn(page);
+    await page.goto('/me');
+    await device(page).getByRole('button', { name: 'Turn on' }).click();
+    await expect(device(page)).toContainText('This browser can’t show reminders.');
+    await expect(device(page).getByRole('button')).toHaveCount(0);
+    expect(await pushLog(page)).toEqual(['asked', 'subscribed true 65', 'unsubscribed']);
   });
 
   test('in Spanish', async ({ page }) => {
@@ -367,5 +336,58 @@ test.describe('the service worker and a push @core @chromium-only', () => {
       icon: '/icon-192.png',
       data: { url: `${origin}/today` },
     });
+  });
+
+  test('a tap on a reminder takes the open app to its page, without a reload, and only on this site', async ({
+    page,
+    context,
+  }) => {
+    await blockBackend(page);
+    await page.goto('/join');
+    // Until the worker is activated (not just active), Chromium may start it afresh, losing what
+    // the test sets up in it.
+    await page.evaluate(async () => {
+      const active = (await navigator.serviceWorker.ready).active;
+      if (active && active.state !== 'activated')
+        await new Promise<void>((resolve) => {
+          active.addEventListener('statechange', () => {
+            if (active.state === 'activated') resolve();
+          });
+        });
+    });
+    await page.evaluate(() => Object.assign(window, { __sameDocument: true }));
+    const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+    // A click as the browser would send it (the test can't make a real one): the worker's own
+    // handler runs, finds this window and asks it to go there. Without a real click the browser
+    // won't bring the window forward, so this also covers the window going there regardless.
+    const tap = (url: string) =>
+      worker.evaluate(async (target) => {
+        const event = new Event('notificationclick');
+        let work: Promise<unknown> = Promise.resolve();
+        Object.defineProperties(event, {
+          notification: { value: { close: () => undefined, data: { url: target } } },
+          waitUntil: {
+            value: (p: Promise<unknown>) => {
+              work = p;
+            },
+          },
+        });
+        self.dispatchEvent(event);
+        await work;
+      }, url);
+    const origin = new URL(page.url()).origin;
+    await tap(`${origin}/join?from=reminder`);
+    await expect(page).toHaveURL(/\/join\?from=reminder$/);
+    expect(
+      await page.evaluate(() => (window as unknown as { __sameDocument?: boolean }).__sameDocument),
+    ).toBe(true);
+    // The worker only ever passes this site's addresses on (sameOriginUrl), and the page checks too.
+    await page.evaluate(() => {
+      navigator.serviceWorker.dispatchEvent(
+        new MessageEvent('message', { data: { type: 'open', url: 'https://evil.example.test/join?x=1' } }),
+      );
+    });
+    await expect(page).not.toHaveURL(/x=1/);
+    expect(new URL(page.url()).origin).toBe(origin);
   });
 });

@@ -492,7 +492,7 @@ function Reminders({ onNext }: { onNext: () => void }) {
     setBusy(true);
     // Asked on the tap itself (browsers ignore a request that no tap started); once allowed, this
     // browser is saved for reminders. Any outcome moves on: Me can turn them on later.
-    await turnOnPush();
+    await turnOnPush(localUserId());
     // Asks the browser to keep this app's saved data under storage pressure.
     if ('storage' in navigator && 'persist' in navigator.storage) {
       await navigator.storage.persist().catch(() => false);

@@ -8,7 +8,7 @@
 -- (the same browser subscription, now signed in as someone else): knowing an endpoint alone isn't
 -- enough to silence someone's reminders. A coach saves a device only at AAL2 (their session
 -- reminders name clients). Endpoints are limited to the browsers' push services (the same hosts
--- send-reminders accepts, _shared/webpush.ts), so the server never posts to an address a client
+-- as isKnownPushService in _shared/webpush.ts), so the server never posts to an address a client
 -- made up. At most ten devices per person: the one saved least recently goes. No user agent is kept
 -- (nothing would read it).
 --
@@ -23,8 +23,9 @@ create table public.push_subscriptions (
   endpoint text not null unique
     check (endpoint ~ '^https://(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)/[!-~]+$'
            and length(endpoint) <= 2000),
-  -- The browser's keys, base64url (RFC 8291): a P-256 public key (65 bytes) and a 16-byte secret.
-  p256dh text not null check (p256dh ~ '^[A-Za-z0-9_-]{86,87}=?$'),
+  -- The browser's keys, base64url (RFC 8291): an uncompressed P-256 public key (65 bytes starting
+  -- 0x04, so 87 characters starting B) and a 16-byte secret.
+  p256dh text not null check (p256dh ~ '^B[A-Za-z0-9_-]{86}=?$'),
   auth text not null check (auth ~ '^[A-Za-z0-9_-]{22}(==)?$'),
   created_at timestamptz not null default now(),
   -- When its owner last saved it (every app open with reminders on): the ten kept are the latest.
@@ -81,7 +82,8 @@ begin
     raise exception 'sign in first' using errcode = '42501';
   end if;
   -- Locks the caller's profile: their saves run one at a time, so the cap holds. A coach at AAL2 only.
-  select p.role into my_role from public.profiles p where p.id = me for update;
+  -- (no key update: foreign keys naming the profile, ticks and the like, don't wait for it).
+  select p.role into my_role from public.profiles p where p.id = me for no key update;
   if my_role = 'coach' and coalesce((select auth.jwt()) ->> 'aal', '') <> 'aal2' then
     raise exception 'a coach turns on reminders with two-step sign-in' using errcode = '42501';
   end if;

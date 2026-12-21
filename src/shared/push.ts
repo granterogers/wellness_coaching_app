@@ -59,3 +59,35 @@ export function notificationFor(payload: unknown, origin: string, fallbackTitle:
     badge: badge as number | undefined,
   };
 }
+
+/** A window a tap on a reminder could use: its address, and whether it is in front. */
+export interface WindowSeen {
+  url: string;
+  focused: boolean;
+}
+
+/**
+ * Which open window a tap on a reminder goes to: one of this app's (the one in front first), or
+ * none (open a new one). Windows on other origins are never used.
+ */
+export function windowForTap(windows: readonly WindowSeen[], origin: string): number | null {
+  let pick: number | null = null;
+  windows.forEach((w, i) => {
+    let same = false;
+    try {
+      same = new URL(w.url).origin === origin;
+    } catch {
+      same = false;
+    }
+    if (same && (pick === null || (w.focused && !(windows[pick]?.focused ?? false)))) pick = i;
+  });
+  return pick;
+}
+
+/** The in-app path a window is asked to go to (same origin only), or null for anything else. */
+export function openMessagePath(data: unknown, origin: string): string | null {
+  const m = data as { type?: unknown; url?: unknown } | null;
+  if (m === null || typeof m !== 'object' || m.type !== 'open' || typeof m.url !== 'string') return null;
+  const url = new URL(sameOriginUrl(m.url, origin));
+  return url.pathname + url.search + url.hash;
+}

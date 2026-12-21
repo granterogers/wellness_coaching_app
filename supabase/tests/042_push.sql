@@ -3,7 +3,7 @@
 -- person, kind, day and session. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(44);
+select plan(51);
 
 insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-0000000042a1', 'a@push.example.test'),
@@ -14,7 +14,7 @@ insert into public.profiles (id, role, full_name, timezone) values
   ('00000000-0000-4000-8000-0000000042a2', 'client', 'B', 'Europe/London'),
   ('00000000-0000-4000-8000-0000000042c0', 'coach', 'C', 'Europe/London');
 
--- Valid keys: 87 and 22 base64url characters.
+-- Valid keys: 87 (starting B, a 65-byte point from 0x04) and 22 base64url characters.
 create function pg_temp.key(n int, c text default 'A') returns text language sql as $$ select repeat(c, n) $$;
 create function pg_temp.login(who uuid, aal text default 'aal1') returns void language plpgsql as $$
 begin
@@ -41,7 +41,7 @@ exception when others then
 end $$;
 -- The statement that saves `endpoint` with keys made of `k`.
 create function pg_temp.save(endpoint text, k text default 'A') returns text language sql as $$
-  select format('select public.save_push_subscription(%L, %L, %L)', endpoint, pg_temp.key(87, k), pg_temp.key(22, k))
+  select format('select public.save_push_subscription(%L, %L, %L)', endpoint, 'B' || pg_temp.key(86, k), pg_temp.key(22, k))
 $$;
 create function pg_temp.owner(endpoint text) returns uuid language sql as $$
   select user_id from public.push_subscriptions where push_subscriptions.endpoint = owner.endpoint
@@ -68,6 +68,14 @@ select ok(has_table_privilege('service_role', 'public.notification_log', 'insert
 select ok(not has_function_privilege('anon', 'public.save_push_subscription(text, text, text)', 'execute')
           and not has_function_privilege('anon', 'public.forget_push_subscription(text)', 'execute'),
   'anon can call neither RPC');
+select ok(not has_function_privilege('service_role', 'public.save_push_subscription(text, text, text)', 'execute')
+          and not has_function_privilege('service_role', 'public.forget_push_subscription(text)', 'execute'),
+  'nor the service role (they act for the signed-in caller only)');
+select is((select array_agg(row(tablename, policyname, permissive, roles::text, cmd, qual, with_check)::text order by tablename)
+             from pg_policies where schemaname = 'public' and tablename in ('push_subscriptions', 'notification_log')),
+  array['(notification_log,notification_log_no_api,RESTRICTIVE,{authenticated},ALL,false,false)',
+        '(push_subscriptions,push_subscriptions_no_api,RESTRICTIVE,{authenticated},ALL,false,false)'],
+  'each table has exactly one policy, a restrictive deny-all');
 
 -- Saving.
 select is(pg_temp.try(pg_temp.save('https://fcm.googleapis.com/fcm/send/a1'), '00000000-0000-4000-8000-0000000042a1'),
@@ -75,13 +83,19 @@ select is(pg_temp.try(pg_temp.save('https://fcm.googleapis.com/fcm/send/a1'), '0
 select is(pg_temp.owner('https://fcm.googleapis.com/fcm/send/a1'), '00000000-0000-4000-8000-0000000042a1'::uuid, 'as theirs');
 select is(pg_temp.try(pg_temp.save('https://fcm.googleapis.com/fcm/send/a1', 'B'), '00000000-0000-4000-8000-0000000042a1'),
   'ok', 'saving it again (new keys) is fine');
-select is((select row(count(*), min(p256dh) = pg_temp.key(87, 'B'))::text from public.push_subscriptions
+select is((select row(count(*), min(p256dh) = 'B' || pg_temp.key(86, 'B'))::text from public.push_subscriptions
             where endpoint = 'https://fcm.googleapis.com/fcm/send/a1'),
   '(1,t)', 'one row, with the new keys');
 select is(pg_temp.try(pg_temp.save('https://web.push.apple.com/QWxs'), '00000000-0000-4000-8000-0000000042c0', 'aal2'),
   'ok', 'the coach saves theirs at AAL2 (session reminders)');
 select is(pg_temp.try(pg_temp.save('https://web.push.apple.com/aal1'), '00000000-0000-4000-8000-0000000042c0', 'aal1'),
   '42501', 'but not at AAL1: their reminders name clients');
+select is(pg_temp.try(pg_temp.save('https://web.push.apple.com/noaal'), '00000000-0000-4000-8000-0000000042c0', null),
+  '42501', 'nor with no AAL in the token');
+select is((select pg_temp.try(pg_temp.save('https://web.push.apple.com/QWxs'), '00000000-0000-4000-8000-0000000042c0', 'aal1')
+                  || (select saved_at = (select saved_at from public.push_subscriptions where endpoint = 'https://web.push.apple.com/QWxs')
+                        from public.push_subscriptions where endpoint = 'https://web.push.apple.com/QWxs')::text),
+  '42501true', 'nor re-save at AAL1 a device saved at AAL2 (nothing changes)');
 select is(pg_temp.try(pg_temp.save('https://updates.push.services.mozilla.com/wpush/v2/x'), '00000000-0000-4000-8000-0000000042a2'),
   'ok', 'Firefox''s push service is accepted');
 select is(pg_temp.try(pg_temp.save('https://wns2-par02p.notify.windows.com/w/?token=x'), '00000000-0000-4000-8000-0000000042a2'),
@@ -119,15 +133,21 @@ select is(pg_temp.try(pg_temp.save('https://x.notify.windows.com.evil.example.te
 select is(pg_temp.try(pg_temp.save(e'https://fcm.googleapis.com/fcm/send/x\nHost: evil'), '00000000-0000-4000-8000-0000000042a1'),
   '23514', 'nor a line break or space in the path');
 select is(pg_temp.try(pg_temp.save('https://android.googleapis.com/gcm/send/x'), '00000000-0000-4000-8000-0000000042a1'),
-  '23514', 'nor a host send-reminders wouldn''t post to (the lists match)');
+  '23514', 'nor a host send-reminders wouldn''t post to (the same list as isKnownPushService)');
 select is(pg_temp.try(pg_temp.save('https://fcm.googleapis.com/fcm/send/gone'), '00000000-0000-4000-8000-0000000042ff'),
   '23503', 'a token whose account is gone saves nothing');
 select is(pg_temp.try(format('select public.save_push_subscription(%L, %L, %L)', 'https://fcm.googleapis.com/fcm/send/k',
                              'not a key', pg_temp.key(22)), '00000000-0000-4000-8000-0000000042a1'),
   '23514', 'a malformed public key is refused');
 select is(pg_temp.try(format('select public.save_push_subscription(%L, %L, %L)', 'https://fcm.googleapis.com/fcm/send/k',
-                             pg_temp.key(87), pg_temp.key(30)), '00000000-0000-4000-8000-0000000042a1'),
+                             'B' || pg_temp.key(86), pg_temp.key(30)), '00000000-0000-4000-8000-0000000042a1'),
   '23514', 'a secret of the wrong length is refused');
+select is(pg_temp.try(format('select public.save_push_subscription(%L, %L, %L)', 'https://fcm.googleapis.com/fcm/send/k86',
+                             'B' || pg_temp.key(85), pg_temp.key(22)), '00000000-0000-4000-8000-0000000042a1'),
+  '23514', 'an 86-character public key (64.5 bytes) is refused');
+select is(pg_temp.try(format('select public.save_push_subscription(%L, %L, %L)', 'https://fcm.googleapis.com/fcm/send/kA',
+                             pg_temp.key(87), pg_temp.key(22)), '00000000-0000-4000-8000-0000000042a1'),
+  '23514', 'and one that isn''t an uncompressed point (no leading B)');
 select ok(not exists (select 1 from information_schema.columns
                        where table_schema = 'public' and table_name = 'push_subscriptions' and column_name = 'user_agent'),
   'no user agent is kept');
@@ -150,6 +170,16 @@ select ok(not exists (select 1 from public.push_subscriptions where endpoint in 
           and exists (select 1 from public.push_subscriptions where endpoint = 'https://fcm.googleapis.com/fcm/send/many1')
           and exists (select 1 from public.push_subscriptions where endpoint = 'https://fcm.googleapis.com/fcm/send/many11'),
   'the two saved least recently went; the one opened again and the newest stayed');
+-- Taking over a browser counts against the new owner's ten too (B has three, then seven more; the
+-- takeover then pushes out B's oldest, Firefox, and keeps A's old browser B took earlier).
+do $$ begin
+  perform pg_temp.try(pg_temp.save('https://fcm.googleapis.com/fcm/send/b' || n), '00000000-0000-4000-8000-0000000042a2')
+     from generate_series(1, 7) n;
+  perform pg_temp.try(pg_temp.save('https://fcm.googleapis.com/fcm/send/many11'), '00000000-0000-4000-8000-0000000042a2');
+end $$;
+select is((select array_agg(n order by u)::text from (select user_id u, count(*) n from public.push_subscriptions
+            where user_id in ('00000000-0000-4000-8000-0000000042a1', '00000000-0000-4000-8000-0000000042a2') group by user_id) c),
+  '{9,10}', 'B takes over one of A''s browsers with ten already: B keeps ten, A has nine');
 
 -- Forgetting: only one's own.
 do $d$ begin

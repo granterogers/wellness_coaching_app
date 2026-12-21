@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { notificationFor, sameOriginUrl } from './push';
+import { notificationFor, openMessagePath, sameOriginUrl, windowForTap } from './push';
 
 const ORIGIN = 'https://app.grantrogerswellness.com';
 
@@ -82,5 +82,42 @@ describe('sameOriginUrl', () => {
         expect(new URL(sameOriginUrl(raw, ORIGIN)).origin).toBe(ORIGIN);
       }),
     );
+  });
+});
+
+describe('windowForTap', () => {
+  it('uses one of this app’s windows, the one in front first, and never another site’s', () => {
+    expect(windowForTap([], ORIGIN)).toBeNull();
+    expect(windowForTap([{ url: 'https://evil.example.test/today', focused: true }], ORIGIN)).toBeNull();
+    expect(windowForTap([{ url: 'not a url', focused: true }], ORIGIN)).toBeNull();
+    expect(
+      windowForTap(
+        [
+          { url: 'https://evil.example.test/', focused: true },
+          { url: `${ORIGIN}/week`, focused: false },
+          { url: `${ORIGIN}/me`, focused: true },
+        ],
+        ORIGIN,
+      ),
+    ).toBe(2);
+    expect(
+      windowForTap(
+        [
+          { url: `${ORIGIN}/week`, focused: false },
+          { url: `${ORIGIN}/me`, focused: false },
+        ],
+        ORIGIN,
+      ),
+    ).toBe(0);
+  });
+});
+
+describe('openMessagePath', () => {
+  it('turns the worker’s message into a path on this site, and ignores anything else', () => {
+    expect(openMessagePath({ type: 'open', url: '/sessions?x=1#a' }, ORIGIN)).toBe('/sessions?x=1#a');
+    expect(openMessagePath({ type: 'open', url: `${ORIGIN}/week` }, ORIGIN)).toBe('/week');
+    expect(openMessagePath({ type: 'open', url: 'https://evil.example.test/me' }, ORIGIN)).toBe('/today');
+    for (const no of [null, 'open', { type: 'other', url: '/me' }, { type: 'open', url: 3 }, 7])
+      expect(openMessagePath(no, ORIGIN)).toBeNull();
   });
 });

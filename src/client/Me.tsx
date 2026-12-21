@@ -1,8 +1,11 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
-import { signOut } from '@/adapters/auth';
-import { pushState, turnOffPush, turnOnPush, type PushState } from '@/adapters/push';
+import { localUserId, signOut } from '@/adapters/auth';
+import type { PushState } from '@/adapters/push';
+
+// Push code loads with this row, not with the app's first screen.
+const push = () => import('@/adapters/push');
 import type { Theme } from '@/app/preferences';
 import { formatLocale, pickLocale, type Locale } from '@/i18n';
 import { consentsByKind, type Consent, type ConsentKind } from '@/shared/consent';
@@ -477,9 +480,14 @@ function DeviceReminders({ say, accountOn }: { say: (key: string) => void; accou
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let live = true;
-    void pushState().then((s) => {
-      if (live) setState(s);
-    });
+    void push()
+      .then((p) => p.pushState(localUserId()))
+      .then((s) => {
+        if (live) setState(s);
+      })
+      .catch(() => {
+        if (live) setState('unsupported');
+      });
     return () => {
       live = false;
     };
@@ -490,18 +498,18 @@ function DeviceReminders({ say, accountOn }: { say: (key: string) => void; accou
     try {
       // Every outcome is said, so an earlier failure never lingers after a try that worked.
       if (on) {
-        const result = await turnOnPush();
-        say(
-          result === 'on'
-            ? 'me.device.turnedOn'
-            : result === 'blocked'
-              ? 'me.device.blocked'
-              : 'me.device.failed',
-        );
+        const result = await push()
+          .then((p) => p.turnOnPush(localUserId()))
+          .catch(() => 'failed' as const);
+        say(result === 'on' ? 'me.device.turnedOn' : `me.device.${result}`);
         if (result !== 'failed') setState(result);
         // Blocked: the button goes, so focus stays in the row.
         if (result === 'blocked') group.current?.focus();
-      } else if (await turnOffPush()) {
+      } else if (
+        await push()
+          .then((p) => p.turnOffPush())
+          .catch(() => false)
+      ) {
         say('me.device.turnedOff');
         setState('off');
       } else say('me.device.offFailed');

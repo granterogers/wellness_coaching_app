@@ -931,6 +931,13 @@ arrive with Calendly (6.5).
 - **Endpoints are limited to the push services** (FCM, Mozilla, Apple, Windows) by a check
   constraint, so send-reminders never posts to an address a client made up (no SSRF through push).
   A new push service means a migration.
+- **Never inherited.** The device remembers who turned reminders on (`grw-push-owner`); opening
+  the app as someone else drops that subscription instead of saving it for them (the previous person
+  may have left without signing out). Push code runs one operation at a time and loads only after the
+  first screen. An address the server refuses (a push service it doesn't know) reads as "this browser
+  can't show reminders", not "try again".
+- **The page clears the app badge**, whenever it is in front; the worker doesn't on a tap (clearing it
+  and then focusing a window crashed the page in Chromium).
 - **Signing out forgets the browser** (server first, then the browser's own subscription), so the
   next person on a shared device gets no reminders meant for someone else.
 - **Not in Download my data.** A subscription is a browser-issued address with no personal content,
