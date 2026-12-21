@@ -142,6 +142,9 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
   or session note share-locks the open link, so a session first makes the ending wait, and the
   ending then cancels it; an ending first makes the session wait, then refuses it (42501, "coaching with this client
   isn't open").
+- adding a session vs the client deleting their account (2026-12-21): the session's write locks
+  the client's profile before the link, in the deletion's order, so one waits for the other and
+  neither deadlocks (40P01).
 - `invite_client` (resend) vs the client's first sign-in (2026-12-15): the sign-in waits for the
   resend, then activates; a resend after that returns `active`.
 

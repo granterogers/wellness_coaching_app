@@ -4,7 +4,7 @@
 -- to come; notes go with the link; everything goes with the client's account. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(84);
+select plan(86);
 
 -- Coach C with A (active), P (paused), I (invited), E (active, ended below), W (invited, withdrawn
 -- below); coach D with their own client X and a link with A that ended last year.
@@ -91,6 +91,19 @@ select is(array(select id from public.sessions order by id), array['00000000-000
 reset role;
 
 -- ------------------------------------------------------------------------------ adding sessions
+-- Writing a note holds the open link too (E's and W's links aren't locked before this).
+reset role;
+select pg_temp.as_('00000000-0000-4000-8000-0000000040c0', 'aal2');
+insert into public.session_notes (session_id, coach_id, client_id, body) values ('00000000-0000-4000-8000-0000000040b5', '00000000-0000-4000-8000-0000000040c0', '00000000-0000-4000-8000-0000000040a4', 'Locks.');
+reset role;
+select is((select xmax::text from public.coach_clients where coach_id = '00000000-0000-4000-8000-0000000040c0' and client_id = '00000000-0000-4000-8000-0000000040a4'),
+  (pg_current_xact_id()::text::bigint % 4294967296)::text, 'writing a session note share-locks the open link');
+reset role;
+select pg_temp.as_('00000000-0000-4000-8000-0000000040c0', 'aal2');
+update public.session_notes set body = 'Intro, again.' where session_id = '00000000-0000-4000-8000-0000000040b9';
+reset role;
+select is((select xmax::text from public.coach_clients where coach_id = '00000000-0000-4000-8000-0000000040c0' and client_id = '00000000-0000-4000-8000-0000000040a5'),
+  (pg_current_xact_id()::text::bigint % 4294967296)::text, 'and so does changing one');
 -- A coach's write holds the open link (share lock) until commit, so an ending waits for it.
 -- Run as plain statements: lives_ok's subtransaction would release the lock.
 reset role;
@@ -251,7 +264,7 @@ select is((select status from public.sessions where id = '00000000-0000-4000-800
 reset role;
 select pg_temp.as_('00000000-0000-4000-8000-0000000040c0', 'aal2');
 select is((select count(*) from public.sessions where client_id = '00000000-0000-4000-8000-0000000040a4') + (select count(*) from public.session_notes where client_id = '00000000-0000-4000-8000-0000000040a4'),
-  5::bigint, 'the coach still reads an ended link''s sessions and notes');
+  6::bigint, 'the coach still reads an ended link''s sessions and notes');
 select is((select count(*) from public.sessions where client_id = '00000000-0000-4000-8000-0000000040a5') + (select count(*) from public.session_notes where client_id = '00000000-0000-4000-8000-0000000040a5'),
   0::bigint, 'and nothing of a withdrawn invite''s');
 select throws_ok($$ insert into public.sessions (coach_id, client_id, starts_at, ends_at)

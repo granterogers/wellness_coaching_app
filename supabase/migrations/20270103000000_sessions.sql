@@ -50,6 +50,24 @@ create index sessions_coach_starts_idx on public.sessions (coach_id, starts_at);
 create index sessions_client_starts_idx on public.sessions (client_id, starts_at);
 create index sessions_rescheduled_from_idx on public.sessions (rescheduled_from);
 
+-- A coach's write to a session or note holds the open link (share lock) until it commits, so a
+-- change to the link waits for it. The client's profile is locked first (key share, as the foreign
+-- key would at the end of the statement): an account deletion locks the profile, then the link, so
+-- taking them in the same order can't deadlock with it. True when the caller's open link was locked.
+create function app.lock_link_for_session(coach uuid, client uuid) returns boolean
+language plpgsql volatile security definer
+set search_path = ''
+as $$
+begin
+  perform 1 from public.profiles p where p.id = lock_link_for_session.client for key share;
+  return app.lock_open_link(coach, client);
+end
+$$;
+comment on function app.lock_link_for_session(uuid, uuid) is
+  'rpc: trigger helper (locks the client''s profile, then the caller''s own open link, while a session or note is written)';
+revoke all on function app.lock_link_for_session(uuid, uuid) from public, anon, service_role;
+grant execute on function app.lock_link_for_session(uuid, uuid) to authenticated;
+
 -- Stamped by the database; the lifecycle for the API roles. Runs as the caller, after RLS has
 -- chosen the rows an update may touch, so it only ever describes the caller's own sessions.
 -- Migrations, seed and tests run as the owner and may set up any state the constraints allow.
@@ -99,7 +117,7 @@ begin
   -- change to the link first makes this refuse. Only for the coach writing their own session: for
   -- anyone else RLS refuses the row, and this would describe a link they can't see.
   if current_user = 'authenticated' and new.coach_id = (select auth.uid()) and app.is_coach()
-     and not app.lock_open_link(new.coach_id, new.client_id) then
+     and not app.lock_link_for_session(new.coach_id, new.client_id) then
     raise exception 'coaching with this client isn''t open' using errcode = '42501';
   end if;
   return new;
@@ -227,7 +245,7 @@ set search_path = ''
 as $$
 begin
   if current_user = 'authenticated' and new.coach_id = (select auth.uid()) and app.is_coach()
-     and not app.lock_open_link(new.coach_id, new.client_id) then
+     and not app.lock_link_for_session(new.coach_id, new.client_id) then
     raise exception 'coaching with this client isn''t open' using errcode = '42501';
   end if;
   return new;
