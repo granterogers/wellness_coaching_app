@@ -23,8 +23,8 @@
 -- take them, so an ending waits and then cancels it.
 --
 -- calendly_forgotten: the invitee URIs of a deleted account's bookings (URIs only), so the next
--- sync doesn't bring their name and email back as unmatched; an account deletion also clears their
--- unmatched bookings. Kept 90 days (the sync looks 60 ahead).
+-- sync doesn't bring their name and email back as unmatched (nor a reschedule of one); an account
+-- deletion also clears their unmatched bookings. Kept until a week after the booking ends.
 --
 -- The API roles reach none of the tables: clients and the coach go through the RPCs below, and
 -- server code (the service role) through calendly_sync_start, calendly_set_event_type and
@@ -61,6 +61,8 @@ create index calendly_unmatched_email_idx on public.calendly_unmatched (lower(em
 
 create table public.calendly_forgotten (
   invitee_uri text primary key check (length(invitee_uri) <= 500),
+  -- When the booking ends: kept until a week after (Calendly may take bookings far ahead).
+  ends_at timestamptz not null,
   forgotten_at timestamptz not null default now()
 );
 comment on table public.calendly_forgotten is
@@ -239,10 +241,6 @@ begin
   if invitee is null or invitee !~ uri_re or st is null or st not in ('active', 'canceled') then
     return 'invalid';
   end if;
-  -- A deleted account's booking: never stored again.
-  if exists (select 1 from public.calendly_forgotten f where f.invitee_uri = invitee) then
-    return 'ignored';
-  end if;
   begin
     starts := (b ->> 'start_time')::timestamptz;
     ends := (b ->> 'end_time')::timestamptz;
@@ -261,15 +259,24 @@ begin
   old_inv := case when (b ->> 'old_invitee') ~ uri_re then b ->> 'old_invitee' end;
   new_inv := case when (b ->> 'new_invitee') ~ uri_re then b ->> 'new_invitee' end;
 
-  -- Every session this booking may touch, locked in one order, so two deliveries about a reschedule
-  -- arriving together wait for each other instead of deadlocking.
-  perform 1 from public.sessions x
-   where x.calendly_invitee_uri in (invitee, old_inv, new_inv)
-   order by x.calendly_invitee_uri
-     for update;
+  -- A deleted account's booking, or a reschedule of one: never stored again.
+  if exists (select 1 from public.calendly_forgotten f where f.invitee_uri in (invitee, old_inv, new_inv)) then
+    insert into public.calendly_forgotten (invitee_uri, ends_at) values (invitee, ends)
+    on conflict (invitee_uri) do update set ends_at = greatest(public.calendly_forgotten.ends_at, excluded.ends_at);
+    return 'ignored';
+  end if;
 
   select * into s from public.sessions x where x.calendly_invitee_uri = invitee;
-  if not found then
+  if found then
+    -- Every session this booking may touch, locked in one order, so two deliveries about a reschedule
+    -- arriving together wait for each other instead of deadlocking. This path takes no profile or
+    -- link lock, so it can't cross an ending or a deletion (profile, link, then sessions).
+    perform 1 from public.sessions x
+     where x.calendly_invitee_uri in (invitee, old_inv, new_inv)
+     order by x.calendly_invitee_uri
+       for update;
+    select * into s from public.sessions x where x.calendly_invitee_uri = invitee;
+  else
     -- Who it is, among the coach's clients while coaching is open: the client id the app pre-filled
     -- (unless the email typed names a different client: then nobody), else the email's owner, else
     -- for a reschedule the old booking's client.
@@ -299,6 +306,13 @@ begin
          for share;
       if not found then
         client := null;
+      else
+        -- Then the sessions it may touch, in the same order as above: profile, link, sessions, as an
+        -- ending or a deletion takes them.
+        perform 1 from public.sessions x
+         where x.calendly_invitee_uri in (invitee, old_inv, new_inv)
+         order by x.calendly_invitee_uri
+           for update;
       end if;
     end if;
     if client is null then
@@ -377,39 +391,54 @@ revoke all on function public.calendly_apply(jsonb) from public, anon, authentic
 grant execute on function public.calendly_apply(jsonb) to service_role;
 
 -- ---------------------------------------------------------------------------------------------
--- An account deletion forgets the person's Calendly bookings: their sessions' invitee URIs are kept
--- (URIs only) so the sync never stores them again, and their unmatched bookings go. On auth.users,
--- where the email still is (the profile and sessions go by cascade after it).
+-- An account deletion forgets the person's Calendly bookings. Each Calendly session deleted (only
+-- ever by an account's deletion, its sessions going by cascade) leaves its invitee URI, under the
+-- session's row lock, so a booking applied while the deletion waited is forgotten too. The person's
+-- unmatched bookings go with them, from auth.users, where the email still is.
+create function app.forget_calendly_session() returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  insert into public.calendly_forgotten (invitee_uri, ends_at) values (old.calendly_invitee_uri, old.ends_at)
+  on conflict (invitee_uri) do nothing;
+  return old;
+end
+$$;
+comment on function app.forget_calendly_session() is
+  'Trigger: a deleted Calendly session leaves its invitee URI, so the sync never stores it again.';
+revoke all on function app.forget_calendly_session() from public, anon, authenticated, service_role;
+create trigger forget_calendly_session before delete on public.sessions
+  for each row when (old.calendly_invitee_uri is not null) execute function app.forget_calendly_session();
+
 create function app.forget_calendly_person() returns trigger
 language plpgsql security definer
 set search_path = ''
 as $$
 begin
-  insert into public.calendly_forgotten (invitee_uri)
-  select x.calendly_invitee_uri from public.sessions x
-   where x.client_id = old.id and x.calendly_invitee_uri is not null
-  union
-  select u.invitee_uri from public.calendly_unmatched u
-   where old.email is not null and lower(u.email) = lower(old.email)
-  on conflict do nothing;
-  delete from public.calendly_unmatched u where old.email is not null and lower(u.email) = lower(old.email);
+  if old.email is not null then
+    insert into public.calendly_forgotten (invitee_uri, ends_at)
+    select u.invitee_uri, u.ends_at from public.calendly_unmatched u where lower(u.email) = lower(old.email)
+    on conflict (invitee_uri) do nothing;
+    delete from public.calendly_unmatched u where lower(u.email) = lower(old.email);
+  end if;
   return old;
 end
 $$;
 comment on function app.forget_calendly_person() is
-  'Trigger: an account deletion forgets the person''s Calendly bookings (URIs kept, unmatched rows gone).';
+  'Trigger: an account deletion forgets the person''s unmatched Calendly bookings (URIs kept, rows gone).';
 revoke all on function app.forget_calendly_person() from public, anon, authenticated, service_role;
 create trigger forget_calendly_person before delete on auth.users
   for each row execute function app.forget_calendly_person();
 
--- Daily, whether or not Calendly can be reached: unmatched bookings a week after they end, and
--- forgotten URIs after 90 days.
+-- Daily, whether or not Calendly can be reached: unmatched bookings and forgotten URIs a week after
+-- the booking ends.
 create function app.calendly_prune() returns void
 language sql
 set search_path = ''
 as $$
   delete from public.calendly_unmatched u where u.ends_at < now() - interval '7 days';
-  delete from public.calendly_forgotten f where f.forgotten_at < now() - interval '90 days';
+  delete from public.calendly_forgotten f where f.ends_at < now() - interval '7 days';
 $$;
 comment on function app.calendly_prune() is 'pg_cron: clears unmatched bookings and forgotten URIs no longer needed.';
 revoke all on function app.calendly_prune() from public, anon, authenticated, service_role;

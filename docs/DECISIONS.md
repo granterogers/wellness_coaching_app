@@ -1000,19 +1000,27 @@ arrive with Calendly (6.5).
   order-free: a cancellation that arrives first is stored cancelled, a session no longer scheduled
   never changes again (a late "active" doesn't revive it), a session changes time or place only while
   coaching is open, a session from a deleted link is left as it was, and a reschedule links the new
-  booking to the old one and supersedes the old one whichever event comes first. The sessions a
-  booking touches are locked in one order (both halves of a reschedule arriving together wait, never
-  deadlock); a new session then locks the client's profile, then the open link (an ending waits, then
-  cancels it). Both checked by hand (TESTING).
+  booking to the old one and supersedes the old one whichever event comes first. Locks follow an
+  ending's and an account deletion's order (profile, link, then sessions): a booking already stored
+  locks only its sessions, in one order (both halves of a reschedule arriving together wait, never
+  deadlock); a new one locks the client's profile, then the open link (an ending waits, then cancels
+  it), then the sessions. Checked by hand (TESTING).
 - **Who it is.** The client id the app pre-filled, unless the email typed names a different client
   (then nobody: a client can't put a session in someone else's diary by typing their email); else the
   email's owner (any case); else, for a reschedule, the old booking's client. Always among the coach's
   clients while coaching is open. Anyone else goes to an unmatched list the coach sees, kept until a
   week after the booking ends (a daily job, whether or not Calendly can be reached), and is matched by
   the next sync once invited.
-- **A deleted account** forgets its bookings: their invitee URIs are kept for 90 days (URIs only) so the
-  sync never stores their name and email again, and their unmatched bookings are deleted with the
-  account (a trigger on `auth.users`, where the email still is).
+- **Matching by email alone, by design.** A booking with no client id (someone who booked from the
+  coach's public link rather than the app) goes to the client whose account email it names. The
+  brief asks for email matching, every client was invited by the coach, and the coach sees every
+  session, so a booking under someone else's email is the coach's to cancel in Calendly; the app's
+  own button always sends the client id, which wins.
+- **A deleted account** forgets its bookings: every Calendly session deleted with it (a trigger on
+  `sessions`, so a booking applied while the deletion waited is caught too) and every unmatched
+  booking under its email (a trigger on `auth.users`, where the email still is) leaves its invitee
+  URI, kept until a week after the booking ends (URIs only), so the sync never stores their name and
+  email again, nor a reschedule of one of those bookings.
 - **The webhook** checks `Calendly-Webhook-Signature` (HMAC-SHA256 of `"<t>." + raw body`, hex, 5-minute
   window, constant-time) on a body of at most 256 KB (refused by its length before it is read) and
   answers 2xx for anything signed, so Calendly never disables the subscription over a booking we

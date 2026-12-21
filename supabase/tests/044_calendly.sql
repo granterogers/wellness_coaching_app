@@ -5,7 +5,7 @@
 -- Server code only for the sync functions; pg_cron asks sync-calendly to run. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(111);
+select plan(113);
 
 -- Coach C (link resolved below) with A (active), P (paused), I (invited), E (ended), W (withdrawn);
 -- coach D with their own client X.
@@ -326,10 +326,15 @@ select is((select count(*) from public.calendly_unmatched where invitee_uri in (
   'their name and email aren''t stored again');
 select is((select count(*) from public.calendly_forgotten where invitee_uri in (pg_temp.inv('37'), pg_temp.inv('38'))), 2::bigint,
   'only the URIs are kept');
-update public.calendly_forgotten set forgotten_at = now() - interval '91 days' where invitee_uri = pg_temp.inv('37');
+select is(pg_temp.apply('39', jsonb_build_object('email', 'p.someone@example.test', 'old_invitee', pg_temp.inv('37'))), 'ignored',
+  'nor a reschedule of one');
+select is((select count(*) from public.calendly_unmatched where invitee_uri = pg_temp.inv('39')), 0::bigint, 'which is forgotten too');
+update public.calendly_forgotten set forgotten_at = now() - interval '200 days' where invitee_uri = pg_temp.inv('37');
+update public.calendly_forgotten set ends_at = now() - interval '8 days' where invitee_uri = pg_temp.inv('38');
 do $$ begin perform app.calendly_prune(); end $$;
-select is((select count(*) from public.calendly_forgotten where invitee_uri in (pg_temp.inv('37'), pg_temp.inv('38'))), 1::bigint,
-  'for 90 days');
+select is((select string_agg(right(invitee_uri, 2), ',' order by invitee_uri) from public.calendly_forgotten
+            where invitee_uri in (pg_temp.inv('37'), pg_temp.inv('38'))), '37',
+  'kept until a week after the booking ends, however long ago it was forgotten');
 
 -- The usage panel counts the functions' calls.
 set local role service_role;
