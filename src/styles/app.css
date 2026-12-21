@@ -729,7 +729,15 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-3);
+  }
+  /* The quiet button's text lines up with the page; the line beside it starts at the edge. */
+  .usage-foot > .btn {
     margin-inline-start: calc(var(--space-3) * -1);
+  }
+  /* Loading: flat on the page, as the figures will be, not a card. */
+  .usage .skeleton {
+    padding: 0;
+    background: none;
   }
   .library-head {
     display: flex;
