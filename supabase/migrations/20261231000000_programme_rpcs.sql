@@ -11,6 +11,32 @@
 -- which means saved. RLS and the guards still decide; an id is only a uuid.
 grant insert (id) on public.programmes, public.programme_items to authenticated;
 
+-- A version names the one it replaces, so the two stay linked whatever is reordered later. Each
+-- version has at most one successor, in its own programme, starting the day it stops; the check
+-- reads through the caller's RLS before the foreign key is checked, so an id the caller can't see
+-- is refused as one that doesn't exist. It is written once, on insert.
+alter table public.programme_items
+  add column replaces uuid references public.programme_items (id) on delete set null;
+create unique index programme_items_one_successor on public.programme_items (replaces);
+grant insert (replaces) on public.programme_items to authenticated;
+
+create function app.programme_items_replaces() returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if not exists (select 1 from public.programme_items i
+                  where i.id = new.replaces and i.programme_id = new.programme_id
+                    and i.valid_to = new.valid_from) then
+    raise exception 'a version replaces one in its programme that stops the day it starts'
+      using errcode = '23514';
+  end if;
+  return new;
+end
+$$;
+create trigger programme_items_replaces before insert on public.programme_items
+  for each row when (new.replaces is not null) execute function app.programme_items_replaces();
+
 -- Change a practice in a programme: its practice, cadence, days, times a week and time of day. An
 -- item not yet started (in a draft, or starting later) changes in place; a started one is
 -- end-dated and a new version starts the next day, keeping its place and its planned end. Returns
@@ -45,8 +71,7 @@ begin
     return old.id;
   end if;
   -- The resend of a change already made: its new version is there.
-  if exists (select 1 from public.programme_items i
-              where i.id = new_id and i.programme_id = old.programme_id and i.valid_from = old.valid_to) then
+  if exists (select 1 from public.programme_items i where i.replaces = old.id and i.id = new_id) then
     return new_id;
   end if;
   if (old.valid_to is not null and old.valid_to <= next_day) or prog.ends_on < next_day then
@@ -56,12 +81,12 @@ begin
      is not distinct from (practice, cadence, days_of_week, times_per_week, time_of_day) then
     return old.id;
   end if;
-  insert into public.programme_items (id, programme_id, practice_id, cadence, days_of_week, times_per_week,
-                                      time_of_day, sort_order, valid_from, valid_to)
-  values (coalesce(new_id, gen_random_uuid()), old.programme_id, practice, cadence, days_of_week, times_per_week,
-          time_of_day, old.sort_order, next_day, old.valid_to)
-  returning id into new_id;
   update public.programme_items i set valid_to = next_day where i.id = old.id;
+  insert into public.programme_items (id, programme_id, practice_id, cadence, days_of_week, times_per_week,
+                                      time_of_day, sort_order, valid_from, valid_to, replaces)
+  values (coalesce(new_id, gen_random_uuid()), old.programme_id, practice, cadence, days_of_week, times_per_week,
+          time_of_day, old.sort_order, next_day, old.valid_to, old.id)
+  returning id into new_id;
   return new_id;
 end
 $$;
@@ -73,7 +98,7 @@ grant execute on function public.revise_programme_item(uuid, uuid, uuid, text, s
   to authenticated;
 
 -- Take a practice out of a programme: deleted if it hasn't started, otherwise it stops after
--- app.latest_today(). A version replaced today (a later version starts where it stops) is refused,
+-- app.latest_today(). A version replaced today (a later version names it) is refused,
 -- as revising it is: ending it would leave the new version running, so the current one is taken
 -- out instead. One already stopping by then, with nothing after it, is already out: sent again
 -- after a lost answer, it lands once.
@@ -95,9 +120,7 @@ begin
     delete from public.programme_items i where i.id = old.id;
   elsif old.valid_to is null or old.valid_to > next_day then
     update public.programme_items i set valid_to = next_day where i.id = old.id;
-  elsif exists (select 1 from public.programme_items i
-                 where i.programme_id = old.programme_id and i.sort_order = old.sort_order
-                   and i.valid_from = old.valid_to) then
+  elsif exists (select 1 from public.programme_items i where i.replaces = old.id) then
     raise exception 'this version was replaced: take out the current one' using errcode = '23514';
   end if;
 end

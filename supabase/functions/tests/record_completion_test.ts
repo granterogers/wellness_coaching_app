@@ -7,6 +7,9 @@ import { jwt } from './_auth.ts';
 
 const API = Deno.env.get('SUPABASE_API_URL') ?? 'http://127.0.0.1:54321';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
+// The local stack's service key: the coach can't start a programme before the client's today, so
+// the one that started five days ago (for ticks on past days) is made directly.
+const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 
 const COACH = '11111111-1111-4111-8111-000000000001';
 // Seeded, active, with health-data consent.
@@ -30,7 +33,10 @@ async function rest(token: string, method: string, path: string, body?: unknown)
 }
 
 Deno.test('record_completion under concurrency', async (t) => {
-  assert(ANON_KEY && Deno.env.get('SUPABASE_JWT_SECRET'), 'set SUPABASE_ANON_KEY, SUPABASE_JWT_SECRET');
+  assert(
+    ANON_KEY && SERVICE_KEY && Deno.env.get('SUPABASE_JWT_SECRET'),
+    'set SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_JWT_SECRET',
+  );
   const coach = await jwt(COACH, 'aal2');
   const client = await jwt(CLIENT, 'aal1');
 
@@ -47,7 +53,7 @@ Deno.test('record_completion under concurrency', async (t) => {
     status: 'ended',
   });
   assertEquals(ended.status, 200, JSON.stringify(ended.json));
-  const programme = await rest(coach, 'POST', 'programmes', {
+  const programme = await rest(SERVICE_KEY, 'POST', 'programmes', {
     coach_id: COACH,
     client_id: CLIENT,
     title: 'Concurrency',

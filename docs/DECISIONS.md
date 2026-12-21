@@ -772,8 +772,10 @@ including the game settings a later coach chose. Now:
   only make the change atomic and date it by the database. A change to a started item is a new
   version from the day after the latest date on earth (UTC+14), the guards' own "today", so no
   tick already possible anywhere falls outside its version; for a client in the west that can be
-  two of their days ahead, so the editor shows the date the new version starts. Reordering is a
-  plain `sort_order` update (allowed on started items).
+  two of their days ahead, so the editor shows the date the new version starts. A new version
+  names the one it replaces (`replaces`, written once, one successor each, checked to be in the
+  same programme and to start the day it stops), so versions stay linked whatever is reordered.
+  Reordering is a plain `sort_order` update (allowed on started items).
 - **Each lands once when sent again after a lost answer.** A new version takes an id made on the
   device (`new_id`), so a resend finds it and returns it; an in-place change is the same change;
   taking out an item already stopping after today, with nothing after it, is already done;

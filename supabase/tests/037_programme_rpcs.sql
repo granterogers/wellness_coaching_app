@@ -3,7 +3,7 @@
 -- and that nobody else gets through them. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(89);
+select plan(97);
 
 -- Coach C, coach D. A active with C, E ended with C, B active with D.
 insert into auth.users (id, email) values
@@ -46,7 +46,7 @@ insert into public.programmes (id, coach_id, client_id, title, starts_on, ends_o
   ('00000000-0000-4000-8000-0000000037e5', '00000000-0000-4000-8000-0000000037c0', '00000000-0000-4000-8000-0000000037a4', 'Later', app.latest_today() + 1, app.latest_today() + 30, 'draft'),
   -- g6 F's draft (F has no live programme), g7 F's draft already over, g8 A's ended programme while
   -- the link is open, g9 G's live programme ending today.
-  ('00000000-0000-4000-8000-0000000037e6', '00000000-0000-4000-8000-0000000037c0', '00000000-0000-4000-8000-0000000037a5', 'First', current_date, current_date + 30, 'draft'),
+  ('00000000-0000-4000-8000-0000000037e6', '00000000-0000-4000-8000-0000000037c0', '00000000-0000-4000-8000-0000000037a5', 'First', (now() at time zone 'Europe/London')::date, (now() at time zone 'Europe/London')::date + 30, 'draft'),
   ('00000000-0000-4000-8000-0000000037e7', '00000000-0000-4000-8000-0000000037c0', '00000000-0000-4000-8000-0000000037a5', 'Past', app.latest_today() - 10, app.latest_today() - 1, 'draft'),
   ('00000000-0000-4000-8000-0000000037e8', '00000000-0000-4000-8000-0000000037c0', '00000000-0000-4000-8000-0000000037a1', 'Before', app.latest_today() - 60, app.latest_today() - 30, 'ended'),
   ('00000000-0000-4000-8000-0000000037e9', '00000000-0000-4000-8000-0000000037c0', '00000000-0000-4000-8000-0000000037a6', 'Last', app.latest_today() - 10, app.latest_today(), 'active');
@@ -169,6 +169,30 @@ select throws_ok($$ select public.end_programme_item('00000000-0000-4000-8000-00
   '23514', null, 'the replaced version can''t be ended (its new version would keep running)');
 select is((select valid_to from public.programme_items where id = (select id from pg_temp.made where k = 'd1v2')), null::date,
   'the new version still runs, until it is taken out itself');
+select is((select replaces from public.programme_items where id = '00000000-0000-4000-8000-0000000037c1'), '00000000-0000-4000-8000-0000000037d1'::uuid,
+  'the new version names the one it replaces');
+update public.programme_items set sort_order = 9 where id = '00000000-0000-4000-8000-0000000037c1';
+select throws_ok($$ select public.end_programme_item('00000000-0000-4000-8000-0000000037d1') $$,
+  '23514', null, 'still refused once the new version has moved in the list');
+insert into public.programme_items (id, programme_id, practice_id, cadence, sort_order, valid_from) values
+  ('00000000-0000-4000-8000-0000000037b3', '00000000-0000-4000-8000-0000000037e1', '00000000-0000-4000-8000-0000000037f1', 'daily', 6, app.latest_today() + 1);
+select lives_ok($$ select public.end_programme_item('00000000-0000-4000-8000-0000000037d7') $$,
+  'an item stopping tomorrow is already out, though another starts then in its place');
+select is((select valid_to - app.latest_today() from public.programme_items where id = '00000000-0000-4000-8000-0000000037d7'), 1,
+  'it keeps its end');
+select throws_ok($$ insert into public.programme_items (programme_id, practice_id, cadence, valid_from, replaces)
+                    values ('00000000-0000-4000-8000-0000000037e1', '00000000-0000-4000-8000-0000000037f1', 'daily', app.latest_today() + 2, '00000000-0000-4000-8000-0000000037d6') $$,
+  '23514', 'a version replaces one in its programme that stops the day it starts',
+  'a version can''t name another coach''s item');
+select throws_ok($$ insert into public.programme_items (programme_id, practice_id, cadence, valid_from, replaces)
+                    values ('00000000-0000-4000-8000-0000000037e1', '00000000-0000-4000-8000-0000000037f1', 'daily', app.latest_today() + 1, '00000000-0000-4000-8000-0000000037d3') $$,
+  '23514', 'a version replaces one in its programme that stops the day it starts',
+  'nor one in another programme');
+select throws_ok($$ insert into public.programme_items (programme_id, practice_id, cadence, valid_from, replaces)
+                    values ('00000000-0000-4000-8000-0000000037e1', '00000000-0000-4000-8000-0000000037f1', 'daily', app.latest_today() + 1, '00000000-0000-4000-8000-0000000037d1') $$,
+  '23505', null, 'a version is replaced once');
+select throws_ok($$ update public.programme_items set replaces = null where id = '00000000-0000-4000-8000-0000000037c1' $$,
+  '42501', null, 'which version an item replaces is written once');
 
 -- A started item with a planned end keeps it; one already stopping by tomorrow, or ended, takes none.
 insert into pg_temp.made values ('d8v2', public.revise_programme_item('00000000-0000-4000-8000-0000000037d8', null,
@@ -320,7 +344,7 @@ select is((select status from public.programmes where id = '00000000-0000-4000-8
 -- the live programme ends, in set_client_status's order (link, then programmes), so the two never
 -- deadlock; and a programme refused the lock doesn't go live, by the RPC or by a direct write.
 insert into public.programmes (id, coach_id, client_id, title, starts_on, ends_on, status) values
-  ('00000000-0000-4000-8000-0000000037ea', '00000000-0000-4000-8000-0000000037c0', '00000000-0000-4000-8000-0000000037a1', 'Again', current_date, current_date + 30, 'draft');
+  ('00000000-0000-4000-8000-0000000037ea', '00000000-0000-4000-8000-0000000037c0', '00000000-0000-4000-8000-0000000037a1', 'Again', (now() at time zone 'Europe/London')::date, (now() at time zone 'Europe/London')::date + 30, 'draft');
 create table pg_temp.seen (n serial, status text);
 grant all on pg_temp.seen, pg_temp.seen_n_seq to public;
 create or replace function app.lock_open_link(coach uuid, client uuid) returns boolean
