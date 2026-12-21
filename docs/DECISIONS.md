@@ -774,9 +774,17 @@ including the game settings a later coach chose. Now:
   tick already possible anywhere falls outside its version. Reordering is a plain `sort_order`
   update (allowed on started items).
 - **Starting a draft ends the coach's live programme for that client** in the same step. A
-  programme goes live only under a share lock on its open link, so it can't race the link ending
-  (checked by hand, TESTING.md).
+  programme goes live only under a share lock on its open link, taken before the live programme
+  ends (the order `set_client_status` takes), so it can't race the link ending and the two never
+  deadlock (checked by hand, TESTING.md). A draft starting later leaves the days until then
+  without a programme; the editor says so before the coach starts it. A draft already over
+  doesn't start.
+- **Only the current version of a started item changes or is taken out.** A version that already
+  stops after today (replaced or taken out today) refuses both, so the editor always acts on what
+  it shows and a replaced version can't be ended while its successor keeps running.
 - **New programmes and items carry an id made on the device**, as practices do, so a save resent
   after a lost answer lands once. The same accepted trade-off as practices: a coach at AAL2 who
   already knows another coach's programme or item id learns from a 23505 that it is taken, and
-  nothing else; a client is refused before the key is checked (pgTAP 037).
+  nothing else; a client is refused before the key is checked (pgTAP 037). As with practices, a
+  resend that arrives after the row was deleted (a draft, or an item not yet started, removed from
+  another device) brings it back; the editor shows it and it can be removed again.

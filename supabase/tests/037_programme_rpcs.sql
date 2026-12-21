@@ -3,7 +3,7 @@
 -- and that nobody else gets through them. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(57);
+select plan(74);
 
 -- Coach C, coach D. A active with C, E ended with C, B active with D.
 insert into auth.users (id, email) values
@@ -11,17 +11,23 @@ insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-0000000037d0', 'd@prgrpc.example.test'),
   ('00000000-0000-4000-8000-0000000037a1', 'a@prgrpc.example.test'),
   ('00000000-0000-4000-8000-0000000037a4', 'e@prgrpc.example.test'),
-  ('00000000-0000-4000-8000-0000000037a2', 'b@prgrpc.example.test');
+  ('00000000-0000-4000-8000-0000000037a2', 'b@prgrpc.example.test'),
+  ('00000000-0000-4000-8000-0000000037a5', 'f@prgrpc.example.test'),
+  ('00000000-0000-4000-8000-0000000037a6', 'g@prgrpc.example.test');
 insert into public.profiles (id, role, full_name) values
   ('00000000-0000-4000-8000-0000000037c0', 'coach', 'C'),
   ('00000000-0000-4000-8000-0000000037d0', 'coach', 'D'),
   ('00000000-0000-4000-8000-0000000037a1', 'client', 'A'),
   ('00000000-0000-4000-8000-0000000037a4', 'client', 'E'),
-  ('00000000-0000-4000-8000-0000000037a2', 'client', 'B');
+  ('00000000-0000-4000-8000-0000000037a2', 'client', 'B'),
+  ('00000000-0000-4000-8000-0000000037a5', 'client', 'F'),
+  ('00000000-0000-4000-8000-0000000037a6', 'client', 'G');
 insert into public.coach_clients (coach_id, client_id, status, started_on, ends_on) values
   ('00000000-0000-4000-8000-0000000037c0', '00000000-0000-4000-8000-0000000037a1', 'active', current_date - 20, null),
   ('00000000-0000-4000-8000-0000000037c0', '00000000-0000-4000-8000-0000000037a4', 'ended', current_date - 120, current_date - 5),
-  ('00000000-0000-4000-8000-0000000037d0', '00000000-0000-4000-8000-0000000037a2', 'active', current_date - 20, null);
+  ('00000000-0000-4000-8000-0000000037d0', '00000000-0000-4000-8000-0000000037a2', 'active', current_date - 20, null),
+  ('00000000-0000-4000-8000-0000000037c0', '00000000-0000-4000-8000-0000000037a5', 'active', current_date - 20, null),
+  ('00000000-0000-4000-8000-0000000037c0', '00000000-0000-4000-8000-0000000037a6', 'active', current_date - 20, null);
 
 -- f1, f2 C's practices; f3 D's.
 insert into public.practices (id, coach_id, type, title_en, title_es, duration_min) values
@@ -37,7 +43,13 @@ insert into public.programmes (id, coach_id, client_id, title, starts_on, ends_o
   ('00000000-0000-4000-8000-0000000037e2', '00000000-0000-4000-8000-0000000037c0', '00000000-0000-4000-8000-0000000037a1', 'Next', app.latest_today() + 1, app.latest_today() + 60, 'draft'),
   ('00000000-0000-4000-8000-0000000037e3', '00000000-0000-4000-8000-0000000037c0', '00000000-0000-4000-8000-0000000037a4', 'Done', app.latest_today() - 100, app.latest_today() - 5, 'ended'),
   ('00000000-0000-4000-8000-0000000037e4', '00000000-0000-4000-8000-0000000037d0', '00000000-0000-4000-8000-0000000037a2', 'Calm', app.latest_today() - 10, app.latest_today() + 80, 'active'),
-  ('00000000-0000-4000-8000-0000000037e5', '00000000-0000-4000-8000-0000000037c0', '00000000-0000-4000-8000-0000000037a4', 'Later', app.latest_today() + 1, app.latest_today() + 30, 'draft');
+  ('00000000-0000-4000-8000-0000000037e5', '00000000-0000-4000-8000-0000000037c0', '00000000-0000-4000-8000-0000000037a4', 'Later', app.latest_today() + 1, app.latest_today() + 30, 'draft'),
+  -- g6 F's draft (F has no live programme), g7 F's draft already over, g8 A's ended programme while
+  -- the link is open, g9 G's live programme ending today.
+  ('00000000-0000-4000-8000-0000000037e6', '00000000-0000-4000-8000-0000000037c0', '00000000-0000-4000-8000-0000000037a5', 'First', current_date, current_date + 30, 'draft'),
+  ('00000000-0000-4000-8000-0000000037e7', '00000000-0000-4000-8000-0000000037c0', '00000000-0000-4000-8000-0000000037a5', 'Past', app.latest_today() - 10, app.latest_today() - 1, 'draft'),
+  ('00000000-0000-4000-8000-0000000037e8', '00000000-0000-4000-8000-0000000037c0', '00000000-0000-4000-8000-0000000037a1', 'Before', app.latest_today() - 60, app.latest_today() - 30, 'ended'),
+  ('00000000-0000-4000-8000-0000000037e9', '00000000-0000-4000-8000-0000000037c0', '00000000-0000-4000-8000-0000000037a6', 'Last', app.latest_today() - 10, app.latest_today(), 'active');
 -- In g1: d1 started, open; d2 starts in 5 days; d4 a version that ended; d7 started, stops
 -- tomorrow; d8 started, stops in 30 days; d9 started, open. d3 in the draft, d5 in E's, d6 in B's.
 insert into public.programme_items (id, programme_id, practice_id, cadence, sort_order, valid_from, valid_to) values
@@ -49,7 +61,9 @@ insert into public.programme_items (id, programme_id, practice_id, cadence, sort
   ('00000000-0000-4000-8000-0000000037d9', '00000000-0000-4000-8000-0000000037e1', '00000000-0000-4000-8000-0000000037f1', 'daily', 8, app.latest_today() - 10, null),
   ('00000000-0000-4000-8000-0000000037d3', '00000000-0000-4000-8000-0000000037e2', '00000000-0000-4000-8000-0000000037f1', 'daily', 0, app.latest_today() + 1, null),
   ('00000000-0000-4000-8000-0000000037d5', '00000000-0000-4000-8000-0000000037e3', '00000000-0000-4000-8000-0000000037f1', 'daily', 0, app.latest_today() - 100, null),
-  ('00000000-0000-4000-8000-0000000037d6', '00000000-0000-4000-8000-0000000037e4', '00000000-0000-4000-8000-0000000037f3', 'daily', 0, app.latest_today() - 10, null);
+  ('00000000-0000-4000-8000-0000000037d6', '00000000-0000-4000-8000-0000000037e4', '00000000-0000-4000-8000-0000000037f3', 'daily', 0, app.latest_today() - 10, null),
+  ('00000000-0000-4000-8000-0000000037da', '00000000-0000-4000-8000-0000000037e8', '00000000-0000-4000-8000-0000000037f1', 'daily', 0, app.latest_today() - 60, null),
+  ('00000000-0000-4000-8000-0000000037db', '00000000-0000-4000-8000-0000000037e9', '00000000-0000-4000-8000-0000000037f1', 'daily', 0, app.latest_today() - 10, null);
 
 create function pg_temp.as_(uid uuid, aal text) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated', 'aal', aal)::text, true),
@@ -93,10 +107,26 @@ select throws_ok($$ select public.start_programme('00000000-0000-4000-8000-00000
   '42501', null, 'an ended link''s draft doesn''t start');
 select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037d6', '00000000-0000-4000-8000-0000000037f1', 'daily', null, null, 'morning') $$,
   '42501', null, 'the coach can''t change another coach''s item');
+select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037da', '00000000-0000-4000-8000-0000000037f1', 'daily', null, null, 'morning') $$,
+  '42501', null, 'an ended programme''s items don''t change, the link open or not');
+select throws_ok($$ select public.end_programme_item('00000000-0000-4000-8000-0000000037da') $$,
+  '42501', null, 'an ended programme''s items don''t end');
+select throws_ok($$ select public.start_programme('00000000-0000-4000-8000-0000000037e8') $$,
+  '42501', null, 'an ended programme doesn''t start again');
+select pg_temp.as_('00000000-0000-4000-8000-0000000037c0', 'aal1');
+select throws_ok($$ insert into public.programmes (coach_id, client_id, title, starts_on, ends_on, status)
+                    values ('00000000-0000-4000-8000-0000000037c0', '00000000-0000-4000-8000-0000000037a4', 'X',
+                            current_date, current_date + 5, 'active') $$,
+  '42501', 'new row violates row-level security policy for table "programmes"',
+  'at AAL1 a live programme for an ended client gets RLS''s answer: nothing about the link');
 reset role;
 set local role anon;
 select throws_ok($$ select public.start_programme('00000000-0000-4000-8000-0000000037e2') $$,
-  '42501', null, 'anon can''t call them');
+  '42501', null, 'anon can''t start a programme');
+select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037d1', '00000000-0000-4000-8000-0000000037f1', 'daily', null, null, 'morning') $$,
+  '42501', null, 'anon can''t change an item');
+select throws_ok($$ select public.end_programme_item('00000000-0000-4000-8000-0000000037d1') $$,
+  '42501', null, 'anon can''t end an item');
 reset role;
 select is((select string_agg(concat_ws(':', id, time_of_day, valid_to), ',' order by id) from public.programme_items
             where id in ('00000000-0000-4000-8000-0000000037d1', '00000000-0000-4000-8000-0000000037d5', '00000000-0000-4000-8000-0000000037d6')),
@@ -125,12 +155,20 @@ select is(public.revise_programme_item((select id from pg_temp.made where k = 'd
   (select id from pg_temp.made where k = 'd1v2'), 'the new version, not started yet, changes in place');
 select is((select concat_ws('|', cadence, times_per_week, time_of_day) from public.programme_items where id = (select id from pg_temp.made where k = 'd1v2')),
   'times_per_week|3|evening', 'with the change');
+select throws_ok($$ select public.end_programme_item('00000000-0000-4000-8000-0000000037d1') $$,
+  '23514', null, 'the replaced version can''t be ended (its new version would keep running)');
+select is((select valid_to from public.programme_items where id = (select id from pg_temp.made where k = 'd1v2')), null::date,
+  'the new version still runs, until it is taken out itself');
 
 -- A started item with a planned end keeps it; one already stopping by tomorrow, or ended, takes none.
 insert into pg_temp.made values ('d8v2', public.revise_programme_item('00000000-0000-4000-8000-0000000037d8',
   '00000000-0000-4000-8000-0000000037f1', 'weekdays', null, null, 'anytime'));
 select is((select valid_to - app.latest_today() from public.programme_items where id = (select id from pg_temp.made where k = 'd8v2')), 30,
   'the new version keeps the planned end');
+select is((select valid_to - app.latest_today() from public.programme_items where id = '00000000-0000-4000-8000-0000000037d8'), 1,
+  'and the old one stops after today');
+select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037db', '00000000-0000-4000-8000-0000000037f1', 'weekdays', null, null, 'anytime') $$,
+  '23514', null, 'a programme ending today takes no change from tomorrow');
 select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037d7', '00000000-0000-4000-8000-0000000037f1', 'weekdays', null, null, 'anytime') $$,
   '23514', null, 'an item stopping tomorrow takes no change');
 select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000-0000000037d4', '00000000-0000-4000-8000-0000000037f1', 'weekdays', null, null, 'anytime') $$,
@@ -157,7 +195,8 @@ select is((select count(*)::int from public.programme_items where id = '00000000
 select lives_ok($$ select public.end_programme_item('00000000-0000-4000-8000-0000000037d9') $$, 'ending a started item');
 select is((select valid_to from public.programme_items where id = '00000000-0000-4000-8000-0000000037d9'), app.latest_today() + 1,
   'it stops after today');
-select lives_ok($$ select public.end_programme_item('00000000-0000-4000-8000-0000000037d4') $$, 'ending a version that ended');
+select throws_ok($$ select public.end_programme_item('00000000-0000-4000-8000-0000000037d4') $$,
+  '23514', null, 'a version that ended can''t be ended again');
 select is((select valid_to - app.latest_today() from public.programme_items where id = '00000000-0000-4000-8000-0000000037d4'), -2,
   'it keeps its end');
 select lives_ok($$ select public.end_programme_item('00000000-0000-4000-8000-0000000037d3') $$, 'ending a draft''s item');
@@ -219,9 +258,47 @@ select throws_ok($$ select public.start_programme('00000000-0000-4000-8000-00000
   '23514', null, 'a live programme doesn''t start again');
 select throws_ok($$ select public.start_programme('00000000-0000-4000-8000-0000000037e1') $$,
   '42501', null, 'an ended programme doesn''t start');
+select throws_ok($$ select public.start_programme('00000000-0000-4000-8000-0000000037e7') $$,
+  '23514', null, 'a draft already over doesn''t start');
+select lives_ok($$ select public.start_programme('00000000-0000-4000-8000-0000000037e6') $$,
+  'a client with no live programme gets one');
+select is((select status from public.programmes where id = '00000000-0000-4000-8000-0000000037e6'), 'active', 'it is live');
 reset role;
 select is((select status from public.programmes where id = '00000000-0000-4000-8000-0000000037e4'), 'active',
   'another coach''s client keeps their programme');
+
+-- The link lock, with the helper replaced (rolled back with everything else). It is taken before
+-- the live programme ends, in set_client_status's order (link, then programmes), so the two never
+-- deadlock; and a programme refused the lock doesn't go live, by the RPC or by a direct write.
+insert into public.programmes (id, coach_id, client_id, title, starts_on, ends_on, status) values
+  ('00000000-0000-4000-8000-0000000037ea', '00000000-0000-4000-8000-0000000037c0', '00000000-0000-4000-8000-0000000037a1', 'Again', current_date, current_date + 30, 'draft');
+create table pg_temp.seen (n serial, status text);
+grant all on pg_temp.seen, pg_temp.seen_n_seq to public;
+create or replace function app.lock_open_link(coach uuid, client uuid) returns boolean
+language plpgsql security definer set search_path = '' as $$
+begin
+  insert into pg_temp.seen (status) select p.status from public.programmes p where p.id = '00000000-0000-4000-8000-0000000037e2';
+  return true;
+end $$;
+select pg_temp.as_('00000000-0000-4000-8000-0000000037c0', 'aal2');
+select public.start_programme('00000000-0000-4000-8000-0000000037ea');
+reset role;
+select is((select status from pg_temp.seen order by n limit 1), 'active',
+  'start_programme locks the link while the live programme is still live (before ending it)');
+create or replace function app.lock_open_link(coach uuid, client uuid) returns boolean
+language sql security definer set search_path = '' as $$ select false $$;
+insert into public.programmes (id, coach_id, client_id, title, starts_on, ends_on, status) values
+  ('00000000-0000-4000-8000-0000000037eb', '00000000-0000-4000-8000-0000000037c0', '00000000-0000-4000-8000-0000000037a6', 'Next', current_date, current_date + 30, 'draft');
+select pg_temp.as_('00000000-0000-4000-8000-0000000037c0', 'aal2');
+select throws_ok($$ select public.start_programme('00000000-0000-4000-8000-0000000037eb') $$,
+  '42501', 'not allowed', 'without the link lock the RPC doesn''t start it');
+select throws_ok($$ update public.programmes set status = 'active' where id = '00000000-0000-4000-8000-0000000037eb' $$,
+  '42501', 'coaching with this client isn''t open', 'nor does a direct write');
+select throws_ok($$ insert into public.programmes (coach_id, client_id, title, starts_on, ends_on, status)
+                    values ('00000000-0000-4000-8000-0000000037c0', '00000000-0000-4000-8000-0000000037a5', 'X',
+                            current_date, current_date + 5, 'active') $$,
+  '42501', 'coaching with this client isn''t open', 'nor a programme added live');
+reset role;
 
 select * from finish();
 rollback;

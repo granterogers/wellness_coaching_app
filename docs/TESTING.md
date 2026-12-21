@@ -124,9 +124,10 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
   first's lock, then returns the same `invited_at`, so both emails carry one idempotency key.
 - `set_game_settings` vs ending the link (2026-12-18): the ending waits for the settings write, and
   the link keeps the settings just written (`ended_*`).
-- `start_programme` vs ending the link (2026-12-21): a start first makes the ending wait for its
-  link lock, and the ending then ends the programme just started; an ending first makes the start
-  wait, then refuses it (42501) and the draft stays a draft.
+- `start_programme` vs ending the link (2026-12-21), with a live programme to end: a start first
+  makes the ending wait for its link lock, and the ending then ends the programme just started; an
+  ending first makes the start wait, then refuses it (42501) and the draft stays a draft. The start
+  locks the link before the live programme, in `set_client_status`'s order, so neither deadlocks.
 - `revise_programme_item` vs itself on one started item (2026-12-21): the second waits for the row
   lock, then sees the version already stopping tomorrow and fails with 23514.
 - `start_programme` vs itself, two drafts of one client (2026-12-21): the second waits, then fails

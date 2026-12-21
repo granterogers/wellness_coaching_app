@@ -63,7 +63,8 @@ revoke all on function public.revise_programme_item(uuid, uuid, text, smallint[]
 grant execute on function public.revise_programme_item(uuid, uuid, text, smallint[], smallint, text) to authenticated;
 
 -- Take a practice out of a programme: deleted if it hasn't started, otherwise it stops after
--- app.latest_today() (an item already due to stop by then stays as it is).
+-- app.latest_today(). A started version that already stops by then is refused, as revising it is:
+-- it may have been replaced today, and ending it would leave its new version running.
 create function public.end_programme_item(item uuid) returns void
 language plpgsql volatile
 set search_path = ''
@@ -80,7 +81,9 @@ begin
   select * into prog from public.programmes p where p.id = old.programme_id;
   if prog.status = 'draft' or old.valid_from > app.latest_today() then
     delete from public.programme_items i where i.id = old.id;
-  elsif old.valid_to is null or old.valid_to > next_day then
+  elsif old.valid_to is not null and old.valid_to <= next_day then
+    raise exception 'this version already stops: take out the current one' using errcode = '23514';
+  else
     update public.programme_items i set valid_to = next_day where i.id = old.id;
   end if;
 end
@@ -91,8 +94,10 @@ revoke all on function public.end_programme_item(uuid) from public, anon, servic
 grant execute on function public.end_programme_item(uuid) to authenticated;
 
 -- Start a draft: it becomes the client's live programme, and the one live until now (the coach's,
--- for the same client) ends, in one step, so the client is never left with two or with none by
--- accident. A client has one live programme at a time (programmes_one_active).
+-- for the same client) ends, in one step, so the client never has two (programmes_one_active). A
+-- draft starting later leaves the days until then without a programme: the editor says so before
+-- the coach starts it. A draft already over doesn't start. The link is locked first, in the order
+-- set_client_status takes (link, then programmes), so the two wait for each other, never deadlock.
 create function public.start_programme(programme uuid) returns void
 language plpgsql volatile
 set search_path = ''
@@ -106,6 +111,12 @@ begin
   end if;
   if prog.status <> 'draft' then
     raise exception 'only a draft starts' using errcode = '23514';
+  end if;
+  if prog.ends_on < app.latest_today() then
+    raise exception 'this programme is already over' using errcode = '23514';
+  end if;
+  if not app.lock_open_link(prog.coach_id, prog.client_id) then
+    raise exception 'not allowed' using errcode = '42501';
   end if;
   update public.programmes p set status = 'ended'
    where p.client_id = prog.client_id and p.coach_id = prog.coach_id and p.status = 'active';
@@ -131,7 +142,7 @@ begin
   perform 1 from public.coach_clients cc
    where cc.coach_id = lock_open_link.coach and cc.client_id = lock_open_link.client
      and cc.status in ('invited', 'active', 'paused')
-     and cc.coach_id = (select auth.uid())
+     and cc.coach_id = (select auth.uid()) and app.is_coach()
      for share;
   return found;
 end
@@ -146,7 +157,10 @@ language plpgsql
 set search_path = ''
 as $$
 begin
-  if current_user = 'authenticated' and not app.lock_open_link(new.coach_id, new.client_id) then
+  -- Only for the coach writing their own programme: for anyone else RLS refuses the row, and a
+  -- message from here would say something about a link they can't see.
+  if current_user = 'authenticated' and new.coach_id = (select auth.uid()) and app.is_coach()
+     and not app.lock_open_link(new.coach_id, new.client_id) then
     raise exception 'coaching with this client isn''t open' using errcode = '42501';
   end if;
   return new;
