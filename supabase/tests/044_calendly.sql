@@ -5,7 +5,7 @@
 -- Server code only for the sync functions; pg_cron asks sync-calendly to run. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(113);
+select plan(115);
 
 -- Coach C (link resolved below) with A (active), P (paused), I (invited), E (ended), W (withdrawn);
 -- coach D with their own client X.
@@ -329,6 +329,10 @@ select is((select count(*) from public.calendly_forgotten where invitee_uri in (
 select is(pg_temp.apply('39', jsonb_build_object('email', 'p.someone@example.test', 'old_invitee', pg_temp.inv('37'))), 'ignored',
   'nor a reschedule of one');
 select is((select count(*) from public.calendly_unmatched where invitee_uri = pg_temp.inv('39')), 0::bigint, 'which is forgotten too');
+select is((select count(*) from public.calendly_forgotten where invitee_uri = pg_temp.inv('39')), 1::bigint,
+  'the reschedule''s own URI is kept');
+select is(pg_temp.apply('39', '{"email": "p.someone@example.test"}'), 'ignored',
+  'so the sync ignores it even without old_invitee');
 update public.calendly_forgotten set forgotten_at = now() - interval '200 days' where invitee_uri = pg_temp.inv('37');
 update public.calendly_forgotten set ends_at = now() - interval '8 days' where invitee_uri = pg_temp.inv('38');
 do $$ begin perform app.calendly_prune(); end $$;

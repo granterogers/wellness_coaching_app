@@ -203,6 +203,16 @@ $$;
 revoke all on function public.calendly_set_event_type(uuid, text) from public, anon, authenticated;
 grant execute on function public.calendly_set_event_type(uuid, text) to service_role;
 
+-- Keeps a booking's invitee URI, so it is never stored again (a deleted account's).
+create function app.calendly_forget(uri text, ends timestamptz) returns void
+language sql security definer
+set search_path = ''
+as $$
+  insert into public.calendly_forgotten (invitee_uri, ends_at) values (uri, ends)
+  on conflict (invitee_uri) do update set ends_at = greatest(public.calendly_forgotten.ends_at, excluded.ends_at);
+$$;
+revoke all on function app.calendly_forget(text, timestamptz) from public, anon, authenticated, service_role;
+
 -- Server code: one booking. `b` holds invitee_uri, event_uri, event_type_uri, email, name,
 -- utm_content, status (active | canceled), rescheduled, old_invitee, new_invitee, start_time,
 -- end_time and join_url, as the Edge Functions read them from Calendly. Returns what happened:
@@ -218,6 +228,10 @@ declare
   client uuid;
   by_email uuid;
   utm_id uuid;
+  owner uuid;
+  old_client uuid;
+  named uuid[];
+  held int;
   starts timestamptz;
   ends timestamptz;
   st text := b ->> 'status';
@@ -261,8 +275,7 @@ begin
 
   -- A deleted account's booking, or a reschedule of one: never stored again.
   if exists (select 1 from public.calendly_forgotten f where f.invitee_uri in (invitee, old_inv, new_inv)) then
-    insert into public.calendly_forgotten (invitee_uri, ends_at) values (invitee, ends)
-    on conflict (invitee_uri) do update set ends_at = greatest(public.calendly_forgotten.ends_at, excluded.ends_at);
+    perform app.calendly_forget(invitee, ends);
     return 'ignored';
   end if;
 
@@ -277,38 +290,46 @@ begin
        for update;
     select * into s from public.sessions x where x.calendly_invitee_uri = invitee;
   else
+    -- The people it may name: the client id the app pre-filled, the email's owner (any account) and,
+    -- for a reschedule, the old booking's client. Their accounts are locked first, in one order, as an
+    -- account deletion locks the account before anything else (its unmatched bookings, profile, link,
+    -- sessions); so a deletion either waits for this booking (and then forgets it with the rest) or
+    -- has already gone (and this booking is forgotten too).
+    utm_id := case when (b ->> 'utm_content') ~ uuid_re then (b ->> 'utm_content')::uuid end;
+    select u.id into owner from auth.users u where lower(u.email) = lower(btrim(b ->> 'email'));
+    select x.client_id into old_client from public.sessions x
+     where x.calendly_invitee_uri = old_inv and x.coach_id = coach and x.link_deleted_at is null;
+    select coalesce(array_agg(u.id), '{}') into named from auth.users u where u.id in (utm_id, owner, old_client);
+    select count(*) into held
+      from (select 1 from auth.users u where u.id = any (named) order by u.id for key share) l;
+    if held < cardinality(named)
+       or exists (select 1 from public.calendly_forgotten f where f.invitee_uri in (invitee, old_inv, new_inv)) then
+      perform app.calendly_forget(invitee, ends); -- an account named was deleted while this waited
+      return 'ignored';
+    end if;
+
     -- Who it is, among the coach's clients while coaching is open: the client id the app pre-filled
     -- (unless the email typed names a different client: then nobody), else the email's owner, else
-    -- for a reschedule the old booking's client.
-    select cc.client_id into by_email
-      from public.coach_clients cc join auth.users u on u.id = cc.client_id
-     where cc.coach_id = coach and cc.status in ('invited', 'active', 'paused')
-       and lower(u.email) = lower(btrim(b ->> 'email'));
-    utm_id := case when (b ->> 'utm_content') ~ uuid_re then (b ->> 'utm_content')::uuid end;
+    -- the old booking's client.
+    select cc.client_id into by_email from public.coach_clients cc
+     where cc.coach_id = coach and cc.client_id = owner and cc.status in ('invited', 'active', 'paused');
     if utm_id is not null and by_email is not null and by_email <> utm_id then
       client := null; -- the email typed names a different client from the id the app pre-filled
     else
       select cc.client_id into client from public.coach_clients cc
        where cc.coach_id = coach and cc.client_id = utm_id and cc.status in ('invited', 'active', 'paused');
-      client := coalesce(client, by_email);
-      if client is null and old_inv is not null then
-        select x.client_id into client from public.sessions x
-         where x.calendly_invitee_uri = old_inv and x.coach_id = coach and x.link_deleted_at is null;
-      end if;
+      client := coalesce(client, by_email, old_client);
     end if;
     if client is not null then
+      -- Then the profile, the open link (an ending waits, then cancels it) and the sessions it may
+      -- touch, in an ending's and a deletion's order.
       perform 1 from public.profiles p where p.id = client for key share;
-      if not found then
-        return 'ignored'; -- the account was deleted while this waited
-      end if;
       perform 1 from public.coach_clients cc
        where cc.coach_id = coach and cc.client_id = client and cc.status in ('invited', 'active', 'paused')
          for share;
       if not found then
         client := null;
       else
-        -- Then the sessions it may touch, in the same order as above: profile, link, sessions, as an
-        -- ending or a deletion takes them.
         perform 1 from public.sessions x
          where x.calendly_invitee_uri in (invitee, old_inv, new_inv)
          order by x.calendly_invitee_uri

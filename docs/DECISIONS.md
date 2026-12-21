@@ -1001,10 +1001,12 @@ arrive with Calendly (6.5).
   never changes again (a late "active" doesn't revive it), a session changes time or place only while
   coaching is open, a session from a deleted link is left as it was, and a reschedule links the new
   booking to the old one and supersedes the old one whichever event comes first. Locks follow an
-  ending's and an account deletion's order (profile, link, then sessions): a booking already stored
-  locks only its sessions, in one order (both halves of a reschedule arriving together wait, never
-  deadlock); a new one locks the client's profile, then the open link (an ending waits, then cancels
-  it), then the sessions. Checked by hand (TESTING).
+  ending's and an account deletion's order (account, unmatched bookings, profile, link, sessions): a
+  booking already stored locks only its sessions, in one order (both halves of a reschedule arriving
+  together wait, never deadlock); a new one first locks every account it may name (the client id,
+  the email's owner, the old booking's client), so a deletion either waits for it and then forgets
+  it or has gone and it is forgotten too; then the profile, the open link (an ending waits, then
+  cancels it) and the sessions. Checked by hand (TESTING).
 - **Who it is.** The client id the app pre-filled, unless the email typed names a different client
   (then nobody: a client can't put a session in someone else's diary by typing their email); else the
   email's owner (any case); else, for a reschedule, the old booking's client. Always among the coach's

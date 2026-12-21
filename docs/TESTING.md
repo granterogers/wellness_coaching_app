@@ -149,10 +149,12 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
   wait for its link lock, and the ending then cancels it; an ending first makes the booking wait, and
   it is then unmatched (no session). The same with a reschedule (a new booking naming a stored one):
   the ending waits, then cancels the new one; the old one stays superseded.
-- `calendly_apply` (a new booking, and a reschedule of a stored one) vs the client deleting their
-  account (2026-12-21): a booking first makes the deletion wait for its profile lock, and the
-  deletion then forgets every session it takes (their invitee URIs kept); a deletion first makes the
-  booking wait, and it is then ignored. No deadlock either way.
+- `calendly_apply` vs the client deleting their account (2026-12-21), for a new booking, a reschedule
+  of a stored one, a booking already unmatched now matched, the same with the link held by a third
+  session, an unmatched booking (no link), and a booking naming the client only by id: a booking
+  first makes the deletion wait for its account lock, and the deletion then forgets it (its invitee
+  URI kept, no session or unmatched row left); a deletion first makes the booking wait, and it is
+  then ignored and forgotten, so the next sync ignores it too. No deadlock in any.
 - `calendly_apply` vs itself, both halves of a reschedule at once (2026-12-21): the new booking (naming
   the old) and the old one's cancellation (naming the new) lock the two sessions in one order, so the
   second waits for the first, then changes nothing; the old one ends superseded and the new one
