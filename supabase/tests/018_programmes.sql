@@ -138,7 +138,7 @@ select throws_ok($$ insert into public.programmes (coach_id, client_id, title, s
   values ('00000000-0000-4000-8000-0000000003c0', '00000000-0000-4000-8000-0000000003a6', 'More', current_date, current_date + 90) $$,
   '42501', null, 'not for a client who isn''t linked');
 select throws_ok($$ insert into public.programmes (coach_id, client_id, title, starts_on, ends_on, status)
-  values ('00000000-0000-4000-8000-0000000003c0', '00000000-0000-4000-8000-0000000003a1', 'Two', current_date, current_date + 90, 'active') $$,
+  values ('00000000-0000-4000-8000-0000000003c0', '00000000-0000-4000-8000-0000000003a1', 'Two', current_date + 1, current_date + 90, 'active') $$,
   '23505', null, 'one active programme per client');
 select throws_ok($$ update public.programmes set status = 'draft' where id = '00000000-0000-4000-8000-0000000003e1' $$,
   '23514', null, 'an active programme does not go back to draft');

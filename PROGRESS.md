@@ -8,6 +8,10 @@ Living checklist. Update after every task. Plan: `docs/PLAN.md`.
 - [ ] Calendly link for the secret "Coaching session" event type, promised before Phase 6. Only that
       event type syncs; Discovery calls are ignored. Calendly Standard approved (`docs/DECISIONS.md`).
 - [ ] Credentials, asked for step by step when needed (see `docs/SETUP.md`).
+- [ ] Switching programmes: the old programme's last day is the day it's replaced, so its practices
+      not done yet that day can no longer be ticked. Should they count as not done, or not count
+      at all? (Today: as when any programme ends. `docs/DECISIONS.md`, "The programme editor's
+      writes".)
 
 ## Phase 1: Foundations, pipeline and spikes
 

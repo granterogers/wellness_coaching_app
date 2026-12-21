@@ -59,6 +59,11 @@ src/
   accepted links a local start date, only ended links an end date. `set_client_status` locks the
   link row first, so concurrent changes serialise.
 - Column-level writes (e.g. voice note heard) go through RPCs.
+- Programme edits that take more than one row go through RPCs that run as the coach (policies and
+  guards decide): `revise_programme_item` (in place until it starts, then a new version from the
+  day after the latest date on earth), `end_programme_item`, and `start_programme` (ends the live
+  one). A programme goes live only under a share lock on its open link, so it can't race the
+  link ending.
 - Withdrawn health-data consent hides the client's data from coach views and pauses logging.
 - Clients write health data (consent grants, screenings, and every later client-written health
   table and storage policy) only while coaching is open: `app.i_am_linked()` (invited, active or

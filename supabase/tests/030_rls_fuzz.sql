@@ -473,6 +473,16 @@ create function pg_temp.live_item(client uuid) returns uuid language sql stable 
      and i.valid_from <= current_date and (i.valid_to is null or i.valid_to > current_date)
    order by i.id limit 1
 $$;
+-- What the programme editor would change for a client: an item (a live programme's first, else a
+-- draft's, current versions first) and a draft.
+create function pg_temp.edit_item(client uuid) returns uuid language sql stable as $$
+  select i.id from public.programme_items i join public.programmes p on p.id = i.programme_id
+   where p.client_id = client
+   order by p.status = 'active' desc, p.status = 'draft' desc, i.valid_to is null desc, i.id limit 1
+$$;
+create function pg_temp.draft(client uuid) returns uuid language sql stable as $$
+  select p.id from public.programmes p where p.client_id = client and p.status = 'draft' order by p.id limit 1
+$$;
 create function pg_temp.latest(rel_name text, client uuid) returns fuzz_row language sql stable as $$
   select r from fuzz_row r where r.rel = rel_name and r.owner = client order by (r.row_data ->> 'id')::bigint desc limit 1
 $$;
@@ -483,6 +493,8 @@ declare
   screening bigint := ((pg_temp.latest('public.screenings', other)).row_data ->> 'id')::bigint;
   note bigint := ((pg_temp.latest('public.voice_notes', other)).row_data ->> 'id')::bigint;
   item uuid := pg_temp.live_item(other);
+  to_edit public.programme_items := (select i from public.programme_items i where i.id = pg_temp.edit_item(other));
+  draft uuid := pg_temp.draft(other);
 begin
   begin
     perform pg_temp.act_as(a, aal);
@@ -494,6 +506,11 @@ begin
       when 'heard' then perform public.mark_voice_note_heard(note);
       when 'play' then perform public.voice_note_to_play(note);
       when 'tick' then perform public.record_completion(item, current_date, 'UTC', 'done', now(), gen_random_uuid());
+      when 'revise' then perform public.revise_programme_item(to_edit.id, null, to_edit.practice_id, to_edit.cadence,
+                           to_edit.days_of_week, to_edit.times_per_week,
+                           case when to_edit.time_of_day = 'morning' then 'evening' else 'morning' end);
+      when 'end item' then perform public.end_programme_item(to_edit.id);
+      when 'start' then perform public.start_programme(draft);
     end case;
     raise exception using errcode = 'FZ004';
   exception
@@ -503,7 +520,12 @@ begin
 end $$;
 -- Whether it may succeed: pausing an active link, the allowance and game settings of an active or
 -- paused one, marking seen or heard what the coach may read, ticking one's own live practice (a
--- replay of a tick already made succeeds even once logging has closed).
+-- replay of a tick already made succeeds even once logging has closed), and changing the programmes
+-- of a client whose link is open, the coach's own, until they end: a change to a started item is a
+-- new version from the day after app.latest_today(), so the item must run past it, in a programme
+-- that does, with a current practice; a started item is taken out unless it was replaced (a later
+-- version starts where it stops); a draft from the client's today, not yet over, starts unless
+-- another coach's programme is live.
 create function pg_temp.rpc_may(a fuzz_actor, aal text, what text, other uuid) returns boolean language sql stable as $$
   select case what
     when 'status' then a.kind = 'coach' and aal = 'aal2' and pg_temp.link(a.id, other) = 'active'
@@ -519,6 +541,28 @@ create function pg_temp.rpc_may(a fuzz_actor, aal text, what text, other uuid) r
       and ((pg_temp.linked(other) and pg_temp.agreed(other, 'health_data'))
            or exists (select 1 from public.completions c where c.client_id = other and c.status = 'done'
                        and c.programme_item_id = pg_temp.live_item(other) and c.scheduled_for = current_date))
+    when 'revise' then a.kind = 'coach' and aal = 'aal2' and pg_temp.link(a.id, other) in ('invited', 'active', 'paused')
+      and exists (select 1 from public.programme_items i join public.programmes p on p.id = i.programme_id
+                   where i.id = pg_temp.edit_item(other) and p.coach_id = a.id and p.status <> 'ended'
+                     and (p.status = 'draft' or i.valid_from > app.latest_today()
+                          or ((i.valid_to is null or i.valid_to > app.latest_today() + 1) and p.ends_on > app.latest_today()
+                              and exists (select 1 from public.practices pr where pr.id = i.practice_id
+                                           and pr.archived_at is null))))
+    when 'end item' then a.kind = 'coach' and aal = 'aal2' and pg_temp.link(a.id, other) in ('invited', 'active', 'paused')
+      and exists (select 1 from public.programme_items i join public.programmes p on p.id = i.programme_id
+                   where i.id = pg_temp.edit_item(other) and p.coach_id = a.id and p.status <> 'ended'
+                     and (p.status = 'draft' or i.valid_from > app.latest_today()
+                          or i.valid_to is null or i.valid_to > app.latest_today() + 1
+                          or not exists (select 1 from public.programme_items n
+                                          where n.programme_id = i.programme_id and n.sort_order = i.sort_order
+                                            and n.valid_from = i.valid_to)))
+    when 'start' then a.kind = 'coach' and aal = 'aal2' and pg_temp.link(a.id, other) in ('invited', 'active', 'paused')
+      and exists (select 1 from public.programmes p where p.id = pg_temp.draft(other) and p.coach_id = a.id
+                    and p.ends_on >= app.latest_today()
+                    and p.starts_on >= (select (now() at time zone pr.timezone)::date from public.profiles pr
+                                         where pr.id = other))
+      and not exists (select 1 from public.programmes p where p.client_id = other and p.status = 'active'
+                        and p.coach_id <> a.id)
   end
 $$;
 
@@ -733,7 +777,8 @@ insert into fuzz_rpc
   select 'write ' || w.what, a.kind, a.id, l.aal, p.id, pg_temp.rpc_write(a, l.aal, w.what, p.id),
          pg_temp.rpc_may(a, l.aal, w.what, p.id)
     from fuzz_actor a cross join lateral (select coalesce(a.aal, 'aal2') as aal) l(aal)
-    cross join (values ('status'), ('rest'), ('games'), ('seen'), ('heard'), ('play'), ('tick')) w(what)
+    cross join (values ('status'), ('rest'), ('games'), ('seen'), ('heard'), ('play'), ('tick'),
+                       ('revise'), ('end item'), ('start')) w(what)
     join public.profiles p on p.role = 'client';
 
 -- 5. The roster's figures, as each actor reads them, against the rows the oracle lets that actor
@@ -946,7 +991,7 @@ select set_eq(
                                       or has_function_privilege('anon', p.oid, 'execute')) $$,
   array['todays_items', 'week_items', 'consistency', 'progress_days', 'export_my_data', 'set_client_status',
         'set_rest_allowance', 'set_game_settings', 'mark_health_seen', 'mark_voice_note_heard', 'voice_note_to_play',
-        'record_completion', -- fuzzed here
+        'record_completion', 'revise_programme_item', 'end_programme_item', 'start_programme', -- fuzzed here
         'activate_my_membership', 'my_account', 'keepalive', 'invite_client'], -- caller-only: 012, 022, 015
   'every RPC the API roles can call is fuzzed here or acts only on the caller');
 

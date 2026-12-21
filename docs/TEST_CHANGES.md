@@ -267,3 +267,17 @@ false })` gives a client who hasn't been through it. No test or assertion change
   change Nuno makes after his link ends. Each old policy, put back, fails the read check.
 - 2026-12-18 · `supabase/tests/032_roster_pulse.sql` (same PR). `plan` 39 → 40 for one added test: an
   ended link's coach hears nothing of a reminders change (one changed line).
+- 2026-12-21 · `supabase/tests/030_rls_fuzz.sql` (PR `claude/programme-rpcs`). Three new write RPCs
+  (`revise_programme_item`, `end_programme_item`, `start_programme`) are fuzzed like the others: the
+  list of write RPCs tried and the pinned list of callable RPCs each name them, and the comment
+  above the oracle describes their rules (three changed lines); the oracle's `case` gains their
+  rules before its `end` (lines added). Every existing case and assertion unchanged.
+- 2026-12-21 · `supabase/tests/018_programmes.sql` (PR `claude/programme-rpcs`). "One active programme
+  per client" now starts its second live programme tomorrow instead of today (one changed line): a
+  programme goes live only from the client's today or later, and the client's London date runs a day
+  ahead of the database's UTC date for an hour each night in summer, when the new rule would answer
+  first. The assertion (23505 from the one-live-programme index) is unchanged.
+- 2026-12-21 · `supabase/functions/tests/record_completion_test.ts` (same PR). The live programme that
+  started five days ago is made with the local service key instead of the coach's token (one changed
+  line, plus the key read and checked): the coach can no longer start a programme before the client's
+  today. Every assertion unchanged.
