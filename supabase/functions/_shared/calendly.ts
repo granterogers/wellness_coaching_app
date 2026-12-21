@@ -14,8 +14,11 @@ export const MAX_REQUESTS = 45;
 export const SYNC_BUDGET_MS = 60_000;
 export const SYNC_DAYS = 60;
 export const EVENTS = ['invitee.created', 'invitee.canceled'] as const;
-/** What Calendly tells the invitee when the app cancels a booking (no client data). */
-export const CANCEL_REASON = 'Cancelled by your coach in the coaching app.';
+/** What Calendly tells the invitee when the app cancels a booking: both languages, no client data. */
+export const CANCEL_REASON =
+  'Cancelled by your coach in the coaching app. / Cancelada por tu coach en la app.';
+/** At most this many cancellations a run, so the bookings themselves always get their turn. */
+export const MAX_CANCELS = 10;
 
 const EVENT_URI = /^https:\/\/api\.calendly\.com\/scheduled_events\/[A-Za-z0-9_-]{1,100}$/;
 const SUBSCRIPTION_URI = /^https:\/\/api\.calendly\.com\/webhook_subscriptions\/[A-Za-z0-9_-]{1,100}$/;
@@ -367,9 +370,10 @@ export async function syncCalendly(
         (ev) => {
           if (str(ev.event_type) === type && EVENT_URI.test(str(ev.uri) ?? '')) {
             const uri = str(ev.uri) as string;
-            // The app cancelled it and Calendly still has it, with its one invitee: cancel it there.
-            // (A coaching session is one-to-one; never an event with anyone else still on it.)
-            if (ev.status === 'active' && cancel.has(uri) && obj(ev.invitees_counter).active === 1)
+            // The app cancelled it and Calendly still has it, as a one-person event with its one
+            // invitee: cancel it there. Never an event that can hold anyone else (a group event).
+            const count = obj(ev.invitees_counter);
+            if (ev.status === 'active' && cancel.has(uri) && count.limit === 1 && count.active === 1)
               toCancel.push(uri);
             else if (alreadyHas(link.known[uri], ev)) result.unchanged++;
             else events.push(ev);
@@ -377,15 +381,17 @@ export async function syncCalendly(
           return Promise.resolve();
         },
       );
-      for (const uri of toCancel) {
+      for (const uri of toCancel.slice(0, MAX_CANCELS)) {
         try {
           await call('POST', `${uri}/cancellation`, { reason: CANCEL_REASON });
           result.cancelled++;
         } catch (e) {
           if (e instanceof Spent) throw e;
-          // Tried again next run (it is still cancelled in the app and active in Calendly).
+          // Tried again next run (it is still cancelled in the app and active in Calendly). One
+          // failure stops the rest this run: a token without the scope would fail them all.
           result.cancelFailed++;
           logFailure('sync-calendly (cancel)', e);
+          break;
         }
       }
       for (const ev of events) {

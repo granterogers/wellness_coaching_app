@@ -3,8 +3,9 @@
 --
 -- calendly_sync_start also names the Calendly events of the coach's sessions still to come that the
 -- app has cancelled, whichever link they belong to (a deleted link's included: its bookings should
--- go too). The sync cancels each in Calendly only while Calendly still has it active with one
--- invitee; one Calendly cancelled itself (the client cancelled) is already gone there.
+-- go too), and only events whose every session is cancelled (never one with a booking still on).
+-- The sync cancels each in Calendly only while Calendly still has it active, as a one-person event
+-- with its one invitee; one Calendly cancelled itself (the client cancelled) is already gone there.
 
 drop function public.calendly_sync_start(uuid);
 create function public.calendly_sync_start(coach uuid)
@@ -18,10 +19,13 @@ as $$
             from public.sessions x
            where x.coach_id = b.coach_id and x.source = 'calendly' and x.calendly_event_uri is not null
              and x.starts_at >= now() and x.link_deleted_at is null),
-         (select coalesce(array_agg(distinct x.calendly_event_uri order by x.calendly_event_uri), '{}')
-            from public.sessions x
-           where x.coach_id = b.coach_id and x.source = 'calendly' and x.calendly_event_uri is not null
-             and x.status = 'cancelled' and x.starts_at > now())
+         (select coalesce(array_agg(e.uri order by e.uri), '{}')
+            from (select x.calendly_event_uri as uri
+                    from public.sessions x
+                   where x.coach_id = b.coach_id and x.source = 'calendly' and x.calendly_event_uri is not null
+                     and x.starts_at > now()
+                   group by x.calendly_event_uri
+                  having bool_and(x.status = 'cancelled')) e)
     from public.booking_links b
    where b.coach_id = calendly_sync_start.coach
 $$;

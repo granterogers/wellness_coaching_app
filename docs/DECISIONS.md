@@ -1048,13 +1048,18 @@ arrive with Calendly (6.5).
 
 - When coaching ends, or an invite is withdrawn or deleted, the app cancels the sessions still to come.
   A Calendly one is then cancelled in Calendly too, by the next sync (within 30 minutes), so the
-  client's calendar and Calendly's emails agree with the app. `calendly_sync_start` names the events
-  of the coach's cancelled Calendly sessions still to come (a deleted invite's included); the sync
-  cancels one (`POST /scheduled_events/{uuid}/cancellation`, reason "Cancelled by your coach in the
-  coaching app.", no client data) only while Calendly lists it active with exactly one active invitee,
-  so a session the client cancelled (already cancelled there) or an event with anyone else on it is
-  never touched. Calendly's cancellation then arrives as a webhook and changes nothing. A failure is
-  counted and logged by status, and tried again next run.
+  client's calendar and Calendly's emails agree with the app.
+- `calendly_sync_start` names the events of the coach's Calendly sessions still to come whose every
+  session the app has cancelled (a deleted invite's included). The sync cancels one
+  (`POST /scheduled_events/{uuid}/cancellation`) only while Calendly lists it active as a one-person
+  event (`invitees_counter.limit` 1) with its one invitee. A session the client cancelled (already
+  cancelled there) and any event that can hold someone else (a group event) are never touched.
+  Calendly's cancellation then arrives as a webhook and changes nothing.
+- The reason Calendly shows the client is fixed, in both languages, with no client data: "Cancelled by
+  your coach in the coaching app. / Cancelada por tu coach en la app."
+- At most 10 cancellations a run, and the first failure (a token without the scope fails them all)
+  stops the rest until the next run, so the bookings themselves always get their turn. Failures are
+  counted and logged by status.
 - The coach's token needs `scheduled_events:write` for this, if Calendly asks for scopes.
 - The coach never cancels a Calendly session in the app (only marks it completed), so "cancelled in
   the app, active in Calendly" means the app ended it.

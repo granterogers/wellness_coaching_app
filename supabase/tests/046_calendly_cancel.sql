@@ -3,7 +3,7 @@
 -- link (a deleted one's too). Server code only. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(6);
+select plan(9);
 
 -- Coach C with A (active), E (whose coaching ends below) and W (an invite to be deleted); coach D.
 insert into auth.users (id, email) values
@@ -39,6 +39,11 @@ select pg_temp.sess('04', 'c0', 'a1', interval '-2 days', 'cancelled');        -
 select pg_temp.sess('05', 'c0', 'a4', interval '5 days');                      -- E's: cancelled when coaching ends
 select pg_temp.sess('06', 'c0', 'a5', interval '6 days');                      -- W's: cancelled when the invite goes
 select pg_temp.sess('07', 'd0', 'a6', interval '2 days', 'cancelled');         -- D's own
+-- A group event: A's booking on event 08 cancelled, E still booked on it until E's coaching ends below.
+select pg_temp.sess('08', 'c0', 'a1', interval '8 days', 'cancelled');
+insert into public.sessions (coach_id, client_id, starts_at, ends_at, status, source, calendly_event_uri, calendly_invitee_uri)
+values ('00000000-0000-4000-8000-0000000046c0', '00000000-0000-4000-8000-0000000046a4', now() + interval '8 days',
+        now() + interval '8 days 50 minutes', 'scheduled', 'calendly', pg_temp.ev('08'), pg_temp.ev('08') || '/invitees/I08b');
 insert into public.sessions (coach_id, client_id, starts_at, ends_at, status, source)
 values ('00000000-0000-4000-8000-0000000046c0', '00000000-0000-4000-8000-0000000046a1', now() + interval '7 days',
         now() + interval '7 days 50 minutes', 'cancelled', 'manual');          -- a manual one: not Calendly's
@@ -50,7 +55,7 @@ select ok(not has_function_privilege('authenticated', 'public.calendly_sync_star
 
 set local role service_role;
 select is((select cancel from public.calendly_sync_start('00000000-0000-4000-8000-0000000046c0')),
-  array[pg_temp.ev('02')], 'C''s cancelled Calendly session still to come, nothing else');
+  array[pg_temp.ev('02')], 'C''s cancelled Calendly session still to come, nothing else (not event 08, with E still on it)');
 reset role;
 
 update public.coach_clients set status = 'ended', ends_on = current_date, ended_at = now()
@@ -64,12 +69,30 @@ select is((select string_agg(right(calendly_event_uri, 2) || ' ' || status || ' 
 
 set local role service_role;
 select is((select cancel from public.calendly_sync_start('00000000-0000-4000-8000-0000000046c0')),
-  array[pg_temp.ev('02'), pg_temp.ev('05'), pg_temp.ev('06')],
-  'so the sync cancels them in Calendly too, a deleted invite''s included');
+  array[pg_temp.ev('02'), pg_temp.ev('05'), pg_temp.ev('06'), pg_temp.ev('08')],
+  'so the sync cancels them in Calendly too: a deleted invite''s, and event 08 now nobody is left on it');
 select is((select known ? pg_temp.ev('06') from public.calendly_sync_start('00000000-0000-4000-8000-0000000046c0')), false,
   'while the deleted invite''s session stays out of what the sync compares');
 select is((select cancel from public.calendly_sync_start('00000000-0000-4000-8000-0000000046d0')),
   array[pg_temp.ev('07')], 'each coach''s own');
+reset role;
+
+-- A withdrawn invite cancels what was to come too.
+insert into auth.users (id, email) values ('00000000-0000-4000-8000-0000000046a7', 'v@cancel.example.test');
+insert into public.profiles (id, role, full_name) values ('00000000-0000-4000-8000-0000000046a7', 'client', 'V');
+insert into public.coach_clients (coach_id, client_id, status, invited_at)
+values ('00000000-0000-4000-8000-0000000046c0', '00000000-0000-4000-8000-0000000046a7', 'invited', now() - interval '1 day');
+select pg_temp.sess('09', 'c0', 'a7', interval '9 days');
+update public.coach_clients set status = 'withdrawn'
+ where coach_id = '00000000-0000-4000-8000-0000000046c0' and client_id = '00000000-0000-4000-8000-0000000046a7';
+select is((select status from public.sessions where calendly_event_uri = pg_temp.ev('09')), 'cancelled',
+  'withdrawing an invite cancels its sessions to come');
+set local role service_role;
+select ok((select pg_temp.ev('09') = any (cancel) from public.calendly_sync_start('00000000-0000-4000-8000-0000000046c0')),
+  'and the sync cancels them in Calendly');
+select ok((select not (pg_temp.ev('01') = any (cancel) or pg_temp.ev('03') = any (cancel) or pg_temp.ev('04') = any (cancel))
+             from public.calendly_sync_start('00000000-0000-4000-8000-0000000046c0')),
+  'never a scheduled, superseded or past one');
 reset role;
 
 select * from finish();
