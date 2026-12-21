@@ -5,7 +5,7 @@
 -- Server code only for the sync functions; pg_cron asks sync-calendly to run. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(115);
+select plan(121);
 
 -- Coach C (link resolved below) with A (active), P (paused), I (invited), E (ended), W (withdrawn);
 -- coach D with their own client X.
@@ -311,6 +311,21 @@ values (pg_temp.id('c0'), pg_temp.id('a3'), now() - interval '4 hours', now() - 
 select is(pg_temp.apply('11', jsonb_build_object('email', 'i@calendly.example.test', 'old_invitee', pg_temp.inv('36'))), 'unchanged',
   'a booking from a deleted link naming another as rescheduled');
 select is(pg_temp.s('36') || '; ' || pg_temp.s('11'), 'scheduled I; scheduled I', 'touches neither');
+
+-- A booking whose reschedule partner is forgotten (a deleted account's) still changes.
+select is(pg_temp.apply('40', '{"email": "p@calendly.example.test"}'), 'created', 'a booking of P''s');
+insert into public.calendly_forgotten (invitee_uri, ends_at) values (pg_temp.inv('41'), now() + interval '3 days');
+select is(pg_temp.apply('40', jsonb_build_object('email', 'p@calendly.example.test', 'status', 'canceled', 'old_invitee', pg_temp.inv('41'))), 'cancelled',
+  'can still be cancelled once the booking it rescheduled is forgotten');
+select is((select count(*) from public.calendly_forgotten where invitee_uri = pg_temp.inv('40')), 0::bigint,
+  'and is not forgotten itself');
+select is(pg_temp.apply('42', jsonb_build_object('old_invitee', pg_temp.inv('41'))), 'ignored', 'a new reschedule of it is ignored');
+select is(pg_temp.apply('42', jsonb_build_object('old_invitee', pg_temp.inv('41'),
+            'start_time', to_char(date_trunc('minute', now()) + interval '30 days', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+            'end_time', to_char(date_trunc('minute', now()) + interval '30 days 1 hour', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))),
+  'ignored', 'and moved later');
+select is((select ends_at from public.calendly_forgotten where invitee_uri = pg_temp.inv('42')),
+  date_trunc('minute', now()) + interval '30 days 1 hour', 'its URI is kept until a week after its latest end');
 
 -- A deleted account's bookings never come back.
 select is(pg_temp.apply('37', '{"email": "p@calendly.example.test"}'), 'created', 'P books');

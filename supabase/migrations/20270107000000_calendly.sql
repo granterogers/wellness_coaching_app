@@ -18,9 +18,10 @@
 -- cancellation that arrives first is stored as cancelled, a session changes time or place only
 -- while coaching is open, a session from a deleted link is left as it was, and a reschedule links
 -- the new booking to the old one (rescheduled_from) and supersedes the old one, whichever of the
--- two events comes first. The sessions involved are locked in one order; a new session then locks
--- the client's profile, then the open link, in the order an account deletion and set_client_status
--- take them, so an ending waits and then cancels it.
+-- two events comes first. Locks follow an account deletion's order (account, profile, link,
+-- sessions) and set_client_status's (link, sessions): the accounts a booking concerns first, in one
+-- order, then the client's profile and open link (an ending waits, then cancels it) for a new
+-- session, then the sessions involved, in one order.
 --
 -- calendly_forgotten: the invitee URIs of a deleted account's bookings (URIs only), so the next
 -- sync doesn't bring their name and email back as unmatched (nor a reschedule of one); an account
@@ -229,6 +230,7 @@ declare
   by_email uuid;
   utm_id uuid;
   owner uuid;
+  utm_user uuid;
   old_client uuid;
   named uuid[];
   held int;
@@ -273,33 +275,44 @@ begin
   old_inv := case when (b ->> 'old_invitee') ~ uri_re then b ->> 'old_invitee' end;
   new_inv := case when (b ->> 'new_invitee') ~ uri_re then b ->> 'new_invitee' end;
 
-  -- A deleted account's booking, or a reschedule of one: never stored again.
-  if exists (select 1 from public.calendly_forgotten f where f.invitee_uri in (invitee, old_inv, new_inv)) then
-    perform app.calendly_forget(invitee, ends);
-    return 'ignored';
-  end if;
-
   select * into s from public.sessions x where x.calendly_invitee_uri = invitee;
   if found then
-    -- Every session this booking may touch, locked in one order, so two deliveries about a reschedule
-    -- arriving together wait for each other instead of deadlocking. This path takes no profile or
-    -- link lock, so it can't cross an ending or a deletion (profile, link, then sessions).
+    -- A booking already stored: the accounts of the sessions it may touch first (a deletion locks the
+    -- account before its sessions), then those sessions in one order, so two deliveries about a
+    -- reschedule arriving together wait for each other instead of deadlocking.
+    perform 1 from auth.users u
+     where u.id in (select x.client_id from public.sessions x where x.calendly_invitee_uri in (invitee, old_inv, new_inv))
+     order by u.id
+       for key share;
     perform 1 from public.sessions x
      where x.calendly_invitee_uri in (invitee, old_inv, new_inv)
      order by x.calendly_invitee_uri
        for update;
     select * into s from public.sessions x where x.calendly_invitee_uri = invitee;
+    if not found then
+      return 'ignored'; -- deleted with its account while this waited (and forgotten with it)
+    end if;
   else
+    -- A deleted account's booking, or a reschedule of one: never stored again.
+    if exists (select 1 from public.calendly_forgotten f where f.invitee_uri in (invitee, old_inv, new_inv)) then
+      perform app.calendly_forget(invitee, ends);
+      return 'ignored';
+    end if;
+
     -- The people it may name: the client id the app pre-filled, the email's owner (any account) and,
     -- for a reschedule, the old booking's client. Their accounts are locked first, in one order, as an
     -- account deletion locks the account before anything else (its unmatched bookings, profile, link,
     -- sessions); so a deletion either waits for this booking (and then forgets it with the rest) or
-    -- has already gone (and this booking is forgotten too).
+    -- commits while this waits (and this booking is forgotten too). One read finds them all, so a
+    -- deletion that commits after it is caught by the count below. A booking first seen after a
+    -- deletion committed is like any other new booking.
     utm_id := case when (b ->> 'utm_content') ~ uuid_re then (b ->> 'utm_content')::uuid end;
-    select u.id into owner from auth.users u where lower(u.email) = lower(btrim(b ->> 'email'));
-    select x.client_id into old_client from public.sessions x
-     where x.calendly_invitee_uri = old_inv and x.coach_id = coach and x.link_deleted_at is null;
-    select coalesce(array_agg(u.id), '{}') into named from auth.users u where u.id in (utm_id, owner, old_client);
+    select (select u.id from auth.users u where lower(u.email) = lower(btrim(b ->> 'email'))),
+           (select u.id from auth.users u where u.id = utm_id),
+           (select x.client_id from public.sessions x
+             where x.calendly_invitee_uri = old_inv and x.coach_id = coach and x.link_deleted_at is null)
+      into owner, utm_user, old_client;
+    select coalesce(array_agg(distinct x), '{}') into named from unnest(array[owner, utm_user, old_client]) x where x is not null;
     select count(*) into held
       from (select 1 from auth.users u where u.id = any (named) order by u.id for key share) l;
     if held < cardinality(named)
