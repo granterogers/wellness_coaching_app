@@ -7,6 +7,7 @@ import {
   emptyDraft,
   groupLibrary,
   rowOf,
+  sameDraft,
   titleIn,
   type Practice,
   type PracticeDraft,
@@ -102,12 +103,24 @@ describe('rowOf', () => {
       fc.property(
         fc.record({
           type: fc.constantFrom(...PRACTICE_TYPES),
-          titleEn: fc.string({ maxLength: 130 }),
-          titleEs: fc.string({ maxLength: 130 }),
-          instructionsEn: fc.string({ maxLength: 50 }),
-          instructionsEs: fc.string({ maxLength: 50 }),
+          titleEn: fc.string({ maxLength: 130, unit: 'binary' }),
+          titleEs: fc.string({ maxLength: 130, unit: 'binary' }),
+          // Short, and around the 4,000-character limit, in any script (astral included).
+          instructionsEn: fc.oneof(
+            fc.string({ maxLength: 50, unit: 'binary' }),
+            fc.string({ minLength: 3990, maxLength: 4010, unit: 'binary' }),
+          ),
+          instructionsEs: fc.oneof(
+            fc.string({ maxLength: 50, unit: 'binary' }),
+            fc.string({ minLength: 3990, maxLength: 4010, unit: 'binary' }),
+          ),
           duration: fc.oneof(fc.integer({ min: -5, max: 300 }).map(String), fc.string({ maxLength: 4 })),
-          mediaUrl: fc.oneof(fc.constant(''), fc.webUrl(), fc.string({ maxLength: 20 })),
+          mediaUrl: fc.oneof(
+            fc.constant(''),
+            fc.webUrl(),
+            fc.string({ maxLength: 20, unit: 'binary' }),
+            fc.string({ maxLength: 520, unit: 'binary' }).map((rest) => `https://${rest}`),
+          ),
           isTemplate: fc.boolean(),
         }),
         (d) => {
@@ -117,10 +130,17 @@ describe('rowOf', () => {
           expect(charLength(row.title_en)).toBeGreaterThanOrEqual(1);
           expect(charLength(row.title_en)).toBeLessThanOrEqual(120);
           expect(charLength(row.title_es)).toBeGreaterThanOrEqual(1);
+          expect(charLength(row.title_es)).toBeLessThanOrEqual(120);
+          expect(charLength(row.instructions_en)).toBeLessThanOrEqual(4000);
+          expect(charLength(row.instructions_es)).toBeLessThanOrEqual(4000);
           expect(Number.isInteger(row.duration_min)).toBe(true);
           expect(row.duration_min).toBeGreaterThanOrEqual(1);
           expect(row.duration_min).toBeLessThanOrEqual(240);
-          if (row.media_url !== null) expect(row.media_url).toMatch(/^https:\/\/\S+$/);
+          if (row.media_url !== null) {
+            expect(charLength(row.media_url)).toBeLessThanOrEqual(500);
+            // Nothing Postgres could read as space (it counts U+0085 among them).
+            expect(row.media_url).toMatch(/^https:\/\/[^\s\u0085]+$/);
+          }
         },
       ),
     );
@@ -208,6 +228,26 @@ describe('groupLibrary', () => {
           expect(archived.every((p) => p.archivedAt !== null)).toBe(true);
         },
       ),
+    );
+  });
+});
+
+describe('sameDraft', () => {
+  it('ignores what trimming would drop, and notices anything else', () => {
+    expect(sameDraft(valid, { ...valid, titleEn: 'Box breathing', duration: ' 10' })).toBe(true);
+    expect(sameDraft(valid, { ...valid, isTemplate: true })).toBe(false);
+    expect(sameDraft(valid, { ...valid, type: 'yoga' })).toBe(false);
+    expect(sameDraft(valid, { ...valid, instructionsEs: 'Algo' })).toBe(false);
+    expect(sameDraft(valid, { ...valid, mediaUrl: 'https://example.com' })).toBe(false);
+  });
+
+  it('agrees with rowOf: the same draft writes the same row', () => {
+    fc.assert(
+      fc.property(fc.string({ maxLength: 8 }), fc.string({ maxLength: 8 }), (pad, extra) => {
+        const a = { ...valid, titleEs: `${pad.trim() ? '' : pad}Respiración${extra}` };
+        const b = { ...a, titleEs: ` ${a.titleEs} ` };
+        expect(sameDraft(a, b)).toBe(JSON.stringify(rowOf(a)) === JSON.stringify(rowOf(b)));
+      }),
     );
   });
 });

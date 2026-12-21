@@ -77,31 +77,42 @@ export function usePractices() {
 }
 
 /**
- * Adds a practice (no id) or changes one. Nothing is queued: offline it fails at once, so what the
- * library shows is what was kept. A type or length change on a practice a started programme uses is
- * refused by the database (`practices_guard`, 23514), and named.
+ * Adds a practice or changes one. Nothing is queued: offline it fails at once, so what the library
+ * shows is what was kept. A new practice carries an id made on the device (`id`, kept by the form
+ * while it is open), so a save sent again after a lost answer lands once: the duplicate key means
+ * the first one landed, and this one writes the same row over it.
+ *
+ * A type or length change on a practice a started programme uses is refused by the database
+ * (`practices_guard`, 23514); `changesFixed` says the save changes either, so only then is a 23514
+ * named as that (any other failed check is a plain failure).
  */
 export function useSavePractice() {
   return useMutation({
     networkMode: 'always',
-    mutationFn: async ({ id, row }: { id: string | null; row: PracticeRow }): Promise<string> => {
+    mutationFn: async ({
+      id,
+      isNew,
+      row,
+      changesFixed,
+    }: {
+      id: string;
+      isNew: boolean;
+      row: PracticeRow;
+      changesFixed: boolean;
+    }): Promise<void> => {
       const sb = await supabase();
-      if (id === null) {
+      if (isNew) {
         const coach = localUserId();
         if (coach === null) throw new LibraryFailed('add (signed out)');
-        const res = await sb
-          .from('practices')
-          .insert({ ...row, coach_id: coach })
-          .select('id')
-          .single<{ id: string }>();
-        if (res.error) throw new LibraryFailed('add');
-        return res.data.id;
+        const res = await sb.from('practices').insert({ ...row, id, coach_id: coach });
+        if (!res.error) return;
+        if (res.error.code !== '23505') throw new LibraryFailed('add');
       }
       const res = await sb.from('practices').update(row, { count: 'exact' }).eq('id', id);
-      if (res.error) throw new LibraryFailed('save', res.error.code === '23514' ? 'inUse' : null);
+      if (res.error)
+        throw new LibraryFailed('save', res.error.code === '23514' && changesFixed ? 'inUse' : null);
       // RLS hides a practice that isn't the coach's: nothing changed is a refusal too.
-      if (res.count === 0) throw new LibraryFailed('save');
-      return id;
+      if (res.count !== 1) throw new LibraryFailed('save');
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: LIBRARY_KEY }),
   });
@@ -117,21 +128,28 @@ export function useArchivePractice() {
         .from('practices')
         .update({ archived_at: archive ? new Date().toISOString() : null }, { count: 'exact' })
         .eq('id', id);
-      if (res.error || res.count === 0) throw new LibraryFailed(archive ? 'archive' : 'restore');
+      if (res.error || res.count !== 1) throw new LibraryFailed(archive ? 'archive' : 'restore');
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: LIBRARY_KEY }),
   });
 }
 
-/** Deletes a practice no programme has used; one in any programme is refused (23503) and named. */
+/**
+ * Deletes a practice no programme has used; one in any programme is refused (23503) and named.
+ * A failed or empty answer is checked: if the practice is no longer there (the answer was lost
+ * after the delete committed, or another tab deleted it), it is done.
+ */
 export function useDeletePractice() {
   return useMutation({
     networkMode: 'always',
     mutationFn: async (id: string) => {
       const sb = await supabase();
       const res = await sb.from('practices').delete({ count: 'exact' }).eq('id', id);
-      if (res.error) throw new LibraryFailed('delete', res.error.code === '23503' ? 'used' : null);
-      if (res.count === 0) throw new LibraryFailed('delete');
+      if (res.error?.code === '23503') throw new LibraryFailed('delete', 'used');
+      if (!res.error && res.count === 1) return;
+      // Refused, lost on the way back, or nothing deleted: done if the practice is gone.
+      const left = await sb.from('practices').select('id').eq('id', id);
+      if (left.error || left.data.length > 0) throw new LibraryFailed('delete');
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: LIBRARY_KEY }),
   });

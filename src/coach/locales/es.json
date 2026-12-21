@@ -268,13 +268,13 @@
     "archived_one": "Archivadas ({{count}})",
     "archived_other": "Archivadas ({{count}})",
     "template": "Plantilla",
-    "minutes_one": "{{count}} MIN",
-    "minutes_other": "{{count}} MIN",
+    "minutes_one": "{{count}} min",
+    "minutes_other": "{{count}} min",
     "notice": {
-      "saved": "«{{title}}» guardada.",
-      "archived": "«{{title}}» archivada.",
-      "restored": "«{{title}}» vuelve a la biblioteca.",
-      "deleted": "«{{title}}» eliminada."
+      "saved": "Práctica «{{title}}» guardada.",
+      "archived": "Práctica «{{title}}» archivada.",
+      "restored": "La práctica «{{title}}» vuelve a la biblioteca.",
+      "deleted": "Práctica «{{title}}» eliminada."
     },
     "back": "Biblioteca de prácticas",
     "newTitle": "Nueva práctica",
@@ -286,24 +286,25 @@
     "type": "Tipo",
     "duration": "Duración en minutos",
     "durationHint": "De 1 a 240.",
-    "locked": "Un programa ya usa esta práctica, así que su tipo y su duración se quedan como están. Para otro tipo u otra duración, añade una práctica nueva.",
+    "locked": "Un programa ya empezado usa esta práctica, así que su tipo y su duración se quedan como están. Para otro tipo u otra duración, añade una práctica nueva.",
     "titleField": "Título",
     "instructions": "Instrucciones",
     "media": "Enlace (opcional)",
-    "mediaHint": "Un enlace de vídeo o audio que empiece por https://",
+    "mediaHint": "Un enlace de video o audio que empiece por https://",
     "isTemplate": "Plantilla: punto de partida para nuevas prácticas",
     "save": "Guardar práctica",
     "saveFailed": "No se guardó. Revisa la conexión e inténtalo de nuevo.",
-    "saveInUse": "No se guardó: un programa ya usa esta práctica, así que su tipo y su duración no pueden cambiar. Añade una práctica nueva.",
+    "saveInUse": "No se guardó: un programa ya empezado usa esta práctica, así que su tipo y su duración no pueden cambiar. Tus otros cambios siguen aquí: guarda de nuevo para conservarlos.",
     "error": {
-      "required": "Rellena este campo.",
+      "titleRequired": "Añade un título.",
+      "durationRequired": "Añade la duración en minutos.",
       "tooLong": "Máximo {{max}} caracteres.",
       "duration": "Un número entero de minutos, de 1 a 240.",
       "https": "Un enlace que empiece por https://, sin espacios."
     },
     "archiveTitle": "Archivar",
     "archivedTitle": "Archivada",
-    "archiveBody": "Las prácticas archivadas no se pueden añadir a programas. Los programas que la usan la conservan.",
+    "archiveBody": "Una vez archivada, no se puede añadir a programas nuevos. Los programas que ya la usan la conservan.",
     "restoreBody": "No se ofrece para programas nuevos. Restáurala para volver a usarla.",
     "archive": "Archivar práctica",
     "restore": "Restaurar práctica",
@@ -314,6 +315,10 @@
     "deleteYes": "Eliminar",
     "deleteNo": "Conservarla",
     "deleteFailed": "No se eliminó. Inténtalo de nuevo.",
-    "deleteUsed": "No se eliminó: ahora la usa un programa. Archívala."
+    "deleteUsed": "No se eliminó: ahora la usa un programa. Archívala.",
+    "replaceAsk": "¿Cambiar lo que escribiste por esta plantilla?",
+    "replaceYes": "Cambiar",
+    "replaceNo": "Conservar lo mío",
+    "saveFirst": "Primero guarda o deshaz los cambios de arriba."
   }
 }

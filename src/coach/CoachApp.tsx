@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { NavLink, Route, Routes } from 'react-router';
+import { Link, NavLink, Route, Routes, useMatch } from 'react-router';
 import { signOut } from '@/adapters/auth';
 import { Brand } from '@/ui/Brand';
 import { Button } from '@/ui/Button';
@@ -27,14 +27,18 @@ export default function CoachApp() {
 function CoachShell() {
   const { t } = useTranslation();
   useRosterLive();
+  // The roster and every client's pages are the Clients area.
+  const home = useMatch('/coach');
+  const client = useMatch('/coach/clients/*');
+  const inClients = home !== null || client !== null;
   return (
     <>
       <header className="coach-bar">
         <Brand />
         <nav className="coach-nav" aria-label={t('coach.nav.label')}>
-          <NavLink to="/coach" end className="coach-nav-link">
+          <Link to="/coach" className="coach-nav-link" aria-current={inClients ? 'page' : undefined}>
             {t('coach.nav.clients')}
-          </NavLink>
+          </Link>
           <NavLink to="/coach/library" className="coach-nav-link">
             {t('coach.nav.library')}
           </NavLink>

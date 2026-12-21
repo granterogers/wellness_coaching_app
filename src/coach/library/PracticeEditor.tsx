@@ -8,6 +8,7 @@ import {
   INSTRUCTIONS_MAX,
   MEDIA_URL_MAX,
   rowOf,
+  sameDraft,
   TITLE_MAX,
   titleIn,
   type DraftError,
@@ -36,9 +37,10 @@ export function PracticeEditor() {
   const practices = usePractices();
   const isNew = practiceId === undefined;
   const heading = useRef<HTMLHeadingElement>(null);
+  // On arrival, and whenever the page's state swaps (a retry's button goes with the error).
   useEffect(() => {
     heading.current?.focus();
-  }, [practiceId, practices.isPending]);
+  }, [practiceId, practices.status]);
 
   let title = t(isNew ? 'coach.library.newTitle' : 'coach.library.editTitle');
   let body: ReactNode;
@@ -87,23 +89,53 @@ function PracticeForm({ practice, templates }: { practice: Practice | null; temp
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const save = useSavePractice();
-  const [draft, setDraft] = useState<PracticeDraft>(() => (practice ? draftOf(practice) : emptyDraft()));
+  // What the form started from: the practice, a blank draft, or the template last chosen.
+  const [base, setBase] = useState<PracticeDraft>(() => (practice ? draftOf(practice) : emptyDraft()));
+  const [typed, setDraft] = useState<PracticeDraft>(base);
+  // A new practice's id, made here and kept while the form is open (see useSavePractice).
+  const [newId] = useState(() => crypto.randomUUID());
   // Problems show once the coach has tried to save, then follow their typing.
   const [tried, setTried] = useState(false);
-  const errors = tried ? checkDraft(draft) : {};
+  const [template, setTemplate] = useState('');
+  const [replacing, setReplacing] = useState<string | null>(null);
   const typeId = useId();
   const templateId = useId();
-  const firstInvalid = useRef<HTMLFormElement>(null);
+  const replaceId = useId();
+  const form = useRef<HTMLFormElement>(null);
+  const keepMine = useRef<HTMLButtonElement>(null);
+  const templateSelect = useRef<HTMLSelectElement>(null);
+  // A programme can take the practice up while it is open (the refetch after a refused save shows
+  // it): from then its type and length are the stored ones, which are all the database will keep.
   const locked = practice?.inUse ?? false;
+  const fixed = (d: PracticeDraft): PracticeDraft =>
+    locked && practice ? { ...d, type: practice.type, duration: String(practice.durationMin) } : d;
+  const draft = fixed(typed);
+  const changed = !sameDraft(draft, fixed(base));
+  const errors = tried ? checkDraft(draft) : {};
+
+  useEffect(() => {
+    if (replacing !== null) keepMine.current?.focus();
+  }, [replacing]);
 
   const set = <K extends keyof PracticeDraft>(field: K, value: PracticeDraft[K]) => {
     setDraft((d) => ({ ...d, [field]: value }));
     save.reset();
   };
+  const applyTemplate = (id: string) => {
+    const from = templates.find((p) => p.id === id);
+    const next = from ? draftOf(from, { copy: true }) : emptyDraft();
+    setTemplate(id);
+    setBase(next);
+    setDraft(next);
+    setTried(false);
+    setReplacing(null);
+    save.reset();
+  };
   const message = (field: DraftField) => {
     const e: DraftError | undefined = errors[field];
     if (e === undefined) return undefined;
-    return t(`coach.library.error.${e}`, {
+    const key = e === 'required' ? (field === 'duration' ? 'durationRequired' : 'titleRequired') : e;
+    return t(`coach.library.error.${key}`, {
       max: field.startsWith('title')
         ? TITLE_MAX
         : field.startsWith('instructions')
@@ -116,7 +148,7 @@ function PracticeForm({ practice, templates }: { practice: Practice | null; temp
   return (
     <>
       <form
-        ref={firstInvalid}
+        ref={form}
         className="library-form"
         noValidate
         onSubmit={(e) => {
@@ -126,12 +158,14 @@ function PracticeForm({ practice, templates }: { practice: Practice | null; temp
           if (row === null) {
             // Focus the first field with a problem, once React has rendered the messages.
             requestAnimationFrame(() => {
-              firstInvalid.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+              form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
             });
             return;
           }
+          const changesFixed =
+            practice !== null && (row.type !== practice.type || row.duration_min !== practice.durationMin);
           save.mutate(
-            { id: practice?.id ?? null, row },
+            { id: practice?.id ?? newId, isNew: practice === null, row, changesFixed },
             {
               onSuccess: () => {
                 back({
@@ -151,13 +185,14 @@ function PracticeForm({ practice, templates }: { practice: Practice | null; temp
             <span className="field-select">
               <select
                 id={templateId}
+                ref={templateSelect}
                 className="field-input"
-                defaultValue=""
+                value={template}
+                disabled={replacing !== null}
                 onChange={(e) => {
-                  const from = templates.find((p) => p.id === e.target.value);
-                  setDraft(from ? draftOf(from, { copy: true }) : emptyDraft());
-                  setTried(false);
-                  save.reset();
+                  // Typed work is replaced only once the coach says so.
+                  if (changed) setReplacing(e.target.value);
+                  else applyTemplate(e.target.value);
                 }}
               >
                 <option value="">{t('coach.library.noTemplate')}</option>
@@ -169,6 +204,30 @@ function PracticeForm({ practice, templates }: { practice: Practice | null; temp
               </select>
               <UiGlyph name="chevron" className="field-select-glyph" />
             </span>
+            {replacing !== null && (
+              <span className="library-actions" role="group" aria-labelledby={replaceId}>
+                <span id={replaceId}>{t('coach.library.replaceAsk')}</span>
+                <Button
+                  variant="quiet"
+                  onClick={() => {
+                    applyTemplate(replacing);
+                    requestAnimationFrame(() => templateSelect.current?.focus());
+                  }}
+                >
+                  {t('coach.library.replaceYes')}
+                </Button>
+                <Button
+                  ref={keepMine}
+                  variant="quiet"
+                  onClick={() => {
+                    setReplacing(null);
+                    requestAnimationFrame(() => templateSelect.current?.focus());
+                  }}
+                >
+                  {t('coach.library.replaceNo')}
+                </Button>
+              </span>
+            )}
           </div>
         )}
         <div className="field">
@@ -201,7 +260,7 @@ function PracticeForm({ practice, templates }: { practice: Practice | null; temp
           value={draft.duration}
           readOnly={locked}
           aria-describedby={locked ? `${typeId}-locked` : undefined}
-          hint={t('coach.library.durationHint')}
+          hint={locked ? undefined : t('coach.library.durationHint')}
           error={message('duration')}
           onChange={(e) => {
             set('duration', e.target.value);
@@ -278,7 +337,7 @@ function PracticeForm({ practice, templates }: { practice: Practice | null; temp
           </span>
         </div>
       </form>
-      {practice !== null && <Lifecycle practice={practice} onDone={back} />}
+      {practice !== null && <Lifecycle practice={practice} changed={changed} onDone={back} />}
     </>
   );
 }
@@ -303,20 +362,22 @@ function Language({
   onInstructions: (v: string) => void;
 }) {
   const { t } = useTranslation();
-  const id = useId();
   const textId = useId();
+  // Only the language's own name and text carry its `lang`: labels and messages are the coach's.
   return (
-    <fieldset className="library-language" lang={lang}>
-      <legend className="client-label">{heading}</legend>
+    <fieldset className="library-language">
+      <legend className="client-label" lang={lang}>
+        {heading}
+      </legend>
       <TextField
         label={t('coach.library.titleField')}
         value={title}
         error={titleError}
         autoComplete="off"
+        lang={lang}
         onChange={(e) => {
           onTitle(e.target.value);
         }}
-        id={id}
       />
       <div className="field">
         <label htmlFor={textId} className="field-label">
@@ -324,8 +385,9 @@ function Language({
         </label>
         <textarea
           id={textId}
+          lang={lang}
           className="field-input library-instructions"
-          rows={6}
+          rows={4}
           value={instructions}
           aria-invalid={instructionsError ? true : undefined}
           aria-describedby={`${textId}-error`}
@@ -341,21 +403,39 @@ function Language({
   );
 }
 
-/** Archive or restore; delete only a practice no programme has used. */
-function Lifecycle({ practice, onDone }: { practice: Practice; onDone: (n: LibraryNotice) => void }) {
+/**
+ * Archive or restore; delete only a practice no programme has used. Each leaves the page, so they
+ * wait while the form above has unsaved changes.
+ */
+function Lifecycle({
+  practice,
+  changed,
+  onDone,
+}: {
+  practice: Practice;
+  changed: boolean;
+  onDone: (n: LibraryNotice) => void;
+}) {
   const { t, i18n } = useTranslation();
   const archive = useArchivePractice();
   const remove = useDeletePractice();
   const [confirming, setConfirming] = useState(false);
   const titleId = useId();
   const askId = useId();
+  const changedId = useId();
   const keep = useRef<HTMLButtonElement>(null);
   const del = useRef<HTMLButtonElement>(null);
+  const archiveButton = useRef<HTMLButtonElement>(null);
   const swapped = useRef(false);
   useEffect(() => {
     if (!swapped.current) return;
     (confirming ? keep : del).current?.focus();
   }, [confirming]);
+  // Once enabled again after the refusal, Archive is what is left to do.
+  const usedNow = remove.error instanceof LibraryFailed && remove.error.reason === 'used';
+  useEffect(() => {
+    if (usedNow && !remove.isPending) archiveButton.current?.focus();
+  }, [usedNow, remove.isPending]);
   const name = titleIn(practice, i18n.language);
   const archived = practice.archivedAt !== null;
   const ask = (next: boolean) => {
@@ -363,17 +443,25 @@ function Lifecycle({ practice, onDone }: { practice: Practice; onDone: (n: Libra
     setConfirming(next);
     remove.reset();
   };
+  const describedBy = changed ? changedId : undefined;
   return (
     <section className="library-lifecycle" aria-labelledby={titleId}>
       <h2 id={titleId} className="client-label">
         {t(archived ? 'coach.library.archivedTitle' : 'coach.library.archiveTitle')}
       </h2>
       <p className="client-sub">{t(archived ? 'coach.library.restoreBody' : 'coach.library.archiveBody')}</p>
+      {changed && (
+        <p id={changedId} className="client-sub">
+          {t('coach.library.saveFirst')}
+        </p>
+      )}
       <div className="library-actions">
         <Button
+          ref={archiveButton}
           variant="secondary"
           loading={archive.isPending}
-          disabled={remove.isPending}
+          disabled={remove.isPending || changed}
+          aria-describedby={describedBy}
           onClick={() => {
             archive.mutate(
               { id: practice.id, archive: !archived },
@@ -391,6 +479,8 @@ function Lifecycle({ practice, onDone }: { practice: Practice; onDone: (n: Libra
           <Button
             ref={del}
             variant="quiet"
+            disabled={changed}
+            aria-describedby={describedBy}
             onClick={() => {
               ask(true);
             }}
@@ -402,27 +492,35 @@ function Lifecycle({ practice, onDone }: { practice: Practice; onDone: (n: Libra
           <span className="library-actions" role="group" aria-labelledby={askId}>
             <span id={askId}>{t('coach.library.deleteAsk')}</span>
             <Button
-              variant="quiet"
-              loading={remove.isPending}
-              onClick={() => {
-                remove.mutate(practice.id, {
-                  onSuccess: () => {
-                    onDone({ notice: 'deleted', title: name });
-                  },
-                });
-              }}
-            >
-              {t('coach.library.deleteYes')}
-            </Button>
-            <Button
               ref={keep}
-              variant="quiet"
+              variant="secondary"
               disabled={remove.isPending}
               onClick={() => {
                 ask(false);
               }}
             >
               {t('coach.library.deleteNo')}
+            </Button>
+            <Button
+              variant="quiet"
+              loading={remove.isPending}
+              disabled={changed}
+              onClick={() => {
+                remove.mutate(practice.id, {
+                  onSuccess: () => {
+                    onDone({ notice: 'deleted', title: name });
+                  },
+                  // A programme took it up: the question goes (focus moves to Archive, below).
+                  onError: (e) => {
+                    if (e instanceof LibraryFailed && e.reason === 'used') {
+                      swapped.current = false;
+                      setConfirming(false);
+                    }
+                  },
+                });
+              }}
+            >
+              {t('coach.library.deleteYes')}
             </Button>
           </span>
         )}

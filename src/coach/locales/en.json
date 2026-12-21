@@ -268,13 +268,13 @@
     "archived_one": "Archived ({{count}})",
     "archived_other": "Archived ({{count}})",
     "template": "Template",
-    "minutes_one": "{{count}} MIN",
-    "minutes_other": "{{count}} MIN",
+    "minutes_one": "{{count}} min",
+    "minutes_other": "{{count}} min",
     "notice": {
-      "saved": "“{{title}}” saved.",
-      "archived": "“{{title}}” archived.",
-      "restored": "“{{title}}” is back in the library.",
-      "deleted": "“{{title}}” deleted."
+      "saved": "Practice “{{title}}” saved.",
+      "archived": "Practice “{{title}}” archived.",
+      "restored": "Practice “{{title}}” is back in the library.",
+      "deleted": "Practice “{{title}}” deleted."
     },
     "back": "Practice library",
     "newTitle": "New practice",
@@ -286,7 +286,7 @@
     "type": "Type",
     "duration": "Length in minutes",
     "durationHint": "From 1 to 240.",
-    "locked": "A programme already uses this practice, so its type and length stay as they are. For a different type or length, add a new practice.",
+    "locked": "A started programme uses this practice, so its type and length stay as they are. For a different type or length, add a new practice.",
     "titleField": "Title",
     "instructions": "Instructions",
     "media": "Link (optional)",
@@ -294,16 +294,17 @@
     "isTemplate": "Template: a starting point for new practices",
     "save": "Save practice",
     "saveFailed": "Not saved. Check the connection and try again.",
-    "saveInUse": "Not saved: a programme now uses this practice, so its type and length can’t change. Add a new practice instead.",
+    "saveInUse": "Not saved: a started programme now uses this practice, so its type and length can’t change. Your other changes are still here: save again to keep them.",
     "error": {
-      "required": "Fill this in.",
+      "titleRequired": "Add a title.",
+      "durationRequired": "Add the length in minutes.",
       "tooLong": "Keep it to {{max}} characters.",
       "duration": "A whole number of minutes, from 1 to 240.",
       "https": "A link starting with https://, with no spaces."
     },
     "archiveTitle": "Archive",
     "archivedTitle": "Archived",
-    "archiveBody": "Archived practices can’t be added to programmes. Programmes that use it keep it.",
+    "archiveBody": "Once archived, it can’t be added to new programmes. Programmes already using it keep it.",
     "restoreBody": "Not offered for new programmes. Restore it to use it again.",
     "archive": "Archive practice",
     "restore": "Restore practice",
@@ -314,6 +315,10 @@
     "deleteYes": "Delete",
     "deleteNo": "Keep it",
     "deleteFailed": "Not deleted. Try again.",
-    "deleteUsed": "Not deleted: a programme uses it now. Archive it instead."
+    "deleteUsed": "Not deleted: a programme uses it now. Archive it instead.",
+    "replaceAsk": "Replace what you’ve typed with this template?",
+    "replaceYes": "Replace",
+    "replaceNo": "Keep mine",
+    "saveFirst": "Save or undo your changes above first."
   }
 }

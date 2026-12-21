@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useLocation } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { groupLibrary, titleIn, type Practice } from '@/shared/library';
 import { PRACTICE_TINT } from '@/shared/practice';
 import { PracticeGlyph } from '@/ui/Glyph';
@@ -14,6 +14,9 @@ function isNotice(state: unknown): state is LibraryNotice {
   return typeof state === 'object' && state !== null && 'notice' in state && 'title' in state;
 }
 
+/** Long enough for screen readers to have registered the empty region first. */
+const NOTICE_DELAY_MS = 150;
+
 /**
  * The coach's practice library (brief §10): every practice by type, in English and Spanish, with
  * templates first; archived ones apart. Each opens in the editor.
@@ -22,11 +25,32 @@ export function Library() {
   const { t, i18n } = useTranslation();
   const practices = usePractices();
   const heading = useRef<HTMLHeadingElement>(null);
-  const state: unknown = useLocation().state;
-  const notice = isNotice(state) ? state : null;
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [notice, setNotice] = useState<LibraryNotice | null>(null);
+  // On arrival, and whenever the page's state swaps (a retry's button goes with the error).
   useEffect(() => {
     heading.current?.focus();
-  }, []);
+  }, [practices.status]);
+  // The editor's notice: taken out of history at once (Back or a reload doesn't repeat it), and
+  // written into the region a moment after the page mounts, as a change, so it is announced.
+  // Clearing the state re-runs the effect, so the timer lives apart and only unmounting stops it.
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    const state: unknown = location.state;
+    if (!isNotice(state)) return;
+    void navigate('.', { replace: true, state: null });
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      setNotice(state);
+    }, NOTICE_DELAY_MS);
+  }, [location.state, navigate]);
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+    },
+    [],
+  );
 
   let body;
   if (practices.isPending)
@@ -79,7 +103,7 @@ export function Library() {
         </Link>
       </div>
       <p className="client-sub library-intro">{t('coach.library.intro')}</p>
-      {/* Always in the page, so the notice is announced when the editor sends the coach back. */}
+      {/* Empty when the page mounts; the notice arrives as a change, so it is announced. */}
       <p role="status" className="library-notice">
         {notice && t(`coach.library.notice.${notice.notice}`, { title: notice.title })}
       </p>
@@ -109,7 +133,12 @@ function PracticeList({ practices }: { practices: Practice[] }) {
         <li key={p.id} className="library-row">
           <span
             className="library-tint"
-            style={{ background: `var(--tint-${String(PRACTICE_TINT[p.type])})` }}
+            // Archived: the type's glyph without its fill.
+            style={
+              p.archivedAt === null
+                ? { background: `var(--tint-${String(PRACTICE_TINT[p.type])})` }
+                : undefined
+            }
             aria-hidden="true"
           >
             <PracticeGlyph type={p.type} />

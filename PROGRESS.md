@@ -299,7 +299,13 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Practice library (`/coach/library`): practices by type in English and Spanish, templates
       first, archived apart; add (from a template too), edit, archive, restore, delete one no
       programme used; a practice a started programme uses keeps its type and length (the guard's
-      refusal is named). `src/shared/library.ts` + property tests, `e2e/library.spec.ts` + axe
+      refusal is named). `src/shared/library.ts` + property tests, `e2e/library.spec.ts` + axe.
+      A new practice's id is made on the device (a lost save lands once); the archive time is the
+      database's (pgTAP `036`). DECISIONS 2026-12-21
+- [ ] Coach home: retitle the h1 "Clients" to match the coach bar (and drop the roster's h2); the
+      existing coach e2e tests assert the "Coach" heading, so it needs TEST_CHANGES entries
+- [ ] Coach: `.me-switch` checkboxes are the browser's grey in dark (pre-existing); the coach bar's
+      Sign out ends past the content's right edge (pre-existing)
 - [ ] Programme editor, client management, usage panel; coach e2e + axe
 - [x] Points rules (`src/shared/points.ts`, property tests): points per practice, partial, feeling,
       note, full day, rest day, reflection; levels; weekly, protected daily, classic daily or no

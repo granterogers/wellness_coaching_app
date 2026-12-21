@@ -87,8 +87,10 @@ export function draftOf(p: Practice, { copy = false } = {}): PracticeDraft {
 /** Counted as Postgres's char_length counts: in code points, not UTF-16 units or graphemes. */
 export const charLength = (s: string) => Array.from(s).length;
 
-// The table's own check: https, then no whitespace anywhere.
-const HTTPS = /^https:\/\/\S+$/;
+// The table's check is https and no `[[:space:]]` after it. JavaScript's \s leaves out U+0085 and
+// the other control characters Postgres may count as space, so those are refused here too (no link
+// needs them): a link that passes here never fails the table's check.
+const HTTPS = /^https:\/\/[^\s\p{Cc}]+$/u;
 
 /** Each field's first problem, or nothing. Titles and the link are trimmed before checking. */
 export function checkDraft(d: PracticeDraft): Partial<Record<DraftField, DraftError>> {
@@ -154,4 +156,18 @@ export function groupLibrary(
   })).filter((g) => g.practices.length > 0);
   const archived = practices.filter((p) => p.archivedAt !== null).sort(byTitle);
   return { groups, archived };
+}
+
+/** The two drafts would save the same practice (fields compared as they would be written). */
+export function sameDraft(a: PracticeDraft, b: PracticeDraft): boolean {
+  return (
+    a.type === b.type &&
+    a.titleEn.trim() === b.titleEn.trim() &&
+    a.titleEs.trim() === b.titleEs.trim() &&
+    a.instructionsEn.trim() === b.instructionsEn.trim() &&
+    a.instructionsEs.trim() === b.instructionsEs.trim() &&
+    a.duration.trim() === b.duration.trim() &&
+    a.mediaUrl.trim() === b.mediaUrl.trim() &&
+    a.isTemplate === b.isTemplate
+  );
 }

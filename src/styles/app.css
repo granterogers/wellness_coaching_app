@@ -603,7 +603,7 @@
 
   /* Coach home: one panel per task, in a readable column on wide screens. */
   /* The page heading takes focus on arrival for screen readers; it is not a control, so no ring. */
-  .coach-main > h1[tabindex='-1']:focus-visible {
+  .coach-main h1[tabindex='-1']:focus-visible {
     outline: none;
   }
   .coach-panel {
@@ -661,6 +661,22 @@
     text-underline-offset: 0.35em;
     border-radius: var(--radius-control);
   }
+  /* Phones: the bar keeps the name and Sign out on one line; the areas go beneath. */
+  .coach-bar .brand-wordmark,
+  .coach-bar .btn {
+    white-space: nowrap;
+  }
+  @media (max-width: 40rem) {
+    .coach-bar {
+      flex-wrap: wrap;
+      row-gap: 0;
+    }
+    .coach-nav {
+      order: 3;
+      flex-basis: 100%;
+      margin-inline-start: 0;
+    }
+  }
   .coach-nav-link:hover {
     color: var(--color-ink);
     text-decoration-color: var(--color-rule-strong);
@@ -707,12 +723,25 @@
     display: grid;
     gap: var(--space-2);
   }
+  /* The disclosure is a control: accent and underlined, unlike the type headings. */
   .library-archived > summary {
-    min-block-size: var(--tap-min);
+    list-style: none;
     display: flex;
     align-items: center;
+    min-block-size: var(--tap-min);
+    inline-size: fit-content;
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
     cursor: pointer;
     border-radius: var(--radius-control);
+  }
+  .library-archived > summary::-webkit-details-marker {
+    display: none;
+  }
+  /* Archived practices keep their type's shape but not its fill. */
+  .library-archived .library-tint {
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
   }
   .library-list {
     display: grid;
@@ -761,10 +790,11 @@
     gap: var(--space-4);
   }
   .library-template {
-    color: var(--color-ink);
-    padding-inline: var(--space-2);
-    border: var(--hairline) solid var(--color-rule-strong);
-    border-radius: var(--radius-control);
+    color: var(--color-muted);
+  }
+  .library-facts .roster-data {
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-label);
   }
 
   /* Practice editor: the two languages side by side on desktop. */
@@ -777,6 +807,27 @@
   .library-form {
     display: grid;
     gap: var(--space-6);
+    align-items: start;
+  }
+  .library-form .field-input[inputmode='numeric'] {
+    max-inline-size: var(--field-number-max);
+  }
+  /* Locked type and length: one look, read in full ink, plainly not for editing. */
+  .library-form .field-input:is([readonly], :disabled) {
+    opacity: 1;
+    color: var(--color-ink);
+    background: var(--color-bg-alt);
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-rule);
+  }
+  .library-form .field-select:has(:disabled) .field-select-glyph {
+    display: none;
+  }
+  /* The language's name heads its two fields, apart from their labels. */
+  .library-language > legend {
+    inline-size: 100%;
+    margin-block-end: var(--space-2);
+    padding-block-end: var(--space-2);
+    border-block-end: var(--hairline) solid var(--color-rule);
   }
   .library-language {
     display: grid;
@@ -791,6 +842,25 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-4);
+  }
+  /* Shared states sit at the page's start, in its sizes. */
+  .library .state,
+  .library-editor .state {
+    justify-items: start;
+    text-align: start;
+    padding-inline: 0;
+  }
+  .library .state-title,
+  .library-editor .state-title {
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    letter-spacing: normal;
+    font-weight: 600;
+  }
+  .library .state-body {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
   }
   .library-lifecycle {
     display: grid;
