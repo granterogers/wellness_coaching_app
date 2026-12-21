@@ -239,7 +239,7 @@
     },
     "showEarlier_one": "Show {{count}} earlier session",
     "showEarlier_other": "Show {{count}} earlier sessions",
-    "zoneHint": "Times are in your settings’ time zone: {{zone}}. You can change it in {{me}}.",
+    "zoneHint": "Times are in {{zone}}, as set in {{me}}.",
     "noneBookedBody": "Your next session will show here.",
     "emptyBody": "When your first session is booked, it’ll show here.",
     "dayWithYear": "{{day}} {{year}}",

@@ -69,17 +69,18 @@ function useWhen(timeZone: string, now: Date) {
   };
 }
 
-/** The zone's name for people ("Eastern Time"), else the city from its id. */
+/** The zone's name for people with its city ("Eastern Time (New York)"), else the city alone. */
 function zoneName(timeZone: string, lang: string): string {
+  const city = (timeZone.split('/').pop() ?? timeZone).replaceAll('_', ' ');
   try {
     const named = new Intl.DateTimeFormat(lang, { timeZone, timeZoneName: 'longGeneric' })
       .formatToParts(new Date())
       .find((p) => p.type === 'timeZoneName')?.value;
-    if (named && !/^GMT|^UTC/.test(named)) return named;
+    if (named && !/^GMT|^UTC/.test(named)) return named.includes(city) ? named : `${named} (${city})`;
   } catch {
     // An engine without longGeneric: the city below.
   }
-  return (timeZone.split('/').pop() ?? timeZone).replaceAll('_', ' ');
+  return city;
 }
 
 function SessionsLoaded({ data }: { data: SessionsData }) {
@@ -116,7 +117,11 @@ function SessionsLoaded({ data }: { data: SessionsData }) {
       ) : data.sessions.length === 0 ? (
         <EmptyState title={t('sessions.empty')} body={t('sessions.emptyBody')} />
       ) : (
-        <EmptyState title={t('sessions.noneBooked')} body={t('sessions.noneBookedBody')} />
+        // Lists follow, so a compact note keeps the screen to three type sizes (not EmptyState's prompt).
+        <div className="sessions-none">
+          <p className="sessions-heading">{t('sessions.noneBooked')}</p>
+          <p className="sessions-zone">{t('sessions.noneBookedBody')}</p>
+        </div>
       )}
       {later.length > 0 && (
         <SessionList id="sessions-later" title={t('sessions.later')} sessions={later} data={data} now={now} />
@@ -164,10 +169,10 @@ function NextSession({
         <time dateTime={session.startsAt}>{when.day(session)}</time>
       </p>
       <p className="sessions-next-time">{when.times(session)}</p>
-      {zoneHint}
       <p className="sessions-next-countdown" data-under-way={soon === null || undefined}>
         {soon === null ? t('sessions.underWay') : t('sessions.startsIn', { when: soon })}
       </p>
+      {zoneHint}
       <div className="sessions-next-actions">
         {session.meetingUrl?.startsWith('https://') && (
           <a className="btn btn-primary" href={session.meetingUrl} target="_blank" rel="noopener noreferrer">

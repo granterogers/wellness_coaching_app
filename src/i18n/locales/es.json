@@ -239,7 +239,7 @@
     },
     "showEarlier_one": "Ver {{count}} sesión anterior",
     "showEarlier_other": "Ver {{count}} sesiones anteriores",
-    "zoneHint": "Las horas están en la zona horaria de tus ajustes: {{zone}}. Puedes cambiarla en {{me}}.",
+    "zoneHint": "Las horas están en {{zone}}, según tus ajustes en {{me}}.",
     "noneBookedBody": "Tu próxima sesión aparecerá aquí.",
     "emptyBody": "Cuando se reserve tu primera sesión, aparecerá aquí.",
     "dayWithYear": "{{day}} de {{year}}",

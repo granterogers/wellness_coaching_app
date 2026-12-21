@@ -2575,9 +2575,15 @@
     gap: var(--space-3);
     margin-block-start: var(--space-4);
   }
-  /* Side by side when they fit; otherwise each takes the full width, never two odd pills. */
-  .sessions-next-actions .btn {
-    flex: 1 1 auto;
+  /* On a phone each takes the full width (never two odd pills); wider, they keep their size. */
+  @media (max-width: 40rem) {
+    .sessions-next-actions .btn {
+      flex: 1 1 auto;
+    }
+  }
+  .sessions-none {
+    display: grid;
+    gap: var(--space-1);
   }
   .sessions-zone {
     font-size: var(--text-secondary);

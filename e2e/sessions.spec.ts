@@ -132,7 +132,7 @@ test.describe('client sessions @core', () => {
     await expect(past.nth(0)).toContainText('10:00–10:50 · Done');
     await expect(past.nth(1)).toContainText('Thursday 3 December');
     await expect(past.nth(1)).toContainText('Cancelled');
-    await expect(page.getByText(/your settings’ time zone/)).toHaveCount(0);
+    await expect(page.getByText(/as set in Me/)).toHaveCount(0);
   });
 
   test('shows five past sessions, then the rest on request', async ({ page }) => {
@@ -205,9 +205,9 @@ test.describe('client sessions @core', () => {
     await expect(next.getByRole('link', { name: 'Añadir al calendario' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Más adelante' })).toContainText('Cancelada');
     await expect(page.getByRole('region', { name: 'Sesiones pasadas' })).toContainText('Realizada');
-    // The zone by its name for people (the engine's: "hora oriental"), never its id, beside the times.
+    // The zone by its name for people (the engine's, "hora oriental") and its city, never its id.
     await expect(next.locator('.sessions-zone')).toHaveText(
-      /^Las horas están en la zona horaria de tus ajustes: [^/_]+\. Puedes cambiarla en Yo\.$/,
+      /^Las horas están en [^/_]+ \(New York\), según tus ajustes en Yo\.$/,
     );
   });
 
