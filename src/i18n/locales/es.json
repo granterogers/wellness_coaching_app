@@ -243,7 +243,11 @@
     "noneBookedBody": "Tu próxima sesión aparecerá aquí.",
     "emptyBody": "Cuando se reserve tu primera sesión, aparecerá aquí.",
     "dayWithYear": "{{day}} de {{year}}",
-    "withStatus": "{{first}} · {{second}}"
+    "withStatus": "{{first}} · {{second}}",
+    "book": "Reservar una sesión",
+    "bookAnother": "Reservar otra sesión",
+    "opensNewTab": "(se abre en una pestaña nueva)",
+    "changeHint": "Para cambiar o cancelar una sesión, usa el enlace de tu correo de Calendly."
   },
   "me": {
     "title": "Yo",

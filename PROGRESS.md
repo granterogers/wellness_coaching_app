@@ -412,10 +412,14 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       reschedules linked, unmatched list), `calendly-webhook` (HMAC) and `sync-calendly` (every 30
       minutes, subscription kept alive). The apply locks profile, then link, and leaves a deleted
       link's sessions alone
-- [ ] Phase 6.5b: the coach's booking-link setting and unmatched list (coach area), the client's Book /
-      Reschedule button (`my_booking_link`, name, email and `utm_content` pre-filled); change
-      `coach.sessions.intro`, which says bookings will show once Calendly is connected. Cancel the
-      Calendly booking too when coaching ends (today only the app's copy is cancelled)
+- [x] Phase 6.5b: the coach's Bookings page (`/coach/bookings`: the Calendly link, checked by the same
+      rule as Postgres in `src/shared/booking.ts`, whether bookings arrive, and the bookings to match);
+      the client's Book a session button on Sessions (the coach's link with their name, email and
+      client id as `utm_content`, in a new tab; primary only when nothing is booked, with where to
+      move or cancel once something is). Moving or cancelling stays in Calendly's own emails (the app
+      stores no reschedule links)
+- [ ] Phase 6.5c: cancel the Calendly booking too when coaching ends (today only the app's copy is
+      cancelled; needs the coach's token server-side, `POST /scheduled_events/{uuid}/cancellation`)
 - Before go-live (Calendly): deploy `calendly-webhook` and `sync-calendly`; Supabase secrets
   `CALENDLY_TOKEN` (the coach's personal access token, with users:read, event_types:read,
   webhooks:read, webhooks:write and scheduled_events:read if Calendly asks for scopes),

@@ -695,6 +695,54 @@
   .library > :not(.library-head) {
     max-inline-size: var(--measure-roster);
   }
+  /* Bookings: the link, then the bookings to match, a reading measure wide. */
+  .bookings {
+    display: grid;
+    gap: var(--space-8);
+    align-content: start;
+  }
+  .bookings > * {
+    max-inline-size: var(--measure);
+  }
+  .bookings-head,
+  .bookings-section,
+  .bookings-form {
+    display: grid;
+    gap: var(--space-3);
+  }
+  /* Three sizes on the page: the title, body (headings set in weight) and secondary lines. */
+  .bookings-heading {
+    font-weight: 600;
+  }
+  .bookings-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .bookings-list {
+    display: grid;
+  }
+  .bookings-item {
+    display: grid;
+    gap: var(--space-1);
+    padding-block: var(--space-4);
+    border-block-end: var(--hairline) solid var(--color-rule);
+  }
+  .bookings-who {
+    font-weight: 600;
+  }
+  .bookings-email,
+  .bookings-when {
+    color: var(--color-muted);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    overflow-wrap: anywhere;
+  }
+  .bookings .skeleton {
+    padding: 0;
+    background: none;
+  }
   /* Usage: one figure per row, read down the page. */
   .usage > * {
     max-inline-size: var(--measure);
@@ -901,14 +949,16 @@
   /* Shared states sit at the page's start, in its sizes. */
   .library .state,
   .library-editor .state,
-  .usage .state {
+  .usage .state,
+  .bookings .state {
     justify-items: start;
     text-align: start;
     padding-inline: 0;
   }
   .library .state-title,
   .library-editor .state-title,
-  .usage .state-title {
+  .usage .state-title,
+  .bookings .state-title {
     font-family: var(--font-sans);
     font-size: var(--text-body);
     line-height: var(--leading-body);
@@ -916,7 +966,8 @@
     font-weight: 600;
   }
   .library .state-body,
-  .usage .state-body {
+  .usage .state-body,
+  .bookings .state-body {
     font-size: var(--text-secondary);
     line-height: var(--leading-secondary);
   }
@@ -2579,6 +2630,16 @@
   @media (max-width: 40rem) {
     .sessions-next-actions .btn {
       flex: 1 1 auto;
+    }
+  }
+  .sessions-book {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-2);
+  }
+  @media (max-width: 40rem) {
+    .sessions-book {
+      justify-items: stretch;
     }
   }
   .sessions-none {

@@ -123,11 +123,34 @@ function SessionsLoaded({ data }: { data: SessionsData }) {
           <p className="sessions-zone">{t('sessions.noneBookedBody')}</p>
         </div>
       )}
+      {data.bookUrl && <BookSession url={data.bookUrl} first={!next} />}
       {later.length > 0 && (
         <SessionList id="sessions-later" title={t('sessions.later')} sessions={later} data={data} now={now} />
       )}
       {past.length > 0 && <PastList sessions={past} data={data} now={now} />}
     </main>
+  );
+}
+
+/**
+ * Booking with the coach in Calendly, in a new tab (the client's details already filled in). The
+ * main action only when nothing is booked; beside a booked session, a quieter one.
+ */
+function BookSession({ url, first }: { url: string; first: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <div className="sessions-book">
+      <a
+        className={`btn ${first ? 'btn-primary' : 'btn-secondary'}`}
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {t(first ? 'sessions.book' : 'sessions.bookAnother')}
+        <span className="sr-only"> {t('sessions.opensNewTab')}</span>
+      </a>
+      {!first && <p className="sessions-zone">{t('sessions.changeHint')}</p>}
+    </div>
   );
 }
 

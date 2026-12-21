@@ -9,6 +9,7 @@ import { CoachGate, toCoachSignIn } from './CoachGate';
 import { InviteForm } from './InviteForm';
 import { ClientBrief } from './client/ClientBrief';
 import { ClientDetail } from './client/ClientDetail';
+import { Bookings } from './bookings/Bookings';
 import { Library } from './library/Library';
 import { PracticeEditor } from './library/PracticeEditor';
 import { ProgrammeEditor } from './programme/ProgrammeEditor';
@@ -44,6 +45,9 @@ function CoachShell() {
           <NavLink to="/coach/library" className="coach-nav-link">
             {t('coach.nav.library')}
           </NavLink>
+          <NavLink to="/coach/bookings" className="coach-nav-link">
+            {t('coach.nav.bookings')}
+          </NavLink>
           <NavLink to="/coach/usage" className="coach-nav-link">
             {t('coach.nav.usage')}
           </NavLink>
@@ -60,6 +64,7 @@ function CoachShell() {
         <Route path="library" element={<Library />} />
         <Route path="library/new" element={<PracticeEditor />} />
         <Route path="library/:practiceId" element={<PracticeEditor />} />
+        <Route path="bookings" element={<Bookings />} />
         <Route path="usage" element={<Usage />} />
         <Route path="*" element={<NotFound />} />
       </Routes>

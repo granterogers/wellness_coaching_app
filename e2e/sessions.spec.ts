@@ -268,3 +268,55 @@ test.describe('client sessions @core', () => {
     await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
   });
 });
+
+test.describe('booking with the coach', () => {
+  const LINK = 'https://calendly.com/coach/session';
+
+  async function withLink(page: Page, rows: Row[], link: string | null) {
+    const opened = await open(page, rows);
+    await page.route(`${BACKEND}/rest/v1/rpc/my_booking_link*`, (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(link) }),
+    );
+    await page.reload();
+    return opened;
+  }
+
+  test('@core nothing booked: Book a session opens the coach’s link with the client’s details', async ({
+    page,
+  }) => {
+    await withLink(page, [], LINK);
+    const book = page.getByRole('link', { name: /^Book a session/ });
+    await expect(book).toHaveClass(/btn-primary/);
+    await expect(book).toHaveAttribute('target', '_blank');
+    await expect(book).toHaveAttribute('rel', 'noopener noreferrer');
+    const url = new URL((await book.getAttribute('href')) ?? '');
+    expect(url.origin + url.pathname).toBe(LINK);
+    expect(url.searchParams.get('name')).toBe('Ana López');
+    expect(url.searchParams.get('email')).toBe('ana@example.com');
+    expect(url.searchParams.get('utm_content')).toMatch(/^[0-9a-f-]{36}$/);
+    await expect(page.getByText('To move or cancel a session')).toHaveCount(0);
+  });
+
+  test('a session booked: a quieter Book another, and where to move or cancel', async ({ page }) => {
+    await withLink(page, sample(), LINK);
+    const book = page.getByRole('link', { name: /^Book another session/ });
+    await expect(book).toHaveClass(/btn-secondary/);
+    await expect(
+      page.getByText('To move or cancel a session, use the link in your Calendly email.'),
+    ).toBeVisible();
+    // Join stays the one primary action on the screen.
+    await expect(page.locator('.btn-primary')).toHaveCount(1);
+    await expect(page.locator('.btn-primary')).toHaveText('Join session');
+    expect(
+      (await new AxeBuilder({ page }).analyze()).violations.filter(
+        (v) => v.impact === 'serious' || v.impact === 'critical',
+      ),
+    ).toEqual([]);
+  });
+
+  test('no link (none set, or coaching not open): no Book button', async ({ page }) => {
+    await withLink(page, sample(), null);
+    await expect(page.getByRole('region', { name: 'Next session' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Book/ })).toHaveCount(0);
+  });
+});
