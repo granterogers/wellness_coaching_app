@@ -3,7 +3,7 @@
 -- which gets the token's client's own sessions to come and recent, nothing else. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(25);
+select plan(28);
 
 insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-0000000047a1', 'a@feed.example.test'),
@@ -47,6 +47,10 @@ select pg_temp.sess(6, interval '7 days', 'superseded', moved_from => 5);
 select pg_temp.sess(7, interval '8 days', moved_from => 6);                  -- in, as 5
 select pg_temp.sess(8, interval '-10 days', 'completed', coach => '47d0');   -- in: another coach's, coaching since ended
 select pg_temp.sess(9, interval '4 days', who => '47a2');                    -- B's
+select pg_temp.sess(10, interval '-90 days -20 minutes', 'completed');       -- in: ends 30 minutes inside 90 days
+select pg_temp.sess(11, interval '-90 days -60 minutes', 'completed');       -- out: ended 10 minutes before
+select pg_temp.sess(12, interval '-20 days', 'completed');                   -- in: completed, then
+select pg_temp.sess(13, interval '-19 days', moved_from => 12);              -- a booking naming it: its own UID
 set local session_replication_role = origin;
 
 create function pg_temp.login(who uuid) returns void language plpgsql as $$
@@ -133,8 +137,10 @@ select is((select count(*)::int from public.calendar_feeds f
              join pg_temp.tokens t on position(convert_to(t.token, 'UTF8') in f.token_hash) > 0), 0,
   'and not the token itself');
 
-select is(pg_temp.feed((select token from pg_temp.tokens where who = 'a1')), 'es: 2, 8, 1, 5',
+select is(pg_temp.feed((select token from pg_temp.tokens where who = 'a1')), 'es: 10, 2, 12, 13, 8, 1, 5',
   'the feed: the client''s scheduled and recent sessions with any coach, a moved one under its first id, in their language');
+select is((select count(distinct e ->> 'uid')::int from jsonb_array_elements(pg_temp.feed_json((select token from pg_temp.tokens where who = 'a1')) -> 'sessions') e),
+          7, 'no two events share a UID (a session still shown keeps its own id)');
 select is(pg_temp.try(format('select public.calendar_feed(%L)', (select token from pg_temp.tokens where who = 'a1')),
                      '00000000-0000-4000-8000-0000000047a1'), '42501', 'not even the client reads it through the API');
 
@@ -159,11 +165,11 @@ select pg_temp.login('00000000-0000-4000-8000-0000000047a1');
 insert into pg_temp.tokens values ('a1-new', public.create_my_calendar_feed());
 reset role;
 select is(pg_temp.feed((select token from pg_temp.tokens where who = 'a1')), 'none', 'a new link stops the old one');
-select is(pg_temp.feed((select token from pg_temp.tokens where who = 'a1-new')), 'es: 2, 8, 1, 5', 'and the new one works');
+select is(pg_temp.feed((select token from pg_temp.tokens where who = 'a1-new')), 'es: 10, 2, 12, 13, 8, 1, 5', 'and the new one works');
 
 select is(pg_temp.try('select public.revoke_my_calendar_feed()', '00000000-0000-4000-8000-0000000047c0'), 'ok',
   'turning a feed off touches only the caller''s own');
-select is(pg_temp.feed((select token from pg_temp.tokens where who = 'a1-new')), 'es: 2, 8, 1, 5', 'so A''s still works');
+select is(pg_temp.feed((select token from pg_temp.tokens where who = 'a1-new')), 'es: 10, 2, 12, 13, 8, 1, 5', 'so A''s still works');
 
 -- A session of A's naming one of B's as moved from (no such row can be written today): the chain
 -- stays within A's own sessions.
@@ -171,7 +177,7 @@ set local session_replication_role = replica;
 select pg_temp.sess(20, interval '10 days', 'superseded', who => '47a2');
 select pg_temp.sess(21, interval '11 days', moved_from => 20);
 set local session_replication_role = origin;
-select is(pg_temp.feed((select token from pg_temp.tokens where who = 'a1-new')), 'es: 2, 8, 1, 5, 21',
+select is(pg_temp.feed((select token from pg_temp.tokens where who = 'a1-new')), 'es: 10, 2, 12, 13, 8, 1, 5, 21',
   'a reschedule chain never names another client''s session');
 
 select pg_temp.login('00000000-0000-4000-8000-0000000047a1');
@@ -179,6 +185,21 @@ select public.revoke_my_calendar_feed();
 select ok(public.my_calendar_feed() is null, 'turned off');
 reset role;
 select is(pg_temp.feed((select token from pg_temp.tokens where who = 'a1-new')), 'none', 'and the link gives nothing');
+
+-- Over 500: B's 500 to come and 5 past; the feed keeps the 500 to come.
+set local session_replication_role = replica;
+insert into public.sessions (coach_id, client_id, starts_at, ends_at, status, source)
+select '00000000-0000-4000-8000-0000000047c0', '00000000-0000-4000-8000-0000000047a2',
+       now() + make_interval(hours => n * 6), now() + make_interval(hours => n * 6, mins => 50),
+       case when n < 0 then 'completed' else 'scheduled' end, 'manual'
+  from generate_series(-5, 499) n;
+set local session_replication_role = origin;
+select is((select jsonb_array_length(pg_temp.feed_json((select token from pg_temp.tokens where who = 'a2')) -> 'sessions')), 500,
+  'at most 500 events');
+select ok((select min((e ->> 'starts_at')::timestamptz) > now() - interval '1 hour'
+             from jsonb_array_elements(pg_temp.feed_json((select token from pg_temp.tokens where who = 'a2')) -> 'sessions') e),
+  'the latest: those to come before past ones');
+delete from public.sessions where client_id = '00000000-0000-4000-8000-0000000047a2' and id <> pg_temp.sid(9) and id <> pg_temp.sid(20);
 
 update public.sessions set status = 'cancelled' where id = pg_temp.sid(9);
 select is(pg_temp.feed((select token from pg_temp.tokens where who = 'a2')), 'en:', 'a feed with no sessions is an empty one, not an unknown one');

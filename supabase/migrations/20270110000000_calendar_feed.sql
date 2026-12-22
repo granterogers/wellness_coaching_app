@@ -98,23 +98,26 @@ as $$
   mine as (
     select s.* from public.sessions s join feed on feed.client_id = s.client_id
   ),
-  -- Each session's first ancestor in its reschedule chain (the client's own sessions only).
+  -- Each session's first ancestor in its reschedule chain: the client's own sessions only, and only
+  -- through sessions that were superseded (one still shown keeps its own id, so no two events share
+  -- a UID).
   chain (id, origin, depth) as (
     select m.id, m.id, 0 from mine m
     union all
     select c.id, m.rescheduled_from, c.depth + 1
       from chain c join mine m on m.id = c.origin
      where m.rescheduled_from is not null and c.depth < 50
-       and exists (select 1 from mine p where p.id = m.rescheduled_from)
+       and exists (select 1 from mine p where p.id = m.rescheduled_from and p.status = 'superseded')
   ),
   origin as (
     select distinct on (c.id) c.id, c.origin from chain c order by c.id, c.depth desc
   ),
+  -- At most 500: the latest (all those to come first, then the most recent past ones).
   shown as (
     select o.origin, m.starts_at, m.ends_at, m.meeting_url, m.id
       from mine m join origin o on o.id = m.id
      where m.status in ('scheduled', 'completed') and m.ends_at > now() - interval '90 days'
-     order by m.starts_at, m.id
+     order by m.starts_at desc, m.id desc
      limit 500
   )
   select jsonb_build_object(

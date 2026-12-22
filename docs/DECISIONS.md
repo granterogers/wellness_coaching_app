@@ -1077,10 +1077,13 @@ arrive with Calendly (6.5).
   replaced links all get the same 404. The function logs a step and a status, never the token
   (Supabase's own request logs, which only the project's owners see, may keep the path, token included).
 - What the feed holds is what the client reads in the app: their own sessions with any coach,
-  scheduled or completed, ending within the last 90 days or later (500 at most). Cancelled and
-  superseded sessions are left out, so a subscribed calendar drops them; each event's UID is the
-  first session of its reschedule chain (the app's "Add to calendar" file uses the same), so a moved
-  session moves. Titles are generic ("Coaching session · GR Wellness", or in Spanish), with the
+  scheduled or completed, ending within the last 90 days or later (at most 500: the latest, so those
+  to come before past ones). Cancelled and superseded sessions are left out, so a subscribed calendar
+  drops them; each event's UID is the first session of its reschedule chain, followed only through
+  superseded sessions (the app's "Add to calendar" file uses the same chain), so a moved session
+  moves, and a session still shown keeps its own id: no two events share a UID. (The app's file
+  follows the chain whatever the earlier session's status; they differ only for a booking naming a
+  session that was already completed, which Calendly isn't expected to send.) Titles are generic ("Coaching session · GR Wellness", or in Spanish), with the
   joining link when it is a plain https address. `Cache-Control: private, max-age=900`; the calendar
   asks for an hourly refresh.
 - Only clients have a feed (a coach's diary names clients). Calls are counted for the usage panel.

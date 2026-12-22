@@ -197,3 +197,13 @@ Deno.test('restFeed asks calendar_feed as the service role and checks the answer
     'feed 502',
   );
 });
+
+Deno.test('LOCATION is escaped text; URL is the address as it is', () => {
+  const ics = renderFeed(
+    { locale: 'en', sessions: [{ ...FEED.sessions[0]!, meeting_url: 'https://x.test/a,b;c\\d' }] },
+    NOW,
+  );
+  const lines = ics.split('\r\n');
+  assert(lines.includes('URL:https://x.test/a,b;c\\d'), 'URL unescaped');
+  assert(lines.includes('LOCATION:https://x.test/a\\,b\\;c\\\\d'), 'LOCATION escaped');
+});
