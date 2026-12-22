@@ -185,6 +185,8 @@ jobs:
         run: |
           export PUSH_RECEIVER_HOST="$(docker network inspect "supabase_network_wellness_coaching_app" --format '{{(index .IPAM.Config 0).Gateway}}')"
           echo "receiver host: $PUSH_RECEIVER_HOST"
+          # Two people past retention, for tests/retention_test.ts (pgTAP has already run).
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -q -f tests/retention_fixture.sql
           deno test --frozen --allow-net --allow-env tests/
       - name: Function logs
         if: failure()

@@ -480,6 +480,10 @@
     "session-reminders": {
       "verify_jwt": false,
     },
+    // retention too (daily, the same shared secret).
+    "retention": {
+      "verify_jwt": false,
+    },
     // Calendly signs its deliveries (HMAC over the raw body) instead of sending a JWT.
     "calendly-webhook": {
       "verify_jwt": false,

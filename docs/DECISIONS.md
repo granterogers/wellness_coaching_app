@@ -293,6 +293,12 @@ else may cost money without asking first.
   - **Client logs belong to the client, not to a link.** A former coach (ended link) still reads a
     client's new logs and voice notes, and can mark notes heard. Scope coach reads of logs to the
     coach whose link covers the date (as completions already are, through the programme).
+  - **Expired links of a client who stays** (retention, 2026-12-22). A client still coached, or with a
+    later link inside its 12 months, keeps every expired link, so that link's coach keeps reading
+    what an ended link shows. Deleting it as things stand would hide the client's own programmes from
+    them (`app.client_programmes` asks for a link with the programme's coach) while that coach still
+    reads them (`programmes_select_coach` checks only the coach). Scope programme reads to the link
+    first, then delete expired links daily.
   - **Re-inviting another coach's former client.** `invite_client` refuses only open links
     elsewhere, so a coach can re-invite someone whose link with another coach has ended. That
     brings back profile access, and the success reply echoes the person's own saved name and
@@ -1178,3 +1184,60 @@ still to come.
 - First run: 90.84% (3,437 mutants, ~5 minutes; 90.78% on a re-run). Lowest files: `time.ts` 84.7, `voice.ts` 84.2,
   `cadence.ts` 87.0.
 - The HTML and JSON reports are a workflow artifact, and the job summary lists each file's score.
+
+## 2026-12-22: Retention
+
+Brief §15: "all of a client's data 12 months after their programme ends, with an export reminder sent
+30 days before". The daily `retention` job (pg_cron at 02:43 UTC, then the Edge Function) carries it
+out. Postgres decides who is due (`app.retention_plan`); the function only sends and deletes.
+
+- **When the clock starts.** It starts from the end of coaching, the link's `ends_on`, not from a
+  programme's end date. A client between programmes is still being coached. An ended link expires
+  the day after 12 months from that date, in the client's own time zone (the link guard, which uses
+  the server's date, never runs here: the job deletes as the owner).
+- **What goes.**
+  - A client with no open link goes on the day their last link expires. The whole account goes
+    through the sign-in account's cascade, files first, as when the client deletes it themselves.
+  - Withdrawn invites expire 12 months after the local day they were sent. This closes "withdrawn
+    rows never expire" (2026-12-15).
+  - An account with no link at all (an invite the coach deleted) goes a week after it was made, as
+    does a sign-in account with no profile (an invite that failed half-way).
+  - A client with an open link (invited, active or paused), or a later link still inside its 12
+    months, keeps their account and every link. With one coach that can't happen: an ended client
+    can't be invited again (`invite_client` answers `ended`). Deleting just the expired link waits for
+    a second coach (see "Before a second coach account").
+  - The coach's account is never touched once it has its profile. The coach's sign-in account is made
+    in the dashboard, then `make-coach.sql` gives it the profile: SETUP says to do both the same day.
+    A smoke-test account needs a profile and an open link, or the job deletes it after a week.
+- **The reminder.**
+  - Only people who ever signed in get one. Someone who never did has no data of their own to
+    export.
+  - It is claimed first (`app.retention_reminders`), then confirmed once Resend accepted it. Only a
+    confirmed reminder starts the 30 days, so a lost answer, a run that dies, or a failed send never
+    lets an account go unwarned. A failed send gives the claim back; a claim never confirmed is taken
+    again 6 hours on, so the next day's run sends it again. That email names a later day (its own
+    idempotency key), and the later day is the one applied, so a client who got both is never
+    deleted earlier than either says.
+  - The account goes on the 30th of the client's own days after the confirmed reminder, the day the
+    email names. If the job finds an account already past its due day (for example on its first
+    run), the reminder goes now and the deletion 30 days later.
+  - At most 20 a day. Resend's free plan sends 100 emails a day, shared with sign-in codes, which a
+    reminded client needs to download their data; a backlog takes a few days.
+  - The email names the day and points to Me, then Download my data, and invites a reply
+    (`EMAIL_REPLY_TO`, set by the coach). **The coach to review the wording** with the privacy notice.
+  - An address Resend refuses for good keeps failing daily and the account stays. Nothing alerts the
+    coach yet (PROGRESS).
+- **Safety.**
+  - Before an account's files go, Postgres is asked whether it may still go, so an invite since the
+    claim keeps its voice notes. `retention_delete` then locks the sign-in account, then the profile
+    (the cascade's order), and checks again under the locks.
+  - The public functions read the database's clock only. The versions that take a time are in `app`,
+    for pgTAP, and no API role can call them, so a wrong runtime clock or a backdated call can't bring
+    a deletion forward.
+  - A deletion is refused while voice-note files remain (`profiles_keep_files`). The function removes
+    them through the Storage API, at most 20 pages per account a day.
+  - Logs carry counts only.
+- **Not covered.**
+  - An invite still open is never due. The coach withdraws it.
+  - Resend's log of sent emails and Auth's audit log follow their own retention (2026-12-15). Deleting
+    the sign-in account in SQL leaves no Auth audit entry.
