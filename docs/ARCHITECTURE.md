@@ -73,7 +73,9 @@ src/
 
 ## RLS model (summary; detail lands with the Phase 3/4 migrations)
 
-- Clients: full access to their own rows except coach-only tables.
+- Clients: full access to their own rows except coach-only tables. Programmes, their items and
+  practices are the coach's: a client reads their published ones only from a coach they have or had
+  (invited, active, paused or ended; not a withdrawn invite's, nor a deleted link's).
 - Coach: linked clients by status — invited or withdrawn (profile + status only; withdrawn only
   while no other coach has the person), active, paused, ended (read-only until retention, and no health data recorded after the link ended (`ended_at`, fixed when it ends); of the client's consents and settings, only the health-data and voice-note consents (whenever made) and the game settings kept on the link as it ended; a client who deletes their account takes it all with them). Writes programmes, items, practices, sessions and private notes (`coach_notes`: read only by the coach who wrote them, written while the link is open).
 - Sessions (`sessions`): the coach's diary, not health data (consent doesn't hide them). The client
