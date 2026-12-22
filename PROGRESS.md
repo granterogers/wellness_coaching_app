@@ -156,8 +156,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       (`my_account`), refuses the coach, removes the `{client_id}/` files with the client's own
       token, then deletes the auth user with the service key (every row goes by cascade); tested
       end to end against the local stack (export ⇒ delete ⇒ files gone, no sign-in)
-- [ ] Phase 7: turn off Auth's database audit log in production (it keeps a deleted client's email
-      and IP: DECISIONS), and check a deleted test client leaves nothing in `auth.*`
+- [ ] Coach, at production setup: turn off Auth's database audit log in the dashboard (it keeps a
+      deleted client's email and IP: DECISIONS; the Management API has no setting for it, checked
+      2026-12-22, SETUP step 2), and check a deleted test client leaves nothing in `auth.*`
 - [ ] Me: language flags (the brief asks for UK and Spanish flags; text labels for now, as the
       design bans emoji: hand-drawn SVG flags need the coach's go-ahead)
 - [x] Onboarding (`/welcome`): welcome with the coach's photo slot, name / language / reminder
@@ -200,7 +201,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Delete voice notes within 24 h of voice-note consent being withdrawn (brief §15): hourly
       pg_cron → `purge-voice-notes` (shared secret, no user token), files then rows; pgTAP +
       integration test
-- [ ] Deploy (Phase 7): per project, generate a random `CRON_SECRET` (≥ 32 chars), set it as a
+- [ ] Deploy (Phase 7). Done: `scripts/deploy/secrets.sh` makes the secret at the first deploy and
+      smoke.sql checks both exist. Still open: a POST with the secret answering 200, and the
+      recurring check below. Per project, generate a random `CRON_SECRET` (≥ 32 chars), set it as a
       function secret and in Vault as `cron_secret`, with `project_url`; until then the hourly job
       does nothing (it returns early without both). The release smoke checks both secrets exist and
       that a POST with the secret answers 200; a recurring check fails if a withdrawal over 2 h old
@@ -262,7 +265,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       Realtime). e2e `roster.spec.ts` (both languages, dark, axe, phone overflow, a routed
       WebSocket pulse). DECISIONS 2026-12-16. Next session column waits for Phase 6
 - [ ] Phase 7 deploy: turn off Realtime "Allow public access" in staging and production
-      (DECISIONS 2026-12-16, roster pulse)
+      (DECISIONS 2026-12-16, roster pulse). `scripts/deploy/realtime.ts` sets `private_only` each
+      deploy; a token without Realtime config write gets a warning naming the fix. Done once a
+      deploy logs "private channels only" for each project (staging's token may need the permission)
 - [x] Client detail, first slice (`src/coach/client`, logic in `src/shared/clientDetail.ts` with
       property tests): the roster links to `/coach/clients/:id`; twelve weeks of practice as a
       heatmap table (each day in words), a feeling line with programme start/change/end marks,
@@ -277,7 +282,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       download when the browser can't play it; pgTAP, fuzz, Deno unit + integration, e2e)
 - [x] Voice player asks the browser first (`canPlayType`): a note it says it can't play shows
       "This browser can't play it" and the download at once, with no Play and nothing fetched
-- [ ] Phase 7 deploy: `supabase functions deploy voice-note-url` with the other functions
+- [x] Phase 7 deploy: `supabase functions deploy voice-note-url` with the other functions (deployed
+      by name with the rest; the staging smoke test found it, 2026-12-22)
 - [ ] Voice player on real Safari (macOS and iPad): Play after the URL fetch still plays (the tap
       primes the element with `load()`); a WebM note offers the download
 - [x] Client detail: private coach notes (`coach_notes`: only the writing coach reads them while
@@ -464,7 +470,7 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       loads); the calendar section's own read (a one-line placeholder until it lands) and progress
       grow when they arrive, moving Sign out and Delete account. Me also uses four type sizes
       (helper lines at 15)
-- [ ] Bundle headroom: the initial client JS is 169.7 of 170 KB (0.3 KB left; the budget may only
+- [x] Bundle headroom (done in PR #94: 154.9 of 170 KB): the initial client JS was 169.7 of 170 KB (0.3 KB left; the budget may only
       get stricter). Making Week, Sessions and Me lazy frees 8.6 KB but broke opening Me offline on a first visit (before the service worker has
       precached the chunks; `points.spec.ts` "a tick made offline counts at once"); new client
       sections load lazily with their own strings until a better split is found
@@ -583,9 +589,7 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       so on an iPhone browser (not the installed app, whose service worker serves the code) Try
       again can't recover until the app is reopened. The idle prefetch makes it rare; a fix would
       need the chunk URLs to re-fetch with `cache: 'reload'` before reloading
-- [ ] Update prompt, two windows open: vite-plugin-pwa reloads every window that showed the prompt
-      when one taps Refresh, so the other loses typing in progress (a reflection being written)
-- [ ] Bundle headroom: initial client JS 170.0 / 170 KB; the next client feature needs a split first
+- [x] Bundle headroom: initial client JS was 170.0 / 170 KB (PR #94 split it: 154.9 KB)
 - [x] Update prompt, two windows open: only the window where Refresh was tapped reloads; another
       keeps its page and what is being typed, and offers Refresh again, which reloads it
       (`newVersionInControl` through vite-plugin-pwa's `onNeedReload`; unit tests, e2e two windows)

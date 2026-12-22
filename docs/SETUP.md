@@ -9,6 +9,9 @@ _Status: steps are written out in full as each phase reaches them._
 1. **Cloudflare account + Pages project** (needed for PR previews, Phase 1).
 2. **Supabase account with `prod` and `staging` projects in London** (Phase 3). Claude sets the scheduled
    jobs' shared secret (`CRON_SECRET` and its Vault copy) itself at deploy; nothing for you to do.
+   In `prod` only, once: turn off Auth's audit log in the database (Authentication → the audit log
+   setting, "Disable writing auth audit logs to project database" or its current name). It would keep
+   a deleted client's email and IP address; there is no API for it, so the deploy can't do it.
 3. **Resend + DNS records at GoDaddy for `mail.grantrogerswellness.com`** (Phase 3). The
    `invite-client` function then needs the Supabase secrets `RESEND_API_KEY` and, optionally,
    `EMAIL_REPLY_TO` (where client replies go); Claude sets `APP_URL` and `EMAIL_FROM`.
@@ -97,7 +100,9 @@ _Status: steps are written out in full as each phase reaches them._
       touches production (other releases queue behind it meanwhile). Then, in each environment:
       - Environment secrets: `SUPABASE_ACCESS_TOKEN` (that environment's token; one limited to its
         project works, with read and write on Project settings, Auth config, Edge Functions and Edge
-        function secrets, as staging's is), `SUPABASE_DB_URL`
+        function secrets, as staging's is, plus **Realtime config** read and write so the deploy can
+        turn off Realtime's public access; without it the deploy warns and you turn off "Allow public
+        access" yourself in Realtime → Settings), `SUPABASE_DB_URL`
         (that project's pooler URI), `SUPABASE_ANON_KEY` (its publishable key),
         `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `RESEND_API_KEY`, `VAPID_KEYS_JWK`; and when
         you have them, `EMAIL_REPLY_TO`, `CALENDLY_TOKEN`, `CALENDLY_SIGNING_KEY` and
