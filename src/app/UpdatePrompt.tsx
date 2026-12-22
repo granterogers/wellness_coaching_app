@@ -5,8 +5,8 @@ import { pendingUpdate, UPDATE_READY } from './update';
 /**
  * "A fresh version is ready" (ARCHITECTURE: `registerType: 'prompt'` + update toast). Refresh lets
  * the waiting version take over and reloads (writes still to send are kept on the device); Later
- * hides it until the next version, or the app's next start, which also brings the new version in
- * once every window has closed. At the foot, stacked above Today's undo so neither hides the other.
+ * hides it until the next version, the app's next start, or another window applying this one (this
+ * window's code is then out of date, and Refresh just reloads it). At the foot, stacked above Today's undo so neither hides the other.
  */
 export function UpdatePrompt() {
   const { t } = useTranslation();

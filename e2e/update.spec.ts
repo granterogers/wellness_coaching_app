@@ -121,6 +121,8 @@ test.describe('app update @core', () => {
       await blockBackend(other);
       await routeTodayReads(other);
       await other.goto(`${origin}/today`);
+      // Its registration (and its listener for a new version) is in place before one arrives.
+      await other.waitForLoadState('networkidle');
       expect(await other.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
 
       state.release = 2;
@@ -158,9 +160,11 @@ test.describe('app update @core', () => {
       expect(await other.evaluate(() => (window as unknown as { kept?: boolean }).kept)).toBe(true);
       await expect(other.locator('#draft')).toHaveValue('Half a reflection');
       await expect(otherRefresh).toBeEnabled();
-      // Its Refresh now just reloads it.
+      // Its Refresh now just reloads it: at once, not after the takeover's fallback (3 s).
       await otherRefresh.click();
-      await other.waitForFunction(() => !(window as unknown as { kept?: boolean }).kept);
+      await other.waitForFunction(() => !(window as unknown as { kept?: boolean }).kept, undefined, {
+        timeout: 1500,
+      });
       await expect(other.getByRole('heading', { level: 1 })).toBeVisible();
       await expect(otherRefresh).toBeHidden();
     } finally {
