@@ -576,6 +576,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       2026-12-22
 - [ ] Coach: SETUP step 10 (Pages projects, tokens, `staging` and `production` environments); then
       Claude runs the first staging deploy by hand
+- [x] Update prompt: Refresh reloads after 3 s if the new version hasn't taken over (Chromium can
+      hold the takeover while the page keeps the old worker busy; e2e/update.spec.ts failed about
+      one run in twenty under load, and the worker stayed waiting after SKIP_WAITING arrived)
 - [ ] PR previews (1.7) and the styleguide preview: `wrangler pages deploy --branch=pr-<n>` to
       `grw-staging` from ci.yml, once the Cloudflare secrets exist
 
