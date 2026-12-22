@@ -567,7 +567,10 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Update prompt: "A fresh version is ready · Refresh · Later" at the foot of every screen
       (stacked above Today's undo) when a new service worker waits (`src/app/UpdatePrompt.tsx`); e2e `update.spec.ts` serves a second release
       on its own origin and checks it waits, then takes over on Refresh
-- [ ] Bundle headroom: initial client JS 170.0 / 170 KB; the next client feature needs a split first
+- [x] Bundle headroom: Week, Sessions, Me and Join load when opened (Today ships with the app), and
+      the shell fetches the three tabs once idle, so they open offline even on a first visit; initial
+      client JS 170.0 → 154.8 / 170 KB. A screen whose code can't load shows a calm error with a
+      reload (`RouteError`, the router's error element), which also covers a failed lazy chunk
 - [ ] Update prompt, two windows open: vite-plugin-pwa reloads every window that showed the prompt
       when one taps Refresh, so the other loses typing in progress (a reflection being written)
 - [x] Release deploys (brief §20.2): `deploy.yml` per environment (backup, migrations, Vault and

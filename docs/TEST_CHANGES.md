@@ -308,3 +308,9 @@ false })` gives a client who hasn't been through it. No test or assertion change
 - 2026-12-21 · `e2e/client-detail.spec.ts` (PR `claude/coach-sessions-ui`). The helper that opens a
   client's page also returns the fake sessions back end it sets up (`sessions` added to its return
   object: one changed line), for the new sessions tests. Every existing test and assertion unchanged.
+- 2026-12-22 · `e2e/client-detail.spec.ts` (PR `claude/bundle-split`). "a private note on a session:
+  added, changed, then deleted by saving it empty" checked once that the first "Note saved." had been
+  replaced, right after the list showed the new note. The list updates when its refetch lands and the
+  announcement comes just after, so the check could run in between: it passed on timing alone, and
+  failed 3 times in 5 once the tabs loaded on demand. It now waits for the replacement (one changed
+  line becomes `expect.poll`); the assertion is unchanged.
