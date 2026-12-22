@@ -38,6 +38,10 @@ export interface Check {
 }
 
 const trim = (u: string) => u.replace(/\/+$/, '');
+/** What supabase-js sends with `functions.invoke` (a JSON body, no region, no tracing). */
+export const PREFLIGHT_HEADERS = ['authorization', 'apikey', 'content-type', 'x-client-info'];
+const listed = (h: string | null) => (h ?? '').split(',').map((x) => x.trim().toLowerCase());
+const loopback = (u: string) => ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(u).hostname);
 
 export async function smoke(o: SmokeOptions): Promise<Check[]> {
   const get = o.fetch ?? fetch;
@@ -131,14 +135,19 @@ export async function smoke(o: SmokeOptions): Promise<Check[]> {
         headers: {
           origin,
           'access-control-request-method': 'POST',
-          'access-control-request-headers': 'authorization, apikey, content-type, x-client-info',
+          'access-control-request-headers': PREFLIGHT_HEADERS.join(', '),
         },
       });
+      // The function allows the app's origin itself. Only a local gateway answers `*` for it, and
+      // `*` never covers Authorization in the allowed headers, so each header must be named.
       const allowed = res.headers.get('access-control-allow-origin');
+      const headers = listed(res.headers.get('access-control-allow-headers'));
+      const missing = PREFLIGHT_HEADERS.filter((h) => !headers.includes(h));
+      const post = listed(res.headers.get('access-control-allow-methods')).includes('post');
       check(
         `function ${f.name}: the app's preflight is allowed`,
-        res.ok && (allowed === origin || allowed === '*'),
-        `HTTP ${String(res.status)}, allowed origin ${allowed ?? 'none'}`,
+        res.ok && (allowed === origin || (allowed === '*' && loopback(sb))) && missing.length === 0 && post,
+        `HTTP ${String(res.status)}, allowed origin ${allowed ?? 'none'}, missing headers ${missing.join(' ') || 'none'}, POST ${post ? 'allowed' : 'not allowed'}`,
       );
     });
   }

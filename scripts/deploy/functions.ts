@@ -13,8 +13,8 @@ export interface DeployedFunction {
   calendly?: true;
   /**
    * Called from the app in a browser (with the user's token): the browser's preflight carries no
-   * token, so the gateway must let it through or answer it, allowing the app's origin (the function
-   * allows APP_URL's; the local gateway answers `*` itself).
+   * token, so the gateway must let it through and the function allow the app's origin (APP_URL's),
+   * its headers and POST. The local gateway answers preflights itself (`*`).
    */
   browser?: true;
 }

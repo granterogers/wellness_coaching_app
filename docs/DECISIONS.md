@@ -1515,8 +1515,10 @@ or run by hand), with `docs/RELEASE.md` as the runbook.
   to one Pages project, so both environments accept only `main`. The cron secret is masked in the log
   and psql runs with terse errors, which don't echo statements.
 - **The browser's preflight is checked** for the three functions the app calls with the user's
-  token (invite-client, delete-account, voice-note-url): from the app's origin, it must succeed and
-  allow that origin (or `*`, which the local gateway answers itself). Their token-less 401 comes from
+  token (invite-client, delete-account, voice-note-url): from the app's origin, with exactly the
+  headers supabase-js sends, it must succeed, allow that origin, name each header (`*` never covers
+  Authorization) and allow POST. `*` for the origin passes only against a local gateway, which
+  answers preflights itself; hosted, it would mean our function didn't answer. Their token-less 401 comes from
   the gateway, so whether they start shows only on a real call: the first staging deploy includes one
   by hand (RELEASE.md).
 - **The smoke test uses no one's account**: the publishable key and unauthenticated requests only. It
