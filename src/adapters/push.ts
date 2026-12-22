@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { isPushRenewed } from '@/shared/push';
+import { isPushRenewed, renewedFrom } from '@/shared/push';
 import { forget, owner, PUSH_CHANGED, setOwner, withTimeout } from './push-device';
 
 export { forgetThisDevice } from './push-device';
@@ -198,31 +198,44 @@ export function turnOffPush(): Promise<boolean> {
  */
 export function resyncIfRenewed(message: unknown, userId: string | null): Promise<void> {
   if (!isPushRenewed(message)) return Promise.resolve();
-  syncedFor = null;
-  return syncPush(userId);
+  return syncPush(userId, { replaced: renewedFrom(message) });
 }
 
 /**
  * Opening the app with reminders on saves the subscription again: the browser may have renewed it,
  * another account may have saved it in between, or the app's key changed (then it subscribes
- * afresh). A subscription someone else turned on here is dropped instead. Quiet; once per person per
- * page load, counted only once the server has it.
+ * afresh; or the browser dropped it, and then it subscribes again for the person who turned it on:
+ * permission is already given, so nothing asks). A subscription someone else turned on here is dropped
+ * instead. Quiet; once per person per page load, counted only once the server has it. `renewal`: the
+ * service worker renewed it, so it is saved again even if this page saved one already (decided in
+ * turn, so a renewal during the first save isn't lost), and the address it replaced is forgotten once
+ * the new one is saved.
  */
-export function syncPush(userId: string | null): Promise<void> {
+export function syncPush(userId: string | null, renewal?: { replaced: string | null }): Promise<void> {
   return serial(async () => {
-    if (!userId || syncedFor === userId || !supported() || Notification.permission !== 'granted') return;
+    if (
+      !userId ||
+      (!renewal && syncedFor === userId) ||
+      !supported() ||
+      Notification.permission !== 'granted'
+    )
+      return;
     const reg = await registration();
     const key = vapidKey();
     const sub = reg ? await reg.pushManager.getSubscription().catch(() => null) : null;
-    if (!reg || !key || !sub) return;
-    if (owner() !== userId) {
+    if (!reg || !key) return;
+    const mine = owner() === userId;
+    if (!sub && !mine) return;
+    if (sub && !mine) {
       // Not this person's: the browser drops it (the push service then tells the server it's gone).
       await sub.unsubscribe().catch(() => false);
       return;
     }
     try {
-      if ((await save(madeWithKey(sub, key) ? sub : await subscribe(reg, key))) === 'saved')
-        syncedFor = userId;
+      const now = sub && madeWithKey(sub, key) ? sub : await subscribe(reg, key);
+      if ((await save(now)) !== 'saved') return;
+      syncedFor = userId;
+      if (renewal?.replaced && renewal.replaced !== now.endpoint) await forget(renewal.replaced);
     } catch {
       // Offline or no answer: the next open tries again.
     }

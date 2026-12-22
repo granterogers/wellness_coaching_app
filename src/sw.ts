@@ -6,9 +6,9 @@ import { ExpirationPlugin } from 'workbox-expiration';
 import type { WorkboxPlugin } from 'workbox-core';
 import {
   notificationFor,
-  PUSH_RENEWED,
-  renewPushSubscription,
+  onSubscriptionChange,
   sameOriginUrl,
+  vapidKeyBytes,
   windowForTap,
 } from './shared/push';
 
@@ -64,7 +64,7 @@ self.addEventListener('push', (event) => {
 });
 
 // The browser renewed or dropped the subscription (it can do either at any time): a dropped one is
-// replaced with the same key, and open windows save it at once; with none open, the next open does
+// replaced with the app's key, and open windows save it at once; with none open, the next open does
 // (ClientShell's sync), as saving needs the person signed in.
 interface PushSubscriptionChange extends ExtendableEvent {
   readonly oldSubscription: PushSubscription | null;
@@ -74,16 +74,15 @@ self.addEventListener('pushsubscriptionchange', (event: Event) => {
   const change = event as PushSubscriptionChange;
   change.waitUntil(
     (async () => {
-      if (
-        !(await renewPushSubscription(
-          self.registration.pushManager,
-          change.oldSubscription,
-          change.newSubscription,
-        ))
-      )
-        return;
-      for (const client of await self.clients.matchAll({ type: 'window' }))
-        client.postMessage({ type: PUSH_RENEWED });
+      await onSubscriptionChange(
+        {
+          manager: self.registration.pushManager,
+          windows: () => self.clients.matchAll({ type: 'window', includeUncontrolled: true }),
+        },
+        change.oldSubscription,
+        change.newSubscription,
+        vapidKeyBytes(import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined),
+      );
     })().catch(() => undefined),
   );
 });

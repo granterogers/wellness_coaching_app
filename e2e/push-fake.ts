@@ -89,6 +89,15 @@ export async function fakePush(page: Page, options: FakeOptions = {}): Promise<s
       // A subscription made with an old key has its own address (a new one gets ENDPOINT).
       if (subscribed)
         current = oldKey ? subscription(bytes(65, 9), `${endpoint}-old`) : subscription(keyBytes(vapid));
+      // The browser renewing the subscription (a new address) or dropping it, as the service worker sees.
+      Object.assign(window, {
+        __pushRenew: (at: string) => {
+          current = subscription(keyBytes(vapid), at);
+        },
+        __pushDrop: () => {
+          current = null;
+        },
+      });
       const registration = {
         active: {},
         pushManager: {

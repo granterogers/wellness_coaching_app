@@ -100,28 +100,66 @@ export function isPushRenewed(data: unknown): boolean {
   return typeof data === 'object' && data !== null && (data as { type?: unknown }).type === PUSH_RENEWED;
 }
 
+/** The address the renewed subscription replaced, from the service worker's message (or null). */
+export function renewedFrom(data: unknown): string | null {
+  if (!isPushRenewed(data)) return null;
+  const old = (data as { old?: unknown }).old;
+  return typeof old === 'string' && old.startsWith('https://') ? old : null;
+}
+
+/** A public VAPID key (base64url, an uncompressed P-256 point) as bytes, or null if it isn't one. */
+export function vapidKeyBytes(text: string | undefined): ArrayBuffer | null {
+  if (!text || !/^B[A-Za-z0-9_-]{86}$/.test(text)) return null;
+  const raw = atob(text.replace(/-/g, '+').replace(/_/g, '/'));
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out.buffer;
+}
+
 interface SubscriptionSeen {
+  endpoint?: string;
   options: { applicationServerKey: ArrayBuffer | null };
 }
 
 /**
  * `pushsubscriptionchange`: the browser renewed the subscription (`renewed` is the new one) or
- * dropped it (`renewed` null). A dropped one is replaced with the same key, so reminders keep coming
- * once a window saves it (the service worker can't: saving needs the person signed in). True when
- * there is a subscription for a window to save.
+ * dropped it (`renewed` null). A dropped one is replaced, with the app's own key (`appKey`, so a
+ * rotated key is picked up) or else the old one's, so reminders keep coming once a window saves it
+ * (the service worker can't: saving needs the person signed in). True when there is a subscription
+ * for a window to save.
  */
 export async function renewPushSubscription(
   manager: { subscribe(options: PushSubscriptionOptionsInit): Promise<unknown> },
   old: SubscriptionSeen | null,
   renewed: unknown,
+  appKey: ArrayBuffer | null = null,
 ): Promise<boolean> {
   if (renewed) return true;
-  const key = old?.options.applicationServerKey;
-  if (!key) return false; // nothing to go on: the next open with reminders on asks again
+  const key = appKey ?? old?.options.applicationServerKey;
+  // Nothing to go on: the next open with reminders on subscribes again (syncPush).
+  if (!key) return false;
   try {
     await manager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
     return true;
   } catch {
     return false;
   }
+}
+
+/**
+ * The service worker's whole answer to `pushsubscriptionchange`: renew, then tell every window,
+ * controlled or not, naming the address replaced so the server can forget it once the new one is saved.
+ */
+export async function onSubscriptionChange(
+  deps: {
+    manager: { subscribe(options: PushSubscriptionOptionsInit): Promise<unknown> };
+    windows(): Promise<readonly { postMessage(message: unknown): void }[]>;
+  },
+  old: SubscriptionSeen | null,
+  renewed: unknown,
+  appKey: ArrayBuffer | null,
+): Promise<void> {
+  if (!(await renewPushSubscription(deps.manager, old, renewed, appKey))) return;
+  const message = { type: PUSH_RENEWED, old: old?.endpoint ?? null };
+  for (const client of await deps.windows()) client.postMessage(message);
 }
