@@ -115,6 +115,7 @@ Deno.test('one run reminds R2 and deletes R1 with their files; seeded accounts s
       assertStringIncludes(email.body.text, 'borraremos tu cuenta');
       assertStringIncludes(email.body.text, '/me');
       assert(email.idem?.startsWith(`retention/${R2}/`), email.idem ?? 'no key');
+      assertStringIncludes(email.body.text, 'Descargar mis datos');
     });
 
     await t.step("R1's file and account are gone; R2 and the seed stay", async () => {

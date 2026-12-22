@@ -1206,15 +1206,18 @@ out. Postgres decides who is due (`app.retention_plan`); the function only sends
     months, keeps their account and every link. With one coach that can't happen: an ended client
     can't be invited again (`invite_client` answers `ended`). Deleting just the expired link waits for
     a second coach (see "Before a second coach account").
-  - The coach's account is never touched.
+  - The coach's account is never touched once it has its profile. The coach's sign-in account is made
+    in the dashboard, then `make-coach.sql` gives it the profile: SETUP says to do both the same day.
+    A smoke-test account needs a profile and an open link, or the job deletes it after a week.
 - **The reminder.**
   - Only people who ever signed in get one. Someone who never did has no data of their own to
     export.
   - It is claimed first (`app.retention_reminders`), then confirmed once Resend accepted it. Only a
     confirmed reminder starts the 30 days, so a lost answer, a run that dies, or a failed send never
     lets an account go unwarned. A failed send gives the claim back; a claim never confirmed is taken
-    again 6 hours on, so the next day's run sends it again (the same idempotency key within Resend's
-    24 hours).
+    again 6 hours on, so the next day's run sends it again. That email names a later day (its own
+    idempotency key), and the later day is the one applied, so a client who got both is never
+    deleted earlier than either says.
   - The account goes on the 30th of the client's own days after the confirmed reminder, the day the
     email names. If the job finds an account already past its due day (for example on its first
     run), the reminder goes now and the deletion 30 days later.

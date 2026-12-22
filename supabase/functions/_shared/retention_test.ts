@@ -100,7 +100,7 @@ Deno.test('the reminder names the day, how to get a copy, and links to Me', () =
   assertStringIncludes(e.text, 'https://app.example.test/me');
   assertStringIncludes(e.html, 'href="https://app.example.test/me"');
   assertStringIncludes(e.html, '<html lang="en">');
-  assertEquals(e.idempotencyKey, `retention/${A}/2027-01-10`);
+  assertEquals(e.idempotencyKey, `retention/${A}/2027-01-10/2027-02-09`);
   // Never guilt-inducing: no "warning", no "final"; and no promise the app can't keep.
   assert(!/warning|final|last chance|start coaching again/i.test(e.text));
   assertStringIncludes(e.text, 'reply to this email');
@@ -204,6 +204,17 @@ Deno.test('files that never go stop after a bounded number of pages', async () =
   const r = await runRetention(f.deps, APP);
   assertEquals(r.failed, 1);
   assertEquals(pages, MAX_FILE_PAGES + 1);
+  assert(!f.log.includes(`delete ${A}`));
+});
+
+Deno.test('removing files stops at the time limit', async () => {
+  const f = fakes([del(A)]);
+  f.deps.removeFiles = () => {
+    f.tick(HARD_LIMIT_MS);
+    return Promise.resolve();
+  };
+  const r = await runRetention(f.deps, APP);
+  assertEquals(r.failed, 1);
   assert(!f.log.includes(`delete ${A}`));
 });
 

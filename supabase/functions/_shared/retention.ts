@@ -97,8 +97,8 @@ const COPY = {
     subject: 'Your Grant Rogers Wellness data',
     greeting: (name: string) => `Hi ${name},`,
     ended: (date: string) =>
-      `We only keep your records for a set time after coaching ends. On ${date}, we’ll delete your account and everything in it: your practices, moods, notes and voice notes.`,
-    copy: 'If you’d like a copy first, open the app and go to Me, then Download my data.',
+      `We only keep your records for a limited time. On ${date}, we’ll delete your account and everything in it: your practices, moods, notes and voice notes.`,
+    copy: 'If you’d like a copy first, open the app, go to Me and tap Download my data.',
     stays: 'Any questions? Just reply to this email.',
     open: 'Open the app',
   },
@@ -106,8 +106,8 @@ const COPY = {
     subject: 'Tus datos de Grant Rogers Wellness',
     greeting: (name: string) => `Hola, ${name}:`,
     ended: (date: string) =>
-      `Solo guardamos tus datos durante un tiempo después de terminar el coaching. El ${date} borraremos tu cuenta y todo lo que contiene: tus prácticas, estados de ánimo, notas y notas de voz.`,
-    copy: 'Si quieres una copia antes, abre la app y ve a Yo y luego a Descargar mis datos.',
+      `Solo guardamos tus datos durante un tiempo limitado. El ${date} borraremos tu cuenta y todo lo que contiene: tus prácticas, estados de ánimo, notas y notas de voz.`,
+    copy: 'Si quieres una copia antes, abre la app, entra en «Yo» y toca «Descargar mis datos».',
     stays: '¿Tienes alguna pregunta? Responde a este correo.',
     open: 'Abrir la app',
   },
@@ -160,8 +160,9 @@ ${p(escapeHtml(c.stays), COLOURS.muted)}
     subject: c.subject,
     text,
     html,
-    // One reminder per account and due day: a retried send within Resend's 24 hours goes once.
-    idempotencyKey: `retention/${row.user_id}/${row.due_on}`,
+    // A retried send of the same email within Resend's 24 hours goes once; a reminder sent again
+    // on a later day names a later date, so it is a new email with its own key.
+    idempotencyKey: `retention/${row.user_id}/${row.due_on}/${row.delete_on}`,
   };
 }
 
@@ -236,7 +237,8 @@ export async function runRetention(deps: RetentionDeps, appUrl: string): Promise
       for (;;) {
         const files = await deps.listFiles(id);
         if (files.length === 0) break;
-        if (++pages > MAX_FILE_PAGES) throw new Error('too many files');
+        // Within the run's time too: what's left waits for tomorrow.
+        if (++pages > MAX_FILE_PAGES || late()) throw new Error('too many files');
         await deps.removeFiles(files);
       }
       if (await deps.deleteAccount(id)) result.deleted++;
