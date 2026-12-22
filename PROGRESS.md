@@ -509,9 +509,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       `src/shared/simulation.test.ts` (full lane's pgTAP; unit tests, so the fast lane too; a few
       seconds each); DECISIONS 2026-12-22
 - [x] Wire `heavy.yml` into the release run with the deploy jobs
-- [ ] 030's oracle lets a client read a programme whatever its link (it checks only owner and not
-      draft), and no fixture has a published programme under a withdrawn or deleted link: add the
-      link test and such a fixture (049 and 018 cover it today)
+- [x] 030's oracle now lets a client read a programme (and its items) only from a coach they have or
+      had, with fixtures for a published programme under a withdrawn invite and under a deleted link
+      (the old rule fails the clients' read control on them)
 - [x] Coach-side health-data read policies (completions, feedback, rest days, reflections,
       screenings) ask `app.coach_open_health_clients()` (open links with consent, once per statement)
       before the row-by-row `app.coach_reads_health`: the roster for 50 clients with four weeks of
@@ -580,6 +580,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       proposes updates to the three pinned third-party actions (monthly, one PR)
 - [ ] First staging deploy: invite a test client, play a voice note, delete the account by hand
       (RELEASE.md), since the smoke test can't show the token-checked functions start
+- [ ] Coach decision: after an invite is withdrawn or a link deleted, the client no longer reads that
+      coach's programmes, so their data export keeps ticks pointing at items it doesn't list
+      (rls-auditor, PR #101). Keep as is, or let clients keep reading programmes they practised?
 - [ ] PR previews (1.7) and the styleguide preview: `wrangler pages deploy --branch=pr-<n>` to
       `grw-staging` from ci.yml, once the Cloudflare secrets exist
 
