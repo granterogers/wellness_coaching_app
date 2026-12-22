@@ -83,6 +83,20 @@ insert into public.programme_items (id, programme_id, practice_id, cadence, vali
 insert into public.completions (client_id, programme_item_id, scheduled_for, tz, status, completed_at, client_generated_id)
 values ('11111111-1111-4111-8111-000000000101', '00000000-0000-4000-8000-0000000030d2', '2025-02-03', 'UTC', 'done',
         '2025-02-03 08:00Z', gen_random_uuid());
+-- Published programmes a client may no longer read: C2's for Sam, from before C2 withdrew the invite,
+-- and C2's for B0, whose link (an invite) was deleted. Clients read programmes only from coaches they
+-- have or had. (The coach still reads what they wrote; dated in 2025, so the read RPCs, which show a
+-- coach the days their own programmes had due, have nothing to say about these clients now.)
+insert into public.programmes (id, coach_id, client_id, title, starts_on, ends_on, status) values
+  ('00000000-0000-4000-8000-0000000030e3', '00000000-0000-4000-8000-0000000030c2', '11111111-1111-4111-8111-000000000103',
+   'Withdrawn', '2025-01-06', '2025-03-30', 'ended'),
+  ('00000000-0000-4000-8000-0000000030e4', '00000000-0000-4000-8000-0000000030c2', '00000000-0000-4000-8000-0000000030b0',
+   'Deleted', '2025-01-06', '2025-03-30', 'ended');
+insert into public.programme_items (id, programme_id, practice_id, cadence, valid_from) values
+  ('00000000-0000-4000-8000-0000000030d3', '00000000-0000-4000-8000-0000000030e3', '00000000-0000-4000-8000-0000000030f2',
+   'daily', '2025-01-06'),
+  ('00000000-0000-4000-8000-0000000030d4', '00000000-0000-4000-8000-0000000030e4', '00000000-0000-4000-8000-0000000030f2',
+   'daily', '2025-01-06');
 -- A draft programme of C1's for B0 with no ticks, and a practice nobody uses: what the coach may
 -- delete (ticks keep items, programmes and practices in use).
 insert into public.practices (id, coach_id, type, title_en, title_es, duration_min) values
@@ -260,12 +274,16 @@ begin
                       where i.practice_id = (f.row_data ->> 'id')::uuid and p.client_id = a.id and p.status <> 'draft'
                         and pg_temp.link(p.coach_id, a.id) in ('invited', 'active', 'paused', 'ended'));
     end if;
+    -- Their own published programmes (drafts are the coach's until published), from coaches they
+    -- have or had: not a withdrawn invite's, nor a deleted link's.
     if f.rel = 'public.programmes' then
-      return f.owner = a.id and f.row_data ->> 'status' <> 'draft'; -- drafts are the coach's until published
+      return f.owner = a.id and f.row_data ->> 'status' <> 'draft'
+         and pg_temp.link(f.coach, a.id) in ('invited', 'active', 'paused', 'ended');
     end if;
     if f.rel = 'public.programme_items' then
       return f.owner = a.id and exists (select 1 from public.programmes p
-                                         where p.id = (f.row_data ->> 'programme_id')::uuid and p.status <> 'draft');
+                                         where p.id = (f.row_data ->> 'programme_id')::uuid and p.status <> 'draft'
+                                           and pg_temp.link(p.coach_id, a.id) in ('invited', 'active', 'paused', 'ended'));
     end if;
     return f.owner = a.id and f.rel not in ('public.coach_health_reviews', 'public.coach_notes', 'public.session_notes');
   end if;
