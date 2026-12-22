@@ -143,6 +143,11 @@ jobs:
           pnpm exec tsx scripts/configure-auth.ts --target "$TARGET" --project "$PROJECT_REF" --site-url "$APP_URL" --apply
           pnpm exec tsx scripts/configure-auth.ts --target "$TARGET" --project "$PROJECT_REF" --site-url "$APP_URL" --check
 
+      - name: Realtime (private channels only)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: pnpm -s exec tsx scripts/deploy/realtime.ts --project "$PROJECT_REF"
+
       - name: Edge Functions (by name; never push-selftest)
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
