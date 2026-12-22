@@ -1,0 +1,3 @@
+# The coach's age public key (one line starting with age1), to which every backup is encrypted
+# (.github/workflows/backup.yml). Public by design: only the matching private key, which never leaves
+# the coach, can decrypt. Until a key is here, the backup jobs skip. docs/SETUP.md, step 9.
