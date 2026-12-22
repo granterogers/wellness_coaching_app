@@ -11,12 +11,14 @@ on:
       target:
         type: string
         required: true
+  # By hand: staging only. Production is reached only through a release (full and heavy lanes, then
+  # staging, on the release commit).
   workflow_dispatch:
     inputs:
       target:
         description: Environment
         type: choice
-        options: [staging, production]
+        options: [staging]
         required: true
 
 permissions:
@@ -157,29 +159,26 @@ jobs:
         run: |
           api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$PAGES_PROJECT"
           auth=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN")
-          # The live production deployment, to roll back to if the smoke test fails.
-          previous=$(curl -fsS "${auth[@]}" "$api/deployments?env=production&per_page=1" | jq -r '.result[0].id // empty')
+          # The deployment live now (not merely the newest, which may be one already rolled back),
+          # to roll back to if the smoke test fails.
+          previous=$(curl -fsS "${auth[@]}" "$api" | jq -r '.result.canonical_deployment.id // empty')
           echo "previous=$previous" >> "$GITHUB_OUTPUT"
-          pnpm dlx wrangler@4.176.2 pages deploy dist --project-name "$PAGES_PROJECT" --branch main \
-            --commit-hash "$GITHUB_SHA" --commit-dirty=false
-          sleep 15 # Pages takes a moment to serve a new deployment on the custom domain.
+          WRANGLER_SEND_METRICS=false pnpm dlx wrangler@4.176.2 pages deploy dist --project-name "$PAGES_PROJECT" \
+            --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=false
 
       - name: Smoke test
         env:
           SUPABASE_URL: https://${{ vars.SUPABASE_PROJECT_REF }}.supabase.co
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-          CALENDLY: ${{ secrets.CALENDLY_TOKEN != '' }}
+          CALENDLY: ${{ secrets.CALENDLY_TOKEN != '' && secrets.CALENDLY_SIGNING_KEY != '' && secrets.CALENDLY_COACH_ID != '' }}
           DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        # Waits only for Pages to serve the new shell; every check then runs once (no retries).
         run: |
-          for attempt in 1 2 3; do
-            if pnpm -s exec tsx scripts/deploy/smoke.ts; then ok=1; break; fi
-            ok=0; echo "attempt $attempt failed; waiting for Pages"; sleep 30
-          done
-          [ "$ok" = 1 ] || exit 1
+          pnpm -s exec tsx scripts/deploy/smoke.ts
           psql "$DB_URL" -X -q -At -v ON_ERROR_STOP=1 -f scripts/deploy/smoke.sql
 
       - name: Roll Pages back
-        if: failure() && steps.pages.outputs.previous != ''
+        if: (failure() || cancelled()) && steps.pages.outputs.previous != ''
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

@@ -1461,7 +1461,9 @@ or run by hand), with `docs/RELEASE.md` as the runbook.
 - **Order:** backup (production), migrations, secrets, Auth, functions, Pages, smoke. The back end
   goes first, so the new app never meets an old schema; migrations stay compatible with the release
   before (clients' installed apps update a little later).
-- **Rollback covers Pages only.** Cloudflare keeps every deployment and rolls back through its API.
+- **Rollback covers Pages only.** Cloudflare keeps every deployment and rolls back through its API,
+  to the deployment live before this one (`canonical_deployment`, not the newest, which may be one
+  already rolled back), also when the job is cancelled or times out.
   Migrations and functions are fixed forward; a migration that damaged data is undone from the
   pre-deploy backup. Supabase has no function rollback, and down-migrations would be code nothing
   tests.
@@ -1470,6 +1472,14 @@ or run by hand), with `docs/RELEASE.md` as the runbook.
   ships. Bundled with `--use-api` (no Docker on the runner).
 - **`CRON_SECRET` is made once, in Vault,** at the first deploy, and copied to the functions' secrets
   on every deploy, so the two never drift. Never printed.
+- **No retries in the smoke test.** It waits (up to five minutes) only for Pages to serve the shell
+  just built; every check then runs once. The API check accepts only a refusal for want of a grant or
+  an empty answer, and a control probe of a missing function must get 404, so a gateway error or a
+  missing table can't pass as "refused".
+- **Production only through a release.** A manual run deploys staging only. Each environment has its
+  own Supabase token (scoped to its project where Supabase allows); Cloudflare's token can't be scoped
+  to one Pages project, so both environments accept only `main`. The cron secret is masked in the log
+  and psql runs with terse errors, which don't echo statements.
 - **The smoke test uses no one's account**: the publishable key and unauthenticated requests only. It
   checks every function answers as a deployed function refusing a stranger (401, or 405 for the
   feed; 503 for Calendly until its secrets are set), not Supabase's 404.

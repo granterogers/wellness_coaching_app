@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { contentSecurityPolicy } from '../headers';
 import { FUNCTIONS } from './functions';
-import { smoke, type SmokeOptions } from './smoke';
+import { smoke, waitForShell, type SmokeOptions } from './smoke';
 
 const SB = 'https://abcdefghijklmnop.supabase.co';
 const APP = 'https://app.example.test';
@@ -13,7 +13,8 @@ interface World {
   csp: string;
   signups: boolean;
   phone: boolean;
-  rows: Record<string, unknown[]>;
+  /** Rows anon gets back (200), a status to answer with instead, or (absent) refused for want of a grant. */
+  rows: Record<string, unknown[] | number>;
   status: Record<string, number>;
 }
 
@@ -53,7 +54,11 @@ function fakeFetch(w: World): typeof fetch {
     }
     if (url.pathname.startsWith('/rest/v1/')) {
       const table = url.pathname.slice('/rest/v1/'.length);
-      return respond(JSON.stringify(w.rows[table] ?? []));
+      const rows = w.rows[table];
+      if (typeof rows === 'number') return respond('{"code":"PGRST205"}', rows);
+      // As hosted Supabase answers today: anon has no grant.
+      if (!rows) return respond('{"code":"42501","message":"permission denied"}', 401);
+      return respond(JSON.stringify(rows));
     }
     if (url.pathname.startsWith('/functions/v1/')) {
       const name = url.pathname.slice('/functions/v1/'.length);
@@ -105,6 +110,25 @@ describe('the deploy smoke test', () => {
     ]);
   });
 
+  it('passes an empty table anon may read, and fails a missing table or a gateway error', async () => {
+    expect(await failed({ ...healthy(), rows: { profiles: [] } })).toEqual([]);
+    expect(await failed({ ...healthy(), rows: { profiles: 404, coach_notes: 502 } })).toEqual([
+      'api: anon reads no profiles',
+      'api: anon reads no coach_notes',
+    ]);
+  });
+
+  it('fails when a missing function would not answer 404 (the probes would prove nothing)', async () => {
+    const f = fakeFetch(healthy());
+    const everything401: typeof fetch = (input, init) =>
+      (input instanceof Request ? input.url : input.toString()).includes('/functions/v1/not-a-function-')
+        ? Promise.resolve(new Response('', { status: 401 }))
+        : f(input, init);
+    expect(await failed(healthy(), { fetch: everything401 })).toEqual([
+      'functions: a missing one answers 404',
+    ]);
+  });
+
   it('fails a function missing (404) or broken (500)', async () => {
     const w = healthy();
     w.status['retention'] = 404;
@@ -127,5 +151,17 @@ describe('the deploy smoke test', () => {
     const checks = await run(healthy(), { fetch: () => Promise.reject(new TypeError('fetch failed')) });
     expect(checks.every((c) => !c.ok)).toBe(true);
     expect(checks.map((c) => c.detail)).toContain('TypeError');
+  });
+
+  it('waits for the new shell, and gives up if it never comes', async () => {
+    let calls = 0;
+    const fetchOld: typeof fetch = () => {
+      calls++;
+      return Promise.resolve(new Response(calls < 3 ? 'old' : SHELL));
+    };
+    expect(await waitForShell({ appUrl: APP, shell: SHELL, fetch: fetchOld }, 1000, 1)).toBe(true);
+    expect(calls).toBe(3);
+    const never: typeof fetch = () => Promise.resolve(new Response('old'));
+    expect(await waitForShell({ appUrl: APP, shell: SHELL, fetch: never }, 20, 5)).toBe(false);
   });
 });

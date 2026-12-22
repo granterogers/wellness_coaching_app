@@ -22,16 +22,18 @@ Merging release-please's PR on `main` starts `release.yml`:
      policy naming this project, caching rules, Auth invite-only with email codes, the publishable key
      reads no rows, every function is there and refuses a stranger, Vault and the six scheduled jobs.
 
-`Actions → deploy → Run workflow` runs one environment by hand (for example staging, to try a fix).
+`Actions → deploy → Run workflow` deploys staging by hand (to try a fix). Production is deployed only
+by a release.
 
 ## When a deploy fails
 
 - **The smoke test fails:** Pages is rolled back to the deployment it replaced, so clients keep the
   last good app. The job fails; read its log (one line per check, no data).
 - **Migrations and functions are not rolled back.** Migrations only move forward; a function's old
-  version isn't kept. Fix forward: a new migration or function fix, released again. Migrations are
-  written to be safe on the version before them (the app in clients' hands is a release behind for a
-  while anyway).
+  version isn't kept. Fix forward: a new migration or function fix, released again. So migrations and
+  functions' requests and answers are written to work with the release before them: if Pages fails
+  after the functions deployed, the old app meets the new back end (and installed apps are a release
+  behind for a while anyway).
 - **A migration that damaged data:** restore from the `predeploy-…` artifact (`docs/RESTORE.md`), at
   the migrations it names.
 - A failure in staging stops the release before production; nothing there changes.

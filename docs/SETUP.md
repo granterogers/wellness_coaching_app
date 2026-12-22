@@ -65,36 +65,42 @@ _Status: steps are written out in full as each phase reaches them._
      workflows in a public repository after 60 days without a commit, and emails a warning first:
      if that email comes, open Actions → backup and press **Enable workflow** (keepalive too).
 
-9. **Deploying** (Phase 7, before the first release): about 40 minutes, once. Each release then
-   deploys staging, checks it, and deploys production, by itself.
-   - **Cloudflare** (dash.cloudflare.com): Workers & Pages → Create → Pages → **Upload assets**
-     (never "Connect to Git"). Make two projects: `grw-staging` and `grw` (any names; tell Claude if
-     you pick others). Upload any small file to create each; the release replaces it. In `grw` →
-     Custom domains, add `app.grantrogerswellness.com` (step 6's CNAME). Then My Profile → API Tokens
-     → Create Token → Custom token: permission **Account → Cloudflare Pages → Edit**, your account
-     only. Copy the token, and your **Account ID** (Workers & Pages, right-hand side).
-   - **Supabase**: Account (your avatar) → Access Tokens → Generate new token, named `github-deploy`.
-     For each project (staging and prod) note: the project ref (the 20 letters in its URL), the
-     **publishable** key (Project Settings → API Keys), and the Session pooler URI with the database
-     password filled in (Connect → Session pooler).
-   - **Push keys**, once, on your computer in a clone of this repository: `pnpm install`, then
-     `pnpm tsx scripts/gen-vapid.ts`. It prints a public key and writes the private pair to a file
-     it names: the file's contents (after `VAPID_KEYS_JWK=`) are the secret below. Delete the file
-     afterwards. Use the same pair for staging and production, or run it twice.
-   - **GitHub**: Settings → Environments → New environment, twice: `staging` and `production`. In
-     each, **Deployment branches and tags** → Selected → add `main`. For `production` you may also
-     tick **Required reviewers** and add yourself: each release then waits for your click before it
-     touches production. Then, in each environment:
-     - Environment secrets: `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_URL` (that project's pooler URI),
-       `SUPABASE_ANON_KEY` (its publishable key), `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
-       `RESEND_API_KEY`, `VAPID_KEYS_JWK`; and when you have them, `EMAIL_REPLY_TO`, `CALENDLY_TOKEN`,
-       `CALENDLY_SIGNING_KEY` and `CALENDLY_COACH_ID` (production only for Calendly; step 4).
-     - Environment variables: `SUPABASE_PROJECT_REF` (that project's ref), `APP_URL`
-       (`https://app.grantrogerswellness.com` for production, `https://grw-staging.pages.dev` for
-       staging), `PAGES_PROJECT` (`grw` or `grw-staging`), `VAPID_PUBLIC_KEY` (the printed public
-       key).
-   - Then tell Claude. It runs the deploy to staging by hand first (Actions → deploy → Run workflow)
-     and tells you what the smoke test found. Production follows with the first release (step 8).
+10. **Deploying** (Phase 7, before the first release): about 40 minutes, once. Each release then
+    deploys staging, checks it, and deploys production, by itself.
+    - **Cloudflare** (dash.cloudflare.com): Workers & Pages → Create → Pages → **Upload assets**
+      (never "Connect to Git"). Make two projects: `grw-staging` and `grw` (any names; tell Claude if
+      you pick others). Upload any small file to create each; the release replaces it. In `grw` →
+      Custom domains, add `app.grantrogerswellness.com` (step 6's CNAME). Then My Profile → API
+      Tokens → Create Token → Custom token: permission **Account → Cloudflare Pages → Edit**, your
+      account only. Copy the token, and your **Account ID** (Workers & Pages, right-hand side).
+      Cloudflare can't limit a token to one Pages project, so staging's copy could also publish
+      production: that's one reason both environments only accept `main`.
+    - **Supabase**: Account (your avatar) → Access Tokens → Generate new token, twice:
+      `github-deploy-staging` and `github-deploy-prod`. If Supabase offers to limit a token to one
+      project, limit each to its own. For each project (staging and prod) note: the project ref (the
+      20 letters in its URL), the **publishable** key (Project Settings → API Keys), and the Session
+      pooler URI with the database password filled in (Connect → Session pooler), with
+      `?sslmode=require` added at the end.
+    - **Push keys**, once, on your computer in a clone of this repository: `pnpm install`, then
+      `pnpm tsx scripts/gen-vapid.ts`. It prints a public key and writes the private pair to a file
+      it names: the file's contents (after `VAPID_KEYS_JWK=`, without the surrounding quotes) are the
+      secret below. Delete the file afterwards. Use the same pair for staging and production, or run
+      it twice.
+    - **GitHub**: Settings → Environments → New environment, twice: `staging` and `production`. In
+      each, **Deployment branches and tags** → Selected → add `main`. For `production` you may also
+      tick **Required reviewers** and add yourself: each release then waits for your click before it
+      touches production (other releases queue behind it meanwhile). Then, in each environment:
+      - Environment secrets: `SUPABASE_ACCESS_TOKEN` (that environment's token), `SUPABASE_DB_URL`
+        (that project's pooler URI), `SUPABASE_ANON_KEY` (its publishable key),
+        `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `RESEND_API_KEY`, `VAPID_KEYS_JWK`; and when
+        you have them, `EMAIL_REPLY_TO`, `CALENDLY_TOKEN`, `CALENDLY_SIGNING_KEY` and
+        `CALENDLY_COACH_ID` (production only for Calendly; step 4). No secret may contain a `'`.
+      - Environment variables: `SUPABASE_PROJECT_REF` (that project's ref), `APP_URL`
+        (`https://app.grantrogerswellness.com` for production, `https://grw-staging.pages.dev` for
+        staging), `PAGES_PROJECT` (`grw` or `grw-staging`), `VAPID_PUBLIC_KEY` (the printed public
+        key).
+    - Then tell Claude. It runs the deploy to staging by hand first (Actions → deploy → Run workflow)
+      and tells you what the smoke test found. Production follows with the first release (step 8).
 
 ## When Claude asks you to apply a protective label
 

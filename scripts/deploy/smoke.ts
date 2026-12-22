@@ -90,9 +90,21 @@ export async function smoke(o: SmokeOptions): Promise<Check[]> {
       const res = await get(`${sb}/rest/v1/${table}?select=*&limit=1`, {
         headers: { apikey: o.anonKey, authorization: `Bearer ${o.anonKey}` },
       });
-      const body = res.ok ? ((await res.json()) as unknown[]) : [];
-      check(`api: anon reads no ${table}`, !res.ok || body.length === 0, `HTTP ${String(res.status)}`);
+      // Refused for want of a grant (401, 42501), or allowed and empty. Anything else (a missing
+      // table, a gateway error) proves nothing, so it fails.
+      const body = (await res.json().catch(() => null)) as unknown;
+      const refused = res.status === 401 && (body as { code?: unknown } | null)?.code === '42501';
+      const empty = res.status === 200 && Array.isArray(body) && body.length === 0;
+      check(`api: anon reads no ${table}`, refused || empty, `HTTP ${String(res.status)}`);
     }
+  });
+  await attempt('functions: a missing one answers 404', async () => {
+    // The control: what the probes below must never get.
+    const res = await get(`${sb}/functions/v1/not-a-function-${String(Date.now())}`, {
+      method: 'POST',
+      body: '{}',
+    });
+    check('functions: a missing one answers 404', res.status === 404, `HTTP ${String(res.status)}`);
   });
   for (const f of FUNCTIONS) {
     await attempt(`function ${f.name}`, async () => {
@@ -112,6 +124,26 @@ export async function smoke(o: SmokeOptions): Promise<Check[]> {
   return checks;
 }
 
+/** Waits (up to `timeoutMs`) until the app serves the shell just built: Pages takes a moment. */
+export async function waitForShell(
+  o: Pick<SmokeOptions, 'appUrl' | 'shell' | 'fetch'>,
+  timeoutMs = 300_000,
+  stepMs = 10_000,
+): Promise<boolean> {
+  const get = o.fetch ?? fetch;
+  const end = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      const res = await get(`${trim(o.appUrl)}/today`, { cache: 'no-store' });
+      if (res.status === 200 && (await res.text()) === o.shell) return true;
+    } catch {
+      // not reachable yet
+    }
+    if (Date.now() + stepMs > end) return false;
+    await new Promise((r) => setTimeout(r, stepMs));
+  }
+}
+
 /** One hashed file under dist/assets (a script), to check the immutable caching rule. */
 export function anAsset(dist: string): string {
   const file = readdirSync(join(dist, 'assets')).find((f) => f.endsWith('.js'));
@@ -126,11 +158,17 @@ if (import.meta.url === `file://${process.argv[1] ?? ''}`) {
     return v;
   };
   const dist = process.env['DIST'] ?? 'dist';
+  const shell = readFileSync(join(dist, 'index.html'), 'utf8');
+  // The only wait: for Pages to serve the new deployment. The checks themselves run once.
+  if (!(await waitForShell({ appUrl: need('APP_URL'), shell }))) {
+    console.log('FAIL app: the new shell was never served (5 minutes)');
+    process.exit(1);
+  }
   const checks = await smoke({
     appUrl: need('APP_URL'),
     supabaseUrl: need('SUPABASE_URL'),
     anonKey: need('SUPABASE_ANON_KEY'),
-    shell: readFileSync(join(dist, 'index.html'), 'utf8'),
+    shell,
     asset: anAsset(dist),
     calendly: process.env['CALENDLY'] === 'true',
   });

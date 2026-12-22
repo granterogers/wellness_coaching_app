@@ -7,12 +7,16 @@
 set -euo pipefail
 : "${DB_URL:?}" "${PROJECT_REF:?}" "${APP_URL:?}"
 here=$(cd "$(dirname "$0")" && pwd)
-q() { psql "$DB_URL" -X -q -At -v ON_ERROR_STOP=1 "$@"; }
+# Terse errors: psql's default would echo the failing statement, values and all.
+q() { psql "$DB_URL" -X -q -At -v ON_ERROR_STOP=1 -v VERBOSITY=terse "$@"; }
 
 # CRON_SECRET: Vault's copy is the source (pg_cron sends it); made once, at the first deploy.
 cron=$(q -c "select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret'")
+# Not a GitHub secret, so GitHub wouldn't mask it by itself.
+[ -z "$cron" ] || echo "::add-mask::$cron"
 if [ -z "$cron" ]; then
   cron=$(openssl rand -hex 32)
+  echo "::add-mask::$cron"
   q -v s="$cron" <<< "select vault.create_secret(:'s', 'cron_secret');" > /dev/null
   echo "made cron_secret in Vault"
 fi
@@ -27,15 +31,19 @@ echo "project_url in Vault"
 env_file=$(mktemp)
 trap 'rm -f "$env_file"' EXIT
 chmod 600 "$env_file"
-printf 'CRON_SECRET=%s\nAPP_URL=%s\n' "$cron" "$APP_URL" >> "$env_file"
-names="CRON_SECRET APP_URL"
-for name in RESEND_API_KEY EMAIL_REPLY_TO VAPID_KEYS_JWK VAPID_CONTACT CALENDLY_TOKEN CALENDLY_SIGNING_KEY CALENDLY_COACH_ID; do
-  value=${!name:-}
-  if [ -n "$value" ]; then
-    case "$value" in *$'\n'*) echo "::error::$name holds a line break"; exit 1 ;; esac
-    printf '%s=%s\n' "$name" "$value" >> "$env_file"
-    names="$names $name"
-  fi
+# Single-quoted, as the CLI's dotenv parser would otherwise cut an unquoted value at a '#'.
+names=""
+put() {
+  case "$2" in
+    *$'\n'* | *"'"*) echo "::error::$1 holds a line break or a single quote"; exit 1 ;;
+  esac
+  printf "%s='%s'\n" "$1" "$2" >> "$env_file"
+  names="$names $1"
+}
+put CRON_SECRET "$cron"
+put APP_URL "$APP_URL"
+for name in RESEND_API_KEY EMAIL_REPLY_TO VAPID_KEYS_JWK CALENDLY_TOKEN CALENDLY_SIGNING_KEY CALENDLY_COACH_ID; do
+  if [ -n "${!name:-}" ]; then put "$name" "${!name}"; fi
 done
 pnpm --dir "$here/../.." exec supabase secrets set --remote="$PROJECT_REF" --yes --env-file "$env_file" > /dev/null
-echo "function secrets set: $names"
+echo "function secrets set:$names"
