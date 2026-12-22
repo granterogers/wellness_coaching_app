@@ -599,8 +599,13 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       takeover itself cancels the fallback
 - [x] Deploy smoke test: the browser's preflight for the three functions the app calls; Dependabot
       proposes updates to the three pinned third-party actions (monthly, one PR)
-- [ ] First staging deploy: invite a test client, play a voice note, delete the account by hand
-      (RELEASE.md), since the smoke test can't show the token-checked functions start
+- [x] First staging deploy (2026-12-22, by hand, run 51152600233): migrations, secrets, Auth, all
+      Edge Functions, Pages; all 27 smoke checks passed; keep-alive then reached staging (HTTP 200)
+- [ ] On staging, by hand: the coach account (SETUP step 3), invite a test client, play a voice note,
+      delete the account (RELEASE.md), since the smoke test can't show the token-checked functions start
+- [ ] Production Supabase project: the account's free slots are used (staging and another project);
+      needs a freed slot or a second free account (coach). Then prod keep-alive, deploy secrets and
+      backups (age public key, `PROD_DB_URL`, `PROD_SERVICE_ROLE_KEY`)
 - [x] `pushsubscriptionchange`: the service worker replaces a dropped subscription with the same key
       and tells open windows, which save it at once (with none open, the next open saves it);
       `src/shared/push.ts` `renewPushSubscription`, e2e "renewed while the app is open"

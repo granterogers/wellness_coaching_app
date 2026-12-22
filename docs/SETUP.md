@@ -24,10 +24,15 @@ _Status: steps are written out in full as each phase reaches them._
      per sign-in.
    - **Lost phone or new authenticator:** Supabase → Authentication → Users → your user → delete the
      MFA factor. The next time you open `/coach` it offers the QR code again.
-4. **Calendly personal access token** (Phase 6).
+4. **Calendly personal access token** (Phase 6). Optional: without the three `CALENDLY_` secrets the
+   app runs with manual sessions only. The token and webhooks work on Calendly's Free plan too
+   (DECISIONS, platform facts); only Calendly's own reminder workflows need a paid plan, and the app
+   sends its own reminders. Skipped for now (2026-12-22, the coach's choice).
 5. **Remaining GitHub secrets**: VAPID keys, age public key, smoke account, `BILLING_TOKEN`
    (optional, for the minutes reporter) (Phases 6–7).
-6. **CNAME at GoDaddy: `app` → `<project>.pages.dev`** (Phase 7, at release).
+6. **CNAME at GoDaddy: `app` → `<project>.pages.dev`** (Phase 7, at release). Use the address
+   Cloudflare shows for the project: when `<project>.pages.dev` is taken it adds a suffix (production
+   is `grw-4f7.pages.dev`; the project name stays `grw`, which is what `PAGES_PROJECT` takes).
 7. **Keep-alive secrets** (Phase 3, with step 2): `STAGING_SUPABASE_URL`,
    `STAGING_SUPABASE_PUBLISHABLE_KEY`, `PROD_SUPABASE_URL`, `PROD_SUPABASE_PUBLISHABLE_KEY`. Only
    the public URL and the publishable (anon) key; never the secret or service-role key. Until they
@@ -90,7 +95,9 @@ _Status: steps are written out in full as each phase reaches them._
       each, **Deployment branches and tags** → Selected → add `main`. For `production` you may also
       tick **Required reviewers** and add yourself: each release then waits for your click before it
       touches production (other releases queue behind it meanwhile). Then, in each environment:
-      - Environment secrets: `SUPABASE_ACCESS_TOKEN` (that environment's token), `SUPABASE_DB_URL`
+      - Environment secrets: `SUPABASE_ACCESS_TOKEN` (that environment's token; one limited to its
+        project works, with read and write on Project settings, Auth config, Edge Functions and Edge
+        function secrets, as staging's is), `SUPABASE_DB_URL`
         (that project's pooler URI), `SUPABASE_ANON_KEY` (its publishable key),
         `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `RESEND_API_KEY`, `VAPID_KEYS_JWK`; and when
         you have them, `EMAIL_REPLY_TO`, `CALENDLY_TOKEN`, `CALENDLY_SIGNING_KEY` and
