@@ -1131,8 +1131,8 @@ arrive with Calendly (6.5).
 `heavy.yml` runs weekly (Monday 03:41 UTC) and on demand. It is callable (`workflow_call`), so the
 release run can call it once the deploy jobs land; that wiring isn't in yet. Two jobs: Stryker on
 `src/shared`, and k6 against local Supabase. The dependency audit and the full-history secret scan
-stay in `security.yml`, which runs on the same day. The 90-day simulation (brief §19.2 layer 11) is
-its third job (below).
+stay in `security.yml`, which runs on the same day. The 90-day simulation (brief §19.2 layer 11) runs
+in the full lane instead (below).
 
 **Load test (`load/today.js`, `load/fixture.sql`; brief §19.2 layer 10).**
 
@@ -1289,8 +1289,9 @@ brief names.
   the local seed (it refuses otherwise).
 - **Shared rules (`src/shared/simulation.test.ts`).** The same scenario, over a spring and an autumn
   window, through `dueItems`, `consistency`, `localDateIn` and `attentionFlags` at noon each day: the
-  inactive and thin-week flags exactly when the scenario's day numbers say (rest days and reflections
-  count as activity; a second gap, a Monday and Tuesday, makes a thin week), with expected values never
+  inactive and thin-week flags exactly when the scenario's day numbers say (given a last-active time that
+  counts rest days and reflections, which is the roster query's choice and not simulated; a second gap,
+  a Monday and Tuesday, makes a thin week), with expected values never
   worked out from instants and zones. A thin-week flag switched off, its boundary moved, a changed
   inactivity threshold, dates read in UTC and specific days read as daily each fail it.
 - **Not simulated:** the reminder log's pruning (by the real clock), which local day a tick falls on in

@@ -89,7 +89,11 @@ function scenario(day1: LocalDate) {
     return [morning, dow <= 5 ? 'b' : null].filter((x): x is string => x !== null);
   };
 
-  /** Everything the client does: ticks, rest days at 07:00, reflections at 17:00 on Sundays of even ISO weeks. */
+  /**
+   * Everything the client does: ticks, rest days at 07:00, reflections at 17:00 on Sundays of even ISO
+   * weeks. All of it counts for the last-active time handed to attentionFlags, as the roster's
+   * last_active_at does: that choice is the roster query's, so this half takes it as given.
+   */
   const acts: { n: number; kind: 'tick' | 'rest' | 'reflection'; item?: string; hhmm: string; when: Date }[] =
     [];
   for (let n = 1; n <= 90; n++) {
@@ -175,82 +179,85 @@ function scenario(day1: LocalDate) {
 }
 
 describe.each([
-  ['spring', asLocalDate('2026-02-27'), [8, 7]], // the UK clocks go forward on 2026-03-29, day 31
-  ['autumn', asLocalDate('2026-09-25'), [7, 8]], // and back on 2026-10-25, day 31
-] as const)('90 days of one client through the shared rules (%s clock change)', (_season, day1, utcHours) => {
-  const s = scenario(day1);
+  ['spring', asLocalDate('2026-02-27'), [8, 7], 12], // the UK clocks go forward on 2026-03-29, day 31
+  ['autumn', asLocalDate('2026-09-25'), [7, 8], 13], // and back on 2026-10-25, day 31
+] as const)(
+  '90 days of one client through the shared rules (%s clock change)',
+  (_season, day1, utcHours, newYorkHour) => {
+    const s = scenario(day1);
 
-  it('each tick lands on its own local day, across the clock change and the move', () => {
-    expect(isoDayOfWeek(s.dn(31))).toBe(7);
-    const wrong = s.ticks.filter((t) => localDateIn(t.when, s.at(t.n, t.hhmm).zone) !== s.dn(t.n));
-    expect(wrong).toEqual([]);
-    // 08:00 London, a day either side of the change, in UTC.
-    expect([s.at(30, '08:00').when.getUTCHours(), s.at(32, '08:00').when.getUTCHours()]).toEqual(utcHours);
-    // 08:00 New York after the move is 13:00 UTC (EDT in spring, EST in autumn: 12 or 13).
-    expect([12, 13]).toContain(s.at(70, '08:00').when.getUTCHours());
-  });
+    it('each tick lands on its own local day, across the clock change and the move', () => {
+      expect(isoDayOfWeek(s.dn(31))).toBe(7);
+      const wrong = s.ticks.filter((t) => localDateIn(t.when, s.at(t.n, t.hhmm).zone) !== s.dn(t.n));
+      expect(wrong).toEqual([]);
+      // 08:00 London, a day either side of the change, in UTC.
+      expect([s.at(30, '08:00').when.getUTCHours(), s.at(32, '08:00').when.getUTCHours()]).toEqual(utcHours);
+      // 08:00 New York after the move: 12:00 UTC in May (EDT), 13:00 in December (EST).
+      expect(s.at(70, '08:00').when.getUTCHours()).toBe(newYorkHour);
+    });
 
-  it('what is due each day follows the cadences, the revision applying from day 47', () => {
-    const wrong: string[] = [];
-    for (let n = 1; n <= 90; n++) {
-      const got = dueItems(s.scheduleAt(s.at(n, '12:00').when), s.dn(n)).map((i) => i.id);
-      if (got.join() !== s.dueOn(n).join())
-        wrong.push(`day ${String(n)}: ${got.join()} not ${s.dueOn(n).join()}`);
-    }
-    expect(wrong).toEqual([]);
-    // Day 46 still has the daily version (the revision made on day 45 starts on day 47).
-    expect(dueItems(s.scheduleAt(s.at(46, '12:00').when), s.dn(46)).map((i) => i.id)).toContain('a1');
-  });
-
-  it('consistency over the 90 days and over each trailing week leaves rest days out', () => {
-    const rest = new Set([...REST].map(s.dn));
-    const practised = (from: number, to: number) => {
-      let p = 0;
-      let d = 0;
-      for (let n = from; n <= to; n++) {
-        if (REST.has(n) || s.dueOn(n).length === 0) continue;
-        d++;
-        if (s.ticks.some((t) => t.n === n)) p++;
+    it('what is due each day follows the cadences, the revision applying from day 47', () => {
+      const wrong: string[] = [];
+      for (let n = 1; n <= 90; n++) {
+        const got = dueItems(s.scheduleAt(s.at(n, '12:00').when), s.dn(n)).map((i) => i.id);
+        if (got.join() !== s.dueOn(n).join())
+          wrong.push(`day ${String(n)}: ${got.join()} not ${s.dueOn(n).join()}`);
       }
-      return { practisedDays: p, scheduledDays: d };
-    };
-    expect(consistency(s.scheduleAt(s.at(91, '00:30').when), rest, s.dn(1), s.dn(90))).toEqual(
-      practised(1, 90),
-    );
-    const wrong: number[] = [];
-    for (let n = 7; n <= 90; n++) {
-      const got = consistency(s.scheduleAt(s.at(n, '23:59').when), rest, s.dn(n - 6), s.dn(n));
-      if (JSON.stringify(got) !== JSON.stringify(practised(n - 6, n))) wrong.push(n);
-    }
-    expect(wrong).toEqual([]);
-  });
+      expect(wrong).toEqual([]);
+      // Day 46 still has the daily version (the revision made on day 45 starts on day 47).
+      expect(dueItems(s.scheduleAt(s.at(46, '12:00').when), s.dn(46)).map((i) => i.id)).toContain('a1');
+    });
 
-  it('the roster flags inactivity and a thin week exactly when the scenario says, at noon each day', () => {
-    const wrong: string[] = [];
-    for (let n = 1; n <= 90; n++) {
-      const got = s.flagsAtNoon(n).join();
-      const want = s.expectedFlags(n).join();
-      if (got !== want) wrong.push(`day ${String(n)}: ${got || '-'} not ${want || '-'}`);
-    }
-    expect(wrong).toEqual([]);
-  });
+    it('consistency over the 90 days and over each trailing week leaves rest days out', () => {
+      const rest = new Set([...REST].map(s.dn));
+      const practised = (from: number, to: number) => {
+        let p = 0;
+        let d = 0;
+        for (let n = from; n <= to; n++) {
+          if (REST.has(n) || s.dueOn(n).length === 0) continue;
+          d++;
+          if (s.ticks.some((t) => t.n === n)) p++;
+        }
+        return { practisedDays: p, scheduledDays: d };
+      };
+      expect(consistency(s.scheduleAt(s.at(91, '00:30').when), rest, s.dn(1), s.dn(90))).toEqual(
+        practised(1, 90),
+      );
+      const wrong: number[] = [];
+      for (let n = 7; n <= 90; n++) {
+        const got = consistency(s.scheduleAt(s.at(n, '23:59').when), rest, s.dn(n - 6), s.dn(n));
+        if (JSON.stringify(got) !== JSON.stringify(practised(n - 6, n))) wrong.push(n);
+      }
+      expect(wrong).toEqual([]);
+    });
 
-  it('the gaps show on the roster, and a rest day is not inactivity', () => {
-    const flagged = (kind: FlagKind) =>
-      Array.from({ length: 90 }, (_, i) => i + 1).filter((n) => s.flagsAtNoon(n).includes(kind));
-    const inactive = flagged('inactive');
-    // The long gap: from its second day until the first practice after it, except the day after a
-    // reflection written on its Sunday (day 24, in an even ISO week), which counts as activity.
-    const wroteOn24 = isoWeekNumber(s.dn(24)) % 2 === 0;
-    const gapDays = [21, 22, 23, 24, 25, 26].map((n) => inactive.includes(n));
-    expect(gapDays).toEqual([false, true, true, true, !wroteOn24, false]);
-    // The day after each rest day (nothing done on it, but resting counts).
-    expect(inactive).not.toContain(12);
-    expect(inactive).not.toContain(35);
-    expect(inactive).not.toContain(63);
-    // The short gap, Monday and Tuesday: inactive on the Tuesday, a thin week on the Wednesday and
-    // Thursday (0 of 3, then 2 of 5), not on the Friday (3 of 6).
-    expect(inactive).toContain(75);
-    expect(flagged('week').filter((n) => n >= 74 && n <= 80)).toEqual([76, 77]);
-  });
-});
+    it('the roster flags inactivity and a thin week exactly when the scenario says, at noon each day', () => {
+      const wrong: string[] = [];
+      for (let n = 1; n <= 90; n++) {
+        const got = s.flagsAtNoon(n).join();
+        const want = s.expectedFlags(n).join();
+        if (got !== want) wrong.push(`day ${String(n)}: ${got || '-'} not ${want || '-'}`);
+      }
+      expect(wrong).toEqual([]);
+    });
+
+    it('the gaps show on the roster, and a rest day is not inactivity', () => {
+      const flagged = (kind: FlagKind) =>
+        Array.from({ length: 90 }, (_, i) => i + 1).filter((n) => s.flagsAtNoon(n).includes(kind));
+      const inactive = flagged('inactive');
+      // The long gap: from its second day until the first practice after it, except the day after a
+      // reflection written on its Sunday (day 24, in an even ISO week), which counts as activity.
+      const wroteOn24 = isoWeekNumber(s.dn(24)) % 2 === 0;
+      const gapDays = [21, 22, 23, 24, 25, 26].map((n) => inactive.includes(n));
+      expect(gapDays).toEqual([false, true, true, true, !wroteOn24, false]);
+      // The day after a rest day with nothing done before noon (no morning practice on days 35 and 63):
+      // given a last-active time that counts the rest day, not inactivity.
+      expect(inactive).not.toContain(35);
+      expect(inactive).not.toContain(63);
+      // The short gap, Monday and Tuesday: inactive on the Tuesday, a thin week on the Wednesday and
+      // Thursday (0 of 3, then 2 of 5), not on the Friday (3 of 6).
+      expect(inactive).toContain(75);
+      expect(flagged('week').filter((n) => n >= 74 && n <= 80)).toEqual([76, 77]);
+    });
+  },
+);

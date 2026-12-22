@@ -32,7 +32,7 @@ do $$ begin
     raise exception 'the 90-day simulation runs only against the local seed';
   end if;
 end $$;
-select plan(20);
+select plan(22);
 
 -- The window: day 1 is 30 days before the latest UK clock change that leaves all 90 days in the past.
 create temp table k as
@@ -66,7 +66,7 @@ as $$
               then (d + h) at time zone 'America/New_York' end
 $$;
 -- The first cron run at or after an instant.
-create function pg_temp.next_run(t timestamptz) returns timestamptz language sql immutable
+create function pg_temp.next_run(t timestamptz) returns timestamptz language sql stable
 as $$
   select min(r) from (values (0), (1), (2), (3), (4)) v (n),
     lateral (select date_trunc('hour', t) + make_interval(mins => 4 + 15 * v.n) as r) x
@@ -188,7 +188,7 @@ select is((select count(*) from events where not done), 0::bigint, 'every event 
 select results_eq(
   $$ select valid_from, replaces from public.programme_items where id = (select item_a2 from k) $$,
   $$ select pg_temp.dn(47), (select item_a1 from k) $$,
-  'the revision made on day 45 starts on day 47 (the day after the latest date on earth) and names the version it replaces');
+  'scenario self-check: the revision (written here in revise_programme_item''s shape) starts on day 47 and names the version it replaces, which the replaces trigger accepts');
 
 -- Expected: what's due each day, by the cadences (rest days included), and what's done by when.
 create temp table due as
@@ -261,12 +261,18 @@ select results_eq(
   'consistency over the 90 days: practised and scheduled days, rest days left out');
 reset role;
 
+-- Day 94, a Sunday, at 18:04: a reflection reminder for the week of days 88-94 (the programme's last
+-- days, no reflection written) while coaching is open; none once it has ended.
+savepoint before_end;
+select is((select count(*) from public.claim_reminders(pg_temp.local_instant(pg_temp.dn(94), time '18:04'), 1000) r
+            where r.user_id = (select client from k)), 1::bigint, 'while coaching is open, a reflection reminder on day 94');
+rollback to savepoint before_end;
 -- Coaching ends on day 90 (set_client_status's shape, though its trigger stamps ended_at with the real
 -- time; retention reads ends_on); retention then runs at simulated times.
 update public.programmes set status = 'ended' where id = (select programme from k);
 update public.coach_clients set status = 'ended', ends_on = pg_temp.dn(90) where client_id = (select client from k);
-select is((select count(*) from public.claim_reminders(pg_temp.local_instant(pg_temp.dn(90), time '19:04')) r
-            where r.user_id = (select client from k)), 0::bigint, 'once coaching has ended, no reminders');
+select is((select count(*) from public.claim_reminders(pg_temp.local_instant(pg_temp.dn(94), time '18:04'), 1000) r
+            where r.user_id = (select client from k)), 0::bigint, 'once coaching has ended, no reminders (day 94 again)');
 -- A refusal only the client's own path gives (as postgres this tick would land): proof the ticks
 -- above ran as the client, and that an ended client can't log.
 select set_config('request.jwt.claims', json_build_object('sub', client, 'role', 'authenticated')::text, true) from k;
@@ -314,6 +320,8 @@ select lives_ok(
   $$ select app.retention_reminder_sent((select client from k), (select due_on from ret),
                                         ((select due_on from ret) - 30 + time '03:05') at time zone 'America/New_York') $$,
   'the reminder is confirmed once sent');
+select ok(exists (select 1 from app.retention_reminders r where r.client_id = (select client from k) and r.sent_at is not null),
+          'and the confirmation is stored');
 select is(
   (select count(*) from app.retention_claim(((select due_on from ret) - 1 + time '21:00') at time zone 'America/New_York', 50) r
     where r.user_id = (select client from k) and r.action = 'delete'),

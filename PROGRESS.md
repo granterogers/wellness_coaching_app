@@ -506,7 +506,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] Load test: the coach to confirm the 10 × 50 split and the spike's pacing (DECISIONS
       2026-12-22)
 - [x] The 90-day simulation (brief §19.2 layer 11): `supabase/tests/053_simulation_90d.sql` and
-      `src/shared/simulation.test.ts`, both in the full lane (a few seconds); DECISIONS 2026-12-22
+      `src/shared/simulation.test.ts` (full lane's pgTAP; unit tests, so the fast lane too; a few
+      seconds each); DECISIONS 2026-12-22
 - [ ] Wire `heavy.yml` into the release run with the deploy jobs
 - [ ] 030's oracle lets a client read a programme whatever its link (it checks only owner and not
       draft), and no fixture has a published programme under a withdrawn or deleted link: add the

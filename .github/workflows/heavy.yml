@@ -1,7 +1,8 @@
 # Heavy lane (brief §19.2 layers 10 and 12, §19.5): mutation testing on src/shared and the k6 load
 # test against local Supabase, weekly and on demand; callable, so the release run can call it before
-# deploying once the deploy jobs land. The 90-day simulation (layer 11) is fast enough for the full
-# lane's pgTAP (supabase/tests/053_simulation_90d.sql, src/shared/simulation.test.ts); the
+# deploying once the deploy jobs land. The 90-day simulation (layer 11) is fast enough for the other
+# lanes: supabase/tests/053_simulation_90d.sql with the full lane's pgTAP, src/shared/simulation.test.ts
+# with the unit tests (fast lane too); the
 # dependency audit and the history secret scan (layer 13) run in security.yml on the same day.
 name: heavy
 
