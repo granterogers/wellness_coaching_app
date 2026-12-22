@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { isPushRenewed } from '@/shared/push';
 import { forget, owner, PUSH_CHANGED, setOwner, withTimeout } from './push-device';
 
 export { forgetThisDevice } from './push-device';
@@ -189,6 +190,16 @@ export function turnOffPush(): Promise<boolean> {
     setOwner(null);
     return true;
   });
+}
+
+/**
+ * A message from the service worker saying it renewed the subscription (`pushsubscriptionchange`):
+ * save it again now, even if this page saved one already. Any other message: nothing.
+ */
+export function resyncIfRenewed(message: unknown, userId: string | null): Promise<void> {
+  if (!isPushRenewed(message)) return Promise.resolve();
+  syncedFor = null;
+  return syncPush(userId);
 }
 
 /**

@@ -105,6 +105,33 @@ test.describe('reminders on this device', () => {
     expect(await pushLog(page)).toEqual(['unsubscribed']);
   });
 
+  test('a subscription the browser renewed while the app is open is saved again at once', async ({
+    page,
+  }) => {
+    await fakePush(page, { permission: 'granted', subscribed: true });
+    const rpcs = await routeMe(page);
+    await signIn(page);
+    await page.goto('/me');
+    const saves = () => rpcs.filter((r) => r.name === 'save_push_subscription').length;
+    await expect.poll(saves).toBe(1);
+    // Another message from the service worker changes nothing.
+    await page.evaluate(() => {
+      navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'gr:other' } }));
+    });
+    // The service worker says the browser renewed it (pushsubscriptionchange).
+    await page.evaluate(() => {
+      navigator.serviceWorker.dispatchEvent(
+        new MessageEvent('message', { data: { type: 'gr:push-renewed' } }),
+      );
+    });
+    await expect.poll(saves).toBe(2);
+    expect(rpcs.filter((r) => r.name === 'save_push_subscription').map((r) => r.body.endpoint)).toEqual([
+      ENDPOINT,
+      ENDPOINT,
+    ]);
+    await expect(device(page)).toContainText('On. Reminders will come here.');
+  });
+
   test('opening the app after the push key changed subscribes afresh with the new key', async ({ page }) => {
     await fakePush(page, { permission: 'granted', subscribed: true, oldKey: true });
     const rpcs = await routeMe(page);

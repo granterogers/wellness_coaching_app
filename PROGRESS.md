@@ -393,7 +393,7 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - Bundle headroom is about 1 KB (169.0 of 170 KB after 6.4a): the next client feature needs room made first
   (e.g. lazy-load Me's rarer parts).
 - Follow-ups from 6.4a: production builds need `VITE_VAPID_PUBLIC_KEY` set in the release workflow
-  before go-live; handle `pushsubscriptionchange` in the service worker; Me (pre-existing) uses four
+  before go-live; Me (pre-existing) uses four
   type sizes, its checkbox is white on light, and the group spacing is uneven; a failed device
   message looks like a hint.
 - [x] Phase 6.4b `send-reminders` (`20270106000000_send_reminders.sql`, pgTAP 043, Deno
@@ -580,6 +580,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       proposes updates to the three pinned third-party actions (monthly, one PR)
 - [ ] First staging deploy: invite a test client, play a voice note, delete the account by hand
       (RELEASE.md), since the smoke test can't show the token-checked functions start
+- [x] `pushsubscriptionchange`: the service worker replaces a dropped subscription with the same key
+      and tells open windows, which save it at once (with none open, the next open saves it);
+      `src/shared/push.ts` `renewPushSubscription`, e2e "renewed while the app is open"
 - [ ] PR previews (1.7) and the styleguide preview: `wrangler pages deploy --branch=pr-<n>` to
       `grw-staging` from ci.yml, once the Cloudflare secrets exist
 

@@ -4,7 +4,13 @@ import { NavigationRoute, registerRoute } from 'workbox-routing';
 import { CacheFirst } from 'workbox-strategies';
 import { ExpirationPlugin } from 'workbox-expiration';
 import type { WorkboxPlugin } from 'workbox-core';
-import { notificationFor, sameOriginUrl, windowForTap } from './shared/push';
+import {
+  notificationFor,
+  PUSH_RENEWED,
+  renewPushSubscription,
+  sameOriginUrl,
+  windowForTap,
+} from './shared/push';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -54,6 +60,31 @@ self.addEventListener('push', (event) => {
         ? self.navigator.setAppBadge(shown.badge).catch(() => undefined)
         : undefined,
     ]),
+  );
+});
+
+// The browser renewed or dropped the subscription (it can do either at any time): a dropped one is
+// replaced with the same key, and open windows save it at once; with none open, the next open does
+// (ClientShell's sync), as saving needs the person signed in.
+interface PushSubscriptionChange extends ExtendableEvent {
+  readonly oldSubscription: PushSubscription | null;
+  readonly newSubscription: PushSubscription | null;
+}
+self.addEventListener('pushsubscriptionchange', (event: Event) => {
+  const change = event as PushSubscriptionChange;
+  change.waitUntil(
+    (async () => {
+      if (
+        !(await renewPushSubscription(
+          self.registration.pushManager,
+          change.oldSubscription,
+          change.newSubscription,
+        ))
+      )
+        return;
+      for (const client of await self.clients.matchAll({ type: 'window' }))
+        client.postMessage({ type: PUSH_RENEWED });
+    })().catch(() => undefined),
   );
 });
 

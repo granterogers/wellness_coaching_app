@@ -91,3 +91,37 @@ export function openMessagePath(data: unknown, origin: string): string | null {
   const url = new URL(sameOriginUrl(m.url, origin));
   return url.pathname + url.search + url.hash;
 }
+
+/** What the service worker tells open windows when the browser renewed or replaced the subscription. */
+export const PUSH_RENEWED = 'gr:push-renewed';
+
+/** Whether a message from the service worker says the subscription was renewed. */
+export function isPushRenewed(data: unknown): boolean {
+  return typeof data === 'object' && data !== null && (data as { type?: unknown }).type === PUSH_RENEWED;
+}
+
+interface SubscriptionSeen {
+  options: { applicationServerKey: ArrayBuffer | null };
+}
+
+/**
+ * `pushsubscriptionchange`: the browser renewed the subscription (`renewed` is the new one) or
+ * dropped it (`renewed` null). A dropped one is replaced with the same key, so reminders keep coming
+ * once a window saves it (the service worker can't: saving needs the person signed in). True when
+ * there is a subscription for a window to save.
+ */
+export async function renewPushSubscription(
+  manager: { subscribe(options: PushSubscriptionOptionsInit): Promise<unknown> },
+  old: SubscriptionSeen | null,
+  renewed: unknown,
+): Promise<boolean> {
+  if (renewed) return true;
+  const key = old?.options.applicationServerKey;
+  if (!key) return false; // nothing to go on: the next open with reminders on asks again
+  try {
+    await manager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    return true;
+  } catch {
+    return false;
+  }
+}
