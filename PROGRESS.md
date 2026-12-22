@@ -571,6 +571,10 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       the shell fetches the three tabs once idle, so they open offline even on a first visit; initial
       client JS 170.0 → 154.8 / 170 KB. A screen whose code can't load shows a calm error with a
       reload (`RouteError`, the router's error element), which also covers a failed lazy chunk
+- [ ] WebKit keeps a screen's code that failed to load for the life of the page, even across a reload,
+      so on an iPhone browser (not the installed app, whose service worker serves the code) Try
+      again can't recover until the app is reopened. The idle prefetch makes it rare; a fix would
+      need the chunk URLs to re-fetch with `cache: 'reload'` before reloading
 - [ ] Update prompt, two windows open: vite-plugin-pwa reloads every window that showed the prompt
       when one taps Refresh, so the other loses typing in progress (a reflection being written)
 - [x] Release deploys (brief §20.2): `deploy.yml` per environment (backup, migrations, Vault and
