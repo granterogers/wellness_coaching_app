@@ -3,7 +3,7 @@
 -- two can't deadlock. Nobody else locks the profile. Row locks are read with pgrowlocks (dropped
 -- with the rollback).
 begin;
-select plan(6);
+select plan(15);
 create extension if not exists pgrowlocks;
 
 create function pg_temp.as_(uid uuid, aal text) returns void language sql as $$
@@ -23,6 +23,27 @@ begin
   return got;
 end $$;
 
+-- Fixtures: a coach with no link to Ana, and a client whose link with the coach has ended.
+insert into auth.users (id, email) values
+  ('00000000-0000-4000-8000-0000000054c0', 'c@lockorder.example.test'),
+  ('00000000-0000-4000-8000-0000000054a1', 'a@lockorder.example.test');
+insert into public.profiles (id, role, full_name) values
+  ('00000000-0000-4000-8000-0000000054c0', 'coach', 'C'),
+  ('00000000-0000-4000-8000-0000000054a1', 'client', 'A');
+insert into public.coach_clients (coach_id, client_id, status, started_on, ends_on) values
+  ('11111111-1111-4111-8111-000000000001', '00000000-0000-4000-8000-0000000054a1', 'ended', current_date - 120, current_date - 5);
+-- The rows locked so far (the fixture's own foreign keys hold some profiles); nothing may add to them.
+create table pg_temp.baseline as
+  select (select count(*) from pgrowlocks('public.profiles')) as profiles,
+         (select count(*) from pgrowlocks('public.coach_clients')) as links;
+grant select on pg_temp.baseline to public;
+create function pg_temp.none_locked() returns boolean language sql as $$
+  select (select count(*) from pgrowlocks('public.profiles')) = b.profiles
+     and (select count(*) from pgrowlocks('public.coach_clients')) = b.links
+    from pg_temp.baseline b
+$$;
+grant execute on function pg_temp.none_locked() to public;
+
 savepoint before_locks;
 -- The coach (AAL2) and Ana, an active link in the seed.
 select pg_temp.as_('11111111-1111-4111-8111-000000000001', 'aal2');
@@ -35,15 +56,39 @@ select is(pg_temp.locks('public.coach_clients', 'client_id', '11111111-1111-4111
   'and the link (share)');
 rollback to savepoint before_locks;
 
--- Someone without the link locks nothing (the savepoint released the coach's locks).
+-- Nobody else locks anything (the savepoint released the coach's locks): a coach with no link to
+-- the client, the coach at AAL1, the coach of an ended link, and a client naming themselves.
+select ok(pg_temp.none_locked(), 'the savepoint let the coach''s locks go');
+
+select pg_temp.as_('00000000-0000-4000-8000-0000000054c0', 'aal2');
+select is(app.lock_open_link('00000000-0000-4000-8000-0000000054c0', '11111111-1111-4111-8111-000000000101'),
+  false, 'a coach with no link to the client gets no lock');
+select is(app.lock_link_for_session('00000000-0000-4000-8000-0000000054c0', '11111111-1111-4111-8111-000000000101'),
+  false, 'nor through the session helper');
+reset role;
+select ok(pg_temp.none_locked(), 'and nothing is locked for them');
+
+select pg_temp.as_('11111111-1111-4111-8111-000000000001', 'aal1');
+select is(app.lock_open_link('11111111-1111-4111-8111-000000000001', '11111111-1111-4111-8111-000000000101'),
+  false, 'the coach at AAL1 gets no lock');
+reset role;
+select ok(pg_temp.none_locked(), 'and nothing is locked');
+
+select pg_temp.as_('11111111-1111-4111-8111-000000000001', 'aal2');
+select is(app.lock_open_link('11111111-1111-4111-8111-000000000001', '00000000-0000-4000-8000-0000000054a1'),
+  false, 'the coach of an ended link gets no lock');
+select is(app.lock_link_for_session('11111111-1111-4111-8111-000000000001', '00000000-0000-4000-8000-0000000054a1'),
+  false, 'nor through the session helper');
+reset role;
+select ok(pg_temp.none_locked(), 'and nothing is locked');
+
 select pg_temp.as_('11111111-1111-4111-8111-000000000102', 'aal2');
 select is(app.lock_open_link('11111111-1111-4111-8111-000000000102', '11111111-1111-4111-8111-000000000101'),
   false, 'a client naming themselves as coach gets no lock');
 select is(app.lock_link_for_session('11111111-1111-4111-8111-000000000001', '11111111-1111-4111-8111-000000000101'),
   false, 'nor by naming the coach');
 reset role;
-select is((select count(*) from pgrowlocks('public.profiles')), 0::bigint,
-  'and no profile is locked for them');
+select ok(pg_temp.none_locked(), 'and nothing is locked for them');
 
 select * from finish();
 rollback;

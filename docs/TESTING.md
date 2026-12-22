@@ -202,6 +202,13 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
   first makes the invite wait, which then fails on the profile's foreign key (the coach's retry goes
   through as a new person); an invite first makes the deletion wait, which then returns false and the
   invite stays.
+- `lock_open_link` vs a deletion holding the client's profile (2026-12-22): the coach waits for the
+  profile and holds no link while it waits (`pgrowlocks` shows none), then takes the link once the
+  deletion lets go, so a programme or session written during an account deletion can't deadlock.
+  An UPDATE of a live programme, a session or a note still locks its row before the profile
+  (Postgres locks the row before the trigger runs): with a deletion that held the profile first, one
+  of the two fails with 40P01 (reproduced by the rls-auditor). Today's deletions remove the auth user
+  in one statement, so that window is tiny.
 - `invite_client` (resend) vs the client's first sign-in (2026-12-15): the sign-in waits for the
   resend, then activates; a resend after that returns `active`.
 
