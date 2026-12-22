@@ -442,7 +442,14 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       `create_my_calendar_feed` / `revoke_my_calendar_feed` / `my_calendar_feed`, `calendar_feed` for
       the `ics` function (no JWT; `Cache-Control: private, max-age=900`); migration
       `20270110000000_calendar_feed.sql`, pgTAP 047, Deno unit and integration tests
-- [ ] Phase 6.6b: Me's calendar feed (turn on, copy or subscribe, new link, turn off)
+- [x] Phase 6.6b: Me's calendar feed (`src/client/calendar/`): turn on, the link shown once with
+      "Open in my calendar" (webcal) and "Copy link", later "Get a new link" or "Turn off"; a lazy
+      chunk of Me with its own strings (`src/client/calendar/locales`, read by the parity check), so
+      the first load doesn't grow; e2e `calendar-feed.spec.ts`
+- [ ] Bundle headroom: the initial client JS is 169.5 of 170 KB. Making Week, Sessions and Me lazy
+      frees 8.6 KB but broke opening Me offline on a first visit (before the service worker has
+      precached the chunks; `points.spec.ts` "a tick made offline counts at once"); new client
+      sections load lazily with their own strings until a better split is found
 - [ ] Phase 6.7 session reminders (push + email)
 - Before go-live (ICS): deploy `ics` (JWT verification off, from `config.jsonc`); subscribe to a feed
   from Apple Calendar, Google Calendar and Outlook and check a moved session moves

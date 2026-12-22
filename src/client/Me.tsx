@@ -16,6 +16,8 @@ import { downloadMyData, type ExportResult } from './me/export';
 import { QuietBoundary } from '@/ui/QuietBoundary';
 
 const MeProgress = lazy(() => import('./points/screens').then((m) => ({ default: m.MeProgress })));
+// Turning the feed on needs the network anyway, so its section (and its strings) load with it.
+const CalendarFeed = lazy(() => import('./calendar/CalendarFeed'));
 
 /** Every IANA zone the browser knows, or just the current one where it can't list them. */
 function timeZones(current: string): string[] {
@@ -210,6 +212,12 @@ function MeLoaded({ data }: { data: MeData }) {
           {status && <span key={status.n}>{t(status.key)}</span>}
         </p>
       </section>
+
+      <QuietBoundary>
+        <Suspense fallback={null}>
+          <CalendarFeed />
+        </Suspense>
+      </QuietBoundary>
 
       <section className="me-section" aria-labelledby={`${zoneId}-privacy`}>
         <h2 id={`${zoneId}-privacy`} className="font-display text-prompt">

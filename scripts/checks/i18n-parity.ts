@@ -64,6 +64,17 @@ export function coachKeysOutsideCoach(sources: Record<string, string>): string[]
   );
 }
 
+/** Strings that load with a lazy chunk (`prefix.*`), used outside the folder that loads them. */
+export function lazyKeysOutside(sources: Record<string, string>, prefix: string, dir: string): string[] {
+  return Object.entries(sources).flatMap(([file, src]) =>
+    file.startsWith(dir)
+      ? []
+      : usedKeys(src)
+          .filter((key) => key.startsWith(`${prefix}.`))
+          .map((key) => `${file} uses "${key}", which loads only with ${dir}`),
+  );
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = process.cwd();
   // The coach's strings live with the coach chunk (src/coach/i18n.ts adds them under `coach`).
@@ -72,7 +83,15 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const coach = JSON.parse(readFileSync(join(root, 'src/coach/locales', `${locale}.json`), 'utf8')) as Tree;
     if ('coach' in app)
       misplaced.push(`src/i18n/locales/${locale}.json has coach strings: they go in src/coach/locales`);
-    return { ...app, coach };
+    // The calendar feed's strings load with its section (src/client/calendar/i18n.ts).
+    const calendar = JSON.parse(
+      readFileSync(join(root, 'src/client/calendar/locales', `${locale}.json`), 'utf8'),
+    ) as Tree;
+    if ('calendar' in app)
+      misplaced.push(
+        `src/i18n/locales/${locale}.json has calendar strings: they go in src/client/calendar/locales`,
+      );
+    return { ...app, coach, calendar };
   };
   const misplaced: string[] = [];
   const locales = { en: read('en'), es: read('es') };
@@ -85,5 +104,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     ...misplaced,
     ...checkParity(locales, sources),
     ...coachKeysOutsideCoach(sources),
+    ...lazyKeysOutside(sources, 'calendar', 'src/client/calendar/'),
   ]);
 }
