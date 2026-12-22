@@ -101,9 +101,17 @@ function checkboxes(page: Page) {
     };
     const looks = inputs.map((input) => {
       const style = getComputedStyle(input);
-      const want = probe((input as HTMLInputElement).checked ? '--color-accent-fill' : '--color-surface');
+      const ticked = (input as HTMLInputElement).checked;
+      const want = probe(ticked ? '--color-accent-fill' : '--color-surface');
       if (style.appearance !== 'none') return 'the browser’s own';
-      return style.backgroundColor === want ? 'drawn in the theme' : `${style.backgroundColor}, not ${want}`;
+      if (style.backgroundColor !== want) return `${style.backgroundColor}, not ${want}`;
+      // The tick shows only when ticked (scaled to nothing otherwise).
+      const tick = getComputedStyle(input, '::before');
+      const shown = tick.transform === 'none' || tick.transform === 'matrix(1, 0, 0, 1, 0, 0)';
+      if (tick.maskImage === 'none' && tick.webkitMaskImage === 'none') return 'no tick';
+      return shown === ticked
+        ? 'drawn in the theme'
+        : `tick ${shown ? 'shown' : 'hidden'} when ${ticked ? 'ticked' : 'not'}`;
     });
     return [...new Set(looks)];
   });
@@ -158,6 +166,13 @@ test.describe('Me @core', () => {
       // Polled: the box eases between themes.
       await expect.poll(() => checkboxes(page), { message: scheme }).toEqual(['drawn in the theme']);
     }
+    // Unticked too (Gentle reminders is on in this fixture).
+    await page.getByRole('checkbox').first().click();
+    await expect(page.getByRole('checkbox').first()).not.toBeChecked();
+    await expect.poll(() => checkboxes(page)).toEqual(['drawn in the theme']);
+    // Forced colours: the system's own box.
+    await page.emulateMedia({ forcedColors: 'active' });
+    await expect.poll(() => checkboxes(page)).toEqual(['the browser’s own']);
   });
 
   test('switching to Spanish changes the app at once, saves it, and keeps it on this device', async ({

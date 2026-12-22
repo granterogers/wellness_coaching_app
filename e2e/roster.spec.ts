@@ -187,6 +187,8 @@ test.describe('roster', () => {
   test('clients needing attention come first, each flag in words @core', async ({ page }) => {
     const { attempted, asked } = await openRoster(page);
     await expect(page.getByRole('heading', { level: 1, name: 'Clients' })).toBeVisible();
+    // The page's title names the roster.
+    await expect(page.getByRole('region', { name: 'Clients', exact: true })).toBeVisible();
     // Consent, then voice note, then no activity (more flags first), then the invite; Ana has none.
     await expect(clientNames(page)).toHaveText(CURRENT);
     await expect(row(page, 'Mei Chen').getByRole('listitem')).toHaveText(['No health-data consent']);
@@ -232,7 +234,7 @@ test.describe('roster', () => {
     await expect(row(page, 'Sam Patel').getByRole('cell', { name: 'Not started yet' })).toBeVisible();
 
     // Past clients apart, with a programme that has finished; a withdrawn invite isn't a client.
-    await expect(page.getByRole('heading', { level: 3, name: 'Past clients' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Past clients' })).toBeVisible();
     const past = page.getByRole('table', { name: 'Clients whose coaching has ended' });
     await expect(past.getByRole('rowheader')).toHaveText([/Nuno Alves/]);
     await expect(past.getByRole('cell', { name: 'Finished', exact: true })).toBeVisible();

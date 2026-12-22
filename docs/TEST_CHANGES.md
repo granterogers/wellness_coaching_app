@@ -309,10 +309,13 @@ false })` gives a client who hasn't been through it. No test or assertion change
   client's page also returns the fake sessions back end it sets up (`sessions` added to its return
   object: one changed line), for the new sessions tests. Every existing test and assertion unchanged.
 
-- 2026-12-22 `e2e/coach-gate.spec.ts` (4 lines), `e2e/coach-routing.spec.ts` (1),
-  `e2e/roster.spec.ts` (2), `e2e/client-detail.spec.ts` (1): the coach home's h1 is now "Clients"
-  (it was "Coach"), and it names the roster, whose own h2 "Clients" is gone. The checks look for the
-  level-1 "Clients" / "Clientes" heading instead. Same assertions, no lines lost.
+- 2026-12-22 · `e2e/coach-gate.spec.ts` (4 lines), `e2e/coach-routing.spec.ts` (1),
+  `e2e/roster.spec.ts` (3), `e2e/client-detail.spec.ts` (1) (PR `claude/coach-polish`). The coach
+  home's h1 is now "Clients" (it was "Coach"), and it names the roster, whose own h2 "Clients" is
+  gone; "Past clients" moves up from h3 to h2 so the headings don't skip a level. The checks look for
+  the level-1 "Clients" / "Clientes" heading and the level-2 "Past clients" instead. Where a check
+  used the roster's own heading to show the roster had rendered (`client-detail.spec.ts`, and the
+  first roster test), a new line checks the "Clients" region the title names. No lines lost.
 - 2026-12-22 · `supabase/tests/030_rls_fuzz.sql` (PR `claude/fuzz-programme-link`). The oracle's rule
   for a client reading programmes and programme items gains the link test the rules give (from a
   coach they have or had: not a withdrawn invite's, nor a deleted link's): two changed lines, and a

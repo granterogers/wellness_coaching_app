@@ -1258,7 +1258,6 @@
     inline-size: var(--space-6);
     block-size: var(--space-6);
     margin: 0;
-    accent-color: var(--color-accent);
   }
   .programme-actions,
   .programme-draft-actions {
@@ -2634,7 +2633,7 @@
     padding-block-start: var(--space-8);
     border-block-start: var(--hairline) solid var(--color-rule);
   }
-  /* Me's sections: a settings list, so its headings are set like labels, keeping Me to three sizes. */
+  /* Me's sections: serif headings at body size, keeping Me to three type sizes. */
   .me-section-title {
     font-family: var(--font-display);
     font-size: var(--text-body);

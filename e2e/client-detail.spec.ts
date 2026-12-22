@@ -822,6 +822,7 @@ test.describe('client detail', () => {
 
     await page.getByRole('link', { name: 'All clients' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Clients' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Clients', exact: true })).toBeVisible();
     expect(attempted).toEqual([]);
   });
 

@@ -311,7 +311,7 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Checkboxes are drawn with tokens everywhere (a surface box with a rule-strong outline, the accent
       fill and a tick once ticked; the system's own in forced colours), not the browser's white or
       grey; the coach column is the roster's width plus gutters, so the bar's Sign out ends where
-      every page does. Me's section headings are set like labels, keeping Me to three type sizes
+      every page does. Me's section headings are serif at body size, keeping Me to three type sizes
       (`e2e/me.spec.ts` checks both)
 - [x] Programme RPCs (#63): `revise_programme_item` (in place until it starts, then a new version
       from the day after the latest date on earth, naming the version it replaces),

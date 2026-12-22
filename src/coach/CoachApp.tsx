@@ -115,7 +115,7 @@ function CoachHome() {
             {notice}
           </p>
         </header>
-        <RosterPanel />
+        <RosterPanel labelledBy="coach-home-title" />
       </div>
       <InviteForm />
     </main>
