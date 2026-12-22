@@ -1555,3 +1555,10 @@ or run by hand), with `docs/RELEASE.md` as the runbook.
   sync's window; the 10-a-run cap applies as before.
 - The notice's wording: bookings stay in the coach's Calendly (cancelled ones included) until the
   coach removes them; Calendly emails the person about each cancellation.
+
+- 2026-12-22 · **Realtime is private-only, set by the deploy.** `scripts/deploy/realtime.ts` sets
+  `private_only: true` through the Management API (`PATCH /v1/projects/{ref}/config/realtime`, which needs
+  the token's `realtime_config_write`; checked in the API's OpenAPI spec today). A token without that
+  permission gets a warning naming the dashboard switch, so the deploy still goes on; any other error
+  fails it. Auth's database audit log has no Management API setting (the auth config body has no such
+  field), so turning it off in production stays a dashboard step (SETUP step 2).
