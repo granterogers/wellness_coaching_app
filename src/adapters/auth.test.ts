@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
-import { set as setKeyval } from 'idb-keyval';
+import { get as getKeyval, keys, set as setKeyval } from 'idb-keyval';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const linkRead = vi.fn();
@@ -114,6 +114,26 @@ describe('clearLocalData', () => {
     await clearLocalData();
     await setKeyval('queued-write', 2).catch(() => undefined);
     await expect(clearLocalData()).resolves.toBeUndefined();
+  });
+});
+
+describe('clearLocalData, keeping what is not yet sent', () => {
+  it('keeps each account’s unsent writes and voice notes, and drops everything else', async () => {
+    localStorage.setItem('grw-auth', storedSession());
+    await setKeyval('grw-queue:u1', [{ client_generated_id: '1' }]);
+    await setKeyval('grw-voice:u1', [{ id: 'v1' }]);
+    await setKeyval('grw-voice-audio:u1:v1', 'audio');
+    await setKeyval('grw-query-cache:u1', { clientState: {} });
+    await setKeyval('queued-write', 'other');
+    (await openDb('tanstack-query')).close();
+    vi.stubGlobal('caches', { keys: () => Promise.resolve([]), delete: () => Promise.resolve(true) });
+
+    await clearLocalData({ keepUnsent: true });
+
+    expect(localStorage.length).toBe(0);
+    expect((await keys()).sort()).toEqual(['grw-queue:u1', 'grw-voice-audio:u1:v1', 'grw-voice:u1']);
+    expect(await getKeyval('grw-queue:u1')).toEqual([{ client_generated_id: '1' }]);
+    expect(await databaseNames()).not.toContain('tanstack-query');
   });
 });
 

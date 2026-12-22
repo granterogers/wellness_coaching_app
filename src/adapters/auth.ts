@@ -1,4 +1,4 @@
-import { clear as clearKeyval } from 'idb-keyval';
+import { clear as clearKeyval, delMany, keys as keyvalKeys } from 'idb-keyval';
 import { AUTH_STORAGE_KEY, supabase } from './supabase';
 import { ENDED_FLAG, holdSessionEnd, isLeaving } from './session-end';
 import { forgetThisDevice } from './push-device';
@@ -206,9 +206,11 @@ export async function signOut(
 }
 
 /**
- * The session ended without this device signing out (revoked, or the account deleted, on another
- * device): this device's data goes too, as it does on signing out, and sign-in opens saying why.
- * Writes still waiting go with it: the server would refuse them now. The browser drops its push
+ * supabase-js ended the session itself: the server refused its refresh. Usually it was revoked, or
+ * the account deleted, on another device; but a lost reply to an earlier refresh or a rate limit is
+ * refused the same way. So this device's data goes, as on signing out, except the writes and voice
+ * notes not yet sent: they are kept under the account's own id and go out only if that person signs
+ * in here again (each write once, by its id). Sign-in opens saying why. The browser drops its push
  * subscription (the server can't be asked to forget it without a session; the push service then
  * tells it the address is gone).
  */
@@ -222,7 +224,7 @@ export async function sessionEnded(
   holdSessionEnd(true);
   const coach = location.pathname.startsWith('/coach');
   await forgetThisDevice(1000).catch(() => undefined);
-  await clearLocalData();
+  await clearLocalData({ keepUnsent: true });
   try {
     sessionStorage.setItem(ENDED_FLAG, '1');
   } catch {
@@ -233,10 +235,26 @@ export async function sessionEnded(
 
 const DELETE_WAIT_MS = 2000;
 
-export async function clearLocalData(): Promise<void> {
-  await clearKeyval().catch(() => undefined);
+/** Keys of writes and voice notes not yet sent, each under its account's id (queue.ts, voiceOutbox.ts). */
+const UNSENT = /^grw-(queue|voice|voice-audio):/;
+/** idb-keyval's own database, which holds them. */
+const KEYVAL_DB = 'keyval-store';
+
+/**
+ * Everything this app keeps on the device. `keepUnsent`: except writes and voice notes not yet sent
+ * (each account's own; they replay only for that account).
+ */
+export async function clearLocalData({ keepUnsent = false }: { keepUnsent?: boolean } = {}): Promise<void> {
+  if (keepUnsent) {
+    const all = await keyvalKeys().catch(() => [] as IDBValidKey[]);
+    await delMany(all.filter((k) => !(typeof k === 'string' && UNSENT.test(k)))).catch(() => undefined);
+  } else {
+    await clearKeyval().catch(() => undefined);
+  }
   if (typeof indexedDB !== 'undefined' && 'databases' in indexedDB) {
-    const dbs = await indexedDB.databases().catch(() => []);
+    const dbs = (await indexedDB.databases().catch(() => [])).filter(
+      ({ name }) => !(keepUnsent && name === KEYVAL_DB),
+    );
     await Promise.all(
       dbs.map(
         ({ name }) =>

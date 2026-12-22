@@ -630,14 +630,14 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - The live tick tests run against the real clock, and the fixture client's day is London's: a run
   at 00:00 UTC (PR #59, 2026-12-18) ticked one day and looked for the sheet on the next. They now
   wait out the last two minutes of London's day before each test.
+- [x] Session ended elsewhere (2026-12-22): when supabase-js's refresh is refused (revoked, or the
+      account deleted, on another device) it says SIGNED_OUT; the device then drops its push
+      subscription, clears its data as signing out does (keeping writes and voice notes not yet sent, under the
+      account's own id, as a refused refresh can also be a lost reply or a rate limit), and opens sign-in saying "You were signed
+      out on this device" (`sessionEnded` in `src/adapters/auth.ts`, `src/adapters/session-end.ts`).
+      A refresh that fails offline keeps the session. The app's own sign-out and account deletion
+      are not mistaken for it. e2e `session-ended.spec.ts`
 
 ## Diagnoses (failures after 3 attempts)
 
 None yet.
-
-- [x] Session ended elsewhere (2026-12-22): when supabase-js's refresh is refused (revoked, or the
-      account deleted, on another device) it says SIGNED_OUT; the device then drops its push
-      subscription, clears its data as signing out does, and opens sign-in saying "You were signed
-      out on this device" (`sessionEnded` in `src/adapters/auth.ts`, `src/adapters/session-end.ts`).
-      A refresh that fails offline keeps the session. The app's own sign-out and account deletion
-      are not mistaken for it. e2e `session-ended.spec.ts`

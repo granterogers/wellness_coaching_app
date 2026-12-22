@@ -79,7 +79,7 @@
     "offline": "No hemos podido conectar. Revisa tu conexión e inténtalo de nuevo.",
     "anotherIn": "Otro en {{s}} s",
     "deleted": "Tu cuenta y todo su contenido se han eliminado.",
-    "ended": "Se cerró tu sesión en este dispositivo. Vuelve a iniciar sesión para continuar."
+    "ended": "Se cerró tu sesión en este dispositivo. Si aún tienes cuenta, vuelve a iniciar sesión."
   },
   "styleguide": {
     "title": "Guía de estilo",
