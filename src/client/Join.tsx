@@ -16,6 +16,7 @@ import {
   resendRemaining,
 } from '@/shared/join';
 import { sendCode, verifyCode } from '@/adapters/auth';
+import { takeEndedFlag } from '@/adapters/session-end';
 import { takeDeletedFlag } from './me/deleteAccount';
 import { detectPlatform } from './platform';
 
@@ -47,8 +48,9 @@ export function Join() {
   const next = afterSignIn(location.search);
   // Straight after deleting an account on this device (Me): say it's done, before anything else.
   const [deleted] = useState(takeDeletedFlag);
+  const [ended] = useState(takeEndedFlag);
   const [step, setStep] = useState<Step>(() =>
-    !deleted && next === '/today' && detectPlatform() === 'ios-browser' ? 'install' : 'email',
+    !deleted && !ended && next === '/today' && detectPlatform() === 'ios-browser' ? 'install' : 'email',
   );
   const [email, setEmail] = useState(() => emailFromHash(location.hash) ?? '');
   const [emailError, setEmailError] = useState<string>();
@@ -223,12 +225,22 @@ export function Join() {
               {t('join.deleted')}
             </p>
           )}
+          {ended && !deleted && (
+            <p id="join-ended" className="text-muted" role="status">
+              {t('join.ended')}
+            </p>
+          )}
           <p>{t('join.emailTitle')}</p>
           <TextField
             ref={emailRef}
             aria-describedby={
-              [deleted && 'join-deleted', emailNotice && 'join-email-notice'].filter(Boolean).join(' ') ||
-              undefined
+              [
+                deleted && 'join-deleted',
+                ended && !deleted && 'join-ended',
+                emailNotice && 'join-email-notice',
+              ]
+                .filter(Boolean)
+                .join(' ') || undefined
             }
             label={t('join.emailLabel')}
             hint={t('join.emailHint')}

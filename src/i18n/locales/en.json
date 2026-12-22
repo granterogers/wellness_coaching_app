@@ -78,7 +78,8 @@
     "resent": "New code sent.",
     "offline": "We couldn’t connect. Check your connection and try again.",
     "anotherIn": "Another in {{s}} s",
-    "deleted": "Your account and everything in it have been deleted."
+    "deleted": "Your account and everything in it have been deleted.",
+    "ended": "You were signed out on this device. Sign in again to carry on."
   },
   "styleguide": {
     "title": "Style guide",

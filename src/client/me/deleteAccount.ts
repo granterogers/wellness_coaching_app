@@ -1,4 +1,5 @@
 import { signOut } from '@/adapters/auth';
+import { holdSessionEnd } from '@/adapters/session-end';
 import { supabase } from '@/adapters/supabase';
 
 /**
@@ -22,6 +23,15 @@ export const DELETED_FLAG = 'grw-deleted';
  * still exists before the client is told anything.
  */
 export async function deleteMyAccount(): Promise<DeleteResult> {
+  // Asking Auth about an account just deleted can end the session in supabase-js; this flow says
+  // "deleted" itself, so the general "signed out elsewhere" handling waits until it knows.
+  holdSessionEnd(true);
+  const result = await attemptDelete();
+  if (result !== 'deleted') holdSessionEnd(false);
+  return result;
+}
+
+async function attemptDelete(): Promise<DeleteResult> {
   let sb: Awaited<ReturnType<typeof supabase>>;
   try {
     sb = await supabase();

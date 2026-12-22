@@ -23,7 +23,7 @@ export function supabase(): Promise<SupabaseClient> {
     const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
     if (!url || !key) throw new BackendNotConfigured();
     const { createClient } = await import('@supabase/supabase-js');
-    return createClient(url, key, {
+    const sb = createClient(url, key, {
       auth: {
         storageKey: AUTH_STORAGE_KEY,
         persistSession: true,
@@ -32,6 +32,14 @@ export function supabase(): Promise<SupabaseClient> {
         flowType: 'pkce',
       },
     });
+    // supabase-js ends the session itself when the server refuses its refresh (revoked, or the
+    // account deleted, on another device): this device's data goes too (auth.ts sessionEnded). A
+    // refresh that only failed for want of a connection keeps the session and says nothing, so an
+    // app opened offline is left alone. This page's own sign-out says SIGNED_OUT too; it is ignored.
+    sb.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') void import('./auth').then((auth) => auth.sessionEnded());
+    });
+    return sb;
   })();
   // A failed load (offline, not configured) is retried on the next call.
   client.catch(() => {

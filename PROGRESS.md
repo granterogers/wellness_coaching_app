@@ -194,8 +194,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Phase 5: the coach's player handles a row whose upload hasn't landed yet ("Still on its way")
 - [x] Phase 5: `voice-note-url` Edge Function (AAL2, consent, `app.coach_hears_voice_note` so an ended link gets only notes from its time, expiry ≤ 600 s) and drop the coach's
       direct `storage.objects` read policy (DECISIONS)
-- [ ] When a session ends without the app's own sign-out (the account deleted on another device, a
-      revoked session), clear this device's local data too (`onAuthStateChange` → SIGNED_OUT)
+- [x] When a session ends without the app's own sign-out (the account deleted on another device, a
+      revoked session), clear this device's local data too (`onAuthStateChange` → SIGNED_OUT): see
+      the 2026-12-22 item below
 - [x] Delete voice notes within 24 h of voice-note consent being withdrawn (brief §15): hourly
       pg_cron → `purge-voice-notes` (shared secret, no user token), files then rows; pgTAP +
       integration test
@@ -530,8 +531,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 
 - [ ] Me: sign-out button + e2e that seeds IndexedDB, Cache Storage and localStorage and asserts
       all empty; warn first when queued writes haven't synced (sign-out clears them)
-- [ ] Data screens: listen for `onAuthStateChange('SIGNED_OUT')` / a failed refresh and send the
-      client to `/join` (the local-session guard alone never notices a revoked session)
+- [x] Data screens: listen for `onAuthStateChange('SIGNED_OUT')` / a failed refresh and send the
+      client to `/join` (the local-session guard alone never notices a revoked session): see the
+      2026-12-22 item below
 - [ ] With coach sign-in: `/join` opened while someone else is signed in (shared device) should
       not silently drop the invite's `#email`
 - [ ] Me: "Update my health information" (new screening version, same consent rules)
@@ -632,3 +634,10 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 ## Diagnoses (failures after 3 attempts)
 
 None yet.
+
+- [x] Session ended elsewhere (2026-12-22): when supabase-js's refresh is refused (revoked, or the
+      account deleted, on another device) it says SIGNED_OUT; the device then drops its push
+      subscription, clears its data as signing out does, and opens sign-in saying "You were signed
+      out on this device" (`sessionEnded` in `src/adapters/auth.ts`, `src/adapters/session-end.ts`).
+      A refresh that fails offline keeps the session. The app's own sign-out and account deletion
+      are not mistaken for it. e2e `session-ended.spec.ts`

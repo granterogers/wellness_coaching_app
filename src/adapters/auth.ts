@@ -1,5 +1,6 @@
 import { clear as clearKeyval } from 'idb-keyval';
 import { AUTH_STORAGE_KEY, supabase } from './supabase';
+import { ENDED_FLAG, holdSessionEnd, isLeaving } from './session-end';
 import { forgetThisDevice } from './push-device';
 
 /**
@@ -190,6 +191,7 @@ export async function signOut(
     location.replace(path);
   },
 ): Promise<void> {
+  holdSessionEnd(true);
   try {
     // While still signed in: the server forgets this browser, so the next person here gets no reminders.
     await forgetThisDevice().catch(() => undefined);
@@ -201,6 +203,32 @@ export async function signOut(
     await clearLocalData();
     go('/join');
   }
+}
+
+/**
+ * The session ended without this device signing out (revoked, or the account deleted, on another
+ * device): this device's data goes too, as it does on signing out, and sign-in opens saying why.
+ * Writes still waiting go with it: the server would refuse them now. The browser drops its push
+ * subscription (the server can't be asked to forget it without a session; the push service then
+ * tells it the address is gone).
+ */
+export async function sessionEnded(
+  go: (path: string) => void = (path) => {
+    location.replace(path);
+  },
+): Promise<void> {
+  // This page's own sign-out (or account deletion) also makes supabase-js say SIGNED_OUT.
+  if (isLeaving()) return;
+  holdSessionEnd(true);
+  const coach = location.pathname.startsWith('/coach');
+  await forgetThisDevice(1000).catch(() => undefined);
+  await clearLocalData();
+  try {
+    sessionStorage.setItem(ENDED_FLAG, '1');
+  } catch {
+    // No storage: sign-in opens without the explanation.
+  }
+  go(coach ? '/join?next=coach' : '/join');
 }
 
 const DELETE_WAIT_MS = 2000;
