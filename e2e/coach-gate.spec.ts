@@ -67,7 +67,7 @@ test.describe('coach gate', () => {
     await noSeriousAxeViolations(page);
 
     await page.getByRole('textbox', { name: '6-digit code' }).fill('222222');
-    await expect(page.getByRole('heading', { level: 1, name: 'Coach' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Clients' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
     expect(verify).toEqual([{ challenge_id: 'ch-1', code: '222222' }]);
     expect(attempted).toEqual([]);
@@ -116,7 +116,7 @@ test.describe('coach gate', () => {
     );
     await expect(code).toHaveAttribute('aria-invalid', 'true');
     await code.fill('333333');
-    await expect(page.getByRole('heading', { level: 1, name: 'Coach' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Clients' })).toBeVisible();
     expect(enrolled).toEqual([]);
   });
 
@@ -126,7 +126,7 @@ test.describe('coach gate', () => {
     const factors: Factor[] = [{ id: 'f1', factor_type: 'totp', status: 'verified' }];
     await routeCoach(page, { factors });
     await openSignedIn(page, coachSession('aal2', factors));
-    await expect(page.getByRole('heading', { level: 1, name: 'Coach' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Clients' })).toBeVisible();
     await page.getByRole('button', { name: 'Sign out' }).click();
     await expect(page).toHaveURL(/\/join\?next=coach$/);
     await expect(page.getByRole('textbox', { name: 'Email' })).toBeVisible();
@@ -202,7 +202,7 @@ test.describe('coach gate', () => {
     await routeCoach(page, { factors });
     await openSignedIn(page, coachSession('aal2', factors), '/join?next=coach');
     await expect(page).toHaveURL(/\/coach$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'Coach' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Clients' })).toBeVisible();
   });
 
   test.describe('on an iPhone', () => {

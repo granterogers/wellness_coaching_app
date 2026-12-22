@@ -22,7 +22,8 @@ import { CompletionSpark, MoodSpark } from './Spark';
  * programme day, the last 14 days' practice and feeling, last activity and voice notes to hear.
  * Live: the coach area's shell keeps the channel (useRosterLive), and the roster refetches.
  */
-export function RosterPanel() {
+/** `labelledBy`: the id of the heading that names the roster (the page's own title). */
+export function RosterPanel({ labelledBy }: { labelledBy: string }) {
   const { t } = useTranslation();
   const roster = useRoster();
   const offline = roster.fetchStatus === 'paused';
@@ -52,7 +53,7 @@ export function RosterPanel() {
         <RosterTable entries={roster.data.current} caption={t('coach.roster.caption')} />
         {roster.data.past.length > 0 && (
           <>
-            <h3 className="roster-subtitle">{t('coach.roster.past')}</h3>
+            <h2 className="roster-subtitle">{t('coach.roster.past')}</h2>
             <RosterTable entries={roster.data.past} caption={t('coach.roster.pastCaption')} />
           </>
         )}
@@ -60,10 +61,7 @@ export function RosterPanel() {
     );
 
   return (
-    <section className="roster" aria-labelledby="roster-title">
-      <h2 id="roster-title" className="coach-panel-title">
-        {t('coach.roster.title')}
-      </h2>
+    <section className="roster" aria-labelledby={labelledBy}>
       {body}
     </section>
   );

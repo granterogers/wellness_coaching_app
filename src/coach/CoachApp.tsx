@@ -104,16 +104,19 @@ function CoachHome() {
   );
   return (
     <main className="coach-main">
-      <header className="coach-head">
-        <h1 ref={heading} tabIndex={-1} className="font-display text-title">
-          {t('coach.title')}
-        </h1>
-        {/* Empty when the page mounts; the notice arrives as a change, so it is announced. */}
-        <p className="client-sub" role="status">
-          {notice}
-        </p>
-      </header>
-      <RosterPanel />
+      <div className="coach-home-roster">
+        <header className="coach-head">
+          {/* The roster's own title: the coach bar's "Clients" is where this page is. */}
+          <h1 id="coach-home-title" ref={heading} tabIndex={-1} className="font-display text-title">
+            {t('coach.roster.title')}
+          </h1>
+          {/* Empty when the page mounts; the notice arrives as a change, so it is announced. */}
+          <p className="client-sub" role="status">
+            {notice}
+          </p>
+        </header>
+        <RosterPanel labelledBy="coach-home-title" />
+      </div>
       <InviteForm />
     </main>
   );

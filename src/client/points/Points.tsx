@@ -182,7 +182,7 @@ export function ProgressFacts({ progress }: { progress: Progress }) {
       : null;
   return (
     <section className="me-section" aria-labelledby="me-progress">
-      <h2 id="me-progress" className="font-display text-prompt">
+      <h2 id="me-progress" className="me-section-title">
         {t('points.me.title')}
       </h2>
       <dl className="progress-facts">

@@ -85,6 +85,39 @@ async function routeMe(page: Page, { fail }: { fail?: 'refused' | 'offline' } = 
   return { server, writes };
 }
 
+/**
+ * How Me's checkboxes look, folded to one entry per distinct look: 'drawn in the theme' is a drawn
+ * box (not the browser's) on the surface, or in the accent fill once ticked.
+ */
+function checkboxes(page: Page) {
+  return page.locator('main input[type="checkbox"]').evaluateAll((inputs) => {
+    const probe = (token: string) => {
+      const div = document.createElement('div');
+      div.style.background = `var(${token})`;
+      document.body.append(div);
+      const colour = getComputedStyle(div).backgroundColor;
+      div.remove();
+      return colour;
+    };
+    const looks = inputs.map((input) => {
+      const style = getComputedStyle(input);
+      const ticked = (input as HTMLInputElement).checked;
+      const want = probe(ticked ? '--color-accent-fill' : '--color-surface');
+      if (style.appearance !== 'none') return 'the browser’s own';
+      if (style.backgroundColor !== want) return `${style.backgroundColor}, not ${want}`;
+      // The tick shows only when ticked (scaled to nothing otherwise).
+      const tick = getComputedStyle(input, '::before');
+      const shown = tick.transform === 'none' || tick.transform === 'matrix(1, 0, 0, 1, 0, 0)';
+      if (tick.maskImage === 'none' && tick.getPropertyValue('-webkit-mask-image') === 'none')
+        return 'no tick';
+      return shown === ticked
+        ? 'drawn in the theme'
+        : `tick ${shown ? 'shown' : 'hidden'} when ${ticked ? 'ticked' : 'not'}`;
+    });
+    return [...new Set(looks)];
+  });
+}
+
 test.describe('Me @core', () => {
   test.beforeEach(async ({ page }) => {
     await signIn(page);
@@ -106,6 +139,41 @@ test.describe('Me @core', () => {
       .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
       .analyze();
     expect(axe.violations).toEqual([]);
+  });
+
+  test('Me keeps to three type sizes, and its checkboxes are drawn in the theme', async ({ page }) => {
+    await routeMe(page);
+    await page.goto('/me');
+    await expect(page.getByRole('heading', { level: 2, name: 'Your calendar' })).toBeVisible();
+    const sizes = await page.evaluate(() => {
+      const seen = new Set<string>();
+      const walker = document.createTreeWalker(
+        document.querySelector('main') ?? document.body,
+        NodeFilter.SHOW_TEXT,
+      );
+      while (walker.nextNode()) {
+        const el = walker.currentNode.parentElement;
+        // Text typed in a field doesn't count (design-direction: the 16 px input floor wins).
+        if (!walker.currentNode.textContent?.trim() || !el || el.closest('input, select, textarea')) continue;
+        if (el.checkVisibility()) seen.add(getComputedStyle(el).fontSize);
+      }
+      return [...seen];
+    });
+    expect(sizes.length, sizes.join(' ')).toBeLessThanOrEqual(3);
+
+    // Never the browser's own white or grey box: a surface box, or the accent fill once ticked.
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      // Polled: the box eases between themes.
+      await expect.poll(() => checkboxes(page), { message: scheme }).toEqual(['drawn in the theme']);
+    }
+    // Unticked too (Gentle reminders is on in this fixture).
+    await page.getByRole('checkbox').first().click();
+    await expect(page.getByRole('checkbox').first()).not.toBeChecked();
+    await expect.poll(() => checkboxes(page)).toEqual(['drawn in the theme']);
+    // Forced colours: the system's own box.
+    await page.emulateMedia({ forcedColors: 'active' });
+    await expect.poll(() => checkboxes(page)).toEqual(['the browser’s own']);
   });
 
   test('switching to Spanish changes the app at once, saves it, and keeps it on this device', async ({

@@ -91,6 +91,8 @@
     "orbit": "Órbita",
     "buttons": "Botones",
     "fields": "Campo de texto",
+    "checkboxes": "Casilla",
+    "ticked": "Marcada",
     "practices": "Tarjeta de práctica",
     "states": "Carga, vacío, error, sin conexión",
     "language": "Idioma",

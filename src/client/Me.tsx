@@ -116,7 +116,7 @@ function MeLoaded({ data, calendar }: { data: MeData; calendar: boolean }) {
   return (
     <>
       <section className="me-section" aria-labelledby={`${zoneId}-settings`}>
-        <h2 id={`${zoneId}-settings`} className="font-display text-prompt">
+        <h2 id={`${zoneId}-settings`} className="me-section-title">
           {t('me.settings')}
         </h2>
 
@@ -241,7 +241,7 @@ function MeLoaded({ data, calendar }: { data: MeData; calendar: boolean }) {
       </section>
 
       <section className="me-section" aria-labelledby={`${zoneId}-privacy`}>
-        <h2 id={`${zoneId}-privacy`} className="font-display text-prompt">
+        <h2 id={`${zoneId}-privacy`} className="me-section-title">
           {t('me.privacy')}
         </h2>
         <p className="sheet-body">{t('me.privacyBody')}</p>
@@ -272,7 +272,7 @@ function YourData({ headingId, timeZone }: { headingId: string; timeZone: string
   const [result, setResult] = useState<ExportResult | null>(null);
   return (
     <section className="me-section" aria-labelledby={headingId}>
-      <h2 id={headingId} className="font-display text-prompt">
+      <h2 id={headingId} className="me-section-title">
         {t('me.data')}
       </h2>
       <p className="sheet-body">{t('me.dataBody')}</p>
@@ -454,7 +454,7 @@ function DeleteAccount() {
 
   return (
     <section className="me-section" aria-labelledby={titleId}>
-      <h2 id={titleId} className="font-display text-prompt">
+      <h2 id={titleId} className="me-section-title">
         {t('me.deleteTitle')}
       </h2>
       <div ref={area} className="me-consent-action">
