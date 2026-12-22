@@ -1300,6 +1300,153 @@ brief names.
   read what), the client's own write path for rest days and reflections (030, 040), session reminders
   and Calendly (their own claim tests), and the Edge Functions' sending (their integration tests).
 
+## 2026-12-22: Backups and the restore drill
+
+Brief §16. `.github/workflows/backup.yml`, scripts in `scripts/backup/`, runbook in `docs/RESTORE.md`.
+
+- **Nightly, the database** (01:37 UTC).
+  - `dump.sh` runs the Supabase CLI's `db dump` three times: roles, schema, data.
+  - The data dump leaves out Storage's own bookkeeping tables. The app doesn't use them, and postgres
+    can't write some of them on a restore.
+  - It adds a manifest: the migrations applied (read before and after the dump, which fails if they
+    changed), each table's row count counted in the dump itself, and checksums.
+  - It fails, naming the table, if any table outside Supabase's managed schemas (scheduled jobs,
+    outgoing HTTP, Realtime, Vault, migration history) isn't in the dump and isn't one of the named
+    exclusions. So a table the CLI stopped dumping can't go unnoticed.
+  - The result is tarred, gzipped, encrypted with age to the coach's public key
+    (`backup/age-recipients.txt`; the private key stays with the coach) and kept as a 14-day
+    artifact. This run also keeps production awake.
+- **Weekly, the voice notes** (Sundays).
+  - `voice-notes.ts` downloads every file in the bucket and writes a manifest (path, size, SHA-256).
+    It's encrypted the same way.
+  - Its restore runs after the database restore, which brings back Storage's row for each file but
+    not its bytes. A listed file that won't download is uploaded over its row; one whose bytes differ
+    is refused. This was tried against local Storage with the bytes removed.
+- **Restoring rebuilds the schema from the migrations, not from `schema.sql`.**
+  - pg_dump leaves out Supabase's managed schemas, and with them the Storage and Realtime policies and
+    the scheduled jobs. Tried 2026-12-22: three policies and six jobs went missing.
+  - So the target is a fresh project at the backup's exact migrations. `restore.sh` loads the data in
+    one transaction with triggers off.
+  - It first empties the two tables the migrations fill (the time-zone list, the bucket row), refuses
+    a target holding any other rows, and checks every table's row count.
+  - A failed load prints only the SQLSTATE and the table. psql's default would quote the failing row
+    (an email, a TOTP secret) into a public log.
+  - `schema.sql` stays in the backup as a record.
+- **The restore drill.** The brief says monthly into staging. Staging holds fake data only (its
+  preview URLs are public), so production data never goes there. Instead:
+  - Every full lane runs `drill.sh` in the db job, after the tests have written data. It counts every
+    table before and after the dump (equal, or it stops), encrypts to a throwaway key, and wipes back
+    to the migrations. It checks that a copy with a duplicated row is refused, restores nothing and
+    quotes nothing. Then it decrypts, restores, and compares every table (about 40 s in CI).
+  - On the 1st of each month, `backup.yml` restores a fresh production dump into a throwaway local
+    Supabase on the runner, at production's migrations (main may be ahead). It checks every table,
+    then deletes the plaintext.
+  - Only the coach can decrypt the real artifacts, so SETUP step 9 has them list one once.
+- **Secrets and their reach.**
+  - The jobs run in a `backups` environment the coach limits to `main`. In a public repository, a
+    workflow pushed on any other branch can't read them, and the release's `production` environment
+    can take required reviewers without holding the nightly run.
+  - The secrets are given only to the steps that use them, not to `pnpm install`.
+  - The service key runs outside an Edge Function here (rule 8 is about the app's runtime). It adds
+    little: `PROD_DB_URL` already carries the postgres password, which reaches more than the service
+    key does. Storage's S3 keys would narrow the voice-note job alone, at the cost of a SigV4 client;
+    it can move to them if the coach prefers.
+- **The repository is public, so any signed-in GitHub user can download the artifacts.**
+  - They are only the age-encrypted files (X25519 and ChaCha20-Poly1305); their sizes are visible.
+  - Logs print table names and counts of files, never data or paths. The database password is
+    masked in any pg_dump error.
+  - The coach should know this; the alternative (storage elsewhere) needs another account.
+- **Size ceilings.**
+  - The 400 MB guard (`storage-guard.sh`, the brief's limit, set for a private repository's 500 MB)
+    sums the unexpired artifacts before each upload.
+  - With 14 nightly database artifacts (small: a few MB each at this scale) and 2 weekly voice-note
+    ones, the voice-note job fails once the bucket passes roughly 160 MB (two copies of it plus the database ones under 400 MB). The failure is a plain
+    message; nightly database backups carry on.
+  - The fix then is fewer voice-note copies (one week's retention) or storage elsewhere; Claude
+    changes it when the usage panel's file storage nears 120 MB.
+  - Egress: each nightly dump reads the database once (30 × its size a month) and each weekly backup
+    the bucket once, against the 5 GB monthly egress the usage panel shows.
+- **A restore can't know what changed after the backup.** A consent withdrawn or an account deleted
+  since then comes back. Nothing outside the database records them (that would be a copy of the
+  same data), so `scripts/backup/after-restore.sql` withdraws every client's health-data consent before
+  the app reopens: nothing health-related is shown until each client confirms in Me, and the coach
+  emails everyone to repeat any deletion or withdrawal. Voice-note consent is left alone, as
+  withdrawing it purges the notes; without health-data consent the coach can't hear them. Tried on a
+  restored copy of the seed: five consents withdrawn, voice notes kept.
+- **The coach restores on their own computer** (`docs/RESTORE.md`): a decrypted backup goes nowhere
+  else, not to another person or a Claude session.
+- **Deleted data lives on in backups for 14 days.** A client who deletes their account, or whose voice
+  notes are purged, is still in the encrypted backups until they expire, and a restore brings them
+  back. The privacy notice says so (`docs/PRIVACY.md`).
+- **Unattended.** GitHub emails failures to whoever last changed the workflow's schedule, and pauses
+  scheduled workflows in a public repository after 60 days without a commit (with a warning email).
+  SETUP step 9 tells the coach both.
+- **Until the coach adds the key, the environment and the two secrets (SETUP step 9), every job skips
+  with a notice.**
+
+## 2026-12-22: Pages headers and the Content Security Policy
+
+Brief §12. `public/_headers` never existed. The build now writes `dist/_headers` (`scripts/headers.ts`,
+via a Vite plugin), because the policy names the build's own Supabase origin: staging and production
+differ, and a `*.supabase.co` wildcard would let injected code send data to any Supabase project.
+
+- **Policy.**
+  - `default-src`, `script-src`, fonts, workers and the manifest: `'self'`.
+  - Network: `'self'` plus the project's HTTPS and WSS origins. Voice notes play from its signed URLs.
+  - Images may also be `data:` (the coach's sign-in QR code). Nothing needs `blob:`: the export ZIP's
+    blob URL is a download, which the policy doesn't govern. A recording preview would add it.
+  - No frames either way (`frame-src`/`frame-ancestors 'none'`, plus `X-Frame-Options: DENY`).
+  - `object-src`/`base-uri 'none'`, `form-action 'self'`.
+  - `upgrade-insecure-requests` whenever Supabase is HTTPS.
+  - A build pointing at plain-HTTP Supabase anywhere but `localhost`/`127.0.0.1` fails, so a LAN build
+    for phone testing needs HTTPS or localhost forwarding.
+- **Each environment builds its own `dist`.** The policy names that environment's Supabase project, so
+  a staging build deployed to production would refuse every API call. The release builds once per
+  environment, and its smoke test checks the deployed CSP names the right project (PROGRESS).
+- **Calendly needs no entry.** The brief says to allow Calendly, but the app reaches it only by links
+  that open a new tab, and the server does the rest. If Calendly is ever embedded, `frame-src` gets
+  its origin then.
+- **Inline `<style>` elements are allowed (`style-src-elem 'self' 'unsafe-inline'`); style attributes
+  (`style-src-attr 'none'`) and inline scripts are not.**
+  - The e2e test found two libraries that add a `<style>` element at run time:
+    - vaul, the sheets' slide (a fixed stylesheet);
+    - react-remove-scroll-bar, the dialogs' scroll lock, whose padding is measured, so no hash can
+      name it.
+  - Refusing them would leave sheets unanimated and the page scrolling behind modals.
+  - CSS injection needs an HTML-injection bug first; React escapes output and the app sets no raw
+    HTML. Scripts stay strictly `'self'`.
+  - Browsers without `style-src-elem` (Safari before 15.4) fall back to `style-src 'self'` and lose
+    only those two stylesheets.
+- **Other headers.**
+  - `Referrer-Policy: no-referrer`.
+  - `X-Content-Type-Options: nosniff`.
+  - `Permissions-Policy`: microphone for the app itself; camera, geolocation, payment, USB, screen
+    capture and topics off.
+  - `Cross-Origin-Opener-Policy: same-origin`.
+  - `Strict-Transport-Security` for a year (no preload: that is hard to undo).
+- **Caching.** Hashed `/assets/*` for a year, immutable. `/`, `/sw.js` and the manifest are
+  `no-cache` (Pages redirects `/index.html` to `/`). Pages joins values when two rules match, so `/*`
+  carries no `Cache-Control`. Fonts and icons keep Pages' default, as their names aren't hashed.
+- **Installed apps get new headers through the shell's hash.** The service worker serves the shell
+  from its precache with the headers it had when cached, and updates only when `index.html` or
+  `sw.js` changes. So `index.html` carries `<meta name="gr-headers">`, a hash of `_headers`: a change
+  to the headers alone still updates installed apps.
+- **No violation reports.** Without `report-to`, a violation in production is invisible; no free
+  collector fits the £0 and no-third-party rules. The e2e test is the guard.
+- **Tests.**
+  - `scripts/headers.test.ts` covers the generator.
+  - `e2e/headers.spec.ts` (`@core`, all projects) applies the built file's `/*` headers to every
+    response from the app's origin, as Pages does (`vite preview` doesn't read `_headers`). It fails on
+    any violation on:
+    - the styleguide;
+    - Today, its practice sheet and a toast;
+    - Week, Sessions and Me;
+    - the coach area;
+    - the shell served from the service worker's precache, with an inline script then refused, so a
+      page served without the headers would fail it (`@chromium-only`).
+  - A control shows the check catches an inline script and a style attribute.
+  - The release's smoke test is to check the deployed headers (PROGRESS: not built yet).
+
 ## 2026-12-22: Privacy document and processor facts
 
 `docs/PRIVACY.md` (brief §15). Facts checked on 2026-12-22:

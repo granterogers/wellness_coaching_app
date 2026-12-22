@@ -188,6 +188,10 @@ jobs:
           # Two people past retention, for tests/retention_test.ts (pgTAP has already run).
           psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -q -f tests/retention_fixture.sql
           deno test --frozen --allow-net --allow-env tests/
+      - name: Backup and restore drill (after the tests, so there's data to bring back)
+        run: |
+          sudo apt-get install -y -qq age > /dev/null
+          bash scripts/backup/drill.sh
       - name: Function logs
         if: failure()
         run: cat "$RUNNER_TEMP/functions.log" || true
