@@ -2829,6 +2829,10 @@
     justify-items: center;
     pointer-events: none;
   }
+  /* The update prompt sits at the top, clear of Today's undo at the foot. */
+  .update-slot {
+    inset-block: calc(env(safe-area-inset-top) + var(--space-3)) auto;
+  }
   .snackbar {
     display: flex;
     align-items: center;
