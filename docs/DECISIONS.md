@@ -1063,3 +1063,24 @@ arrive with Calendly (6.5).
 - The coach's token needs `scheduled_events:write` for this, if Calendly asks for scopes.
 - The coach never cancels a Calendly session in the app (only marks it completed), so "cancelled in
   the app, active in Calendly" means the app ended it.
+
+## 2026-12-22: The calendar feed (ics)
+
+- A client turns a feed on in Me and gets a link, `/functions/v1/ics/{token}.ics`, to subscribe to in
+  their calendar app. The token is 32 random bytes (pgcrypto's `gen_random_bytes`) in base64url,
+  shown once; Postgres keeps only its SHA-256 (`calendar_feeds`, one per client), so a database
+  leak gives no working link. A new link replaces the old one at once; turning it off deletes the
+  row; deleting the account takes it with it. Nobody reads the table through the API.
+- A calendar app sends no JWT, so `ics` runs with JWT verification off and the token is the key. It
+  refuses anything not shaped like a token without asking Postgres, then asks `calendar_feed` as the
+  service role: one call, which answers only for a token whose hash it holds. Unknown, turned-off and
+  replaced links all get the same 404. The function logs a step and a status, never the token.
+- What the feed holds is what the client reads in the app: their own sessions with any coach,
+  scheduled or completed, ending within the last 90 days or later (500 at most). Cancelled and
+  superseded sessions are left out, so a subscribed calendar drops them; each event's UID is the
+  first session of its reschedule chain (the app's "Add to calendar" file uses the same), so a moved
+  session moves. Titles are generic ("Coaching session · GR Wellness", or in Spanish), with the
+  joining link when it is a plain https address. `Cache-Control: private, max-age=900`; the calendar
+  asks for an hourly refresh.
+- Only clients have a feed (a coach's diary names clients). Calls are counted for the usage panel.
+- Not in the data export: the table holds only a hash and a date.
