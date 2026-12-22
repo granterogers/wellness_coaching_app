@@ -7,13 +7,13 @@ const EV = 'https://api.calendly.com/scheduled_events/EV1';
 async function withFetch<T>(status: number, body: unknown, fn: () => Promise<T>) {
   const original = globalThis.fetch;
   const asked: { url: string; body: unknown; auth: string | null }[] = [];
-  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+  globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
     asked.push({
       url: String(input),
       body: JSON.parse(String(init?.body)),
       auth: new Headers(init?.headers).get('authorization'),
     });
-    return new Response(JSON.stringify(body), { status });
+    return Promise.resolve(new Response(JSON.stringify(body), { status }));
   }) as typeof fetch;
   try {
     return { result: await fn(), asked };
