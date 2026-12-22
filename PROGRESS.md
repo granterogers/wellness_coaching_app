@@ -562,7 +562,14 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       people in the EU), fill in the notice's brackets, publish it and sign off the DPIA
 - [x] CodeQL (`codeql.yml`, free while the repository is public): JavaScript/TypeScript and Actions
       on PRs, main and weekly; DECISIONS 2026-12-22
-- [ ] Triage CodeQL's first findings once it has run on main
+- [x] Triage CodeQL's first findings (PR #92: actions pinned, service worker origin check; two false
+      positives recorded in DECISIONS)
+- [x] Update prompt: "A fresh version is ready · Refresh · Later" at the foot of every screen
+      (stacked above Today's undo) when a new service worker waits (`src/app/UpdatePrompt.tsx`); e2e `update.spec.ts` serves a second release
+      on its own origin and checks it waits, then takes over on Refresh
+- [ ] Bundle headroom: initial client JS 170.0 / 170 KB; the next client feature needs a split first
+- [ ] Update prompt, two windows open: vite-plugin-pwa reloads every window that showed the prompt
+      when one taps Refresh, so the other loses typing in progress (a reflection being written)
 - [x] Release deploys (brief §20.2): `deploy.yml` per environment (backup, migrations, Vault and
       function secrets, Auth, functions by name, per-environment build, Pages, smoke test, Pages
       rollback), called by `release.yml` after the full and heavy lanes; `docs/RELEASE.md`; DECISIONS

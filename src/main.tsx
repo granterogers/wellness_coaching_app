@@ -6,6 +6,7 @@ import './i18n';
 import './styles/app.css';
 import { router } from '@/app/routes';
 import { registerServiceWorker } from '@/app/sw-register';
+import { UpdatePrompt } from '@/app/UpdatePrompt';
 import { activateMembership, hasLocalSession } from '@/adapters/auth';
 import { onSynced, startReplaying } from '@/adapters/queue';
 import { startSendingVoiceNotes } from '@/adapters/voiceOutbox';
@@ -23,6 +24,7 @@ createRoot(root).render(
   <StrictMode>
     <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
       <RouterProvider router={router} />
+      <UpdatePrompt />
     </PersistQueryClientProvider>
   </StrictMode>,
 );

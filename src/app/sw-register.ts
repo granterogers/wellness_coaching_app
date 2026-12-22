@@ -1,8 +1,9 @@
 import { registerSW } from 'virtual:pwa-register';
 import { openMessagePath } from '@/shared/push';
+import { announceUpdate } from './update';
 
 /**
- * Registers the service worker with a "fresh version" prompt (wired to a toast in Phase 2). A tap on
+ * Registers the service worker with a "fresh version" prompt (src/app/UpdatePrompt.tsx). A tap on
  * a reminder asks an open window to go to its page (`navigate`, same origin only); the app badge
  * clears whenever the app is in front.
  */
@@ -20,7 +21,7 @@ export function registerServiceWorker(navigate: (path: string) => void = () => u
   document.addEventListener('visibilitychange', clearBadge);
   const updateSW = registerSW({
     onNeedRefresh() {
-      window.dispatchEvent(new CustomEvent('gr:update-ready', { detail: { apply: () => updateSW(true) } }));
+      announceUpdate(() => void updateSW(true));
     },
     onRegisteredSW(_url, registration) {
       if (!registration) return;

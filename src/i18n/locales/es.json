@@ -119,8 +119,9 @@
     "home": "Volver a hoy"
   },
   "update": {
-    "ready": "Hay una versión nueva lista",
-    "reload": "Actualizar"
+    "ready": "Hay una versión nueva",
+    "reload": "Actualizar",
+    "later": "Más tarde"
   },
   "practice": {
     "yoga": "Yoga",

@@ -38,6 +38,8 @@ Light follows the device by default; Me has a Light / Dark / Device switch (`dat
 | `--color-warm`           | Saffron `#E3A63E`     | Honey `#E2B65C`    | Orbit points, marks, selection; never text |
 | `--color-night`          | `#22302A`             | `#141916`          | Restorative moments (rest day, wind-down)  |
 | `--color-night-ink`      | `#EFEDE4`             | `#EFE8D8`          | Text on night                              |
+| `--color-snackbar`       | `#22302A`             | `#2E3732`          | Snackbars (dark: raised, with a hairline)  |
+| `--color-snackbar-ink`   | `#EFEDE4`             | `#EFE8D8`          | Text and focus ring on a snackbar          |
 
 **App adjustments to the website palette.** `--color-rule-strong` moves from `#7D877E` → `#79837A`
 (light) and `#6A766E` → `#76827A` (dark): the website values fall just under 3:1 on the alternate
@@ -89,7 +91,7 @@ one line of `tokens.css` if the coach prefers another.
 | Caption   | Hanken Grotesk | 13 / 18     | Timestamps, helper text                     |
 | Label     | IBM Plex Mono  | 12 / 16     | Data only, uppercase, +0.06em, tabular nums |
 
-At most three sizes per screen; text typed in a field doesn't count (the 16 px input floor wins). Hanken and Newsreader are preloaded; each font has a metric-matched
+At most three sizes per screen; text typed in a field and passing snackbars (undo, update) don't count (the 16 px input floor wins). Hanken and Newsreader are preloaded; each font has a metric-matched
 fallback (`size-adjust` / `ascent-override` computed from the files against Arial, Times New Roman
 and Courier New), so the swap causes no layout shift. Fonts are self-hosted (OFL 1.1).
 
