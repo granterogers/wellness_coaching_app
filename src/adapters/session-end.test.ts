@@ -7,7 +7,7 @@ vi.mock('./auth', () => ({
   },
 }));
 
-const { ENDED_FLAG, holdSessionEnd, isLeaving, takeEndedFlag } = await import('./session-end');
+const { ENDED_FLAG, holdSessionEnd, isLeaving } = await import('./session-end');
 
 // Long enough for the dynamic import of ./auth that a released hold makes (see the waitFor above).
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
@@ -63,10 +63,23 @@ describe('holdSessionEnd', () => {
 });
 
 describe('takeEndedFlag', () => {
-  it('is read once', () => {
-    expect(takeEndedFlag()).toBe(false);
+  it('is taken from storage once, and kept for this page load', async () => {
+    vi.resetModules();
     sessionStorage.setItem(ENDED_FLAG, '1');
-    expect(takeEndedFlag()).toBe(true);
-    expect(takeEndedFlag()).toBe(false);
+    const fresh = await import('./session-end');
+    expect(fresh.takeEndedFlag()).toBe(true);
+    // Gone from storage, so a reload doesn't say it again …
+    expect(sessionStorage.getItem(ENDED_FLAG)).toBeNull();
+    // … but sign-in drawn again in this page load still does.
+    expect(fresh.takeEndedFlag()).toBe(true);
+  });
+
+  it('with no note, says nothing, and a note stored later waits for the next page load', async () => {
+    vi.resetModules();
+    const fresh = await import('./session-end');
+    expect(fresh.takeEndedFlag()).toBe(false);
+    sessionStorage.setItem(ENDED_FLAG, '1');
+    expect(fresh.takeEndedFlag()).toBe(false);
+    expect(sessionStorage.getItem(ENDED_FLAG)).toBe('1');
   });
 });

@@ -33,12 +33,19 @@ export function isLeaving(): boolean {
 }
 
 /** Read once by sign-in: true only straight after the session ended elsewhere. */
+let endedHere: boolean | null = null;
+
+/**
+ * Whether sign-in should say the session ended elsewhere. The note is taken from storage once, and
+ * kept for this page load, so sign-in drawn again (a remount) still says it, and a reload doesn't.
+ */
 export function takeEndedFlag(): boolean {
+  if (endedHere !== null) return endedHere;
   try {
-    const set = sessionStorage.getItem(ENDED_FLAG) === '1';
+    endedHere = sessionStorage.getItem(ENDED_FLAG) === '1';
     sessionStorage.removeItem(ENDED_FLAG);
-    return set;
   } catch {
-    return false;
+    endedHere = false;
   }
+  return endedHere;
 }
