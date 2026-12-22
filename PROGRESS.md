@@ -475,7 +475,7 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       screenings) ask `app.coach_open_health_clients()` (open links with consent, once per statement)
       before the row-by-row `app.coach_reads_health`: the roster for 50 clients with four weeks of
       history went from ~1.5 s to ~0.4 s, same rows (pgTAP `050`: every row in the set passes the
-      helper, for every caller, table and link state). Voice notes keep their own test
+      helper, for every caller, table and link state). Voice notes keep their own test.
 - [ ] Roster: ~6 ms per client remains (each client's `due_items` call re-runs its policy sets); a
       roster over ~40 clients passes 300 ms. A set-based roster query (all clients in one pass)
       would fix it if a coach's practice grows that far

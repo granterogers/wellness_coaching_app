@@ -6,7 +6,7 @@
 -- open links with consent and nothing else, and the policies keep their shape. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(16);
+select plan(19);
 
 create function pg_temp.act(who uuid, aal text) returns void language sql as $$
   select set_config('request.jwt.claims',
@@ -49,7 +49,7 @@ insert into public.rest_days (client_id, local_date, created_at) values
   ('11111111-1111-4111-8111-000000000101', '2025-03-01', '2025-03-01'),
   ('11111111-1111-4111-8111-000000000101', '2025-09-01', '2025-09-01');
 
--- The seeded coach pauses Nuno and ends Tomás; Tomás then has a rest day after the end.
+-- The seeded coach pauses Priya and ends Tomás; Tomás then has a rest day after the end.
 select pg_temp.act('11111111-1111-4111-8111-000000000001', 'aal2');
 set local role authenticated;
 select public.set_client_status('11111111-1111-4111-8111-000000000104', 'paused');
@@ -62,7 +62,9 @@ create temp table actor (id uuid, aal text);
 insert into actor
 select x.id, a.aal
   from (select id from public.profiles
-         where id::text like '11111111-1111-4111-8111-%' or id::text like '00000000-0000-4000-8000-00000000500%') x
+         where id::text like '11111111-1111-4111-8111-%' or id::text like '00000000-0000-4000-8000-00000000500%'
+ union all select '00000000-0000-4000-8000-0000000050ff'::uuid  -- a token whose account is gone
+ ) x
  cross join (values ('aal1'), ('aal2')) a(aal);
 grant all on actor to public;
 
@@ -128,7 +130,8 @@ select is_empty($$ select * from app.coach_open_health_clients() $$, 'a client h
 select pg_temp.act(null, null);
 select is_empty($$ select * from app.coach_open_health_clients() $$, 'anon has an empty set');
 
--- Through the tables: the ended client's rest day after the end stays hidden, the one before shows.
+-- Through the tables: an ended client's rows from after the end stay hidden, and those inside an ended
+-- link's window still show (the fallback to the row-by-row helper).
 select pg_temp.act('11111111-1111-4111-8111-000000000001', 'aal2');
 set local role authenticated;
 select is((select count(*)::int from public.rest_days
@@ -136,6 +139,13 @@ select is((select count(*)::int from public.rest_days
           'an ended client''s rest day from after the end stays hidden');
 select is((select count(*)::int from public.rest_days where client_id = '00000000-0000-4000-8000-000000005003'), 0,
           'another coach''s client''s rest day stays hidden');
+select pg_temp.act('00000000-0000-4000-8000-000000005002', 'aal2');
+select is((select count(*)::int from public.rest_days
+            where client_id = '11111111-1111-4111-8111-000000000101' and local_date = '2025-03-01'), 1,
+          'a former coach still reads a rest day from inside the ended link''s window');
+select is((select count(*)::int from public.rest_days
+            where client_id = '11111111-1111-4111-8111-000000000101' and local_date = '2025-09-01'), 0,
+          'a former coach doesn''t read a rest day from after the link ended');
 reset role;
 
 -- The policies' shape.
@@ -196,6 +206,9 @@ select is_empty($$ (select who, aal, tbl, r from seen where phase = 'new'
                    (select who, aal, tbl, r from seen where phase = 'old'
                     except all select who, aal, tbl, r from seen where phase = 'new') $$,
                 'every person reads the same rows as under the policies these replaced, in all five tables');
+select is((select count(distinct tbl)::int from seen
+            where phase = 'new' and who = '11111111-1111-4111-8111-000000000001' and aal = 'aal2'), 5,
+          'the comparison has rows: the coach reads some in each of the five tables');
 
 select * from finish();
 rollback;
