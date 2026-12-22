@@ -195,7 +195,7 @@ export function CalendarFeed() {
 
   return (
     <section className="me-section" aria-labelledby={`${id}-title`}>
-      <h2 id={`${id}-title`} ref={heading} tabIndex={-1} className="font-display text-prompt">
+      <h2 id={`${id}-title`} ref={heading} tabIndex={-1} className="me-section-title">
         {t('calendar.title')}
       </h2>
       {body}

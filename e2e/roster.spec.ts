@@ -186,7 +186,7 @@ const row = (page: Page, name: string) =>
 test.describe('roster', () => {
   test('clients needing attention come first, each flag in words @core', async ({ page }) => {
     const { attempted, asked } = await openRoster(page);
-    await expect(page.getByRole('heading', { level: 2, name: 'Clients' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Clients' })).toBeVisible();
     // Consent, then voice note, then no activity (more flags first), then the invite; Ana has none.
     await expect(clientNames(page)).toHaveText(CURRENT);
     await expect(row(page, 'Mei Chen').getByRole('listitem')).toHaveText(['No health-data consent']);
@@ -360,7 +360,7 @@ test.describe('roster', () => {
       localStorage.setItem('grw-prefs', JSON.stringify({ locale: 'es' }));
     });
     await openRoster(page);
-    await expect(page.getByRole('heading', { level: 2, name: 'Clientes' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Clientes' })).toBeVisible();
     await expect(page.getByText('Sin consentimiento de datos de salud', { exact: true })).toBeVisible();
     await expect(page.getByRole('cell', { name: 'Hace 4 días' })).toBeVisible();
     await expect(

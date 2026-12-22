@@ -31,7 +31,7 @@ test.describe('the coach on client screens', () => {
     // Activation is not routed (blockBackend aborts it), so only the gate's record can redirect.
     const attempted = await routeCoach(page, { factors: FACTORS });
     await openSignedIn(page, coachSession('aal2', FACTORS));
-    await expect(page.getByRole('heading', { level: 1, name: 'Coach' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Clients' })).toBeVisible();
     await page.goto('/today');
     await expect(page).toHaveURL(/\/coach$/);
     expect(attempted.filter((call) => call.includes('activate_my_membership')).length).toBeGreaterThan(0);

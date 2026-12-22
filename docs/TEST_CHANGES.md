@@ -308,3 +308,8 @@ false })` gives a client who hasn't been through it. No test or assertion change
 - 2026-12-21 · `e2e/client-detail.spec.ts` (PR `claude/coach-sessions-ui`). The helper that opens a
   client's page also returns the fake sessions back end it sets up (`sessions` added to its return
   object: one changed line), for the new sessions tests. Every existing test and assertion unchanged.
+
+- 2026-12-22 `e2e/coach-gate.spec.ts` (4 lines), `e2e/coach-routing.spec.ts` (1),
+  `e2e/roster.spec.ts` (2), `e2e/client-detail.spec.ts` (1): the coach home's h1 is now "Clients"
+  (it was "Coach"), and it names the roster, whose own h2 "Clients" is gone. The checks look for the
+  level-1 "Clients" / "Clientes" heading instead. Same assertions, no lines lost.

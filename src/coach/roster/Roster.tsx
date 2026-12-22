@@ -60,10 +60,8 @@ export function RosterPanel() {
     );
 
   return (
-    <section className="roster" aria-labelledby="roster-title">
-      <h2 id="roster-title" className="coach-panel-title">
-        {t('coach.roster.title')}
-      </h2>
+    // Named by the page's h1 ("Clients"), which is this list's title.
+    <section className="roster" aria-labelledby="coach-home-title">
       {body}
     </section>
   );
