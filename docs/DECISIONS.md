@@ -1132,7 +1132,7 @@ arrive with Calendly (6.5).
 release run can call it once the deploy jobs land; that wiring isn't in yet. Two jobs: Stryker on
 `src/shared`, and k6 against local Supabase. The dependency audit and the full-history secret scan
 stay in `security.yml`, which runs on the same day. The 90-day simulation (brief §19.2 layer 11) is
-still to come.
+its third job (below).
 
 **Load test (`load/today.js`, `load/fixture.sql`; brief §19.2 layer 10).**
 
@@ -1241,3 +1241,31 @@ out. Postgres decides who is due (`app.retention_plan`); the function only sends
   - An invite still open is never due. The coach withdraws it.
   - Resend's log of sent emails and Auth's audit log follow their own retention (2026-12-15). Deleting
     the sign-in account in SQL leaves no Auth audit entry.
+
+## 2026-12-22: The 90-day simulation
+
+Brief §19.2 layer 11: one client through a full programme, with gaps, rest days, a summer-time change,
+a mid-programme edit and a time-zone change, checking consistency, flags, reminder counts and
+retention. Two halves, one scenario:
+
+- **Database (`supabase/heavy/simulation_90d.sql`, heavy lane, about 5 seconds).** The 2026-12-14 note
+  planned an `app.now()` override behind every `now()`. It isn't needed: the guards only refuse days
+  that haven't started, so the 90 days are a past window (a UK clock change on day 31), ticks go
+  through `record_completion` with the client's JWT at their simulated times, and the functions that
+  run on a schedule already take a time (`claim_reminders`, and retention's `app.*` functions).
+  Writes whose RPCs read the clock (the coach's revision, rest days, reflections, the move, the
+  ending) are made as postgres in the shape those RPCs leave. `claim_reminders` runs every 15 minutes
+  of the 90 days. Checked against the scenario: one daily reminder on each day with something left at
+  19:00 local, at 19:04 local across the clock change and the move, never on a rest day, with the
+  right count left; the move's day gets one, not one per zone; Sunday reflection reminders for the
+  unwritten weeks; `progress_days` and `consistency` for the 90 days; then, coaching ended on day 90,
+  no export reminder 31 days before 12 months on, the reminder 30 days before, confirmed, and the
+  account deleted on the day with every row of the 90 days. Four planted mistakes (rest days
+  ignored, reminders in UTC, specific days read as daily, written reflections ignored) each fail it.
+- **Shared rules (`src/shared/simulation.test.ts`, every lane, under a second).** The same scenario
+  through `dueItems`, `consistency`, `localDateIn` and `attentionFlags` at noon each day: the inactive
+  and thin-week flags exactly when the scenario's day numbers say (expected values never computed from
+  instants and zones). A changed inactivity threshold and a zone mix-up each fail it.
+- **Not simulated:** the coach roster's figures (`coach_client_summary` reads the clock; the flags'
+  rules are the shared half, and 030 covers who may read what), session reminders and Calendly
+  (their own claim tests), and the Edge Functions' sending (their integration tests).
