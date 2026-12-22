@@ -1541,13 +1541,17 @@ or run by hand), with `docs/RELEASE.md` as the runbook.
   session still to come that wasn't moved (superseded) or completed, its coach and its event URI in
   `calendly_forgotten`. `calendly_sync_start` names that event among those to cancel while the
   booking hasn't ended and nobody else is still booked on it; the sync cancels it under the same rules
-  as before (active, one-person, its one invitee). Opaque Calendly ids only, pruned a week after the
-  booking ends, like the invitee URI. No foreign key to the coach: a coach's own deletion runs the
+  as before (active, one-person, its one invitee), and only an event that is the invitee's own (the
+  invitee URI's prefix). Calendly ids only (pseudonymous: the coach can look them up in Calendly),
+  pruned a week after the booking ends, like the invitee URI. Calendly's cancellation message is
+  now neutral ("Cancelled in the coaching app. / Cancelada en la app."), as it also reaches someone who deleted their account. No foreign key to the coach: a coach's own deletion runs the
   same trigger (`20270117000000_calendly_forgotten_cancel.sql`, pgTAP 055).
 - **Not cancelled:** bookings that never matched an account (`calendly_unmatched`) under a deleted
   account's email. Those are forgotten as before, so a former client who books again under the same
   email doesn't lose that booking when retention deletes their old account. A booking that arrives
-  while the deletion is under way (`calendly_apply` forgets it) isn't cancelled either; it is rare,
-  and the coach sees it in Calendly.
-- The privacy notice (EN/ES) now says the bookings still to come are cancelled in Calendly, usually
-  within the hour; past ones stay until the coach removes them.
+  while the deletion is under way, or a reschedule of a forgotten booking that arrives after it (a late
+  webhook), is forgotten by `calendly_apply` and not cancelled either; both are rare, and the booking
+  stays in the coach's Calendly. Sessions more than 60 days ahead are cancelled once they come into the
+  sync's window; the 10-a-run cap applies as before.
+- The notice's wording: bookings stay in the coach's Calendly (cancelled ones included) until the
+  coach removes them; Calendly emails the person about each cancellation.

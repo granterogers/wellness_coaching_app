@@ -41,6 +41,15 @@ select pg_temp.sess('05', 'c0', 'b1', interval '5 days', 'scheduled', 'b');
 select pg_temp.sess('06', 'c0', 'a1', interval '6 days');                  -- A's, its invitee already forgotten
 insert into public.calendly_forgotten (invitee_uri, ends_at) values (pg_temp.ev('06') || '/invitees/I06', now() + interval '6 days');
 select pg_temp.sess('09', 'c0', 'b1', interval '9 days');                  -- B's own: stays
+-- A's, its invitee forgotten long ago with an end now past: the later end wins, so it is named.
+insert into public.calendly_forgotten (invitee_uri, ends_at) values (pg_temp.ev('12') || '/invitees/I12', now() - interval '1 hour');
+select pg_temp.sess('12', 'c0', 'a1', interval '10 days');
+-- A's, whose event isn't its invitee's own (rows never say so; if one did): never named.
+insert into public.sessions (coach_id, client_id, starts_at, ends_at, status, source, calendly_event_uri, calendly_invitee_uri)
+values ('00000000-0000-4000-8000-0000000055c0', '00000000-0000-4000-8000-0000000055a1', now() + interval '11 days',
+        now() + interval '11 days 50 minutes', 'scheduled', 'calendly', pg_temp.ev('13'), pg_temp.ev('14') || '/invitees/I13');
+select pg_temp.sess('15', 'c0', 'a1', interval '12 days', 'completed');   -- A's, marked completed ahead: never
+select pg_temp.sess('16', 'c0', 'a1', interval '-10 minutes');            -- A's, under way: never
 select pg_temp.sess('11', 'd0', 'e1', interval '2 days', 'cancelled');     -- D's own
 -- A booking under A's email that never matched an account (a new booking, say): forgotten, not cancelled.
 insert into public.calendly_unmatched (invitee_uri, coach_id, name, email, starts_at, ends_at, status) values
@@ -50,10 +59,16 @@ insert into public.calendly_unmatched (invitee_uri, coach_id, name, email, start
 insert into public.calendly_forgotten (invitee_uri, ends_at, coach_id, cancel_event_uri) values
   (pg_temp.ev('08') || '/invitees/I08', now() - interval '1 hour', '00000000-0000-4000-8000-0000000055c0', pg_temp.ev('08'));
 
-select ok(not has_table_privilege('authenticated', 'public.calendly_forgotten', 'select')
-          and not has_table_privilege('anon', 'public.calendly_forgotten', 'select')
-          and not has_table_privilege('service_role', 'public.calendly_forgotten', 'select'),
-  'calendly_forgotten: still reached by no API role');
+select ok(not exists (
+            select 1 from unnest(array['anon', 'authenticated', 'service_role']) r,
+                          unnest(array['select', 'insert', 'update', 'delete']) priv
+             where has_table_privilege(r, 'public.calendly_forgotten', priv))
+          and not exists (
+            select 1 from unnest(array['anon', 'authenticated', 'service_role']) r,
+                          unnest(array['coach_id', 'cancel_event_uri']) col,
+                          unnest(array['select', 'insert', 'update']) priv
+             where has_column_privilege(r, 'public.calendly_forgotten', col, priv)),
+  'calendly_forgotten and its new columns: still reached by no API role');
 
 set local role service_role;
 select is((select cancel from public.calendly_sync_start('00000000-0000-4000-8000-0000000055c0')),
@@ -64,8 +79,8 @@ select lives_ok($$ delete from auth.users where id = '00000000-0000-4000-8000-00
 
 set local role service_role;
 select is((select cancel from public.calendly_sync_start('00000000-0000-4000-8000-0000000055c0')),
-  array[pg_temp.ev('01'), pg_temp.ev('02'), pg_temp.ev('06')],
-  'after: A''s sessions still to come, neither moved nor past, and not the group event B is still on');
+  array[pg_temp.ev('01'), pg_temp.ev('02'), pg_temp.ev('06'), pg_temp.ev('12')],
+  'after: A''s sessions still to come, not moved, completed, past or under way, each the invitee''s own event, and not the group event B is still on');
 select is((select cancel from public.calendly_sync_start('00000000-0000-4000-8000-0000000055d0')),
   array[pg_temp.ev('11')], 'D: only their own, none of C''s');
 select is((select known ? pg_temp.ev('01') from public.calendly_sync_start('00000000-0000-4000-8000-0000000055c0')),
@@ -74,8 +89,9 @@ reset role;
 
 select is((select array_agg(f.invitee_uri order by f.invitee_uri) from public.calendly_forgotten f
             where f.invitee_uri like 'https://api.calendly.com/scheduled_events/EV55%' and f.cancel_event_uri is null),
-  array[pg_temp.ev('03') || '/invitees/I03', pg_temp.ev('04') || '/invitees/I04', pg_temp.ev('07') || '/invitees/I07'],
-  'the moved, the past and the unmatched are forgotten without an event to cancel');
+  array[pg_temp.ev('03') || '/invitees/I03', pg_temp.ev('04') || '/invitees/I04', pg_temp.ev('07') || '/invitees/I07',
+        pg_temp.ev('14') || '/invitees/I13', pg_temp.ev('15') || '/invitees/I15', pg_temp.ev('16') || '/invitees/I16'],
+  'the moved, past, unmatched, mismatched, completed and under way are forgotten without an event to cancel');
 select is((select count(*)::int from public.calendly_forgotten f where f.coach_id is not null and f.cancel_event_uri is null)
           + (select count(*)::int from public.calendly_forgotten f where f.coach_id is null and f.cancel_event_uri is not null),
   0, 'an event to cancel always has its coach, and only then');
@@ -84,8 +100,9 @@ select is((select count(*)::int from public.calendly_forgotten f where f.coach_i
 select lives_ok($$ delete from auth.users where id = '00000000-0000-4000-8000-0000000055b1' $$, 'B deletes theirs too');
 set local role service_role;
 select is((select cancel from public.calendly_sync_start('00000000-0000-4000-8000-0000000055c0')),
-  array[pg_temp.ev('01'), pg_temp.ev('02'), pg_temp.ev('05'), pg_temp.ev('06'), pg_temp.ev('09')],
+  array[pg_temp.ev('01'), pg_temp.ev('02'), pg_temp.ev('05'), pg_temp.ev('06'), pg_temp.ev('09'), pg_temp.ev('12')],
   'then the group event, and B''s own');
 reset role;
 
 select * from finish();
+rollback;

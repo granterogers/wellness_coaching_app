@@ -166,8 +166,9 @@ are encrypted with a key only I hold.
 least a month before I delete your data, so you can download a copy. Voice notes are deleted within a day
 if you withdraw consent for them (encrypted backups expire within 14 days). If you delete your account, it goes from the app straight away.
 Copies elsewhere follow their own timetable: encrypted backups expire within 14 days, Resend keeps
-its record of emails sent to you, and past bookings stay in my Calendly until I remove them (the app
-cancels the ones still to come there, usually within the hour).
+its record of emails sent to you, and your bookings stay in my Calendly until I remove them. When you
+delete your account, the app cancels your sessions still to come there, and Calendly emails you about
+each: usually within the hour for the next 60 days, later ones as they come into that window.
 
 **Your rights.** In the app (Me) you can download a copy of everything you've logged and delete
 your account. You can withdraw consent at any time, as easily as you gave it; logging pauses until
@@ -213,9 +214,10 @@ llegará un correo al menos un mes antes de borrar tus datos, para que puedas de
 retiras el consentimiento para las notas de voz, se borran en un día (las copias de seguridad
 cifradas caducan en 14 días). Si borras tu cuenta,
 desaparece de la app al momento. Las copias en otros sitios siguen sus propios plazos: las copias de
-seguridad cifradas caducan en 14 días, Resend conserva su registro de los correos que te envió y una
-las reservas pasadas siguen en mi Calendly hasta que las quite (la app cancela allí las que están por
-venir, normalmente en menos de una hora).
+seguridad cifradas caducan en 14 días, Resend conserva su registro de los correos que te envió y tus
+reservas siguen en mi Calendly hasta que las quite. Cuando borras tu cuenta, la app cancela allí tus
+sesiones por venir y Calendly te avisa por correo de cada una: normalmente en menos de una hora para
+los próximos 60 días, y las posteriores cuando entran en ese plazo.
 
 **Tus derechos.** Desde la app (Yo) puedes descargar una copia de todo lo que has registrado y
 borrar tu cuenta. Puedes retirar tu consentimiento cuando quieras, tan fácilmente como lo diste; el

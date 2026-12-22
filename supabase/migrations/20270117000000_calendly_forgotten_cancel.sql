@@ -7,8 +7,8 @@
 -- completed, it now also leaves its coach and its event URI, and calendly_sync_start names that event
 -- among the ones to cancel while it is still to come and no other session on it is still on. The sync
 -- cancels it in Calendly only while Calendly still has it active as a one-person event with its one
--- invitee, as before. Both are opaque Calendly ids, not personal data, kept until a week after the
--- booking ends (calendly_prune), as the invitee URI already was.
+-- invitee, as before, and only an event that is the invitee's own. Both are Calendly ids
+-- (pseudonymous), kept until a week after the booking ends (calendly_prune), as the invitee URI was.
 --
 -- Bookings never matched to an account (calendly_unmatched) are forgotten as before, not cancelled:
 -- a former client booking again under the same email must not lose that booking when their old
@@ -31,13 +31,16 @@ set search_path = ''
 as $$
 declare
   to_cancel boolean := old.starts_at > now() and old.status in ('scheduled', 'cancelled')
-                       and old.calendly_event_uri ~ '^https://api\.calendly\.com/scheduled_events/[A-Za-z0-9_-]{1,100}$';
+                       and old.calendly_event_uri ~ '^https://api\.calendly\.com/scheduled_events/[A-Za-z0-9_-]{1,100}$'
+                       -- the invitee's own event: never another booking's, whatever the row says
+                       and old.calendly_event_uri = regexp_replace(old.calendly_invitee_uri, '/invitees/[^/]+$', '');
 begin
   insert into public.calendly_forgotten (invitee_uri, ends_at, coach_id, cancel_event_uri)
   values (old.calendly_invitee_uri, old.ends_at,
           case when to_cancel then old.coach_id end, case when to_cancel then old.calendly_event_uri end)
   on conflict (invitee_uri) do update
-    set coach_id = coalesce(public.calendly_forgotten.coach_id, excluded.coach_id),
+    set ends_at = greatest(public.calendly_forgotten.ends_at, excluded.ends_at),
+        coach_id = coalesce(public.calendly_forgotten.coach_id, excluded.coach_id),
         cancel_event_uri = coalesce(public.calendly_forgotten.cancel_event_uri, excluded.cancel_event_uri)
     where public.calendly_forgotten.cancel_event_uri is null and excluded.cancel_event_uri is not null;
   return old;
