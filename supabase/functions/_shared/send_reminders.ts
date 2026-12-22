@@ -54,7 +54,7 @@ export const BUDGET_MS = 20_000;
 /** One push gets this long; a slow push service can't hold up the run (that reminder is lost, not resent). */
 export const SEND_TIMEOUT_MS = 8_000;
 
-async function timeout<T>(p: Promise<T>, ms: number): Promise<T> {
+export async function timeout<T>(p: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
@@ -109,7 +109,7 @@ export function reminderPayload(
 }
 
 /** Runs `task` over `items`, at most `limit` at a time. */
-async function pool<T>(items: T[], limit: number, task: (item: T) => Promise<void>): Promise<void> {
+export async function pool<T>(items: T[], limit: number, task: (item: T) => Promise<void>): Promise<void> {
   let next = 0;
   const worker = async () => {
     while (next < items.length) await task(items[next++] as T);

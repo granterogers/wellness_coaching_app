@@ -163,6 +163,8 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
   points at it, no deadlock.
 - `claim_reminders` vs itself at the same instant (2026-12-21): the second waits about as long as
   the first's transaction stays open, then claims nothing; the log holds one row.
+- `claim_session_reminders` vs itself (2026-12-22), a session 23½ hours away: the second waits about
+  as long as the first's transaction stays open, then claims nothing; the log holds one row per person.
 - `invite_client` (resend) vs the client's first sign-in (2026-12-15): the sign-in waits for the
   resend, then activates; a resend after that returns `active`.
 
