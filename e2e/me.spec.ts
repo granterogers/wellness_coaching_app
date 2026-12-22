@@ -190,6 +190,28 @@ test.describe('Me @core', () => {
     await expect(health).toContainText('Given on');
   });
 
+  test('the calendar section arriving late moves nothing above it under a tap', async ({ page }) => {
+    await routeMe(page);
+    // The calendar section loads on its own, after the rest of Me: hold its answer back.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(`${BACKEND}/rest/v1/rpc/my_calendar_feed*`, async (route) => {
+      await held;
+      await json(200, null)(route);
+    });
+    await page.goto('/me');
+    const health = page.getByRole('listitem', { name: 'Your practice and how it felt' });
+    const withdraw = health.getByRole('button', { name: 'Withdraw' });
+    await expect(withdraw).toBeVisible();
+    const before = await withdraw.boundingBox();
+    release();
+    await expect(page.getByRole('heading', { level: 2, name: 'Your calendar' })).toBeVisible();
+    await expect(page.locator('.skeleton')).toHaveCount(0);
+    expect(await withdraw.boundingBox()).toEqual(before);
+  });
+
   test('a change the server refuses is put back, and the client is told', async ({ page }) => {
     const { writes } = await routeMe(page, { fail: 'refused' });
     await page.goto('/me');

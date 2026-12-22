@@ -213,12 +213,6 @@ function MeLoaded({ data }: { data: MeData }) {
         </p>
       </section>
 
-      <QuietBoundary>
-        <Suspense fallback={null}>
-          <CalendarFeed />
-        </Suspense>
-      </QuietBoundary>
-
       <section className="me-section" aria-labelledby={`${zoneId}-privacy`}>
         <h2 id={`${zoneId}-privacy`} className="font-display text-prompt">
           {t('me.privacy')}
@@ -232,6 +226,14 @@ function MeLoaded({ data }: { data: MeData }) {
       </section>
 
       <YourData headingId={`${zoneId}-data`} timeZone={data.timezone} />
+
+      {/* Last, as it loads on its own: appearing higher up, it moved the consent buttons under a
+          tap (a tap meant for "Give consent" landed on the calendar feed). */}
+      <QuietBoundary>
+        <Suspense fallback={null}>
+          <CalendarFeed />
+        </Suspense>
+      </QuietBoundary>
     </>
   );
 }
