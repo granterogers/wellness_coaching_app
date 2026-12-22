@@ -120,7 +120,8 @@
   },
   "update": {
     "ready": "A fresh version is ready",
-    "reload": "Refresh"
+    "reload": "Refresh",
+    "later": "Later"
   },
   "practice": {
     "yoga": "Yoga",

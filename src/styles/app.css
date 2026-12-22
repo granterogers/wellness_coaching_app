@@ -2829,9 +2829,11 @@
     justify-items: center;
     pointer-events: none;
   }
-  /* The update prompt sits at the top, clear of Today's undo at the foot. */
+  /* The update prompt stacks above Today's undo, so neither hides the other. */
   .update-slot {
-    inset-block: calc(env(safe-area-inset-top) + var(--space-3)) auto;
+    inset-block-end: calc(
+      var(--tab-bar) + env(safe-area-inset-bottom) + var(--space-3) + var(--tap-min) + var(--space-4)
+    );
   }
   .snackbar {
     display: flex;
@@ -2855,6 +2857,9 @@
     color: var(--color-night-ink);
     text-decoration: underline;
     text-underline-offset: var(--space-1);
+  }
+  .snackbar-action-quiet {
+    font-weight: 400;
   }
   @keyframes snackbar-in {
     from {

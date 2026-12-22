@@ -3,7 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { expect, test } from '@playwright/test';
-import { signIn } from './session';
+import { blockBackend, routeTodayReads, signIn } from './session';
 
 const DIST = join(process.cwd(), 'dist');
 const TYPES: Record<string, string> = {
@@ -24,7 +24,12 @@ const TYPES: Record<string, string> = {
  */
 function serveDist(state: { release: number }): Promise<Server> {
   const server = createServer((req, res) => {
-    const path = normalize(decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname));
+    let path: string;
+    try {
+      path = normalize(decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname));
+    } catch {
+      path = '/';
+    }
     let file = join(DIST, path);
     if (!file.startsWith(DIST) || !existsSync(file) || statSync(file).isDirectory())
       file = join(DIST, 'index.html');
@@ -51,6 +56,8 @@ test.describe('app update @core', () => {
     const server = await serveDist(state);
     try {
       const origin = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+      await blockBackend(page);
+      await routeTodayReads(page);
       await signIn(page);
       await page.goto(`${origin}/today`);
       await page.evaluate(async () => {
@@ -66,10 +73,16 @@ test.describe('app update @core', () => {
       });
       const refresh = page.getByRole('button', { name: /refresh|actualizar/i });
       await expect(refresh).toBeVisible();
-      // Nothing changes until it's tapped: the new version waits.
-      expect(
-        await page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.waiting !== null),
-      ).toBe(true);
+      // Nothing changes until it's tapped: the new version waits, and is offered again after a reload.
+      const waiting = () =>
+        page.evaluate(async () => Boolean((await navigator.serviceWorker.getRegistration())?.waiting));
+      expect(await waiting()).toBe(true);
+      await page.reload();
+      await expect(refresh).toBeVisible();
+      expect(await waiting()).toBe(true);
+      await page.evaluate(() => {
+        (window as unknown as { beforeUpdate: boolean }).beforeUpdate = true;
+      });
 
       await refresh.click();
       // The page reloaded under the new version, with nothing left waiting.
@@ -82,6 +95,7 @@ test.describe('app update @core', () => {
       expect(after).toEqual({ controlled: true, waiting: null });
       await expect(refresh).toBeHidden();
     } finally {
+      server.closeAllConnections();
       server.close();
     }
   });

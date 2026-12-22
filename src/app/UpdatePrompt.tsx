@@ -1,26 +1,25 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-
-type UpdateReady = CustomEvent<{ apply: () => void }>;
+import { pendingUpdate, UPDATE_READY } from './update';
 
 /**
- * "A fresh version is ready" (ARCHITECTURE: `registerType: 'prompt'` + update toast). The service
- * worker registration announces a waiting version (`gr:update-ready`, src/app/sw-register.ts);
- * Refresh lets it take over and reloads. Shown at the top, so it never sits on Today's undo. Writes
- * still to send are kept on the device, so a reload loses nothing saved.
+ * "A fresh version is ready" (ARCHITECTURE: `registerType: 'prompt'` + update toast). Refresh lets
+ * the waiting version take over and reloads (writes still to send are kept on the device); Later
+ * hides it until the next version, or the app's next start, which also brings the new version in
+ * once every window has closed. At the foot, stacked above Today's undo so neither hides the other.
  */
 export function UpdatePrompt() {
   const { t } = useTranslation();
-  const [apply, setApply] = useState<(() => void) | null>(null);
+  const [apply, setApply] = useState(pendingUpdate);
   const [applying, setApplying] = useState(false);
   useEffect(() => {
-    const onReady = (event: Event) => {
-      const fn = (event as UpdateReady).detail.apply;
-      setApply(() => fn);
+    const onReady = () => {
+      setApply(pendingUpdate);
+      setApplying(false); // a newer version replaced the one being applied
     };
-    window.addEventListener('gr:update-ready', onReady);
+    window.addEventListener(UPDATE_READY, onReady);
     return () => {
-      window.removeEventListener('gr:update-ready', onReady);
+      window.removeEventListener(UPDATE_READY, onReady);
     };
   }, []);
   return (
@@ -38,6 +37,15 @@ export function UpdatePrompt() {
             }}
           >
             {t('update.reload')}
+          </button>
+          <button
+            type="button"
+            className="snackbar-action snackbar-action-quiet"
+            onClick={() => {
+              setApply(null);
+            }}
+          >
+            {t('update.later')}
           </button>
         </div>
       )}
