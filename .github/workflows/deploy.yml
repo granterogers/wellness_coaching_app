@@ -1,0 +1,199 @@
+# Deploys one environment (brief §20.2): migrations, Vault and function secrets, Auth settings, the
+# Edge Functions by name, a build with this environment's settings, Cloudflare Pages, then the smoke
+# test, rolling Pages back if it fails. Called by release.yml (staging, then production) and runnable
+# by hand. Everything it needs lives in the GitHub environment of the same name, which the coach
+# limits to `main` (docs/SETUP.md, step 10); without it the run fails at once, naming what's missing.
+name: deploy
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        type: string
+        required: true
+  # By hand: staging only. Production is reached only through a release (full and heavy lanes, then
+  # staging, on the release commit).
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Environment
+        type: choice
+        options: [staging]
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ inputs.target }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  deploy:
+    name: deploy (${{ inputs.target }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read # the artifact-storage check before the pre-deploy backup
+    environment:
+      name: ${{ inputs.target }}
+      url: ${{ vars.APP_URL }}
+    env:
+      TARGET: ${{ inputs.target }}
+      PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+      APP_URL: ${{ vars.APP_URL }}
+      PAGES_PROJECT: ${{ vars.PAGES_PROJECT }}
+      VAPID_PUBLIC_KEY: ${{ vars.VAPID_PUBLIC_KEY }}
+    steps:
+      - name: Check the environment's settings
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          VAPID_KEYS_JWK: ${{ secrets.VAPID_KEYS_JWK }}
+        run: |
+          missing=""
+          for name in PROJECT_REF APP_URL PAGES_PROJECT VAPID_PUBLIC_KEY SUPABASE_ACCESS_TOKEN SUPABASE_DB_URL \
+            SUPABASE_ANON_KEY CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID RESEND_API_KEY VAPID_KEYS_JWK; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::The $TARGET environment is missing:$missing (docs/SETUP.md, step 10)."
+            exit 1
+          fi
+          [[ "$PROJECT_REF" =~ ^[a-z]{20}$ ]] || { echo "::error::SUPABASE_PROJECT_REF isn't a project ref"; exit 1; }
+          [[ "$APP_URL" =~ ^https:// ]] || { echo "::error::APP_URL must be https"; exit 1; }
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Install psql and age
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17 age > /dev/null
+          psql --version
+
+      # Production only: a backup taken just before the migrations, encrypted to the coach's key, so a
+      # migration gone wrong can be undone from the state it found (docs/RESTORE.md).
+      - name: Back up production before migrating
+        if: inputs.target == 'production'
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          grep -q '^age1' backup/age-recipients.txt || { echo "::error::No age public key (docs/SETUP.md, step 9)"; exit 1; }
+          bash scripts/backup/dump.sh "$DB_URL" "$RUNNER_TEMP/predeploy"
+          name="predeploy-$(date -u +%Y%m%dT%H%MZ)-${GITHUB_SHA::7}"
+          mkdir "$RUNNER_TEMP/out"
+          tar -C "$RUNNER_TEMP/predeploy" -cf - . | gzip -9 | age -R backup/age-recipients.txt > "$RUNNER_TEMP/out/$name.tar.gz.age"
+          rm -rf "$RUNNER_TEMP/predeploy"
+          echo "BACKUP_NAME=$name" >> "$GITHUB_ENV"
+      - name: Check artifact storage
+        if: inputs.target == 'production'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/backup/storage-guard.sh "$RUNNER_TEMP/out"
+      - name: Keep the backup (14 days)
+        if: inputs.target == 'production'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.BACKUP_NAME }}
+          path: ${{ runner.temp }}/out/${{ env.BACKUP_NAME }}.tar.gz.age
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Migrations
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          pnpm exec supabase db push --remote="$DB_URL" --dry-run 2>&1 | sed -E 's#(://[^:/@]*:)[^@]*@#\1***@#g'
+          pnpm exec supabase db push --remote="$DB_URL" --yes 2>&1 | sed -E 's#(://[^:/@]*:)[^@]*@#\1***@#g'
+
+      - name: Vault and function secrets
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          EMAIL_REPLY_TO: ${{ secrets.EMAIL_REPLY_TO }}
+          VAPID_KEYS_JWK: ${{ secrets.VAPID_KEYS_JWK }}
+          CALENDLY_TOKEN: ${{ secrets.CALENDLY_TOKEN }}
+          CALENDLY_SIGNING_KEY: ${{ secrets.CALENDLY_SIGNING_KEY }}
+          CALENDLY_COACH_ID: ${{ secrets.CALENDLY_COACH_ID }}
+        run: bash scripts/deploy/secrets.sh
+
+      - name: Auth settings (invite-only, email codes, TOTP)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+        run: |
+          if [ "$TARGET" = production ]; then export SUPABASE_PROJECT_REF_PRODUCTION=$PROJECT_REF
+          else export SUPABASE_PROJECT_REF_STAGING=$PROJECT_REF; fi
+          pnpm exec tsx scripts/configure-auth.ts --target "$TARGET" --project "$PROJECT_REF" --site-url "$APP_URL" --apply
+          pnpm exec tsx scripts/configure-auth.ts --target "$TARGET" --project "$PROJECT_REF" --site-url "$APP_URL" --check
+
+      - name: Edge Functions (by name; never push-selftest)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          pnpm -s exec tsx scripts/deploy/functions.ts | while read -r name flag; do
+            echo "deploying $name ${flag:-}"
+            # shellcheck disable=SC2086 # $flag is empty or one word
+            pnpm exec supabase functions deploy "$name" --remote="$PROJECT_REF" --use-api --yes $flag < /dev/null
+          done
+
+      - name: Build for ${{ inputs.target }}
+        env:
+          VITE_SUPABASE_URL: https://${{ vars.SUPABASE_PROJECT_REF }}.supabase.co
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          VITE_VAPID_PUBLIC_KEY: ${{ vars.VAPID_PUBLIC_KEY }}
+        run: pnpm build && pnpm check:bundle
+
+      - id: pages
+        name: Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$PAGES_PROJECT"
+          auth=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN")
+          # The deployment live now (not merely the newest, which may be one already rolled back),
+          # to roll back to if the smoke test fails.
+          previous=$(curl -fsS "${auth[@]}" "$api" | jq -r '.result.canonical_deployment.id // empty')
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+          WRANGLER_SEND_METRICS=false pnpm dlx wrangler@4.176.2 pages deploy dist --project-name "$PAGES_PROJECT" \
+            --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=false
+
+      - name: Smoke test
+        env:
+          SUPABASE_URL: https://${{ vars.SUPABASE_PROJECT_REF }}.supabase.co
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          CALENDLY: ${{ secrets.CALENDLY_TOKEN != '' && secrets.CALENDLY_SIGNING_KEY != '' && secrets.CALENDLY_COACH_ID != '' }}
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        # Waits only for Pages to serve the new shell; every check then runs once (no retries).
+        run: |
+          pnpm -s exec tsx scripts/deploy/smoke.ts
+          psql "$DB_URL" -X -q -At -v ON_ERROR_STOP=1 -f scripts/deploy/smoke.sql
+
+      - name: Roll Pages back
+        if: (failure() || cancelled()) && steps.pages.outputs.previous != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PREVIOUS: ${{ steps.pages.outputs.previous }}
+        run: |
+          curl -fsS -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$PAGES_PROJECT/deployments/$PREVIOUS/rollback" \
+            | jq -r '"rolled Pages back to " + .result.id'
+          echo "::error::The $TARGET deploy failed and Pages was rolled back. Migrations and functions are not rolled back: fix forward (docs/RELEASE.md)."

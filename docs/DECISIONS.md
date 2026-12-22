@@ -1470,3 +1470,46 @@ scans the app, functions and scripts (JavaScript/TypeScript, `security-extended`
 pushes to `main` and weekly. It reports to Security → Code scanning and isn't in `ci-gate`: findings
 are triaged (fixed, or dismissed with a reason), not allowed to block unrelated work. If the
 repository goes private again, the workflow stops being free and is removed (rule 7).
+
+## 2026-12-22: Release deploys
+
+Brief §20.2. `deploy.yml` (one environment, called by `release.yml` for staging and then production,
+or run by hand), with `docs/RELEASE.md` as the runbook.
+
+- **One reusable workflow, run per environment**, each in its own GitHub environment limited to
+  `main`. So the same steps run in staging before production, and production's secrets reach only
+  production's job. Production can take required reviewers without affecting staging or backups.
+- **Each environment builds its own `dist`** (headers DECISIONS 2026-12-22): the policy and the app
+  name that environment's project, and the smoke test fails a deploy whose served shell isn't the one
+  just built.
+- **Order:** backup (production), migrations, secrets, Auth, functions, Pages, smoke. The back end
+  goes first, so the new app never meets an old schema; migrations stay compatible with the release
+  before (clients' installed apps update a little later).
+- **Rollback covers Pages only.** Cloudflare keeps every deployment and rolls back through its API,
+  to the deployment live before this one (`canonical_deployment`, not the newest, which may be one
+  already rolled back), also when the job is cancelled or times out.
+  Migrations and functions are fixed forward; a migration that damaged data is undone from the
+  pre-deploy backup. Supabase has no function rollback, and down-migrations would be code nothing
+  tests.
+- **Functions by name** (`scripts/deploy/functions.ts`, tested against `supabase/functions` and
+  `config.jsonc`): a new function is a test failure until it's listed, and `push-selftest` never
+  ships. Bundled with `--use-api` (no Docker on the runner).
+- **`CRON_SECRET` is made once, in Vault,** at the first deploy, and copied to the functions' secrets
+  on every deploy, so the two never drift. Never printed.
+- **No retries in the smoke test.** It waits (up to five minutes) only for Pages to serve the shell
+  just built; every check then runs once. The API check accepts only a refusal for want of a grant or
+  an empty answer, and a control probe of a missing function must get 404, so a gateway error or a
+  missing table can't pass as "refused".
+- **Production only through a release.** A manual run deploys staging only. Each environment has its
+  own Supabase token (scoped to its project where Supabase allows); Cloudflare's token can't be scoped
+  to one Pages project, so both environments accept only `main`. The cron secret is masked in the log
+  and psql runs with terse errors, which don't echo statements.
+- **The smoke test uses no one's account**: the publishable key and unauthenticated requests only. It
+  checks every function answers as a deployed function refusing a stranger (401, or 405 for the
+  feed; 503 for Calendly until its secrets are set), not Supabase's 404.
+- **Wrangler is run pinned with `pnpm dlx`** (4.176.2) rather than added to the lockfile: only the
+  deploy job needs it, and it is a large download for every other job.
+- **Not automated:** turning off Realtime's public access and Auth's database audit log (dashboard
+  settings without a stable API; PROGRESS), and creating the Pages projects and tokens (SETUP step 10).
+- **Until the coach completes SETUP step 10, a deploy fails at its first step, naming what's
+  missing.** The release itself stays off until step 8 (`RELEASE_ENABLED`).

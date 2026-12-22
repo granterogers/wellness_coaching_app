@@ -1,5 +1,6 @@
 # release-please maintains the release PR on main. When that PR is merged, THIS run re-runs the
-# full suite (and, from Phase 7, the heavy lane) on the release commit, then deploys (brief §20.2).
+# full suite and the heavy lane on the release commit, then deploys staging and then production through
+# deploy.yml (brief §20.2).
 # Releases created with GITHUB_TOKEN do not trigger other workflows, so everything happens here.
 name: release
 
@@ -56,5 +57,31 @@ jobs:
     secrets:
       BILLING_TOKEN: ${{ secrets.BILLING_TOKEN }}
 
-  # deploy-staging → smoke → deploy-prod → smoke/rollback land in Phase 7. They will `needs: verify`
-  # (which includes test-integrity) and run in the `production` environment only.
+  heavy:
+    name: heavy lane on the release commit
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/heavy.yml
+    secrets:
+      BILLING_TOKEN: ${{ secrets.BILLING_TOKEN }}
+
+  # Staging first: a migration or a function that fails there never reaches production.
+  deploy-staging:
+    needs: [verify, heavy]
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/deploy.yml
+    with:
+      target: staging
+
+  deploy-production:
+    needs: deploy-staging
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/deploy.yml
+    with:
+      target: production

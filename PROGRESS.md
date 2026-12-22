@@ -508,7 +508,7 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] The 90-day simulation (brief §19.2 layer 11): `supabase/tests/053_simulation_90d.sql` and
       `src/shared/simulation.test.ts` (full lane's pgTAP; unit tests, so the fast lane too; a few
       seconds each); DECISIONS 2026-12-22
-- [ ] Wire `heavy.yml` into the release run with the deploy jobs
+- [x] Wire `heavy.yml` into the release run with the deploy jobs
 - [ ] 030's oracle lets a client read a programme whatever its link (it checks only owner and not
       draft), and no fixture has a published programme under a withdrawn or deleted link: add the
       link test and such a fixture (049 and 018 cover it today)
@@ -563,6 +563,14 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] CodeQL (`codeql.yml`, free while the repository is public): JavaScript/TypeScript and Actions
       on PRs, main and weekly; DECISIONS 2026-12-22
 - [ ] Triage CodeQL's first findings once it has run on main
+- [x] Release deploys (brief §20.2): `deploy.yml` per environment (backup, migrations, Vault and
+      function secrets, Auth, functions by name, per-environment build, Pages, smoke test, Pages
+      rollback), called by `release.yml` after the full and heavy lanes; `docs/RELEASE.md`; DECISIONS
+      2026-12-22
+- [ ] Coach: SETUP step 10 (Pages projects, tokens, `staging` and `production` environments); then
+      Claude runs the first staging deploy by hand
+- [ ] PR previews (1.7) and the styleguide preview: `wrangler pages deploy --branch=pr-<n>` to
+      `grw-staging` from ci.yml, once the Cloudflare secrets exist
 
 ## CI notes
 
