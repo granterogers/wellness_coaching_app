@@ -65,6 +65,7 @@ const TEXT: [string, string][] = [
   ['--color-on-warm', '--color-warm'],
   ['--color-night-ink', '--color-night'],
   ['--color-night-muted', '--color-night'],
+  ['--color-snackbar-ink', '--color-snackbar'],
   ...tints.map((t): [string, string] => ['--color-ink', t]),
 ];
 const UI: [string, string][] = surfaces.flatMap((s): [string, string][] => [
