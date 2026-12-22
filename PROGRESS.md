@@ -450,7 +450,12 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       frees 8.6 KB but broke opening Me offline on a first visit (before the service worker has
       precached the chunks; `points.spec.ts` "a tick made offline counts at once"); new client
       sections load lazily with their own strings until a better split is found
-- [ ] Phase 6.7 session reminders (push + email)
+- [x] Phase 6.7 session reminders (push + email): `claim_session_reminders` (pgTAP 048),
+      `session-reminders` (Deno unit + integration tests), cron at :07/:22/:37/:52 (DECISIONS 2026-12-22).
+- Before go-live (session reminders): deploy `session-reminders` (JWT verification off, from
+  `config.jsonc`); it uses the same `CRON_SECRET`, `APP_URL`, `VAPID_KEYS_JWK` and `RESEND_API_KEY`
+  as the other functions. Check on a real phone: a test session 24 hours ahead sends the email and the
+  push; leave Calendly's own reminder workflows off.
 - Before go-live (ICS): deploy `ics` (JWT verification off, from `config.jsonc`); subscribe to a feed
   from Apple Calendar, Google Calendar and Outlook and check a moved session moves
 - [ ] Integration tests use seed clients (Nuno, Lucía, Priya) and leave Nuno without an active

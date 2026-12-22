@@ -34,6 +34,7 @@ src/
 - Edge Functions: `invite-client` (Postgres decides via `invite_client` with the coach's JWT;
   service key only for creating the sign-in account, and for counting usage), `delete-account`, `send-reminders` (cron secret; every 15 minutes, Postgres claims what's due through
   `claim_reminders`, logging each before it is sent), `session-reminders`,
+  `session-reminders` (cron secret; every 15 minutes, Postgres claims each session's 24-hour and 1-hour reminders through `claim_session_reminders`, logging each before it is sent: the client by email and, with Gentle reminders on, push; the coach by push),
   `calendly-webhook` (HMAC over the raw body with our signing key; Postgres applies each booking through
   `calendly_apply`), `sync-calendly` (cron secret; every 30 minutes, the coach's Calendly token, the next
   60 days, the webhook subscription kept alive, and the bookings the app cancelled cancelled in Calendly), `ics` (no JWT: the client's calendar feed by its token, of which Postgres keeps only the SHA-256;

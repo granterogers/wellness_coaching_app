@@ -1089,3 +1089,26 @@ arrive with Calendly (6.5).
   asks for an hourly refresh.
 - Only clients have a feed (a coach's diary names clients). Calls are counted for the usage panel.
 - Not in the data export: the table holds only a hash and a date.
+
+## 2026-12-22: Session reminders (session-reminders)
+
+- A session's reminders go out 24 hours before (in the hour from then) and 1 hour before (until 10
+  minutes before), from `session-reminders` every 15 minutes (pg_cron, at :07, :22, :37 and :52,
+  between `send-reminders`' runs). Postgres claims each in `notification_log` before it is sent
+  (`claim_session_reminders`, service role only): once per person, kind and session, whatever the
+  run. A missed window isn't made up; a session booked or moved after a window passed gets no
+  reminder for it. A reschedule is a new session, so it gets its own; the superseded one gets no more.
+- Who: the client gets an email (to their sign-in address) and, with Gentle reminders on, a push;
+  the coach a push on the devices they saved (no email: the coach has their own diary and
+  Calendly's). Only for a session still scheduled, whose link is there and open (invited, active or
+  paused). Sessions aren't health data, so consent doesn't stop them.
+- The email is an appointment reminder, so Gentle reminders (which covers the nudges) doesn't turn
+  it off. It goes through Resend with an idempotency key per session, kind and person, and counts
+  towards the usage panel's emails. Volume: two emails a session, so about 260 a month at 30
+  sessions a week, inside Resend Free's 3,000 a month and 100 a day alongside invites. If the coach
+  also turns on Calendly's own reminder workflows, Calendly clients get both: leave those off.
+- Times are written in the person's own zone and language ("tomorrow at 10:00 (GMT)", "mañana a las
+  11:00 (CET)"), with the weekday and date when it isn't tomorrow or today. The push is tagged per
+  session, so the hour's replaces the day's on the lock screen. The coach's push names the client
+  (end-to-end encrypted to the coach's own device); no names, addresses or times are logged.
+- Without VAPID keys the emails still go; each push then counts as failed in the run's log line.
