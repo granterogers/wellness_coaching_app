@@ -527,6 +527,9 @@ test.describe('Delete my account @core', () => {
     await expect(start).toBeFocused();
 
     await start.click();
+    // The clock stands still from here, so the next tap comes "the moment the question appears"
+    // however slow the machine is (it flowed on before, and a slow run passed the guard's 700 ms).
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 5000);
     await section.getByRole('button', { name: 'Continue' }).click();
     await expect(question).toContainText('This can’t be undone');
     await expect(question).toBeFocused();
@@ -537,7 +540,14 @@ test.describe('Delete my account @core', () => {
     await expect(yes).toBeEnabled();
     await expect(yes).not.toHaveAttribute('aria-busy');
     expect(sent).toEqual([]);
-    await page.clock.runFor(800);
+    // Still ignored just short of the guard (700 ms) …
+    await page.clock.runFor(690);
+    await yes.click();
+    await expect(yes).toBeEnabled();
+    expect(sent).toEqual([]);
+    // … and counted once it has passed; the clock then runs again for the deletion and sign-out.
+    await page.clock.runFor(20);
+    await page.clock.resume();
     await yes.click();
 
     await expect(page).toHaveURL(/\/join$/);

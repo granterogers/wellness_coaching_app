@@ -329,3 +329,13 @@ false })` gives a client who hasn't been through it. No test or assertion change
   has no service worker, so the test failed whenever the chunk hadn't arrived yet (once in CI). It now
   waits for Me's chunk before going offline, as `e2e/route-error.spec.ts` does. Lines added only;
   every assertion unchanged.
+
+- 2026-12-22 · `e2e/me.spec.ts` "Delete my account › asks twice, can be kept at either step, then
+  deletes and signs out" (PR `claude/delete-test-clock`). The test checks that a tap the moment the
+  last question appears is ignored (the app ignores taps within 700 ms, the end of a double tap). It
+  installed Playwright's clock but let time flow, so on a loaded machine more than 700 ms passed
+  before the tap, which then counted: 17 of 50 failed with ten workers, on main. The clock now stands
+  still from just before the last question, so the tap lands at the same instant, as the test means.
+  It then checks a tap at 690 ms is still ignored and one at 710 ms counts (the single `runFor(800)`
+  became `runFor(690)` and `runFor(20)`), and lets the clock run again for the deletion and sign-out.
+  No assertion changed or removed; lines only added.
