@@ -9,3 +9,5 @@ COACH_APP_BUILD_PROMPT.md
 # Written by release-please
 CHANGELOG.md
 supabase/.temp
+/.stryker-tmp
+/reports

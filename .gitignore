@@ -15,3 +15,7 @@ supabase/.branches
 .DS_Store
 lighthouse-report
 .lighthouseci
+
+# Mutation testing (heavy lane)
+/.stryker-tmp/
+/reports/

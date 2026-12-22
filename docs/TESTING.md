@@ -41,6 +41,35 @@ quarantined test. Changing the protected files themselves needs the coach (label
 the repository owner applied them outside the Claude GitHub App (verified via the API); see
 `docs/SETUP.md` for the coach's steps.
 
+## Heavy lane
+
+`heavy.yml` runs weekly and on demand; it is callable, so the release run can call it once the deploy
+jobs land. It runs Stryker on `src/shared` (`pnpm test:mutation`, which breaks below
+`mutation.minScore`) and k6 against local Supabase (`load/today.js` over `load/fixture.sql`):
+
+- 500 clients with four weeks of history, under ten coaches;
+- 50 roster refreshes;
+- a spike of 200 doubled ticks within 10 seconds.
+
+See DECISIONS 2026-12-22. Locally, after `pnpm db:start`, with [k6](https://grafana.com/docs/k6/latest/set-up/install-k6/)
+installed:
+
+```bash
+psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -q -f load/fixture.sql
+```
+
+```bash
+eval "$(pnpm exec supabase status -o env | grep -E '^(ANON_KEY|JWT_SECRET|API_URL)=' | sed 's/^/export SUPABASE_/')"
+```
+
+```bash
+SUPABASE_URL=$SUPABASE_API_URL LOAD_DAY=$(TZ=Europe/London date +%F) pnpm test:load
+```
+
+`LOAD_MINUTES` shortens the run for a quick look. The clients and roster then arrive 10 / `LOAD_MINUTES`
+times faster than the real pace. The fixture stays until `pnpm db:reset`. 030 is slow with it
+loaded, so reset before `pnpm db:test`.
+
 ## RLS fuzzing
 
 `supabase/tests/030_rls_fuzz.sql` checks zero cross-client access from every side, over the seeded
