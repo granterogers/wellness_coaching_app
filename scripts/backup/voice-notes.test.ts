@@ -171,4 +171,20 @@ describe('voice-note backups', () => {
     expect((await backup(store, dir)).map((e) => e.path)).toEqual([odd]);
     expect(store.calls).toContain(`GET /storage/v1/object/voice-notes/${A}/a%20b%23c%25.webm`);
   });
+
+  it('treats a busy Storage as an error, never as a missing file', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vn-'));
+    await backup(fakeStore(new Map([[`${A}/1.webm`, bytes('one')]])), dir);
+    const target = new Map([[`${A}/1.webm`, bytes('one')]]);
+    const store = fakeStore(target);
+    const busy: Store = {
+      ...store,
+      fetch: (url, init) =>
+        (init?.method ?? 'GET') === 'GET' && !url.includes('/list/')
+          ? Promise.resolve(new Response('', { status: 503 }))
+          : store.fetch(url, init),
+    };
+    await expect(restore(busy, dir)).rejects.toThrow(/HTTP 503/);
+    expect(store.calls.filter((c) => c.startsWith('POST /storage/v1/object/voice-notes/'))).toEqual([]);
+  });
 });

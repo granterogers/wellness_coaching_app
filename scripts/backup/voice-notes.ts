@@ -74,16 +74,21 @@ function objectUrl(store: Store, path: string): string {
   return `${store.url}/storage/v1/object/${BUCKET}/${path.split('/').map(encodeURIComponent).join('/')}`;
 }
 
-/** The file's bytes, or null when Storage answers with an error (a listed file with no bytes). */
+/**
+ * The file's bytes, or null when Storage says it has none (400, 404, or local Storage's 500 for a
+ * listed file whose bytes are gone). Anything else (429, 502, 503) is an error, never "missing".
+ */
 async function fetchFile(store: Store, path: string): Promise<Uint8Array | null> {
   const res = await store.fetch(objectUrl(store, path), { headers: headers(store) });
-  if (!res.ok) return null;
+  if ([400, 404, 500].includes(res.status)) return null;
+  if (!res.ok) throw new Error(`a download failed (HTTP ${String(res.status)})`);
   return new Uint8Array(await res.arrayBuffer());
 }
 
 async function download(store: Store, path: string): Promise<Uint8Array> {
   const bytes = await fetchFile(store, path);
-  if (!bytes) throw new Error('a download failed');
+  // A listed file with no bytes means Storage lost it: the weekly backup fails, loudly.
+  if (!bytes) throw new Error('a listed file has no bytes');
   return bytes;
 }
 

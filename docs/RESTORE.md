@@ -33,7 +33,8 @@ days: `database-<date>.tar.gz.age` nightly, `voice-notes-<date>.tar.age` on Sund
    If `main` has newer migrations than the backup, check out the commit whose last migration matches
    first (`restore.sh` refuses any difference).
 
-2. The database (the session pooler URI of the new project):
+2. The database (the session pooler URI of the new project; psql 17.6 or newer, which reads the
+   `\restrict` lines pg_dump now writes):
 
    ```bash
    bash scripts/backup/restore.sh "<database url>" db

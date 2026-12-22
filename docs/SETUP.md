@@ -60,7 +60,8 @@ _Status: steps are written out in full as each phase reaches them._
      Actions → backup → the newest run → Artifacts → download `database-…`. GitHub gives you a `.zip`:
      unzip it, then run `age -d -i grant-backups.key database-….tar.gz.age | tar -tz`. It lists
      `.sql` files without writing any client data to your computer. That proves your key works.
-   - Keep an eye on email from GitHub about failed `backup` runs. GitHub also pauses scheduled
+   - Keep an eye on email from GitHub about failed `backup` runs (GitHub sends them to whoever last
+     changed the workflow's schedule; ask Claude to check the runs if you never see one). GitHub also pauses scheduled
      workflows in a public repository after 60 days without a commit, and emails a warning first:
      if that email comes, open Actions → backup and press **Enable workflow** (keepalive too).
 

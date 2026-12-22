@@ -48,8 +48,10 @@ tar -C "$work/dump" -cf - . | age -r "$(age-keygen -y "$work/key.txt")" > "$work
 cp -r "$work/dump" "$work/bad"
 row=$(awk 'f { print; exit } /^COPY "public"."profiles"/ { f = 1 }' "$work/bad/data.sql")
 [ -n "$row" ] && [ "$row" != '\.' ] || { echo "no profiles row to duplicate"; exit 1; }
-awk -v dup="$row" '{ print } f && !done { print dup; done = 1 } /^COPY "public"."profiles"/ { f = 1 }' \
+# The row is printed twice inside awk, never passed through -v (which would rewrite COPY's \N).
+awk '{ print } f == 1 { print; f = 2 } f == 0 && /^COPY "public"."profiles"/ { f = 1 }' \
   "$work/dump/data.sql" > "$work/bad/data.sql"
+[ "$(grep -cxF -- "$row" "$work/bad/data.sql")" -eq 2 ] || { echo "the bad copy wasn't made"; exit 1; }
 (cd "$work/bad" && sha256sum roles.sql schema.sql data.sql migrations.txt counts.tsv > SHA256SUMS)
 rm -rf "$work/dump"
 
