@@ -518,9 +518,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       before the row-by-row `app.coach_reads_health`: the roster for 50 clients with four weeks of
       history went from ~1.5 s to ~0.4 s, same rows (pgTAP `050`: every row in the set passes the
       helper, for every caller, table and link state). Voice notes keep their own test.
-- [ ] Roster: ~6 ms per client remains (each client's `due_items` call re-runs its policy sets); a
-      roster over ~40 clients passes 300 ms. A set-based roster query (all clients in one pass)
-      would fix it if a coach's practice grows that far
+- [ ] Roster: ~5 ms per client remains (each client's `due_items` call re-runs its policy sets).
+      Measured 2026-12-22 on the load fixture: 50 clients with four weeks of history, 250 ms, of which
+      `due_items` is 167 ms (under the 300 ms budget; it would pass it at about 60 clients). A
+      set-based `due_items` (all clients in one pass) would fix it. Not worth rewriting the function
+      behind every schedule read before a coach's practice grows that far
       Carried in from Phase 3 decisions:
 
 - [ ] Me: sign-out button + e2e that seeds IndexedDB, Cache Storage and localStorage and asserts
