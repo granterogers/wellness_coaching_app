@@ -543,6 +543,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] `docs/PRIVACY.md` (brief §15): record of processing, processors and their DPAs (checked
       2026-12-22: Resend keeps data in the USA whatever the sending region), DPIA, the coach's checklist,
       the privacy notice in English and Spanish, the disclaimer
+- [ ] Coach decision: should withdrawing health consent also hide the coach's own notes from the
+      coach? Today they stay readable (PRIVACY.md §1, §4)
 - [ ] Coach: PRIVACY.md §4 checklist (ICO fee, 2FA everywhere, DPAs, Article 27 advice if coaching
       people in the EU), fill in the notice's brackets, publish it and sign off the DPIA
 
