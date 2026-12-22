@@ -165,6 +165,11 @@ test.describe('with the service worker', () => {
     await page.reload();
     await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    // The reload really came from the worker (it handled the navigation), not the network.
+    const workerStart = await page.evaluate(
+      () => (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming).workerStart,
+    );
+    expect(workerStart).toBeGreaterThan(0);
     expect(await violations()).toEqual([]);
     // The shell came from the worker's precache: the policy came with it, so an inline script is
     // refused (a page served without the headers would run it).
