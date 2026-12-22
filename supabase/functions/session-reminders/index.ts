@@ -7,8 +7,14 @@
 // failed. See ../_shared/session_reminders.ts.
 import type { ExportedVapidKeys } from 'jsr:@negrel/webpush@0.5.0';
 import { makeResendSender } from '../_shared/resend.ts';
-import { appUrlFrom, type Device } from '../_shared/send_reminders.ts';
-import { handleSessionReminders, type SessionDeps, type SessionDue } from '../_shared/session_reminders.ts';
+import { isLocalSupabase } from '../_shared/selftest_gate.ts';
+import type { Device } from '../_shared/send_reminders.ts';
+import {
+  handleSessionReminders,
+  sessionAppUrl,
+  type SessionDeps,
+  type SessionDue,
+} from '../_shared/session_reminders.ts';
 import { counted, countingSent, makeUsageCounter } from '../_shared/usage.ts';
 import { sendPush } from '../_shared/webpush.ts';
 
@@ -18,7 +24,7 @@ const SUPABASE_URL = (env.get('SUPABASE_URL') ?? '').replace(/\/+$/, '');
 const SERVICE_ROLE_KEY = env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const CRON_SECRET = env.get('CRON_SECRET') ?? '';
 // A bad APP_URL leaves the function unconfigured (503) rather than failing to boot.
-const APP_URL = appUrlFrom(env.get('APP_URL'));
+const APP_URL = sessionAppUrl(env.get('APP_URL'), isLocalSupabase(env));
 // Who the push services may contact about this sender (VAPID `sub`): the app's address by default.
 const CONTACT = env.get('VAPID_CONTACT') || (APP_URL ? new URL(APP_URL).origin : '');
 const TIMEOUT_MS = 10_000;

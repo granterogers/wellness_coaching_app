@@ -11,6 +11,7 @@ import {
   type SessionDue,
   sendSessionReminders,
   sessionEmail,
+  sessionAppUrl,
   sessionPayload,
   soonness,
   when,
@@ -425,4 +426,13 @@ Deno.test('an unexpected error is logged by name only, never its message', async
     console.error = err;
   }
   assertEquals(errors, ['session-reminders: Error']);
+});
+
+Deno.test('the app address: https anywhere; the local preview only on a local stack', () => {
+  assertEquals(sessionAppUrl('https://app.example.test/', false), 'https://app.example.test');
+  assertEquals(sessionAppUrl(undefined, false), 'https://app.grantrogerswellness.com');
+  assertEquals(sessionAppUrl('http://localhost:4173', false), null);
+  assertEquals(sessionAppUrl('http://localhost:4173', true), 'http://localhost:4173');
+  assertEquals(sessionAppUrl('http://127.0.0.1:4173/', true), 'http://127.0.0.1:4173');
+  assertEquals(sessionAppUrl('http://evil.example.test', true), null);
 });

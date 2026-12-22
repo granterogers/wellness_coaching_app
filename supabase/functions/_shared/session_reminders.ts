@@ -8,7 +8,7 @@
 import { COLOURS, escapeHtml, firstName } from './invite_email.ts';
 import type { OutgoingEmail } from './invite.ts';
 import { MIN_SECRET_LENGTH, secretMatches } from './purge_voice_notes.ts';
-import { type Device, pool, type Sent, timeout } from './send_reminders.ts';
+import { appUrlFrom, type Device, pool, type Sent, timeout } from './send_reminders.ts';
 import { buildPushPayload } from './webpush.ts';
 
 export type Kind = 'session_24h' | 'session_1h';
@@ -323,6 +323,21 @@ export async function sendSessionReminders(
     result.gone += gone.length;
     if (due.length === 0) return result;
     if (deps.now() - started >= BUDGET_MS) return { ...result, more: true };
+  }
+}
+
+/**
+ * The app's address: https, as send-reminders requires; on a local Supabase stack only, also the
+ * local preview (http://localhost or 127.0.0.1), so the integration tests can run the function.
+ */
+export function sessionAppUrl(raw: string | undefined, local: boolean): string | null {
+  const https = appUrlFrom(raw);
+  if (https || !local) return https;
+  try {
+    const u = new URL((raw ?? '').trim());
+    return u.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(u.hostname) ? u.origin : null;
+  } catch {
+    return null;
   }
 }
 
