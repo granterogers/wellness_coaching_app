@@ -1446,3 +1446,12 @@ differ, and a `*.supabase.co` wildcard would let injected code send data to any 
       page served without the headers would fail it (`@chromium-only`).
   - A control shows the check catches an inline script and a style attribute.
   - The release's smoke test is to check the deployed headers (PROGRESS: not built yet).
+
+## 2026-12-22: CodeQL
+
+Code scanning is free for public repositories, and Actions minutes for them too, so `codeql.yml`
+scans the app, functions and scripts (JavaScript/TypeScript, `security-extended`) and the workflows
+(the Actions language: script injection, untrusted checkouts, over-broad tokens) on pull requests,
+pushes to `main` and weekly. It reports to Security → Code scanning and isn't in `ci-gate`: findings
+are triaged (fixed, or dismissed with a reason), not allowed to block unrelated work. If the
+repository goes private again, the workflow stops being free and is removed (rule 7).

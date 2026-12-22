@@ -1,4 +1,4 @@
-# Secret scanning (gitleaks; CodeQL/push protection aren't free on private repos) and the dependency
+# Secret scanning (gitleaks) and the dependency audit; CodeQL runs in codeql.yml (free once public).
 # audit. Pull requests get a gitleaks scan of their files inside ci.yml's static job (no extra billed
 # job); here the whole history is scanned on main and weekly, and the audit runs on the same
 # schedule so a new advisory can't block unrelated PRs (handling: docs/DECISIONS.md, "Security").

@@ -553,6 +553,10 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       `VITE_SUPABASE_URL`, never one build for both; the smoke test checks `curl -sI /today` gives a CSP
       naming that environment's Supabase origin, and `Cache-Control` on `/assets/*` and `/sw.js`
 
+- [x] CodeQL (`codeql.yml`, free while the repository is public): JavaScript/TypeScript and Actions
+      on PRs, main and weekly; DECISIONS 2026-12-22
+- [ ] Triage CodeQL's first findings once it has run on main
+
 ## CI notes
 
 - Mark a PR ready **before** pushing to it, not straight after: two runs started in the same second,
