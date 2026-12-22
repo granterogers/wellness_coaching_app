@@ -447,14 +447,17 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       chunk of Me with its own strings (`src/client/calendar/locales`, read by the parity check), so
       the first load doesn't grow; e2e `calendar-feed.spec.ts`
 - [x] Me: the calendar section loaded on its own and appeared above Privacy, moving the consent
-      buttons under a tap (a WebKit e2e tap on "Give consent" landed on it). Its code now arrives
-      with Me's content, behind the one skeleton, and the section comes last; e2e `me.spec.ts` checks
-      the consent buttons stay put when its read lands late. The e2e fakes for Me now answer that
-      read (an unanswered one became an error row a second later)
-- [ ] Me: the calendar section's own read (a one-line placeholder until it lands) and progress still
-      grow when they arrive, moving Sign out and Delete account a little; reserve their space, and
-      show this device's reminders row while it loads (it appears inside Settings). Me also uses four
-      type sizes (helper lines at 15)
+      buttons under a tap (a WebKit e2e tap on "Give consent" landed on it). Once the page has loaded,
+      the shell starts its
+      code early; Me's content waits up to 1.5 s for it, then shows with it or, for that visit,
+      without it (never adding it later), and the section comes last. e2e `me.spec.ts` checks the
+      consent buttons stay put when its read lands late, and Sign out when its code is slow. The e2e
+      fakes for Me now answer that read (an unanswered one became an error row a second later)
+- [ ] Me: still moving under a tap: this device's reminders row appears inside Settings once the
+      push code loads, moving Privacy and the consent buttons (show the row, with its label, while it
+      loads); the calendar section's own read (a one-line placeholder until it lands) and progress
+      grow when they arrive, moving Sign out and Delete account. Me also uses four type sizes
+      (helper lines at 15)
 - [ ] Bundle headroom: the initial client JS is 169.5 of 170 KB. Making Week, Sessions and Me lazy
       frees 8.6 KB but broke opening Me offline on a first visit (before the service worker has
       precached the chunks; `points.spec.ts` "a tick made offline counts at once"); new client

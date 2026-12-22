@@ -209,11 +209,47 @@ test.describe('Me @core', () => {
     await expect(withdraw).toBeVisible();
     // This device's reminders row appears on its own too: measure once it's there.
     await expect(page.getByRole('group', { name: 'Reminders on this device' })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const before = await withdraw.boundingBox();
     release();
     await expect(page.getByRole('button', { name: 'Add to my calendar' })).toBeVisible();
     await expect(page.locator('.skeleton')).toHaveCount(0);
     expect(await withdraw.boundingBox()).toEqual(before);
+  });
+
+  test('slow calendar code leaves the section out of this visit rather than moving the page', async ({
+    page,
+  }) => {
+    await routeMe(page);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let served = false;
+    await page.route('**/assets/CalendarFeed-*.js', async (route) => {
+      await held;
+      await route.continue();
+      served = true;
+    });
+    // The app starts loading it once the page has loaded; Me is opened from the tabs after that.
+    await page.goto('/today');
+    const tabs = page.getByRole('navigation', { name: 'Main' });
+    await tabs.getByRole('link', { name: 'Me' }).click();
+    // Me shows after a moment's wait, without the section.
+    const signOut = page.getByRole('button', { name: 'Sign out' });
+    await expect(page.getByRole('listitem', { name: 'Your practice and how it felt' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Reminders on this device' })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const before = await signOut.boundingBox();
+    release();
+    await expect.poll(() => served).toBe(true);
+    await page.waitForTimeout(500);
+    await expect(page.getByRole('heading', { level: 2, name: 'Your calendar' })).toHaveCount(0);
+    expect(await signOut.boundingBox()).toEqual(before);
+    // The next visit to Me has it.
+    await tabs.getByRole('link', { name: 'Today' }).click();
+    await tabs.getByRole('link', { name: 'Me' }).click();
+    await expect(page.getByRole('button', { name: 'Add to my calendar' })).toBeVisible();
   });
 
   test('a change the server refuses is put back, and the client is told', async ({ page }) => {
