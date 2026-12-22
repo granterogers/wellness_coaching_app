@@ -72,6 +72,7 @@ jobs:
     needs: [verify, heavy]
     permissions:
       contents: read
+      actions: read
     uses: ./.github/workflows/deploy.yml
     with:
       target: staging
@@ -80,6 +81,7 @@ jobs:
     needs: deploy-staging
     permissions:
       contents: read
+      actions: read
     uses: ./.github/workflows/deploy.yml
     with:
       target: production

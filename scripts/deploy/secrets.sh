@@ -12,11 +12,12 @@ q() { psql "$DB_URL" -X -q -At -v ON_ERROR_STOP=1 -v VERBOSITY=terse "$@"; }
 
 # CRON_SECRET: Vault's copy is the source (pg_cron sends it); made once, at the first deploy.
 cron=$(q -c "select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret'")
-# Not a GitHub secret, so GitHub wouldn't mask it by itself.
-[ -z "$cron" ] || echo "::add-mask::$cron"
+# Not a GitHub secret, so GitHub wouldn't mask it by itself (in Actions only: elsewhere the line
+# would print it).
+[ -z "$cron" ] || [ -z "${GITHUB_ACTIONS:-}" ] || echo "::add-mask::$cron"
 if [ -z "$cron" ]; then
   cron=$(openssl rand -hex 32)
-  echo "::add-mask::$cron"
+  [ -z "${GITHUB_ACTIONS:-}" ] || echo "::add-mask::$cron"
   q -v s="$cron" <<< "select vault.create_secret(:'s', 'cron_secret');" > /dev/null
   echo "made cron_secret in Vault"
 fi

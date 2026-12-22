@@ -37,6 +37,9 @@ jobs:
     name: deploy (${{ inputs.target }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read # the artifact-storage check before the pre-deploy backup
     environment:
       name: ${{ inputs.target }}
       url: ${{ vars.APP_URL }}
@@ -92,15 +95,21 @@ jobs:
           grep -q '^age1' backup/age-recipients.txt || { echo "::error::No age public key (docs/SETUP.md, step 9)"; exit 1; }
           bash scripts/backup/dump.sh "$DB_URL" "$RUNNER_TEMP/predeploy"
           name="predeploy-$(date -u +%Y%m%dT%H%MZ)-${GITHUB_SHA::7}"
-          tar -C "$RUNNER_TEMP/predeploy" -cf - . | gzip -9 | age -R backup/age-recipients.txt > "$RUNNER_TEMP/$name.tar.gz.age"
+          mkdir "$RUNNER_TEMP/out"
+          tar -C "$RUNNER_TEMP/predeploy" -cf - . | gzip -9 | age -R backup/age-recipients.txt > "$RUNNER_TEMP/out/$name.tar.gz.age"
           rm -rf "$RUNNER_TEMP/predeploy"
           echo "BACKUP_NAME=$name" >> "$GITHUB_ENV"
+      - name: Check artifact storage
+        if: inputs.target == 'production'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/backup/storage-guard.sh "$RUNNER_TEMP/out"
       - name: Keep the backup (14 days)
         if: inputs.target == 'production'
         uses: actions/upload-artifact@v7
         with:
           name: ${{ env.BACKUP_NAME }}
-          path: ${{ runner.temp }}/${{ env.BACKUP_NAME }}.tar.gz.age
+          path: ${{ runner.temp }}/out/${{ env.BACKUP_NAME }}.tar.gz.age
           retention-days: 14
           compression-level: 0
           if-no-files-found: error
