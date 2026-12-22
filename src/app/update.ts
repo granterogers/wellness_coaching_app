@@ -19,6 +19,9 @@ export function pendingUpdate(): (() => void) | null {
 export const TAKEOVER_MS = 3000;
 
 let fallback: ReturnType<typeof setTimeout> | undefined;
+/** Refresh was tapped in this window. */
+let applying = false;
+let reloading = false;
 
 /**
  * Asks the waiting version to take over (the page reloads when it does), and reloads after
@@ -32,6 +35,7 @@ export function takeOver(
     location.reload();
   },
 ): void {
+  applying = true;
   clearTimeout(fallback);
   fallback = setTimeout(reload, TAKEOVER_MS);
   skipWaiting();
@@ -41,4 +45,24 @@ export function takeOver(
 export function tookOver(): void {
   clearTimeout(fallback);
   fallback = undefined;
+}
+
+/**
+ * A new version took control of this window (vite-plugin-pwa's `onNeedReload`). The window where
+ * Refresh was tapped reloads into it, once. Any other window of the app keeps what is on screen (a
+ * reflection being written, say) and offers Refresh again, which now just reloads: before, every
+ * window that had shown the prompt reloaded at once.
+ */
+export function newVersionInControl(
+  reload: () => void = () => {
+    location.reload();
+  },
+): void {
+  if (!applying) {
+    announceUpdate(reload);
+    return;
+  }
+  if (reloading) return; // the plugin listens once per version announced
+  reloading = true;
+  reload();
 }

@@ -1,6 +1,6 @@
 import { registerSW } from 'virtual:pwa-register';
 import { openMessagePath } from '@/shared/push';
-import { announceUpdate, takeOver, tookOver } from './update';
+import { announceUpdate, newVersionInControl, takeOver, tookOver } from './update';
 
 /**
  * Registers the service worker with a "fresh version" prompt (src/app/UpdatePrompt.tsx). A tap on
@@ -25,6 +25,10 @@ export function registerServiceWorker(navigate: (path: string) => void = () => u
       announceUpdate(() => {
         takeOver(() => void updateSW(true));
       });
+    },
+    // In place of the plugin's own reload, which reloaded every window that had shown the prompt.
+    onNeedReload() {
+      newVersionInControl();
     },
     onRegisteredSW(_url, registration) {
       if (!registration) return;

@@ -99,4 +99,73 @@ test.describe('app update @core', () => {
       server.close();
     }
   });
+
+  // Tagged @chromium-only: Playwright's WebKit build cannot run service workers (docs/TESTING.md).
+  test('Refresh in one window leaves another as it is, still offering Refresh @chromium-only', async ({
+    page,
+    context,
+  }) => {
+    const state = { release: 1 };
+    const server = await serveDist(state);
+    try {
+      const origin = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+      await blockBackend(page);
+      await routeTodayReads(page);
+      await signIn(page);
+      await page.goto(`${origin}/today`);
+      await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+      });
+      await page.reload();
+      const other = await context.newPage();
+      await blockBackend(other);
+      await routeTodayReads(other);
+      await other.goto(`${origin}/today`);
+      expect(await other.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+
+      state.release = 2;
+      await page.evaluate(async () => {
+        await (await navigator.serviceWorker.getRegistration())?.update();
+      });
+      const refresh = page.getByRole('button', { name: /refresh|actualizar/i });
+      const otherRefresh = other.getByRole('button', { name: /refresh|actualizar/i });
+      await expect(refresh).toBeVisible();
+      await expect(otherRefresh).toBeVisible();
+      // Something being written in the other window, and a marker that a reload would clear.
+      await other.evaluate(() => {
+        const w = window as unknown as { kept: boolean; tookOver: Promise<void> };
+        w.kept = true;
+        w.tookOver = new Promise((resolve) => {
+          navigator.serviceWorker.addEventListener('controllerchange', () => {
+            resolve();
+          });
+        });
+        const draft = document.createElement('textarea');
+        draft.id = 'draft';
+        draft.value = 'Half a reflection';
+        document.body.append(draft);
+      });
+      await page.evaluate(() => {
+        (window as unknown as { beforeUpdate: boolean }).beforeUpdate = true;
+      });
+
+      await refresh.click();
+      await page.waitForFunction(() => !(window as unknown as { beforeUpdate?: boolean }).beforeUpdate);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      // The new version controls the other window too, which kept its page and what was typed.
+      await other.evaluate(() => (window as unknown as { tookOver: Promise<void> }).tookOver);
+      await other.waitForTimeout(1000);
+      expect(await other.evaluate(() => (window as unknown as { kept?: boolean }).kept)).toBe(true);
+      await expect(other.locator('#draft')).toHaveValue('Half a reflection');
+      await expect(otherRefresh).toBeEnabled();
+      // Its Refresh now just reloads it.
+      await otherRefresh.click();
+      await other.waitForFunction(() => !(window as unknown as { kept?: boolean }).kept);
+      await expect(other.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(otherRefresh).toBeHidden();
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  });
 });

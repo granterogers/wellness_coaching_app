@@ -580,6 +580,10 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       need the chunk URLs to re-fetch with `cache: 'reload'` before reloading
 - [ ] Update prompt, two windows open: vite-plugin-pwa reloads every window that showed the prompt
       when one taps Refresh, so the other loses typing in progress (a reflection being written)
+- [ ] Bundle headroom: initial client JS 170.0 / 170 KB; the next client feature needs a split first
+- [x] Update prompt, two windows open: only the window where Refresh was tapped reloads; another
+      keeps its page and what is being typed, and offers Refresh again, which reloads it
+      (`newVersionInControl` through vite-plugin-pwa's `onNeedReload`; unit tests, e2e two windows)
 - [x] Release deploys (brief §20.2): `deploy.yml` per environment (backup, migrations, Vault and
       function secrets, Auth, functions by name, per-environment build, Pages, smoke test, Pages
       rollback), called by `release.yml` after the full and heavy lanes; `docs/RELEASE.md`; DECISIONS
