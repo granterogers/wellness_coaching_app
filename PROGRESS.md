@@ -446,8 +446,21 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       "Open in my calendar" (webcal) and "Copy link", later "Get a new link" or "Turn off"; a lazy
       chunk of Me with its own strings (`src/client/calendar/locales`, read by the parity check), so
       the first load doesn't grow; e2e `calendar-feed.spec.ts`
-- [ ] Bundle headroom: the initial client JS is 169.5 of 170 KB. Making Week, Sessions and Me lazy
-      frees 8.6 KB but broke opening Me offline on a first visit (before the service worker has
+- [x] Me: the calendar section loaded on its own and appeared above Privacy, moving the consent
+      buttons under a tap (a WebKit e2e tap on "Give consent" landed on it). The shell starts its
+      code once the page has loaded; Me's content waits up to 1.5 s for it, then shows with it or,
+      for that visit, without it (never adding it later), and the section comes last. e2e
+      `me.spec.ts` checks the consent buttons stay put when its read lands late, and Sign out when
+      its code is slow or held on a direct open. The e2e fakes for Me now answer that read (an
+      unanswered one became an error row a second later). If CI shows the calendar specs missing the
+      section, open Me from the tabs after /today there (the 1.5 s wait)
+- [ ] Me: still moving under a tap: this device's reminders row appears inside Settings once the
+      push code loads, moving Privacy and the consent buttons (show the row, with its label, while it
+      loads); the calendar section's own read (a one-line placeholder until it lands) and progress
+      grow when they arrive, moving Sign out and Delete account. Me also uses four type sizes
+      (helper lines at 15)
+- [ ] Bundle headroom: the initial client JS is 169.7 of 170 KB (0.3 KB left; the budget may only
+      get stricter). Making Week, Sessions and Me lazy frees 8.6 KB but broke opening Me offline on a first visit (before the service worker has
       precached the chunks; `points.spec.ts` "a tick made offline counts at once"); new client
       sections load lazily with their own strings until a better split is found
 - [x] Phase 6.7 session reminders (push + email): `claim_session_reminders` (pgTAP 048),

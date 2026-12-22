@@ -2628,7 +2628,8 @@
     margin-inline-start: calc(-1 * var(--space-3));
   }
   /* The live region stays in the page but takes no row while it is empty. */
-  .calendar-status:empty {
+  .calendar-status:empty,
+  .status-quiet:empty {
     position: absolute;
   }
 
