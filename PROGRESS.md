@@ -283,8 +283,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       they have the person, written and deleted while coaching is open, read-only once it ends, gone
       with the link; filed under the programme running now; a retried save lands once; RLS + 57
       pgTAP + fuzz; e2e in both languages, focus followed)
-- [ ] Phase 7 retention purge: deleting the ended link takes its coach notes (trigger); the purge
-      itself still has to delete the link and the client's other data
+- [x] Phase 7 retention purge: once a client has no open link, the daily `retention` job deletes the
+      whole account, links and coach notes included (DECISIONS 2026-12-22)
 - [ ] Ask the coach: private notes stay out of the client's "Download my data" (brief §5: coach
       only). If a client asks for everything held about them (UK GDPR subject access), the coach
       would export their notes on that person by hand; say if they want a button for that
@@ -446,8 +446,21 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       "Open in my calendar" (webcal) and "Copy link", later "Get a new link" or "Turn off"; a lazy
       chunk of Me with its own strings (`src/client/calendar/locales`, read by the parity check), so
       the first load doesn't grow; e2e `calendar-feed.spec.ts`
-- [ ] Bundle headroom: the initial client JS is 169.5 of 170 KB. Making Week, Sessions and Me lazy
-      frees 8.6 KB but broke opening Me offline on a first visit (before the service worker has
+- [x] Me: the calendar section loaded on its own and appeared above Privacy, moving the consent
+      buttons under a tap (a WebKit e2e tap on "Give consent" landed on it). The shell starts its
+      code once the page has loaded; Me's content waits up to 1.5 s for it, then shows with it or,
+      for that visit, without it (never adding it later), and the section comes last. e2e
+      `me.spec.ts` checks the consent buttons stay put when its read lands late, and Sign out when
+      its code is slow or held on a direct open. The e2e fakes for Me now answer that read (an
+      unanswered one became an error row a second later). If CI shows the calendar specs missing the
+      section, open Me from the tabs after /today there (the 1.5 s wait)
+- [ ] Me: still moving under a tap: this device's reminders row appears inside Settings once the
+      push code loads, moving Privacy and the consent buttons (show the row, with its label, while it
+      loads); the calendar section's own read (a one-line placeholder until it lands) and progress
+      grow when they arrive, moving Sign out and Delete account. Me also uses four type sizes
+      (helper lines at 15)
+- [ ] Bundle headroom: the initial client JS is 169.7 of 170 KB (0.3 KB left; the budget may only
+      get stricter). Making Week, Sessions and Me lazy frees 8.6 KB but broke opening Me offline on a first visit (before the service worker has
       precached the chunks; `points.spec.ts` "a tick made offline counts at once"); new client
       sections load lazily with their own strings until a better split is found
 - [x] Phase 6.7 session reminders (push + email): `claim_session_reminders` (pgTAP 048),
@@ -456,6 +469,18 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
   `config.jsonc`); it uses the same `CRON_SECRET`, `APP_URL`, `VAPID_KEYS_JWK` and `RESEND_API_KEY`
   as the other functions. Check on a real phone: a test session 24 hours ahead sends the email and the
   push; leave Calendly's own reminder workflows off.
+- [x] Phase 7 retention (brief §15): `claim_retention` / `retention_delete` (pgTAP 051: people aged
+      12 months and more, time zones, the reminder claimed then confirmed, 30 local days, at most 20
+      a day, files first, a late invite keeps the account, nothing about a deleted person left), the
+      `retention` function (Deno unit tests; integration end to end over `tests/retention_fixture.sql`:
+      a reminder sent and confirmed, a file and an account deleted), daily at 02:43 UTC, the export
+      reminder in both languages. DECISIONS 2026-12-22 "Retention"
+- [ ] Retention: an address Resend refuses for good is retried daily and the account stays; nothing
+      tells the coach. Show a count on the usage panel
+- Before go-live (retention): deploy `retention` (JWT verification off, from `config.jsonc`); it
+  uses the same `CRON_SECRET`, `APP_URL`, `RESEND_API_KEY` and `EMAIL_REPLY_TO` (the email invites a
+  reply). The coach to review the reminder's
+  wording (DECISIONS 2026-12-22) alongside the privacy notice
 - Before go-live (ICS): deploy `ics` (JWT verification off, from `config.jsonc`); subscribe to a feed
   from Apple Calendar, Google Calendar and Outlook and check a moved session moves
 - [ ] Integration tests use seed clients (Nuno, Lucía, Priya) and leave Nuno without an active
@@ -508,8 +533,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       `mark_health_seen(client, <id shown>)`
 - [ ] Prompt the client to review their screening when a new programme starts
 - [ ] Logs, voice notes and the `voice-notes` storage insert policy: require `app.i_am_linked()`
-- [ ] Retention (Phase 7): delete never-accepted withdrawn accounts (their records are seen by no
-      coach)
+- [x] Retention (Phase 7): delete never-accepted withdrawn accounts (12 months after the invite;
+      with no link left, a week after the account was made)
 - [ ] Re-invite after withdrawal: onboarding asks for health-data consent again (consent given
       before the withdrawal carries over today)
 

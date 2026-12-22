@@ -16,7 +16,8 @@ _Status: steps are written out in full as each phase reaches them._
    - Supabase → Authentication → Users → Add user → Create new user: your coach email, with
      **Auto Confirm User** ticked (no password needed).
    - Supabase → SQL Editor: paste `scripts/make-coach.sql`, put your email on the marked line, Run.
-     It says "Coach set" when done.
+     It says "Coach set" when done. Do this the same day as the step above: the daily retention job
+     deletes a sign-in account that still has no profile a week after it was made.
    - Open `/coach` in the app on your computer, sign in with the emailed code, then scan the QR code
      with an authenticator app on your phone (Google Authenticator, Microsoft Authenticator,
      1Password…) and type the 6-digit code it shows. From then on, `/coach` asks for that code once

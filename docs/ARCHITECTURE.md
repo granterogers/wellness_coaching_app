@@ -39,10 +39,14 @@ src/
   `calendly_apply`), `sync-calendly` (cron secret; every 30 minutes, the coach's Calendly token, the next
   60 days, the webhook subscription kept alive, and the bookings the app cancelled cancelled in Calendly), `ics` (no JWT: the client's calendar feed by its token, of which Postgres keeps only the SHA-256;
   the service key only for `calendar_feed`), `purge-voice-notes` (cron
-  secret; voice notes after a withdrawn consent), `voice-note-url` (Postgres names the file via
+  secret; voice notes after a withdrawn consent), `retention` (cron secret; daily, Postgres claims the
+  export reminders through `claim_retention` and each is confirmed once Resend accepted it; the
+  service key removes a departing account's voice-note files, then `retention_delete` deletes the
+  account under a lock; 12 months after coaching ends, the account goes 30 days after a confirmed
+  reminder), `voice-note-url` (Postgres names the file via
   `voice_note_to_play` with the coach's JWT; service key only to sign it, ≤ 600 s, and to count usage). The coach has
-  no direct read on voice-note files. Every function counts its calls (and invite-client its
-  emails) through `note_usage` for the coach's usage panel (`usage_summary`, coach at AAL2).
+  no direct read on voice-note files. Every function counts its calls (and its emails:
+  invite-client, session-reminders, retention) through `note_usage` for the coach's usage panel (`usage_summary`, coach at AAL2).
 - pg_cron + pg_net drive scheduled functions; the shared secret lives in Vault.
 - Realtime: one private broadcast topic per coach, `roster:<coach id>`, carrying an empty pulse from
   triggers when something the coach may read changes (a session too, on its own coach's topic, while

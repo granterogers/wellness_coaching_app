@@ -14,10 +14,12 @@ import { saveMe, setConsent, useMe, type MeData, type SaveResult } from './me/da
 import { deleteMyAccount, leaveDeleted, type DeleteResult } from './me/deleteAccount';
 import { downloadMyData, type ExportResult } from './me/export';
 import { QuietBoundary } from '@/ui/QuietBoundary';
+import { calendarFeedLoaded, LoadedCalendarFeed, loadCalendarFeed } from './calendar/load';
 
 const MeProgress = lazy(() => import('./points/screens').then((m) => ({ default: m.MeProgress })));
-// Turning the feed on needs the network anyway, so its section (and its strings) load with it.
-const CalendarFeed = lazy(() => import('./calendar/CalendarFeed'));
+// How long Me waits for the calendar section's code before showing without it (it would arrive
+// later and move what's under a tap).
+const FEED_WAIT_MS = 1500;
 
 /** Every IANA zone the browser knows, or just the current one where it can't list them. */
 function timeZones(current: string): string[] {
@@ -35,11 +37,36 @@ const MESSAGE = { saved: 'me.saved', refused: 'me.refused', failed: 'me.notSaved
 export function Me() {
   const { t } = useTranslation();
   const query = useMe();
+  // The calendar section's code (a separate chunk, so the first load doesn't grow; the shell starts
+  // it early). Me's content waits a moment for it, then shows with it or without it for this visit,
+  // never adding it later, where it would move what's under a tap.
+  const [feed, setFeed] = useState<'wait' | 'ready' | 'none'>(() =>
+    calendarFeedLoaded() ? 'ready' : 'wait',
+  );
+  useEffect(() => {
+    if (feed !== 'wait') return;
+    const settle = (next: 'ready' | 'none') => {
+      setFeed((now) => (now === 'wait' ? next : now));
+    };
+    const giveUp = setTimeout(() => {
+      settle('none');
+    }, FEED_WAIT_MS);
+    void loadCalendarFeed().then((section) => {
+      settle(section ? 'ready' : 'none');
+    });
+    return () => {
+      clearTimeout(giveUp);
+    };
+  }, [feed]);
   return (
     <main className="client-page me">
       <h1 className="font-display text-title">{t('me.title')}</h1>
       {query.data ? (
-        <MeLoaded data={query.data} />
+        feed === 'wait' ? (
+          <Skeleton lines={4} label={t('ui.loading')} />
+        ) : (
+          <MeLoaded data={query.data} calendar={feed === 'ready'} />
+        )
       ) : query.isError ? (
         <ErrorState
           title={t('ui.errorTitle')}
@@ -50,7 +77,7 @@ export function Me() {
       ) : (
         <Skeleton lines={4} label={t('ui.loading')} />
       )}
-      {/* After the settings, so nothing above them moves when it loads. */}
+      {/* After the settings and the calendar, so nothing above them moves when it loads. */}
       <QuietBoundary>
         <Suspense fallback={null}>
           <MeProgress />
@@ -62,7 +89,7 @@ export function Me() {
   );
 }
 
-function MeLoaded({ data }: { data: MeData }) {
+function MeLoaded({ data, calendar }: { data: MeData; calendar: boolean }) {
   const { t, i18n } = useTranslation();
   // Kept as a key, so the message follows a switch of language. `n` gives each answer a new node,
   // so a second "Saved" is announced too.
@@ -213,12 +240,6 @@ function MeLoaded({ data }: { data: MeData }) {
         </p>
       </section>
 
-      <QuietBoundary>
-        <Suspense fallback={null}>
-          <CalendarFeed />
-        </Suspense>
-      </QuietBoundary>
-
       <section className="me-section" aria-labelledby={`${zoneId}-privacy`}>
         <h2 id={`${zoneId}-privacy`} className="font-display text-prompt">
           {t('me.privacy')}
@@ -232,6 +253,15 @@ function MeLoaded({ data }: { data: MeData }) {
       </section>
 
       <YourData headingId={`${zoneId}-data`} timeZone={data.timezone} />
+
+      {/* Its code is here before this shows (or it's left out for this visit), and it comes last,
+          as its own read can still land a moment later: higher up, it moved the consent buttons
+          under a tap (a tap meant for "Give consent" landed on the calendar feed). */}
+      {calendar && (
+        <QuietBoundary>
+          <LoadedCalendarFeed />
+        </QuietBoundary>
+      )}
     </>
   );
 }
@@ -262,7 +292,7 @@ function YourData({ headingId, timeZone }: { headingId: string; timeZone: string
           {t('me.download')}
         </Button>
       </div>
-      <p className="field-hint" role="status">
+      <p className="field-hint status-quiet" role="status">
         {result && t(result === 'done' ? 'me.downloadStarted' : 'me.downloadFailed')}
       </p>
     </section>
