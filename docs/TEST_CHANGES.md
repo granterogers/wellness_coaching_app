@@ -313,3 +313,17 @@ false })` gives a client who hasn't been through it. No test or assertion change
   `e2e/roster.spec.ts` (2), `e2e/client-detail.spec.ts` (1): the coach home's h1 is now "Clients"
   (it was "Coach"), and it names the roster, whose own h2 "Clients" is gone. The checks look for the
   level-1 "Clients" / "Clientes" heading instead. Same assertions, no lines lost.
+- 2026-12-22 · `supabase/tests/030_rls_fuzz.sql` (PR `claude/fuzz-programme-link`). The oracle's rule
+  for a client reading programmes and programme items gains the link test the rules give (from a
+  coach they have or had: not a withdrawn invite's, nor a deleted link's): two changed lines, and a
+  comment. Before, it checked only owner and not draft, so it allowed more than the policies and the
+  reads couldn't catch a policy that dropped the link test. New fixtures (C2's published programmes
+  for Sam, under the withdrawn invite, and for B0, under no link) make the difference visible: with
+  the old rule the clients' read control (B0's) fails. A new assertion checks that the coach's own
+  schedule for these clients carries none of their ticks or rest days. Every existing case and
+  assertion unchanged.
+
+- 2026-12-22 `e2e/client-detail.spec.ts` (a private note on a session): the check that "Note saved."
+  is said again as a new node now polls, like `e2e/me.spec.ts`'s. The note text shows at once
+  (optimistic) and the announcement changes only when the save returns, so the old node, with the
+  same words, could still be there (3 failures in 20 runs on main). Same assertion, no lines lost.
