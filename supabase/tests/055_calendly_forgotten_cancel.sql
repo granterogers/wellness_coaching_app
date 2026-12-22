@@ -4,7 +4,7 @@
 -- to an account are forgotten, not cancelled. Server code only. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(10);
+select plan(12);
 
 -- Coach C with A (deleted below) and B; coach D with Y.
 insert into auth.users (id, email) values
@@ -103,6 +103,15 @@ select is((select cancel from public.calendly_sync_start('00000000-0000-4000-800
   array[pg_temp.ev('01'), pg_temp.ev('02'), pg_temp.ev('05'), pg_temp.ev('06'), pg_temp.ev('09'), pg_temp.ev('12')],
   'then the group event, and B''s own');
 reset role;
+
+-- Offboarding a coach (the script's flag): their sessions go, recording nothing for a coach now gone.
+select pg_temp.sess('17', 'd0', 'e1', interval '3 days');
+set local app.allow_coach_deletion = on;
+select lives_ok($$ delete from auth.users where id = '00000000-0000-4000-8000-0000000055d0' $$,
+  'a coach''s own deletion goes through');
+select is((select count(*)::int from public.calendly_forgotten f
+            where f.invitee_uri like 'https://api.calendly.com/scheduled_events/EV5517%' and f.coach_id is null
+              and f.cancel_event_uri is null), 1, '…forgetting their bookings, with no coach and no event to cancel');
 
 select * from finish();
 rollback;

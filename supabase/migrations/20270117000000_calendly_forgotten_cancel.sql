@@ -15,8 +15,9 @@
 -- account is deleted at the end of retention.
 
 alter table public.calendly_forgotten
-  -- No foreign key: a coach's own deletion deletes their sessions too, through this trigger.
-  add column coach_id uuid,
+  -- Gone with the coach. The trigger records a coach only while their profile is still there, so a
+  -- coach's own deletion (which deletes their sessions through it) records none.
+  add column coach_id uuid references public.profiles (id) on delete cascade,
   add column cancel_event_uri text
     check (cancel_event_uri ~ '^https://api\.calendly\.com/scheduled_events/[A-Za-z0-9_-]{1,100}$'),
   add constraint calendly_forgotten_cancel_has_coach check ((cancel_event_uri is null) = (coach_id is null));
@@ -33,7 +34,9 @@ declare
   to_cancel boolean := old.starts_at > now() and old.status in ('scheduled', 'cancelled')
                        and old.calendly_event_uri ~ '^https://api\.calendly\.com/scheduled_events/[A-Za-z0-9_-]{1,100}$'
                        -- the invitee's own event: never another booking's, whatever the row says
-                       and old.calendly_event_uri = regexp_replace(old.calendly_invitee_uri, '/invitees/[^/]+$', '');
+                       and old.calendly_event_uri = regexp_replace(old.calendly_invitee_uri, '/invitees/[^/]+$', '')
+                       -- not the coach's own deletion (their profile already gone in this statement)
+                       and exists (select 1 from public.profiles p where p.id = old.coach_id);
 begin
   insert into public.calendly_forgotten (invitee_uri, ends_at, coach_id, cancel_event_uri)
   values (old.calendly_invitee_uri, old.ends_at,
