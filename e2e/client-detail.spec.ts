@@ -2066,6 +2066,7 @@ test.describe('client detail: sessions', () => {
     await marked.getByRole('button', { name: 'Save note' }).click();
     await expect(marked).toContainText('Talked about sleep and work.');
     await expect(section.getByRole('status')).toHaveText('Note saved.');
+    // Polled: the note shows at once (optimistic), the announcement once the save returns.
     await expect.poll(() => said.evaluate((e) => e.isConnected)).toBe(false);
     expect(sessions.noteWrites.at(-1)).toEqual({
       method: 'PATCH',
