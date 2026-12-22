@@ -1242,6 +1242,24 @@ out. Postgres decides who is due (`app.retention_plan`); the function only sends
   - Resend's log of sent emails and Auth's audit log follow their own retention (2026-12-15). Deleting
     the sign-in account in SQL leaves no Auth audit entry.
 
+## 2026-12-22: The time-zone check
+
+The first heavy run on GitHub put the spike's p95 at 299 ms against its 300 ms limit. A tick took
+~25–35 ms on the load data and 3.7 ms with triggers off; the roster pulse (`realtime.send`) was ~1 ms.
+Most of it was `app.is_valid_timezone`, which the completions guard calls: it asked
+`pg_timezone_names`, which reads the server's whole tz database from disk, ~24 ms a call.
+
+- The accepted names now live in `app.known_timezones`, filled by the migration from the same list
+  by the same rules, and looked up by key. A name the table holds is still checked against the
+  server (`now() at time zone`, one zone file, cached per connection), because tzdata does drop names
+  now and then (`US/Pacific-New` in 2020b; distributions move old links out). A name the table doesn't
+  hold gets the old check, so a zone a later tzdata update adds is accepted, only slower, as is a
+  wrong name that looks like one (`Europe/Nowhere`, as before). After a Postgres image upgrade, a
+  migration can refill the table so new zones are fast too.
+- The function runs with definer rights so the guards (running as the caller) read the table with no
+  grant on it; the API roles can't read it directly.
+- The threshold stays at 300 ms (thresholds only get stricter).
+
 ## 2026-12-22: The 90-day simulation
 
 Brief §19.2 layer 11: one client through a full programme, with gaps, rest days, a summer-time change,

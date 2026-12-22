@@ -499,6 +499,10 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       spike of 200 doubled ticks in ten bursts of 20; each tick checked to be stored once as that
       write, cross-client reads under the same and another coach, per-scenario thresholds, roster
       guard 1 s). DECISIONS 2026-12-22 "The heavy lane"
+- [x] Ticks faster: `app.is_valid_timezone` read every zone file on each call (~24 ms, most of a
+      tick's time; the first heavy run's spike p95 was 299 ms of 300). It now looks the name up in
+      `app.known_timezones` (pgTAP 052: the same answer for every zone and odd string). DECISIONS
+      2026-12-22 "The time-zone check"
 - [ ] Load test: the coach to confirm the 10 × 50 split and the spike's pacing (DECISIONS
       2026-12-22)
 - [x] The 90-day simulation (brief §19.2 layer 11): `supabase/tests/053_simulation_90d.sql` and
