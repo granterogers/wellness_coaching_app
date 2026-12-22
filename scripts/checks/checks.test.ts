@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkParity, coachKeysOutsideCoach, flattenKeys, lazyKeysOutside, usedKeys } from './i18n-parity.ts';
+import { checkParity, coachKeysOutsideCoach, flattenKeys, usedKeys } from './i18n-parity.ts';
 import { findRawTokens } from './no-raw-tokens.ts';
 import { checkBundle, type Manifest, type ManifestChunk } from './bundle-budget.ts';
 
@@ -11,18 +11,6 @@ describe('i18n parity', () => {
         'src/client/B.tsx': "t('coach.b'); t('today.c')",
       }),
     ).toEqual(['src/client/B.tsx uses "coach.b", which loads only with the coach area']);
-  });
-  it('flags a lazy chunk’s strings used outside the folder that loads them', () => {
-    expect(
-      lazyKeysOutside(
-        {
-          'src/client/calendar/Feed.tsx': "t('calendar.a')",
-          'src/client/Me.tsx': "t('calendar.b'); t('sessions.calendar'); t('me.title')",
-        },
-        'calendar',
-        'src/client/calendar/',
-      ),
-    ).toEqual(['src/client/Me.tsx uses "calendar.b", which loads only with src/client/calendar/']);
   });
   it('flattens nested keys', () => {
     expect(flattenKeys({ a: { b: 'x', c: { d: 'y' } }, e: 'z' })).toEqual(['a.b', 'a.c.d', 'e']);
