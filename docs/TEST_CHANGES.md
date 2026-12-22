@@ -336,4 +336,6 @@ false })` gives a client who hasn't been through it. No test or assertion change
   installed Playwright's clock but let time flow, so on a loaded machine more than 700 ms passed
   before the tap, which then counted: 17 of 50 failed with ten workers, on main. The clock now stands
   still from just before the last question, so the tap lands at the same instant, as the test means.
-  No assertion changed or removed; three lines added.
+  It then checks a tap at 690 ms is still ignored and one at 710 ms counts (the single `runFor(800)`
+  became `runFor(690)` and `runFor(20)`), and lets the clock run again for the deletion and sign-out.
+  No assertion changed or removed; lines only added.
