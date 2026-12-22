@@ -1119,3 +1119,62 @@ arrive with Calendly (6.5).
 - Without VAPID keys the emails still go; each push then counts as failed in the run's log line.
 - No send starts more than 60 seconds into a run (a slow push service or Resend can't hold it past
   the Edge Function's limit); what's left counts as failed, as a claimed reminder is never resent.
+
+## 2026-12-22: The heavy lane (load test and mutation testing)
+
+`heavy.yml` runs weekly (Monday 03:41 UTC) and on demand. It is callable (`workflow_call`), so the
+release run can call it once the deploy jobs land; that wiring isn't in yet. Two jobs: Stryker on
+`src/shared`, and k6 against local Supabase. The dependency audit and the full-history secret scan
+stay in `security.yml`, which runs on the same day. The 90-day simulation (brief §19.2 layer 11) is
+still to come.
+
+**Load test (`load/today.js`, `load/fixture.sql`; brief §19.2 layer 10).**
+
+- **Clients per coach (the coach to confirm).** 500 clients split across ten coaches, 50 each. A
+  one-person practice is unlikely to coach more than about 50 people at once. With all 500 under one
+  coach, one roster read is 1.5 MB and grows with every client, which isn't a load the app will meet.
+- **History.** Each client has four weeks of ticks and feelings, as a practice four weeks in would
+  have. An empty history understated what the roster and Week read, and the empty table's planner
+  statistics made the first minutes misleading.
+- **Pacing (the coach to confirm).**
+  - Clients arrive at a constant rate over the 10 minutes, and so do roster refreshes, as people do.
+  - The spike is 200 ticks in ten bursts of 20, one burst a second. Each tick is sent twice at once
+    (a double tap or a replay), so 40 requests land together every second, 24 times the clients'
+    pace.
+  - Firing all 400 requests in the same instant only measured the queue for the database pool
+    (1.3 s median), which no real double tap produces.
+- **What is checked.**
+  - Thresholds come from `quality/thresholds.json`: p95 < 300 ms, errors < 0.5%, no duplicates and
+    no RLS violations. They apply to all requests together and to the clients' and the spike's own
+    requests.
+  - The roster has its own guard of 1 s (see below). It still counts towards the overall p95.
+  - A tick counts as a duplicate unless exactly one row is stored, it is that write
+    (`client_generated_id`), and both of a double tap's answers name it.
+  - Each client reads another client's practices, profile, ticks and feelings: one client under
+    their own coach and one under another. Every read must answer, and empty. A roster row from
+    another coach also counts as a violation.
+  - The script also checks that every client and spike tick finished every step, that no iteration
+    was dropped, and that every check passed. Nearly every app request carries a check, so in
+    practice every request must succeed: stricter than the brief's 0.5% error budget, which still
+    applies on its own. A failed request shows as a failed request, not as a duplicate.
+  - k6 v1.4.2 is downloaded in the workflow and checked against the SHA-256 in the release's own
+    `k6-v1.4.2-checksums.txt` on GitHub (checked 2026-12-22).
+- **First runs.**
+  - The runs found the programme item and practice policies reading every item in the database.
+    #80 fixed that: `todays_items` went from ~140 ms to ~7 ms.
+  - The runs also found the coach's health-data policies checking each row. #81 fixed that: the
+    roster went from ~1.5 s to ~0.4 s for 50 clients with history.
+  - What remains of the roster is each client's `due_items` call, about 6 ms per client. That is
+    why the roster has a 1 s guard rather than 300 ms: a set-based roster query would remove it if
+    a coach's practice grows past about 40 clients (PROGRESS).
+  - Last local run (2 minutes, with history): clients p95 26 ms, spike p95 255 ms, roster p95
+    450 ms. No errors, duplicates or leaks.
+
+**Mutation testing (`stryker.config.mjs`; brief §19.2 layer 12).**
+
+- Stryker 10 with the Vitest runner on `src/shared/**`. Per-test coverage, and a Node-only Vitest
+  config (`vitest.stryker.config.ts`, shared tests only).
+- The break threshold is `quality/thresholds.json` `mutation.minScore` (70).
+- First run: 90.84% (3,437 mutants, ~5 minutes; 90.78% on a re-run). Lowest files: `time.ts` 84.7, `voice.ts` 84.2,
+  `cadence.ts` 87.0.
+- The HTML and JSON reports are a workflow artifact, and the job summary lists each file's score.

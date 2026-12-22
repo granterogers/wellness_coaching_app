@@ -468,6 +468,16 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       `app.client_practices`; `client_sees_programme` asks the same set): ~7 ms, same rows (pgTAP
       `049` checks the sets against the rules for every person at both AALs, across coaches and link
       states, and reads the tables as the API does)
+- [x] Phase 7 heavy lane (`heavy.yml`, weekly, on demand, callable from the release run): Stryker
+      on `src/shared` (90.84% on the first run, break at 70) and the k6 load test against local
+      Supabase (500 clients with four weeks of history under ten coaches, 50 roster refreshes, a
+      spike of 200 doubled ticks in ten bursts of 20; each tick checked to be stored once as that
+      write, cross-client reads under the same and another coach, per-scenario thresholds, roster
+      guard 1 s). DECISIONS 2026-12-22 "The heavy lane"
+- [ ] Load test: the coach to confirm the 10 × 50 split and the spike's pacing (DECISIONS
+      2026-12-22)
+- [ ] Heavy lane: the 90-day simulation (brief §19.2 layer 11) still to add; wire `heavy.yml` into the
+      release run with the deploy jobs
 - [ ] 030's oracle lets a client read a programme whatever its link (it checks only owner and not
       draft), and no fixture has a published programme under a withdrawn or deleted link: add the
       link test and such a fixture (049 and 018 cover it today)

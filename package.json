@@ -23,6 +23,8 @@
     "check:bundle": "tsx scripts/checks/bundle-budget.ts",
     "test:fast": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm check:i18n && pnpm check:tokens && pnpm test:coverage",
     "test:e2e": "playwright test",
+    "test:mutation": "stryker run",
+    "test:load": "k6 run load/today.js",
     "db:start": "supabase start -x studio,imgproxy,vector,logflare",
     "db:reset": "supabase db reset",
     "db:test": "supabase test db"
@@ -54,6 +56,8 @@
     "@eslint/js": "9.39.5",
     "@lhci/cli": "0.17.0",
     "@playwright/test": "1.63.0",
+    "@stryker-mutator/core": "10.2.0",
+    "@stryker-mutator/vitest-runner": "10.2.0",
     "@tailwindcss/vite": "4.3.5",
     "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.3",
