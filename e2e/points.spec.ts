@@ -304,6 +304,15 @@ test.describe('Points @core', () => {
     await routeAll(page, { seen: NONE_TO_SHOW });
     await page.goto('/today');
     await expect(pointsLine(page)).toHaveText('Level 3 · 390 points');
+    // Me's code arrives once Today is idle (on a device the service worker keeps it; Playwright's
+    // WebKit has none): it is there before going offline, as in route-error.spec.ts.
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          performance.getEntriesByType('resource').some((e) => /\/assets\/Me-[^/]+\.js$/.test(e.name)),
+        ),
+      )
+      .toBe(true);
     await context.setOffline(true);
     await card(page, 'Box breathing').click();
     await expect(page.locator('.points-gained')).toHaveText('+10');
