@@ -105,6 +105,99 @@ test.describe('reminders on this device', () => {
     expect(await pushLog(page)).toEqual(['unsubscribed']);
   });
 
+  test('a subscription the browser renewed while the app is open is saved again at once', async ({
+    page,
+  }) => {
+    await fakePush(page, { permission: 'granted', subscribed: true });
+    const rpcs = await routeMe(page);
+    await signIn(page);
+    await page.goto('/me');
+    const saves = () => rpcs.filter((r) => r.name === 'save_push_subscription').length;
+    await expect.poll(saves).toBe(1);
+    // Another message from the service worker changes nothing.
+    await page.evaluate(() => {
+      navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'gr:other' } }));
+    });
+    await page.waitForLoadState('networkidle');
+    expect(saves()).toBe(1);
+    // The browser renewed it with a new address, and the service worker says so (pushsubscriptionchange).
+    await page.evaluate((old) => {
+      (window as unknown as { __pushRenew: (at: string) => void }).__pushRenew(`${old}-renewed`);
+      navigator.serviceWorker.dispatchEvent(
+        new MessageEvent('message', { data: { type: 'gr:push-renewed', old } }),
+      );
+    }, ENDPOINT);
+    await expect.poll(saves).toBe(2);
+    expect(rpcs.filter((r) => r.name === 'save_push_subscription').map((r) => r.body.endpoint)).toEqual([
+      ENDPOINT,
+      `${ENDPOINT}-renewed`,
+    ]);
+    // The old address is forgotten once the new one is saved, so it doesn't hold a place.
+    await expect
+      .poll(() => rpcs.filter((r) => r.name === 'forget_push_subscription').map((r) => r.body))
+      .toEqual([{ endpoint: ENDPOINT }]);
+    await expect(device(page)).toContainText('On. Reminders will come here.');
+  });
+
+  test('a renewal that arrives while the first save is still going is saved too', async ({ page }) => {
+    await fakePush(page, { permission: 'granted', subscribed: true });
+    const rpcs = await routeMe(page);
+    // Hold the first save until the renewal has arrived.
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let reached: () => void = () => undefined;
+    const holding = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    let first = true;
+    await page.route('**/rest/v1/rpc/save_push_subscription', async (route) => {
+      if (first) {
+        first = false;
+        reached();
+        await held;
+      }
+      await route.fallback();
+    });
+    await signIn(page);
+    await page.goto('/me');
+    // The first save (of the old address) is on its way when the renewal arrives.
+    await holding;
+    await page.evaluate((old) => {
+      (window as unknown as { __pushRenew: (at: string) => void }).__pushRenew(`${old}-renewed`);
+      navigator.serviceWorker.dispatchEvent(
+        new MessageEvent('message', { data: { type: 'gr:push-renewed', old } }),
+      );
+    }, ENDPOINT);
+    release();
+    await expect
+      .poll(() => rpcs.filter((r) => r.name === 'save_push_subscription').map((r) => r.body.endpoint))
+      .toEqual([ENDPOINT, `${ENDPOINT}-renewed`]);
+  });
+
+  test('a subscription the browser dropped is made again for the person who turned it on', async ({
+    page,
+  }) => {
+    await fakePush(page, { permission: 'granted', subscribed: true });
+    const rpcs = await routeMe(page);
+    await signIn(page);
+    await page.goto('/me');
+    const saves = () => rpcs.filter((r) => r.name === 'save_push_subscription').length;
+    await expect.poll(saves).toBe(1);
+    // Dropped, and the service worker couldn't replace it: its message still reaches the window.
+    await page.evaluate(() => {
+      (window as unknown as { __pushDrop: () => void }).__pushDrop();
+      navigator.serviceWorker.dispatchEvent(
+        new MessageEvent('message', { data: { type: 'gr:push-renewed', old: null } }),
+      );
+    });
+    await expect.poll(saves).toBe(2);
+    // Permission was already given, so nothing asks.
+    expect(await pushLog(page)).toEqual([expect.stringMatching(/^subscribed true 65$/)]);
+    await expect(device(page)).toContainText('On. Reminders will come here.');
+  });
+
   test('opening the app after the push key changed subscribes afresh with the new key', async ({ page }) => {
     await fakePush(page, { permission: 'granted', subscribed: true, oldKey: true });
     const rpcs = await routeMe(page);

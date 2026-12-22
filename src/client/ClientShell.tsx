@@ -52,6 +52,17 @@ export function ClientShell() {
   useEffect(() => {
     // Loaded after the first screen: push code isn't needed to show it.
     void import('@/adapters/push').then((push) => push.syncPush(localUserId())).catch(() => undefined);
+    // The browser renewed the subscription while the app is open: save the new one now.
+    const sw = 'serviceWorker' in navigator ? navigator.serviceWorker : null;
+    const onMessage = (event: MessageEvent<unknown>) => {
+      void import('@/adapters/push')
+        .then((push) => push.resyncIfRenewed(event.data, localUserId()))
+        .catch(() => undefined);
+    };
+    sw?.addEventListener('message', onMessage);
+    return () => {
+      sw?.removeEventListener('message', onMessage);
+    };
   }, []);
   // Me's calendar section, so Me finds it ready: after the page has loaded, so the first screen
   // doesn't wait for it.
