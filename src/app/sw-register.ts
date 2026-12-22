@@ -1,6 +1,6 @@
 import { registerSW } from 'virtual:pwa-register';
 import { openMessagePath } from '@/shared/push';
-import { announceUpdate } from './update';
+import { announceUpdate, takeOver, tookOver } from './update';
 
 /**
  * Registers the service worker with a "fresh version" prompt (src/app/UpdatePrompt.tsx). A tap on
@@ -9,6 +9,7 @@ import { announceUpdate } from './update';
  */
 export function registerServiceWorker(navigate: (path: string) => void = () => undefined): void {
   if (!('serviceWorker' in navigator) || import.meta.env.DEV) return;
+  navigator.serviceWorker.addEventListener('controllerchange', tookOver);
   navigator.serviceWorker.addEventListener('message', (event: MessageEvent<unknown>) => {
     const path = openMessagePath(event.data, location.origin);
     if (path !== null) navigate(path);
@@ -21,7 +22,9 @@ export function registerServiceWorker(navigate: (path: string) => void = () => u
   document.addEventListener('visibilitychange', clearBadge);
   const updateSW = registerSW({
     onNeedRefresh() {
-      announceUpdate(() => void updateSW(true));
+      announceUpdate(() => {
+        takeOver(() => void updateSW(true));
+      });
     },
     onRegisteredSW(_url, registration) {
       if (!registration) return;

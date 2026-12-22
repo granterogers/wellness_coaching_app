@@ -164,7 +164,8 @@
     "codeError": "That code didn’t match. Check the latest email and try again.",
     "start": "Start practice",
     "later": "Not now",
-    "emptyBody": "Your next practice will be here when it’s time."
+    "emptyBody": "Your next practice will be here when it’s time.",
+    "screenErrorBody": "Check your connection and try again. Anything you saved is safe."
   },
   "invite": {
     "title": "Invite a client",

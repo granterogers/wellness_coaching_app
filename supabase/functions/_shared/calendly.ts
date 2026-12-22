@@ -14,9 +14,11 @@ export const MAX_REQUESTS = 45;
 export const SYNC_BUDGET_MS = 60_000;
 export const SYNC_DAYS = 60;
 export const EVENTS = ['invitee.created', 'invitee.canceled'] as const;
-/** What Calendly tells the invitee when the app cancels a booking: both languages, no client data. */
-export const CANCEL_REASON =
-  'Cancelled by your coach in the coaching app. / Cancelada por tu coach en la app.';
+/**
+ * What Calendly tells the invitee when the app cancels a booking: both languages, no client data, and
+ * neutral, as it also reaches someone who deleted their own account.
+ */
+export const CANCEL_REASON = 'Cancelled in the coaching app. / Cancelada en la app.';
 /** At most this many cancellations a run, so the bookings themselves always get their turn. */
 export const MAX_CANCELS = 10;
 

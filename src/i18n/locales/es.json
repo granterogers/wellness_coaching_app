@@ -164,7 +164,8 @@
     "codeError": "Ese código no coincide. Mira el correo más reciente e inténtalo de nuevo.",
     "start": "Empezar práctica",
     "later": "Ahora no",
-    "emptyBody": "Tu próxima práctica aparecerá aquí cuando toque."
+    "emptyBody": "Tu próxima práctica aparecerá aquí cuando toque.",
+    "screenErrorBody": "Revisa tu conexión y vuelve a intentarlo. Lo que guardaste está a salvo."
   },
   "invite": {
     "title": "Invitar a un cliente",
