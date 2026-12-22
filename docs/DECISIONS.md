@@ -1047,7 +1047,7 @@ arrive with Calendly (6.5).
   run (under the Free plan's 50 a minute) and 60 seconds, and one booking failing doesn't stop the
   others.
 - **Not yet:** cancelling the Calendly booking when the account is deleted (it's forgotten; the coach
-  cancels in Calendly). The coach's screen and the client's Book button followed (6.5b), and
+  cancels in Calendly). Done 2026-12-22 (below). The coach's screen and the client's Book button followed (6.5b), and
   cancelling when coaching ends (below).
 
 ## 2026-12-21: Cancelling in Calendly what the app cancels
@@ -1530,3 +1530,28 @@ or run by hand), with `docs/RELEASE.md` as the runbook.
   settings without a stable API; PROGRESS), and creating the Pages projects and tokens (SETUP step 10).
 - **Until the coach completes SETUP step 10, a deploy fails at its first step, naming what's
   missing.** The release itself stays off until step 8 (`RELEASE_ENABLED`).
+
+## 2026-12-22: A deleted account's Calendly bookings are cancelled in Calendly
+
+- A client who deletes their account (or whose account retention deletes) had their bookings still to
+  come forgotten, not cancelled: Calendly kept them, and so did the coach's calendar and Calendly's
+  reminder emails, until the coach cancelled them by hand. Ending coaching already cancels them
+  (2026-12-21); a deletion now does the same.
+- The trigger that forgets a deleted Calendly session (`forget_calendly_session`) also keeps, for a
+  session still to come that wasn't moved (superseded) or completed, its coach and its event URI in
+  `calendly_forgotten`. `calendly_sync_start` names that event among those to cancel while the
+  booking hasn't ended and nobody else is still booked on it; the sync cancels it under the same rules
+  as before (active, one-person, its one invitee), and only an event that is the invitee's own (the
+  invitee URI's prefix). Calendly ids only (pseudonymous: the coach can look them up in Calendly),
+  pruned a week after the booking ends, like the invitee URI. Calendly's cancellation message is
+  now neutral ("Cancelled in the coaching app. / Cancelada en la app."), as it also reaches someone who deleted their account. The coach's id cascades with them; a coach's own deletion runs the same trigger
+  and records no coach (their profile is already gone) (`20270117000000_calendly_forgotten_cancel.sql`, pgTAP 055).
+- **Not cancelled:** bookings that never matched an account (`calendly_unmatched`) under a deleted
+  account's email. Those are forgotten as before, so a former client who books again under the same
+  email doesn't lose that booking when retention deletes their old account. A booking that arrives
+  while the deletion is under way, or a reschedule of a forgotten booking that arrives after it (a late
+  webhook), is forgotten by `calendly_apply` and not cancelled either; both are rare, and the booking
+  stays in the coach's Calendly. Sessions more than 60 days ahead are cancelled once they come into the
+  sync's window; the 10-a-run cap applies as before.
+- The notice's wording: bookings stay in the coach's Calendly (cancelled ones included) until the
+  coach removes them; Calendly emails the person about each cancellation.

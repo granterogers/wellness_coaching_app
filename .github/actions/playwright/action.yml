@@ -20,7 +20,10 @@ runs:
     # The system packages come from the Ubuntu mirror on every run, and a slow mirror has twice pushed
     # the WebKit job past its time limit before any test ran (PRs #9 and #17). Keep apt's downloaded
     # .deb files in a cached folder, so a run only fetches what changed since the cache was saved.
-    - uses: actions/cache@v6
+    # Saved as soon as apt is done, not at the end of the job: a job that runs out of time never saves,
+    # so after a new runner image every WebKit run fetched it all again (PR #94, 10 minutes at 189 kB/s).
+    - uses: actions/cache/restore@v6
+      id: apt
       with:
         path: ~/.cache/apt-archives
         key: apt-${{ steps.v.outputs.image }}-pw${{ steps.v.outputs.version }}-${{ inputs.browsers }}
@@ -42,10 +45,15 @@ runs:
     - if: steps.cache.outputs.cache-hit == 'true'
       shell: bash
       run: pnpm exec playwright install-deps ${{ inputs.browsers }}
-    # apt ran as root; hand the folder back so the cache can be saved at the end of the job.
+    # apt ran as root; hand the folder back so it can be saved.
     - if: always()
       shell: bash
       run: |
         sudo rm -rf "$HOME/.cache/apt-archives/partial" "$HOME/.cache/apt-archives/lock"
         sudo chown -R "$(id -u):$(id -g)" "$HOME/.cache/apt-archives"
         du -sh "$HOME/.cache/apt-archives" || true
+    - if: steps.apt.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ~/.cache/apt-archives
+        key: ${{ steps.apt.outputs.cache-primary-key }}

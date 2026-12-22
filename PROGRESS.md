@@ -423,7 +423,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Phase 6.5c: a Calendly session the app cancels (coaching ended, an invite withdrawn or deleted)
       is cancelled in Calendly by the next sync that lists it (within 60 days, 10 a run; `20270109000000_calendly_cancel.sql`, pgTAP 046, Deno
       tests): only while Calendly still has it active with its one invitee. A deleted account's
-      bookings are not cancelled (they're forgotten; the coach cancels in Calendly)
+      bookings still to come are cancelled too (2026-12-22, `20270117000000_calendly_forgotten_cancel.sql`,
+      pgTAP 055; unmatched ones are forgotten, not cancelled)
 - Before go-live (Calendly): deploy `calendly-webhook` and `sync-calendly`; Supabase secrets
   `CALENDLY_TOKEN` (the coach's personal access token, with users:read, event_types:read,
   webhooks:read, webhooks:write, scheduled_events:read and scheduled_events:write if Calendly asks
@@ -435,9 +436,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
   timestamp would be refused after 5 minutes). Then end a test client's coaching with a Calendly
   booking to come and check the next sync cancels it in Calendly (`invitees_counter` and the
   cancellation call are also written from the docs) and the webhook that follows changes nothing
-- [ ] Programmes: `lock_open_link` takes the link before the profile's key share, the reverse of an
-      account deletion; a programme insert racing the deletion could deadlock (40P01, retried).
-      Lock the profile first as `lock_link_for_session` does
+- [x] Programmes: `lock_open_link` now locks the client's profile (key share) before the open link,
+      the order an account deletion takes them in, so a programme saved during a deletion can't
+      deadlock (`20270116000000_lock_open_link_order.sql`, pgTAP 054 reads the row locks)
 - [x] Phase 6.6a ICS feed back end: `calendar_feeds` (the token's SHA-256 only), the client's
       `create_my_calendar_feed` / `revoke_my_calendar_feed` / `my_calendar_feed`, `calendar_feed` for
       the `ics` function (no JWT; `Cache-Control: private, max-age=900`); migration
@@ -509,17 +510,19 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       `src/shared/simulation.test.ts` (full lane's pgTAP; unit tests, so the fast lane too; a few
       seconds each); DECISIONS 2026-12-22
 - [x] Wire `heavy.yml` into the release run with the deploy jobs
-- [ ] 030's oracle lets a client read a programme whatever its link (it checks only owner and not
-      draft), and no fixture has a published programme under a withdrawn or deleted link: add the
-      link test and such a fixture (049 and 018 cover it today)
+- [x] 030's oracle now lets a client read a programme (and its items) only from a coach they have or
+      had, with fixtures for a published programme under a withdrawn invite and under a deleted link
+      (the old rule fails the clients' read control on them)
 - [x] Coach-side health-data read policies (completions, feedback, rest days, reflections,
       screenings) ask `app.coach_open_health_clients()` (open links with consent, once per statement)
       before the row-by-row `app.coach_reads_health`: the roster for 50 clients with four weeks of
       history went from ~1.5 s to ~0.4 s, same rows (pgTAP `050`: every row in the set passes the
       helper, for every caller, table and link state). Voice notes keep their own test.
-- [ ] Roster: ~6 ms per client remains (each client's `due_items` call re-runs its policy sets); a
-      roster over ~40 clients passes 300 ms. A set-based roster query (all clients in one pass)
-      would fix it if a coach's practice grows that far
+- [ ] Roster: ~5 ms per client remains (each client's `due_items` call re-runs its policy sets).
+      Measured 2026-12-22 on the load fixture: 50 clients with four weeks of history, 250 ms, of which
+      `due_items` is 167 ms (under the 300 ms budget; it would pass it at about 60 clients). A
+      set-based `due_items` (all clients in one pass) would fix it. Not worth rewriting the function
+      behind every schedule read before a coach's practice grows that far
       Carried in from Phase 3 decisions:
 
 - [ ] Me: sign-out button + e2e that seeds IndexedDB, Cache Storage and localStorage and asserts
@@ -567,7 +570,14 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Update prompt: "A fresh version is ready · Refresh · Later" at the foot of every screen
       (stacked above Today's undo) when a new service worker waits (`src/app/UpdatePrompt.tsx`); e2e `update.spec.ts` serves a second release
       on its own origin and checks it waits, then takes over on Refresh
-- [ ] Bundle headroom: initial client JS 170.0 / 170 KB; the next client feature needs a split first
+- [x] Bundle headroom: Week, Sessions, Me and Join load when opened (Today ships with the app), and
+      the shell fetches the three tabs once idle, so they open offline even on a first visit; initial
+      client JS 170.0 → 154.8 / 170 KB. A screen whose code can't load shows a calm error with a
+      reload (`RouteError`, the router's error element), which also covers a failed lazy chunk
+- [ ] WebKit keeps a screen's code that failed to load for the life of the page, even across a reload,
+      so on an iPhone browser (not the installed app, whose service worker serves the code) Try
+      again can't recover until the app is reopened. The idle prefetch makes it rare; a fix would
+      need the chunk URLs to re-fetch with `cache: 'reload'` before reloading
 - [ ] Update prompt, two windows open: vite-plugin-pwa reloads every window that showed the prompt
       when one taps Refresh, so the other loses typing in progress (a reflection being written)
 - [x] Release deploys (brief §20.2): `deploy.yml` per environment (backup, migrations, Vault and
@@ -583,6 +593,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] `pushsubscriptionchange`: the service worker replaces a dropped subscription with the same key
       and tells open windows, which save it at once (with none open, the next open saves it);
       `src/shared/push.ts` `renewPushSubscription`, e2e "renewed while the app is open"
+- [ ] Coach decision: after an invite is withdrawn or a link deleted, the client no longer reads that
+      coach's programmes, so their data export keeps ticks pointing at items it doesn't list
+      (rls-auditor, PR #101). Keep as is, or let clients keep reading programmes they practised?
 - [ ] PR previews (1.7) and the styleguide preview: `wrangler pages deploy --branch=pr-<n>` to
       `grw-staging` from ci.yml, once the Cloudflare secrets exist
 

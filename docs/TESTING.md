@@ -24,7 +24,10 @@
 - Platform limits are declared, not skipped: a test tagged `@chromium-only` does not run on the
   WebKit project because Playwright's WebKit build cannot run service workers. Each tag is listed
   here:
-  - `@chromium-only`: service worker registration/control, offline reload.
+  - `@chromium-only`: service worker registration/control, offline reload; a screen whose code failed
+    to load opening after Try again (WebKit keeps a module that failed to load for the life of the
+    page, even across a reload, so there the error stays until the app is reopened; checked against a
+    real server on 2026-12-22, not only Playwright's routing).
 
 ## test-integrity
 
@@ -76,7 +79,7 @@ loaded, so reset before `pnpm db:test`.
 
 `supabase/tests/030_rls_fuzz.sql` checks zero cross-client access from every side, over the seeded
 data plus fixtures: a second coach with their own client and a link with Ana that ended in 2025 (with
-rows and sessions from then), a coach with no clients who withdrew an invite, a client with no rows, an ended link
+rows and sessions from then), a coach with no clients who withdrew an invite, a client with no rows, published programmes under a withdrawn invite and a deleted link, an ended link
 (with a reminders change after it ended), a paused link and withdrawn consent. Actors: every client at both AALs, a token whose account is
 gone, both coaches at AAL1 and AAL2, the coach with no clients and anon. What each may see or write
 comes from an oracle in the test, written from the rules in `ARCHITECTURE.md`, not from the policies:
@@ -202,6 +205,13 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
   first makes the invite wait, which then fails on the profile's foreign key (the coach's retry goes
   through as a new person); an invite first makes the deletion wait, which then returns false and the
   invite stays.
+- `lock_open_link` vs a deletion holding the client's profile (2026-12-22): the coach waits for the
+  profile and holds no link while it waits (`pgrowlocks` shows none), then takes the link once the
+  deletion lets go, so a programme or session written during an account deletion can't deadlock.
+  An UPDATE of a live programme, a session or a note still locks its row before the profile
+  (Postgres locks the row before the trigger runs): with a deletion that held the profile first, one
+  of the two fails with 40P01 (reproduced by the rls-auditor). Today's deletions remove the auth user
+  in one statement, so that window is tiny.
 - `invite_client` (resend) vs the client's first sign-in (2026-12-15): the sign-in waits for the
   resend, then activates; a resend after that returns `active`.
 

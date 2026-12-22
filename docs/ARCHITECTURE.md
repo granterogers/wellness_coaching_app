@@ -37,7 +37,7 @@ src/
   `session-reminders` (cron secret; every 15 minutes, Postgres claims each session's 24-hour and 1-hour reminders through `claim_session_reminders`, logging each before it is sent: the client by email and, with Gentle reminders on, push; the coach by push),
   `calendly-webhook` (HMAC over the raw body with our signing key; Postgres applies each booking through
   `calendly_apply`), `sync-calendly` (cron secret; every 30 minutes, the coach's Calendly token, the next
-  60 days, the webhook subscription kept alive, and the bookings the app cancelled cancelled in Calendly), `ics` (no JWT: the client's calendar feed by its token, of which Postgres keeps only the SHA-256;
+  60 days, the webhook subscription kept alive, and the bookings the app cancelled, or a deleted account's still to come, cancelled in Calendly), `ics` (no JWT: the client's calendar feed by its token, of which Postgres keeps only the SHA-256;
   the service key only for `calendar_feed`), `purge-voice-notes` (cron
   secret; voice notes after a withdrawn consent), `retention` (cron secret; daily, Postgres claims the
   export reminders through `claim_retention` and each is confirmed once Resend accepted it; the
@@ -73,7 +73,9 @@ src/
 
 ## RLS model (summary; detail lands with the Phase 3/4 migrations)
 
-- Clients: full access to their own rows except coach-only tables.
+- Clients: full access to their own rows except coach-only tables. Programmes, their items and
+  practices are the coach's: a client reads their published ones only from a coach they have or had
+  (invited, active, paused or ended; not a withdrawn invite's, nor a deleted link's).
 - Coach: linked clients by status — invited or withdrawn (profile + status only; withdrawn only
   while no other coach has the person), active, paused, ended (read-only until retention, and no health data recorded after the link ended (`ended_at`, fixed when it ends); of the client's consents and settings, only the health-data and voice-note consents (whenever made) and the game settings kept on the link as it ended; a client who deletes their account takes it all with them). Writes programmes, items, practices, sessions and private notes (`coach_notes`: read only by the coach who wrote them, written while the link is open).
 - Sessions (`sessions`): the coach's diary, not health data (consent doesn't hide them). The client
