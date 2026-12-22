@@ -1259,3 +1259,43 @@ Most of it was `app.is_valid_timezone`, which the completions guard calls: it as
 - The function runs with definer rights so the guards (running as the caller) read the table with no
   grant on it; the API roles can't read it directly.
 - The threshold stays at 300 ms (thresholds only get stricter).
+
+## 2026-12-22: Backups and the restore drill
+
+Brief §16. `.github/workflows/backup.yml`, scripts in `scripts/backup/`.
+
+- **Nightly, the database** (01:37 UTC): `dump.sh` runs the Supabase CLI's `db dump` three times
+  (roles, schema, data). The data dump leaves out Storage's own bookkeeping tables, which the app
+  doesn't use and some of which postgres can't write on a restore. It adds a manifest: the migrations
+  applied, each table's row count counted in the dump itself, and checksums. The result is tarred,
+  gzipped and encrypted with age to the coach's public key (`backup/age-recipients.txt`), then kept as
+  a 14-day artifact. The private key stays with the coach. This run also keeps production awake.
+- **Weekly, the voice notes** (Sundays): `voice-notes.ts` downloads every file in the bucket with the
+  service key (a `production` environment secret) and writes a manifest (path, size, SHA-256). The
+  result is encrypted the same way. Its restore uploads only what's missing and refuses a file whose
+  bytes differ. The download counts against Supabase's 5 GB monthly egress: at most 4 × the bucket
+  (1 GB at most), which the usage panel shows.
+- **Restoring rebuilds the schema from the migrations, not from `schema.sql`.** pg_dump leaves out
+  Supabase's managed schemas, and with them the Storage and Realtime policies and the scheduled jobs
+  (tried 2026-12-22: three policies and six jobs missing). So the target is a fresh project at the
+  backup's exact migrations, and `restore.sh` loads the data in one transaction with triggers off.
+  It first empties the two tables the migrations fill (the time-zone list and the bucket row), refuses
+  a target holding any other rows, and checks every table's row count against the manifest.
+  `schema.sql` stays in the backup as a record.
+- **The restore drill.** The brief says monthly into staging. Staging holds fake data only (its
+  preview URLs are public), so production data never goes there. Instead:
+  - every full lane runs `drill.sh` in the db job, after the tests have written data: dump, encrypt to
+    a throwaway key, wipe back to the migrations, decrypt, restore, and compare every table with
+    before (27 s locally);
+  - on the 1st of each month, `backup.yml` restores a fresh production dump into a throwaway local
+    Supabase on the runner, at production's migrations (main may be ahead), checks every table, and
+    deletes the plaintext.
+  - Only the coach can decrypt the real artifacts, so the hand-over asks them to open one once.
+- **The repository is public, so any signed-in GitHub user can download the artifacts.** They are only
+  the age-encrypted files (X25519 and ChaCha20-Poly1305); their sizes are visible. Logs print table
+  names and counts of files, never data, and the database password is masked in any pg_dump error.
+  The coach should know this; the alternative (storage elsewhere) needs another account.
+- **A 400 MB guard** (`storage-guard.sh`) sums the repository's unexpired artifacts before each
+  upload and fails with a plain message above 400 MB. That limit is the brief's, for a private
+  repository's 500 MB.
+- **Until the coach adds the key and the two secrets (SETUP step 9), every job skips with a notice.**
