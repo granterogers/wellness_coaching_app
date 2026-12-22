@@ -243,13 +243,28 @@ test.describe('Me @core', () => {
     const before = await signOut.boundingBox();
     release();
     await expect.poll(() => served).toBe(true);
-    await page.waitForTimeout(500);
+    // The code has arrived and run (its strings are added when it loads), and the page has painted.
+    await page.waitForFunction(() =>
+      performance.getEntriesByType('resource').some((e) => e.name.includes('/CalendarFeed-')),
+    );
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    );
     await expect(page.getByRole('heading', { level: 2, name: 'Your calendar' })).toHaveCount(0);
     expect(await signOut.boundingBox()).toEqual(before);
     // The next visit to Me has it.
     await tabs.getByRole('link', { name: 'Today' }).click();
     await tabs.getByRole('link', { name: 'Me' }).click();
     await expect(page.getByRole('button', { name: 'Add to my calendar' })).toBeVisible();
+  });
+
+  test('opened straight away with its calendar code held, Me shows without the section', async ({ page }) => {
+    await routeMe(page);
+    await page.route('**/assets/CalendarFeed-*.js', () => new Promise<void>(() => undefined));
+    await page.goto('/me', { waitUntil: 'commit' });
+    await expect(page.getByRole('listitem', { name: 'Your practice and how it felt' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Your calendar' })).toHaveCount(0);
   });
 
   test('a change the server refuses is put back, and the client is told', async ({ page }) => {

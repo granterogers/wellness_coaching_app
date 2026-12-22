@@ -61,8 +61,12 @@ export function Me() {
   return (
     <main className="client-page me">
       <h1 className="font-display text-title">{t('me.title')}</h1>
-      {query.data && feed !== 'wait' ? (
-        <MeLoaded data={query.data} calendar={feed === 'ready'} />
+      {query.data ? (
+        feed === 'wait' ? (
+          <Skeleton lines={4} label={t('ui.loading')} />
+        ) : (
+          <MeLoaded data={query.data} calendar={feed === 'ready'} />
+        )
       ) : query.isError ? (
         <ErrorState
           title={t('ui.errorTitle')}

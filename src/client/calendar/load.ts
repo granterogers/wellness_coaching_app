@@ -4,9 +4,9 @@ let loaded: ComponentType | null = null;
 let pending: Promise<ComponentType | null> | null = null;
 
 /**
- * Starts loading the calendar section's code (once; again after a failure) and resolves to it, or
- * to null when it can't load (offline on a first visit). The shell starts it early, so Me usually
- * finds it ready.
+ * Starts loading the calendar section's code (once; a failed load is asked for again next time,
+ * though some browsers keep the failure until a reload) and resolves to it, or to null when it
+ * can't load (offline on a first visit). The shell starts it early, so Me usually finds it ready.
  */
 export function loadCalendarFeed(): Promise<ComponentType | null> {
   pending ??= import('./CalendarFeed').then(
