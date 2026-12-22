@@ -62,10 +62,7 @@ async function files(id: string): Promise<number> {
 }
 
 Deno.test('retention answers only to the shared secret', async () => {
-  const tries: Record<string, string>[] = [
-    {},
-    { 'x-cron-secret': 'wrong-secret-wrong-secret-wrong-secret' },
-  ];
+  const tries: Record<string, string>[] = [{}, { 'x-cron-secret': 'wrong-secret-wrong-secret-wrong-secret' }];
   for (const headers of tries) {
     const res = await call(headers);
     assertEquals(res.status, 401);
