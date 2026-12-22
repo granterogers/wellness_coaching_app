@@ -8,6 +8,7 @@ import { Loading } from '@/app/Loading';
 import { useMe } from './me/data';
 import { loadCalendarFeed } from './calendar/load';
 import { useOnboarding } from './onboarding/data';
+import { preloadTabs } from './tabs';
 
 const TABS: { path: string; key: 'today' | 'week' | 'sessions' | 'me'; glyph: UiGlyphName }[] = [
   { path: '/today', key: 'today', glyph: 'today' },
@@ -28,6 +29,9 @@ export function ClientShell() {
   // Once the screens are showing, a later reload (a retry while offline) never hides them again.
   const [open, setOpen] = useState(false);
   if (!open && (onboarding === 'done' || onboarding === 'unknown')) setOpen(true);
+  useEffect(() => {
+    if (open) preloadTabs();
+  }, [open]);
   // Once known to be done this session, a later change (consent given in Me) waits for next time.
   // A saved answer counts only once the server's has replaced it (consent given on another device).
   const [settled, setSettled] = useState(false);

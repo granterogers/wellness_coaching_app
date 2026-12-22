@@ -322,3 +322,10 @@ false })` gives a client who hasn't been through it. No test or assertion change
   is said again as a new node now polls, like `e2e/me.spec.ts`'s. The note text shows at once
   (optimistic) and the announcement changes only when the save returns, so the old node, with the
   same words, could still be there (3 failures in 20 runs on main). Same assertion, no lines lost.
+
+- 2026-12-22 · `e2e/points.spec.ts` (PR `claude/bundle-split`). "a tick made offline counts at once,
+  on Today and on Me" went offline as soon as Today showed, then opened Me. Me's code is now its own
+  chunk, fetched once Today is idle; on a device the service worker keeps it, but Playwright's WebKit
+  has no service worker, so the test failed whenever the chunk hadn't arrived yet (once in CI). It now
+  waits for Me's chunk before going offline, as `e2e/route-error.spec.ts` does. Lines added only;
+  every assertion unchanged.

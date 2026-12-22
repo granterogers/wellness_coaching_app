@@ -423,7 +423,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Phase 6.5c: a Calendly session the app cancels (coaching ended, an invite withdrawn or deleted)
       is cancelled in Calendly by the next sync that lists it (within 60 days, 10 a run; `20270109000000_calendly_cancel.sql`, pgTAP 046, Deno
       tests): only while Calendly still has it active with its one invitee. A deleted account's
-      bookings are not cancelled (they're forgotten; the coach cancels in Calendly)
+      bookings still to come are cancelled too (2026-12-22, `20270117000000_calendly_forgotten_cancel.sql`,
+      pgTAP 055; unmatched ones are forgotten, not cancelled)
 - Before go-live (Calendly): deploy `calendly-webhook` and `sync-calendly`; Supabase secrets
   `CALENDLY_TOKEN` (the coach's personal access token, with users:read, event_types:read,
   webhooks:read, webhooks:write, scheduled_events:read and scheduled_events:write if Calendly asks
@@ -517,9 +518,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       before the row-by-row `app.coach_reads_health`: the roster for 50 clients with four weeks of
       history went from ~1.5 s to ~0.4 s, same rows (pgTAP `050`: every row in the set passes the
       helper, for every caller, table and link state). Voice notes keep their own test.
-- [ ] Roster: ~6 ms per client remains (each client's `due_items` call re-runs its policy sets); a
-      roster over ~40 clients passes 300 ms. A set-based roster query (all clients in one pass)
-      would fix it if a coach's practice grows that far
+- [ ] Roster: ~5 ms per client remains (each client's `due_items` call re-runs its policy sets).
+      Measured 2026-12-22 on the load fixture: 50 clients with four weeks of history, 250 ms, of which
+      `due_items` is 167 ms (under the 300 ms budget; it would pass it at about 60 clients). A
+      set-based `due_items` (all clients in one pass) would fix it. Not worth rewriting the function
+      behind every schedule read before a coach's practice grows that far
       Carried in from Phase 3 decisions:
 
 - [ ] Me: sign-out button + e2e that seeds IndexedDB, Cache Storage and localStorage and asserts
@@ -567,7 +570,14 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Update prompt: "A fresh version is ready · Refresh · Later" at the foot of every screen
       (stacked above Today's undo) when a new service worker waits (`src/app/UpdatePrompt.tsx`); e2e `update.spec.ts` serves a second release
       on its own origin and checks it waits, then takes over on Refresh
-- [ ] Bundle headroom: initial client JS 170.0 / 170 KB; the next client feature needs a split first
+- [x] Bundle headroom: Week, Sessions, Me and Join load when opened (Today ships with the app), and
+      the shell fetches the three tabs once idle, so they open offline even on a first visit; initial
+      client JS 170.0 → 154.8 / 170 KB. A screen whose code can't load shows a calm error with a
+      reload (`RouteError`, the router's error element), which also covers a failed lazy chunk
+- [ ] WebKit keeps a screen's code that failed to load for the life of the page, even across a reload,
+      so on an iPhone browser (not the installed app, whose service worker serves the code) Try
+      again can't recover until the app is reopened. The idle prefetch makes it rare; a fix would
+      need the chunk URLs to re-fetch with `cache: 'reload'` before reloading
 - [ ] Update prompt, two windows open: vite-plugin-pwa reloads every window that showed the prompt
       when one taps Refresh, so the other loses typing in progress (a reflection being written)
 - [x] Release deploys (brief §20.2): `deploy.yml` per environment (backup, migrations, Vault and
