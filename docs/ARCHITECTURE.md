@@ -67,8 +67,9 @@ src/
   The build writes `dist/_headers` (`scripts/headers.ts`): a strict CSP naming the build's Supabase
   project, security headers, and caching per path.
 - PR previews: `wrangler pages deploy dist --branch=pr-<n>` against the **staging** project.
-- Releases: release-please → same run re-runs full + heavy lanes → staging migrate + smoke →
-  prod migrate → functions → Pages production → smoke → rollback on failure.
+- Releases: release-please → same run re-runs full + heavy lanes → `deploy.yml` for staging, then
+  production: backup (prod), migrations, secrets, Auth, functions, Pages, smoke → Pages rollback on
+  failure (`docs/RELEASE.md`).
 
 ## RLS model (summary; detail lands with the Phase 3/4 migrations)
 

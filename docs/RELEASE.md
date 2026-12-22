@@ -1,0 +1,44 @@
+# Releases and deploys
+
+## What a release does
+
+Merging release-please's PR on `main` starts `release.yml`:
+
+1. The full lane and the heavy lane on the release commit (in parallel). Either failing stops the
+   release before anything is deployed.
+2. `deploy.yml` for **staging**, then, only if that passed, for **production** (which may wait for
+   the coach's approval, SETUP step 10). Each deploy:
+   - production only: an encrypted backup of the database, kept 14 days as an artifact
+     (`predeploy-…`), taken just before the migrations;
+   - applies the migrations (`supabase db push`), printing the list first;
+   - makes sure Vault holds `cron_secret` and `project_url`, and sets the functions' secrets from the
+     environment (`scripts/deploy/secrets.sh`; names only in the log);
+   - applies and then checks the Auth settings (`scripts/configure-auth.ts`);
+   - deploys each Edge Function by name (`scripts/deploy/functions.ts`; never `push-selftest`);
+   - builds the app with that environment's Supabase project, publishable key and push key, and
+     checks the bundle budget;
+   - publishes it to Cloudflare Pages, noting the deployment it replaces;
+   - runs the smoke test (`scripts/deploy/smoke.ts` and `smoke.sql`): the new shell is served under a
+     policy naming this project, caching rules, Auth invite-only with email codes, the publishable key
+     reads no rows, every function is there and refuses a stranger, Vault and the six scheduled jobs.
+
+`Actions → deploy → Run workflow` runs one environment by hand (for example staging, to try a fix).
+
+## When a deploy fails
+
+- **The smoke test fails:** Pages is rolled back to the deployment it replaced, so clients keep the
+  last good app. The job fails; read its log (one line per check, no data).
+- **Migrations and functions are not rolled back.** Migrations only move forward; a function's old
+  version isn't kept. Fix forward: a new migration or function fix, released again. Migrations are
+  written to be safe on the version before them (the app in clients' hands is a release behind for a
+  while anyway).
+- **A migration that damaged data:** restore from the `predeploy-…` artifact (`docs/RESTORE.md`), at
+  the migrations it names.
+- A failure in staging stops the release before production; nothing there changes.
+
+## Secrets and their reach
+
+Everything a deploy needs lives in the GitHub environment named after its target, which only `main`
+can use (SETUP step 10). Each secret goes only to the steps that use it. The database URL carries the
+postgres password; the Supabase access token can manage every project in the account, so the coach
+can revoke it (Supabase → Access Tokens) and make a new one at any time.
