@@ -21,7 +21,7 @@
 -- refusal is the database saying no, not a broken query. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(27);
+select plan(28);
 
 select setseed(0.20261216);
 -- Storage blocks deletes from SQL unless the Storage API's flag is set: set it, so storage deletes
@@ -97,6 +97,14 @@ insert into public.programme_items (id, programme_id, practice_id, cadence, vali
    'daily', '2025-01-06'),
   ('00000000-0000-4000-8000-0000000030d4', '00000000-0000-4000-8000-0000000030e4', '00000000-0000-4000-8000-0000000030f2',
    'daily', '2025-01-06');
+-- What Sam and B0 did under them: C2 may read their own schedule for these clients, never this.
+insert into public.completions (client_id, programme_item_id, scheduled_for, tz, status, completed_at, client_generated_id) values
+  ('11111111-1111-4111-8111-000000000103', '00000000-0000-4000-8000-0000000030d3', '2025-02-04', 'UTC', 'done',
+   '2025-02-04 08:00Z', gen_random_uuid()),
+  ('00000000-0000-4000-8000-0000000030b0', '00000000-0000-4000-8000-0000000030d4', '2025-02-04', 'UTC', 'done',
+   '2025-02-04 08:00Z', gen_random_uuid());
+insert into public.rest_days (client_id, local_date, created_at) values
+  ('11111111-1111-4111-8111-000000000103', '2025-02-05', '2025-02-05 07:00Z');
 -- A draft programme of C1's for B0 with no ticks, and a practice nobody uses: what the coach may
 -- delete (ticks keep items, programmes and practices in use).
 insert into public.practices (id, coach_id, type, title_en, title_es, duration_min) values
@@ -1130,6 +1138,32 @@ select is(
   (select array_agg(distinct refused order by refused) from fuzz_result
     where refused is not null and refused not in ('42501', '23505', '23503', '23514', '23502', 'P0001', 'PT409', '22023')),
   null, 'every refusal is a refusal (permission, constraint or guard), not a broken query');
+
+-- A coach who no longer has the person (a withdrawn invite, a deleted link) still reads the days
+-- their own programmes had due, but nothing the client did: no ticks, no rest days, no progress.
+create function pg_temp.schedule_says(coach uuid) returns text language plpgsql as $$
+declare
+  a fuzz_actor;
+  said text;
+begin
+  select * into a from fuzz_actor x where x.id = coach and x.aal = 'aal2';
+  begin
+    perform pg_temp.act_as(a, 'aal2');
+    select string_agg(c::text, ' ' order by c) into said
+      from unnest(array['11111111-1111-4111-8111-000000000103', '00000000-0000-4000-8000-0000000030b0']::uuid[]) c
+     where exists (select 1 from public.week_items(c, '2025-02-01', '2025-02-10') w where w.status is not null or w.rest_day)
+        or exists (select 1 from public.todays_items(c, '2025-02-04') t where t.status is not null or t.rest_day)
+        or exists (select 1 from public.progress_days(c, '2025-01-01', '2025-03-31'))
+        or exists (select 1 from public.consistency(c, '2025-02-01', '2025-02-10') k where k.practised_days > 0);
+    raise exception using errcode = 'FZ007', message = coalesce(said, '');
+  exception
+    when sqlstate 'FZ007' then said := nullif(sqlerrm, '');
+  end;
+  return said;
+end $$;
+select is(pg_temp.schedule_says('00000000-0000-4000-8000-0000000030c2'), null,
+  'a coach who no longer has the person reads their own schedule for them, with no ticks or rest days');
+reset role;
 
 select * from finish();
 rollback;

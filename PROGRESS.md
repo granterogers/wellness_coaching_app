@@ -580,6 +580,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       proposes updates to the three pinned third-party actions (monthly, one PR)
 - [ ] First staging deploy: invite a test client, play a voice note, delete the account by hand
       (RELEASE.md), since the smoke test can't show the token-checked functions start
+- [ ] Coach decision: after an invite is withdrawn or a link deleted, the client no longer reads that
+      coach's programmes, so their data export keeps ticks pointing at items it doesn't list
+      (rls-auditor, PR #101). Keep as is, or let clients keep reading programmes they practised?
 - [ ] PR previews (1.7) and the styleguide preview: `wrangler pages deploy --branch=pr-<n>` to
       `grw-staging` from ci.yml, once the Cloudflare secrets exist
 

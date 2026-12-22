@@ -314,4 +314,6 @@ false })` gives a client who hasn't been through it. No test or assertion change
   comment. Before, it checked only owner and not draft, so it allowed more than the policies and the
   reads couldn't catch a policy that dropped the link test. New fixtures (C2's published programmes
   for Sam, under the withdrawn invite, and for B0, under no link) make the difference visible: with
-  the old rule the clients' read control fails. Every existing case and assertion unchanged.
+  the old rule the clients' read control (B0's) fails. A new assertion checks that the coach's own
+  schedule for these clients carries none of their ticks or rest days. Every existing case and
+  assertion unchanged.
