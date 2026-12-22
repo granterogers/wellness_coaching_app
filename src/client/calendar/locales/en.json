@@ -1,0 +1,22 @@
+{
+  "title": "Your calendar",
+  "off": "See your sessions in your own calendar app, kept up to date.",
+  "turnOn": "Add to my calendar",
+  "linkLabel": "Calendar address",
+  "linkHint": "Keep this link to yourself: anyone with it can see your session times. It’s shown only now, and you can always get a new one.",
+  "open": "Open in my calendar",
+  "copy": "Copy link",
+  "copied": "Link copied.",
+  "copyFailed": "Couldn’t copy. Select the link and copy it yourself.",
+  "on": "Your sessions have been in your calendar since {{day}}. A new link replaces this one, so add the new one wherever you use it.",
+  "newLink": "Get a new link",
+  "turnOff": "Turn off",
+  "turnedOff": "Your calendar link is off.",
+  "failed": "That didn’t work. Check your connection and try again.",
+  "errorBody": "We couldn’t check your calendar link.",
+  "retry": "Try again",
+  "confirmOff": "Turn it off? Your calendar will stop showing your sessions.",
+  "confirmNew": "Get a new link? This one will stop working.",
+  "keep": "Keep it",
+  "offline": "You’re offline. We’ll check your calendar link when you’re back online."
+}

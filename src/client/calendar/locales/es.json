@@ -1,0 +1,22 @@
+{
+  "title": "Tu calendario",
+  "off": "Consulta tus sesiones en tu propia app de calendario, siempre al día.",
+  "turnOn": "Añadir a mi calendario",
+  "linkLabel": "Dirección del calendario",
+  "linkHint": "Guarda este enlace para ti: quien lo tenga puede ver las horas de tus sesiones. Solo se muestra ahora, y siempre puedes pedir uno nuevo.",
+  "open": "Abrir en mi calendario",
+  "copy": "Copiar enlace",
+  "copied": "Enlace copiado.",
+  "copyFailed": "No se pudo copiar. Selecciona el enlace y cópialo tú.",
+  "on": "Tus sesiones están en tu calendario desde el {{day}}. Un enlace nuevo sustituye a este, así que añade el nuevo allí donde lo uses.",
+  "newLink": "Pedir un enlace nuevo",
+  "turnOff": "Desactivar",
+  "turnedOff": "Tu enlace de calendario está desactivado.",
+  "failed": "No ha funcionado. Revisa tu conexión e inténtalo de nuevo.",
+  "errorBody": "No pudimos comprobar tu enlace de calendario.",
+  "retry": "Intentar de nuevo",
+  "confirmOff": "¿Desactivarlo? Tu calendario dejará de mostrar tus sesiones.",
+  "confirmNew": "¿Pedir un enlace nuevo? Este dejará de funcionar.",
+  "keep": "Mantenerlo",
+  "offline": "Estás sin conexión. Comprobaremos tu enlace de calendario cuando vuelvas a tener conexión."
+}
