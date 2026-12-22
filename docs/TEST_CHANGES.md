@@ -317,3 +317,8 @@ false })` gives a client who hasn't been through it. No test or assertion change
   the old rule the clients' read control (B0's) fails. A new assertion checks that the coach's own
   schedule for these clients carries none of their ticks or rest days. Every existing case and
   assertion unchanged.
+
+- 2026-12-22 `e2e/client-detail.spec.ts` (a private note on a session): the check that "Note saved."
+  is said again as a new node now polls, like `e2e/me.spec.ts`'s. The note text shows at once
+  (optimistic) and the announcement changes only when the save returns, so the old node, with the
+  same words, could still be there (3 failures in 20 runs on main). Same assertion, no lines lost.
