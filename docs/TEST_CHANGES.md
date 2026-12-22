@@ -312,5 +312,5 @@ false })` gives a client who hasn't been through it. No test or assertion change
   added, changed, then deleted by saving it empty" checked once that the first "Note saved." had been
   replaced, right after the list showed the new note. The list updates when its refetch lands and the
   announcement comes just after, so the check could run in between: it passed on timing alone, and
-  failed 3 times in 5 once the tabs loaded on demand. It now waits for the replacement (one changed
+  failed 3 times in 5 after the router change (an existing race the new timing exposed: the announcement follows the list update). It now waits for the replacement (one changed
   line becomes `expect.poll`); the assertion is unchanged.
