@@ -5,8 +5,16 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { backup, listAll, mime, parseManifest, restore, safePath, type Store } from './voice-notes';
 
-/** A fake Storage API over an in-memory bucket, listing one level at a time in pages of `page`. */
-function fakeStore(files: Map<string, Uint8Array>, page = 1000): Store & { calls: string[] } {
+/**
+ * A fake Storage API over an in-memory bucket, listing one level at a time in pages of `page`.
+ * `rowsOnly` are listed (their storage.objects row exists) but have no bytes: Storage answers 500 to a
+ * download, as local Storage does after a database restore, and 400 to an upload without upsert.
+ */
+function fakeStore(
+  files: Map<string, Uint8Array>,
+  page = 1000,
+  rowsOnly = new Set<string>(),
+): Store & { calls: string[] } {
   const calls: string[] = [];
   const fetch = (url: string, init?: RequestInit): Promise<Response> => {
     const u = new URL(url);
@@ -21,7 +29,7 @@ function fakeStore(files: Map<string, Uint8Array>, page = 1000): Store & { calls
       };
       expect(limit).toBe(1000);
       const level = new Map<string, boolean>();
-      for (const path of files.keys()) {
+      for (const path of [...files.keys(), ...rowsOnly]) {
         if (prefix && !path.startsWith(`${prefix}/`)) continue;
         const rest = prefix ? path.slice(prefix.length + 1) : path;
         const [head = '', ...tail] = rest.split('/');
@@ -33,13 +41,21 @@ function fakeStore(files: Map<string, Uint8Array>, page = 1000): Store & { calls
       const size = Math.min(page, limit);
       return Promise.resolve(Response.json(items.slice(offset, offset + size)));
     }
-    const path = decodeURIComponent(u.pathname.replace('/storage/v1/object/voice-notes/', ''));
+    const raw = u.pathname.replace('/storage/v1/object/voice-notes/', '');
+    // Each segment arrives encoded.
+    expect(raw.split('/').every((seg) => seg === encodeURIComponent(decodeURIComponent(seg)))).toBe(true);
+    const path = decodeURIComponent(raw);
     if ((init?.method ?? 'GET') === 'GET') {
+      if (rowsOnly.has(path)) return Promise.resolve(new Response('', { status: 500 }));
       const bytes = files.get(path);
       return Promise.resolve(bytes ? new Response(bytes.slice().buffer) : new Response('', { status: 404 }));
     }
     if (init?.method === 'POST') {
-      if (files.has(path)) return Promise.resolve(new Response('dup', { status: 409 }));
+      const upsert = new Headers(init.headers).get('x-upsert') === 'true';
+      if ((files.has(path) || rowsOnly.has(path)) && !upsert) {
+        return Promise.resolve(new Response('dup', { status: 400 }));
+      }
+      rowsOnly.delete(path);
       files.set(path, new Uint8Array(init.body as Uint8Array));
       return Promise.resolve(new Response('{}'));
     }
@@ -90,11 +106,11 @@ describe('voice-note backups', () => {
     expect(parseManifest(readFileSync(join(dir, 'manifest.tsv'), 'utf8'))).toEqual(entries);
 
     const target = new Map<string, Uint8Array>();
-    expect(await restore(fakeStore(target), dir)).toEqual({ uploaded: 2, present: 0 });
+    expect(await restore(fakeStore(target), dir)).toEqual({ uploaded: 2, refilled: 0, present: 0 });
     const hex = (m: Map<string, Uint8Array>) =>
       [...m.entries()].map(([p, b]) => `${p} ${Buffer.from(b).toString('hex')}`).sort();
     expect(hex(target)).toEqual(hex(source));
-    expect(await restore(fakeStore(target), dir)).toEqual({ uploaded: 0, present: 2 });
+    expect(await restore(fakeStore(target), dir)).toEqual({ uploaded: 0, refilled: 0, present: 2 });
   });
 
   it('refuses a file changed since the backup, and a target holding different bytes', async () => {
@@ -114,5 +130,45 @@ describe('voice-note backups', () => {
     expect(mime('a/b.m4a')).toBe('audio/mp4');
     expect(mime('a/b.webm')).toBe('audio/webm');
     expect(() => mime('a/b.mp3')).toThrow();
+  });
+
+  it('after a database restore, fills in files whose rows came back without their bytes', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vn-'));
+    await backup(
+      fakeStore(
+        new Map([
+          [`${A}/1.webm`, bytes('one')],
+          [`${A}/2.m4a`, bytes('two')],
+          [`${B}/3.webm`, bytes('three')],
+        ]),
+      ),
+      dir,
+    );
+    // The database restore brought back the rows of 1 and 2; 3 is a file the database never had.
+    const target = new Map<string, Uint8Array>();
+    const rows = new Set([`${A}/1.webm`, `${A}/2.m4a`]);
+    expect(await restore(fakeStore(target, 1000, rows), dir)).toEqual({
+      uploaded: 1,
+      refilled: 2,
+      present: 0,
+    });
+    expect(rows.size).toBe(0);
+    expect(Buffer.from(target.get(`${A}/1.webm`) ?? []).toString()).toBe('one');
+    expect(await restore(fakeStore(target), dir)).toEqual({ uploaded: 0, refilled: 0, present: 3 });
+  });
+
+  it('backs up an empty bucket as an empty manifest, and restores it', async () => {
+    const dir = join(mkdtempSync(join(tmpdir(), 'vn-')), 'not-yet-made');
+    expect(await backup(fakeStore(new Map()), dir)).toEqual([]);
+    expect(readFileSync(join(dir, 'manifest.tsv'), 'utf8')).toBe('');
+    expect(await restore(fakeStore(new Map()), dir)).toEqual({ uploaded: 0, refilled: 0, present: 0 });
+  });
+
+  it('encodes each path segment', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vn-'));
+    const odd = `${A}/a b#c%.webm`;
+    const store = fakeStore(new Map([[odd, bytes('x')]]));
+    expect((await backup(store, dir)).map((e) => e.path)).toEqual([odd]);
+    expect(store.calls).toContain(`GET /storage/v1/object/voice-notes/${A}/a%20b%23c%25.webm`);
   });
 });

@@ -542,7 +542,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Backups (brief §16): nightly database, weekly voice notes (age-encrypted, 14-day artifacts,
       400 MB guard), monthly drill into a throwaway local Supabase, and the drill on every full lane
       (`scripts/backup/`, `backup.yml`); DECISIONS 2026-12-22. Skips until SETUP step 9.
-- [ ] Coach: SETUP step 9 (age key, `PROD_DB_URL`, `PROD_SERVICE_ROLE_KEY`), then open one artifact.
+- [ ] Coach: SETUP step 9 (age key, a `backups` environment limited to main, `PROD_DB_URL`,
+      `PROD_SERVICE_ROLE_KEY`), then list one artifact. Restore runbook: `docs/RESTORE.md`.
+- [ ] `docs/PRIVACY.md` (brief §15) doesn't exist yet: write it, including the 14-day backup retention.
 
 ## CI notes
 

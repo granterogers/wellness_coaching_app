@@ -10,10 +10,10 @@ new=$(du -sb "$dir" | cut -f1)
 
 used=0
 for page in $(seq 1 50); do
-  sizes=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100&page=$page" \
-    --jq '.artifacts[] | select(.expired | not) | .size_in_bytes')
-  [ -n "$sizes" ] || break
-  for s in $sizes; do used=$((used + s)); done
+  body=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100&page=$page")
+  # Until a page with no artifacts at all (a page of expired ones still goes on).
+  [ "$(jq '.artifacts | length' <<< "$body")" -gt 0 ] || break
+  for s in $(jq '.artifacts[] | select(.expired | not) | .size_in_bytes' <<< "$body"); do used=$((used + s)); done
 done
 
 mb() { echo $(($1 / 1024 / 1024)); }

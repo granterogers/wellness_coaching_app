@@ -69,12 +69,22 @@ function sha256(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
-async function download(store: Store, path: string): Promise<Uint8Array> {
-  const res = await store.fetch(`${store.url}/storage/v1/object/${BUCKET}/${path}`, {
-    headers: headers(store),
-  });
-  if (!res.ok) throw new Error(`a download failed (HTTP ${String(res.status)})`);
+/** A file's API address, each segment encoded. */
+function objectUrl(store: Store, path: string): string {
+  return `${store.url}/storage/v1/object/${BUCKET}/${path.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+/** The file's bytes, or null when Storage answers with an error (a listed file with no bytes). */
+async function fetchFile(store: Store, path: string): Promise<Uint8Array | null> {
+  const res = await store.fetch(objectUrl(store, path), { headers: headers(store) });
+  if (!res.ok) return null;
   return new Uint8Array(await res.arrayBuffer());
+}
+
+async function download(store: Store, path: string): Promise<Uint8Array> {
+  const bytes = await fetchFile(store, path);
+  if (!bytes) throw new Error('a download failed');
+  return bytes;
 }
 
 export function parseManifest(text: string): Entry[] {
@@ -90,6 +100,7 @@ export function parseManifest(text: string): Entry[] {
 
 export async function backup(store: Store, dir: string): Promise<Entry[]> {
   const entries: Entry[] = [];
+  mkdirSync(dir, { recursive: true });
   for (const path of await listAll(store)) {
     const bytes = await download(store, path);
     const file = join(dir, 'files', path);
@@ -104,37 +115,48 @@ export async function backup(store: Store, dir: string): Promise<Entry[]> {
   return entries;
 }
 
+/**
+ * Uploads the backup's files. Run it after the database restore: that brings back Storage's row for
+ * each file (storage.objects) but not its bytes, so a listed file that won't download is uploaded over
+ * its row. A file that downloads with different bytes is refused.
+ */
 export async function restore(
   store: Store,
   dir: string,
   mimeOf: (path: string) => string = mime,
-): Promise<{ uploaded: number; present: number }> {
+): Promise<{ uploaded: number; refilled: number; present: number }> {
   const entries = parseManifest(readFileSync(join(dir, 'manifest.tsv'), 'utf8'));
-  const files = entries.map((e) => {
+  const read = (e: Entry) => {
     const bytes = new Uint8Array(readFileSync(join(dir, 'files', e.path)));
     if (bytes.byteLength !== e.size || sha256(bytes) !== e.sha256)
       throw new Error('a file differs from the manifest');
-    return { ...e, bytes };
-  });
-  const have = new Set(await listAll(store));
-  let uploaded = 0;
-  let present = 0;
-  for (const f of files) {
-    if (have.has(f.path)) {
-      if (sha256(await download(store, f.path)) !== f.sha256)
-        throw new Error('the target holds a different file');
-      present++;
-      continue;
+    return bytes;
+  };
+  // Every file checked before anything is uploaded, one at a time (the bucket can be large).
+  for (const e of entries) read(e);
+  const listed = new Set(await listAll(store));
+  const counts = { uploaded: 0, refilled: 0, present: 0 };
+  for (const e of entries) {
+    let upsert = false;
+    if (listed.has(e.path)) {
+      const held = await fetchFile(store, e.path);
+      if (held) {
+        if (sha256(held) !== e.sha256) throw new Error('the target holds a different file');
+        counts.present++;
+        continue;
+      }
+      upsert = true;
     }
-    const res = await store.fetch(`${store.url}/storage/v1/object/${BUCKET}/${f.path}`, {
+    const res = await store.fetch(objectUrl(store, e.path), {
       method: 'POST',
-      headers: headers(store, { 'content-type': mimeOf(f.path), 'x-upsert': 'false' }),
-      body: f.bytes,
+      headers: headers(store, { 'content-type': mimeOf(e.path), 'x-upsert': String(upsert) }),
+      body: read(e),
     });
     if (!res.ok) throw new Error(`an upload failed (HTTP ${String(res.status)})`);
-    uploaded++;
+    if (upsert) counts.refilled++;
+    else counts.uploaded++;
   }
-  return { uploaded, present };
+  return counts;
 }
 
 /** The bucket allows audio/mp4 (.m4a) and audio/webm (.webm) only (voice_notes' checks). */
@@ -157,7 +179,9 @@ async function main(): Promise<void> {
     console.log(`backed up ${String(entries.length)} voice notes`);
   } else {
     const r = await restore(store, dir);
-    console.log(`restored ${String(r.uploaded)} voice notes (${String(r.present)} already there)`);
+    console.log(
+      `restored ${String(r.uploaded + r.refilled)} voice notes (${String(r.refilled)} over restored rows, ${String(r.present)} already there)`,
+    );
   }
 }
 

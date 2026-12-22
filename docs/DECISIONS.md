@@ -1302,40 +1302,76 @@ brief names.
 
 ## 2026-12-22: Backups and the restore drill
 
-Brief §16. `.github/workflows/backup.yml`, scripts in `scripts/backup/`.
+Brief §16. `.github/workflows/backup.yml`, scripts in `scripts/backup/`, runbook in `docs/RESTORE.md`.
 
-- **Nightly, the database** (01:37 UTC): `dump.sh` runs the Supabase CLI's `db dump` three times
-  (roles, schema, data). The data dump leaves out Storage's own bookkeeping tables, which the app
-  doesn't use and some of which postgres can't write on a restore. It adds a manifest: the migrations
-  applied, each table's row count counted in the dump itself, and checksums. The result is tarred,
-  gzipped and encrypted with age to the coach's public key (`backup/age-recipients.txt`), then kept as
-  a 14-day artifact. The private key stays with the coach. This run also keeps production awake.
-- **Weekly, the voice notes** (Sundays): `voice-notes.ts` downloads every file in the bucket with the
-  service key (a `production` environment secret) and writes a manifest (path, size, SHA-256). The
-  result is encrypted the same way. Its restore uploads only what's missing and refuses a file whose
-  bytes differ. The download counts against Supabase's 5 GB monthly egress: at most 4 × the bucket
-  (1 GB at most), which the usage panel shows.
-- **Restoring rebuilds the schema from the migrations, not from `schema.sql`.** pg_dump leaves out
-  Supabase's managed schemas, and with them the Storage and Realtime policies and the scheduled jobs
-  (tried 2026-12-22: three policies and six jobs missing). So the target is a fresh project at the
-  backup's exact migrations, and `restore.sh` loads the data in one transaction with triggers off.
-  It first empties the two tables the migrations fill (the time-zone list and the bucket row), refuses
-  a target holding any other rows, and checks every table's row count against the manifest.
-  `schema.sql` stays in the backup as a record.
+- **Nightly, the database** (01:37 UTC).
+  - `dump.sh` runs the Supabase CLI's `db dump` three times: roles, schema, data.
+  - The data dump leaves out Storage's own bookkeeping tables. The app doesn't use them, and postgres
+    can't write some of them on a restore.
+  - It adds a manifest: the migrations applied (read before and after the dump, which fails if they
+    changed), each table's row count counted in the dump itself, and checksums.
+  - It fails, naming the table, if any table outside Supabase's managed schemas (scheduled jobs,
+    outgoing HTTP, Realtime, Vault, migration history) isn't in the dump and isn't one of the named
+    exclusions. So a table the CLI stopped dumping can't go unnoticed.
+  - The result is tarred, gzipped, encrypted with age to the coach's public key
+    (`backup/age-recipients.txt`; the private key stays with the coach) and kept as a 14-day
+    artifact. This run also keeps production awake.
+- **Weekly, the voice notes** (Sundays).
+  - `voice-notes.ts` downloads every file in the bucket and writes a manifest (path, size, SHA-256).
+    It's encrypted the same way.
+  - Its restore runs after the database restore, which brings back Storage's row for each file but
+    not its bytes. A listed file that won't download is uploaded over its row; one whose bytes differ
+    is refused. This was tried against local Storage with the bytes removed.
+- **Restoring rebuilds the schema from the migrations, not from `schema.sql`.**
+  - pg_dump leaves out Supabase's managed schemas, and with them the Storage and Realtime policies and
+    the scheduled jobs. Tried 2026-12-22: three policies and six jobs went missing.
+  - So the target is a fresh project at the backup's exact migrations. `restore.sh` loads the data in
+    one transaction with triggers off.
+  - It first empties the two tables the migrations fill (the time-zone list, the bucket row), refuses
+    a target holding any other rows, and checks every table's row count.
+  - A failed load prints only the SQLSTATE and the table. psql's default would quote the failing row
+    (an email, a TOTP secret) into a public log.
+  - `schema.sql` stays in the backup as a record.
 - **The restore drill.** The brief says monthly into staging. Staging holds fake data only (its
   preview URLs are public), so production data never goes there. Instead:
-  - every full lane runs `drill.sh` in the db job, after the tests have written data: dump, encrypt to
-    a throwaway key, wipe back to the migrations, decrypt, restore, and compare every table with
-    before (27 s locally);
-  - on the 1st of each month, `backup.yml` restores a fresh production dump into a throwaway local
-    Supabase on the runner, at production's migrations (main may be ahead), checks every table, and
-    deletes the plaintext.
-  - Only the coach can decrypt the real artifacts, so the hand-over asks them to open one once.
-- **The repository is public, so any signed-in GitHub user can download the artifacts.** They are only
-  the age-encrypted files (X25519 and ChaCha20-Poly1305); their sizes are visible. Logs print table
-  names and counts of files, never data, and the database password is masked in any pg_dump error.
-  The coach should know this; the alternative (storage elsewhere) needs another account.
-- **A 400 MB guard** (`storage-guard.sh`) sums the repository's unexpired artifacts before each
-  upload and fails with a plain message above 400 MB. That limit is the brief's, for a private
-  repository's 500 MB.
-- **Until the coach adds the key and the two secrets (SETUP step 9), every job skips with a notice.**
+  - Every full lane runs `drill.sh` in the db job, after the tests have written data. It counts every
+    table before and after the dump (equal, or it stops), encrypts to a throwaway key, and wipes back
+    to the migrations. It checks that a copy with a duplicated row is refused, restores nothing and
+    quotes nothing. Then it decrypts, restores, and compares every table (about 40 s in CI).
+  - On the 1st of each month, `backup.yml` restores a fresh production dump into a throwaway local
+    Supabase on the runner, at production's migrations (main may be ahead). It checks every table,
+    then deletes the plaintext.
+  - Only the coach can decrypt the real artifacts, so SETUP step 9 has them list one once.
+- **Secrets and their reach.**
+  - The jobs run in a `backups` environment the coach limits to `main`. In a public repository, a
+    workflow pushed on any other branch can't read them, and the release's `production` environment
+    can take required reviewers without holding the nightly run.
+  - The secrets are given only to the steps that use them, not to `pnpm install`.
+  - The service key runs outside an Edge Function here (rule 8 is about the app's runtime). It adds
+    little: `PROD_DB_URL` already carries the postgres password, which reaches more than the service
+    key does. Storage's S3 keys would narrow the voice-note job alone, at the cost of a SigV4 client;
+    it can move to them if the coach prefers.
+- **The repository is public, so any signed-in GitHub user can download the artifacts.**
+  - They are only the age-encrypted files (X25519 and ChaCha20-Poly1305); their sizes are visible.
+  - Logs print table names and counts of files, never data or paths. The database password is
+    masked in any pg_dump error.
+  - The coach should know this; the alternative (storage elsewhere) needs another account.
+- **Size ceilings.**
+  - The 400 MB guard (`storage-guard.sh`, the brief's limit, set for a private repository's 500 MB)
+    sums the unexpired artifacts before each upload.
+  - With 14 nightly database artifacts (small: a few MB each at this scale) and 2 weekly voice-note
+    ones, the voice-note job fails once the bucket passes roughly 160 MB (two copies of it plus the database ones under 400 MB). The failure is a plain
+    message; nightly database backups carry on.
+  - The fix then is fewer voice-note copies (one week's retention) or storage elsewhere; Claude
+    changes it when the usage panel's file storage nears 120 MB.
+  - Egress: each nightly dump reads the database once (30 × its size a month) and each weekly backup
+    the bucket once, against the 5 GB monthly egress the usage panel shows.
+- **Deleted data lives on in backups for 14 days.** A client who deletes their account, or whose voice
+  notes are purged, is still in the encrypted backups until they expire, and a restore brings them
+  back. The privacy notice must say so (PRIVACY.md is still to write), and `docs/RESTORE.md` says to
+  delete again anyone who left since the backup.
+- **Unattended.** GitHub emails failures to whoever last changed the workflow's schedule, and pauses
+  scheduled workflows in a public repository after 60 days without a commit (with a warning email).
+  SETUP step 9 tells the coach both.
+- **Until the coach adds the key, the environment and the two secrets (SETUP step 9), every job skips
+  with a notice.**

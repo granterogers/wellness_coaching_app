@@ -23,32 +23,32 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: backup
-  cancel-in-progress: false
-
 defaults:
   run:
     shell: bash
 
 jobs:
   database:
+    concurrency:
+      group: backup-database
+      cancel-in-progress: false
     if: github.event.schedule == '37 1 * * *' || inputs.what == 'database'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # The database password is a production credential (DECISIONS 2026-12-14).
-    environment: production
+    # Its own environment, deployable from main only (SETUP step 9): the release's `production`
+    # environment may get required reviewers, which would hold every nightly run.
+    environment: backups
     permissions:
       contents: read
       actions: read # the artifact-storage check
-    env:
-      DB_URL: ${{ secrets.PROD_DB_URL }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - id: ready
         name: Check the key and the secret
+        env:
+          DB_URL: ${{ secrets.PROD_DB_URL }}
         run: |
           if ! grep -q '^age1' backup/age-recipients.txt || [ -z "$DB_URL" ]; then
             echo "::notice::No age public key or PROD_DB_URL yet (docs/SETUP.md, step 9); skipping."
@@ -63,6 +63,8 @@ jobs:
         run: sudo apt-get install -y -qq age > /dev/null
       - if: steps.ready.outputs.ok == 'true'
         name: Dump and encrypt
+        env:
+          DB_URL: ${{ secrets.PROD_DB_URL }}
         run: |
           umask 077
           bash scripts/backup/dump.sh "$DB_URL" "$RUNNER_TEMP/dump"
@@ -86,22 +88,25 @@ jobs:
           if-no-files-found: error
 
   voice-notes:
+    concurrency:
+      group: backup-voice-notes
+      cancel-in-progress: false
     if: github.event.schedule == '7 2 * * 0' || inputs.what == 'voice-notes'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment: production
+    environment: backups
     permissions:
       contents: read
       actions: read
-    env:
-      SUPABASE_URL: ${{ secrets.PROD_SUPABASE_URL }}
-      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PROD_SERVICE_ROLE_KEY }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - id: ready
         name: Check the key and the secrets
+        env:
+          SUPABASE_URL: ${{ secrets.PROD_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PROD_SERVICE_ROLE_KEY }}
         run: |
           if ! grep -q '^age1' backup/age-recipients.txt || [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
             echo "::notice::No age public key or production Storage secrets yet (docs/SETUP.md, step 9); skipping."
@@ -116,6 +121,9 @@ jobs:
         run: sudo apt-get install -y -qq age > /dev/null
       - if: steps.ready.outputs.ok == 'true'
         name: Download and encrypt
+        env:
+          SUPABASE_URL: ${{ secrets.PROD_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PROD_SERVICE_ROLE_KEY }}
         run: |
           umask 077
           pnpm -s tsx scripts/backup/voice-notes.ts backup "$RUNNER_TEMP/vn"
@@ -140,20 +148,23 @@ jobs:
           if-no-files-found: error
 
   drill:
+    concurrency:
+      group: backup-drill
+      cancel-in-progress: false
     if: github.event.schedule == '7 3 1 * *' || inputs.what == 'drill'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment: production
+    environment: backups
     permissions:
       contents: read
-    env:
-      DB_URL: ${{ secrets.PROD_DB_URL }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - id: ready
         name: Check the secret
+        env:
+          DB_URL: ${{ secrets.PROD_DB_URL }}
         run: |
           if [ -z "$DB_URL" ]; then
             echo "::notice::No PROD_DB_URL yet (docs/SETUP.md, step 9); skipping."
@@ -165,6 +176,8 @@ jobs:
         uses: ./.github/actions/setup
       - if: steps.ready.outputs.ok == 'true'
         name: Dump production (kept on the runner only)
+        env:
+          DB_URL: ${{ secrets.PROD_DB_URL }}
         run: |
           umask 077
           bash scripts/backup/dump.sh "$DB_URL" "$RUNNER_TEMP/dump"

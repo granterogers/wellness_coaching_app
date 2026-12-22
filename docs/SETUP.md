@@ -39,7 +39,7 @@ _Status: steps are written out in full as each phase reaches them._
    - Settings → Secrets and variables → Actions → Variables: add `RELEASE_ENABLED` = `true`. Until
      then the release job is skipped, so pushes to main don't fail on the setting above.
    - No token needed: Claude runs the release PR's checks by converting it to draft and back.
-9. **Backups** (Phase 7, before real clients): about 15 minutes, on your own computer.
+9. **Backups** (Phase 7, before real clients): about 20 minutes, on your own computer.
    - Install age (<https://github.com/FiloSottile/age#installation>; on a Mac with Homebrew:
      `brew install age`).
    - Run `age-keygen -o grant-backups.key`. It prints a line starting `Public key: age1…`.
@@ -48,15 +48,21 @@ _Status: steps are written out in full as each phase reaches them._
      a chat. If it's lost, the backups can't be opened.
    - Send Claude the public key (the `age1…` line). It is safe to share, and Claude adds it to
      `backup/age-recipients.txt`.
-   - In GitHub: Settings → Environments → `production` → Add environment secret, twice:
+   - In GitHub: Settings → Environments → **New environment**, named `backups`. Under **Deployment
+     branches and tags**, choose **Selected branches and tags** and add `main` (so a workflow on any
+     other branch of this public repository can't read these secrets). Don't add required reviewers
+     (backups run at night). Then **Add environment secret**, twice:
      - `PROD_DB_URL`: in Supabase (prod project) → Connect → **Session pooler** → the URI, with your
        database password in place of `[YOUR-PASSWORD]`. (Session pooler, because GitHub's runners
        can't reach the direct connection.)
      - `PROD_SERVICE_ROLE_KEY`: Supabase (prod) → Project Settings → API Keys → the secret key.
-   - Once the first nightly backup has run, do the restore check once (Claude walks you through it):
-     download the newest `database-…` artifact from Actions → backup, then run
-     `age -d -i grant-backups.key database-….tar.gz.age | tar -xz` and confirm a folder of `.sql`
-     files appears. That proves your key opens the backups.
+   - Once the first nightly backup has run, check your key opens it (Claude walks you through it):
+     Actions → backup → the newest run → Artifacts → download `database-…`. GitHub gives you a `.zip`:
+     unzip it, then run `age -d -i grant-backups.key database-….tar.gz.age | tar -tz`. It lists
+     `.sql` files without writing any client data to your computer. That proves your key works.
+   - Keep an eye on email from GitHub about failed `backup` runs. GitHub also pauses scheduled
+     workflows in a public repository after 60 days without a commit, and emails a warning first:
+     if that email comes, open Actions → backup and press **Enable workflow** (keepalive too).
 
 ## When Claude asks you to apply a protective label
 

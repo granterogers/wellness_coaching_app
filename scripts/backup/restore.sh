@@ -36,13 +36,27 @@ for t in $tables; do
   esac
 done
 
-{
+# A failed load would otherwise quote the row it failed on (psql's DETAIL and CONTEXT), and this runs
+# in public logs: only the SQLSTATE and the table being loaded are shown.
+load_log=$(mktemp)
+trap 'rm -f "$load_log"' EXIT
+if ! {
   echo "begin;"
   echo "set local session_replication_role = replica;"
   echo "$clear"
   cat data.sql
   echo "commit;"
-} | psql "$target" -X -q -v ON_ERROR_STOP=1 > /dev/null
+} | psql "$target" -X -q -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate -v SHOW_CONTEXT=never -f - > /dev/null 2> "$load_log"; then
+  state=$(grep -o 'ERROR: *[0-9A-Z]\{5\}' "$load_log" | head -1 | grep -o '[0-9A-Z]\{5\}$' || true)
+  line=$(grep -o '^psql:<stdin>:[0-9]*' "$load_log" | head -1 | cut -d: -f3 || true)
+  table=""
+  # The load's first four lines precede data.sql; the failing line falls in the last COPY before it.
+  if [ -n "$line" ]; then
+    table=$(head -n $((line - 4)) data.sql | awk '/^COPY / { t = $2 } END { print t }')
+  fi
+  echo "the load failed (SQLSTATE ${state:-unknown}${table:+, loading $table}); nothing was restored"
+  exit 1
+fi
 
 bad=0
 while IFS=$'\t' read -r t want; do
