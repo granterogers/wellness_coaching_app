@@ -249,7 +249,13 @@ test.describe('Me @core', () => {
     );
     await page.evaluate(
       () =>
-        new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              resolve();
+            }),
+          ),
+        ),
     );
     await expect(page.getByRole('heading', { level: 2, name: 'Your calendar' })).toHaveCount(0);
     expect(await signOut.boundingBox()).toEqual(before);

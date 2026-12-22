@@ -459,8 +459,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       loads); the calendar section's own read (a one-line placeholder until it lands) and progress
       grow when they arrive, moving Sign out and Delete account. Me also uses four type sizes
       (helper lines at 15)
-- [ ] Bundle headroom: the initial client JS is 169.7 of 170 KB (0.3 KB left; the budget may only get stricter). Making Week, Sessions and Me lazy
-      frees 8.6 KB but broke opening Me offline on a first visit (before the service worker has
+- [ ] Bundle headroom: the initial client JS is 169.7 of 170 KB (0.3 KB left; the budget may only
+      get stricter). Making Week, Sessions and Me lazy frees 8.6 KB but broke opening Me offline on a first visit (before the service worker has
       precached the chunks; `points.spec.ts` "a tick made offline counts at once"); new client
       sections load lazily with their own strings until a better split is found
 - [x] Phase 6.7 session reminders (push + email): `claim_session_reminders` (pgTAP 048),
