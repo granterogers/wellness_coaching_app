@@ -6,7 +6,10 @@
  *   Supabase project, with the caching rules (scripts/headers.ts);
  * - Auth: invite-only, email codes on, phone and anonymous sign-in off;
  * - the API: the anon key reads no client's rows;
- * - every function is deployed and refuses a stranger (scripts/deploy/functions.ts).
+ * - every function is deployed and refuses a stranger (scripts/deploy/functions.ts), and the browser
+ *   may call those the app calls from the app's origin (their preflight, which carries no token).
+ *   For the functions that check a token, the 401 comes from the gateway, so it doesn't prove the
+ *   function starts: that shows on the first real call (staging, by hand).
  *
  * Prints one line per check and never a response body. Exit 1 if any check fails.
  *
@@ -118,6 +121,24 @@ export async function smoke(o: SmokeOptions): Promise<Check[]> {
         `function ${f.name}: deployed, refuses a stranger`,
         res.status === expected,
         `HTTP ${String(res.status)}, expected ${String(expected)}`,
+      );
+    });
+    if (!f.browser) continue;
+    await attempt(`function ${f.name}: preflight`, async () => {
+      const origin = new URL(app).origin;
+      const res = await get(`${sb}/functions/v1/${f.name}`, {
+        method: 'OPTIONS',
+        headers: {
+          origin,
+          'access-control-request-method': 'POST',
+          'access-control-request-headers': 'authorization, apikey, content-type, x-client-info',
+        },
+      });
+      const allowed = res.headers.get('access-control-allow-origin');
+      check(
+        `function ${f.name}: the app's preflight is allowed`,
+        res.ok && (allowed === origin || allowed === '*'),
+        `HTTP ${String(res.status)}, allowed origin ${allowed ?? 'none'}`,
       );
     });
   }

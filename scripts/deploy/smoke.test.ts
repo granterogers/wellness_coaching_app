@@ -16,6 +16,8 @@ interface World {
   /** Rows anon gets back (200), a status to answer with instead, or (absent) refused for want of a grant. */
   rows: Record<string, unknown[] | number>;
   status: Record<string, number>;
+  /** How each function answers the app's preflight: its status and allowed origin. */
+  preflight?: Record<string, { status: number; origin: string | null }>;
 }
 
 function healthy(): World {
@@ -60,6 +62,20 @@ function fakeFetch(w: World): typeof fetch {
       if (!rows) return respond('{"code":"42501","message":"permission denied"}', 401);
       return respond(JSON.stringify(rows));
     }
+    if (url.pathname.startsWith('/functions/v1/') && init?.method === 'OPTIONS') {
+      const name = url.pathname.slice('/functions/v1/'.length);
+      expect(new Headers(init.headers).get('origin')).toBe(APP);
+      const p =
+        w.preflight?.[name] ??
+        (w.status[name] ? { status: 204, origin: APP } : { status: 404, origin: null });
+      // A 204 carries no body at all.
+      return Promise.resolve(
+        new Response(p.status === 204 ? null : '', {
+          status: p.status,
+          headers: p.origin ? { 'access-control-allow-origin': p.origin } : {},
+        }),
+      );
+    }
     if (url.pathname.startsWith('/functions/v1/')) {
       const name = url.pathname.slice('/functions/v1/'.length);
       expect(new Headers(init?.headers).get('authorization')).toBeNull();
@@ -90,6 +106,29 @@ describe('the deploy smoke test', () => {
     expect(checks.filter((c) => !c.ok)).toEqual([]);
     for (const f of FUNCTIONS)
       expect(checks.map((c) => c.name)).toContain(`function ${f.name}: deployed, refuses a stranger`);
+  });
+
+  it("checks the app's preflight for each function the app calls", async () => {
+    const names = (await run(healthy())).map((c) => c.name);
+    for (const f of FUNCTIONS)
+      expect(names.includes(`function ${f.name}: the app's preflight is allowed`)).toBe(f.browser === true);
+    // The gateway answering for every origin is fine (the local one does).
+    expect(
+      await failed({ ...healthy(), preflight: { 'delete-account': { status: 200, origin: '*' } } }),
+    ).toEqual([]);
+    // The gateway refusing the preflight (no token), or the function not knowing the app's origin.
+    expect(
+      await failed({
+        ...healthy(),
+        preflight: {
+          'invite-client': { status: 401, origin: null },
+          'voice-note-url': { status: 204, origin: 'https://app.grantrogerswellness.com' },
+        },
+      }),
+    ).toEqual([
+      "function invite-client: the app's preflight is allowed",
+      "function voice-note-url: the app's preflight is allowed",
+    ]);
   });
 
   it('fails an old shell, or a policy naming another project', async () => {

@@ -11,12 +11,18 @@ export interface DeployedFunction {
   probe: { method: 'GET' | 'POST'; status: number };
   /** Needs the Calendly secrets; until they're set it answers 503. */
   calendly?: true;
+  /**
+   * Called from the app in a browser (with the user's token): the browser's preflight carries no
+   * token, so the gateway must let it through or answer it, allowing the app's origin (the function
+   * allows APP_URL's; the local gateway answers `*` itself).
+   */
+  browser?: true;
 }
 
 export const FUNCTIONS: readonly DeployedFunction[] = [
-  { name: 'invite-client', verifyJwt: true, probe: { method: 'POST', status: 401 } },
-  { name: 'delete-account', verifyJwt: true, probe: { method: 'POST', status: 401 } },
-  { name: 'voice-note-url', verifyJwt: true, probe: { method: 'POST', status: 401 } },
+  { name: 'invite-client', verifyJwt: true, probe: { method: 'POST', status: 401 }, browser: true },
+  { name: 'delete-account', verifyJwt: true, probe: { method: 'POST', status: 401 }, browser: true },
+  { name: 'voice-note-url', verifyJwt: true, probe: { method: 'POST', status: 401 }, browser: true },
   { name: 'send-reminders', verifyJwt: false, probe: { method: 'POST', status: 401 } },
   { name: 'session-reminders', verifyJwt: false, probe: { method: 'POST', status: 401 } },
   { name: 'purge-voice-notes', verifyJwt: false, probe: { method: 'POST', status: 401 } },

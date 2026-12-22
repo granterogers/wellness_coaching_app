@@ -20,10 +20,18 @@ Merging release-please's PR on `main` starts `release.yml`:
    - publishes it to Cloudflare Pages, noting the deployment it replaces;
    - runs the smoke test (`scripts/deploy/smoke.ts` and `smoke.sql`): the new shell is served under a
      policy naming this project, caching rules, Auth invite-only with email codes, the publishable key
-     reads no rows, every function is there and refuses a stranger, Vault and the six scheduled jobs.
+     reads no rows, every function is there and refuses a stranger, the browser may call the three
+     functions the app calls (their preflight from the app's origin), Vault and the six scheduled jobs.
 
 `Actions → deploy → Run workflow` deploys staging by hand (to try a fix). Production is deployed only
 by a release.
+
+## The first staging deploy
+
+The smoke test can't sign in, so the functions that check a token (inviting, deleting an account,
+playing a voice note) are only shown to be there, not to start. After the first staging deploy, and
+whenever those functions change, the coach (or Claude with a test account) does each once on staging:
+invite a test client, play one of their voice notes, delete the test account.
 
 ## When a deploy fails
 

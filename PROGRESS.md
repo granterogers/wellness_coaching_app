@@ -576,6 +576,10 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       2026-12-22
 - [ ] Coach: SETUP step 10 (Pages projects, tokens, `staging` and `production` environments); then
       Claude runs the first staging deploy by hand
+- [x] Deploy smoke test: the browser's preflight for the three functions the app calls; Dependabot
+      proposes updates to the three pinned third-party actions (monthly, one PR)
+- [ ] First staging deploy: invite a test client, play a voice note, delete the account by hand
+      (RELEASE.md), since the smoke test can't show the token-checked functions start
 - [ ] PR previews (1.7) and the styleguide preview: `wrangler pages deploy --branch=pr-<n>` to
       `grw-staging` from ci.yml, once the Cloudflare secrets exist
 

@@ -1477,6 +1477,9 @@ repository goes private again, the workflow stops being free and is removed (rul
   service worker's message handler without an origin check (added). Two warnings stay open as false
   positives: `scripts/ci/minutes.ts` writes a rounded number from GitHub's billing API to the step
   output, and `scripts/gen-vapid.test.ts` checks then reads a file in its own temporary folder.
+- **Dependabot keeps the pins current:** monthly, one grouped PR for the three third-party actions
+  (`pnpm/action-setup`, `denoland/setup-deno`, `googleapis/release-please-action`), none of which is
+  in a protected workflow. GitHub's own actions stay on major tags, bumped by hand.
 
 ## 2026-12-22: Release deploys
 
@@ -1511,6 +1514,11 @@ or run by hand), with `docs/RELEASE.md` as the runbook.
   own Supabase token (scoped to its project where Supabase allows); Cloudflare's token can't be scoped
   to one Pages project, so both environments accept only `main`. The cron secret is masked in the log
   and psql runs with terse errors, which don't echo statements.
+- **The browser's preflight is checked** for the three functions the app calls with the user's
+  token (invite-client, delete-account, voice-note-url): from the app's origin, it must succeed and
+  allow that origin (or `*`, which the local gateway answers itself). Their token-less 401 comes from
+  the gateway, so whether they start shows only on a real call: the first staging deploy includes one
+  by hand (RELEASE.md).
 - **The smoke test uses no one's account**: the publishable key and unauthenticated requests only. It
   checks every function answers as a deployed function refusing a stranger (401, or 405 for the
   feed; 503 for Calendly until its secrets are set), not Supabase's 404.
