@@ -544,7 +544,14 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       (`scripts/backup/`, `backup.yml`); DECISIONS 2026-12-22. Skips until SETUP step 9.
 - [ ] Coach: SETUP step 9 (age key, a `backups` environment limited to main, `PROD_DB_URL`,
       `PROD_SERVICE_ROLE_KEY`), then list one artifact. Restore runbook: `docs/RESTORE.md`.
-- [ ] `docs/PRIVACY.md` (brief §15) doesn't exist yet: write it, including the 14-day backup retention.
+- [x] Restore: the coach restores on their own computer; `after-restore.sql` withdraws every health-data
+      consent before the app reopens (DECISIONS 2026-12-22)
+- [x] Pages headers (brief §12): `dist/_headers` built with the project's Supabase origin in a strict
+      CSP (inline `<style>` elements only, for vaul and the scroll lock), caching per path; e2e runs the
+      app under it; DECISIONS 2026-12-22.
+- [ ] Release (Phase 7): build `dist` once per environment (staging, production) with its own
+      `VITE_SUPABASE_URL`, never one build for both; the smoke test checks `curl -sI /today` gives a CSP
+      naming that environment's Supabase origin, and `Cache-Control` on `/assets/*` and `/sw.js`
 
 ## CI notes
 

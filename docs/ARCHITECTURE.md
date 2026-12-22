@@ -64,6 +64,8 @@ src/
 ## Hosting and delivery
 
 - Cloudflare Pages (direct upload only, never Git-connected) at `app.grantrogerswellness.com`.
+  The build writes `dist/_headers` (`scripts/headers.ts`): a strict CSP naming the build's Supabase
+  project, security headers, and caching per path.
 - PR previews: `wrangler pages deploy dist --branch=pr-<n>` against the **staging** project.
 - Releases: release-please → same run re-runs full + heavy lanes → staging migrate + smoke →
   prod migrate → functions → Pages production → smoke → rollback on failure.
