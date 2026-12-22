@@ -3,13 +3,16 @@ import type { OutgoingEmail } from './invite.ts';
 import type { Device } from './send_reminders.ts';
 import {
   BATCH,
+  aLas,
   BUDGET_MS,
+  HARD_LIMIT_MS,
   handleSessionReminders,
   type SessionDeps,
   type SessionDue,
   sendSessionReminders,
   sessionEmail,
   sessionPayload,
+  soonness,
   when,
 } from './session_reminders.ts';
 import { MAX_PLAINTEXT_BYTES } from './webpush.ts';
@@ -109,7 +112,7 @@ Deno.test('the client’s push: in their language, with the coach’s first name
   assertEquals(en.title, 'Your session');
   assertEquals(en.body, 'Tomorrow at 10:00, with Sam.');
   assertEquals(en.url, 'https://app.example.test/sessions');
-  assertEquals(en.notification.tag, 'session-00000000-0000-4000-8000-0000000001aa');
+  assertEquals(en.notification.tag, 'session-00000000-0000-4000-8000-0000000001aa-24h');
   assertEquals(en.notification.lang, 'en');
   assert(!('badge' in en), 'leaves the badge alone');
   const soon = JSON.parse(
@@ -127,7 +130,7 @@ Deno.test('the client’s push: in their language, with the coach’s first name
 });
 
 Deno.test(
-  'the coach’s push names the client and opens the roster; the same tag, so the hour’s replaces the day’s',
+  'the coach’s push names the client and opens the roster; a tag per kind, so the hour’s alerts again',
   () => {
     const coach = due({ role: 'coach', name: 'Sam Coach', with_name: 'Ana Example', email: null });
     const day = JSON.parse(sessionPayload(coach, NOW, APP));
@@ -138,7 +141,8 @@ Deno.test(
       sessionPayload({ ...coach, kind: 'session_1h' }, Date.parse('2027-02-10T09:07:00Z'), APP),
     );
     assertEquals(hour.body, 'In about an hour, at 10:00.');
-    assertEquals(hour.notification.tag, day.notification.tag);
+    assertEquals(day.notification.tag, 'session-00000000-0000-4000-8000-0000000001aa-24h');
+    assertEquals(hour.notification.tag, 'session-00000000-0000-4000-8000-0000000001aa-1h');
     assertEquals(
       JSON.parse(sessionPayload({ ...coach, locale: 'es' }, NOW, APP)).title,
       'Sesión con Ana Example',
@@ -146,7 +150,7 @@ Deno.test(
   },
 );
 
-Deno.test('a long name still fits the push size limit, or fails cleanly', () => {
+Deno.test('a long name still fits the push size limit', () => {
   const long = sessionPayload(due({ role: 'coach', with_name: 'N'.repeat(200) }), NOW, APP);
   assert(new TextEncoder().encode(long).length <= MAX_PLAINTEXT_BYTES);
 });
@@ -165,7 +169,7 @@ Deno.test(
     assertStringIncludes(e.html, 'href="https://meet.example.test/x?a=1&amp;b=2"');
     assertEquals(
       e.idempotencyKey,
-      'session/00000000-0000-4000-8000-0000000001aa/session_24h/00000000-0000-4000-8000-000000000101',
+      `session/00000000-0000-4000-8000-0000000001aa/session_24h/00000000-0000-4000-8000-000000000101/${Date.parse(START)}`,
     );
     const es = sessionEmail(due({ locale: 'es', timezone: 'Europe/Madrid', kind: 'session_1h' }), NOW, APP);
     assert(es);
@@ -330,4 +334,95 @@ Deno.test('the handler: a failed claim logs its step and status only, and asks t
     console.error = err;
   }
   assertEquals(errors, ['session-reminders: claim 503']);
+});
+
+Deno.test('a push too big to send counts as failed; the email still goes', async () => {
+  const { deps, calls } = fakeDeps([[due({ with_name: 'N'.repeat(5000) })]]);
+  const r = await sendSessionReminders(deps, APP);
+  assertEquals([calls.pushes.length, r.failed, r.emailed], [0, 1, 1]);
+});
+
+Deno.test('a real clock change: two days ahead gives the weekday and date', () => {
+  // Spring: the clocks go forward at 01:00 GMT on Sunday 28 March 2027. A session at 00:30 BST on
+  // Monday 29 March (23:30 GMT on the 28th) is 24 hours from 23:30 GMT on Saturday the 27th.
+  const spring = '2027-03-28T23:30:00Z';
+  const reminded = Date.parse('2027-03-27T23:30:00Z');
+  assertEquals(when(spring, reminded, 'Europe/London', 'en'), {
+    day: 'on Monday 29 March',
+    time: '00:30',
+    zone: 'BST',
+  });
+  assertEquals(when(spring, reminded, 'Europe/London', 'es').day, 'el lunes 29 de marzo');
+  // Autumn: the clocks go back at 01:00 GMT on Sunday 31 October 2027. A session at 23:30 GMT on
+  // Sunday is reminded at 23:30 BST on Saturday: still "tomorrow".
+  assertEquals(
+    when('2027-10-31T23:30:00Z', Date.parse('2027-10-30T22:30:00Z'), 'Europe/London', 'en').day,
+    'tomorrow',
+  );
+  const email = sessionEmail(due({ starts_at: spring }), reminded, APP);
+  assertStringIncludes(email?.text ?? '', 'with Sam: Monday 29 March at 00:30 (BST).');
+  assertEquals(email?.subject, 'Your session on Monday 29 March at 00:30');
+});
+
+Deno.test('how soon: about an hour from 45 minutes, the minutes below that, in both languages', () => {
+  const at = (min: number) => Date.parse(START) - min * 60_000;
+  assertEquals(soonness(START, at(53), 'en'), 'in about an hour');
+  assertEquals(soonness(START, at(45), 'es'), 'dentro de una hora');
+  assertEquals(soonness(START, at(13), 'en'), 'in 13 minutes');
+  assertEquals(soonness(START, at(13), 'es'), 'dentro de 13 minutos');
+  assertEquals(soonness(START, at(1), 'en'), 'in 1 minute');
+  assertEquals(soonness(START, at(1), 'es'), 'dentro de 1 minuto');
+  const late = due({ kind: 'session_1h' });
+  assertEquals(JSON.parse(sessionPayload(late, at(13), APP)).body, 'In 13 minutes, at 10:00, with Sam.');
+  assertStringIncludes(sessionEmail(late, at(13), APP)?.text ?? '', 'starts in 13 minutes, at 10:00 (GMT).');
+  const lateEs = due({ kind: 'session_1h', locale: 'es' });
+  assertEquals(
+    JSON.parse(sessionPayload(lateEs, at(13), APP)).body,
+    'Dentro de 13 minutos, a las 10:00, con Sam.',
+  );
+});
+
+Deno.test('Spanish: "a la" for one o’clock, "a las" otherwise', () => {
+  assertEquals(aLas('01:30'), 'a la 01:30');
+  assertEquals(aLas('10:00'), 'a las 10:00');
+  const one = due({ locale: 'es', starts_at: '2027-02-10T01:30:00Z' });
+  const reminded = Date.parse('2027-02-09T01:37:00Z');
+  assertEquals(JSON.parse(sessionPayload(one, reminded, APP)).body, 'Mañana a la 01:30, con Sam.');
+  assertEquals(sessionEmail(one, reminded, APP)?.subject, 'Tu sesión de mañana a la 01:30');
+});
+
+Deno.test('a moved session’s reminder has a new idempotency key', () => {
+  const before = sessionEmail(due(), NOW, APP)?.idempotencyKey;
+  const after = sessionEmail(due({ starts_at: '2027-02-10T11:00:00Z' }), NOW, APP)?.idempotencyKey;
+  assert(before && after && before !== after);
+});
+
+Deno.test('past the hard limit, no send starts: what is left counts as failed', async () => {
+  let t = NOW;
+  const two = [due(), due({ session_id: '00000000-0000-4000-8000-0000000001bb' })];
+  const { deps, calls } = fakeDeps([], { clock: () => t });
+  deps.claim = () => {
+    t = NOW + HARD_LIMIT_MS;
+    return Promise.resolve(calls.claims++ === 0 ? two : []);
+  };
+  const r = await sendSessionReminders(deps, APP);
+  assertEquals([calls.pushes.length, calls.emails.length, r.failed, r.emailFailed], [0, 0, 2, 2]);
+});
+
+Deno.test('an unexpected error is logged by name only, never its message', async () => {
+  const { deps } = fakeDeps([]);
+  deps.claim = () => Promise.reject(new Error('ana@example.test'));
+  const errors: string[] = [];
+  const err = console.error;
+  console.error = (m: string) => errors.push(m);
+  try {
+    const res = await handleSessionReminders(
+      new Request('http://x', { method: 'POST', headers: { 'x-cron-secret': SECRET } }),
+      { secret: SECRET, appUrl: APP, deps },
+    );
+    await res.body?.cancel();
+  } finally {
+    console.error = err;
+  }
+  assertEquals(errors, ['session-reminders: Error']);
 });

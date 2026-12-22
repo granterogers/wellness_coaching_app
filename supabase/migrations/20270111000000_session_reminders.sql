@@ -9,9 +9,11 @@
 -- When: the 24-hour reminder in the hour from 24 hours before (a later run within that hour still
 -- sends it, never earlier or later); the 1-hour one from an hour before until 10 minutes before (runs
 -- every 15 minutes, so one always falls inside). A session booked or moved after its window passed
--- gets no reminder for that window. A reschedule is a new session, with reminders of its own; the old
--- one is superseded, so no more of its reminders go out. Each reminder expires when the session
--- starts (the push's time to live).
+-- gets no reminder for that window. A session moved in place (a manual one, by the coach, or a
+-- Calendly time change applied to the same row) has its reminders re-armed, so they go out again for
+-- the new time; a Calendly reschedule is a new session, with reminders of its own, and the old one is
+-- superseded, so no more of its reminders go out. Each reminder expires when the session starts (the
+-- push's time to live).
 
 -- The reminders due at `at_time`, claimed: each is written to notification_log first (one already
 -- claimed is skipped: the log keeps one per person, kind and session), then returned with what the
@@ -90,6 +92,23 @@ comment on function public.claim_session_reminders(timestamptz, integer) is
   'session-reminders: claims the session reminders due now (logged before they are sent).';
 revoke all on function public.claim_session_reminders(timestamptz, integer) from public, anon, authenticated;
 grant execute on function public.claim_session_reminders(timestamptz, integer) to service_role;
+
+-- A session moved in place: forget the reminders already sent for its old time, so the new time
+-- gets its own. Definer rights: the API roles can't touch the log.
+create function app.sessions_rearm_reminders() returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  delete from public.notification_log l where l.ref_id = new.id;
+  return null;
+end
+$$;
+comment on function app.sessions_rearm_reminders() is 'trigger: a session moved in place gets its reminders again';
+revoke all on function app.sessions_rearm_reminders() from public, anon, authenticated, service_role;
+create trigger sessions_rearm_reminders after update of starts_at on public.sessions
+  for each row when (old.starts_at is distinct from new.starts_at)
+  execute function app.sessions_rearm_reminders();
 
 -- Every 15 minutes, between send-reminders' runs: the address and the shared secret come from Vault;
 -- without them nothing is sent. Invoker rights: pg_cron runs it as postgres.

@@ -1096,8 +1096,11 @@ arrive with Calendly (6.5).
   minutes before), from `session-reminders` every 15 minutes (pg_cron, at :07, :22, :37 and :52,
   between `send-reminders`' runs). Postgres claims each in `notification_log` before it is sent
   (`claim_session_reminders`, service role only): once per person, kind and session, whatever the
-  run. A missed window isn't made up; a session booked or moved after a window passed gets no
-  reminder for it. A reschedule is a new session, so it gets its own; the superseded one gets no more.
+  run, with the database's clock. A missed window isn't made up; a session booked or moved after a
+  window passed gets no reminder for it. A session moved in place (a manual one, or a Calendly time
+  change to the same row) has its reminders re-armed by a trigger, so they go out again for the new
+  time (with a new Resend idempotency key); a Calendly reschedule is a new session, so it gets its
+  own, and the superseded one gets no more.
 - Who: the client gets an email (to their sign-in address) and, with Gentle reminders on, a push;
   the coach a push on the devices they saved (no email: the coach has their own diary and
   Calendly's). Only for a session still scheduled, whose link is there and open (invited, active or
@@ -1108,7 +1111,11 @@ arrive with Calendly (6.5).
   sessions a week, inside Resend Free's 3,000 a month and 100 a day alongside invites. If the coach
   also turns on Calendly's own reminder workflows, Calendly clients get both: leave those off.
 - Times are written in the person's own zone and language ("tomorrow at 10:00 (GMT)", "mañana a las
-  11:00 (CET)"), with the weekday and date when it isn't tomorrow or today. The push is tagged per
-  session, so the hour's replaces the day's on the lock screen. The coach's push names the client
+  11:00 (CET)"), with the weekday and date when it isn't tomorrow or today. The hour's reminder says
+  "in about an hour" from 45 minutes, otherwise the minutes left (a session booked late). Each push
+  is tagged per session and kind, so the hour's alerts again rather than silently replacing the
+  day's. The coach's push names the client
   (end-to-end encrypted to the coach's own device); no names, addresses or times are logged.
 - Without VAPID keys the emails still go; each push then counts as failed in the run's log line.
+- No send starts more than 60 seconds into a run (a slow push service or Resend can't hold it past
+  the Edge Function's limit); what's left counts as failed, as a claimed reminder is never resent.

@@ -6,7 +6,7 @@
 -- may call it; pg_cron asks the function to run. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(25);
+select plan(33);
 
 -- Coach C (a device) and coach Z (none). C's clients: A (active, reminders on, a device), B (paused,
 -- reminders off, a device), D (still an invite, no device), E (ended), F, G, H (active), M (Madrid,
@@ -87,7 +87,7 @@ select ok(not has_function_privilege('service_role', 'app.call_session_reminders
 select is((select schedule from cron.job where jobname = 'session-reminders'), '7,22,37,52 * * * *',
   'it runs every 15 minutes, between send-reminders'' runs');
 set local role authenticated;
-select set_config('request.jwt.claims', json_build_object('sub', pg_temp.id('C'), 'role', 'authenticated', 'aal', 'aal2')::text, true);
+select set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-4000-8000-0000000048c0', 'role', 'authenticated', 'aal', 'aal2')::text, true);
 select throws_ok($$ select * from public.claim_session_reminders('2027-02-09 10:07Z') $$, '42501', null,
   'the coach can''t call it, even at AAL2');
 reset role;
@@ -178,6 +178,66 @@ select is(pg_temp.claim('2027-02-10 09:07Z'),
   'the old session gets no more reminders');
 select is(pg_temp.claim('2027-02-10 09:37Z'), 'A session_1h C true 1; C session_1h A false 1',
   'the new one gets its 1-hour reminder');
+
+-- A session moved in place (the coach, through the API) gets its reminders again, for the new time.
+select pg_temp.forget();
+select pg_temp.claim('2027-02-09 10:07Z');
+set local role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-4000-8000-0000000048c1', 'role', 'authenticated', 'aal', 'aal2')::text, true);
+update public.sessions set starts_at = '2027-02-13 10:00Z', ends_at = '2027-02-13 11:00Z'
+ where id = '00000000-0000-4000-8000-00000000489e';
+reset role;
+select is((select count(*) from public.notification_log where ref_id = '00000000-0000-4000-8000-00000000489e'), 0::bigint,
+  'moving it forgets the reminders sent for the old time');
+select is(pg_temp.claim('2027-02-12 10:07Z'), 'K session_24h Z true 0',
+  'a manual session moved in place gets its 24-hour reminder for the new time');
+update public.sessions set meeting_url = 'https://meet.example.test/k' where id = '00000000-0000-4000-8000-00000000489e';
+select is((select count(*) from public.notification_log where ref_id = '00000000-0000-4000-8000-00000000489e'), 1::bigint,
+  'any other change keeps them');
+
+-- Only the session's own coach, while their link is open: not a coach whose link with the client
+-- ended (the client still open with another coach), nor a withdrawn invite.
+select pg_temp.forget();
+insert into auth.users (id, email) values ('00000000-0000-4000-8000-0000000048b1', 'w@sessrem.example.test');
+insert into public.profiles (id, role, full_name) values ('00000000-0000-4000-8000-0000000048b1', 'client', 'W');
+set local session_replication_role = replica;
+insert into public.coach_clients (coach_id, client_id, status, invited_at, started_on, ends_on, ended_at,
+                                  ended_streak_mode, ended_weekly_target, ended_pause_days)
+values (pg_temp.id('Z'), pg_temp.id('A'), 'ended', '2026-01-01', '2026-01-02', '2026-06-01', '2026-06-01', 'weekly', 5, 2),
+       (pg_temp.id('C'), pg_temp.id('W'), 'withdrawn', '2026-07-01', null, null, null, null, null, null);
+insert into public.sessions (id, coach_id, client_id, starts_at, ends_at) values
+  ('00000000-0000-4000-8000-0000000048b2', pg_temp.id('Z'), pg_temp.id('A'), '2027-02-10 10:00Z', '2027-02-10 11:00Z'),
+  ('00000000-0000-4000-8000-0000000048b3', pg_temp.id('C'), pg_temp.id('W'), '2027-02-10 10:00Z', '2027-02-10 11:00Z');
+set local session_replication_role = origin;
+insert into public.push_subscriptions (user_id, endpoint, p256dh, auth)
+values (pg_temp.id('Z'), 'https://fcm.googleapis.com/fcm/send/sessrem-Z', 'B' || repeat('A', 86), repeat('A', 22));
+create temp table claimed_rows on commit drop as
+  select * from public.claim_session_reminders('2027-02-09 10:07Z') where false;
+grant all on claimed_rows to public;
+create function pg_temp.claim_into(at text) returns void language plpgsql as $$
+begin
+  set local role service_role;
+  insert into claimed_rows select * from public.claim_session_reminders(at::timestamptz);
+  reset role;
+end $$;
+select pg_temp.claim_into('2027-02-09 10:07Z');
+select is((select count(*)::integer from claimed_rows
+            where session_id in ('00000000-0000-4000-8000-0000000048b2', '00000000-0000-4000-8000-0000000048b3')), 0,
+  'nothing for a session under an ended link (the client open with another coach) or a withdrawn invite');
+select is((select count(*)::integer from claimed_rows c, jsonb_array_elements(c.devices) d
+            where not exists (select 1 from public.push_subscriptions ps
+                               where ps.id = (d ->> 'id')::uuid and ps.user_id = c.user_id)), 0,
+  'every device returned belongs to the person reminded');
+select ok((select count(*) from claimed_rows c, jsonb_array_elements(c.devices) d) > 0, 'with some devices to check');
+
+-- Once per session whatever the date: a row logged on another local date still counts.
+select pg_temp.forget();
+insert into public.notification_log (user_id, kind, local_date, ref_id)
+values (pg_temp.id('B'), 'session_24h', '2000-01-01', '00000000-0000-4000-8000-00000000482e');
+select is(pg_temp.claim('2027-02-09 10:07Z'),
+  'C session_24h B false 1; C session_24h D false 1; D session_24h C true 0',
+  'B''s own reminder, logged on another date, isn''t claimed again; the coach''s for that session still is (A''s and K''s sessions have moved)');
+select has_index('public', 'notification_log', 'notification_log_session_once', 'the once-per-session index is there');
 
 select * from finish();
 rollback;

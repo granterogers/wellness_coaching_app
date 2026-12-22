@@ -51,17 +51,19 @@ const isDevice = (d: unknown): d is Device => {
   );
 };
 
-async function claim(atIso: string, max: number): Promise<SessionDue[]> {
+async function claim(_atIso: string, max: number): Promise<SessionDue[]> {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/claim_session_reminders`, {
     method: 'POST',
     headers,
-    body: JSON.stringify({ at_time: atIso, max_rows: max }),
+    // No at_time: the database's clock decides what is due, so a runtime clock far ahead can't claim
+    // (and so silence) reminders early. `atIso` is only used for the wording.
+    body: JSON.stringify({ max_rows: max }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   const body = await res.json().catch(() => null);
   if (!res.ok || !Array.isArray(body)) throw new Error(`claim ${res.status}`);
   const text = (v: unknown) => (typeof v === 'string' ? v : null);
-  return body
+  const rows = body
     .filter(
       (r) =>
         r &&
@@ -72,7 +74,7 @@ async function claim(atIso: string, max: number): Promise<SessionDue[]> {
         typeof r.timezone === 'string' &&
         typeof r.starts_at === 'string',
     )
-    .map((r) => ({
+    .map((r): SessionDue => ({
       user_id: r.user_id,
       kind: r.kind,
       session_id: r.session_id,
@@ -86,6 +88,10 @@ async function claim(atIso: string, max: number): Promise<SessionDue[]> {
       email: text(r.email),
       devices: Array.isArray(r.devices) ? r.devices.filter(isDevice) : [],
     }));
+  // Already logged, so never sent: say how many (counts only), rather than lose them unseen.
+  if (rows.length < body.length)
+    console.error(`session-reminders: ${body.length - rows.length} rows unreadable`);
+  return rows;
 }
 
 /** Ids go in the URL, so a hundred at a time. */

@@ -5,7 +5,7 @@
 // most once, never twice). The client gets an email (and a push, with Gentle reminders on), the coach a
 // push. A device the push service says is gone (404/410) is deleted. Logs counts only: never a name,
 // address, endpoint or time.
-import { escapeHtml, firstName } from './invite_email.ts';
+import { COLOURS, escapeHtml, firstName } from './invite_email.ts';
 import type { OutgoingEmail } from './invite.ts';
 import { MIN_SECRET_LENGTH, secretMatches } from './purge_voice_notes.ts';
 import { type Device, pool, type Sent, timeout } from './send_reminders.ts';
@@ -41,12 +41,18 @@ export interface SessionDeps {
   now(): number;
 }
 
-/** Reminders claimed a call: small, so a batch's pushes and emails finish well inside the budget. */
+/** Reminders claimed a call: small, so a batch's pushes and emails usually finish inside the budget. */
 export const BATCH = 20;
 export const PUSH_CONCURRENCY = 8;
 /** Resend allows 10 requests a second (DECISIONS); two at a time stays well under it. */
 export const EMAIL_CONCURRENCY = 2;
 export const BUDGET_MS = 20_000;
+/**
+ * No send starts this long after the run began: a slow push service or Resend can't hold a batch
+ * past the Edge Function's wall-clock limit (150 s on Free); what is left counts as failed (claimed
+ * reminders are never resent).
+ */
+export const HARD_LIMIT_MS = 60_000;
 export const SEND_TIMEOUT_MS = 8_000;
 
 const LOCALES: Record<Locale, string> = { en: 'en-GB', es: 'es-ES' };
@@ -99,11 +105,27 @@ export function when(
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** The push: the client's opens Sessions, the coach's the roster. Tagged per session, so the hour's replaces the day's. */
+/** "a las 10:00", but "a la 01:00" (la una). */
+export const aLas = (time: string) => (time.startsWith('01:') ? `a la ${time}` : `a las ${time}`);
+
+/**
+ * How soon a session starting at `startsAt` is: "in about an hour" from 45 minutes, otherwise the
+ * minutes (a session booked late, or a late run).
+ */
+export function soonness(startsAt: string, nowMs: number, locale: Locale): string {
+  const minutes = Math.max(1, Math.round((Date.parse(startsAt) - nowMs) / 60_000));
+  if (minutes >= 45) return locale === 'es' ? 'dentro de una hora' : 'in about an hour';
+  if (locale === 'es') return minutes === 1 ? 'dentro de 1 minuto' : `dentro de ${minutes} minutos`;
+  return minutes === 1 ? 'in 1 minute' : `in ${minutes} minutes`;
+}
+
+/**
+ * The push: the client's opens Sessions, the coach's the roster. Tagged per session and kind, so the
+ * hour's reminder alerts again rather than quietly replacing the day's.
+ */
 export function sessionPayload(due: SessionDue, nowMs: number, appUrl: string): string {
   const es = due.locale === 'es';
   const { day, time } = when(due.starts_at, nowMs, due.timezone, due.locale);
-  const soon = due.kind === 'session_1h';
   const withWhom = due.role === 'client' ? firstName(due.with_name) : due.with_name;
   const title =
     due.role === 'client'
@@ -113,13 +135,12 @@ export function sessionPayload(due: SessionDue, nowMs: number, appUrl: string): 
       : es
         ? `Sesión con ${withWhom}`
         : `Session with ${withWhom}`;
-  const at = soon
-    ? es
-      ? `Dentro de una hora, a las ${time}`
-      : `In about an hour, at ${time}`
-    : es
-      ? `${capital(day)} a las ${time}`
-      : `${capital(day)} at ${time}`;
+  const at =
+    due.kind === 'session_1h'
+      ? `${capital(soonness(due.starts_at, nowMs, due.locale))}, ${es ? aLas(time) : `at ${time}`}`
+      : es
+        ? `${capital(day)} ${aLas(time)}`
+        : `${capital(day)} at ${time}`;
   const body =
     due.role === 'client' ? (es ? `${at}, con ${withWhom}.` : `${at}, with ${withWhom}.`) : `${at}.`;
   const base = appUrl.replace(/\/+$/, '');
@@ -128,21 +149,12 @@ export function sessionPayload(due: SessionDue, nowMs: number, appUrl: string): 
     body,
     url: `${base}${due.role === 'client' ? '/sessions' : '/coach'}`,
     lang: es ? 'es' : 'en',
-    tag: `session-${due.session_id}`,
+    tag: `session-${due.session_id}-${due.kind === 'session_1h' ? '1h' : '24h'}`,
   });
 }
 
 /** A meeting link only if it is a plain https address (as the sessions table requires). */
 const safeUrl = (u: string | null) => (u && /^https:\/\/[!-~]+$/.test(u) ? u : null);
-
-const COLOURS = {
-  bg: '#ecede4',
-  surface: '#f4f2ea',
-  ink: '#1f2a24',
-  muted: '#56615a',
-  accent: '#3f5f4a',
-  rule: '#cdd2c2',
-};
 
 /** The client's email, in their language, with the time in their own zone. */
 export function sessionEmail(due: SessionDue, nowMs: number, appUrl: string): OutgoingEmail | null {
@@ -153,19 +165,20 @@ export function sessionEmail(due: SessionDue, nowMs: number, appUrl: string): Ou
   const soon = due.kind === 'session_1h';
   const subject = soon
     ? es
-      ? `Tu sesión empieza a las ${time}`
+      ? `Tu sesión empieza ${aLas(time)}`
       : `Your session starts at ${time}`
     : es
-      ? `Tu sesión ${day === 'mañana' || day === 'hoy' ? `de ${day}` : day} a las ${time}`
+      ? `Tu sesión ${day === 'mañana' || day === 'hoy' ? `de ${day}` : day} ${aLas(time)}`
       : `Your session ${day} at ${time}`;
   const greeting = es ? `Hola, ${firstName(due.name)}:` : `Hi ${firstName(due.name)},`;
+  const inWhile = soonness(due.starts_at, nowMs, due.locale);
   const intro = soon
     ? es
-      ? `Tu sesión con ${coach} empieza dentro de una hora, a las ${time} (${zone}).`
-      : `Your session with ${coach} starts in about an hour, at ${time} (${zone}).`
+      ? `Tu sesión con ${coach} empieza ${inWhile}, ${aLas(time)} (${zone}).`
+      : `Your session with ${coach} starts ${inWhile}, at ${time} (${zone}).`
     : es
-      ? `Un recordatorio de tu sesión con ${coach}: ${day} a las ${time} (${zone}).`
-      : `A reminder of your session with ${coach}: ${day} at ${time} (${zone}).`;
+      ? `Un recordatorio de tu sesión con ${coach}: ${day} ${aLas(time)} (${zone}).`
+      : `A reminder of your session with ${coach}: ${day.replace(/^on /, '')} at ${time} (${zone}).`;
   const meeting = safeUrl(due.meeting_url);
   const joinLabel = es ? 'Unirte a la sesión' : 'Join the session';
   const base = appUrl.replace(/\/+$/, '');
@@ -213,8 +226,9 @@ ${p(escapeHtml(change), COLOURS.muted)}
     subject,
     text,
     html,
-    // Resend keeps a key for 24 hours: the same reminder, retried, is sent once.
-    idempotencyKey: `session/${due.session_id}/${due.kind}/${due.user_id}`,
+    // Resend keeps a key for 24 hours: the same reminder, retried, is sent once; a session moved in
+    // place (reminders re-armed) has a new start, so a new key.
+    idempotencyKey: `session/${due.session_id}/${due.kind}/${due.user_id}/${Date.parse(due.starts_at)}`,
   };
 }
 
@@ -277,6 +291,10 @@ export async function sendSessionReminders(
     const ok: string[] = [];
     await Promise.all([
       pool(pushes, PUSH_CONCURRENCY, async ({ device, payload, ttl }) => {
+        if (deps.now() - started >= HARD_LIMIT_MS) {
+          result.failed++;
+          return;
+        }
         try {
           const r = await timeout(deps.send(device, payload, ttl), sendTimeoutMs);
           if (r.ok) ok.push(device.id);
@@ -287,6 +305,10 @@ export async function sendSessionReminders(
         }
       }),
       pool(emails, EMAIL_CONCURRENCY, async (email) => {
+        if (deps.now() - started >= HARD_LIMIT_MS) {
+          result.emailFailed++;
+          return;
+        }
         try {
           if (await timeout(deps.sendEmail(email), sendTimeoutMs * 2)) result.emailed++;
           else result.emailFailed++;

@@ -81,7 +81,7 @@ Deno.test('session-reminders emails a client their session’s 24-hour reminder,
       const mine = sent.filter((s) => s.idem === key);
       assertEquals(mine.length, 1, JSON.stringify(sent.map((s) => s.idem)));
       const email = mine[0]?.body;
-      assertEquals(email?.to.length, 1);
+      assertEquals(email?.to, ['ana.london@example.test']);
       assert(/^(Your session|Tu sesión)/.test(email?.subject ?? ''), email?.subject);
       assertStringIncludes(email?.text ?? '', 'https://meet.example.test/session-reminders');
     });
