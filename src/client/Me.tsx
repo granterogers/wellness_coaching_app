@@ -17,7 +17,8 @@ import { QuietBoundary } from '@/ui/QuietBoundary';
 
 const MeProgress = lazy(() => import('./points/screens').then((m) => ({ default: m.MeProgress })));
 // Turning the feed on needs the network anyway, so its section (and its strings) load with it.
-const CalendarFeed = lazy(() => import('./calendar/CalendarFeed'));
+const calendarChunk = () => import('./calendar/CalendarFeed');
+const CalendarFeed = lazy(calendarChunk);
 
 /** Every IANA zone the browser knows, or just the current one where it can't list them. */
 function timeZones(current: string): string[] {
@@ -35,11 +36,18 @@ const MESSAGE = { saved: 'me.saved', refused: 'me.refused', failed: 'me.notSaved
 export function Me() {
   const { t } = useTranslation();
   const query = useMe();
+  // Fetched alongside Me's own data: the loaded page waits for it (below), so the calendar section
+  // never appears later and moves what's under a tap.
+  useEffect(() => {
+    void calendarChunk().catch(() => undefined);
+  }, []);
   return (
     <main className="client-page me">
       <h1 className="font-display text-title">{t('me.title')}</h1>
       {query.data ? (
-        <MeLoaded data={query.data} />
+        <Suspense fallback={<Skeleton lines={4} label={t('ui.loading')} />}>
+          <MeLoaded data={query.data} />
+        </Suspense>
       ) : query.isError ? (
         <ErrorState
           title={t('ui.errorTitle')}
@@ -50,7 +58,7 @@ export function Me() {
       ) : (
         <Skeleton lines={4} label={t('ui.loading')} />
       )}
-      {/* After the settings, so nothing above them moves when it loads. */}
+      {/* After the settings and the calendar, so nothing above them moves when it loads. */}
       <QuietBoundary>
         <Suspense fallback={null}>
           <MeProgress />
@@ -227,12 +235,12 @@ function MeLoaded({ data }: { data: MeData }) {
 
       <YourData headingId={`${zoneId}-data`} timeZone={data.timezone} />
 
-      {/* Last, as it loads on its own: appearing higher up, it moved the consent buttons under a
-          tap (a tap meant for "Give consent" landed on the calendar feed). */}
+      {/* Its code arrives with the page (the Suspense around MeLoaded), and it comes last, as its
+          own read can still land a moment later: higher up, it moved the consent buttons under a
+          tap (a tap meant for "Give consent" landed on the calendar feed). If its code can't load
+          (offline on a first visit), the rest of Me shows without it. */}
       <QuietBoundary>
-        <Suspense fallback={null}>
-          <CalendarFeed />
-        </Suspense>
+        <CalendarFeed />
       </QuietBoundary>
     </>
   );
@@ -264,7 +272,7 @@ function YourData({ headingId, timeZone }: { headingId: string; timeZone: string
           {t('me.download')}
         </Button>
       </div>
-      <p className="field-hint" role="status">
+      <p className="field-hint status-quiet" role="status">
         {result && t(result === 'done' ? 'me.downloadStarted' : 'me.downloadFailed')}
       </p>
     </section>

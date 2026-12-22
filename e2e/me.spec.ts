@@ -63,6 +63,8 @@ async function routeMe(page: Page, { fail }: { fail?: 'refused' | 'offline' } = 
     await json(200, [{ client_id: 'me' }])(route);
   });
   await page.route(`${BACKEND}/rest/v1/current_consents*`, (route) => json(200, server.consents)(route));
+  // The calendar section (no feed), so Me settles as it would against a real back end.
+  await page.route(`${BACKEND}/rest/v1/rpc/my_calendar_feed*`, json(200, null));
   await page.route(`${BACKEND}/rest/v1/consents*`, async (route) => {
     const body = route.request().postDataJSON() as { kind: string; granted: boolean; policy_version: string };
     writes.push({ path: 'consents', method: 'POST', body });
@@ -205,9 +207,11 @@ test.describe('Me @core', () => {
     const health = page.getByRole('listitem', { name: 'Your practice and how it felt' });
     const withdraw = health.getByRole('button', { name: 'Withdraw' });
     await expect(withdraw).toBeVisible();
+    // This device's reminders row appears on its own too: measure once it's there.
+    await expect(page.getByRole('group', { name: 'Reminders on this device' })).toBeVisible();
     const before = await withdraw.boundingBox();
     release();
-    await expect(page.getByRole('heading', { level: 2, name: 'Your calendar' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add to my calendar' })).toBeVisible();
     await expect(page.locator('.skeleton')).toHaveCount(0);
     expect(await withdraw.boundingBox()).toEqual(before);
   });
