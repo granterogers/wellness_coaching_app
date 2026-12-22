@@ -6,6 +6,7 @@ import './i18n';
 import './styles/app.css';
 import { router } from '@/app/routes';
 import { registerServiceWorker } from '@/app/sw-register';
+import { fullLoadWhenStale } from '@/app/update';
 import { UpdatePrompt } from '@/app/UpdatePrompt';
 import { activateMembership, hasLocalSession } from '@/adapters/auth';
 import { onSynced, startReplaying } from '@/adapters/queue';
@@ -30,6 +31,7 @@ createRoot(root).render(
 );
 
 registerServiceWorker((path) => void router.navigate(path));
+fullLoadWhenStale(router);
 
 // Writes saved on this device go out when the app opens, comes back online or is visible again
 // (with nobody signed in this does nothing, and a sign-in later in this page load is covered);
