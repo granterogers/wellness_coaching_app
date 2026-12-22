@@ -1,8 +1,14 @@
 # Restoring from a backup
 
-For a real loss of production data. Claude can do every step except decrypting, which needs the
-coach's private key (`grant-backups.key`). Backups are artifacts of the `backup` workflow, kept 14
-days: `database-<date>.tar.gz.age` nightly, `voice-notes-<date>.tar.age` on Sundays.
+For a real loss of production data. **The coach runs every step on their own computer**, because a
+decrypted backup holds every client's data in plain text and must not go anywhere else (not to
+another person, not into a Claude session). Claude can explain each step and read the scripts' output
+(which never prints client data), but never receives the folders. Backups are artifacts of the
+`backup` workflow, kept 14 days: `database-<date>.tar.gz.age` nightly, `voice-notes-<date>.tar.age`
+on Sundays.
+
+Needs, on the coach's computer: age, Node with pnpm (a clone of this repository, `pnpm install`), and
+psql 17.6 or newer.
 
 ## 1. Decrypt (the coach, on their own computer)
 
@@ -18,8 +24,7 @@ days: `database-<date>.tar.gz.age` nightly, `voice-notes-<date>.tar.age` on Sund
    mkdir vn && age -d -i grant-backups.key voice-notes-YYYY-MM-DD.tar.age | tar -x -C vn
    ```
 
-3. Hand the folders to whoever runs step 2 over a private channel (never the repo or a chat), and
-   delete them from this computer once the restore is done.
+3. Keep the folders on this computer only, and delete them once the restore is done.
 
 ## 2. Restore
 
@@ -50,13 +55,24 @@ days: `database-<date>.tar.gz.age` nightly, `voice-notes-<date>.tar.age` on Sund
    SUPABASE_URL=<project url> SUPABASE_SERVICE_ROLE_KEY=<secret key> pnpm tsx scripts/backup/voice-notes.ts restore vn
    ```
 
+4. Then, before the app reopens, withdraw every client's health-data consent (the backup can't know
+   about a withdrawal made since):
+
+   ```bash
+   psql "<database url>" -X -q -At -f scripts/backup/after-restore.sql
+   ```
+
+   The coach then emails every client: there was a restore, please give consent again in Me if you'd
+   like to carry on, and if you had deleted your account or withdrawn a consent recently, please do it
+   again (or tell me).
+
 ## 3. What a restore doesn't bring back
 
 - **Secrets.** Vault's `CRON_SECRET`, the Edge Functions' secrets (Resend, VAPID, Calendly) and the
   Calendly webhook: set them again as in the deploy (PROGRESS, "Deploy"), then redeploy the functions.
 - **Anything after the backup.** Up to a day of data (a week for voice notes) is lost.
-- **Deletions after the backup come back.** A client who deleted their account, or withdrew voice-note
-  consent, after the backup was taken reappears. Nothing outside the database records who left, so the
-  coach names anyone who left since the backup's date, and those accounts are deleted again before the
-  app reopens.
+- **Deletions and withdrawals after the backup come back.** Nothing outside the database records
+  them. Step 2.4 withdraws every health-data consent, so nothing health-related is shown until each
+  client confirms; the email asks anyone who left or withdrew to do it again. A deleted account the
+  coach remembers is deleted again at once.
 - **Auth sessions.** Everyone signs in again.

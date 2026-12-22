@@ -1366,10 +1366,18 @@ Brief §16. `.github/workflows/backup.yml`, scripts in `scripts/backup/`, runboo
     changes it when the usage panel's file storage nears 120 MB.
   - Egress: each nightly dump reads the database once (30 × its size a month) and each weekly backup
     the bucket once, against the 5 GB monthly egress the usage panel shows.
+- **A restore can't know what changed after the backup.** A consent withdrawn or an account deleted
+  since then comes back. Nothing outside the database records them (that would be a copy of the
+  same data), so `scripts/backup/after-restore.sql` withdraws every client's health-data consent before
+  the app reopens: nothing health-related is shown until each client confirms in Me, and the coach
+  emails everyone to repeat any deletion or withdrawal. Voice-note consent is left alone, as
+  withdrawing it purges the notes; without health-data consent the coach can't hear them. Tried on a
+  restored copy of the seed: five consents withdrawn, voice notes kept.
+- **The coach restores on their own computer** (`docs/RESTORE.md`): a decrypted backup goes nowhere
+  else, not to another person or a Claude session.
 - **Deleted data lives on in backups for 14 days.** A client who deletes their account, or whose voice
   notes are purged, is still in the encrypted backups until they expire, and a restore brings them
-  back. The privacy notice must say so (PRIVACY.md is still to write), and `docs/RESTORE.md` says to
-  delete again anyone who left since the backup.
+  back. The privacy notice says so (`docs/PRIVACY.md`).
 - **Unattended.** GitHub emails failures to whoever last changed the workflow's schedule, and pauses
   scheduled workflows in a public repository after 60 days without a commit (with a warning email).
   SETUP step 9 tells the coach both.
