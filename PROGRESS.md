@@ -586,6 +586,10 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       2026-12-22
 - [ ] Coach: SETUP step 10 (Pages projects, tokens, `staging` and `production` environments); then
       Claude runs the first staging deploy by hand
+- [x] Update prompt: Refresh reloads after 3 s if the new version hasn't taken over (Chromium can
+      hold the takeover while the page keeps the old worker busy; e2e/update.spec.ts failed about
+      one run in twenty under load, and the worker stayed waiting after SKIP_WAITING arrived); the
+      takeover itself cancels the fallback
 - [x] Deploy smoke test: the browser's preflight for the three functions the app calls; Dependabot
       proposes updates to the three pinned third-party actions (monthly, one PR)
 - [ ] First staging deploy: invite a test client, play a voice note, delete the account by hand
