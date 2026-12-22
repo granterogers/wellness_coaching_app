@@ -1047,7 +1047,8 @@ arrive with Calendly (6.5).
 ## 2026-12-21: Cancelling in Calendly what the app cancels
 
 - When coaching ends, or an invite is withdrawn or deleted, the app cancels the sessions still to come.
-  A Calendly one is then cancelled in Calendly too, by the next sync (within 30 minutes), so the
+  A Calendly one is then cancelled in Calendly too, by the next sync that lists it (every 30 minutes; Calendly bookings within 60 days, up to
+  10 a run), so the
   client's calendar and Calendly's emails agree with the app.
 - `calendly_sync_start` names the events of the coach's Calendly sessions still to come whose every
   session the app has cancelled (a deleted invite's included). The sync cancels one

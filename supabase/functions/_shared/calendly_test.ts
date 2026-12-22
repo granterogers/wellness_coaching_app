@@ -780,3 +780,42 @@ Deno.test('cancellations that fail, or are many, leave the bookings their turn',
     console.error = original;
   }
 });
+
+Deno.test('a one-person event with no active invitee is never cancelled', async () => {
+  const s = syncDeps(
+    {
+      ...basics,
+      [`GET ${API}/scheduled_events?`]: () =>
+        page([{ ...event('1'), invitees_counter: { total: 1, active: 0, limit: 1 } }]),
+      [`GET ${API}/scheduled_events/EV1/invitees`]: () => page([invitee('1')]),
+    },
+    withCancel([`${API}/scheduled_events/EV1`]),
+  );
+  const r = await syncCalendly(s.deps, opts);
+  assertEquals(
+    s.calls.filter((c) => c.startsWith('POST')),
+    [],
+  );
+  assertEquals(r.cancelled, 0);
+});
+
+Deno.test('a refused cancellation is logged by step and status', async () => {
+  const logged: string[] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => logged.push(args.join(' '));
+  try {
+    const s = syncDeps(
+      {
+        ...basics,
+        [`GET ${API}/scheduled_events?`]: () =>
+          page([{ ...event('1'), invitees_counter: { total: 1, active: 1, limit: 1 } }]),
+        [`POST ${API}/scheduled_events/EV1/cancellation`]: () => ({ status: 403, body: {} }),
+      },
+      withCancel([`${API}/scheduled_events/EV1`]),
+    );
+    await syncCalendly(s.deps, opts);
+  } finally {
+    console.error = original;
+  }
+  assertEquals(logged, ['sync-calendly (cancel): calendly 403']);
+});
