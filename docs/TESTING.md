@@ -194,6 +194,12 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
   the first's transaction stays open, then claims nothing; the log holds one row.
 - `claim_session_reminders` vs itself (2026-12-22), a session 23½ hours away: the second waits about
   as long as the first's transaction stays open, then claims nothing; the log holds one row per person.
+- `claim_retention` vs itself (2026-12-22), a reminder due: the second waits about as long as the
+  first's transaction stays open, then claims nothing; one claim row.
+- `retention_delete` vs `invite_client` for the same person (2026-12-22, rls-auditor): a deletion
+  first makes the invite wait, which then fails on the profile's foreign key (the coach's retry goes
+  through as a new person); an invite first makes the deletion wait, which then returns false and the
+  invite stays.
 - `invite_client` (resend) vs the client's first sign-in (2026-12-15): the sign-in waits for the
   resend, then activates; a resend after that returns `active`.
 
@@ -204,3 +210,7 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
   points the app at a placeholder back end (`http://127.0.0.1:54321`, the same as CI's build step);
   tests route the Supabase calls they expect and abort the rest (`e2e/session.ts`).
 - Database: `pnpm db:start && pnpm db:reset && pnpm db:test`.
+- Edge Function integration tests: after `pnpm db:reset`, apply
+  `supabase/functions/tests/retention_fixture.sql` with psql (two people past retention; the test
+  deletes one), serve the functions with `--env-file supabase/functions/test.env`, then
+  `deno test --allow-net --allow-env tests/` in `supabase/functions`.
