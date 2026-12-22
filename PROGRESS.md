@@ -471,9 +471,14 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] 030's oracle lets a client read a programme whatever its link (it checks only owner and not
       draft), and no fixture has a published programme under a withdrawn or deleted link: add the
       link test and such a fixture (049 and 018 cover it today)
-- [ ] Coach-side select policies that call a helper per row (e.g. `completions_select_coach` →
-      `app.coach_reads_health`): give them the same set treatment if the coach area slows as
-      completions grow
+- [x] Coach-side health-data read policies (completions, feedback, rest days, reflections,
+      screenings) ask `app.coach_open_health_clients()` (open links with consent, once per statement)
+      before the row-by-row `app.coach_reads_health`: the roster for 50 clients with four weeks of
+      history went from ~1.5 s to ~0.4 s, same rows (pgTAP `050`: every row in the set passes the
+      helper, for every caller, table and link state). Voice notes keep their own test
+- [ ] Roster: ~6 ms per client remains (each client's `due_items` call re-runs its policy sets); a
+      roster over ~40 clients passes 300 ms. A set-based roster query (all clients in one pass)
+      would fix it if a coach's practice grows that far
       Carried in from Phase 3 decisions:
 
 - [ ] Me: sign-out button + e2e that seeds IndexedDB, Cache Storage and localStorage and asserts
