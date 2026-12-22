@@ -560,6 +560,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       coach? Today they stay readable (PRIVACY.md §1, §4)
 - [ ] Coach: PRIVACY.md §4 checklist (ICO fee, 2FA everywhere, DPAs, Article 27 advice if coaching
       people in the EU), fill in the notice's brackets, publish it and sign off the DPIA
+- [x] CodeQL (`codeql.yml`, free while the repository is public): JavaScript/TypeScript and Actions
+      on PRs, main and weekly; DECISIONS 2026-12-22
+- [ ] Triage CodeQL's first findings once it has run on main
 - [x] Release deploys (brief §20.2): `deploy.yml` per environment (backup, migrations, Vault and
       function secrets, Auth, functions by name, per-environment build, Pages, smoke test, Pages
       rollback), called by `release.yml` after the full and heavy lanes; `docs/RELEASE.md`; DECISIONS
