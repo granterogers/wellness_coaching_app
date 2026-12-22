@@ -1074,7 +1074,8 @@ arrive with Calendly (6.5).
 - A calendar app sends no JWT, so `ics` runs with JWT verification off and the token is the key. It
   refuses anything not shaped like a token without asking Postgres, then asks `calendar_feed` as the
   service role: one call, which answers only for a token whose hash it holds. Unknown, turned-off and
-  replaced links all get the same 404. The function logs a step and a status, never the token.
+  replaced links all get the same 404. The function logs a step and a status, never the token
+  (Supabase's own request logs, which only the project's owners see, may keep the path, token included).
 - What the feed holds is what the client reads in the app: their own sessions with any coach,
   scheduled or completed, ending within the last 90 days or later (500 at most). Cancelled and
   superseded sessions are left out, so a subscribed calendar drops them; each event's UID is the

@@ -3,7 +3,7 @@
 -- which gets the token's client's own sessions to come and recent, nothing else. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(24);
+select plan(25);
 
 insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-0000000047a1', 'a@feed.example.test'),
@@ -164,6 +164,15 @@ select is(pg_temp.feed((select token from pg_temp.tokens where who = 'a1-new')),
 select is(pg_temp.try('select public.revoke_my_calendar_feed()', '00000000-0000-4000-8000-0000000047c0'), 'ok',
   'turning a feed off touches only the caller''s own');
 select is(pg_temp.feed((select token from pg_temp.tokens where who = 'a1-new')), 'es: 2, 8, 1, 5', 'so A''s still works');
+
+-- A session of A's naming one of B's as moved from (no such row can be written today): the chain
+-- stays within A's own sessions.
+set local session_replication_role = replica;
+select pg_temp.sess(20, interval '10 days', 'superseded', who => '47a2');
+select pg_temp.sess(21, interval '11 days', moved_from => 20);
+set local session_replication_role = origin;
+select is(pg_temp.feed((select token from pg_temp.tokens where who = 'a1-new')), 'es: 2, 8, 1, 5, 21',
+  'a reschedule chain never names another client''s session');
 
 select pg_temp.login('00000000-0000-4000-8000-0000000047a1');
 select public.revoke_my_calendar_feed();
