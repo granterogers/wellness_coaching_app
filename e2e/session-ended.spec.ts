@@ -11,7 +11,9 @@ function keyval<T>(page: Page, action: 'put' | 'keys', entries: [string, unknown
       new Promise<unknown>((resolve, reject) => {
         const open = indexedDB.open('keyval-store');
         open.onupgradeneeded = () => open.result.createObjectStore('keyval');
-        open.onerror = () => reject(open.error ?? new Error('open failed'));
+        open.onerror = () => {
+          reject(open.error ?? new Error('open failed'));
+        };
         open.onsuccess = () => {
           const db = open.result;
           const tx = db.transaction('keyval', action === 'put' ? 'readwrite' : 'readonly');
@@ -22,7 +24,9 @@ function keyval<T>(page: Page, action: 'put' | 'keys', entries: [string, unknown
             db.close();
             resolve(all.result);
           };
-          tx.onerror = () => reject(tx.error ?? new Error('transaction failed'));
+          tx.onerror = () => {
+            reject(tx.error ?? new Error('transaction failed'));
+          };
         };
       }),
     [action, entries] as const,

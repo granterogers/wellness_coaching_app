@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const sessionEnded = vi.fn();
-vi.mock('./auth', () => ({ sessionEnded: () => sessionEnded() }));
+const sessionEnded = vi.fn<() => void>();
+vi.mock('./auth', () => ({
+  sessionEnded: () => {
+    sessionEnded();
+  },
+}));
 
 const { ENDED_FLAG, holdSessionEnd, isLeaving, takeEndedFlag } = await import('./session-end');
 
