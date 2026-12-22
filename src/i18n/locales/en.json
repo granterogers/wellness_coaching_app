@@ -91,6 +91,8 @@
     "orbit": "Orbit",
     "buttons": "Buttons",
     "fields": "Text field",
+    "checkboxes": "Checkbox",
+    "ticked": "Ticked",
     "practices": "Practice card",
     "states": "Loading, empty, error, offline",
     "language": "Language",

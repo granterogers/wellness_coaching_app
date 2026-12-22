@@ -88,6 +88,8 @@
   /* A drawn checkbox's outline and its corners. */
   --control-border: 2px;
   --radius-check: 6px;
+  /* The tick: a line glyph like the others (round caps and joins), drawn as a mask. */
+  --icon-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.4l2.4 2.4 4.6-5' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --field-number-max: 160px; /* a field for at most three digits */
   --underline-current: 2px; /* the line under the coach area being shown */
   --focus-ring: 2px;

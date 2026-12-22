@@ -135,10 +135,10 @@
   }
   input[type='checkbox']::before {
     content: '';
-    inline-size: var(--space-3);
-    block-size: var(--space-3);
+    inline-size: var(--space-4);
+    block-size: var(--space-4);
     background: var(--color-on-accent);
-    clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0, 43% 62%);
+    mask: var(--icon-tick) center / contain no-repeat;
     transform: scale(0);
     transition: transform var(--dur-quick) var(--ease-standard);
   }
@@ -149,8 +149,21 @@
   input[type='checkbox']:checked::before {
     transform: scale(1);
   }
-  input[type='checkbox']:active:not(:disabled) {
-    scale: 0.97;
+  @media (hover: hover) {
+    input[type='checkbox']:hover:not(:disabled, :checked) {
+      border-color: var(--color-ink);
+    }
+  }
+  input[type='checkbox'][data-force='hover']:not(:checked) {
+    border-color: var(--color-ink);
+  }
+  input[type='checkbox']:active:not(:disabled),
+  input[type='checkbox'][data-force='pressed'] {
+    scale: var(--press-scale);
+  }
+  input[type='checkbox'][data-force='focus'] {
+    outline: var(--focus-ring) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
   }
   input[type='checkbox']:disabled {
     opacity: var(--disabled-opacity);
@@ -885,6 +898,15 @@
   .coach-head {
     display: grid;
     gap: var(--space-2);
+  }
+  /* The coach home's title sits with the roster it names. */
+  .coach-home-roster {
+    display: grid;
+    gap: var(--space-4);
+  }
+  /* The bar's last button: its text, not its padding, ends at the content's edge. */
+  .coach-bar > .btn:last-child {
+    margin-inline-end: calc(-1 * var(--space-3));
   }
   .coach-head > [role='status'] {
     min-block-size: var(--leading-secondary);
@@ -2609,14 +2631,16 @@
   .me-section {
     display: grid;
     gap: var(--space-4);
-    padding-block-start: var(--space-4);
+    padding-block-start: var(--space-8);
     border-block-start: var(--hairline) solid var(--color-rule);
   }
   /* Me's sections: a settings list, so its headings are set like labels, keeping Me to three sizes. */
   .me-section-title {
+    font-family: var(--font-display);
     font-size: var(--text-body);
     line-height: var(--leading-body);
-    font-weight: 600;
+    font-weight: 500;
+    letter-spacing: var(--tracking-display);
   }
   .me-row {
     display: grid;
@@ -2625,16 +2649,19 @@
   .me-row .btn {
     justify-self: start;
   }
+  /* The box beside the label's first line, however many lines it takes. */
   .me-switch {
     display: flex;
-    align-items: center;
+    align-items: start;
     gap: var(--space-3);
     min-block-size: var(--tap-min);
+    padding-block: calc((var(--tap-min) - var(--leading-body)) / 2);
   }
   .me-switch input {
-    inline-size: var(--space-6);
-    block-size: var(--space-6);
-    accent-color: var(--color-accent);
+    margin-block-start: calc((var(--leading-body) - var(--space-6)) / 2);
+  }
+  .me-switch:has(input:disabled) {
+    color: var(--color-muted);
   }
   .me-consents {
     display: grid;
@@ -2654,7 +2681,10 @@
   .me-consent .btn {
     justify-self: start;
   }
+  /* Set like a field label, a step below the section's heading. */
   .me-consent-title {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
     font-weight: 600;
   }
   .me-consent-state {

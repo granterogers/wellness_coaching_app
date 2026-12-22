@@ -194,6 +194,24 @@ function Matrix() {
         <TextField label={t('styleguide.disabled')} disabled defaultValue="000000" />
       </Section>
 
+      <Section title={t('styleguide.checkboxes')}>
+        {[false, true].map((ticked) => (
+          <Row key={String(ticked)} label={t(ticked ? 'styleguide.ticked' : 'styleguide.default')}>
+            {([undefined, 'hover', 'pressed', 'focus', 'disabled'] as const).map((state) => (
+              <label key={state ?? 'default'} className="me-switch">
+                <input
+                  type="checkbox"
+                  defaultChecked={ticked}
+                  disabled={state === 'disabled'}
+                  data-force={state === 'disabled' ? undefined : state}
+                />
+                <span>{t(`styleguide.${state ?? 'default'}`)}</span>
+              </label>
+            ))}
+          </Row>
+        ))}
+      </Section>
+
       <Section title={t('styleguide.practices')}>
         <PracticeCard
           type="breathwork"
