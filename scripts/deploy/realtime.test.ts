@@ -14,9 +14,14 @@ describe('Realtime: private channels only', () => {
 
   it('turns it on when off or unset, with the token and nothing else', async () => {
     for (const now of [false, null, undefined]) {
-      const fetch = vi.fn<Fetch>((_u, init) =>
-        init?.method === 'PATCH' ? answer(204) : answer(200, { private_only: now }),
-      );
+      let patched = false;
+      const fetch = vi.fn<Fetch>((_u, init) => {
+        if (init?.method === 'PATCH') {
+          patched = true;
+          return answer(204);
+        }
+        return answer(200, { private_only: patched ? true : now });
+      });
       expect(await makeRealtimePrivate(REF, 'secret', fetch)).toEqual({ kind: 'set' });
       const [url, init] = fetch.mock.calls[1] ?? [];
       expect(url).toBe(`https://api.supabase.com/v1/projects/${REF}/config/realtime`);
@@ -66,5 +71,18 @@ describe('Realtime: private channels only', () => {
       fail: false,
     });
     expect(report({ kind: 'set' }).line).toContain('set now');
+  });
+
+  it('an accepted change that did not take fails', async () => {
+    const fetch = vi.fn<Fetch>((_u, init) =>
+      init?.method === 'PATCH' ? answer(204) : answer(200, { private_only: false }),
+    );
+    expect(await makeRealtimePrivate(REF, 't', fetch)).toEqual({ kind: 'failed', status: 200 });
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('an empty answer is read as not set, not a crash', async () => {
+    const fetch = vi.fn<Fetch>((_u, init) => (init?.method === 'PATCH' ? answer(204) : answer(200, null)));
+    expect((await makeRealtimePrivate(REF, 't', fetch)).kind).toBe('failed');
   });
 });

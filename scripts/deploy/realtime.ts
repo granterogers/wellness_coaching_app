@@ -9,9 +9,15 @@
  * A token without the Realtime config permission gets a warning (with what to do), not a failure, so
  * the deploy goes on; anything else that goes wrong fails it. The token is never printed.
  */
+import { fileURLToPath } from 'node:url';
+
 const API = 'https://api.supabase.com/v1/projects';
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Pick<Response, 'ok' | 'status' | 'json'>>;
+
+interface Config {
+  private_only?: boolean | null;
+}
 
 export type Outcome =
   | { kind: 'already' }
@@ -26,11 +32,16 @@ export async function makeRealtimePrivate(project: string, token: string, fetch:
   const now = await fetch(url, { headers });
   if (now.status === 401 || now.status === 403) return { kind: 'no-permission', status: now.status };
   if (!now.ok) return { kind: 'failed', status: now.status };
-  const config = (await now.json()) as { private_only?: boolean | null };
-  if (config.private_only === true) return { kind: 'already' };
+  if (((await now.json()) as Config | null)?.private_only === true) return { kind: 'already' };
   const set = await fetch(url, { method: 'PATCH', headers, body: JSON.stringify({ private_only: true }) });
   if (set.status === 401 || set.status === 403) return { kind: 'no-permission', status: set.status };
-  return set.ok ? { kind: 'set' } : { kind: 'failed', status: set.status };
+  if (!set.ok) return { kind: 'failed', status: set.status };
+  // Read back: an accepted change that didn't take (a renamed field) must not pass as done.
+  const after = await fetch(url, { headers });
+  if (!after.ok) return { kind: 'failed', status: after.status };
+  return ((await after.json()) as Config | null)?.private_only === true
+    ? { kind: 'set' }
+    : { kind: 'failed', status: after.status };
 }
 
 /** What to print, and whether the deploy fails. */
@@ -66,7 +77,7 @@ async function main(): Promise<void> {
   if (fail) process.exitCode = 1;
 }
 
-if (import.meta.url === `file://${process.argv[1] ?? ''}`) {
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
   main().catch((e: unknown) => {
     console.error(`::error::${e instanceof Error ? e.message : 'realtime settings failed'}`);
     process.exitCode = 1;

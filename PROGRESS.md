@@ -200,7 +200,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Delete voice notes within 24 h of voice-note consent being withdrawn (brief §15): hourly
       pg_cron → `purge-voice-notes` (shared secret, no user token), files then rows; pgTAP +
       integration test
-- [x] Deploy (Phase 7; `scripts/deploy/secrets.sh` makes it at the first deploy, smoke.sql checks both): per project, generate a random `CRON_SECRET` (≥ 32 chars), set it as a
+- [ ] Deploy (Phase 7). Done: `scripts/deploy/secrets.sh` makes the secret at the first deploy and
+      smoke.sql checks both exist. Still open: a POST with the secret answering 200, and the
+      recurring check below. Per project, generate a random `CRON_SECRET` (≥ 32 chars), set it as a
       function secret and in Vault as `cron_secret`, with `project_url`; until then the hourly job
       does nothing (it returns early without both). The release smoke checks both secrets exist and
       that a POST with the secret answers 200; a recurring check fails if a withdrawal over 2 h old
@@ -261,9 +263,10 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       read the change (migration `roster_pulse`, pgTAP `032`, 30 tests; checked against local
       Realtime). e2e `roster.spec.ts` (both languages, dark, axe, phone overflow, a routed
       WebSocket pulse). DECISIONS 2026-12-16. Next session column waits for Phase 6
-- [x] Phase 7 deploy: turn off Realtime "Allow public access" in staging and production
-      (DECISIONS 2026-12-16, roster pulse): `scripts/deploy/realtime.ts` sets `private_only` each
-      deploy; a token without Realtime config write gets a warning naming the fix
+- [ ] Phase 7 deploy: turn off Realtime "Allow public access" in staging and production
+      (DECISIONS 2026-12-16, roster pulse). `scripts/deploy/realtime.ts` sets `private_only` each
+      deploy; a token without Realtime config write gets a warning naming the fix. Done once a
+      deploy logs "private channels only" for each project (staging's token may need the permission)
 - [x] Client detail, first slice (`src/coach/client`, logic in `src/shared/clientDetail.ts` with
       property tests): the roster links to `/coach/clients/:id`; twelve weeks of practice as a
       heatmap table (each day in words), a feeling line with programme start/change/end marks,
@@ -584,8 +587,6 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       so on an iPhone browser (not the installed app, whose service worker serves the code) Try
       again can't recover until the app is reopened. The idle prefetch makes it rare; a fix would
       need the chunk URLs to re-fetch with `cache: 'reload'` before reloading
-- [x] Update prompt, two windows open: vite-plugin-pwa reloaded every window that showed the prompt
-      when one tapped Refresh (fixed in PR #108, below)
 - [x] Bundle headroom: initial client JS was 170.0 / 170 KB (PR #94 split it: 154.9 KB)
 - [x] Update prompt, two windows open: only the window where Refresh was tapped reloads; another
       keeps its page and what is being typed, and offers Refresh again, which reloads it
