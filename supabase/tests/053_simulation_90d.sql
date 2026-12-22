@@ -1,28 +1,38 @@
--- 90-day simulation (brief §19.2 layer 11, heavy lane): one client through a full programme, against
--- the real functions, with time moved by hand. Run with psql against local Supabase after
--- `pnpm db:reset` (heavy.yml): one transaction, rolled back.
+-- 90-day simulation (brief §19.2 layer 11): one client through a full programme, against the real
+-- functions, with time moved by hand. A few seconds, so it runs with the other pgTAP files (full
+-- lane) rather than in the heavy lane, and test-integrity watches it. Its pure-rules half is
+-- src/shared/simulation.test.ts.
 --
 -- Postgres's guards read the real clock, so the 90 days are a past window, chosen so that a UK clock
--- change falls on day 31. Ticks go through record_completion with the client's JWT at the simulated
--- times (the guards allow past days). Writes whose RPCs take "now" from the clock (the coach's
--- revision, rest days, reflections, the move, the ending) are made as postgres at their simulated
--- time, in the shape those RPCs leave. Every 15 minutes (:04, :19, :34, :49, as the cron job)
--- claim_reminders runs at that time; retention is run at simulated times after the ending.
+-- change falls on day 31 (spring or autumn, by the time of year it runs). Ticks go through
+-- record_completion with the client's JWT at their simulated times (the guards allow past days), and
+-- the move is saved as the client. Writes whose RPCs take "now" from the clock (the coach's revision,
+-- rest days, reflections, the ending) are made as postgres at their simulated time, in the shape
+-- those RPCs leave; the client's own write path for rest days and reflections is 030's and 040's to
+-- check, not this file's. Every 15 minutes (:04, :19, :34, :49, as the cron job) claim_reminders runs
+-- at that time; retention runs at simulated times after the ending. Not simulated: the reminder log's
+-- pruning (it goes by the real clock), and which local day a tick falls on (ticks name their day; the
+-- shared half checks that).
 --
 -- What is expected comes from the scenario below and the rules in ARCHITECTURE.md and the brief,
 -- worked out here without calling the functions under test.
 --
 -- The client (Europe/London, reminder at 19:00, push on, consents given) has a 90-day programme:
--- - a morning practice, daily, revised on day 45 at 12:00 to Monday, Wednesday and Friday from day 46;
+-- - a morning practice, daily, revised on day 45 at 12:00 London to Monday, Wednesday and Friday (a new
+--   version from the day after the latest date on earth then, as revise_programme_item does: day 47);
 -- - an evening practice on weekdays.
 -- They do the morning one at 08:00 except every 7th day, and the evening one at 18:00 on even days and
--- 21:00 on odd days (so after the reminder); nothing on days 21-25 (a gap); rest days 11, 34 and 62;
--- a reflection at 17:00 on Sundays of even ISO weeks; on day 61 at 20:30 London time they move to New
--- York (events after that are New York time).
+-- 21:00 on odd days (so after the reminder); nothing on days 21-25 and 74-75 (gaps); rest days 11, 34
+-- and 62; a reflection at 17:00 on Sundays of even ISO weeks; on day 61 at 20:30 London time they move
+-- to New York (events after that are New York time).
 begin;
-create extension if not exists pgtap with schema extensions;
-set local search_path = extensions, public;
-select plan(14);
+-- Local seed only: never against a real database (it would hold real people's reminder rows).
+do $$ begin
+  if not exists (select 1 from auth.users where id = '11111111-1111-4111-8111-000000000001' and email = 'coach@example.test') then
+    raise exception 'the 90-day simulation runs only against the local seed';
+  end if;
+end $$;
+select plan(20);
 
 -- The window: day 1 is 30 days before the latest UK clock change that leaves all 90 days in the past.
 create temp table k as
@@ -98,18 +108,18 @@ grant select, update on events to public;
 insert into events (at, kind, item, day, tz)
 -- Morning practice: 08:00, not every 7th day, not in the gap or on rest days; the version due that day.
 select pg_temp.local_instant(pg_temp.dn(n), time '08:00'), 'tick',
-       case when n < 46 then (select item_a1 from k) else (select item_a2 from k) end, pg_temp.dn(n),
+       case when n < 47 then (select item_a1 from k) else (select item_a2 from k) end, pg_temp.dn(n),
        pg_temp.zone_at(pg_temp.local_instant(pg_temp.dn(n), time '08:00'))
   from generate_series(1, 90) n
- where n % 7 <> 0 and n not between 21 and 25 and n not in (11, 34, 62)
-   and (n < 46 or extract(isodow from pg_temp.dn(n)) in (1, 3, 5))
+ where n % 7 <> 0 and n not between 21 and 25 and n not in (74, 75, 11, 34, 62)
+   and (n < 47 or extract(isodow from pg_temp.dn(n)) in (1, 3, 5))
 union all
 -- Evening practice: weekdays, 18:00 on even days, 21:00 on odd days.
 select pg_temp.local_instant(pg_temp.dn(n), case when n % 2 = 0 then time '18:00' else time '21:00' end), 'tick',
        (select item_b from k), pg_temp.dn(n),
        pg_temp.zone_at(pg_temp.local_instant(pg_temp.dn(n), case when n % 2 = 0 then time '18:00' else time '21:00' end))
   from generate_series(1, 90) n
- where extract(isodow from pg_temp.dn(n)) <= 5 and n not between 21 and 25 and n not in (11, 34, 62)
+ where extract(isodow from pg_temp.dn(n)) <= 5 and n not between 21 and 25 and n not in (74, 75, 11, 34, 62)
 union all
 select pg_temp.local_instant(pg_temp.dn(n), time '07:00'), 'rest', null, pg_temp.dn(n), null
   from unnest(array[11, 34, 62]) n
@@ -119,7 +129,8 @@ select pg_temp.local_instant(pg_temp.dn(n), time '17:00'), 'reflection', null, p
   from generate_series(1, 90) n
  where extract(isodow from pg_temp.dn(n)) = 7 and extract(week from pg_temp.dn(n))::int % 2 = 0
 union all
-select (pg_temp.dn(45) + time '12:00') at time zone 'Europe/London', 'revise', null, pg_temp.dn(46), null
+select (pg_temp.dn(45) + time '12:00') at time zone 'Europe/London', 'revise', null,
+       (((pg_temp.dn(45) + time '12:00') at time zone 'Europe/London') at time zone 'Etc/GMT-14')::date + 1, null
 union all
 select move_at, 'move', null, null, 'America/New_York' from k;
 
@@ -140,8 +151,12 @@ begin
         when 'tick' then
           perform set_config('request.jwt.claims', json_build_object('sub', c, 'role', 'authenticated')::text, true);
           execute 'set local role authenticated';
+          if current_user <> 'authenticated' or auth.uid() is distinct from c then
+            raise exception 'not running as the client';
+          end if;
           perform public.record_completion(e.item, e.day, e.tz, 'done', e.at, gen_random_uuid());
           execute 'reset role';
+          perform set_config('request.jwt.claims', '', true);
         when 'rest' then
           insert into public.rest_days (client_id, local_date, created_at) values (c, e.day, e.at);
         when 'reflection' then
@@ -149,27 +164,38 @@ begin
         when 'revise' then
           -- revise_programme_item's shape: the started version stops, a new one starts.
           update public.programme_items set valid_to = e.day where id = (select item_a1 from k);
-          insert into public.programme_items (id, programme_id, practice_id, cadence, days_of_week, time_of_day, sort_order, valid_from)
-          select item_a2, programme, '22222222-2222-4222-8222-000000000001', 'specific_days', '{1,3,5}', 'morning', 1, e.day from k;
+          insert into public.programme_items (id, programme_id, practice_id, cadence, days_of_week, time_of_day, sort_order,
+                                              valid_from, replaces)
+          select item_a2, programme, '22222222-2222-4222-8222-000000000001', 'specific_days', '{1,3,5}', 'morning', 1, e.day,
+                 item_a1 from k;
         when 'move' then
+          -- As the client, as the app saves it (Me).
+          perform set_config('request.jwt.claims', json_build_object('sub', c, 'role', 'authenticated')::text, true);
+          execute 'set local role authenticated';
           update public.profiles set timezone = e.tz where id = c;
+          execute 'reset role';
+          perform set_config('request.jwt.claims', '', true);
       end case;
       update events set done = true where ctid = e.ctid;
     end loop;
     insert into claimed select t, r.kind, r.local_date, r.left_count, r.expires_at
-      from public.claim_reminders(t) r where r.user_id = c;
+      from public.claim_reminders(t, 1000) r where r.user_id = c;
   end loop;
 end
 $$;
 
 select is((select count(*) from events where not done), 0::bigint, 'every event of the 90 days was applied');
+select results_eq(
+  $$ select valid_from, replaces from public.programme_items where id = (select item_a2 from k) $$,
+  $$ select pg_temp.dn(47), (select item_a1 from k) $$,
+  'the revision made on day 45 starts on day 47 (the day after the latest date on earth) and names the version it replaces');
 
 -- Expected: what's due each day, by the cadences (rest days included), and what's done by when.
 create temp table due as
 select pg_temp.dn(n) as day, n, i.item
   from generate_series(1, 90) n
   cross join lateral (values
-    (case when n < 46 then (select item_a1 from k)
+    (case when n < 47 then (select item_a1 from k)
           when extract(isodow from pg_temp.dn(n)) in (1, 3, 5) then (select item_a2 from k) end),
     (case when extract(isodow from pg_temp.dn(n)) <= 5 then (select item_b from k) end)) i (item)
  where i.item is not null;
@@ -194,9 +220,16 @@ select bag_eq(
 select is((select count(*) from claimed c where c.kind = 'daily'
             and to_char(c.run_at at time zone pg_temp.zone_at(c.run_at), 'HH24:MI') <> '19:04'), 0::bigint,
           'every daily reminder went at 19:04 local, across the clock change and the move');
-select is((select count(distinct extract(hour from c.run_at at time zone 'UTC')) from claimed c, k
-            where c.kind = 'daily' and c.local_date between k.clock_change - 10 and k.clock_change + 10),
-          2::bigint, 'around the clock change, the reminders moved by an hour in UTC (two UTC hours)');
+-- 19:04 London is 19:04 UTC in winter and 18:04 in summer: forward in March, back in October.
+select results_eq(
+  $$ select extract(hour from (select run_at from claimed c where c.kind = 'daily' and c.local_date < k.clock_change
+                                order by c.local_date desc limit 1) at time zone 'UTC')::int,
+            extract(hour from (select run_at from claimed c where c.kind = 'daily' and c.local_date > k.clock_change
+                                order by c.local_date limit 1) at time zone 'UTC')::int
+       from k $$,
+  $$ select case when extract(month from clock_change) = 3 then 19 else 18 end,
+            case when extract(month from clock_change) = 3 then 18 else 19 end from k $$,
+  'either side of the clock change, the reminder moved by an hour in UTC, the right way');
 select is((select count(*) from claimed c where c.kind = 'daily' and c.local_date = pg_temp.dn(61)), 1::bigint,
           'the day of the move had one reminder, not one per zone');
 
@@ -228,17 +261,49 @@ select results_eq(
   'consistency over the 90 days: practised and scheduled days, rest days left out');
 reset role;
 
--- Coaching ends on day 90 (set_client_status's shape); retention then runs at simulated times.
+-- Coaching ends on day 90 (set_client_status's shape, though its trigger stamps ended_at with the real
+-- time; retention reads ends_on); retention then runs at simulated times.
 update public.programmes set status = 'ended' where id = (select programme from k);
 update public.coach_clients set status = 'ended', ends_on = pg_temp.dn(90) where client_id = (select client from k);
+select is((select count(*) from public.claim_reminders(pg_temp.local_instant(pg_temp.dn(90), time '19:04')) r
+            where r.user_id = (select client from k)), 0::bigint, 'once coaching has ended, no reminders');
+-- A refusal only the client's own path gives (as postgres this tick would land): proof the ticks
+-- above ran as the client, and that an ended client can't log.
+select set_config('request.jwt.claims', json_build_object('sub', client, 'role', 'authenticated')::text, true) from k;
+set local role authenticated;
+select throws_ok(
+  $$ select public.record_completion((select item_a1 from k), pg_temp.dn(22), 'Europe/London', 'done',
+                                     pg_temp.local_instant(pg_temp.dn(22), time '09:00'), gen_random_uuid()) $$,
+  '23514', null, 'after the ending the client can''t tick, even a day of the gap');
+reset role;
+select set_config('request.jwt.claims', '', true);
+-- Every row about the person: each uuid client_id or user_id column in public and app, and the profile.
+create function pg_temp.rows_about(who uuid) returns integer language plpgsql as $$
+declare
+  c record;
+  n integer;
+  total integer := (select count(*)::int from public.profiles where id = who)
+                 + (select count(*)::int from auth.users where id = who);
+begin
+  for c in select table_schema, table_name, column_name from information_schema.columns
+            where table_schema in ('public', 'app') and column_name in ('client_id', 'user_id') and data_type = 'uuid'
+              and (table_schema, table_name) in (select table_schema, table_name from information_schema.tables
+                                                  where table_type = 'BASE TABLE') loop
+    execute format('select count(*)::int from %I.%I where %I = $1', c.table_schema, c.table_name, c.column_name)
+      into n using who;
+    total := total + n;
+  end loop;
+  return total;
+end
+$$;
 create temp table ret as
 select (pg_temp.dn(90) + interval '12 months')::date + 1 as due_on;
 grant select on ret to public;
 
 select is(
-  (select count(*) from app.retention_claim(((select due_on from ret) - 31 + time '12:00') at time zone 'America/New_York', 50) r
+  (select count(*) from app.retention_claim(((select due_on from ret) - 31 + time '21:00') at time zone 'America/New_York', 50) r
     where r.user_id = (select client from k)),
-  0::bigint, 'no export reminder 31 days before the account is due');
+  0::bigint, 'no export reminder 31 days before the account is due, late that evening in New York (already the next day in UTC)');
 select results_eq(
   $$ select r.action, r.due_on, r.delete_on
        from app.retention_claim(((select due_on from ret) - 30 + time '03:00') at time zone 'America/New_York', 50) r
@@ -249,19 +314,24 @@ select lives_ok(
   $$ select app.retention_reminder_sent((select client from k), (select due_on from ret),
                                         ((select due_on from ret) - 30 + time '03:05') at time zone 'America/New_York') $$,
   'the reminder is confirmed once sent');
+select is(
+  (select count(*) from app.retention_claim(((select due_on from ret) - 1 + time '21:00') at time zone 'America/New_York', 50) r
+    where r.user_id = (select client from k) and r.action = 'delete'),
+  0::bigint, 'the evening before the day in New York (the day already in UTC), the account is not due');
+select is(app.retention_delete((select client from k), ((select due_on from ret) - 1 + time '21:00') at time zone 'America/New_York'),
+          false, 'nor can it be deleted then');
 select results_eq(
   $$ select r.action from app.retention_claim(((select due_on from ret) + time '03:00') at time zone 'America/New_York', 50) r
       where r.user_id = (select client from k) $$,
   $$ values ('delete'::text) $$,
   'on the day (30 days after the confirmed reminder), the account is due to go');
+select ok(pg_temp.rows_about((select client from k))
+          >= (select count(*) from events where kind in ('tick', 'rest', 'reflection')) + (select count(*) from claimed),
+          'before: every tick, rest day, reflection and reminder of the 90 days is a row about the person');
 select ok(app.retention_delete((select client from k), ((select due_on from ret) + time '03:00') at time zone 'America/New_York'),
           'on the day, the account is deleted');
 -- A statement of its own: the deletion's own statement still sees the rows.
-select ok(not exists (select 1 from auth.users u where u.id = (select client from k))
-          and not exists (select 1 from public.completions c where c.client_id = (select client from k))
-          and not exists (select 1 from public.notification_log l where l.user_id = (select client from k))
-          and not exists (select 1 from public.programmes p where p.client_id = (select client from k)),
-          'every row of the 90 days went with it');
+select is(pg_temp.rows_about((select client from k)), 0, 'and every row about the person went with it');
 
 select * from finish(true);
 rollback;

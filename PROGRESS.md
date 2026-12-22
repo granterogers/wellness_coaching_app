@@ -501,8 +501,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       guard 1 s). DECISIONS 2026-12-22 "The heavy lane"
 - [ ] Load test: the coach to confirm the 10 × 50 split and the spike's pacing (DECISIONS
       2026-12-22)
-- [x] Heavy lane: the 90-day simulation (brief §19.2 layer 11): `supabase/heavy/simulation_90d.sql`
-      (heavy.yml, about 5 s) and `src/shared/simulation.test.ts` (unit lane); DECISIONS 2026-12-22
+- [x] The 90-day simulation (brief §19.2 layer 11): `supabase/tests/053_simulation_90d.sql` and
+      `src/shared/simulation.test.ts`, both in the full lane (a few seconds); DECISIONS 2026-12-22
 - [ ] Wire `heavy.yml` into the release run with the deploy jobs
 - [ ] 030's oracle lets a client read a programme whatever its link (it checks only owner and not
       draft), and no fixture has a published programme under a withdrawn or deleted link: add the

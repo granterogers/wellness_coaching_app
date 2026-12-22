@@ -1,6 +1,7 @@
 # Heavy lane (brief §19.2 layers 10 and 12, §19.5): mutation testing on src/shared and the k6 load
 # test against local Supabase, weekly and on demand; callable, so the release run can call it before
-# deploying once the deploy jobs land. The 90-day simulation (layer 11) is still to come; the
+# deploying once the deploy jobs land. The 90-day simulation (layer 11) is fast enough for the full
+# lane's pgTAP (supabase/tests/053_simulation_90d.sql, src/shared/simulation.test.ts); the
 # dependency audit and the history secret scan (layer 13) run in security.yml on the same day.
 name: heavy
 
@@ -124,26 +125,3 @@ jobs:
             k6-summary.txt
           retention-days: 14
           if-no-files-found: ignore
-
-  simulation:
-    name: 90-day simulation (local Supabase)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-      - name: Start local Supabase
-        run: pnpm db:start
-      - name: One client through 90 days (fails on any pgTAP failure)
-        run: |
-          db=$(pnpm exec supabase status -o env | sed -n 's/^DB_URL="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p')
-          [ -n "$db" ] || { echo "no local DB_URL"; exit 1; }
-          psql "$db" -X -q -t -v ON_ERROR_STOP=1 -f supabase/heavy/simulation_90d.sql | tee simulation.tap
-          if grep -q '^ *not ok' simulation.tap; then exit 1; fi
-      - name: Summary
-        if: always()
-        run: |
-          [ -f simulation.tap ] || exit 0
-          { echo '### 90-day simulation'; echo '```'; grep -E '^ *(ok|not ok|#)' simulation.tap; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
