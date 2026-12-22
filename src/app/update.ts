@@ -18,11 +18,13 @@ export function pendingUpdate(): (() => void) | null {
 /** How long the new version may take to take over before the page reloads anyway. */
 export const TAKEOVER_MS = 3000;
 
+let fallback: ReturnType<typeof setTimeout> | undefined;
+
 /**
  * Asks the waiting version to take over (the page reloads when it does), and reloads after
  * `TAKEOVER_MS` if it hasn't: Chromium can hold the takeover while this page keeps the old version
- * busy, and a reload lets it go (seen in e2e/update.spec.ts, about one run in twenty). Writes still to
- * send are kept on the device, so a reload loses nothing.
+ * busy, and a reload lets it go (seen in e2e/update.spec.ts, about one run in twenty). One fallback
+ * at a time; `tookOver` cancels it. Writes already saved on the device are kept across the reload.
  */
 export function takeOver(
   skipWaiting: () => void,
@@ -30,6 +32,13 @@ export function takeOver(
     location.reload();
   },
 ): void {
+  clearTimeout(fallback);
+  fallback = setTimeout(reload, TAKEOVER_MS);
   skipWaiting();
-  setTimeout(reload, TAKEOVER_MS);
+}
+
+/** The new version took over (its own reload is under way): no fallback reload on top of it. */
+export function tookOver(): void {
+  clearTimeout(fallback);
+  fallback = undefined;
 }
