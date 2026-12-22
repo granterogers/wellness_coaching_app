@@ -1471,6 +1471,13 @@ pushes to `main` and weekly. It reports to Security → Code scanning and isn't 
 are triaged (fixed, or dismissed with a reason), not allowed to block unrelated work. If the
 repository goes private again, the workflow stops being free and is removed (rule 7).
 
+- **First scan (2026-12-22, also run locally, as the Claude app can't read code-scanning alerts):**
+  three third-party actions on moving tags (now pinned to commits: `pnpm/action-setup` v6.1.1,
+  `denoland/setup-deno` v2.0.5; GitHub's own `actions/*` and `github/*` stay on major tags) and the
+  service worker's message handler without an origin check (added). Two warnings stay open as false
+  positives: `scripts/ci/minutes.ts` writes a rounded number from GitHub's billing API to the step
+  output, and `scripts/gen-vapid.test.ts` checks then reads a file in its own temporary folder.
+
 ## 2026-12-22: Release deploys
 
 Brief §20.2. `deploy.yml` (one environment, called by `release.yml` for staging and then production,

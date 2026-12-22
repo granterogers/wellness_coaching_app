@@ -26,6 +26,8 @@ registerRoute(
 );
 
 self.addEventListener('message', (event) => {
+  // Only this app's own pages may ask (the browser sends nothing cross-origin here, but check).
+  if (event.origin !== self.location.origin) return;
   if ((event.data as { type?: string } | null)?.type === 'SKIP_WAITING') void self.skipWaiting();
 });
 
