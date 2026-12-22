@@ -108,7 +108,8 @@ function checkboxes(page: Page) {
       // The tick shows only when ticked (scaled to nothing otherwise).
       const tick = getComputedStyle(input, '::before');
       const shown = tick.transform === 'none' || tick.transform === 'matrix(1, 0, 0, 1, 0, 0)';
-      if (tick.maskImage === 'none' && tick.webkitMaskImage === 'none') return 'no tick';
+      if (tick.maskImage === 'none' && tick.getPropertyValue('-webkit-mask-image') === 'none')
+        return 'no tick';
       return shown === ticked
         ? 'drawn in the theme'
         : `tick ${shown ? 'shown' : 'hidden'} when ${ticked ? 'ticked' : 'not'}`;
