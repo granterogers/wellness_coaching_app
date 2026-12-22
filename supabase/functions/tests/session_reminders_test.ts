@@ -56,7 +56,7 @@ Deno.test('session-reminders emails a client their session’s 24-hour reminder,
       meeting_url: 'https://meet.example.test/session-reminders',
     }),
   });
-  const key = `session/${session.id}/session_24h/${ANA}`;
+  const key = `session/${session.id}/session_24h/${ANA}/${start.getTime()}`;
   try {
     await t.step('without the secret, or with GET: refused', async () => {
       const tries: Record<string, string>[] = [
