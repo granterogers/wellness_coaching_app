@@ -438,7 +438,14 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] Programmes: `lock_open_link` takes the link before the profile's key share, the reverse of an
       account deletion; a programme insert racing the deletion could deadlock (40P01, retried).
       Lock the profile first as `lock_link_for_session` does
-- [ ] Phase 6.6 ICS feed (hashed token); 6.7 session reminders (push + email)
+- [x] Phase 6.6a ICS feed back end: `calendar_feeds` (the token's SHA-256 only), the client's
+      `create_my_calendar_feed` / `revoke_my_calendar_feed` / `my_calendar_feed`, `calendar_feed` for
+      the `ics` function (no JWT; `Cache-Control: private, max-age=900`); migration
+      `20270110000000_calendar_feed.sql`, pgTAP 047, Deno unit and integration tests
+- [ ] Phase 6.6b: Me's calendar feed (turn on, copy or subscribe, new link, turn off)
+- [ ] Phase 6.7 session reminders (push + email)
+- Before go-live (ICS): deploy `ics` (JWT verification off, from `config.jsonc`); subscribe to a feed
+  from Apple Calendar, Google Calendar and Outlook and check a moved session moves
 - [ ] Integration tests use seed clients (Nuno, Lucía, Priya) and leave Nuno without an active
       programme and Lucía without voice-note consent locally: give them a dedicated fixture client
       (needs a `docs/TEST_CHANGES.md` entry)

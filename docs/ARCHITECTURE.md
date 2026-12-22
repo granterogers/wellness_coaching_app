@@ -36,7 +36,8 @@ src/
   `claim_reminders`, logging each before it is sent), `session-reminders`,
   `calendly-webhook` (HMAC over the raw body with our signing key; Postgres applies each booking through
   `calendly_apply`), `sync-calendly` (cron secret; every 30 minutes, the coach's Calendly token, the next
-  60 days, the webhook subscription kept alive, and the bookings the app cancelled cancelled in Calendly), `ics` (hashed token), `purge-voice-notes` (cron
+  60 days, the webhook subscription kept alive, and the bookings the app cancelled cancelled in Calendly), `ics` (no JWT: the client's calendar feed by its token, of which Postgres keeps only the SHA-256;
+  the service key only for `calendar_feed`), `purge-voice-notes` (cron
   secret; voice notes after a withdrawn consent), `voice-note-url` (Postgres names the file via
   `voice_note_to_play` with the coach's JWT; service key only to sign it, ≤ 600 s, and to count usage). The coach has
   no direct read on voice-note files. Every function counts its calls (and invite-client its

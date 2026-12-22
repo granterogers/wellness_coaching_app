@@ -484,6 +484,10 @@
     "sync-calendly": {
       "verify_jwt": false,
     },
+    // ics: a calendar app subscribing to a client's feed sends no JWT; the feed's token is the key.
+    "ics": {
+      "verify_jwt": false,
+    },
   },
 
   "analytics": {
