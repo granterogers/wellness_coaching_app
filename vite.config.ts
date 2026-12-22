@@ -4,7 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import type { Plugin } from 'vite';
 import { fileURLToPath, URL } from 'node:url';
-import { headersFile } from './scripts/headers.ts';
+import { headersFile, headersHash } from './scripts/headers.ts';
 
 /** Writes dist/.vite/chunk-modules.json (chunk file → source modules) for the bundle check. */
 function chunkModules(): Plugin {
@@ -30,6 +30,18 @@ function pagesHeaders(): Plugin {
     apply: 'build',
     configResolved(config) {
       supabaseUrl = String(config.env.VITE_SUPABASE_URL ?? '');
+    },
+    // The shell carries the headers' hash, so a change to them alone changes index.html, and with it
+    // the service worker's precache (installed apps serve the shell, headers and all, from there).
+    transformIndexHtml() {
+      if (!supabaseUrl) return [];
+      return [
+        {
+          tag: 'meta',
+          attrs: { name: 'gr-headers', content: headersHash({ supabaseUrl }) },
+          injectTo: 'head',
+        },
+      ];
     },
     generateBundle() {
       if (!supabaseUrl) this.error('VITE_SUPABASE_URL is not set: the CSP needs it');

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { coachSession, openSignedIn, routeCoach } from './coach';
@@ -5,15 +6,27 @@ import { BACKEND, routeTodayReads, signIn } from './session';
 import { parseHeadersFile } from '../scripts/headers.ts';
 
 // The Content Security Policy and the other headers Cloudflare Pages serves from dist/_headers
-// (scripts/headers.ts), applied here to every page the app opens: `vite preview` doesn't read
-// _headers, so each navigation gets them from the built file. Any violation fails the test, so a
-// library that injects an inline style or script, or a call to an origin the policy doesn't name,
-// is caught before it ships.
+// (scripts/headers.ts), applied here as Pages applies them: `vite preview` doesn't read _headers, so
+// every response from the app's origin gets the `/*` headers from the built file (the service
+// worker's script and the shell it precaches included). Any violation fails the test, so a library
+// that injects an inline script or style attribute, or a call to an origin the policy doesn't name, is
+// caught before it ships.
 
-const rules = parseHeadersFile(readFileSync(new URL('../dist/_headers', import.meta.url), 'utf8'));
+const headersText = readFileSync(new URL('../dist/_headers', import.meta.url), 'utf8');
+const rules = parseHeadersFile(headersText);
 const pageHeaders = Object.fromEntries(rules.get('/*') ?? []);
 
+/** Whether an inline script runs on the page (it must not, under the policy). */
+const inlineScriptRuns = (page: Page) =>
+  page.evaluate(() => {
+    const s = document.createElement('script');
+    s.textContent = 'window.__ran = true';
+    document.head.append(s);
+    return (window as unknown as { __ran?: boolean }).__ran === true;
+  });
+
 async function underPolicy(page: Page): Promise<() => Promise<string[]>> {
+  const origin = new URL(test.info().project.use.baseURL ?? 'http://localhost:4173').origin;
   await page.addInitScript(() => {
     const seen: string[] = [];
     (window as unknown as { __csp: string[] }).__csp = seen;
@@ -21,11 +34,9 @@ async function underPolicy(page: Page): Promise<() => Promise<string[]>> {
       seen.push(`${e.effectiveDirective} ${e.blockedURI}`);
     });
   });
-  await page.route('**/*', async (route) => {
-    const request = route.request();
-    if (!request.isNavigationRequest() || !request.url().startsWith('http://localhost:4173')) {
-      return route.fallback();
-    }
+  // On the context, so the service worker's own requests (its script, the shell it precaches) get
+  // the headers too: page.route doesn't see requests a service worker answers or makes.
+  await page.context().route(`${origin}/**`, async (route) => {
     const response = await route.fetch();
     await route.fulfill({ response, headers: { ...response.headers(), ...pageHeaders } });
   });
@@ -51,6 +62,10 @@ test.describe('under the deployed headers', () => {
     expect(pageHeaders['x-content-type-options']).toBe('nosniff');
     expect(rules.get('/assets/*')?.get('cache-control')).toContain('immutable');
     expect(rules.get('/sw.js')?.get('cache-control')).toBe('no-cache');
+    // The shell names the headers' hash, so a change to them alone updates the service worker.
+    const hash = createHash('sha256').update(headersText).digest('hex').slice(0, 16);
+    const shell = readFileSync(new URL('../dist/index.html', import.meta.url), 'utf8');
+    expect(shell).toContain(`<meta name="gr-headers" content="${hash}">`);
   });
 
   test('the check sees a violation when there is one (inline script and style attribute refused) @core', async ({
@@ -59,14 +74,10 @@ test.describe('under the deployed headers', () => {
     const violations = await underPolicy(page);
     await page.goto('/styleguide');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    const ran = await page.evaluate(() => {
-      const s = document.createElement('script');
-      s.textContent = 'window.__ran = true';
-      document.head.append(s);
+    expect(await inlineScriptRuns(page)).toBe(false);
+    await page.evaluate(() => {
       document.body.setAttribute('style', 'outline: 1px solid');
-      return (window as unknown as { __ran?: boolean }).__ran === true;
     });
-    expect(ran).toBe(false);
     await expect
       .poll(violations)
       .toEqual(expect.arrayContaining([expect.stringMatching(/^script-src-elem /)]));
@@ -75,15 +86,16 @@ test.describe('under the deployed headers', () => {
       .toEqual(expect.arrayContaining([expect.stringMatching(/^style-src-attr /)]));
   });
 
-  test('the styleguide, every component in every state, runs with no violation @core', async ({ page }) => {
+  test('the styleguide (the design system, scrolled to the end) runs with no violation @core', async ({
+    page,
+  }) => {
     const violations = await underPolicy(page);
     await page.goto('/styleguide');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    // Down to the end, so everything lazily shown has rendered.
     await page.evaluate(() => {
       window.scrollTo(0, document.body.scrollHeight);
     });
-    await page.waitForTimeout(500);
+    await expect.poll(() => page.evaluate(() => window.scrollY > 0)).toBe(true);
     expect(await violations()).toEqual([]);
   });
 
@@ -144,7 +156,7 @@ test.describe('under the deployed headers', () => {
 });
 
 test.describe('with the service worker', () => {
-  test('the service worker registers and controls the page under the policy @chromium-only', async ({
+  test('the page the service worker serves runs under the policy too @core @chromium-only', async ({
     page,
   }) => {
     const violations = await underPolicy(page);
@@ -152,6 +164,10 @@ test.describe('with the service worker', () => {
     await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
     await page.reload();
     await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     expect(await violations()).toEqual([]);
+    // The shell came from the worker's precache: the policy came with it, so an inline script is
+    // refused (a page served without the headers would run it).
+    expect(await inlineScriptRuns(page)).toBe(false);
   });
 });

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { contentSecurityPolicy, headersFile, parseHeadersFile, supabaseOrigins } from './headers';
+import {
+  contentSecurityPolicy,
+  headersFile,
+  headersHash,
+  parseHeadersFile,
+  supabaseOrigins,
+} from './headers';
 
 const PROD = 'https://abcdefghijklmnop.supabase.co';
 
@@ -7,7 +13,9 @@ describe('the Pages headers', () => {
   it("names the build's own Supabase project, never a wildcard", () => {
     const csp = contentSecurityPolicy({ supabaseUrl: `${PROD}/` });
     expect(csp).toContain(`connect-src 'self' ${PROD} wss://abcdefghijklmnop.supabase.co;`);
-    expect(csp).toContain(`media-src 'self' blob: ${PROD};`);
+    expect(csp).toContain(`media-src 'self' ${PROD};`);
+    expect(csp).toContain("img-src 'self' data:;");
+    expect(csp).not.toContain('blob:');
     expect(csp).not.toContain('*');
     expect(csp).toContain('upgrade-insecure-requests');
   });
@@ -36,14 +44,7 @@ describe('the Pages headers', () => {
 
   it('writes a file Pages reads: the page headers on every path, caching per path', () => {
     const rules = parseHeadersFile(headersFile({ supabaseUrl: PROD }));
-    expect([...rules.keys()]).toEqual([
-      '/*',
-      '/assets/*',
-      '/',
-      '/index.html',
-      '/sw.js',
-      '/manifest.webmanifest',
-    ]);
+    expect([...rules.keys()]).toEqual(['/*', '/assets/*', '/', '/sw.js', '/manifest.webmanifest']);
     const all = rules.get('/*');
     expect(all?.get('content-security-policy')).toBe(contentSecurityPolicy({ supabaseUrl: PROD }));
     expect(all?.get('permissions-policy')).toMatch(/^microphone=\(self\), camera=\(\)/);
@@ -52,9 +53,16 @@ describe('the Pages headers', () => {
     // Cache-Control on /* would be joined with each path's own value, so only the paths carry it.
     expect(all?.has('cache-control')).toBe(false);
     expect(rules.get('/assets/*')?.get('cache-control')).toBe('public, max-age=31536000, immutable');
-    for (const path of ['/', '/index.html', '/sw.js', '/manifest.webmanifest']) {
+    for (const path of ['/', '/sw.js', '/manifest.webmanifest']) {
       expect(rules.get(path)?.get('cache-control')).toBe('no-cache');
     }
+  });
+
+  it("changes the shell's hash whenever the headers change", () => {
+    const a = headersHash({ supabaseUrl: PROD });
+    expect(a).toMatch(/^[0-9a-f]{16}$/);
+    expect(headersHash({ supabaseUrl: PROD })).toBe(a);
+    expect(headersHash({ supabaseUrl: 'https://qrstuvwxyzabcdef.supabase.co' })).not.toBe(a);
   });
 
   it('refuses a header line before any path', () => {
