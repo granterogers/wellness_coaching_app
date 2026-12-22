@@ -23,7 +23,7 @@ export function UpdatePrompt() {
     };
   }, []);
   return (
-    <div className="snackbar-slot update-slot" role="status">
+    <div className="snackbar-slot update-slot" aria-live="polite">
       {apply && (
         <div className="snackbar">
           <span>{t('update.ready')}</span>

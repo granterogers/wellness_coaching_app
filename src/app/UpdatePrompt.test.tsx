@@ -13,7 +13,7 @@ describe('UpdatePrompt', () => {
     act(() => {
       announceUpdate(apply);
     });
-    expect(screen.getByRole('status')).toHaveTextContent(/fresh version|versión nueva/i);
+    expect(screen.getByText(/fresh version|versión nueva/i)).toBeVisible();
     const refresh = screen.getByRole('button', { name: /refresh|actualizar/i });
     await userEvent.click(refresh);
     await userEvent.click(refresh);
