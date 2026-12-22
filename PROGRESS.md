@@ -435,9 +435,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
   timestamp would be refused after 5 minutes). Then end a test client's coaching with a Calendly
   booking to come and check the next sync cancels it in Calendly (`invitees_counter` and the
   cancellation call are also written from the docs) and the webhook that follows changes nothing
-- [ ] Programmes: `lock_open_link` takes the link before the profile's key share, the reverse of an
-      account deletion; a programme insert racing the deletion could deadlock (40P01, retried).
-      Lock the profile first as `lock_link_for_session` does
+- [x] Programmes: `lock_open_link` now locks the client's profile (key share) before the open link,
+      the order an account deletion takes them in, so a programme saved during a deletion can't
+      deadlock (`20270116000000_lock_open_link_order.sql`, pgTAP 054 reads the row locks)
 - [x] Phase 6.6a ICS feed back end: `calendar_feeds` (the token's SHA-256 only), the client's
       `create_my_calendar_feed` / `revoke_my_calendar_feed` / `my_calendar_feed`, `calendar_feed` for
       the `ics` function (no JWT; `Cache-Control: private, max-age=900`); migration
