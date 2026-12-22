@@ -1446,3 +1446,18 @@ differ, and a `*.supabase.co` wildcard would let injected code send data to any 
       page served without the headers would fail it (`@chromium-only`).
   - A control shows the check catches an inline script and a style attribute.
   - The release's smoke test is to check the deployed headers (PROGRESS: not built yet).
+
+## 2026-12-22: Privacy document and processor facts
+
+`docs/PRIVACY.md` (brief §15). Facts checked on 2026-12-22:
+
+- Resend keeps account data, email metadata and logs in the USA whichever sending region is chosen.
+  Its DPA is pre-signed for every account; transfers rest on the Data Privacy Framework (UK Extension)
+  and SCCs. So the app's emails carry no health data (they never have), and the notice names the USA.
+- Calendly's DPA (effective 2026-06-01) relies on the Data Privacy Framework, then SCCs with the UK
+  Addendum. A signed copy is on request.
+- Supabase offers a signed DPA through a PandaDoc request; whether the free plan qualifies is for the
+  coach to ask.
+- ICO fee tier 1: £52 a year (£5 off by Direct Debit).
+- An EU representative (Article 27) depends on whether the coach offers coaching to people in the
+  EU; the checklist asks the coach to take advice, as a representative service costs money (rule 7).
