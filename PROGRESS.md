@@ -461,6 +461,19 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] Integration tests use seed clients (Nuno, Lucía, Priya) and leave Nuno without an active
       programme and Lucía without voice-note consent locally: give them a dedicated fixture client
       (needs a `docs/TEST_CHANGES.md` entry)
+- [x] Phase 7 (load test finding): the select policies on `programme_items` and the client's on
+      `practices` called a helper per programme item in the database, so Today's `todays_items` took
+      ~125 ms with 1,500 items and grew with the whole practice. They now test membership of the
+      caller's own programmes / practices (`app.coach_programmes`, `app.client_programmes`,
+      `app.client_practices`; `client_sees_programme` asks the same set): ~7 ms, same rows (pgTAP
+      `049` checks the sets against the rules for every person at both AALs, across coaches and link
+      states, and reads the tables as the API does)
+- [ ] 030's oracle lets a client read a programme whatever its link (it checks only owner and not
+      draft), and no fixture has a published programme under a withdrawn or deleted link: add the
+      link test and such a fixture (049 and 018 cover it today)
+- [ ] Coach-side select policies that call a helper per row (e.g. `completions_select_coach` →
+      `app.coach_reads_health`): give them the same set treatment if the coach area slows as
+      completions grow
       Carried in from Phase 3 decisions:
 
 - [ ] Me: sign-out button + e2e that seeds IndexedDB, Cache Storage and localStorage and asserts
