@@ -423,7 +423,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Phase 6.5c: a Calendly session the app cancels (coaching ended, an invite withdrawn or deleted)
       is cancelled in Calendly by the next sync that lists it (within 60 days, 10 a run; `20270109000000_calendly_cancel.sql`, pgTAP 046, Deno
       tests): only while Calendly still has it active with its one invitee. A deleted account's
-      bookings are not cancelled (they're forgotten; the coach cancels in Calendly)
+      bookings still to come are cancelled too (2026-12-22, `20270117000000_calendly_forgotten_cancel.sql`,
+      pgTAP 055; unmatched ones are forgotten, not cancelled)
 - Before go-live (Calendly): deploy `calendly-webhook` and `sync-calendly`; Supabase secrets
   `CALENDLY_TOKEN` (the coach's personal access token, with users:read, event_types:read,
   webhooks:read, webhooks:write, scheduled_events:read and scheduled_events:write if Calendly asks
