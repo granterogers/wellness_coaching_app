@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import type { Plugin } from 'vite';
 import { fileURLToPath, URL } from 'node:url';
+import { headersFile } from './scripts/headers.ts';
 
 /** Writes dist/.vite/chunk-modules.json (chunk file → source modules) for the bundle check. */
 function chunkModules(): Plugin {
@@ -21,12 +22,29 @@ function chunkModules(): Plugin {
   };
 }
 
+/** Writes dist/_headers for Cloudflare Pages, with the build's Supabase origin in the CSP. */
+function pagesHeaders(): Plugin {
+  let supabaseUrl = '';
+  return {
+    name: 'gr-pages-headers',
+    apply: 'build',
+    configResolved(config) {
+      supabaseUrl = String(config.env.VITE_SUPABASE_URL ?? '');
+    },
+    generateBundle() {
+      if (!supabaseUrl) this.error('VITE_SUPABASE_URL is not set: the CSP needs it');
+      this.emitFile({ type: 'asset', fileName: '_headers', source: headersFile({ supabaseUrl }) });
+    },
+  };
+}
+
 export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   build: { sourcemap: false, target: 'es2022', manifest: true },
   plugins: [
     react(),
     chunkModules(),
+    pagesHeaders(),
     tailwindcss(),
     VitePWA({
       strategies: 'injectManifest',

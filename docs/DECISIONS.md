@@ -1299,3 +1299,54 @@ brief names.
   (`coach_client_summary` reads the clock; the flags' rules are the shared half, and 030 covers who may
   read what), the client's own write path for rest days and reflections (030, 040), session reminders
   and Calendly (their own claim tests), and the Edge Functions' sending (their integration tests).
+
+## 2026-12-22: Pages headers and the Content Security Policy
+
+Brief §12. `public/_headers` never existed. The build now writes `dist/_headers` (`scripts/headers.ts`,
+via a Vite plugin), because the policy names the build's own Supabase origin: staging and production
+differ, and a `*.supabase.co` wildcard would let injected code send data to any Supabase project.
+
+- **Policy.**
+  - `default-src`, `script-src`, fonts, workers and the manifest: `'self'`.
+  - Network: `'self'` plus the project's HTTPS and WSS origins. Voice notes play from its signed URLs.
+  - Images may also be `data:` (the coach's sign-in QR code) and `blob:`; media `blob:` (a recording
+    before it's saved).
+  - No frames either way (`frame-src`/`frame-ancestors 'none'`, plus `X-Frame-Options: DENY`).
+  - `object-src`/`base-uri 'none'`, `form-action 'self'`.
+  - `upgrade-insecure-requests` whenever Supabase is HTTPS.
+  - A build pointing at plain-HTTP Supabase anywhere but localhost fails.
+- **Calendly needs no entry.** The brief says to allow Calendly, but the app reaches it only by links
+  that open a new tab, and the server does the rest. If Calendly is ever embedded, `frame-src` gets
+  its origin then.
+- **Inline `<style>` elements are allowed (`style-src-elem 'self' 'unsafe-inline'`); style attributes
+  (`style-src-attr 'none'`) and inline scripts are not.**
+  - The e2e test found two libraries that add a `<style>` element at run time:
+    - vaul, the sheets' slide (a fixed stylesheet);
+    - react-remove-scroll-bar, the dialogs' scroll lock, whose padding is measured, so no hash can
+      name it.
+  - Refusing them would leave sheets unanimated and the page scrolling behind modals.
+  - CSS injection needs an HTML-injection bug first; React escapes output and the app sets no raw
+    HTML. Scripts stay strictly `'self'`.
+  - Browsers without `style-src-elem` (Safari before 15.4) fall back to `style-src 'self'` and lose
+    only those two stylesheets.
+- **Other headers.**
+  - `Referrer-Policy: no-referrer`.
+  - `X-Content-Type-Options: nosniff`.
+  - `Permissions-Policy`: microphone for the app itself; camera, geolocation, payment, USB, screen
+    capture and topics off.
+  - `Cross-Origin-Opener-Policy: same-origin`.
+  - `Strict-Transport-Security` for a year (no preload: that is hard to undo).
+- **Caching.** Hashed `/assets/*` for a year, immutable. `/`, `/index.html`, `/sw.js` and the manifest
+  are `no-cache`. Pages joins values when two rules match, so `/*` carries no `Cache-Control`. Fonts
+  and icons keep Pages' default, as their names aren't hashed.
+- **Tests.**
+  - `scripts/headers.test.ts` covers the generator.
+  - `e2e/headers.spec.ts` (`@core`, all projects) applies the built file's headers to every navigation
+    (`vite preview` doesn't read `_headers`) and fails on any violation on:
+    - the styleguide;
+    - Today, its practice sheet and a toast;
+    - Week, Sessions and Me;
+    - the coach area;
+    - with the service worker registered (`@chromium-only`).
+  - A control shows the check catches an inline script and a style attribute.
+  - The production smoke test (release workflow) will check the deployed headers.

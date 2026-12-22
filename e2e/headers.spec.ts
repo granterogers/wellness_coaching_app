@@ -1,0 +1,157 @@
+import { readFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+import { coachSession, openSignedIn, routeCoach } from './coach';
+import { BACKEND, routeTodayReads, signIn } from './session';
+import { parseHeadersFile } from '../scripts/headers.ts';
+
+// The Content Security Policy and the other headers Cloudflare Pages serves from dist/_headers
+// (scripts/headers.ts), applied here to every page the app opens: `vite preview` doesn't read
+// _headers, so each navigation gets them from the built file. Any violation fails the test, so a
+// library that injects an inline style or script, or a call to an origin the policy doesn't name,
+// is caught before it ships.
+
+const rules = parseHeadersFile(readFileSync(new URL('../dist/_headers', import.meta.url), 'utf8'));
+const pageHeaders = Object.fromEntries(rules.get('/*') ?? []);
+
+async function underPolicy(page: Page): Promise<() => Promise<string[]>> {
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    (window as unknown as { __csp: string[] }).__csp = seen;
+    document.addEventListener('securitypolicyviolation', (e) => {
+      seen.push(`${e.effectiveDirective} ${e.blockedURI}`);
+    });
+  });
+  await page.route('**/*', async (route) => {
+    const request = route.request();
+    if (!request.isNavigationRequest() || !request.url().startsWith('http://localhost:4173')) {
+      return route.fallback();
+    }
+    const response = await route.fetch();
+    await route.fulfill({ response, headers: { ...response.headers(), ...pageHeaders } });
+  });
+  return () => page.evaluate(() => (window as unknown as { __csp: string[] }).__csp);
+}
+
+test.describe('under the deployed headers', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('the built _headers holds the policy and the other headers @core', () => {
+    const csp = pageHeaders['content-security-policy'] ?? '';
+    expect(csp).toContain("script-src 'self'");
+    expect(csp).toContain("style-src 'self'");
+    expect(csp).toContain(`connect-src 'self' ${BACKEND} ws://127.0.0.1:54321`);
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).toContain("style-src-attr 'none'");
+    expect(csp).not.toContain('unsafe-eval');
+    // Only inline <style> elements are allowed (vaul and the scroll lock add them): never scripts.
+    expect(csp.split('; ').filter((d) => d.includes('unsafe-inline'))).toEqual([
+      "style-src-elem 'self' 'unsafe-inline'",
+    ]);
+    expect(pageHeaders['permissions-policy']).toContain('microphone=(self)');
+    expect(pageHeaders['x-content-type-options']).toBe('nosniff');
+    expect(rules.get('/assets/*')?.get('cache-control')).toContain('immutable');
+    expect(rules.get('/sw.js')?.get('cache-control')).toBe('no-cache');
+  });
+
+  test('the check sees a violation when there is one (inline script and style attribute refused) @core', async ({
+    page,
+  }) => {
+    const violations = await underPolicy(page);
+    await page.goto('/styleguide');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    const ran = await page.evaluate(() => {
+      const s = document.createElement('script');
+      s.textContent = 'window.__ran = true';
+      document.head.append(s);
+      document.body.setAttribute('style', 'outline: 1px solid');
+      return (window as unknown as { __ran?: boolean }).__ran === true;
+    });
+    expect(ran).toBe(false);
+    await expect
+      .poll(violations)
+      .toEqual(expect.arrayContaining([expect.stringMatching(/^script-src-elem /)]));
+    await expect
+      .poll(violations)
+      .toEqual(expect.arrayContaining([expect.stringMatching(/^style-src-attr /)]));
+  });
+
+  test('the styleguide, every component in every state, runs with no violation @core', async ({ page }) => {
+    const violations = await underPolicy(page);
+    await page.goto('/styleguide');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    // Down to the end, so everything lazily shown has rendered.
+    await page.evaluate(() => {
+      window.scrollTo(0, document.body.scrollHeight);
+    });
+    await page.waitForTimeout(500);
+    expect(await violations()).toEqual([]);
+  });
+
+  test('Today, its practice sheet and a toast run with no violation @core', async ({ page }) => {
+    const violations = await underPolicy(page);
+    await signIn(page);
+    await routeTodayReads(page);
+    const item = {
+      item_id: 'a',
+      programme_id: 'p1',
+      practice_id: 'pr-a',
+      type: 'breathwork',
+      title_en: 'Box breathing',
+      title_es: 'Respiración cuadrada',
+      instructions_en: 'Breathe in for four, hold for four.',
+      instructions_es: 'Inhala en cuatro, sostén en cuatro.',
+      duration_min: 5,
+      media_url: null,
+      time_of_day: 'morning',
+      sort_order: 1,
+      cadence: 'daily',
+      status: null,
+      rest_day: false,
+    };
+    const ok = (body: unknown) => ({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(body),
+    });
+    await page.route(`${BACKEND}/rest/v1/rpc/todays_items`, (r) => r.fulfill(ok([item])));
+    await page.route(`${BACKEND}/rest/v1/rpc/record_completion`, (r) => r.fulfill(ok({})));
+    await page.route(`${BACKEND}/rest/v1/completions*`, (r) => r.fulfill(ok({ id: 7 })));
+    await page.route(`${BACKEND}/rest/v1/feedback*`, (r) => r.fulfill(ok({})));
+    await page.goto('/today');
+    await page
+      .getByRole('button', { name: /Box breathing/ })
+      .filter({ has: page.locator('.practice-title') })
+      .click();
+    const sheet = page.getByRole('dialog', { name: 'How do you feel?' });
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole('button', { name: 'Steady' }).click();
+    await expect(sheet).toBeHidden();
+    await expect(page.getByRole('status').filter({ hasText: 'Marked as done' })).toBeVisible();
+    for (const tab of ['Week', 'Sessions', 'Me']) {
+      await page.getByRole('link', { name: tab }).click();
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    }
+    expect(await violations()).toEqual([]);
+  });
+
+  test('the coach area (its lazy chunk and styles) runs with no violation @core', async ({ page }) => {
+    const violations = await underPolicy(page);
+    await routeCoach(page, { factors: [{ id: 'f1', factor_type: 'totp', status: 'verified' }] });
+    await openSignedIn(page, coachSession('aal2', [{ id: 'f1', factor_type: 'totp', status: 'verified' }]));
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    expect(await violations()).toEqual([]);
+  });
+});
+
+test.describe('with the service worker', () => {
+  test('the service worker registers and controls the page under the policy @chromium-only', async ({
+    page,
+  }) => {
+    const violations = await underPolicy(page);
+    await page.goto('/styleguide');
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+    await page.reload();
+    await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+    expect(await violations()).toEqual([]);
+  });
+});

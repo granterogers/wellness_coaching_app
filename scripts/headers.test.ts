@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { contentSecurityPolicy, headersFile, parseHeadersFile, supabaseOrigins } from './headers';
+
+const PROD = 'https://abcdefghijklmnop.supabase.co';
+
+describe('the Pages headers', () => {
+  it("names the build's own Supabase project, never a wildcard", () => {
+    const csp = contentSecurityPolicy({ supabaseUrl: `${PROD}/` });
+    expect(csp).toContain(`connect-src 'self' ${PROD} wss://abcdefghijklmnop.supabase.co;`);
+    expect(csp).toContain(`media-src 'self' blob: ${PROD};`);
+    expect(csp).not.toContain('*');
+    expect(csp).toContain('upgrade-insecure-requests');
+  });
+
+  it('keeps scripts to the app, and allows inline style elements only', () => {
+    const directives = contentSecurityPolicy({ supabaseUrl: PROD }).split('; ');
+    expect(directives).toContain("script-src 'self'");
+    expect(directives).toContain("style-src-attr 'none'");
+    expect(directives.filter((d) => d.includes('unsafe'))).toEqual(["style-src-elem 'self' 'unsafe-inline'"]);
+    expect(directives).toContain("frame-ancestors 'none'");
+    expect(directives).toContain("object-src 'none'");
+  });
+
+  it('allows plain http only for local Supabase, and nothing but http(s)', () => {
+    expect(supabaseOrigins('http://127.0.0.1:54321')).toEqual({
+      http: 'http://127.0.0.1:54321',
+      ws: 'ws://127.0.0.1:54321',
+    });
+    expect(contentSecurityPolicy({ supabaseUrl: 'http://localhost:54321' })).not.toContain(
+      'upgrade-insecure',
+    );
+    expect(() => supabaseOrigins('http://abcdefghijklmnop.supabase.co')).toThrow(/https/);
+    expect(() => supabaseOrigins('ftp://example.test')).toThrow();
+    expect(() => supabaseOrigins('not a url')).toThrow();
+  });
+
+  it('writes a file Pages reads: the page headers on every path, caching per path', () => {
+    const rules = parseHeadersFile(headersFile({ supabaseUrl: PROD }));
+    expect([...rules.keys()]).toEqual([
+      '/*',
+      '/assets/*',
+      '/',
+      '/index.html',
+      '/sw.js',
+      '/manifest.webmanifest',
+    ]);
+    const all = rules.get('/*');
+    expect(all?.get('content-security-policy')).toBe(contentSecurityPolicy({ supabaseUrl: PROD }));
+    expect(all?.get('permissions-policy')).toMatch(/^microphone=\(self\), camera=\(\)/);
+    expect(all?.get('referrer-policy')).toBe('no-referrer');
+    expect(all?.get('x-content-type-options')).toBe('nosniff');
+    // Cache-Control on /* would be joined with each path's own value, so only the paths carry it.
+    expect(all?.has('cache-control')).toBe(false);
+    expect(rules.get('/assets/*')?.get('cache-control')).toBe('public, max-age=31536000, immutable');
+    for (const path of ['/', '/index.html', '/sw.js', '/manifest.webmanifest']) {
+      expect(rules.get(path)?.get('cache-control')).toBe('no-cache');
+    }
+  });
+
+  it('refuses a header line before any path', () => {
+    expect(() => parseHeadersFile('  X-A: b\n')).toThrow();
+  });
+});
