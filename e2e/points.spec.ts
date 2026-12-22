@@ -104,6 +104,8 @@ async function routeAll(page: Page, o: Options = {}) {
     json(200, { reminders_enabled: true, theme: 'system', ...settings }),
   );
   await page.route(`${BACKEND}/rest/v1/current_consents*`, json(200, []));
+  // Me's calendar section (no feed), so Me settles as it would against a real back end.
+  await page.route(`${BACKEND}/rest/v1/rpc/my_calendar_feed*`, json(200, null));
   await page.route(`${BACKEND}/rest/v1/reflections*`, json(200, []));
   await page.route(`${BACKEND}/rest/v1/rpc/progress_days`, async (route) => {
     const body = route.request().postDataJSON() as { from_date: string; to_date: string };

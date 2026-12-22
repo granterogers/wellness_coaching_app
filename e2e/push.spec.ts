@@ -41,6 +41,8 @@ async function routeMe(
     json(200, { reminders_enabled: remindersEnabled, theme: 'system' }),
   );
   await page.route(`${BACKEND}/rest/v1/current_consents*`, json(200, []));
+  // Me's calendar section (no feed), so Me settles as it would against a real back end.
+  await page.route(`${BACKEND}/rest/v1/rpc/my_calendar_feed*`, json(200, null));
   for (const name of ['save_push_subscription', 'forget_push_subscription'])
     await page.route(`${BACKEND}/rest/v1/rpc/${name}`, async (route) => {
       rpcs.push({

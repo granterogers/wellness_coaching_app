@@ -6,6 +6,7 @@ import { syncPreferences } from '@/app/preferences';
 import { UiGlyph, type UiGlyphName } from '@/ui/Glyph';
 import { Loading } from '@/app/Loading';
 import { useMe } from './me/data';
+import { loadCalendarFeed } from './calendar/load';
 import { useOnboarding } from './onboarding/data';
 
 const TABS: { path: string; key: 'today' | 'week' | 'sessions' | 'me'; glyph: UiGlyphName }[] = [
@@ -47,6 +48,19 @@ export function ClientShell() {
   useEffect(() => {
     // Loaded after the first screen: push code isn't needed to show it.
     void import('@/adapters/push').then((push) => push.syncPush(localUserId())).catch(() => undefined);
+  }, []);
+  // Me's calendar section, so Me finds it ready: after the page has loaded, so the first screen
+  // doesn't wait for it.
+  useEffect(() => {
+    const preload = () => void loadCalendarFeed();
+    if (document.readyState === 'complete') {
+      preload();
+      return;
+    }
+    window.addEventListener('load', preload, { once: true });
+    return () => {
+      window.removeEventListener('load', preload);
+    };
   }, []);
   // A client who hasn't onboarded goes there first; can't tell (offline): the app opens anyway.
   if (!settled && onboarding !== 'done' && onboarding !== 'unknown' && onboarding !== 'loading') {

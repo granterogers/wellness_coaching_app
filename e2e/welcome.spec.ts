@@ -40,6 +40,8 @@ async function newClient(
     withdrawn_at: c.granted ? null : '2026-12-16T09:00:00Z',
   }));
   await page.route(`${BACKEND}/rest/v1/current_consents*`, (route) => answer(200, current)(route));
+  // Me's calendar section (no feed), so Me settles as it would against a real back end.
+  await page.route(`${BACKEND}/rest/v1/rpc/my_calendar_feed*`, answer(200, null));
   await page.route(`${BACKEND}/rest/v1/consents*`, async (route) => {
     const row = route.request().postDataJSON() as Sent['consents'][number];
     sent.consents.push(row);
