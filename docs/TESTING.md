@@ -45,7 +45,9 @@ the repository owner applied them outside the Claude GitHub App (verified via th
 
 `heavy.yml` runs weekly and on demand; it is callable, so the release run can call it once the deploy
 jobs land. It runs Stryker on `src/shared` (`pnpm test:mutation`, which breaks below
-`mutation.minScore`) and k6 against local Supabase (`load/today.js` over `load/fixture.sql`):
+`mutation.minScore`) and k6 against local Supabase (`load/today.js` over `load/fixture.sql`). The
+90-day simulation is fast enough for the full lane: `supabase/tests/053_simulation_90d.sql` and
+`src/shared/simulation.test.ts` (DECISIONS 2026-12-22). The heavy lane's k6 run covers:
 
 - 500 clients with four weeks of history, under ten coaches;
 - 50 roster refreshes;
