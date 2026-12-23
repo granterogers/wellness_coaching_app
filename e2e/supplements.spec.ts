@@ -46,7 +46,8 @@ const supplement = (day: string, id: string, over: Record<string, unknown> = {})
   title_es: 'Glicinato de magnesio',
   note_en: 'About an hour before bed, with water.',
   note_es: 'Alrededor de una hora antes de dormir, con agua.',
-  amount: '200 mg',
+  amount_en: '200 mg',
+  amount_es: '200 mg',
   time_of_day: 'before_bed',
   taken: false,
   ...over,
@@ -65,7 +66,7 @@ const consent = (granted: boolean) => [
 type Sent = { method: string; path: string; body: unknown };
 
 /** Routes Today with one practice and two supplements, keeping what was taken. */
-async function routeToday(page: Page, { granted = true } = {}) {
+async function routeToday(page: Page, { granted = true, rest = false } = {}) {
   /** While set, ticks fail as if the device had no connection. */
   const net = { offline: false };
   const today = isoDay(new Date());
@@ -78,7 +79,7 @@ async function routeToday(page: Page, { granted = true } = {}) {
     `${BACKEND}/rest/v1/programmes*`,
     json(200, [{ starts_on: plusDays(today, -2), ends_on: plusDays(today, 80) }]),
   );
-  await page.route(`${BACKEND}/rest/v1/rpc/todays_items`, json(200, [PRACTICE]));
+  await page.route(`${BACKEND}/rest/v1/rpc/todays_items`, json(200, [{ ...PRACTICE, rest_day: rest }]));
   await page.route(`${BACKEND}/rest/v1/rpc/supplement_days`, async (route) => {
     const body = route.request().postDataJSON() as { from_date: string; to_date: string };
     const rows = [
@@ -87,7 +88,8 @@ async function routeToday(page: Page, { granted = true } = {}) {
         title_es: 'Vitamina D3',
         note_en: '',
         note_es: '',
-        amount: '1000 IU',
+        amount_en: '1000 IU',
+        amount_es: '1000 UI',
         time_of_day: 'with_food',
       }),
       supplement(body.from_date, 'mag'),
@@ -215,12 +217,60 @@ test.describe('Supplements on Today', () => {
     expect(sent).toEqual([]);
   });
 
+  test('on a rest day with sharing off, each says why it can’t be ticked', async ({ page }) => {
+    await routeToday(page, { granted: false, rest: true });
+    await page.goto('/today');
+    const mag = take(page, 'Magnesium glycinate');
+    await expect(mag).toHaveAttribute('aria-disabled', 'true');
+    await expect(mag).toHaveAccessibleDescription(/Ticks are paused while health-data sharing is off/);
+    await expect(take(page, 'Vitamin D3')).toHaveAccessibleDescription(/Ticks are paused/);
+  });
+
+  test('taken: the square lights with a one-off bloom, and the sheet can take it back', async ({ page }) => {
+    const { sent } = await routeToday(page);
+    await page.goto('/today');
+    const check = take(page, 'Magnesium glycinate').locator('.supplement-check');
+    await expect(check).not.toHaveAttribute('data-just-lit');
+    await take(page, 'Magnesium glycinate').click();
+    await expect(check).toHaveAttribute('data-taken', 'true');
+    await expect(check).toHaveAttribute('data-just-lit');
+    // The warm light stays; the bloom never loops.
+    expect(await check.evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe('none');
+    expect(await check.evaluate((el) => getComputedStyle(el).animationIterationCount)).toBe('1');
+    await page.waitForTimeout(600);
+    await group(page).getByRole('button', { name: 'About Magnesium glycinate' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Magnesium glycinate' });
+    await sheet.getByRole('button', { name: 'Mark as not taken' }).click();
+    await expect(sheet).toBeHidden();
+    await expect(take(page, 'Magnesium glycinate')).toHaveAttribute('aria-pressed', 'false');
+    await expect.poll(() => sent.some((s) => s.method === 'DELETE' && s.body === 'mag')).toBe(true);
+  });
+
+  test('each is its own card, lined up with the practice cards', async ({ page }) => {
+    await routeToday(page);
+    await page.goto('/today');
+    const practice = page.locator('.today-list .practice').first();
+    const point = page.locator('.today-list .practice-point').first();
+    const cards = group(page).locator('.supplement');
+    await expect(cards).toHaveCount(2);
+    const p = await practice.boundingBox();
+    const pt = await point.boundingBox();
+    const [a, b] = [await cards.nth(0).boundingBox(), await cards.nth(1).boundingBox()];
+    const sq = await cards.nth(0).locator('.supplement-check').boundingBox();
+    if (!p || !pt || !a || !b || !sq) throw new Error('not laid out');
+    // Same width and edge as a practice card, 12 px apart, the square on the point's column.
+    expect(Math.abs(a.x - p.x)).toBeLessThan(1);
+    expect(Math.abs(a.width - p.width)).toBeLessThan(1);
+    expect(Math.round(b.y - (a.y + a.height))).toBe(12);
+    expect(Math.abs(sq.x + sq.width / 2 - (pt.x + pt.width / 2))).toBeLessThan(1.5);
+  });
+
   test('in Spanish', async ({ page }) => {
     await routeToday(page);
     await page.goto('/today?lang=es');
     const grupo = page.getByRole('region', { name: 'Suplementos' });
     await expect(grupo.locator('.supplement-detail')).toHaveText([
-      '1000 IU · Con comida',
+      '1000 UI · Con comida',
       '200 mg · Antes de dormir',
     ]);
     await expect(

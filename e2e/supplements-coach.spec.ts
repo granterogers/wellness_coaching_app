@@ -78,7 +78,8 @@ type Supplement = {
   title_es: string;
   instructions_en: string;
   instructions_es: string;
-  amount: string;
+  amount_en: string;
+  amount_es: string;
   archived_at: string | null;
   programme_items: { id: string }[];
 };
@@ -90,7 +91,8 @@ const SUPPLEMENTS: Supplement[] = [
     title_es: 'Glicinato de magnesio',
     instructions_en: 'An hour before bed.',
     instructions_es: 'Una hora antes de dormir.',
-    amount: '200 mg',
+    amount_en: '200 mg',
+    amount_es: '200 mg',
     archived_at: null,
     programme_items: [{ id: 'i-mag' }],
   },
@@ -101,7 +103,8 @@ const SUPPLEMENTS: Supplement[] = [
     title_es: 'Vitamina D3',
     instructions_en: '',
     instructions_es: '',
-    amount: '1000 IU',
+    amount_en: '1000 IU',
+    amount_es: '1000 UI',
     archived_at: null,
     programme_items: [],
   },
@@ -118,7 +121,8 @@ type Item = {
   sort_order: number;
   valid_from: string;
   valid_to: string | null;
-  amount: string | null;
+  amount_en: string | null;
+  amount_es: string | null;
   practices: { type: string };
 };
 
@@ -134,7 +138,8 @@ const ITEMS: Item[] = [
     sort_order: 0,
     valid_from: date(-20),
     valid_to: null,
-    amount: null,
+    amount_en: null,
+    amount_es: null,
     practices: { type: 'yoga' },
   },
   {
@@ -148,16 +153,25 @@ const ITEMS: Item[] = [
     sort_order: 0,
     valid_from: date(-20),
     valid_to: null,
-    amount: '200 mg',
+    amount_en: '200 mg',
+    amount_es: '200 mg',
     practices: { type: 'supplement' },
   },
 ];
 
 type Write = { path: string; body: unknown };
 
-async function open(page: Page, path = PATH) {
+/** A draft for next week holding a supplement only (no practice). */
+const DRAFT_ITEM: Item = {
+  ...(ITEMS[1] as Item),
+  id: 'i-draft-mag',
+  programme_id: 'prog-draft',
+  valid_from: date(7),
+};
+
+async function open(page: Page, path = PATH, { draft = false } = {}) {
   const state = {
-    items: ITEMS.map((i) => ({ ...i })),
+    items: [...ITEMS, ...(draft ? [DRAFT_ITEM] : [])].map((i) => ({ ...i })),
     supplements: SUPPLEMENTS.map((s) => ({ ...s })),
     writes: [] as Write[],
   };
@@ -193,8 +207,20 @@ async function open(page: Page, path = PATH) {
         starts_on: date(-20),
         ends_on: date(40),
         status: 'active',
-        programme_items: state.items,
+        programme_items: state.items.filter((i) => i.programme_id === 'prog-live'),
       },
+      ...(draft
+        ? [
+            {
+              id: 'prog-draft',
+              title: 'Next steps',
+              starts_on: date(7),
+              ends_on: date(60),
+              status: 'draft',
+              programme_items: state.items.filter((i) => i.programme_id === 'prog-draft'),
+            },
+          ]
+        : []),
     ])(route),
   );
   await page.route(`${BACKEND}/rest/v1/programme_items*`, async (route) => {
@@ -207,7 +233,8 @@ async function open(page: Page, path = PATH) {
     const a = route.request().postDataJSON() as {
       item: string;
       new_id: string;
-      amount?: string;
+      amount_en?: string;
+      amount_es?: string;
       time_of_day: string;
       cadence: string;
       days_of_week: number[] | null;
@@ -220,7 +247,8 @@ async function open(page: Page, path = PATH) {
       state.items.push({
         ...old,
         id: a.new_id,
-        amount: a.amount ?? old.amount,
+        amount_en: a.amount_en ?? old.amount_en,
+        amount_es: a.amount_es ?? old.amount_es,
         time_of_day: a.time_of_day,
         cadence: a.cadence,
         days_of_week: a.days_of_week,
@@ -252,7 +280,8 @@ async function open(page: Page, path = PATH) {
         title_es: 'Glicinato de magnesio',
         note_en: '',
         note_es: '',
-        amount: '200 mg',
+        amount_en: '200 mg',
+        amount_es: '200 mg',
         time_of_day: 'before_bed',
         taken: true,
       })),
@@ -263,7 +292,7 @@ async function open(page: Page, path = PATH) {
   return state;
 }
 
-const supplements = (page: Page) => page.getByRole('region', { name: 'Supplements', exact: true });
+const supplements = (page: Page) => page.getByRole('region', { name: 'Supplements', exact: true }).first();
 
 test.describe('the coach’s supplements', () => {
   test('@core a programme lists its supplements apart, with this week’s adherence', async ({ page }) => {
@@ -293,14 +322,16 @@ test.describe('the coach’s supplements', () => {
     await group.getByRole('button', { name: 'Add a supplement' }).click();
     await expect(group.getByText('This is guidance, not a prescription.', { exact: false })).toBeVisible();
     await group.getByLabel('Supplement').selectOption({ label: 'Vitamin D3' });
-    await expect(group.getByLabel('Amount')).toHaveValue('1000 IU');
+    await expect(group.getByLabel('Amount (English)')).toHaveValue('1000 IU');
+    await expect(group.getByLabel('Amount (Spanish)')).toHaveValue('1000 UI');
     await group.getByLabel('When').selectOption({ label: 'With food' });
     await group.getByRole('button', { name: 'Add', exact: true }).click();
     await expect(group.locator('.programme-item-title')).toHaveText(['Magnesium glycinate', 'Vitamin D3']);
     const added = state.writes.find((w) => w.path === 'programme_items')?.body;
     expect(added).toMatchObject({
       practice_id: 's-vit',
-      amount: '1000 IU',
+      amount_en: '1000 IU',
+      amount_es: '1000 UI',
       time_of_day: 'with_food',
       cadence: 'daily',
       days_of_week: null,
@@ -315,14 +346,16 @@ test.describe('the coach’s supplements', () => {
     const state = await open(page);
     const group = supplements(page);
     await group.getByRole('button', { name: 'Edit Magnesium glycinate' }).click();
-    await group.getByLabel('Amount').fill('300 mg');
+    await group.getByLabel('Amount (English)').fill('300 mg');
+    await group.getByLabel('Amount (Spanish)').fill('300 mg');
     await group.getByLabel('When').selectOption({ label: 'Evening' });
     await group.getByRole('button', { name: 'Save' }).click();
     await expect(group.locator('.programme-item-when')).toHaveText(/^300 mg · Evening · Every day · from /);
     expect(state.writes.find((w) => w.path === 'revise_programme_item')?.body).toMatchObject({
       item: 'i-mag',
       practice: 's-mag',
-      amount: '300 mg',
+      amount_en: '300 mg',
+      amount_es: '300 mg',
       time_of_day: 'evening',
       cadence: 'daily',
       times_per_week: null,
@@ -335,7 +368,7 @@ test.describe('the coach’s supplements', () => {
 
   test('the library’s supplements: listed, and one added with both names and an amount', async ({ page }) => {
     const state = await open(page, '/coach/library');
-    await page.getByRole('link', { name: 'Supplements you recommend' }).click();
+    await page.getByRole('main').getByRole('link', { name: 'Supplements', exact: true }).click();
     await expect(page).toHaveURL(/\/coach\/library\/supplements$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Supplements' })).toBeFocused();
     await expect(page.getByRole('navigation').getByRole('link', { name: 'Library' })).toHaveAttribute(
@@ -344,15 +377,23 @@ test.describe('the coach’s supplements', () => {
     );
     const group = page.getByRole('main');
     await expect(group.locator('.programme-item-title')).toHaveText(['Magnesium glycinate', 'Vitamin D3']);
+    const heading = page.getByRole('heading', { level: 1, name: 'Supplements' });
+    const before = await heading.boundingBox();
     await group.getByRole('button', { name: 'New supplement' }).click();
     const form = page.getByRole('form', { name: 'New supplement' });
+    // The heading doesn't move as the button steps aside.
+    expect(await heading.boundingBox()).toEqual(before);
+    await expect(group.getByRole('button', { name: 'New supplement' })).toHaveCount(0);
     await expect(form).toContainText('This is guidance, not a prescription.');
     await form.getByRole('button', { name: 'Save' }).click();
     await expect(form.getByLabel('Name (English)')).toHaveAccessibleDescription('Fill this in.');
     expect(state.writes).toEqual([]);
     await form.getByLabel('Name (English)').fill('Omega-3');
     await form.getByLabel('Name (Spanish)').fill('Omega-3');
-    await form.getByLabel('Usual amount').fill('1 capsule');
+    await form.getByLabel('Usual amount (English)').fill('1 capsule');
+    await form.getByLabel('Usual amount (Spanish)').fill('1 cápsula');
+    // A note is a few lines of free text.
+    await expect(form.getByLabel('Note (English)')).toHaveJSProperty('tagName', 'TEXTAREA');
     await form.getByLabel('Note (English)').fill('With a meal.');
     await form.getByRole('button', { name: 'Save' }).click();
     await expect(group.getByRole('status')).toHaveText('Omega-3 saved.');
@@ -362,7 +403,8 @@ test.describe('the coach’s supplements', () => {
         type: 'supplement',
         title_en: 'Omega-3',
         title_es: 'Omega-3',
-        amount: '1 capsule',
+        amount_en: '1 capsule',
+        amount_es: '1 cápsula',
         instructions_en: 'With a meal.',
         instructions_es: '',
         duration_min: null,
@@ -371,5 +413,37 @@ test.describe('the coach’s supplements', () => {
     });
     await expect(group.locator('.programme-item-title')).toContainText(['Omega-3']);
     await noSeriousAxeViolations(page);
+  });
+
+  test('supplement rows line up with practice rows, on a plain tile', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page);
+    const live = page.getByRole('region', { name: 'Calm start' });
+    const practiceTile = live.locator('.programme-items').first().locator('.programme-tint').first();
+    const supplementTile = supplements(page).locator('.programme-tint').first();
+    const [p, s] = [await practiceTile.boundingBox(), await supplementTile.boundingBox()];
+    if (!p || !s) throw new Error('not laid out');
+    expect(Math.abs(p.x - s.x)).toBeLessThan(1);
+    expect(await supplementTile.evaluate((el) => getComputedStyle(el).boxShadow)).toBe('none');
+    expect(await supplementTile.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(
+      'rgba(0, 0, 0, 0)',
+    );
+  });
+
+  test('a draft holding only supplements can start', async ({ page }) => {
+    await open(page, PATH, { draft: true });
+    const draft = page.getByRole('region', { name: 'Next steps' });
+    await expect(draft.locator('.programme-item-title')).toHaveText(['Magnesium glycinate']);
+    await expect(draft.getByRole('button', { name: 'Start this programme' })).toBeEnabled();
+    await expect(draft.getByText('Add a practice before starting it.')).toHaveCount(0);
+  });
+
+  test('in Spanish: the amount the client reads and this week’s count', async ({ page }) => {
+    await open(page, `${PATH}?lang=es`);
+    const group = page.getByRole('region', { name: 'Suplementos', exact: true }).first();
+    const days = Math.round((Date.parse(TODAY) - Date.parse(MONDAY)) / 86_400_000) + 1;
+    await expect(group.locator('.programme-item-taken')).toHaveText(
+      `Lo ha tomado ${days} de ${days} días esta semana`,
+    );
   });
 });
