@@ -449,8 +449,6 @@ function TodayLoaded({
   const detailsCard = view.cards.find((c) => c.item.item_id === details) ?? null;
   const supplements = supplementsView(data.supplements ?? [], queue, data.day, i18n.language);
   const supplementShown = supplements.find((r) => r.row.item_id === supplementFor) ?? null;
-  // The practice list says why nothing can be ticked; without one, the supplements do.
-  const listShowsClosed = !view.rest && view.cards.length > 0;
 
   return (
     <main className="client-page today">
@@ -495,7 +493,7 @@ function TodayLoaded({
           <p className="state-body">{t('today.restBody')}</p>
           {view.restQueued && <p className="today-queued">{t('ui.queued')}</p>}
           {closed ? (
-            closedNote()
+            closedNote(closedId)
           ) : (
             <Button
               variant="secondary"
@@ -577,8 +575,10 @@ function TodayLoaded({
       <Supplements
         rows={supplements}
         closed={closed}
-        describedBy={closed && listShowsClosed ? closedId : undefined}
-        note={closed && !listShowsClosed && !view.rest ? closedNote() : null}
+        // One closed note is on screen whenever logging is closed (the rest section's, the list's, or
+        // this one when neither is there), always with closedId.
+        describedBy={closed ? closedId : undefined}
+        note={closed && !view.rest && view.cards.length === 0 ? closedNote(closedId) : null}
         onToggle={(row) => {
           takeSupplement(row, !row.taken);
         }}

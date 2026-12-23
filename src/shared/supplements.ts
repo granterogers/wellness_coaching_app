@@ -25,7 +25,7 @@ export const isSupplementTime = (v: string): v is SupplementTime =>
 export const SUPPLEMENT_CADENCES = ['daily', 'weekdays', 'specific_days'] as const;
 export type SupplementCadence = (typeof SUPPLEMENT_CADENCES)[number];
 
-/** The longest amount the database takes (practices.amount, programme_items.amount). */
+/** The longest amount the database takes (practices.amount_en/_es, programme_items.amount_en/_es). */
 export const AMOUNT_MAX = 60;
 
 /** One row of `supplement_days`, as PostgREST returns it. */
@@ -37,15 +37,22 @@ export interface SupplementDay {
   title_es: string;
   note_en: string | null;
   note_es: string | null;
-  amount: string;
+  amount_en: string;
+  amount_es: string;
   time_of_day: SupplementTime;
-  /** Null when the reader may not know (a coach without consent). */
+  /**
+   * Null when the reader may not know: a coach without consent, or a day logging was closed all day
+   * (consent withdrawn), which is never "not taken".
+   */
   taken: boolean | null;
 }
+
+const amountOf = (r: SupplementDay, es: boolean) => (es ? r.amount_es : r.amount_en);
 
 export interface SupplementRow {
   row: SupplementDay;
   title: string;
+  amount: string;
   note: string | null;
   taken: boolean;
   /** A write for it is waiting on this device. */
@@ -68,6 +75,7 @@ export function supplementsView(
       return {
         row,
         title: es ? row.title_es : row.title_en,
+        amount: amountOf(row, es),
         note: note === '' ? null : note,
         taken: view.status !== null,
         queued: view.queued,
@@ -96,7 +104,10 @@ export interface SupplementWeekRow {
   time: SupplementTime;
   /** Monday first. */
   cells: SupplementCell[];
-  /** Days it was taken this week so far, of the days it was due up to today. */
+  /**
+   * Days it was taken this week so far, of the days it was due: the days before today, and today
+   * once it is taken (today still to take is not a day missed).
+   */
   taken: number;
   due: number;
 }
@@ -104,8 +115,8 @@ export interface SupplementWeekRow {
 /**
  * One row per supplement for the seven days (`days`, Monday first), with the waiting writes on top.
  * A supplement whose amount or time changed mid-week keeps one row (its latest amount and time).
- * `due` counts days up to today only; a coach who may not know what was taken (taken null) gets
- * open cells and no count.
+ * `due` counts the days before today, and today once taken. A day logging was closed (taken null)
+ * gets no mark and isn't counted: it was never the client's to tick.
  */
 export function supplementWeek(
   rows: readonly SupplementDay[],
@@ -124,7 +135,7 @@ export function supplementWeek(
       row = {
         practiceId: r.practice_id,
         title: es ? r.title_es : r.title_en,
-        amount: r.amount,
+        amount: amountOf(r, es),
         time: r.time_of_day,
         cells: days.map(() => 'none'),
         taken: 0,
@@ -132,15 +143,16 @@ export function supplementWeek(
       };
       byPractice.set(r.practice_id, row);
     }
-    row.amount = r.amount;
+    row.amount = amountOf(r, es);
     row.time = r.time_of_day;
+    if (r.taken === null && r.day <= today) continue;
     const taken = tickView(r.taken ? 'done' : null, queue, r.item_id, r.day).status !== null;
     const cell: SupplementCell = r.day > today ? 'ahead' : taken ? 'taken' : 'open';
     // Two versions on one day can't happen (versions never overlap); taken wins regardless.
     if (row.cells[index] !== 'taken') row.cells[index] = cell;
   }
   for (const row of byPractice.values()) {
-    row.due = row.cells.filter((c) => c === 'taken' || c === 'open').length;
+    row.due = row.cells.filter((c, i) => c === 'taken' || (c === 'open' && (days[i] ?? '') < today)).length;
     row.taken = row.cells.filter((c) => c === 'taken').length;
   }
   const order = (r: SupplementWeekRow) => SUPPLEMENT_TIMES.indexOf(r.time);
@@ -152,13 +164,17 @@ export interface Adherence {
   title: string;
   amount: string;
   time: SupplementTime;
-  /** Days taken; null when the reader may not know (no consent), never a false zero. */
+  /** Days taken; null when the reader may know no day (no consent), never a false zero. */
   taken: number | null;
-  /** Days it was due, up to today. */
+  /** Days it was due: those before today it may know about, and today once taken. */
   due: number;
 }
 
-/** The coach's adherence for each supplement over a range: days taken of the days due up to today. */
+/**
+ * The coach's adherence for each supplement over a range: days taken of the days due. Today counts
+ * once taken (still to take isn't missed); a day it may not know about (taken null: no consent, or
+ * logging closed that day) counts neither way.
+ */
 export function adherence(rows: readonly SupplementDay[], today: LocalDate, language: string): Adherence[] {
   const es = language.startsWith('es');
   const map = new Map<string, Adherence>();
@@ -167,17 +183,18 @@ export function adherence(rows: readonly SupplementDay[], today: LocalDate, lang
     const a = map.get(r.practice_id) ?? {
       practiceId: r.practice_id,
       title: es ? r.title_es : r.title_en,
-      amount: r.amount,
+      amount: amountOf(r, es),
       time: r.time_of_day,
-      taken: 0,
+      taken: null,
       due: 0,
     };
     map.set(r.practice_id, a);
-    a.amount = r.amount;
+    a.amount = amountOf(r, es);
     a.time = r.time_of_day;
-    a.due += 1;
-    if (r.taken === null) a.taken = null;
-    else if (r.taken && a.taken !== null) a.taken += 1;
+    if (r.taken === null) continue;
+    a.taken ??= 0;
+    if (r.taken) a.taken += 1;
+    if (r.taken || r.day < today) a.due += 1;
   }
   const order = (t: SupplementTime) => SUPPLEMENT_TIMES.indexOf(t);
   return [...map.values()].sort((a, b) => order(a.time) - order(b.time) || a.title.localeCompare(b.title));
@@ -191,7 +208,8 @@ const length = (s: string) => Array.from(s).length;
 export type SupplementDraft = {
   titleEn: string;
   titleEs: string;
-  amount: string;
+  amountEn: string;
+  amountEs: string;
   noteEn: string;
   noteEs: string;
 };
@@ -203,7 +221,8 @@ export type SupplementRowOut = {
   type: 'supplement';
   title_en: string;
   title_es: string;
-  amount: string;
+  amount_en: string;
+  amount_es: string;
   instructions_en: string;
   instructions_es: string;
   duration_min: null;
@@ -211,7 +230,7 @@ export type SupplementRowOut = {
 };
 
 export function emptySupplement(): SupplementDraft {
-  return { titleEn: '', titleEs: '', amount: '', noteEn: '', noteEs: '' };
+  return { titleEn: '', titleEs: '', amountEn: '', amountEs: '', noteEn: '', noteEs: '' };
 }
 
 /** What is wrong with the draft, field by field (the table's checks); empty when it can be sent. */
@@ -220,7 +239,8 @@ export function checkSupplement(d: SupplementDraft): Partial<Record<SupplementFi
   const limits: [SupplementField, number, boolean][] = [
     ['titleEn', 120, true],
     ['titleEs', 120, true],
-    ['amount', AMOUNT_MAX, true],
+    ['amountEn', AMOUNT_MAX, true],
+    ['amountEs', AMOUNT_MAX, true],
     ['noteEn', 4000, false],
     ['noteEs', 4000, false],
   ];
@@ -237,7 +257,8 @@ export function supplementRowOf(d: SupplementDraft): SupplementRowOut {
     type: 'supplement',
     title_en: d.titleEn.trim(),
     title_es: d.titleEs.trim(),
-    amount: d.amount.trim(),
+    amount_en: d.amountEn.trim(),
+    amount_es: d.amountEs.trim(),
     instructions_en: d.noteEn.trim(),
     instructions_es: d.noteEs.trim(),
     duration_min: null,
@@ -248,13 +269,14 @@ export function supplementRowOf(d: SupplementDraft): SupplementRowOut {
 /** What the programme's supplement form edits: which one, how much, how often and when. */
 export type SupplementItemDraft = {
   practiceId: string;
-  amount: string;
+  amountEn: string;
+  amountEs: string;
   cadence: SupplementCadence;
   /** ISO weekdays, 1 = Monday; kept while another cadence is chosen. */
   days: readonly number[];
   time: SupplementTime;
 };
-export type SupplementItemField = 'practice' | 'amount' | 'days';
+export type SupplementItemField = 'practice' | 'amountEn' | 'amountEs' | 'days';
 
 /** The columns a programme save writes for a supplement. */
 export type SupplementItemRow = {
@@ -263,7 +285,8 @@ export type SupplementItemRow = {
   days_of_week: number[] | null;
   times_per_week: null;
   time_of_day: SupplementTime;
-  amount: string;
+  amount_en: string;
+  amount_es: string;
 };
 
 export function checkSupplementItem(
@@ -271,9 +294,11 @@ export function checkSupplementItem(
 ): Partial<Record<SupplementItemField, SupplementError>> {
   const errors: Partial<Record<SupplementItemField, SupplementError>> = {};
   if (d.practiceId === '') errors.practice = 'required';
-  const amount = d.amount.trim();
-  if (amount === '') errors.amount = 'required';
-  else if (length(amount) > AMOUNT_MAX) errors.amount = 'tooLong';
+  for (const field of ['amountEn', 'amountEs'] as const) {
+    const amount = d[field].trim();
+    if (amount === '') errors[field] = 'required';
+    else if (length(amount) > AMOUNT_MAX) errors[field] = 'tooLong';
+  }
   if (d.cadence === 'specific_days' && !d.days.some((n) => Number.isInteger(n) && n >= 1 && n <= 7))
     errors.days = 'required';
   return errors;
@@ -289,7 +314,8 @@ export function supplementItemRowOf(d: SupplementItemDraft): SupplementItemRow {
         : null,
     times_per_week: null,
     time_of_day: d.time,
-    amount: d.amount.trim(),
+    amount_en: d.amountEn.trim(),
+    amount_es: d.amountEs.trim(),
   };
 }
 

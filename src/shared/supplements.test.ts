@@ -29,7 +29,8 @@ const row = (day: LocalDate, name: string, over: Partial<SupplementDay> = {}): S
   title_es: `${name} es`,
   note_en: `Note ${name}`,
   note_es: `Nota ${name}`,
-  amount: '200 mg',
+  amount_en: '200 mg',
+  amount_es: '200 mg',
   time_of_day: 'before_bed',
   taken: false,
   ...over,
@@ -58,11 +59,18 @@ describe('supplementsView', () => {
       ['mag en', true, true, 'Note mag'],
       ['vitd en', true, false, null],
     ]);
-    const es = supplementsView(rows, [untick('i-vitd', wed)], wed, 'es-ES');
-    expect(es.map((r) => [r.title, r.taken, r.note])).toEqual([
-      ['mag es', false, 'Nota mag'],
-      ['vitd es', false, 'Nota vitd'],
+    const es = supplementsView(
+      [...rows, row(wed, 'd3', { amount_en: '1000 IU', amount_es: '1000 UI' })],
+      [untick('i-vitd', wed)],
+      wed,
+      'es-ES',
+    );
+    expect(es.map((r) => [r.title, r.amount, r.taken, r.note])).toEqual([
+      ['mag es', '200 mg', false, 'Nota mag'],
+      ['vitd es', '200 mg', false, 'Nota vitd'],
+      ['d3 es', '1000 UI', false, 'Nota d3'],
     ]);
+    expect(en.map((r) => r.amount)).toEqual(['200 mg', '200 mg']);
   });
   it('treats an unknown taken (null) as not taken', () => {
     expect(
@@ -90,7 +98,7 @@ describe('supplementWeek', () => {
       row(addDays(mon, 1), 'mag'),
       row(wed, 'mag'),
       row(addDays(mon, 3), 'mag'),
-      row(mon, 'vitd', { time_of_day: 'with_food', amount: '1000 IU' }),
+      row(mon, 'vitd', { time_of_day: 'with_food', amount_en: '1000 IU', amount_es: '1000 UI' }),
       row(addDays(mon, 9), 'mag'),
     ];
     const week = supplementWeek(rows, [tick('i-mag', wed)], days, wed, 'en');
@@ -98,11 +106,39 @@ describe('supplementWeek', () => {
       ['vitd en', '1000 IU', 'with_food', 'open none none none none none none', 0, 1],
       ['mag en', '200 mg', 'before_bed', 'taken open taken ahead none none none', 2, 3],
     ]);
+    expect(supplementWeek(rows, [], days, wed, 'es')[0]?.amount).toBe('1000 UI');
+  });
+  it('counts today only once taken: still to take is not a day missed', () => {
+    const rows = [row(mon, 'mag', { taken: true }), row(addDays(mon, 1), 'mag'), row(wed, 'mag')];
+    const [open] = supplementWeek(rows, [], days, wed, 'en');
+    expect(open).toMatchObject({
+      cells: ['taken', 'open', 'open', 'none', 'none', 'none', 'none'],
+      taken: 1,
+      due: 2,
+    });
+    const [taken] = supplementWeek(rows, [tick('i-mag', wed)], days, wed, 'en');
+    expect(taken).toMatchObject({ taken: 2, due: 3 });
+  });
+  it('leaves a day logging was closed (taken null) unmarked and uncounted', () => {
+    const rows = [
+      row(mon, 'mag', { taken: true }),
+      row(addDays(mon, 1), 'mag', { taken: null }),
+      row(wed, 'mag'),
+    ];
+    const [only] = supplementWeek(rows, [], days, addDays(mon, 3), 'en');
+    expect(only).toMatchObject({
+      cells: ['taken', 'none', 'open', 'none', 'none', 'none', 'none'],
+      taken: 1,
+      due: 2,
+    });
   });
   it('keeps one row for a supplement whose amount changed mid-week, with the latest amount', () => {
-    const rows = [row(mon, 'mag', { taken: true }), row(wed, 'mag', { item_id: 'i-mag2', amount: '300 mg' })];
-    const [only] = supplementWeek(rows, [], days, wed, 'es');
-    expect(only).toMatchObject({ title: 'mag es', amount: '300 mg', taken: 1, due: 2 });
+    const rows = [
+      row(mon, 'mag', { taken: true }),
+      row(wed, 'mag', { item_id: 'i-mag2', amount_en: '300 mg', amount_es: '300 mg (es)' }),
+    ];
+    const [only] = supplementWeek(rows, [], days, addDays(wed, 1), 'es');
+    expect(only).toMatchObject({ title: 'mag es', amount: '300 mg (es)', taken: 1, due: 2 });
   });
   it('never counts more taken than due, nor due days after today (property)', () => {
     fc.assert(
@@ -124,7 +160,10 @@ describe('supplementWeek', () => {
             today,
             'en',
           );
-          return week.every((w) => w.taken <= w.due && w.due <= t + 1);
+          const takenToday = (n: string) => entries.some((e) => e.n === n && e.d === t && e.taken);
+          return week.every(
+            (w) => w.taken <= w.due && w.due <= t + (takenToday(w.practiceId.slice(2)) ? 1 : 0),
+          );
         },
       ),
     );
@@ -136,7 +175,7 @@ describe('adherence', () => {
     const rows = [
       row(mon, 'mag', { taken: true }),
       row(addDays(mon, 1), 'mag', { taken: false }),
-      row(wed, 'mag', { taken: true, amount: '300 mg' }),
+      row(wed, 'mag', { taken: true, amount_en: '300 mg', amount_es: '300 mg' }),
       row(addDays(mon, 4), 'mag', { taken: false }),
       row(mon, 'vitd', { time_of_day: 'with_food', taken: true }),
     ];
@@ -145,10 +184,23 @@ describe('adherence', () => {
       { practiceId: 'p-mag', title: 'mag en', amount: '300 mg', time: 'before_bed', taken: 2, due: 3 },
     ]);
   });
+  it('counts today only once taken, in the reader’s language', () => {
+    const rows = [
+      row(mon, 'vitd', { taken: true, amount_en: '1000 IU', amount_es: '1000 UI' }),
+      row(wed, 'vitd', { taken: false, amount_en: '1000 IU', amount_es: '1000 UI' }),
+    ];
+    expect(adherence(rows, wed, 'es')).toEqual([
+      { practiceId: 'p-vitd', title: 'vitd es', amount: '1000 UI', time: 'before_bed', taken: 1, due: 1 },
+    ]);
+  });
+  it('counts a day it may not know about (logging closed) neither way', () => {
+    const rows = [row(mon, 'mag', { taken: true }), row(addDays(mon, 1), 'mag', { taken: null })];
+    expect(adherence(rows, wed, 'en')[0]).toMatchObject({ taken: 1, due: 1 });
+  });
   it('says nothing about what was taken when the reader may not know', () => {
     const rows = [row(mon, 'mag', { taken: null }), row(addDays(mon, 1), 'mag', { taken: null })];
     expect(adherence(rows, wed, 'es')).toEqual([
-      { practiceId: 'p-mag', title: 'mag es', amount: '200 mg', time: 'before_bed', taken: null, due: 2 },
+      { practiceId: 'p-mag', title: 'mag es', amount: '200 mg', time: 'before_bed', taken: null, due: 0 },
     ]);
   });
 });
@@ -162,23 +214,32 @@ describe('times', () => {
 });
 
 describe('the coach’s supplement forms', () => {
-  it('needs both names and an amount; a note is optional but bounded', () => {
+  it('needs both names and both amounts; a note is optional but bounded', () => {
     expect(checkSupplement(emptySupplement())).toEqual({
       titleEn: 'required',
       titleEs: 'required',
-      amount: 'required',
+      amountEn: 'required',
+      amountEs: 'required',
     });
-    const ok = { titleEn: ' Magnesium ', titleEs: 'Magnesio', amount: ' 200 mg ', noteEn: '', noteEs: '' };
+    const ok = {
+      titleEn: ' Magnesium ',
+      titleEs: 'Magnesio',
+      amountEn: ' 1000 IU ',
+      amountEs: '1000 UI',
+      noteEn: '',
+      noteEs: '',
+    };
     expect(checkSupplement(ok)).toEqual({});
-    expect(checkSupplement({ ...ok, amount: 'x'.repeat(61), noteEs: 'y'.repeat(4001) })).toEqual({
-      amount: 'tooLong',
+    expect(checkSupplement({ ...ok, amountEs: 'x'.repeat(61), noteEs: 'y'.repeat(4001) })).toEqual({
+      amountEs: 'tooLong',
       noteEs: 'tooLong',
     });
     expect(supplementRowOf(ok)).toEqual({
       type: 'supplement',
       title_en: 'Magnesium',
       title_es: 'Magnesio',
-      amount: '200 mg',
+      amount_en: '1000 IU',
+      amount_es: '1000 UI',
       instructions_en: '',
       instructions_es: '',
       duration_min: null,
@@ -189,23 +250,42 @@ describe('the coach’s supplement forms', () => {
   it('checks a programme’s supplement and writes days only for chosen days', () => {
     const d = {
       practiceId: '',
-      amount: ' ',
+      amountEn: ' ',
+      amountEs: '',
       cadence: 'specific_days' as const,
       days: [9],
       time: 'before_bed' as const,
     };
-    expect(checkSupplementItem(d)).toEqual({ practice: 'required', amount: 'required', days: 'required' });
-    expect(checkSupplementItem({ ...d, practiceId: 'p', amount: 'x'.repeat(61), days: [3, 1, 3] })).toEqual({
-      amount: 'tooLong',
+    expect(checkSupplementItem(d)).toEqual({
+      practice: 'required',
+      amountEn: 'required',
+      amountEs: 'required',
+      days: 'required',
     });
-    const good = { ...d, practiceId: 'p', amount: ' 1 capsule ', days: [3, 1, 3, 8] };
+    expect(
+      checkSupplementItem({
+        ...d,
+        practiceId: 'p',
+        amountEn: 'x'.repeat(61),
+        amountEs: '1',
+        days: [3, 1, 3],
+      }),
+    ).toEqual({ amountEn: 'tooLong' });
+    const good = {
+      ...d,
+      practiceId: 'p',
+      amountEn: ' 1 capsule ',
+      amountEs: '1 cápsula',
+      days: [3, 1, 3, 8],
+    };
     expect(supplementItemRowOf(good)).toEqual({
       practice_id: 'p',
       cadence: 'specific_days',
       days_of_week: [1, 3],
       times_per_week: null,
       time_of_day: 'before_bed',
-      amount: '1 capsule',
+      amount_en: '1 capsule',
+      amount_es: '1 cápsula',
     });
     expect(supplementItemRowOf({ ...good, cadence: 'daily' }).days_of_week).toBeNull();
     // Days kept for another cadence don't make a different row.

@@ -38,7 +38,7 @@ export function Supplements({
       </h2>
       <ul className="supplement-list">
         {rows.map((row) => (
-          <li key={row.row.item_id} className="supplement-item" data-supplement={row.row.item_id}>
+          <li key={row.row.item_id} className="today-item supplement-item" data-supplement={row.row.item_id}>
             <SupplementButton
               row={row}
               closed={closed}
@@ -82,7 +82,7 @@ function SupplementButton({
   const justLit = useJustLit(row.taken) || undefined;
   // A double tap takes it once, as on a practice card (brief §19.5).
   const tookAt = useRef(Number.NEGATIVE_INFINITY);
-  const detail = `${row.row.amount} · ${t(`supplements.when.${row.row.time_of_day}`)}`;
+  const detail = `${row.amount} · ${t(`supplements.when.${row.row.time_of_day}`)}`;
   return (
     <button
       type="button"

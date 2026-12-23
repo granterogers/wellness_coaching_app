@@ -442,10 +442,10 @@
     "more": "Sobre {{title}}",
     "note": "De Grant",
     "markTaken": "Marcar como tomado",
-    "markNotTaken": "Aún no lo he tomado",
+    "markNotTaken": "Marcar como no tomado",
     "weekCaption": "Tus suplementos de esta semana, día a día",
     "weekCount": "{{taken}} de {{due}}",
-    "weekCountLong": "Tomado {{taken}} de {{due}} días hasta ahora",
+    "weekCountLong": "Lo has tomado {{taken}} de {{due}} días hasta ahora",
     "cell": {
       "taken": "Tomado",
       "open": "Sin marcar",

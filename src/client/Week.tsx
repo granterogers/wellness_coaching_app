@@ -15,7 +15,7 @@ import {
   type WeekCell,
 } from '@/shared/week';
 import { Button } from '@/ui/Button';
-import { MoodGlyph } from '@/ui/Glyph';
+import { MoodGlyph, UiGlyph } from '@/ui/Glyph';
 import { OrbitWeek } from '@/ui/Orbit';
 import { Snackbar } from '@/ui/Snackbar';
 import { EmptyState, ErrorState, Skeleton } from '@/ui/States';
@@ -252,6 +252,7 @@ function WeekLoaded({ data, onWriting }: { data: WeekData; onWriting: (writing: 
       {supplements.length > 0 && (
         <section className="week-supplements" aria-labelledby="week-supplements-title">
           <h2 id="week-supplements-title" className="supplements-title">
+            <UiGlyph name="capsule" />
             {t('supplements.title')}
           </h2>
           <div className="week-grid-wrap">
@@ -356,7 +357,6 @@ function ClosedReflection({
   );
 }
 
-/** A day's mark for one practice: a lit point, a half-lit one, an open ring, or a rest dash. */
 /** A supplement's day: the practice marks' shapes (taken fills, as done does), squared. */
 function SupplementMark({ cell, label }: { cell: SupplementCell; label: string }) {
   if (cell === 'none') return null;
@@ -367,6 +367,7 @@ function SupplementMark({ cell, label }: { cell: SupplementCell; label: string }
   );
 }
 
+/** A day's mark for one practice: a lit point, a half-lit one, an open ring, or a rest dash. */
 function Mark({ cell, label }: { cell: WeekCell; label: string }) {
   if (cell === 'none') return null;
   return (

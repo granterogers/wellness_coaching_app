@@ -44,7 +44,7 @@ export function SupplementSheet({
             <>
               <Drawer.Title className="font-display text-prompt">{shown.title}</Drawer.Title>
               <p className="sheet-body">
-                {shown.row.amount} · {t(`supplements.when.${shown.row.time_of_day}`)}
+                {shown.amount} · {t(`supplements.when.${shown.row.time_of_day}`)}
               </p>
               {shown.note && (
                 <section className="sheet-section" aria-label={t('supplements.note')}>

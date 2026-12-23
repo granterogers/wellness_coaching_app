@@ -442,7 +442,7 @@
     "more": "About {{title}}",
     "note": "From Grant",
     "markTaken": "Mark as taken",
-    "markNotTaken": "Not taken yet",
+    "markNotTaken": "Mark as not taken",
     "weekCaption": "Your supplements this week, day by day",
     "weekCount": "{{taken}} of {{due}}",
     "weekCountLong": "Taken on {{taken}} of {{due}} days so far",
