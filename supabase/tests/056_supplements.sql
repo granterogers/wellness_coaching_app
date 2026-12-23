@@ -240,7 +240,7 @@ select throws_ok($$ select public.revise_programme_item('00000000-0000-4000-8000
 reset role;
 select pg_temp.as_('00000000-0000-4000-8000-0000000056c0', 'aal2');
 select is(public.revise_programme_item('00000000-0000-4000-8000-0000000056d1', '00000000-0000-4000-8000-0000000056b2',
-  '00000000-0000-4000-8000-0000000056f1', 'daily', null, null, 'before_bed', '300 mg'),
+  '00000000-0000-4000-8000-0000000056f1', 'daily', null, null, 'before_bed', '300 mg', '300 mg'),
   '00000000-0000-4000-8000-0000000056b2'::uuid, 'a new amount for a supplement under way is a new version');
 select is((select row(i.amount_en, i.valid_from = app.latest_today() + 1, o.valid_to = i.valid_from)::text
              from public.programme_items i join public.programme_items o on o.id = i.replaces

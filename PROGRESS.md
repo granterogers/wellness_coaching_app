@@ -685,6 +685,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       practices, glowing when taken; today counts as due only once taken; a supplements-only draft can
       start; no timeline mark for a supplement change; library header button; plain tiles. pgTAP 056
       (66) and 030 figures; the supplement revise concurrency check run and recorded.
+- [x] Supplement amounts hardened (branch `claude/supplement-amounts`, DECISIONS 2026-12-23
+      "Supplement amounts in both languages"): `revise_programme_item` refuses an amount in one
+      language only (22023); consistency and the roster leave supplement ticks out through
+      `app.is_supplement_item`, whatever the reader sees. pgTAP `057_supplement_amounts.sql` (41); one
+      line of 056 now passes both amounts (`docs/TEST_CHANGES.md`).
 - [ ] Coach decisions on supplements: "every n days" (none in the cadence model: daily, weekdays or
       chosen days for now); whether the daily reminder should name supplements (not yet: no health
       details in a notification); the Spanish safety line's "embarazada".

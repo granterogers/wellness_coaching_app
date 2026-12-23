@@ -368,3 +368,12 @@ false })` gives a client who hasn't been through it. No test or assertion change
   with a control; the plan goes from 28 to 30. Four existing lines changed in place (the plan, the two
   RPC lists and the "no longer has the person" check, each extended), no assertion removed or
   loosened.
+
+- 2026-12-23 · `supabase/tests/056_supplements.sql` (branch `claude/supplement-amounts`, RLS re-audit of
+  supplements, DECISIONS 2026-12-23 "Supplement amounts in both languages"). `revise_programme_item`
+  now refuses an amount in one language only (22023): taking one and filling the other from the item
+  stored a different dose per language. Test 49 ("a new amount for a supplement under way is a new
+  version") called it with only `'300 mg'`, which encoded that bug (the new version was `300 mg` /
+  `200 mg`); it now passes the Spanish amount too (`'300 mg', '300 mg'`). One line changed in place;
+  what it asserts (a new version, its id, and test 50's amount and dates) is unchanged. The one-language
+  refusal itself is tested in the new `057_supplement_amounts.sql`.

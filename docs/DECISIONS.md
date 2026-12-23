@@ -1790,3 +1790,25 @@ The coach asked for supplements they recommend "for sleep or to do in the mornin
   the reminder's count already leaves them out.
 - **Seed:** Ana takes magnesium glycinate 200 mg before bed and vitamin D3 1000 IU (1000 UI in
   Spanish) with food, daily, with three weeks of history.
+
+## 2026-12-23: Supplement amounts in both languages
+
+An RLS re-audit of the supplements migration (`20270118000000_supplements.sql`) found that
+`revise_programme_item` took an amount in one language and filled the other from the item or the
+library: a swap to vitamin D with only `400 mg` stored `400 mg` / `1000 UI`, so a Spanish-speaking
+client read another dose.
+
+- **One amount alone is refused** (22023, "give the amount in English and Spanish, or neither"), in
+  `20270119000000_supplement_amounts.sql`. Neither amount keeps the old rule (the item's own while the
+  supplement stays the same, the library's for a different one). The check comes straight after the
+  item's row lock, so a caller who may not change the item still gets 42501 and the lock order is
+  unchanged. The coach's editor always sends both, so nothing in the app changes.
+- **Leaving supplements out no longer depends on what the reader sees.** Consistency's practised days
+  and the roster's last active time asked whether a tick's item was a supplement through the reader's
+  RLS on items and practices. They now ask `app.is_supplement_item(item)`: SECURITY DEFINER, stable,
+  `search_path = ''`, authenticated only (not anon, service_role or PUBLIC), in `app` (not exposed
+  through the API, so outside the fuzz's RPC list), and it answers a boolean about an item id (false
+  for an id that names nothing). Consistency and the view still run as the caller.
+- **Pinned:** a started supplement keeps its Spanish amount (23514) as well as its English one; a
+  client, the coach of an ended link and the coach at AAL1 change no amount (0 rows); the API roles'
+  column privileges on `practices` and `programme_items`. pgTAP `057_supplement_amounts.sql`.
