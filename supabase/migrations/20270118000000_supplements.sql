@@ -1,8 +1,9 @@
 -- Supplements (the coach's request, 2026-12-23; DECISIONS 2026-12-23 "Supplements"): what the coach
 -- recommends taking on waking, with food or before bed, ticked by the client as a practice is.
 --
--- A supplement is a practice of type 'supplement' in the coach's library, with an amount where a
--- practice has minutes, and a programme item with the amount for this client. So it rides on the
+-- A supplement is a practice of type 'supplement' in the coach's library, with an amount (in English
+-- and Spanish, as its name and note are) where a practice has minutes, and a programme item with the
+-- amount for this client. So it rides on the
 -- machinery practices already have: the programmes and their versioned items (revise / end /
 -- start / moving a draft's dates), ticks through record_completion with a client_generated_id and
 -- the offline queue, RLS, consent and the link lifecycle, the roster pulse, export, deletion and
@@ -12,17 +13,22 @@
 -- reminder's count. supplement_days lists them on their own.
 
 -- ---------------------------------------------------------------------------------------------
--- The library: a supplement has an amount (free text: "200 mg", "1 capsule") and no minutes. The
--- coach's note to the client is the practice's instructions.
+-- The library: a supplement has an amount (free text, in both languages: "1000 IU" / "1000 UI",
+-- "1 capsule" / "1 cápsula") and no minutes. The coach's note to the client is the practice's
+-- instructions.
 -- ---------------------------------------------------------------------------------------------
 alter table public.practices drop constraint practices_type_check,
   add constraint practices_type_check check (
     type in ('yoga', 'meditation', 'breathwork', 'mantra', 'mobility', 'stretching', 'strength', 'supplement')),
   alter column duration_min drop not null,
-  add column amount text check (amount is null or char_length(amount) between 1 and 60),
+  add column amount_en text check (amount_en is null or char_length(amount_en) between 1 and 60),
+  add column amount_es text check (amount_es is null or char_length(amount_es) between 1 and 60),
   add constraint practices_supplement_shape check (
-    (type = 'supplement') = (duration_min is null) and (type = 'supplement') = (amount is not null));
-comment on column public.practices.amount is 'A supplement''s usual amount (free text); null for every other type.';
+    (type = 'supplement') = (duration_min is null)
+    and (type = 'supplement') = (amount_en is not null)
+    and (type = 'supplement') = (amount_es is not null));
+comment on column public.practices.amount_en is 'A supplement''s usual amount in English (free text); null for every other type.';
+comment on column public.practices.amount_es is 'A supplement''s usual amount in Spanish (free text); null for every other type.';
 
 -- A practice never becomes a supplement, nor a supplement a practice: the items, ticks and figures
 -- that read it rely on which one it is.
@@ -40,18 +46,20 @@ $$;
 create trigger practices_kind_fixed before update of type on public.practices
   for each row execute function app.practices_kind_fixed();
 
-grant insert (amount), update (amount) on public.practices to authenticated;
+grant insert (amount_en, amount_es), update (amount_en, amount_es) on public.practices to authenticated;
 
 -- ---------------------------------------------------------------------------------------------
 -- Items: the amount for this client, and when in the day. Supplements add on waking, with food and
 -- before bed to the four times practices use.
 -- ---------------------------------------------------------------------------------------------
 alter table public.programme_items
-  add column amount text check (amount is null or char_length(amount) between 1 and 60),
+  add column amount_en text check (amount_en is null or char_length(amount_en) between 1 and 60),
+  add column amount_es text check (amount_es is null or char_length(amount_es) between 1 and 60),
   drop constraint programme_items_time_of_day_check,
   add constraint programme_items_time_of_day_check check (
     time_of_day in ('on_waking', 'morning', 'with_food', 'afternoon', 'evening', 'before_bed', 'anytime'));
-comment on column public.programme_items.amount is 'How much of a supplement this client takes; null for a practice.';
+comment on column public.programme_items.amount_en is 'How much of a supplement this client takes, in English; null for a practice.';
+comment on column public.programme_items.amount_es is 'How much of a supplement this client takes, in Spanish; null for a practice.';
 
 -- A supplement's item has an amount, a plain cadence (every day, weekdays or chosen days: never
 -- "n times a week", which is about practising) and any time of day; a practice's item has no
@@ -70,22 +78,22 @@ begin
   end if;
   select pr.type = 'supplement' into supplement from public.practices pr where pr.id = new.practice_id;
   if supplement then
-    if new.amount is null then
+    if new.amount_en is null or new.amount_es is null then
       raise exception 'a supplement needs an amount' using errcode = '23514';
     end if;
     if new.cadence = 'times_per_week' then
       raise exception 'a supplement is taken every day, on weekdays or on chosen days' using errcode = '23514';
     end if;
-  elsif new.amount is not null or new.time_of_day not in ('morning', 'afternoon', 'evening', 'anytime') then
+  elsif new.amount_en is not null or new.amount_es is not null or new.time_of_day not in ('morning', 'afternoon', 'evening', 'anytime') then
     raise exception 'only a supplement has an amount and a time like before bed' using errcode = '23514';
   end if;
   return new;
 end
 $$;
-create trigger programme_items_kind before insert or update of practice_id, amount, cadence, time_of_day
+create trigger programme_items_kind before insert or update of practice_id, amount_en, amount_es, cadence, time_of_day
   on public.programme_items for each row execute function app.programme_items_kind();
 
-grant insert (amount), update (amount) on public.programme_items to authenticated;
+grant insert (amount_en, amount_es), update (amount_en, amount_es) on public.programme_items to authenticated;
 
 -- The started-item rule (20261217000000_programmes.sql) now holds the amount too: a new amount for
 -- a supplement already under way is a new version from tomorrow, as any other change is.
@@ -122,9 +130,11 @@ begin
   if tg_op = 'DELETE' then
     raise exception 'a started item is end-dated, not deleted' using errcode = '23514';
   end if;
-  if (new.practice_id, new.cadence, new.days_of_week, new.times_per_week, new.time_of_day, new.amount, new.valid_from)
+  if (new.practice_id, new.cadence, new.days_of_week, new.times_per_week, new.time_of_day, new.amount_en,
+      new.amount_es, new.valid_from)
      is distinct from
-     (old.practice_id, old.cadence, old.days_of_week, old.times_per_week, old.time_of_day, old.amount, old.valid_from) then
+     (old.practice_id, old.cadence, old.days_of_week, old.times_per_week, old.time_of_day, old.amount_en,
+      old.amount_es, old.valid_from) then
     raise exception 'a started item doesn''t change: end-date it and add a new version' using errcode = '23514';
   end if;
   if new.valid_to is distinct from old.valid_to then
@@ -139,12 +149,15 @@ begin
 end
 $$;
 
--- revise_programme_item (20261231000000_programme_rpcs.sql) takes the amount as well. Null keeps
--- the item's amount (so a caller that knows nothing of amounts changes only what it names); an
--- item whose practice is not a supplement never has one.
+-- revise_programme_item (20261231000000_programme_rpcs.sql) takes the amount as well, in each
+-- language. An amount not given keeps the item's own while the supplement stays the same (so a
+-- caller that knows nothing of amounts changes only what it names); a different supplement starts
+-- from its usual amount in the library, never the one it replaces ("Melatonin 400 mg"). An item
+-- whose practice is not a supplement never has one.
 drop function public.revise_programme_item(uuid, uuid, uuid, text, smallint[], smallint, text);
 create function public.revise_programme_item(item uuid, new_id uuid, practice uuid, cadence text,
-  days_of_week smallint[], times_per_week smallint, time_of_day text, amount text default null) returns uuid
+  days_of_week smallint[], times_per_week smallint, time_of_day text, amount_en text default null,
+  amount_es text default null) returns uuid
 language plpgsql volatile
 set search_path = ''
 as $$
@@ -152,7 +165,9 @@ declare
   old public.programme_items;
   prog public.programmes;
   next_day date := app.latest_today() + 1;
-  dose text;
+  chosen public.practices;
+  dose_en text;
+  dose_es text;
 begin
   -- Locks the row through the caller's update policies: a row they can't change isn't found.
   select * into old from public.programme_items i where i.id = revise_programme_item.item for update;
@@ -160,17 +175,22 @@ begin
     raise exception 'not allowed' using errcode = '42501';
   end if;
   select * into prog from public.programmes p where p.id = old.programme_id;
-  dose := case when exists (select 1 from public.practices pr where pr.id = practice and pr.type = 'supplement')
-               then coalesce(revise_programme_item.amount, old.amount) end;
+  select * into chosen from public.practices pr where pr.id = practice;
+  if chosen.type = 'supplement' then
+    dose_en := coalesce(revise_programme_item.amount_en,
+                        case when practice = old.practice_id then old.amount_en else chosen.amount_en end);
+    dose_es := coalesce(revise_programme_item.amount_es,
+                        case when practice = old.practice_id then old.amount_es else chosen.amount_es end);
+  end if;
   if prog.status = 'draft' or old.valid_from > app.latest_today() then
     update public.programme_items i
        set practice_id = practice, cadence = revise_programme_item.cadence,
            days_of_week = revise_programme_item.days_of_week, times_per_week = revise_programme_item.times_per_week,
-           time_of_day = revise_programme_item.time_of_day, amount = dose
+           time_of_day = revise_programme_item.time_of_day, amount_en = dose_en, amount_es = dose_es
      where i.id = old.id
-       and (i.practice_id, i.cadence, i.days_of_week, i.times_per_week, i.time_of_day, i.amount)
+       and (i.practice_id, i.cadence, i.days_of_week, i.times_per_week, i.time_of_day, i.amount_en, i.amount_es)
            is distinct from (practice, revise_programme_item.cadence, revise_programme_item.days_of_week,
-                             revise_programme_item.times_per_week, revise_programme_item.time_of_day, dose);
+                             revise_programme_item.times_per_week, revise_programme_item.time_of_day, dose_en, dose_es);
     return old.id;
   end if;
   -- The resend of a change already made: its new version is there.
@@ -180,24 +200,24 @@ begin
   if (old.valid_to is not null and old.valid_to <= next_day) or prog.ends_on < next_day then
     raise exception 'this practice ends before a change could start' using errcode = '23514';
   end if;
-  if (old.practice_id, old.cadence, old.days_of_week, old.times_per_week, old.time_of_day, old.amount)
-     is not distinct from (practice, cadence, days_of_week, times_per_week, time_of_day, dose) then
+  if (old.practice_id, old.cadence, old.days_of_week, old.times_per_week, old.time_of_day, old.amount_en, old.amount_es)
+     is not distinct from (practice, cadence, days_of_week, times_per_week, time_of_day, dose_en, dose_es) then
     return old.id;
   end if;
   update public.programme_items i set valid_to = next_day where i.id = old.id;
   insert into public.programme_items (id, programme_id, practice_id, cadence, days_of_week, times_per_week,
-                                      time_of_day, amount, sort_order, valid_from, valid_to, replaces)
+                                      time_of_day, amount_en, amount_es, sort_order, valid_from, valid_to, replaces)
   values (coalesce(new_id, gen_random_uuid()), old.programme_id, practice, cadence, days_of_week, times_per_week,
-          time_of_day, dose, old.sort_order, next_day, old.valid_to, old.id)
+          time_of_day, dose_en, dose_es, old.sort_order, next_day, old.valid_to, old.id)
   returning id into new_id;
   return new_id;
 end
 $$;
-comment on function public.revise_programme_item(uuid, uuid, uuid, text, smallint[], smallint, text, text) is
+comment on function public.revise_programme_item(uuid, uuid, uuid, text, smallint[], smallint, text, text, text) is
   'rpc: coach changes a practice or supplement in a programme (in place before it starts, else a new version from tomorrow)';
-revoke all on function public.revise_programme_item(uuid, uuid, uuid, text, smallint[], smallint, text, text)
+revoke all on function public.revise_programme_item(uuid, uuid, uuid, text, smallint[], smallint, text, text, text)
   from public, anon, service_role;
-grant execute on function public.revise_programme_item(uuid, uuid, uuid, text, smallint[], smallint, text, text)
+grant execute on function public.revise_programme_item(uuid, uuid, uuid, text, smallint[], smallint, text, text, text)
   to authenticated;
 
 -- ---------------------------------------------------------------------------------------------
@@ -407,19 +427,20 @@ select cc.coach_id,
 -- programmes, and whether each was taken only at AAL2 with consent and while they have the person
 -- (taken is null otherwise, never a false "not taken"); nobody reads anyone else's. Same days as
 -- week_items: live and ended programmes, the item's version, its cadence; while an ended
--- programme's last day is still the client's today, only what was taken that day shows.
+-- programme's last day is still the client's today, only what was taken that day shows. A day
+-- logging was closed all day (health-data consent withdrawn, as progress_days reads it) says null,
+-- never "not taken": the client couldn't tick it.
 -- ---------------------------------------------------------------------------------------------
 create function public.supplement_days(client uuid, from_date date, to_date date)
 returns table (day date, item_id uuid, programme_id uuid, practice_id uuid, title_en text, title_es text,
-               note_en text, note_es text, amount text, time_of_day text, sort_order integer, cadence text,
-               taken boolean)
+               note_en text, note_es text, amount_en text, amount_es text, time_of_day text, sort_order integer,
+               cadence text, taken boolean)
 language plpgsql stable
 set search_path = ''
 as $$
 declare
-  client_today date := coalesce(
-    (select (now() at time zone pr.timezone)::date from public.profiles pr where pr.id = supplement_days.client),
-    current_date);
+  zone text := coalesce((select pr.timezone from public.profiles pr where pr.id = supplement_days.client), 'UTC');
+  client_today date := (now() at time zone zone)::date;
 begin
   if from_date is null or to_date is null or not isfinite(from_date) or not isfinite(to_date)
      or to_date < from_date or to_date - from_date > 30 then
@@ -431,9 +452,25 @@ begin
     select c.programme_item_id, c.scheduled_for from public.completions c
      where (select s.yes from sees s) and c.client_id = supplement_days.client
        and c.scheduled_for between from_date and to_date),
+  -- Logging was open at some moment of the day (progress_days, 20261226000000_points.sql): consent
+  -- in force as it began, or granted during it.
+  open_days as materialized (
+    select (from_date + g.n) as day,
+           coalesce((select c.granted from public.consents c
+                      where c.user_id = supplement_days.client and c.kind = 'health_data'
+                        and coalesce(c.granted_at, c.withdrawn_at) < b.starts
+                      order by c.id desc limit 1), false)
+           or exists (select 1 from public.consents c
+                       where c.user_id = supplement_days.client and c.kind = 'health_data' and c.granted
+                         and c.granted_at >= b.starts and c.granted_at < b.ends) as open
+      from pg_catalog.generate_series(0, to_date - from_date) g(n)
+      cross join lateral (select (from_date + g.n)::timestamp at time zone zone as starts,
+                                 (from_date + g.n + 1)::timestamp at time zone zone as ends) b
+     where (select s.yes from sees s)),
   due as (
     select (from_date + n) as day, i.id as item_id, i.programme_id, pr.id as practice_id, pr.title_en, pr.title_es,
-           pr.instructions_en as note_en, pr.instructions_es as note_es, i.amount, i.time_of_day, i.sort_order,
+           pr.instructions_en as note_en, pr.instructions_es as note_es, i.amount_en, i.amount_es, i.time_of_day,
+           i.sort_order,
            i.cadence, p.status, p.ends_on, i.days_of_week
       from public.programmes p
       join public.programme_items i on i.programme_id = p.id
@@ -443,10 +480,12 @@ begin
        and (from_date + n) >= i.valid_from and (i.valid_to is null or (from_date + n) < i.valid_to)
      where p.client_id = supplement_days.client and p.status in ('active', 'ended')
        and p.starts_on <= to_date and p.ends_on >= from_date)
-  select r.day, r.item_id, r.programme_id, r.practice_id, r.title_en, r.title_es, r.note_en, r.note_es, r.amount,
-         r.time_of_day, r.sort_order, r.cadence,
-         case when (select s.yes from sees s)
-              then exists (select 1 from taken t where t.programme_item_id = r.item_id and t.scheduled_for = r.day) end
+  select r.day, r.item_id, r.programme_id, r.practice_id, r.title_en, r.title_es, r.note_en, r.note_es,
+         r.amount_en, r.amount_es, r.time_of_day, r.sort_order, r.cadence,
+         case when exists (select 1 from taken t where t.programme_item_id = r.item_id and t.scheduled_for = r.day)
+                then true
+              when (select o.open from open_days o where o.day = r.day) then false
+         end
     from due r
    where case r.cadence
            when 'daily' then true

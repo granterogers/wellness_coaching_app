@@ -221,10 +221,10 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
   (Postgres locks the row before the trigger runs): with a deletion that held the profile first, one
   of the two fails with 40P01 (reproduced by the rls-auditor). Today's deletions remove the auth user
   in one statement, so that window is tiny.
-- Supplements (2026-12-23): no new locking function. `revise_programme_item` gained an `amount`
-  argument and takes its locks in the same order as before, so the checks above for it stand; to
-  run again with a supplement item when convenient (two revisions of one started supplement: the
-  second should wait, then fail with 23514).
+- `revise_programme_item` vs itself on one started supplement item (2026-12-23; it now takes the
+  amount in each language, its locks in the same order): Ana's vitamin D revised to two new amounts
+  at once, the first holding its transaction open for 5 s: the second waited about 4 s for the row
+  lock, then saw the version already stopping tomorrow and failed with 23514; one new version.
 - `invite_client` (resend) vs the client's first sign-in (2026-12-15): the sign-in waits for the
   resend, then activates; a resend after that returns `active`.
 

@@ -322,23 +322,25 @@ join (values
 -- last three weeks, taken most days (magnesium most nights; vitamin D with breakfast, missed now
 -- and then, and taken this morning). Added last, so nothing above (feelings, the roster's story)
 -- sees them; never due as practices, so no figure counts them.
-insert into public.practices (id, coach_id, type, title_en, title_es, instructions_en, instructions_es, amount, is_template)
+insert into public.practices (id, coach_id, type, title_en, title_es, instructions_en, instructions_es, amount_en, amount_es, is_template)
 values
   ('22222222-2222-4222-8222-0000000000f1', '11111111-1111-4111-8111-000000000001', 'supplement',
    'Magnesium glycinate', 'Glicinato de magnesio',
    'About an hour before bed, with a glass of water. It helps you wind down.',
-   'Una hora antes de dormir, con un vaso de agua. Te ayuda a relajarte.', '200 mg', true),
+   'Una hora antes de dormir, con un vaso de agua. Te ayuda a relajarte.', '200 mg', '200 mg', true),
   ('22222222-2222-4222-8222-0000000000f2', '11111111-1111-4111-8111-000000000001', 'supplement',
    'Vitamin D3', 'Vitamina D3',
    'With breakfast: it is better absorbed with a little fat.',
-   'Con el desayuno: se absorbe mejor con algo de grasa.', '1000 IU', true);
+   'Con el desayuno: se absorbe mejor con algo de grasa.', '1000 IU', '1000 UI', true);
 
-insert into public.programme_items (id, programme_id, practice_id, cadence, time_of_day, amount, sort_order, valid_from)
-select i.id::uuid, '33333333-3333-4333-8333-000000000101', i.practice::uuid, 'daily', i.slot, i.amount, i.sort, lt.day - 21
+insert into public.programme_items (id, programme_id, practice_id, cadence, time_of_day, amount_en, amount_es, sort_order,
+                                    valid_from)
+select i.id::uuid, '33333333-3333-4333-8333-000000000101', i.practice::uuid, 'daily', i.slot, i.amount_en, i.amount_es,
+       i.sort, lt.day - 21
 from (values
-  ('44444444-4444-4444-8444-0000000101f1', '22222222-2222-4222-8222-0000000000f2', 'with_food', '1000 IU', 1),
-  ('44444444-4444-4444-8444-0000000101f2', '22222222-2222-4222-8222-0000000000f1', 'before_bed', '200 mg', 2)
-) as i(id, practice, slot, amount, sort)
+  ('44444444-4444-4444-8444-0000000101f1', '22222222-2222-4222-8222-0000000000f2', 'with_food', '1000 IU', '1000 UI', 1),
+  ('44444444-4444-4444-8444-0000000101f2', '22222222-2222-4222-8222-0000000000f1', 'before_bed', '200 mg', '200 mg', 2)
+) as i(id, practice, slot, amount_en, amount_es, sort)
 cross join (select (now() at time zone 'Europe/London')::date as day) lt;
 
 insert into public.completions (client_id, programme_item_id, scheduled_for, tz, status, completed_at, client_generated_id)
