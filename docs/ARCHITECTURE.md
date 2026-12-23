@@ -91,8 +91,8 @@ src/
   → ended; invited → withdrawn (coach). Dates follow the status (constraints): invites carry none,
   accepted links a local start date, only ended links an end date. `set_client_status` locks the
   link row first, so concurrent changes serialise.
-- Supplements (DECISIONS 2026-12-23): a `practices` row of type `supplement` (an `amount`, no
-  length) in the coach's library, a `programme_items` row with the client's `amount` and a time such
+- Supplements (DECISIONS 2026-12-23): a `practices` row of type `supplement` (`amount_en` /
+  `amount_es`, no length) in the coach's library, a `programme_items` row with the client's amounts and a time such
   as `before_bed`, and a tick in `completions` (only `done`, never feedback). So they take the
   programme, tick, consent, link-lifecycle, export, deletion and retention rules as they are, with no
   new table or policy. `app.due_items_core` leaves them out, so they never reach the orbit, Week's
@@ -100,7 +100,7 @@ src/
   count; consistency's practised days and the roster's last active time skip their ticks too. They are
   read through `supplement_days` (security invoker, at most 31 days), which says `taken` only to a
   reader who sees the client's logs (the client; their coach with health-data consent, within an
-  ended link's window), and null otherwise.
+  ended link's window), and null otherwise, or on a day logging was closed all day.
 - Column-level writes (e.g. voice note heard) go through RPCs.
 - Programme edits that take more than one row go through RPCs that run as the coach (policies and
   guards decide): `revise_programme_item` (in place until it starts, then a new version from the

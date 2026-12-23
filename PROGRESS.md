@@ -679,6 +679,12 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       week". Never in the orbit, points, streaks, consistency, the roster, flags or the reminder count.
       pgTAP `056_supplements.sql`, 030 extended; e2e `supplements.spec.ts`, `supplements-coach.spec.ts`.
       Screenshots in `artifacts/supplements/` (not in git).
+- [x] Supplements review fixes (2026-12-23): amounts in English and Spanish (`amount_en` /
+      `amount_es`); `supplement_days` says null on days logging was closed; a swapped supplement
+      starts from its library amount; each supplement its own card on Today, lined up with the
+      practices, glowing when taken; today counts as due only once taken; a supplements-only draft can
+      start; no timeline mark for a supplement change; library header button; plain tiles. pgTAP 056
+      (66) and 030 figures; the supplement revise concurrency check run and recorded.
 - [ ] Coach decisions on supplements: "every n days" (none in the cadence model: daily, weekdays or
       chosen days for now); whether the daily reminder should name supplements (not yet: no health
       details in a notification); the Spanish safety line's "embarazada".

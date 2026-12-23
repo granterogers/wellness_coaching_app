@@ -1740,10 +1740,10 @@ page." What changed (`docs/design-direction.md`, "Touch"):
 The coach asked for supplements they recommend "for sleep or to do in the morning".
 
 - **A practice of its own type, not a new table.** A supplement is a `practices` row of type
-  `supplement` with an `amount` and no length; in a programme it is a `programme_items` row with the
-  client's own `amount` and a time of day; taking it is a `completions` row (only `done`). Reusing the
-  tables gives supplements the programme versioning (`revise_programme_item`, which gained an
-  `amount`; `end_programme_item`; starting and moving programmes), the offline tick queue, RLS,
+  `supplement` with an amount and no length; in a programme it is a `programme_items` row with the
+  client's own amount and a time of day; taking it is a `completions` row (only `done`). Reusing the
+  tables gives supplements the programme versioning (`revise_programme_item`, which gained the
+  amounts; `end_programme_item`; starting and moving programmes), the offline tick queue, RLS,
   consent, the link lifecycle, export, account deletion, retention, the roster's pulse and the fuzz,
   with no new policy to get wrong. The alternative, a `supplements` table and its own ticks, would
   have repeated all of it. A practice can't become a supplement or back (`practices_kind_fixed`).
@@ -1751,22 +1751,42 @@ The coach asked for supplements they recommend "for sleep or to do in the mornin
   Week's rings, consistency, progress days, points, streaks, levels, the roster's figures, flags or the
   daily reminder's count. Consistency's practised days, the roster's last active time and Week's last
   day practised skip supplement ticks. A supplement has no feeling sheet or note (feedback is refused).
+- **Amounts in both languages:** `amount_en` / `amount_es` on practices (the library's usual amount)
+  and on items, both required for a supplement, as its names are: an amount is mostly numbers and
+  units, but not always ("1000 IU" / "1000 UI", "1 capsule" / "1 cápsula"). Revising an item keeps its
+  amounts only while the supplement stays the same; swapping it for another starts from the new one's
+  library amounts, never the old dose (rls-auditor).
 - **Reading them:** `supplement_days(client, from, to)`, at most 31 days, security invoker, so RLS
-  decides what comes back; `taken` is null for a reader who may not see the client's logs.
+  decides what comes back; `taken` is null for a reader who may not see the client's logs, and for a
+  day logging was closed all day (consent withdrawn: progress_days' per-day test), which is never
+  "not taken" since the client couldn't tick it.
+- **What counts as due in a count** (Week's "3 of 3", the coach's "taken 3 of 3 days this week"): the
+  days before today, and today once it is taken. Today still to take is not a day missed. A day whose
+  `taken` is null counts neither way.
+- **Rest days:** a supplement due on a rest day stays due. Rest is from practice; magnesium before bed
+  doesn't stop for it, and nothing counts a supplement anyway.
+- **The coach's timeline:** a change to a supplement adds no "programme changed" mark on the client's
+  page. The marks explain changes in the practice figures shown beside them, and a supplement changes
+  none; labelling them apart would add a second kind of mark for something the page doesn't chart.
+  The client page reads each item's type and leaves supplements out.
+- **Starting a draft:** supplements count as content, so a draft holding only supplements can start.
 - **Times:** on waking, morning, with food, afternoon, evening, before bed, any time (practices keep
   their four). **How often:** every day, weekdays or chosen days; "n times a week" is refused for a
   supplement, and there is no "every n days" in the cadence model, so that waits for the coach.
-- **Client:** Today, under the practices, a quiet list (no tint, a square that fills with a tick):
-  name, amount and when; a tap marks it taken and a second takes it back (no undo snackbar: nothing is
-  lost); the details sheet has the coach's note. One line under the list: "If you take medication or
-  are pregnant, check with your GP or pharmacist first." Week: a row per supplement under the rings,
-  square marks, "3 of 3".
-- **Coach:** the library links to its supplements (`/coach/library/supplements`: both names, the usual
-  amount, an optional note, archive and restore) and each form says it is guidance, not a
+- **Client:** Today, under the practices and "Take a rest day", each on its own untinted card (the
+  practice card's surface, lift and radius; the square check on the practice point's column; the whole
+  card sinks on a press; taken glows as a lit point does, and a fresh tick blooms once): name, amount
+  and when; a tap marks it taken and a second takes it back (no undo snackbar: nothing is lost); the
+  details sheet has the coach's note and "Mark as not taken". One line under the list: "If you take
+  medication or are pregnant, check with your GP or pharmacist first." Week: a row per supplement under
+  the rings, square marks, "3 of 3" as a supporting line.
+- **Coach:** the library's header has a "Supplements" button beside "New practice"
+  (`/coach/library/supplements`: both names, the usual amount in each language, an optional note in
+  each, archive and restore; supplements sit on a plain neutral tile, here and in programmes) and each form says it is guidance, not a
   prescription. Each programme lists its supplements under its practices; adding one is choosing it
   (its usual amount fills in) and pressing Add; the live programme shows "taken 3 of 3 days this week"
   on each. Not on the roster or the client's page.
 - **Daily reminder:** unchanged. Naming supplements would put health details in a notification, and
   the reminder's count already leaves them out.
-- **Seed:** Ana takes magnesium glycinate 200 mg before bed and vitamin D3 1000 IU with food, daily,
-  with three weeks of history.
+- **Seed:** Ana takes magnesium glycinate 200 mg before bed and vitamin D3 1000 IU (1000 UI in
+  Spanish) with food, daily, with three weeks of history.
