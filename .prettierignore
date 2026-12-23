@@ -8,6 +8,7 @@ artifacts
 COACH_APP_BUILD_PROMPT.md
 # Written by release-please
 CHANGELOG.md
+.release-please-manifest.json
 supabase/.temp
 /.stryker-tmp
 /reports
