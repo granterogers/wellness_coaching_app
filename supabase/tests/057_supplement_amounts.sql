@@ -6,7 +6,7 @@
 -- out whoever reads, answers a boolean and nothing else. Fixtures follow 056. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(41);
+select plan(43);
 
 -- Coach C. A active with C (consent), E ended with C.
 insert into auth.users (id, email) values
@@ -236,6 +236,14 @@ reset role;
 select pg_temp.as_('00000000-0000-4000-8000-0000000057c0', 'aal2');
 select isnt((select last_active_at from public.coach_client_summary where client_id = '00000000-0000-4000-8000-0000000057a1'), null,
   'and activity on the roster');
+reset role;
+
+-- The helper answers without the reader's RLS: E (ended with C) can't read A's item, yet gets the same boolean.
+select pg_temp.as_('00000000-0000-4000-8000-0000000057a3', 'aal2');
+select is((select count(*)::int from public.programme_items where id = '00000000-0000-4000-8000-0000000057d1'), 0,
+  'E can''t read A''s item');
+select is(app.is_supplement_item('00000000-0000-4000-8000-0000000057d1'), true,
+  'is_supplement_item doesn''t depend on the reader''s RLS (and says nothing but the boolean)');
 reset role;
 
 select * from finish();
