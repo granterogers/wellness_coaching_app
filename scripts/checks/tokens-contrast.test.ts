@@ -183,8 +183,48 @@ describe.each(Object.entries(themes))('%s theme: depth & glow', (_name, theme) =
     const top = over([sheen[0], sheen[1], sheen[2], 0.1], hex(theme, '--color-accent-fill'));
     expect(contrast(hex(theme, '--color-on-accent'), top)).toBeGreaterThanOrEqual(4.5);
   });
+  // Today's light (app.css .today-orbit::before): a radial gradient centred on the ring, as wide as
+  // --glow-orbit-max rings at most, transparent from --glow-orbit-stop, breathing up to
+  // --breath-scale. The nearest text is the points line, --space-3 below the ring. At that distance
+  // the light is nearly gone, and text there keeps 4.5:1 with both ambient glows under it too.
+  it.each(['--color-ink', '--color-muted', '--color-accent'])(
+    'text %s at the points line, under Today’s light and the ambient glows, is at least 4.5:1',
+    (fg) => {
+      const num = (token: string) => parseFloat(theme[token] ?? 'NaN');
+      const ring = num('--orbit-day');
+      const reach =
+        ((ring * num('--glow-orbit-max')) / 2) * (num('--glow-orbit-stop') / 100) * num('--breath-scale');
+      const nearest = ring / 2 + num('--space-3');
+      const strength = Math.max(0, 1 - nearest / reach);
+      expect(strength).toBeLessThan(0.1);
+      const [r, g, b, a] = rgba(theme, '--glow-orbit');
+      const lit = over([r, g, b, a * strength], glowing);
+      expect(contrast(hex(theme, fg), lit)).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+  // The well a segmented control sits in on a card (Me): readable, outlined, and set apart from
+  // the card it sits on in both themes.
+  it.each(['--color-ink', '--color-muted', '--color-accent'])(
+    'text %s on --color-well is at least 4.5:1',
+    (fg) => {
+      expect(contrast(hex(theme, fg), hex(theme, '--color-well'))).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+  it('--color-rule-strong and --color-focus on --color-well are at least 3:1', () => {
+    for (const fg of ['--color-rule-strong', '--color-focus'])
+      expect(contrast(hex(theme, fg), hex(theme, '--color-well')), fg).toBeGreaterThanOrEqual(3);
+  });
+  it('--color-well differs from the card surface it sits on', () => {
+    expect(hex(theme, '--color-well')).not.toBe(hex(theme, '--color-surface'));
+  });
   it('glass and glow tokens are translucent and the dark theme defines its own', () => {
-    for (const t of ['--color-glass', '--color-glass-strong', '--color-glow-1', '--color-glow-2']) {
+    for (const t of [
+      '--color-glass',
+      '--color-glass-strong',
+      '--color-glow-1',
+      '--color-glow-2',
+      '--glow-orbit',
+    ]) {
       const a = rgba(theme, t)[3];
       expect(a, t).toBeGreaterThan(0);
       expect(a, t).toBeLessThan(1);

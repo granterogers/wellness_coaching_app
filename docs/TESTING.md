@@ -27,7 +27,8 @@
   - `@chromium-only`: service worker registration/control, offline reload; a screen whose code failed
     to load opening after Try again (WebKit keeps a module that failed to load for the life of the
     page, even across a reload, so there the error stays until the app is reopened; checked against a
-    real server on 2026-12-22, not only Playwright's routing).
+    real server on 2026-12-22, not only Playwright's routing).; emulating `prefers-reduced-transparency`
+    and forced colours (only Chromium's DevTools protocol can; `e2e/depth.spec.ts`).
 
 ## test-integrity
 
