@@ -112,6 +112,59 @@ test.describe('reduced motion', () => {
   });
 });
 
+/** Animations that never end, by name and the class of what they move (loading placeholders aside). */
+const endless = (page: Page) =>
+  page.evaluate(() =>
+    document
+      .getAnimations()
+      .filter((a) => a.effect?.getComputedTiming().iterations === Infinity)
+      .filter((a) => !(a.effect as KeyframeEffect).target?.closest('.skeleton'))
+      .map((a) => {
+        const target = (a.effect as KeyframeEffect).target;
+        const name = a instanceof CSSAnimation ? a.animationName : 'script';
+        return `${name} on ${target?.getAttribute('class') ?? target?.tagName ?? '?'}`;
+      }),
+  );
+
+// Every animation ends: a loop keeps a software-rendered page drawing every frame, and a tap waits
+// for what it hits to hold still (DECISIONS 2026-12-23).
+test.describe('full motion: nothing loops once a screen has loaded', () => {
+  test.beforeEach(async ({ page }) => {
+    await signIn(page);
+    await routeClient(page);
+  });
+
+  for (const [path, heading] of SCREENS) {
+    test(path, async ({ page }) => {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+      if (path === '/today')
+        await expect(page.locator('.practice', { hasText: 'Box breathing' })).toBeVisible();
+      await page.waitForTimeout(800);
+      expect(await endless(page)).toEqual([]);
+    });
+  }
+
+  test('sign-in', async ({ page }) => {
+    await page.goto('/join');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    expect(await endless(page)).toEqual([]);
+  });
+
+  test("Today's feeling sheet holds still once it has risen", async ({ page }) => {
+    await page.route(`${BACKEND}/rest/v1/rpc/record_completion`, json({}));
+    await page.route(`${BACKEND}/rest/v1/completions*`, json({ id: 7 }));
+    await page.route(`${BACKEND}/rest/v1/feedback*`, json({}));
+    await page.goto('/today');
+    await page.locator('.practice', { hasText: 'Box breathing' }).click();
+    const sheet = page.getByRole('dialog', { name: 'How do you feel?' });
+    await expect(sheet).toBeVisible();
+    expect(await endless(page)).toEqual([]);
+    await sheet.getByRole('button', { name: 'Steady' }).click();
+    await expect(sheet).toBeHidden();
+  });
+});
+
 // Tagged @chromium-only: only Chromium's DevTools protocol can emulate prefers-reduced-transparency
 // and forced colours (docs/TESTING.md).
 test.describe('glass turns solid @chromium-only', () => {

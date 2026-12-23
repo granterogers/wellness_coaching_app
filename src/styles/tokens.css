@@ -47,6 +47,7 @@
   --color-glass: #f4f2eadb; /* tab bar, coach bar: surface at 86% */
   --color-glass-strong: #f4f2eaeb; /* sheets, sign-in card: surface at 92% */
   --color-glass-edge: #fdfdfbb3; /* the light catching a glass or card edge */
+  --color-surface-edge: #cdd2c2b3; /* the hairline round a flat surface (rule at 70%) */
   --color-glass-snackbar: #22302ae6; /* night at 90% */
   --color-sheen: #fdfdfb; /* highlight mixed into fills and card tops */
   /* The ambient light behind every screen: saffron and sage, faint enough that muted text and
@@ -56,18 +57,13 @@
   --color-done-glow: #e3a63e2e; /* a done practice's warm light, around its point */
   --color-corner-glow: #e3a63e2e; /* the warm corner of the next session (none in dark) */
   --color-well: #e1e5d6; /* a control's well on a card (bg-alt in light, the page in dark) */
-  --color-shadow: #1f2a24; /* shadows are tinted ink, never black */
   /* Elevation: soft, layered, warm-tinted. 1 = resting card, 2 = card, 3 = lifted/hero,
      4 = sheets and dialogs. Each carries the light catching its top edge. */
   --shadow-1: 0 1px 0 0 #fdfdfb99 inset, 0 1px 2px #1f2a240f, 0 2px 6px -2px #3f5f4a14;
-  --shadow-2:
-    0 1px 0 0 #fdfdfbb3 inset, 0 1px 2px #1f2a2412, 0 8px 20px -8px #3f5f4a2e, 0 2px 6px -3px #5a3f1214;
-  --shadow-3:
-    0 1px 0 0 #fdfdfbcc inset, 0 2px 4px #1f2a2414, 0 18px 40px -14px #3f5f4a42, 0 6px 14px -8px #5a3f121f;
-  --shadow-4:
-    0 1px 0 0 #fdfdfbcc inset, 0 4px 8px #1f2a2414, 0 28px 64px -20px #1f2a2459, 0 10px 24px -12px #5a3f1229;
-  --shadow-bar: 0 1px 0 0 #fdfdfbb3 inset, 0 10px 30px -10px #1f2a2440, 0 2px 8px -4px #1f2a241f;
-  --shadow-accent: 0 1px 0 0 #fdfdfb33 inset, 0 8px 20px -8px #3f5f4a8c, 0 2px 4px -1px #1f2a2429;
+  --shadow-2: 0 1px 0 0 #fdfdfbb3 inset, 0 1px 2px #1f2a2414, 0 8px 20px -8px #3f5f4a33;
+  --shadow-3: 0 1px 0 0 #fdfdfbcc inset, 0 2px 4px #1f2a2418, 0 18px 40px -14px #3f5f4a47;
+  --shadow-bar: 0 1px 0 0 #fdfdfbb3 inset, 0 10px 30px -10px #1f2a244d;
+  --shadow-accent: 0 1px 0 0 #fdfdfb33 inset, 0 8px 20px -8px #3f5f4a99;
   --shadow-glow: 0 0 24px -2px #e3a63e73; /* a lit point, a done mark */
   --glow-orbit: #e3a63e38; /* the light behind Today's ring (no text sits on it) */
   --glass-blur: 20px;
@@ -248,20 +244,20 @@
   --spring-mass: 1;
 
   /* Depth & glow motion (DECISIONS 2026-12-23): entrances, the orbit drawing itself, the tick's
-     bloom, the slow ambient drift. All of it is transform, opacity or filter. */
-  --dur-enter: 620ms;
-  --enter-stagger: 70ms;
+     bloom. All of it is transform or opacity, and all of it ends: nothing loops while the screen
+     is idle. */
+  --dur-enter: 340ms; /* shorter than a sheet's rise: what can be tapped settles at once */
+  --enter-stagger: 40ms;
   --enter-rise: 14px;
-  --dur-draw: 1300ms; /* Today's ring drawing itself in */
+  --dur-draw: 900ms; /* Today's ring drawing itself in */
   --dur-ring: 700ms; /* each of Week's rings */
   --ring-stagger: 90ms;
   --dur-bloom: 720ms;
   --dur-ripple: 900ms;
-  --dur-drift: 34s;
-  --dur-drift-alt: 47s;
-  --dur-orbit: 26s; /* the sign-in mark's slow orbit */
-  --dur-orbit-alt: 41s;
-  --dur-sheet: 520ms;
+  --dur-settle: 1800ms; /* the sign-in mark's planets gliding into place */
+  --settle-turn: -100deg;
+  --settle-turn-alt: 70deg;
+  --glow-swell: 1.14; /* Today's light, as a practice lights */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   /* A spring with a little overshoot (stiffness 180, damping 12), for a point blooming. */
   --ease-bloom: linear(
@@ -290,14 +286,9 @@
   --halo-peak: 1.6; /* the halo's brightest, times its resting opacity: never a solid disc */
   --ripple-scale: 2.8;
   --ripple-opacity: 0.9;
-  --point-breath: 1.18;
-  --breath-dim-at: -0.4; /* Today's light starts at the dimmest point of its breath */
   --ring-in-scale: 0.86; /* Week's rings turn into place from here */
   --ring-in-turn: -30deg;
   --snackbar-from-scale: 0.96;
-  --drift-x: 9%;
-  --drift-y: 7%;
-  --drift-scale: 1.12;
   --tab-pill-w: 60px;
   --tab-pill-h: 32px;
   --hero-orbit: 220px;
@@ -365,6 +356,7 @@
     --color-glass: #252e29d9;
     --color-glass-strong: #2e3732eb;
     --color-glass-edge: #efe8d824;
+    --color-surface-edge: #efe8d814;
     --color-glass-snackbar: #2e3732eb;
     --color-sheen: #efe8d8;
     --color-glow-1: #e2b65c12;
@@ -372,13 +364,11 @@
     --color-done-glow: #e2b65c26;
     --color-corner-glow: #e2b65c00;
     --color-well: #1d2420;
-    --color-shadow: #0a0d0b;
     --shadow-1: 0 1px 0 0 #efe8d80f inset, 0 1px 2px #0a0d0b66, 0 4px 10px -4px #0a0d0b80;
     --shadow-2: 0 1px 0 0 #efe8d814 inset, 0 2px 4px #0a0d0b66, 0 12px 28px -10px #0a0d0bb3;
     --shadow-3: 0 1px 0 0 #efe8d81a inset, 0 4px 8px #0a0d0b80, 0 22px 48px -16px #0a0d0bcc;
-    --shadow-4: 0 1px 0 0 #efe8d81f inset, 0 8px 16px #0a0d0b80, 0 32px 72px -20px #0a0d0be6;
     --shadow-bar: 0 1px 0 0 #efe8d81a inset, 0 14px 36px -10px #0a0d0bd9;
-    --shadow-accent: 0 1px 0 0 #fdfdfb4d inset, 0 8px 24px -8px #e2b65c73, 0 2px 4px -1px #0a0d0b66;
+    --shadow-accent: 0 1px 0 0 #fdfdfb4d inset, 0 8px 24px -8px #e2b65c80;
     --shadow-glow: 0 0 28px 0 #e2b65c80;
     --glow-orbit: #e2b65c2e;
     --shimmer-mix: 18%;
@@ -424,6 +414,7 @@
   --color-glass: #252e29d9;
   --color-glass-strong: #2e3732eb;
   --color-glass-edge: #efe8d824;
+  --color-surface-edge: #efe8d814;
   --color-glass-snackbar: #2e3732eb;
   --color-sheen: #efe8d8;
   --color-glow-1: #e2b65c12;
@@ -431,13 +422,11 @@
   --color-done-glow: #e2b65c26;
   --color-corner-glow: #e2b65c00;
   --color-well: #1d2420;
-  --color-shadow: #0a0d0b;
   --shadow-1: 0 1px 0 0 #efe8d80f inset, 0 1px 2px #0a0d0b66, 0 4px 10px -4px #0a0d0b80;
   --shadow-2: 0 1px 0 0 #efe8d814 inset, 0 2px 4px #0a0d0b66, 0 12px 28px -10px #0a0d0bb3;
   --shadow-3: 0 1px 0 0 #efe8d81a inset, 0 4px 8px #0a0d0b80, 0 22px 48px -16px #0a0d0bcc;
-  --shadow-4: 0 1px 0 0 #efe8d81f inset, 0 8px 16px #0a0d0b80, 0 32px 72px -20px #0a0d0be6;
   --shadow-bar: 0 1px 0 0 #efe8d81a inset, 0 14px 36px -10px #0a0d0bd9;
-  --shadow-accent: 0 1px 0 0 #fdfdfb4d inset, 0 8px 24px -8px #e2b65c73, 0 2px 4px -1px #0a0d0b66;
+  --shadow-accent: 0 1px 0 0 #fdfdfb4d inset, 0 8px 24px -8px #e2b65c80;
   --shadow-glow: 0 0 28px 0 #e2b65c80;
   --glow-orbit: #e2b65c2e;
   --shimmer-mix: 18%;

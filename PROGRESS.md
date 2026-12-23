@@ -54,6 +54,10 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       Review fixes: Me fits 360 px (new e2e at 360 px for every client screen), idle Today does no
       style or layout work per frame (no SVG loops), blooms only on a fresh tick, done glow kept to
       the point, tab light centred, solid glass for reduced transparency and forced colours.
+      CI fix (iPhone 15 job over 15 minutes, a mood tap timing out): no loops anywhere (every
+      animation ends), entrances 340 ms, solid sheets, snackbar without overshoot; tappables never
+      move on entrance, nothing animates a shadow, scroll padding above the tab bar, only what is
+      touched casts a shadow (flat sections and panels), the ambient light in the page background.
 
 ## Phase 3: auth and onboarding
 

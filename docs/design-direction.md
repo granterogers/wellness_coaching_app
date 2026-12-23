@@ -5,9 +5,9 @@ quiet daily companion that feels like the website (grantrogerswellness.com) in y
 area is the same system, set denser and desktop-first.
 
 **Layered on it: "Depth & glow"** (the coach's request, DECISIONS 2026-12-23). The room has light in
-it: a soft ambient glow drifts behind every screen, cards are lifted surfaces that catch the light on
-their top edge, what floats (tab bar, sheets, snackbar, coach bar, sign-in card) is frosted glass, and
-the orbit draws itself in and blooms when a practice is done, on a light that breathes. It should look
+it: a soft ambient glow sits behind every screen, cards are lifted surfaces that catch the light on
+their top edge, what floats over the page as it scrolls (the tab bar, the snackbar) is frosted glass, and
+the orbit draws itself in and blooms when a practice is done, on a light that swells with it. It should look
 stunning from the first screen, and still feel calm.
 
 Sources: brief §14; the website repo `granterogers/wellness_coaching` (`src/styles/tokens.css`,
@@ -113,36 +113,48 @@ and Courier New), so the swap causes no layout shift. Fonts are self-hosted (OFL
 
 ### Elevation (Depth & glow)
 
-| Token             | Use                                                                  |
-| ----------------- | -------------------------------------------------------------------- |
-| `--shadow-1`      | Resting: secondary buttons, the chosen segment                       |
-| `--shadow-2`      | Cards: practice cards, Me's sections, Week, panels                   |
-| `--shadow-3`      | Lifted: a card under the pointer, the next session, the sign-in card |
-| `--shadow-4`      | Sheets and dialogs (`--shadow-sheet`)                                |
-| `--shadow-bar`    | The floating tab bar                                                 |
-| `--shadow-accent` | The primary button                                                   |
-| `--shadow-glow`   | A lit point or done mark                                             |
+| Token             | Use                                                              |
+| ----------------- | ---------------------------------------------------------------- |
+| `--shadow-1`      | Resting: a pressed primary button, a skeleton                    |
+| `--shadow-2`      | Cards: practice cards                                            |
+| `--shadow-3`      | Lifted: a card under the pointer, the next session, the snackbar |
+| `--shadow-bar`    | The floating tab bar                                             |
+| `--shadow-accent` | The primary button                                               |
+| `--shadow-glow`   | A lit point or done mark                                         |
 
 Light shadows are layered, soft and tinted (ink and forest, a touch of umber), never black, each with
 the light catching the top edge (`inset 0 1px` in `--color-sheen`). Dark elevation is still a lighter
 surface first; its shadows are deep moss with a faint top highlight, and honey glows do the rest.
+Only what is touched casts a shadow: cards, the primary button, the tab bar, sheets (main's
+`--shadow-sheet`). The surfaces
+that hold things (Me's sections, the Sessions and Week lists, the coach's panels) lie flat on the
+page with one `--color-surface-edge` hairline; secondary buttons and the chosen segment catch the
+light on their top edge (an inset `--color-glass-edge` line) instead of casting a shadow. Large
+blurred shadows, and a border of two colours round a rounded corner, were what made the
+software-rendered WebKit of the e2e suite take up to a second a frame on Me (DECISIONS 2026-12-23).
 
 ### Glass
 
-`--color-glass` (surface at 86%: tab bar, coach bar) and `--color-glass-strong` (92%: sheets, the
-sign-in and onboarding card), `--color-glass-snackbar` (night at 90%), each with
-`backdrop-filter: blur(20) saturate(170%)` and a `--color-glass-edge` hairline. Mostly opaque where
+`--color-glass` (surface at 86%: the tab bar) and `--color-glass-snackbar` (night at 90%),
+each with `backdrop-filter: blur(20) saturate(170%)` and a `--color-glass-edge` hairline. The
+sign-in and onboarding card is frosted surface (`--color-glass-strong`, 92%) with the same edge but
+no blur and no shadow: it sits on light that is already soft, where a blur shows nothing, and a
+large shadow was slow to redraw with each digit typed. The coach bar is the solid surface with a
+hairline below it: long pages scroll under it, and glass there was re-blurred on every frame. Mostly opaque where
 text sits: every text colour is tested at 4.5:1 composited over every backdrop the glass can cover
 (page, bands, cards, tints, the accent fill, the page under both glows). Without `backdrop-filter`,
 or when the device asks for less transparency (`prefers-reduced-transparency`), glass is the solid
 surface it stands for, with nothing blurred behind it; under forced colours it is the system canvas.
 A soft fade in the page colour sits under the floating tab bar, so content slides beneath it.
+Sheets are the solid raised surface over the dimmed page, not glass: a blur redrawn under a sliding
+sheet made it rise in fits on a slow device, long enough for a tap to miss it.
 
 ### Ambient light
 
 Two radial glows, saffron (`--color-glow-1`) and sage (`--color-glow-2`) in light, honey and moss in
-dark, drift over 34 s and 47 s behind every screen (fixed, transform only, so the compositor runs
-them; still under reduced motion). `--glow-size` is capped at 900, so a wide screen shows no bands. Faint by rule: muted text and control outlines keep their contrast where both overlap at full
+dark, sit at the top of every screen, painted into the page's own background: they hold still and
+scroll with the page (a fixed layer, or anything moving under the glass, is repainted and the glass
+re-blurred on every frame of a scroll). `--glow-size` is capped at 900, so a wide screen shows no bands. Faint by rule: muted text and control outlines keep their contrast where both overlap at full
 strength (tested). Stronger light (`--glow-orbit`) sits only where no text does: behind Today's ring,
 the Week orbit and the sign-in mark.
 
@@ -183,9 +195,11 @@ Built in `src/ui/Orbit.tsx` on the geometry in `src/shared/orbit.ts`.
   sends out a warm ripple; the ring's arc sweeps in with a faint warm glow. On the card, the point
   blooms and ripples (past the card's edge) and a warm light gathers round it, never across the tint,
   so each of the seven tints stays itself. No confetti.
-- **Waiting**: the next practice's point breathes until it's done, and Today's light breathes behind
-  the ring. Both are one compositor animation each (opacity and scale, no `var()`-driven pairs on one
-  element); nothing loops on the SVG, so idle Today does no style or layout work per frame.
+- **Waiting**: nothing moves. Today's light arrives with the ring and swells once as a practice
+  lights (`--glow-swell`); no loop runs on an idle screen, on anything that can be tapped, or inside
+  it. An idle loop, however cheap on a phone's GPU, kept a software-rendered WebKit drawing every
+  frame (a core's worth of CPU on idle Today; main: 6%), and a tap waits for what it hits to stop
+  moving.
 - No percentages. A weekly streak and points are shown apart from the orbit (DECISIONS 2026-12-17). One image per orbit with the plain fact as its accessible name
   ("2 of 3 practices done today"), written by the screen in the user's language.
 
@@ -198,17 +212,20 @@ Built in `src/ui/Orbit.tsx` on the geometry in `src/shared/orbit.ts`.
 | standard  | 320 ms `cubic-bezier(0.2, 0, 0, 1)`         | Route changes                       |
 | gentle    | 600 ms; spring stiffness 120, damping 20    | Orbit fill                          |
 | breathing | 5.5 s (in 2.2 / out 3.3), scale 1 → 1.03    | Idle breathing on the next practice |
-| enter     | 620 ms `--ease-out`, rise 14, 70 ms stagger | Each screen's parts arriving        |
-| draw      | 1.3 s                                       | Today's ring drawing itself in      |
+| enter     | 340 ms `--ease-out`, rise 14, 40 ms stagger | Each screen's parts arriving        |
+| draw      | 900 ms                                      | Today's ring drawing itself in      |
 | bloom     | 720 ms `--ease-bloom` (overshoot)           | A point lighting                    |
 | ripple    | 900 ms                                      | The warm ring a lit point sends out |
-| drift     | 34 s / 47 s                                 | The ambient light                   |
-| orbit     | 26 s / 41 s                                 | The sign-in mark's orbits           |
+| settle    | 1.8 s `--ease-out`                          | The sign-in mark's planets arriving |
 
 Every screen's parts rise into place one after another on first paint and on a route change (the new
-screen mounts). Text never fades: it arrives by `translate` only, so it is at full contrast at every
-frame; only graphics fade. The snackbar and the sign-in steps rise the same way. Me's sections lift
-off the page where they stand (their shadow grows), so nothing on Me moves or blocks a tap. Hover
+screen mounts), each in less time than a sheet takes to rise, so what can be tapped has settled by
+the time a finger gets there. Only words and graphics rise: anything that can be tapped, or holds
+something that can, is there from its first frame, still (an animated shadow is redrawn on every
+frame, so nothing lifts in either). Every animation ends; none
+loops while the screen is idle. Whatever is scrolled to lands above the floating tab bar
+(`scroll-padding`), never under it. Text never fades: it arrives by `translate` only, so it is at full contrast at every
+frame; only graphics fade. The snackbar (without overshoot: its Undo is tapped at once) and the sign-in steps rise the same way. Hover
 deepens a card's or button's shadow and never moves it, so the pointer can't make it flicker. Never
 animate `filter` on large blocks: with glass on the page it crashed WebKit's web process. The tab
 bar's current tab is marked by a light centred on its glyph that slides between tabs on the orbit
@@ -219,7 +236,7 @@ animation at once). An optional completion bell, off by default, with a
 slot for the coach's own recording.
 
 **Sign-in and onboarding** open on the hero (`src/ui/HeroOrbit.tsx`): the atom mark in its own light,
-two orbits turning slowly round it with a saffron and an accent point, the mark breathing; the words
+two orbits round it whose saffron and accent points glide into place and rest; the words
 arrive after it on a glass card. On onboarding's first step the coach's photo slot sits at its centre.
 
 ## iOS and native polish (each item has a test)

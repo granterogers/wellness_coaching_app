@@ -86,45 +86,17 @@
     min-height: 100dvh;
   }
 
-  /* The ambient light (Depth & glow): two soft glows, saffron and sage, drifting slowly behind
-     every screen. The body is its own stacking context, so they sit above its background and
-     under everything else. Still under reduced motion. */
+  /* The ambient light (Depth & glow): two soft glows, saffron and sage, at the top of every
+     screen, painted into the page's own background. They hold still and scroll with the page: a
+     fixed layer, or anything moving under the glass, is repainted (and the glass re-blurred) on
+     every frame of a scroll, where the page's background is painted once. */
   body {
-    isolation: isolate;
-  }
-  body::before,
-  body::after {
-    content: '';
-    position: fixed;
-    z-index: -1;
-    inline-size: var(--glow-size);
-    block-size: var(--glow-size);
-    border-radius: 50%;
-    pointer-events: none;
-    will-change: transform;
-  }
-  body::before {
-    inset-block-start: calc(var(--glow-size) * -0.42);
-    inset-inline-start: calc(var(--glow-size) * -0.38);
-    background: radial-gradient(closest-side, var(--color-glow-1), transparent);
-    animation: drift var(--dur-drift) var(--ease-breath) infinite alternate;
-  }
-  body::after {
-    inset-block-end: calc(var(--glow-size) * -0.46);
-    inset-inline-end: calc(var(--glow-size) * -0.42);
-    background: radial-gradient(closest-side, var(--color-glow-2), transparent);
-    animation: drift-alt var(--dur-drift-alt) var(--ease-breath) infinite alternate;
-  }
-  @keyframes drift {
-    to {
-      transform: translate3d(var(--drift-x), var(--drift-y), 0) scale(var(--drift-scale));
-    }
-  }
-  @keyframes drift-alt {
-    to {
-      transform: translate3d(calc(-1 * var(--drift-x)), calc(-1 * var(--drift-y)), 0)
-        scale(var(--drift-scale));
-    }
+    background:
+      radial-gradient(closest-side, var(--color-glow-1), transparent) calc(var(--glow-size) * -0.38)
+        calc(var(--glow-size) * -0.42) / var(--glow-size) var(--glow-size) no-repeat,
+      radial-gradient(closest-side, var(--color-glow-2), transparent) right calc(var(--glow-size) * -0.42) top
+        calc(100vh - var(--glow-size) * 0.54) / var(--glow-size) var(--glow-size) no-repeat,
+      var(--color-bg);
   }
 
   input,
@@ -3359,17 +3331,26 @@
      to a contrast check mid-entrance), so text arrives by rising into place.
      ========================================================================================== */
 
-  /* --- Entrances: each screen's parts rise into place, one after another. ------------------- */
-  .client-page > :not(.snackbar-slot, .me-section),
-  .coach-main > *,
-  .join > :not(.join-step),
-  .welcome-step > * {
+  /* --- Entrances: each screen's words and graphics rise into place, one after another. -------
+     Anything that can be tapped (or holds something that can) never moves: it is where it will be
+     from its first frame, so a tap lands at once. */
+  :is(.client-page, .coach-main, .join, .welcome-step)
+    > :not(
+      .snackbar-slot,
+      .me-section,
+      .join-step,
+      a,
+      button,
+      input,
+      select,
+      textarea,
+      label,
+      details,
+      form,
+      [tabindex],
+      :has(a, button, input, select, textarea, summary, [tabindex])
+    ) {
     animation: enter var(--dur-enter) var(--ease-out) backwards;
-  }
-  /* Me's sections stay exactly where they are and take taps at once: each lifts off the page
-     (its shadow grows), one after another. Their own rule, so data arriving restarts nothing. */
-  .me-section {
-    animation: lift-in var(--dur-enter) var(--ease-out) backwards;
   }
   :is(.client-page, .coach-main, .join) > :nth-child(2) {
     animation-delay: var(--enter-stagger);
@@ -3386,31 +3367,11 @@
   :is(.client-page, .coach-main, .join) > :nth-child(n + 6) {
     animation-delay: calc(5 * var(--enter-stagger));
   }
-  .today-list > .today-item {
-    animation: enter var(--dur-enter) var(--ease-out) backwards;
-  }
-  .today-list > .today-item:nth-child(1) {
-    animation-delay: calc(3 * var(--enter-stagger));
-  }
-  .today-list > .today-item:nth-child(2) {
-    animation-delay: calc(4 * var(--enter-stagger));
-  }
-  .today-list > .today-item:nth-child(3) {
-    animation-delay: calc(5 * var(--enter-stagger));
-  }
-  .today-list > .today-item:nth-child(n + 4) {
-    animation-delay: calc(6 * var(--enter-stagger));
-  }
   /* No blur on the way in: an animated filter on large blocks crashed WebKit's web process (with
      glass on the page), and text never fades (contrast is judged with the opacity applied). */
   @keyframes enter {
     from {
       translate: 0 var(--enter-rise);
-    }
-  }
-  @keyframes lift-in {
-    from {
-      box-shadow: none;
     }
   }
   /* Graphics (no text) may fade as well. */
@@ -3421,6 +3382,22 @@
   }
 
   /* --- Elevation: cards are lifted surfaces with the light catching their top edge. -------- */
+  /* Only what is touched casts a shadow: cards, buttons, the tab bar, sheets. The surfaces that
+     hold things (Me's sections, the lists, the coach's panels) lie flat on the page, edged with one
+     hairline (a different colour on one side is drawn the slow way round a rounded corner). Large
+     shadows were costly to repaint: a software renderer (the e2e suite's WebKit, at the iPhone's
+     3x scale) spent up to a second a frame on Me's. (Giving each surface a layer of its own cost
+     more than it saved there.) */
+  .me-section,
+  .sessions-list,
+  .week-grid-wrap,
+  .week-reflection,
+  .roster-scroll,
+  .coach-panel,
+  .client .client-section,
+  .library-list {
+    border: var(--hairline) solid var(--color-surface-edge);
+  }
   .client-page,
   .me-section {
     grid-template-columns: minmax(0, 1fr);
@@ -3431,10 +3408,8 @@
   }
   .me-section {
     padding: var(--space-6) var(--space-4);
-    border-block-start: none;
     border-radius: var(--radius-card);
     background: var(--color-surface);
-    box-shadow: var(--shadow-2);
   }
   @media (min-width: 30rem) {
     .me-section {
@@ -3475,10 +3450,8 @@
   .week-grid-wrap,
   .week-reflection {
     padding: var(--space-6);
-    border-block-start: none;
     border-radius: var(--radius-card);
     background: var(--color-surface);
-    box-shadow: var(--shadow-2);
   }
   .week-grid-wrap {
     padding: var(--space-4) var(--space-4) var(--space-2);
@@ -3492,9 +3465,7 @@
     position: relative;
     isolation: isolate;
     box-shadow: var(--shadow-2);
-    transition:
-      scale var(--dur-instant) var(--ease-standard),
-      box-shadow var(--dur-standard) var(--ease-out);
+    transition: scale var(--dur-instant) var(--ease-standard);
   }
   /* The sheen across the card's top (at most 8%, tested with the done light under it). */
   .practice::before,
@@ -3527,14 +3498,19 @@
   .practice[aria-pressed='true']::after {
     opacity: 1;
   }
+  /* A press sinks the card (scale only: its shadow is not redrawn under the finger). */
   .practice:active:not(:disabled, [aria-disabled='true']),
   .practice[data-force='pressed'] {
     transform: none;
     scale: var(--press-scale);
-    box-shadow: var(--shadow-1);
   }
   /* Hover lifts by light alone (a deeper shadow): the card itself never moves under the pointer. */
   @media (hover: hover) {
+    .practice {
+      transition:
+        scale var(--dur-instant) var(--ease-standard),
+        box-shadow var(--dur-standard) var(--ease-out);
+    }
     .practice:hover:not(:disabled, [aria-disabled='true']) {
       box-shadow: var(--shadow-3);
     }
@@ -3559,38 +3535,23 @@
   .practice-point[data-just-lit] {
     animation: bloom var(--dur-bloom) var(--ease-bloom);
   }
-  /* The ripple: a warm ring that spreads and fades as the point lights (a transition into the done
-     state: only on a tick, never on load). It may spread past the card. */
+  /* The ripple: a warm ring that spreads and fades as the point lights (a fresh tick only, never on
+     load). Scale and opacity, so nothing is redrawn as it spreads; it may pass the card's edge. */
   .practice-point::after {
     content: '';
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-warm) var(--ripple-mix), transparent);
+    border: var(--orbit-stroke) solid color-mix(in oklab, var(--color-warm) var(--ripple-mix), transparent);
+    opacity: 0;
+    pointer-events: none;
   }
-  .practice-point[data-done='true']::after {
-    box-shadow: 0 0 0 var(--space-6) transparent;
-    transition: box-shadow var(--dur-ripple) var(--ease-out);
-  }
-  /* The next practice breathes, softly, until it's done. */
-  .today-item:has(.practice[aria-pressed='false']:not([aria-disabled='true'])):not(
-      .today-item:has(.practice[aria-pressed='false']) ~ .today-item
-    )
-    .practice-point {
-    animation: point-breathe var(--dur-breath) var(--ease-breath) infinite;
+  .practice-point[data-just-lit]::after {
+    animation: ripple var(--dur-ripple) var(--ease-out);
   }
   @keyframes bloom {
     from {
       scale: var(--bloom-from);
-    }
-  }
-  @keyframes point-breathe {
-    0%,
-    100% {
-      scale: 1;
-    }
-    40% {
-      scale: var(--point-breath);
     }
   }
   .today-more {
@@ -3631,11 +3592,13 @@
   .btn-primary:disabled:not([aria-busy='true']) {
     box-shadow: none;
   }
+  /* Controls that hold their place (secondary buttons, the chosen segment) catch the light on their
+     top edge rather than casting a shadow: only one thing per screen is lifted this high. */
   .btn-secondary {
     background: color-mix(in oklab, var(--color-surface) var(--glass-button), transparent);
     box-shadow:
       inset 0 0 0 var(--hairline) var(--color-rule-strong),
-      var(--shadow-1);
+      inset 0 var(--hairline) 0 0 var(--color-glass-edge);
   }
   @media (hover: hover) {
     .btn-primary:hover:not(:disabled) {
@@ -3643,17 +3606,11 @@
     }
     .btn-secondary:hover:not(:disabled) {
       background: var(--color-surface);
-      box-shadow:
-        inset 0 0 0 var(--hairline) var(--color-rule-strong),
-        var(--shadow-2);
     }
   }
 
-  /* --- Fields: a soft well, and a glow around the one in use. --------------------------------- */
+  /* --- Fields: a glow around the one in use. ------------------------------------------------ */
   .field-input {
-    box-shadow:
-      inset 0 0 0 var(--hairline) var(--color-rule-strong),
-      inset 0 var(--hairline) var(--space-1) color-mix(in oklab, var(--color-shadow) 8%, transparent);
     transition: box-shadow var(--dur-quick) var(--ease-standard);
   }
   .field-input:focus-visible,
@@ -3666,10 +3623,6 @@
   .field-input[aria-invalid='true'] {
     box-shadow: inset 0 0 0 var(--focus-ring) var(--color-ink);
   }
-  .segmented {
-    box-shadow: inset 0 var(--hairline) var(--space-1)
-      color-mix(in oklab, var(--color-shadow) 8%, transparent);
-  }
   .segment {
     transition:
       background-color var(--dur-quick) var(--ease-standard),
@@ -3679,16 +3632,12 @@
   .segment:has(> .segment-input:checked) {
     box-shadow:
       inset 0 0 0 var(--hairline) var(--color-rule-strong),
-      var(--shadow-1);
+      inset 0 var(--hairline) 0 0 var(--color-glass-edge);
   }
 
   /* --- Glass: what floats over the page lets it show through, blurred. ----------------------- */
   .tabbar,
-  .coach-bar,
-  .sheet,
-  .snackbar,
-  .join-step,
-  .welcome-step {
+  .snackbar {
     -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
     backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   }
@@ -3697,6 +3646,11 @@
      that slides from tab to tab. */
   .client-shell {
     padding-block-end: calc(var(--tabbar-foot) + var(--space-3));
+  }
+  /* Whatever is scrolled to (a focused control, a field the keyboard reaches) lands above the bar,
+     never under it. */
+  :root:has(.client-shell > .tabbar) {
+    scroll-padding-block-end: calc(var(--tabbar-foot) + var(--space-3));
   }
   /* Content slides under the bar into the page's colour, never showing in the gap beneath it. */
   .client-shell:has(> .tabbar)::after {
@@ -3795,18 +3749,13 @@
     box-shadow:
       inset 0 0 0 var(--hairline) color-mix(in oklab, var(--color-snackbar-ink) 12%, transparent),
       var(--shadow-3);
-    animation: snackbar-in var(--dur-gentle) var(--ease-bloom);
+    animation: snackbar-in var(--dur-standard) var(--ease-out);
   }
 
-  /* Sheets: glass over a blurred, dimmed page; they rise on Vaul's spring. */
+  /* Sheets: the raised surface over a dimmed page, rising on Vaul's spring. Solid, not glass: a
+     blur redrawn under a sliding sheet made it rise in fits on slower phones. */
   .sheet {
     border-block-start: var(--hairline) solid var(--color-glass-edge);
-    background: var(--color-glass-strong);
-    box-shadow: var(--shadow-4);
-  }
-  .sheet-overlay {
-    -webkit-backdrop-filter: blur(var(--space-1));
-    backdrop-filter: blur(var(--space-1));
   }
   .mood {
     transition:
@@ -3830,14 +3779,8 @@
 
   /* Without backdrop blur, glass is the solid surface it stands for. */
   @supports not ((backdrop-filter: none) or (-webkit-backdrop-filter: none)) {
-    .tabbar,
-    .coach-bar {
+    .tabbar {
       background: var(--color-surface);
-    }
-    .sheet,
-    .join-step,
-    .welcome-step {
-      background: var(--color-surface-raised);
     }
     .snackbar {
       background: var(--color-snackbar);
@@ -3847,11 +3790,9 @@
   /* Asked for less transparency: glass is solid, with nothing blurred behind it. */
   @media (prefers-reduced-transparency: reduce) {
     .tabbar,
-    .coach-bar,
     .btn-secondary {
       background: var(--color-surface);
     }
-    .sheet,
     .join-step,
     .welcome-step {
       background: var(--color-surface-raised);
@@ -3860,12 +3801,7 @@
       background: var(--color-snackbar);
     }
     .tabbar,
-    .coach-bar,
-    .sheet,
-    .sheet-overlay,
-    .snackbar,
-    .join-step,
-    .welcome-step {
+    .snackbar {
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
     }
@@ -3874,17 +3810,20 @@
   @media (forced-colors: active) {
     .tabbar,
     .coach-bar,
-    .sheet,
     .snackbar,
     .join-step,
     .welcome-step,
     .btn-secondary {
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
       background: Canvas;
     }
-    body::before,
-    body::after,
+    .tabbar,
+    .snackbar {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+    body {
+      background-image: none;
+    }
     .client-shell::after {
       display: none;
     }
@@ -3930,21 +3869,25 @@
     border-radius: 50%;
     /* Gone before the points line under the ring, so nothing written sits on it. */
     background: radial-gradient(closest-side, var(--glow-orbit), transparent var(--glow-orbit-stop));
-    /* One animation, on opacity and scale only, so the compositor runs it (no style or layout work
-       per frame). It starts at its dimmest, so the light arrives softly. */
-    animation: glow-breathe var(--dur-breath) var(--ease-breath)
-      calc(var(--breath-dim-at) * var(--dur-breath)) infinite;
+    /* It arrives once, with the ring, and swells as a practice lights; in between it holds still
+       (an idle loop would keep the page redrawing). Opacity and scale only. */
+    animation: glow-in var(--dur-draw) var(--ease-out) backwards;
     pointer-events: none;
   }
-  @keyframes glow-breathe {
-    0%,
-    100% {
-      opacity: 1;
-      scale: 1;
+  .today-orbit:has([data-just-lit])::before {
+    animation:
+      glow-in var(--dur-draw) var(--ease-out) backwards,
+      glow-swell var(--dur-bloom) var(--ease-standard);
+  }
+  @keyframes glow-in {
+    from {
+      opacity: 0;
+      scale: var(--ring-in-scale);
     }
-    40% {
-      opacity: var(--breath-dim-opacity);
-      scale: var(--breath-scale);
+  }
+  @keyframes glow-swell {
+    45% {
+      scale: var(--glow-swell);
     }
   }
   .orbit-day .orbit-track {
@@ -4079,7 +4022,7 @@
     z-index: -1;
     border-radius: 50%;
     background: radial-gradient(closest-side, var(--glow-orbit), transparent);
-    animation: glow-breathe var(--dur-breath) var(--ease-breath) infinite;
+    animation: glow-in var(--dur-draw) var(--ease-out) backwards;
   }
   .hero-rings {
     position: absolute;
@@ -4103,15 +4046,22 @@
     opacity: var(--hero-track-inner-opacity);
     animation-delay: var(--ring-stagger);
   }
+  /* The planets glide into place once, then rest. */
   .hero-spin {
     animation:
       fade-in var(--dur-draw) var(--ease-standard) var(--dur-standard) backwards,
-      spin var(--dur-orbit) linear infinite;
+      settle var(--dur-settle) var(--ease-out) var(--dur-standard) backwards;
   }
   .hero-spin-alt {
+    --settle-from: var(--settle-turn-alt);
     animation:
       fade-in var(--dur-draw) var(--ease-standard) var(--dur-gentle) backwards,
-      spin var(--dur-orbit-alt) linear infinite reverse;
+      settle var(--dur-settle) var(--ease-out) var(--dur-gentle) backwards;
+  }
+  @keyframes settle {
+    from {
+      rotate: var(--settle-from, var(--settle-turn));
+    }
   }
   .hero-planet {
     fill: var(--color-warm);
@@ -4127,24 +4077,13 @@
     position: relative;
     display: grid;
     place-items: center;
-    animation:
-      enter var(--dur-enter) var(--ease-out) var(--dur-standard) backwards,
-      breathe var(--dur-breath) var(--ease-breath) calc(var(--dur-standard) + var(--dur-enter)) infinite;
+    animation: enter var(--dur-enter) var(--ease-out) var(--dur-standard) backwards;
   }
   .hero-mark {
     inline-size: var(--hero-mark);
     block-size: var(--hero-mark);
     color: var(--color-accent);
     filter: drop-shadow(0 0 var(--space-3) var(--glow-orbit));
-  }
-  @keyframes breathe {
-    0%,
-    100% {
-      scale: 1;
-    }
-    40% {
-      scale: var(--breath-scale);
-    }
   }
   .join > .brand {
     justify-content: center;
@@ -4168,14 +4107,16 @@
     align-self: center;
   }
 
-  /* The sign-in steps and onboarding questions sit on a glass card over the light. */
+  /* The sign-in steps and onboarding questions sit on a card of frosted surface over the light,
+     edged in light. Nothing is blurred behind it (the light it sits on is already soft, so a blur
+     would show nothing) and it casts no shadow: it holds the form rather than being touched, and
+     a large shadow was slow to redraw as each code digit was typed. */
   .join-step,
   .welcome-step {
     padding: var(--space-6) var(--space-4);
     border: var(--hairline) solid var(--color-glass-edge);
     border-radius: var(--radius-sheet);
     background: var(--color-glass-strong);
-    box-shadow: var(--shadow-3);
   }
   @media (min-width: 30rem) {
     .join-step,
@@ -4185,7 +4126,9 @@
   }
 
   /* --- Coach: the same system, denser. -------------------------------------------------------- */
-  /* The bar spans the window as glass and stays at the top; its content keeps the page's column. */
+  /* The bar spans the window and stays at the top; its content keeps the page's column. A solid
+     surface edged with a hairline: glass and a shadow on a bar that long pages scroll under were
+     redrawn on every frame of a scroll, and the coach's pages are long. */
   .coach-bar {
     position: sticky;
     inset-block-start: 0;
@@ -4193,9 +4136,8 @@
     max-inline-size: none;
     padding-block: var(--space-3);
     padding-inline: max(var(--space-6), calc((100% - var(--coach-max)) / 2 + var(--space-6)));
-    border-block-end: var(--hairline) solid var(--color-glass-edge);
-    background: var(--color-glass);
-    box-shadow: var(--shadow-1);
+    border-block-end: var(--hairline) solid var(--color-surface-edge);
+    background: var(--color-surface);
   }
   :root:has(.coach-bar) {
     scroll-padding-block-start: calc(var(--tap-min) + 2 * var(--space-6));
@@ -4213,7 +4155,6 @@
   .library-list {
     border-radius: var(--radius-card);
     background: var(--color-surface);
-    box-shadow: var(--shadow-2);
   }
   .coach-panel,
   .client .client-section {
@@ -4226,11 +4167,13 @@
       padding-inline: 0;
       border-radius: 0;
       background: none;
-      box-shadow: none;
+    }
+    .coach-panel,
+    .client .client-section {
+      border: none;
     }
   }
   .library-list {
-    border-block-start: none;
     padding-inline: var(--space-6);
   }
   .library-row:last-child {
@@ -4311,9 +4254,8 @@
 
 /* Printing the brief: the page alone, ink on paper, no app bar or buttons, sections kept whole. */
 @media print {
-  body::before,
-  body::after {
-    display: none;
+  body {
+    background-image: none;
   }
   .coach-bar {
     position: static;
@@ -4321,12 +4263,6 @@
     box-shadow: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-  }
-  .roster-scroll,
-  .coach-panel,
-  .client .client-section,
-  .library-list {
-    box-shadow: none;
   }
   .coach-bar .btn,
   .brief-actions,
