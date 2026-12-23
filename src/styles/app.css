@@ -1287,6 +1287,42 @@
   .programme-new {
     justify-self: start;
   }
+  /* A programme's supplements (src/coach/supplements/ProgrammeSupplements.tsx): their own list
+     under the practices, no tint (they are not a practice type). */
+  .programme-supplements {
+    display: grid;
+    gap: var(--space-3);
+    padding-block-start: var(--space-4);
+  }
+  .programme-supplements-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    font-weight: 600;
+  }
+  .supplement-adherence {
+    display: grid;
+    gap: var(--space-1);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .supplement-adherence li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-4);
+  }
+  .supplement-library {
+    padding-block-start: var(--space-6);
+  }
+  .supplement-library .library-head {
+    margin-block-end: 0;
+  }
+  .supplement-form {
+    padding-block: var(--space-4);
+  }
   .programme-adding {
     display: grid;
     gap: var(--space-4);
@@ -2600,6 +2636,126 @@
   .today-queued {
     font-size: var(--text-caption);
     line-height: var(--leading-caption);
+    color: var(--color-muted);
+  }
+
+  /* Supplements on Today (src/client/today/Supplements.tsx, DECISIONS 2026-12-23): a quiet group
+     below the practices. No tint and no orbit point: a square that fills with a tick, so taking
+     something never reads as practising. */
+  .supplements {
+    display: grid;
+    gap: var(--space-3);
+    padding-block-start: var(--space-2);
+  }
+  .supplements-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    font-weight: 600;
+    color: var(--color-muted);
+  }
+  .supplement-list {
+    display: grid;
+    padding-inline: var(--space-4) var(--space-1);
+    border: var(--hairline) solid var(--color-surface-edge);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+  }
+  .supplement-item {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .supplement-item + .supplement-item {
+    border-block-start: var(--hairline) solid var(--color-rule);
+  }
+  .supplement {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-block-size: var(--tap-min);
+    padding-block: var(--space-3);
+    color: var(--color-ink);
+    text-align: start;
+    transition: scale var(--press-dur) var(--press-ease);
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+  .supplement[aria-disabled='true'] {
+    cursor: not-allowed;
+    opacity: var(--disabled-opacity);
+  }
+  .supplement-text {
+    display: grid;
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .supplement-detail {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    color: var(--color-muted);
+  }
+  .supplement-check {
+    flex: none;
+    display: grid;
+    place-items: center;
+    inline-size: var(--space-6);
+    block-size: var(--space-6);
+    border: var(--control-border) solid var(--color-rule-strong);
+    border-radius: var(--radius-check);
+    transition:
+      background-color var(--dur-quick) var(--ease-standard),
+      border-color var(--dur-quick) var(--ease-standard);
+  }
+  .supplement-check::before {
+    content: '';
+    inline-size: var(--space-4);
+    block-size: var(--space-4);
+    background: var(--color-on-accent);
+    mask: var(--icon-tick) center / contain no-repeat;
+    transform: scale(0);
+    transition: transform var(--dur-quick) var(--ease-spring);
+  }
+  .supplement-check[data-taken='true'] {
+    border-color: var(--color-accent-fill);
+    background: var(--color-accent-fill);
+  }
+  .supplement-check[data-taken='true']::before {
+    transform: scale(1);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .supplement-check::before {
+      transform: none;
+      opacity: 0;
+      transition: opacity var(--dur-quick) var(--ease-standard);
+    }
+    .supplement-check[data-taken='true']::before {
+      opacity: 1;
+    }
+  }
+  .supplements-safety {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    color: var(--color-muted);
+  }
+  /* The week's supplements: the practice grid's shape, a square mark. */
+  .week-supplements {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .week-supplements .week-mark {
+    border-radius: calc(var(--week-mark) / 4);
+  }
+  .week-supplement-count {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: var(--text-label);
+    line-height: var(--leading-label);
+    letter-spacing: var(--tracking-label);
+    font-variant-numeric: tabular-nums;
     color: var(--color-muted);
   }
 

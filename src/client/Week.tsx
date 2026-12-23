@@ -4,6 +4,7 @@ import { localUserId } from '@/adapters/auth';
 import { formatLocale } from '@/i18n';
 import { Link } from 'react-router';
 import { MOODS, type Mood } from '@/shared/practice';
+import { supplementWeek, type SupplementCell } from '@/shared/supplements';
 import { localDateIn, type LocalDate } from '@/shared/time';
 import {
   percentOf,
@@ -91,6 +92,7 @@ function WeekLoaded({ data, onWriting }: { data: WeekData; onWriting: (writing: 
   const { t, i18n } = useTranslation();
   const queue = useWaitingWrites();
   const view = weekView(data.items, queue, data.today, i18n.language, data.restDays);
+  const supplements = supplementWeek(data.supplements ?? [], queue, view.days, data.today, i18n.language);
   const lang = formatLocale(i18n.language);
   const short = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', timeZone: 'UTC' });
   const weekday = new Intl.DateTimeFormat(lang, { weekday: 'long', timeZone: 'UTC' });
@@ -247,6 +249,57 @@ function WeekLoaded({ data, onWriting }: { data: WeekData; onWriting: (writing: 
         </div>
       )}
 
+      {supplements.length > 0 && (
+        <section className="week-supplements" aria-labelledby="week-supplements-title">
+          <h2 id="week-supplements-title" className="supplements-title">
+            {t('supplements.title')}
+          </h2>
+          <div className="week-grid-wrap">
+            <table className="week-grid">
+              <caption className="sr-only">{t('supplements.weekCaption')}</caption>
+              <thead>
+                <tr>
+                  <td />
+                  {view.days.map((day, d) => (
+                    <th key={day} scope="col" data-today={d === view.todayIndex || undefined}>
+                      <span aria-hidden="true">{narrow.format(at(day))}</span>
+                      <span className="sr-only">{weekday.format(at(day))}</span>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {supplements.map((row) => (
+                  <tr key={row.practiceId}>
+                    <th scope="row">
+                      {row.title}
+                      {row.due > 0 && (
+                        <span className="week-supplement-count">
+                          <span aria-hidden="true">
+                            {t('supplements.weekCount', { taken: row.taken, due: row.due })}
+                          </span>
+                          <span className="sr-only">
+                            {t('supplements.weekCountLong', { taken: row.taken, due: row.due })}
+                          </span>
+                        </span>
+                      )}
+                    </th>
+                    {row.cells.map((cell, d) => (
+                      <td key={view.days[d]} data-today={d === view.todayIndex || undefined}>
+                        <SupplementMark
+                          cell={cell}
+                          label={cell === 'none' ? '' : t(`supplements.cell.${cell}`)}
+                        />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       {view.queued && <p className="today-queued">{t('ui.queued')}</p>}
 
       {reflectionOpen(data.today) && (
@@ -304,6 +357,16 @@ function ClosedReflection({
 }
 
 /** A day's mark for one practice: a lit point, a half-lit one, an open ring, or a rest dash. */
+/** A supplement's day: the practice marks' shapes (taken fills, as done does), squared. */
+function SupplementMark({ cell, label }: { cell: SupplementCell; label: string }) {
+  if (cell === 'none') return null;
+  return (
+    <span className="week-mark" data-cell={cell === 'taken' ? 'done' : cell}>
+      <span className="sr-only">{label}</span>
+    </span>
+  );
+}
+
 function Mark({ cell, label }: { cell: WeekCell; label: string }) {
   if (cell === 'none') return null;
   return (

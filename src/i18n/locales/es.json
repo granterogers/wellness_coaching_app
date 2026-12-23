@@ -426,5 +426,30 @@
       "points": "Puntos",
       "streak": "Mejor racha"
     }
+  },
+  "supplements": {
+    "title": "Suplementos",
+    "safety": "Si tomas medicación o estás embarazada, consúltalo antes con tu médico o farmacéutico.",
+    "when": {
+      "on_waking": "Al despertar",
+      "morning": "Por la mañana",
+      "with_food": "Con comida",
+      "afternoon": "Por la tarde",
+      "evening": "Por la noche",
+      "before_bed": "Antes de dormir",
+      "anytime": "Cuando quieras"
+    },
+    "more": "Sobre {{title}}",
+    "note": "De Grant",
+    "markTaken": "Marcar como tomado",
+    "markNotTaken": "Aún no lo he tomado",
+    "weekCaption": "Tus suplementos de esta semana, día a día",
+    "weekCount": "{{taken}} de {{due}}",
+    "weekCountLong": "Tomado {{taken}} de {{due}} días hasta ahora",
+    "cell": {
+      "taken": "Tomado",
+      "open": "Sin marcar",
+      "ahead": "Por llegar"
+    }
   }
 }

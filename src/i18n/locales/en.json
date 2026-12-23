@@ -426,5 +426,30 @@
       "points": "Points",
       "streak": "Best streak"
     }
+  },
+  "supplements": {
+    "title": "Supplements",
+    "safety": "If you take medication or are pregnant, check with your GP or pharmacist first.",
+    "when": {
+      "on_waking": "On waking",
+      "morning": "Morning",
+      "with_food": "With food",
+      "afternoon": "Afternoon",
+      "evening": "Evening",
+      "before_bed": "Before bed",
+      "anytime": "Any time"
+    },
+    "more": "About {{title}}",
+    "note": "From Grant",
+    "markTaken": "Mark as taken",
+    "markNotTaken": "Not taken yet",
+    "weekCaption": "Your supplements this week, day by day",
+    "weekCount": "{{taken}} of {{due}}",
+    "weekCountLong": "Taken on {{taken}} of {{due}} days so far",
+    "cell": {
+      "taken": "Taken",
+      "open": "Not ticked",
+      "ahead": "Still to come"
+    }
   }
 }
