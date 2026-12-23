@@ -33,10 +33,12 @@ import {
   useReviseItem,
   useStartProgramme,
   type EditorProgramme,
+  type EditorSupplement,
 } from './data';
 import { DetailsForm } from './DetailsForm';
 import { focusTargets } from './focus';
 import { cadenceText, dayText, failureText } from './format';
+import { ProgrammeSupplements } from '../supplements/ProgrammeSupplements';
 import { ItemForm } from './ItemForm';
 
 /** Everything a section needs about the client and the moment. */
@@ -50,6 +52,8 @@ type Context = {
   editable: boolean;
   practices: readonly Practice[];
   items: readonly ScheduleItem[];
+  /** Every version of the client's supplements (DECISIONS 2026-12-23), listed apart. */
+  supplements: readonly EditorSupplement[];
   live: EditorProgramme | undefined;
   /** Says what just happened, in the page's live region. */
   announce: (text: string) => void;
@@ -125,6 +129,7 @@ export function ProgrammeEditor() {
       editable: status === 'invited' || status === 'active' || status === 'paused',
       practices: practices.data,
       items: programmes.data.items,
+      supplements: programmes.data.supplements,
       live,
       announce: (text) => {
         // Cleared first, so the same words twice are announced twice.
@@ -421,6 +426,7 @@ function ProgrammeSection({ programme, ctx }: { programme: EditorProgramme; ctx:
             {t('coach.programme.addPractice')}
           </Button>
         ))}
+      <ProgrammeSupplements programme={programme} addFrom={addFrom} ctx={ctx} />
       {isDraft && ctx.editable && <DraftActions programme={programme} itemCount={items.length} ctx={ctx} />}
     </section>
   );
