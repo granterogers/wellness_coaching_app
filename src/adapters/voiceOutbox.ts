@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { del, get, set } from 'idb-keyval';
+import { backoffDelay, VOICE_BACKOFF_MS } from '@/shared/backoff';
 import { outcome, serverFault, type Answer } from '@/shared/queue';
 import { containerOf, MAX_VOICE_BYTES, rowIsFresh, storedType, voiceNotePath } from '@/shared/voice';
 import { localUserId } from './auth';
@@ -39,7 +40,8 @@ const audioKey = (userId: string, id: string) => `grw-voice-audio:${userId}:${id
 export const VOICE_SEND_TIMEOUT_MS = 30_000;
 /** Uploads still running in this tab (one that timed out may yet land): never two of one file. */
 const uploading = new Set<string>();
-export const VOICE_RETRY_MS = 30_000;
+/** The first wait before trying again while notes wait; later waits grow (shared/backoff.ts). */
+export const VOICE_RETRY_MS = VOICE_BACKOFF_MS[0] ?? 30_000;
 
 function withLock<T>(name: string, task: () => Promise<T>): Promise<T> {
   return typeof navigator !== 'undefined' && 'locks' in navigator
@@ -329,29 +331,56 @@ async function sendAll(client?: SupabaseClient): Promise<'done' | 'later'> {
   return 'done';
 }
 
-/** Sends waiting notes now, when back online or visible, and every VOICE_RETRY_MS while some wait. */
-export function startSendingVoiceNotes(send: () => Promise<'done' | 'later'> = sendVoiceNotes): () => void {
+/**
+ * Sends waiting notes now, when back online or visible, and again while some wait: first within
+ * VOICE_RETRY_MS, then less often the longer the server keeps failing (up to every 10 minutes,
+ * with jitter; shared/backoff.ts). A send that empties the outbox, coming back online and the app
+ * becoming visible again start the waits from the beginning.
+ */
+export function startSendingVoiceNotes(
+  send: () => Promise<'done' | 'later'> = sendVoiceNotes,
+  random: () => number = Math.random,
+): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null;
+  /** Retries in a row that still left notes waiting. */
+  let failures = 0;
+  let stopped = false;
   const go = () => {
     void send()
       .catch(() => 'later' as const)
       .then((result) => {
-        if (result !== 'done' && timer === null)
-          timer = setTimeout(() => {
+        if (result === 'done') {
+          failures = 0;
+          return;
+        }
+        if (timer !== null || stopped) return;
+        failures++;
+        timer = setTimeout(
+          () => {
             timer = null;
             go();
-          }, VOICE_RETRY_MS);
+          },
+          backoffDelay(failures, random()),
+        );
       });
   };
+  /** A fresh chance (online, visible): forget the waits so far and try now. */
+  const fresh = () => {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+    failures = 0;
+    go();
+  };
   const visible = () => {
-    if (document.visibilityState === 'visible') go();
+    if (document.visibilityState === 'visible') fresh();
   };
   go();
-  addEventListener('online', go);
+  addEventListener('online', fresh);
   document.addEventListener('visibilitychange', visible);
   return () => {
+    stopped = true;
     if (timer !== null) clearTimeout(timer);
-    removeEventListener('online', go);
+    removeEventListener('online', fresh);
     document.removeEventListener('visibilitychange', visible);
   };
 }
