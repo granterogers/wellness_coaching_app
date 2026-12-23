@@ -42,8 +42,15 @@ printf '# nothing yet\n' > "$work/none.txt"
 refuses 'no key' "$work/none.txt" b.tar.gz.age
 refuses 'a missing directory' "$work/pq.pub" b.tar.gz.age "$work/nowhere"
 refuses 'an output that is not .age' "$work/pq.pub" b.tar.gz
+# An output that already exists: refused, and the earlier file is left as it was.
+mkdir -p "$work/keep"; echo earlier > "$work/keep/b.tar.age"
+if BACKUP_RECIPIENTS="$work/pq.pub" bash "$here/encrypt.sh" "$work/src" "$work/keep/b.tar.age" > /dev/null 2>&1; then
+  echo "FAIL: overwrote an existing output"; exit 1
+fi
+[ "$(cat "$work/keep/b.tar.age")" = earlier ] || { echo "FAIL: an existing output was changed"; exit 1; }
+echo "ok: refuses an existing output and leaves it alone"
 
-# The real recipients file and a throwaway key both produce age files that open again.
+# A throwaway key's backup opens again; the coach's key can only be shown to encrypt (no private key here).
 out="$work/ok/b.tar.gz.age"; mkdir -p "$work/ok"
 BACKUP_RECIPIENTS="$work/pq.pub" bash "$here/encrypt.sh" "$work/src" "$out" > /dev/null
 age -d -i "$work/pq.key" "$out" | tar -xzO ./data.sql | grep -q 'not real data' || { echo "FAIL: round trip"; exit 1; }

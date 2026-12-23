@@ -13,8 +13,10 @@ here=$(cd "$(dirname "$0")" && pwd)
 recipients=${BACKUP_RECIPIENTS:-$here/../../backup/age-recipients.txt}
 part="$out.part"
 
+# Removes only the part file: the output exists only after the final rename, and an earlier file with
+# the same name is never touched.
 fail() {
-  rm -f "$part" "$out"
+  rm -f "$part"
   echo "::error::backup encryption failed: $1"
   exit 1
 }
