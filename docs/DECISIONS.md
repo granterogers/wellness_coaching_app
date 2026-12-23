@@ -1734,3 +1734,39 @@ page." What changed (`docs/design-direction.md`, "Touch"):
   6%, so the point reads hollow.
 - **Kept:** Week's "82% this month" is the brief's own example ("Show consistency in words ('5 of
   the last 7 days', '82% this month')"); the "no percentages" rule is the orbit's.
+
+## 2026-12-23: Supplements
+
+The coach asked for supplements they recommend "for sleep or to do in the morning".
+
+- **A practice of its own type, not a new table.** A supplement is a `practices` row of type
+  `supplement` with an `amount` and no length; in a programme it is a `programme_items` row with the
+  client's own `amount` and a time of day; taking it is a `completions` row (only `done`). Reusing the
+  tables gives supplements the programme versioning (`revise_programme_item`, which gained an
+  `amount`; `end_programme_item`; starting and moving programmes), the offline tick queue, RLS,
+  consent, the link lifecycle, export, account deletion, retention, the roster's pulse and the fuzz,
+  with no new policy to get wrong. The alternative, a `supplements` table and its own ticks, would
+  have repeated all of it. A practice can't become a supplement or back (`practices_kind_fixed`).
+- **Never counted.** `app.due_items_core` leaves supplements out, so they are not in Today's orbit,
+  Week's rings, consistency, progress days, points, streaks, levels, the roster's figures, flags or the
+  daily reminder's count. Consistency's practised days, the roster's last active time and Week's last
+  day practised skip supplement ticks. A supplement has no feeling sheet or note (feedback is refused).
+- **Reading them:** `supplement_days(client, from, to)`, at most 31 days, security invoker, so RLS
+  decides what comes back; `taken` is null for a reader who may not see the client's logs.
+- **Times:** on waking, morning, with food, afternoon, evening, before bed, any time (practices keep
+  their four). **How often:** every day, weekdays or chosen days; "n times a week" is refused for a
+  supplement, and there is no "every n days" in the cadence model, so that waits for the coach.
+- **Client:** Today, under the practices, a quiet list (no tint, a square that fills with a tick):
+  name, amount and when; a tap marks it taken and a second takes it back (no undo snackbar: nothing is
+  lost); the details sheet has the coach's note. One line under the list: "If you take medication or
+  are pregnant, check with your GP or pharmacist first." Week: a row per supplement under the rings,
+  square marks, "3 of 3".
+- **Coach:** the library links to its supplements (`/coach/library/supplements`: both names, the usual
+  amount, an optional note, archive and restore) and each form says it is guidance, not a
+  prescription. Each programme lists its supplements under its practices; adding one is choosing it
+  (its usual amount fills in) and pressing Add; the live programme shows "taken 3 of 3 days this week"
+  on each. Not on the roster or the client's page.
+- **Daily reminder:** unchanged. Naming supplements would put health details in a notification, and
+  the reminder's count already leaves them out.
+- **Seed:** Ana takes magnesium glycinate 200 mg before bed and vitamin D3 1000 IU with food, daily,
+  with three weeks of history.
