@@ -1562,3 +1562,22 @@ or run by hand), with `docs/RELEASE.md` as the runbook.
   permission gets a warning naming the dashboard switch, so the deploy still goes on; any other error
   fails it. Auth's database audit log has no Management API setting (the auth config body has no such
   field), so turning it off in production stays a dashboard step (SETUP step 2).
+
+## 2026-12-23: Bounding the token refresh (offline replay)
+
+Checked today in `@supabase/auth-js` 2.120.0 (`lib/fetch.js`, `GoTrueClient.js`):
+
+- A fetch that rejects, an abort included, becomes `AuthRetryableFetchError` (status 0).
+  `_callRefreshToken` removes the session (and says `SIGNED_OUT`) only for errors that are not
+  retryable, so cutting a refresh off keeps the session, as being offline does.
+- A refresh retries within its 30 s tick and then gives up; a failure is cached for 60 s
+  (`REFRESH_FAILURE_COOLDOWN_MS`). In that window an expired session reads as none, so PostgREST
+  calls carry the anon key; every table and RPC the queue writes to is revoked from anon, so the
+  answer is a 401 and the queue keeps the write.
+- So the client's fetch (`boundedFetch`) cuts off only `/auth/v1/token` and `/auth/v1/user` after
+  15 s. Sign-in (`/verify`, `/otp`) and the coach's authenticator (`/factors`) are left to the browser:
+  a code the server used before its slow reply was cut would then be refused as wrong.
+- A refresh the server processed but whose reply was cut leaves the device with the old refresh token.
+  Its retry is accepted if it comes within `refresh_token_reuse_interval` (10 s, `supabase/config.jsonc`)
+  or, per Supabase Auth's reuse rule, while the old token is the active one's direct parent. To confirm
+  on staging: cut a refresh after it reaches the server, then let the app refresh again.

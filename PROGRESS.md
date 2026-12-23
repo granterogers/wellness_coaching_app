@@ -109,7 +109,7 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Offline queue: a supabase-js token refresh on a hanging connection can hold the replay
       until the browser's own timeout (the 15 s limit covers PostgREST requests only); writes are
       still saved meanwhile. Bound the refresh too, or skip the replay round while refreshing
-      (2026-12-22: the client's fetch cuts off Auth requests after 15 s, which auth-js reports as a
+      (2026-12-22: the client's fetch cuts off the token refresh and user read after 15 s, which auth-js reports as a
       network failure that keeps the session, so a refresh gives up within its 30 s tick; and each
       send's 15 s now covers the whole send, session read included, so a round ends on time and the
       next one sends; `src/adapters/replay-bounds.test.ts` runs the real client against a hanging
@@ -191,7 +191,7 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       Safari records at (DECISIONS)
 - [x] Voice notes: back off retries during a long server outage (now every 30 s while notes wait)
       (2026-12-22: 30 s, 1, 2, 5, then every 10 minutes, each shortened at random by up to half;
-      from 30 s again once the outbox empties, back online or visible; `src/shared/backoff.ts`)
+      stops once the outbox empties; from 30 s again back online or visible; `src/shared/backoff.ts`)
 - [ ] Ask the coach: a backlog over the 20-a-day cap sent at once after days offline drops the
       extras (the cap's 23514 is a refusal); keep, or retry them the next day?
 - [ ] Voice notes: after a note is refused for good, its row delete is best-effort (one try; a

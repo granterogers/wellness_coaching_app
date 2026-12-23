@@ -247,4 +247,25 @@ describe('boundedFetch', () => {
       vi.stubGlobal('fetch', fakeFetch);
     }
   });
+  it('leaves sign-in, the authenticator, Storage and look-alike URLs as they came', async () => {
+    const signals: (AbortSignal | null | undefined)[] = [];
+    vi.stubGlobal('fetch', (_input: RequestInfo | URL, init?: RequestInit) => {
+      signals.push(init?.signal);
+      return Promise.resolve(json(null));
+    });
+    try {
+      for (const path of [
+        '/auth/v1/verify',
+        '/auth/v1/otp',
+        '/auth/v1/factors/f1/verify',
+        '/storage/v1/object/voice-notes/a.webm',
+        '/rest/v1/rpc/tick?next=/auth/v1/token',
+      ]) {
+        await boundedFetch(`${URL_}${path}`, { method: 'POST' });
+      }
+      expect(signals).toEqual([undefined, undefined, undefined, undefined, undefined]);
+    } finally {
+      vi.stubGlobal('fetch', fakeFetch);
+    }
+  });
 });

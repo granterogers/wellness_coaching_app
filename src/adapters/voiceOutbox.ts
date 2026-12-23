@@ -349,10 +349,9 @@ export function startSendingVoiceNotes(
     void send()
       .catch(() => 'later' as const)
       .then((result) => {
-        if (result === 'done') {
-          failures = 0;
-          return;
-        }
+        // Every note has gone: nothing to retry until the next chance (online, visible), which
+        // starts the waits again from the shortest.
+        if (result === 'done') return;
         if (timer !== null || stopped) return;
         failures++;
         timer = setTimeout(

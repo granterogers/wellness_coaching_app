@@ -52,7 +52,7 @@ describe('voice note retries', () => {
     stopHalf();
   });
 
-  it('start again from 30 s once every note has gone', async () => {
+  it('stops once every note has gone, and the next chance starts again from 30 s', async () => {
     const send = sender(['later', 'later', 'done', 'later']);
     const stop = startSendingVoiceNotes(send, () => 0);
     await vi.advanceTimersByTimeAsync(0);
@@ -60,7 +60,7 @@ describe('voice note retries', () => {
     await nextRetryAfter(60_000, send); // done: no more retries
     await vi.advanceTimersByTimeAsync(3_600_000);
     expect(send).toHaveBeenCalledTimes(3);
-    dispatchEvent(new Event('online')); // a new note, or back online: later
+    dispatchEvent(new Event('online')); // back online: later
     await vi.advanceTimersByTimeAsync(0);
     expect(send).toHaveBeenCalledTimes(4);
     await nextRetryAfter(30_000, send);

@@ -21,26 +21,36 @@ export const AUTH_STORAGE_KEY = 'grw-auth';
 export const AUTH_TIMEOUT_MS = 15_000;
 
 /**
- * The client's fetch: requests to Auth (`/auth/v1/`) get AUTH_TIMEOUT_MS on top of any signal of
- * their own; everything else (PostgREST, Storage uploads, functions) goes as it came, with the
- * limits its callers set.
+ * Auth requests that are safe to cut off and send again: the token refresh and reading the user.
+ * Not sign-in (`/verify`, `/otp`) or the coach's authenticator (`/factors`): a code the server used
+ * up before its slow reply was cut would then fail as wrong, so those wait as the browser does.
+ */
+const BOUNDED_AUTH = /\/auth\/v1\/(token|user)$/;
+
+/**
+ * The client's fetch: the token refresh and reading the user get AUTH_TIMEOUT_MS on top of any
+ * signal of their own; everything else (other Auth calls, PostgREST, Storage uploads, functions)
+ * goes as it came, with the limits its callers set.
  */
 export function boundedFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-  if (!url.includes('/auth/v1/')) return fetch(input, init);
+  let path = '';
+  try {
+    path = new URL(url, location.href).pathname;
+  } catch {
+    // Not a URL fetch can send either; let it say so.
+  }
+  if (!BOUNDED_AUTH.test(path)) return fetch(input, init);
   const controller = new AbortController();
   const own = init?.signal ?? (input instanceof Request ? input.signal : undefined);
-  if (own?.aborted) controller.abort(own.reason);
-  else
-    own?.addEventListener(
-      'abort',
-      () => {
-        controller.abort(own.reason);
-      },
-      { once: true },
-    );
+  const follow = () => {
+    controller.abort(own?.reason);
+  };
+  if (own?.aborted) follow();
+  else own?.addEventListener('abort', follow, { once: true });
   // Left running after an answer, so a reply whose body never finishes is cut off too.
   setTimeout(() => {
+    own?.removeEventListener('abort', follow);
     controller.abort(new DOMException('Supabase Auth did not answer in time', 'TimeoutError'));
   }, AUTH_TIMEOUT_MS);
   return fetch(input, { ...init, signal: controller.signal });
