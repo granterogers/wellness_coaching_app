@@ -82,8 +82,9 @@ jobs:
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
             | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
           sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-client-17 age > /dev/null
+          sudo apt-get install -y -qq postgresql-client-17 > /dev/null
           psql --version
+          bash scripts/backup/install-age.sh
 
       # Production only: a backup taken just before the migrations, encrypted to the coach's key, so a
       # migration gone wrong can be undone from the state it found (docs/RESTORE.md).
@@ -96,7 +97,7 @@ jobs:
           bash scripts/backup/dump.sh "$DB_URL" "$RUNNER_TEMP/predeploy"
           name="predeploy-$(date -u +%Y%m%dT%H%MZ)-${GITHUB_SHA::7}"
           mkdir "$RUNNER_TEMP/out"
-          tar -C "$RUNNER_TEMP/predeploy" -cf - . | gzip -9 | age -R backup/age-recipients.txt > "$RUNNER_TEMP/out/$name.tar.gz.age"
+          bash scripts/backup/encrypt.sh "$RUNNER_TEMP/predeploy" "$RUNNER_TEMP/out/$name.tar.gz.age"
           rm -rf "$RUNNER_TEMP/predeploy"
           echo "BACKUP_NAME=$name" >> "$GITHUB_ENV"
       - name: Check artifact storage

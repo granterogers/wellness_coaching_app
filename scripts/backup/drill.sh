@@ -42,7 +42,8 @@ bash "$here/dump.sh" "$db" "$work/dump"
 [ "$(printf '%s\n' "$before" | awk '$2 > 0' | wc -l)" -ge 10 ] || { echo "too little data to drill with"; exit 1; }
 
 age-keygen -o "$work/key.txt" 2> /dev/null
-tar -C "$work/dump" -cf - . | age -r "$(age-keygen -y "$work/key.txt")" > "$work/backup.tar.age"
+age-keygen -y "$work/key.txt" > "$work/recipients.txt"
+BACKUP_RECIPIENTS="$work/recipients.txt" bash "$here/encrypt.sh" "$work/dump" "$work/backup.tar.age"
 
 # A copy with the first profiles row twice (checksums made again, so the load itself is what fails).
 cp -r "$work/dump" "$work/bad"

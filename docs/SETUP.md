@@ -48,9 +48,11 @@ _Status: steps are written out in full as each phase reaches them._
      then the release job is skipped, so pushes to main don't fail on the setting above.
    - No token needed: Claude runs the release PR's checks by converting it to draft and back.
 9. **Backups** (Phase 7, before real clients): about 20 minutes, on your own computer.
-   - Install age (<https://github.com/FiloSottile/age#installation>; on a Mac with Homebrew:
-     `brew install age`).
-   - Run `age-keygen -o grant-backups.key`. It prints a line starting `Public key: age1…`.
+   - Install age 1.3 or later (<https://github.com/FiloSottile/age#installation>; on a Mac with
+     Homebrew: `brew install age`; on Windows, the release's `windows-amd64` zip).
+   - Run `age-keygen -o grant-backups.key`. It prints a line starting `Public key: age1pq1…`: a
+     post-quantum key, one line of about 1,960 characters (done 2026-12-23 on the coach's Windows PC,
+     age 1.4.0).
    - Keep `grant-backups.key` safe and private: in your password manager, and a copy offline (a USB
      stick in a drawer). It is the only way to open a backup, and it must never go into the repo or
      a chat. If it's lost, the backups can't be opened.
@@ -66,8 +68,9 @@ _Status: steps are written out in full as each phase reaches them._
      - `PROD_SERVICE_ROLE_KEY`: Supabase (prod) → Project Settings → API Keys → the secret key.
    - Once the first nightly backup has run, check your key opens it (Claude walks you through it):
      Actions → backup → the newest run → Artifacts → download `database-…`. GitHub gives you a `.zip`:
-     unzip it, then run `age -d -i grant-backups.key database-….tar.gz.age | tar -tz`. It lists
-     `.sql` files without writing any client data to your computer. That proves your key works.
+     unzip it, then run `age -d -i grant-backups.key database-….tar.gz.age | tar -tzf -`. It lists
+     `.sql` files without writing any client data to your computer. That proves your key works. On
+     Windows, `docs/RESTORE.md` has the same steps for Command Prompt.
    - Keep an eye on email from GitHub about failed `backup` runs (GitHub sends them to whoever last
      changed the workflow's schedule; ask Claude to check the runs if you never see one). GitHub also pauses scheduled
      workflows in a public repository after 60 days without a commit, and emails a warning first:

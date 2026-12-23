@@ -59,8 +59,8 @@ jobs:
       - if: steps.ready.outputs.ok == 'true'
         uses: ./.github/actions/setup
       - if: steps.ready.outputs.ok == 'true'
-        name: Install age
-        run: sudo apt-get install -y -qq age > /dev/null
+        name: Install age (pinned release, SHA-256 checked)
+        run: bash scripts/backup/install-age.sh
       - if: steps.ready.outputs.ok == 'true'
         name: Dump and encrypt
         env:
@@ -70,7 +70,8 @@ jobs:
           bash scripts/backup/dump.sh "$DB_URL" "$RUNNER_TEMP/dump"
           name="database-$(date -u +%F)"
           mkdir -p "$RUNNER_TEMP/out"
-          tar -C "$RUNNER_TEMP/dump" -cf - . | gzip -9 | age -R backup/age-recipients.txt > "$RUNNER_TEMP/out/$name.tar.gz.age"
+          # Fails, leaving no file, unless the result is encrypted to the coach's key.
+          bash scripts/backup/encrypt.sh "$RUNNER_TEMP/dump" "$RUNNER_TEMP/out/$name.tar.gz.age"
           rm -rf "$RUNNER_TEMP/dump"
           echo "NAME=$name" >> "$GITHUB_ENV"
       - if: steps.ready.outputs.ok == 'true'
@@ -82,7 +83,8 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ${{ env.NAME }}
-          path: ${{ runner.temp }}/out
+          # Only the file encrypt.sh checked and named.
+          path: ${{ runner.temp }}/out/${{ env.NAME }}.tar.gz.age
           retention-days: 14
           compression-level: 0
           if-no-files-found: error
@@ -117,8 +119,8 @@ jobs:
       - if: steps.ready.outputs.ok == 'true'
         uses: ./.github/actions/setup
       - if: steps.ready.outputs.ok == 'true'
-        name: Install age
-        run: sudo apt-get install -y -qq age > /dev/null
+        name: Install age (pinned release, SHA-256 checked)
+        run: bash scripts/backup/install-age.sh
       - if: steps.ready.outputs.ok == 'true'
         name: Download and encrypt
         env:
@@ -129,8 +131,8 @@ jobs:
           pnpm -s tsx scripts/backup/voice-notes.ts backup "$RUNNER_TEMP/vn"
           name="voice-notes-$(date -u +%F)"
           mkdir -p "$RUNNER_TEMP/out"
-          # Audio is already compressed: tar only.
-          tar -C "$RUNNER_TEMP/vn" -cf - . | age -R backup/age-recipients.txt > "$RUNNER_TEMP/out/$name.tar.age"
+          # Audio is already compressed: tar only. Fails, leaving no file, unless encrypted to the coach's key.
+          bash scripts/backup/encrypt.sh "$RUNNER_TEMP/vn" "$RUNNER_TEMP/out/$name.tar.age"
           rm -rf "$RUNNER_TEMP/vn"
           echo "NAME=$name" >> "$GITHUB_ENV"
       - if: steps.ready.outputs.ok == 'true'
@@ -142,7 +144,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ${{ env.NAME }}
-          path: ${{ runner.temp }}/out
+          path: ${{ runner.temp }}/out/${{ env.NAME }}.tar.age
           retention-days: 14
           compression-level: 0
           if-no-files-found: error

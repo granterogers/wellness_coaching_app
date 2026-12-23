@@ -190,7 +190,8 @@ jobs:
           deno test --frozen --allow-net --allow-env tests/
       - name: Backup and restore drill (after the tests, so there's data to bring back)
         run: |
-          sudo apt-get install -y -qq age > /dev/null
+          bash scripts/backup/install-age.sh
+          bash scripts/backup/encrypt-selftest.sh
           bash scripts/backup/drill.sh
       - name: Function logs
         if: failure()

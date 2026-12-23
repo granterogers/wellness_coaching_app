@@ -1812,3 +1812,28 @@ client read another dose.
 - **Pinned:** a started supplement keeps its Spanish amount (23514) as well as its English one; a
   client, the coach of an ended link and the coach at AAL1 change no amount (0 rows); the API roles'
   column privileges on `practices` and `programme_items`. pgTAP `057_supplement_amounts.sql`.
+
+## 2026-12-23: Backups to a post-quantum key, age pinned to a checked release
+
+The coach made their backup key on Windows with age 1.4.0, which makes post-quantum keys by default
+(`age1pq1…`, hybrid ML-KEM-768 + X25519, one line of 1959 characters). age added these recipients in
+1.3.0 ("age now has native post-quantum recipients based on HPKE with a hybrid ML-KEM-768 KEM", the
+v1.3.0 release notes). Ubuntu's `age` package on the runners is 1.1.1, which refuses the key (it
+looks for an `age-plugin-pq` that isn't there), so every backup would have failed.
+
+- **age is installed from the official release, pinned:** `scripts/backup/install-age.sh` downloads
+  v1.4.0's `linux-amd64` tarball and checks it against a pinned SHA-256
+  (`63d2f666…650867cd`, the digest on the release page, matched by our own download on 2026-12-23)
+  before installing, then checks `age --version`. Used by `backup.yml`, `deploy.yml` (the pre-deploy
+  backup) and CI's restore drill, so CI exercises the same version.
+- **One script encrypts, and it fails loudly:** `scripts/backup/encrypt.sh` refuses a recipients file
+  holding a private key, any key that isn't one whole `age1pq1…` line, or age older than 1.3.0. It
+  packs with `pipefail`, has age write to a `.part` file, and gives the file its name only once its
+  header is an age header with one `mlkem768x25519` stanza per key and nothing else; on any failure it
+  deletes the output and stops the job, so the upload step (which runs only after success) never runs.
+  The upload names that one file. `encrypt-selftest.sh` runs in CI's db job: every refusal leaves no
+  file, a throwaway key's backup opens again, and the coach's key encrypts.
+- **The key was checked on arrival:** 1959 characters, encrypts with age 1.4.0, and the same key with
+  one character changed, removed or cut short is refused (the key carries a checksum).
+- The coach decrypts on their own PC (age 1.4.0 on Windows); `docs/RESTORE.md` has Command Prompt
+  steps. The private key never leaves them.
