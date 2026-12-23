@@ -22,11 +22,15 @@ export const programmesKey = (clientId: string) => [...PROGRAMMES_KEY, clientId]
 
 export type EditorProgramme = ScheduleProgramme & { title: string };
 
-/** A supplement in a programme (DECISIONS 2026-12-23): an item with an amount and its own times. */
+/**
+ * A supplement in a programme (DECISIONS 2026-12-23): an item with an amount (in each language) and
+ * its own times.
+ */
 export type EditorSupplement = Omit<ScheduleItem, 'cadence' | 'timeOfDay' | 'timesPerWeek'> & {
   cadence: SupplementCadence;
   timeOfDay: SupplementTime;
-  amount: string;
+  amountEn: string;
+  amountEs: string;
 };
 
 export interface ClientProgrammes {
@@ -39,7 +43,8 @@ export interface ClientProgrammes {
 
 const COLUMNS =
   'id, title, starts_on, ends_on, status, programme_items(id, practice_id, cadence, days_of_week, ' +
-  'times_per_week, time_of_day, sort_order, valid_from, valid_to, amount, practices(type))';
+  'times_per_week, time_of_day, sort_order, valid_from, valid_to, amount_en, amount_es, ' +
+  'practices(type))';
 
 type Row = {
   id: string;
@@ -57,7 +62,8 @@ type Row = {
     sort_order: number;
     valid_from: string;
     valid_to: string | null;
-    amount?: string | null;
+    amount_en?: string | null;
+    amount_es?: string | null;
     practices?: { type: string } | null;
   }[];
 };
@@ -125,7 +131,8 @@ export async function loadProgrammes(clientId: string): Promise<ClientProgrammes
           cadence: i.cadence,
           daysOfWeek: i.days_of_week,
           timeOfDay: i.time_of_day,
-          amount: i.amount ?? '',
+          amountEn: i.amount_en ?? '',
+          amountEs: i.amount_es ?? '',
           sortOrder: i.sort_order,
           validFrom: asLocalDate(i.valid_from),
           validTo: i.valid_to === null ? null : asLocalDate(i.valid_to),
@@ -251,8 +258,8 @@ type AnyItemRow = ItemRow | SupplementItemRow;
 
 function rpcArgs(item: string, newId: string, row: AnyItemRow) {
   return {
-    // A supplement's amount (a practice's change sends none, as before supplements).
-    ...('amount' in row ? { amount: row.amount } : {}),
+    // A supplement's amounts (a practice's change sends none, as before supplements).
+    ...('amount_en' in row ? { amount_en: row.amount_en, amount_es: row.amount_es } : {}),
     item,
     new_id: newId,
     practice: row.practice_id,

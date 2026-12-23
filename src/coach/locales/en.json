@@ -603,8 +603,9 @@
     "empty": "No supplements yet.",
     "nameEn": "Name (English)",
     "nameEs": "Name (Spanish)",
-    "amount": "Usual amount",
-    "amountHint": "For example 200 mg, or 1 capsule.",
+    "amountEn": "Usual amount (English)",
+    "amountEs": "Usual amount (Spanish)",
+    "amountHint": "For example 1000 IU, or 1 capsule.",
     "noteEn": "Note (English)",
     "noteEs": "Note (Spanish)",
     "noteHint": "Optional: how to take it. The client sees it in the details.",
@@ -635,16 +636,19 @@
       "add": "Add a supplement",
       "choose": "Supplement",
       "chooseOne": "Choose a supplement",
-      "amount": "Amount",
+      "amountEn": "Amount (English)",
+      "amountEs": "Amount (Spanish)",
       "when": "When",
       "noLibrary": "Add supplements to the library first.",
       "toLibrary": "Open the library",
       "taken": "Taken {{taken}} of {{due}} days this week",
       "takenHidden": "Hidden while health-data sharing is off",
-      "notDue": "Not due yet this week"
+      "notDue": "Not due yet this week",
+      "loadingName": "Loading"
     },
     "back": "Practice library",
     "loading": "Loading supplements",
-    "libraryLink": "Supplements you recommend"
+    "amountEsHint": "As the client reads it in Spanish: 1000 UI, 1 cápsula.",
+    "libraryButton": "Supplements"
   }
 }

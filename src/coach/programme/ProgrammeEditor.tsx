@@ -276,6 +276,8 @@ function ProgrammeSection({ programme, ctx }: { programme: EditorProgramme; ctx:
   const editButton = useRef<HTMLButtonElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const items = editorItems(ctx.items, programme, ctx.latest);
+  // A draft with only supplements can start too: they are its content.
+  const supplementCount = editorItems(ctx.supplements, programme, ctx.latest).length;
   const addFrom = newItemFrom(programme, ctx.clientToday);
   const add = useAddItem(ctx.clientId);
   // A fresh id for each add: a lost answer, sent again, lands once, and the next practice added
@@ -427,7 +429,9 @@ function ProgrammeSection({ programme, ctx }: { programme: EditorProgramme; ctx:
           </Button>
         ))}
       <ProgrammeSupplements programme={programme} addFrom={addFrom} ctx={ctx} />
-      {isDraft && ctx.editable && <DraftActions programme={programme} itemCount={items.length} ctx={ctx} />}
+      {isDraft && ctx.editable && (
+        <DraftActions programme={programme} itemCount={items.length + supplementCount} ctx={ctx} />
+      )}
     </section>
   );
 }

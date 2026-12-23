@@ -74,7 +74,7 @@ interface ProgrammeRow {
   title: string;
   starts_on: string;
   ends_on: string;
-  programme_items: { valid_from: string; valid_to: string | null }[];
+  programme_items: { valid_from: string; valid_to: string | null; practices?: { type: string } | null }[];
 }
 
 /**
@@ -112,7 +112,9 @@ export async function loadClientDetail(
 
   const programmes = await sb
     .from('programmes')
-    .select('id, title, starts_on, ends_on, programme_items(valid_from, valid_to)')
+    // With each item's type: a supplement's change is no "programme changed" mark (DECISIONS
+    // 2026-12-23), as it changes nothing the timeline counts.
+    .select('id, title, starts_on, ends_on, programme_items(valid_from, valid_to, practices(type))')
     .eq('client_id', clientId)
     // A draft was never the client's; due_items leaves drafts out too.
     .neq('status', 'draft')
@@ -126,10 +128,12 @@ export async function loadClientDetail(
     title: p.title,
     startsOn: asLocalDate(p.starts_on),
     endsOn: asLocalDate(p.ends_on),
-    items: p.programme_items.map((i) => ({
-      validFrom: asLocalDate(i.valid_from),
-      validTo: i.valid_to === null ? null : asLocalDate(i.valid_to),
-    })),
+    items: p.programme_items
+      .filter((i) => i.practices?.type !== 'supplement')
+      .map((i) => ({
+        validFrom: asLocalDate(i.valid_from),
+        validTo: i.valid_to === null ? null : asLocalDate(i.valid_to),
+      })),
   }));
 
   const empty = { items: [] as WeekItem[], restDays: [], feelings: [], voiceNotes: [], reflections: [] };

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import {
@@ -56,12 +56,12 @@ export function SupplementLibrary() {
       );
     return (
       <li key={s.id} className="library-row supplement-lib-row">
-        <span className="library-tint" aria-hidden="true">
+        <span className="library-tint" data-kind="supplement" aria-hidden="true">
           <UiGlyph name="capsule" />
         </span>
         <span className="library-names">
           <span className="programme-item-title">{title}</span>
-          <span className="client-sub">{s.amount}</span>
+          <span className="client-sub">{i18n.language.startsWith('es') ? s.amountEs : s.amountEn}</span>
         </span>
         <span className="library-facts">
           {s.archivedAt === null && (
@@ -154,9 +154,14 @@ export function SupplementLibrary() {
         <h1 ref={heading} tabIndex={-1} className="font-display text-title">
           {t('coach.supplements.title')}
         </h1>
-        {editing !== 'new' && supplements.data && (
+        {/* Kept in the layout while the form is open (hidden, not removed), so the heading
+            never moves. */}
+        {supplements.data && (
           <Button
             ref={newButton}
+            data-away={editing === 'new' || undefined}
+            tabIndex={editing === 'new' ? -1 : undefined}
+            className="library-head-action"
             onClick={() => {
               setEditing('new');
             }}
@@ -177,7 +182,14 @@ export function SupplementLibrary() {
 const ERROR_KEY: Record<SupplementField, Record<'required' | 'tooLong', string>> = {
   titleEn: { required: 'coach.supplements.error.required', tooLong: 'coach.supplements.error.tooLong' },
   titleEs: { required: 'coach.supplements.error.required', tooLong: 'coach.supplements.error.tooLong' },
-  amount: { required: 'coach.supplements.error.required', tooLong: 'coach.supplements.error.amountTooLong' },
+  amountEn: {
+    required: 'coach.supplements.error.required',
+    tooLong: 'coach.supplements.error.amountTooLong',
+  },
+  amountEs: {
+    required: 'coach.supplements.error.required',
+    tooLong: 'coach.supplements.error.amountTooLong',
+  },
   noteEn: { required: 'coach.supplements.error.required', tooLong: 'coach.supplements.error.tooLong' },
   noteEs: { required: 'coach.supplements.error.required', tooLong: 'coach.supplements.error.tooLong' },
 };
@@ -199,21 +211,25 @@ function SupplementForm({
       ? {
           titleEn: supplement.titleEn,
           titleEs: supplement.titleEs,
-          amount: supplement.amount,
+          amountEn: supplement.amountEn,
+          amountEs: supplement.amountEs,
           noteEn: supplement.noteEn,
           noteEs: supplement.noteEs,
         }
       : emptySupplement(),
   );
   const [tried, setTried] = useState(false);
+  const formId = useId();
   const form = useRef<HTMLFormElement>(null);
   const errors = tried ? checkSupplement(draft) : {};
-  const field = (key: SupplementField, label: string, hint?: string) => {
+  const field = (key: SupplementField, label: string, hint?: string, lang?: string) => {
     const error = errors[key];
     return (
       <TextField
         label={label}
         hint={hint}
+        lang={lang}
+        autoComplete="off"
         value={draft[key]}
         error={error ? t(ERROR_KEY[key][error]) : undefined}
         onChange={(e) => {
@@ -221,6 +237,39 @@ function SupplementForm({
           setDraft((d) => ({ ...d, [key]: value }));
         }}
       />
+    );
+  };
+  /** A note: free text, a few lines (the practice editor's instructions field). */
+  const note = (key: 'noteEn' | 'noteEs', label: string, lang: string, hint?: string) => {
+    const error = errors[key];
+    const id = `${formId}-${key}`;
+    return (
+      <div className="field">
+        <label htmlFor={id} className="field-label">
+          {label}
+        </label>
+        {hint && (
+          <p id={`${id}-hint`} className="field-hint">
+            {hint}
+          </p>
+        )}
+        <textarea
+          id={id}
+          lang={lang}
+          className="field-input library-instructions"
+          rows={3}
+          value={draft[key]}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={[hint ? `${id}-hint` : null, `${id}-error`].filter(Boolean).join(' ')}
+          onChange={(e) => {
+            const value = e.target.value;
+            setDraft((d) => ({ ...d, [key]: value }));
+          }}
+        />
+        <p id={`${id}-error`} className="field-error" role="alert">
+          {error ? t(ERROR_KEY[key][error]) : null}
+        </p>
+      </div>
     );
   };
   return (
@@ -248,12 +297,12 @@ function SupplementForm({
         }, ignore);
       }}
     >
-      {field('titleEn', t('coach.supplements.nameEn'))}
-      {field('titleEs', t('coach.supplements.nameEs'))}
-      {field('amount', t('coach.supplements.amount'), t('coach.supplements.amountHint'))}
-      <span />
-      {field('noteEn', t('coach.supplements.noteEn'), t('coach.supplements.noteHint'))}
-      {field('noteEs', t('coach.supplements.noteEs'))}
+      {field('titleEn', t('coach.supplements.nameEn'), undefined, 'en')}
+      {field('titleEs', t('coach.supplements.nameEs'), undefined, 'es')}
+      {field('amountEn', t('coach.supplements.amountEn'), t('coach.supplements.amountHint'), 'en')}
+      {field('amountEs', t('coach.supplements.amountEs'), t('coach.supplements.amountEsHint'), 'es')}
+      {note('noteEn', t('coach.supplements.noteEn'), 'en', t('coach.supplements.noteHint'))}
+      {note('noteEs', t('coach.supplements.noteEs'), 'es')}
       <p className="field-hint programme-wide">{t('coach.supplements.guidance')}</p>
       <p className="field-error programme-wide" role="alert">
         {save.isError && t('coach.supplements.error.failed')}

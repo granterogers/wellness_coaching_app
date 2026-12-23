@@ -66,7 +66,11 @@ export function ProgrammeSupplements({
   const addButton = useRef<HTMLButtonElement>(null);
   const titleOf = (practiceId: string) => {
     const s = library.data?.find((x) => x.id === practiceId);
-    return s ? supplementTitle(s, i18n.language) : t('coach.programme.unknownPractice');
+    if (s) return supplementTitle(s, i18n.language);
+    // While the library loads, a neutral word, never "unknown".
+    return library.isPending
+      ? t('coach.supplements.programme.loadingName')
+      : t('coach.programme.unknownPractice');
   };
   const canAdd = ctx.editable && addFrom !== null;
   // This week so far, from the client's Monday: "taken 5 of 7 days" on each row (live only).
@@ -167,7 +171,7 @@ function SupplementItemRowView({
   const started = isStarted(item, programme, ctx.latest);
   const nextDay = dayText(locale, addDays(ctx.latest, 1));
   const when = [
-    item.amount,
+    i18n.language.startsWith('es') ? item.amountEs : item.amountEn,
     t(`supplements.when.${item.timeOfDay}`),
     cadenceText({ ...item, timesPerWeek: null }, t, locale),
   ];
@@ -184,7 +188,8 @@ function SupplementItemRowView({
   return (
     <li className="programme-item">
       <div className="programme-item-row">
-        <span className="programme-tint" aria-hidden="true">
+        {ctx.editable && <UiGlyph name="grip" className="programme-grip programme-grip-spacer" />}
+        <span className="programme-tint" data-kind="supplement" aria-hidden="true">
           <UiGlyph name="capsule" />
         </span>
         <span className="programme-item-text">
@@ -223,7 +228,8 @@ function SupplementItemRowView({
         <SupplementItemForm
           initial={{
             practiceId: item.practiceId,
-            amount: item.amount,
+            amountEn: item.amountEn,
+            amountEs: item.amountEs,
             cadence: item.cadence,
             days: item.daysOfWeek ?? [],
             time: item.timeOfDay,
@@ -315,7 +321,7 @@ function AddSupplement({
     <div className="programme-adding">
       <h4 className="programme-name">{t('coach.supplements.programme.add')}</h4>
       <SupplementItemForm
-        initial={{ practiceId: '', amount: '', cadence: 'daily', days: [], time: 'morning' }}
+        initial={{ practiceId: '', amountEn: '', amountEs: '', cadence: 'daily', days: [], time: 'morning' }}
         library={current}
         note={
           programme.status === 'draft'
@@ -361,6 +367,10 @@ const ITEM_ERROR = {
   amount: 'coach.supplements.error.required',
   days: 'coach.supplements.error.days',
 } as const;
+const AMOUNT_FIELDS = [
+  { key: 'amountEn', label: 'coach.supplements.programme.amountEn', lang: 'en' },
+  { key: 'amountEs', label: 'coach.supplements.programme.amountEs', lang: 'es' },
+] as const;
 
 /**
  * Which supplement, how much (the library's usual amount until changed), when and how often.
@@ -432,7 +442,12 @@ function SupplementItemForm({
               aria-describedby={`${id}-which-error`}
               onChange={(e) => {
                 const next = library.find((s) => s.id === e.target.value);
-                setDraft((d) => ({ ...d, practiceId: e.target.value, amount: next?.amount ?? d.amount }));
+                setDraft((d) => ({
+                  ...d,
+                  practiceId: e.target.value,
+                  amountEn: next?.amountEn ?? d.amountEn,
+                  amountEs: next?.amountEs ?? d.amountEs,
+                }));
               }}
             >
               <option value="">{t('coach.supplements.programme.chooseOne')}</option>
@@ -449,27 +464,33 @@ function SupplementItemForm({
           </p>
         </div>
       )}
-      <div className="field">
-        <label htmlFor={`${id}-amount`} className="field-label">
-          {t('coach.supplements.programme.amount')}
-        </label>
-        <input
-          id={`${id}-amount`}
-          className="field-input"
-          value={draft.amount}
-          placeholder={chosen?.amount}
-          aria-invalid={errors.amount ? true : undefined}
-          aria-describedby={`${id}-amount-error`}
-          onChange={(e) => {
-            const value = e.target.value;
-            setDraft((d) => ({ ...d, amount: value }));
-          }}
-        />
-        <p id={`${id}-amount-error`} className="field-error" role="alert">
-          {errors.amount &&
-            t(errors.amount === 'tooLong' ? 'coach.supplements.error.amountTooLong' : ITEM_ERROR.amount)}
-        </p>
-      </div>
+      {AMOUNT_FIELDS.map(({ key, label, lang }) => {
+        const error = errors[key];
+        return (
+          <div key={key} className="field">
+            <label htmlFor={`${id}-${key}`} className="field-label">
+              {t(label)}
+            </label>
+            <input
+              id={`${id}-${key}`}
+              className="field-input"
+              lang={lang}
+              autoComplete="off"
+              value={draft[key]}
+              placeholder={chosen?.[key]}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={`${id}-${key}-error`}
+              onChange={(e) => {
+                const value = e.target.value;
+                setDraft((d) => ({ ...d, [key]: value }));
+              }}
+            />
+            <p id={`${id}-${key}-error`} className="field-error" role="alert">
+              {error && t(error === 'tooLong' ? 'coach.supplements.error.amountTooLong' : ITEM_ERROR.amount)}
+            </p>
+          </div>
+        );
+      })}
       <div className="field">
         <label htmlFor={`${id}-time`} className="field-label">
           {t('coach.supplements.programme.when')}

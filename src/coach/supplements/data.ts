@@ -16,8 +16,9 @@ export type Supplement = {
   id: string;
   titleEn: string;
   titleEs: string;
-  /** The usual amount, which a programme starts from. */
-  amount: string;
+  /** The usual amount in each language, which a programme starts from. */
+  amountEn: string;
+  amountEs: string;
   noteEn: string;
   noteEs: string;
   archivedAt: string | null;
@@ -32,13 +33,14 @@ type Row = {
   title_es: string;
   instructions_en: string;
   instructions_es: string;
-  amount: string | null;
+  amount_en: string | null;
+  amount_es: string | null;
   archived_at: string | null;
   programme_items: { id: string }[] | null;
 };
 
 const COLUMNS =
-  'id, type, title_en, title_es, instructions_en, instructions_es, amount, archived_at, programme_items(id)';
+  'id, type, title_en, title_es, instructions_en, instructions_es, amount_en, amount_es, archived_at, programme_items(id)';
 
 export function useSupplements() {
   return useQuery({
@@ -56,13 +58,14 @@ export function useSupplements() {
         .overrideTypes<Row[], { merge: false }>();
       if (res.error) throw new LibraryFailed('load supplements');
       return res.data.flatMap((r) =>
-        r.type === 'supplement' && typeof r.amount === 'string'
+        r.type === 'supplement' && typeof r.amount_en === 'string' && typeof r.amount_es === 'string'
           ? [
               {
                 id: r.id,
                 titleEn: r.title_en,
                 titleEs: r.title_es,
-                amount: r.amount,
+                amountEn: r.amount_en,
+                amountEs: r.amount_es,
                 noteEn: r.instructions_en,
                 noteEs: r.instructions_es,
                 archivedAt: r.archived_at,

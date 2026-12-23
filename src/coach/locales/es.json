@@ -603,8 +603,9 @@
     "empty": "Aún no hay suplementos.",
     "nameEn": "Nombre (inglés)",
     "nameEs": "Nombre (español)",
-    "amount": "Cantidad habitual",
-    "amountHint": "Por ejemplo, 200 mg o 1 cápsula.",
+    "amountEn": "Cantidad habitual (inglés)",
+    "amountEs": "Cantidad habitual (español)",
+    "amountHint": "Por ejemplo, 1000 IU o 1 capsule.",
     "noteEn": "Nota (inglés)",
     "noteEs": "Nota (español)",
     "noteHint": "Opcional: cómo tomarlo. Tu cliente la ve en los detalles.",
@@ -635,16 +636,19 @@
       "add": "Añadir un suplemento",
       "choose": "Suplemento",
       "chooseOne": "Elige un suplemento",
-      "amount": "Cantidad",
+      "amountEn": "Cantidad (inglés)",
+      "amountEs": "Cantidad (español)",
       "when": "Cuándo",
       "noLibrary": "Primero añade suplementos a la biblioteca.",
       "toLibrary": "Abrir la biblioteca",
-      "taken": "Tomado {{taken}} de {{due}} días esta semana",
+      "taken": "Lo ha tomado {{taken}} de {{due}} días esta semana",
       "takenHidden": "Oculto mientras el permiso de datos de salud esté retirado",
-      "notDue": "Aún no toca esta semana"
+      "notDue": "Aún no toca esta semana",
+      "loadingName": "Cargando"
     },
     "back": "Biblioteca de prácticas",
     "loading": "Cargando suplementos",
-    "libraryLink": "Suplementos que recomiendas"
+    "amountEsHint": "Como la lee el cliente en español: 1000 UI, 1 cápsula.",
+    "libraryButton": "Suplementos"
   }
 }
