@@ -75,6 +75,8 @@ function Ring({
         return (
           <g key={practice.id}>
             <circle className="orbit-halo" cx={pt.x} cy={pt.y} r={haloR} data-done={practice.done} />
+            {/* The warm ring a point sends out as it lights (app.css; Today only). */}
+            <circle className="orbit-ripple" cx={pt.x} cy={pt.y} r={haloR} data-done={practice.done} />
             <circle
               className="orbit-point"
               cx={pt.x}

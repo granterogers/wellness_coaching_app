@@ -6,6 +6,7 @@ import { TextField } from '@/ui/TextField';
 import { CodeInput } from '@/ui/CodeInput';
 import { UiGlyph, type UiGlyphName } from '@/ui/Glyph';
 import { Brand } from '@/ui/Brand';
+import { HeroOrbit } from '@/ui/HeroOrbit';
 import {
   afterSignIn,
   CODE_LENGTH,
@@ -188,6 +189,7 @@ export function Join() {
 
   return (
     <main className="screen join">
+      <HeroOrbit />
       <Brand />
       {step === 'install' && (
         <section className="join-step" aria-labelledby="join-install-title">

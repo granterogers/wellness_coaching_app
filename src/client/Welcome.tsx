@@ -8,6 +8,7 @@ import type { Locale } from '@/i18n';
 import { CONSENT_POLICY_VERSION } from '@/shared/consent';
 import { nextStep, type OnboardingStep } from '@/shared/onboarding';
 import { BrandMark } from '@/ui/Brand';
+import { HeroOrbit } from '@/ui/HeroOrbit';
 import { Button } from '@/ui/Button';
 import { UiGlyph, type UiGlyphName } from '@/ui/Glyph';
 import { Segmented } from '@/ui/Segmented';
@@ -164,9 +165,11 @@ function Hello({ name, onNext }: { name: string; onNext: () => void }) {
   return (
     <Step title={t('welcome.title', { name })} onSubmit={onNext}>
       {/* A slot for the coach's own photograph (brief §8); the mark stands in until then. */}
-      <div className="welcome-photo" role="img" aria-label={t('welcome.photo')}>
-        <BrandMark className="welcome-photo-mark" />
-      </div>
+      <HeroOrbit>
+        <div className="welcome-photo" role="img" aria-label={t('welcome.photo')}>
+          <BrandMark className="welcome-photo-mark" />
+        </div>
+      </HeroOrbit>
       <p className="welcome-voice font-display text-prompt">{t('welcome.intro')}</p>
       <Button type="submit">{t('welcome.start')}</Button>
     </Step>
