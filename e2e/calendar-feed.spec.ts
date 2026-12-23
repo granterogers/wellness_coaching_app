@@ -62,6 +62,8 @@ test.describe('Me: calendar feed @core', () => {
   });
 
   test('turning it on shows the link once, to open in the calendar or copy', async ({ page }) => {
+    // The app dates a new link by the device's clock: fix the day it is turned on.
+    await page.clock.setSystemTime(new Date('2026-12-22T12:00:00Z'));
     // The clipboard as the page sees it (WebKit grants no clipboard permission to tests).
     await page.addInitScript(() => {
       Object.defineProperty(navigator, 'clipboard', {
