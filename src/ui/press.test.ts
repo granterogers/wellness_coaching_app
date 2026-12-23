@@ -1,10 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { installPress, PRESS_MOVE } from './press';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installPress, PRESS_MOVE, TAP_HOLD, TOUCH_DELAY } from './press';
 
 function pointer(type: string, target: EventTarget, init: Partial<PointerEventInit> = {}) {
   // jsdom has no PointerEvent constructor everywhere: a MouseEvent with the pointer fields.
   const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 0, clientY: 0, ...init });
-  Object.assign(event, { pointerId: init.pointerId ?? 1, isPrimary: init.isPrimary ?? true });
+  Object.assign(event, {
+    pointerId: init.pointerId ?? 1,
+    isPrimary: init.isPrimary ?? true,
+    pointerType: init.pointerType ?? 'mouse',
+  });
   target.dispatchEvent(event);
 }
 
@@ -73,5 +77,72 @@ describe('press feedback', () => {
     pointer('pointerdown', el('b'));
     expect(el('b')).not.toHaveAttribute('data-pressed');
     stop = () => undefined;
+  });
+});
+
+describe('press feedback for a finger', () => {
+  let stop: () => void;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    document.body.innerHTML = `
+      <button id="b">Tick</button>
+      <label id="check"><input type="checkbox" />Gentle reminders</label>`;
+    stop = installPress(document);
+  });
+  afterEach(() => {
+    stop();
+    vi.useRealTimers();
+    document.body.innerHTML = '';
+  });
+  const el = (id: string) => document.getElementById(id) as HTMLElement;
+  const touch = { pointerType: 'touch' } as const;
+
+  it('sinks only once the finger has rested, so a scroll starting on it shows nothing', () => {
+    pointer('pointerdown', el('b'), touch);
+    vi.advanceTimersByTime(TOUCH_DELAY - 1);
+    expect(el('b')).not.toHaveAttribute('data-pressed');
+    vi.advanceTimersByTime(1);
+    expect(el('b')).toHaveAttribute('data-pressed');
+    pointer('pointerup', el('b'), touch);
+    expect(el('b')).not.toHaveAttribute('data-pressed');
+  });
+
+  it('a scroll (travel or a cancel) before then never marks it', () => {
+    pointer('pointerdown', el('b'), touch);
+    pointer('pointermove', el('b'), { ...touch, clientY: PRESS_MOVE + 1 });
+    vi.advanceTimersByTime(TOUCH_DELAY * 2);
+    expect(el('b')).not.toHaveAttribute('data-pressed');
+    pointer('pointerdown', el('b'), touch);
+    pointer('pointercancel', el('b'), touch);
+    vi.advanceTimersByTime(TOUCH_DELAY * 2);
+    expect(el('b')).not.toHaveAttribute('data-pressed');
+  });
+
+  it('a quick tap still shows the press, for a moment', () => {
+    pointer('pointerdown', el('b'), touch);
+    vi.advanceTimersByTime(TOUCH_DELAY / 2);
+    pointer('pointerup', el('b'), touch);
+    expect(el('b')).toHaveAttribute('data-pressed');
+    vi.advanceTimersByTime(TAP_HOLD);
+    expect(el('b')).not.toHaveAttribute('data-pressed');
+  });
+
+  it('a new press lets a held tap go at once, and so does stopping', () => {
+    pointer('pointerdown', el('b'), touch);
+    pointer('pointerup', el('b'), touch);
+    expect(el('b')).toHaveAttribute('data-pressed');
+    pointer('pointerdown', el('check'));
+    expect(el('b')).not.toHaveAttribute('data-pressed');
+    expect(el('check')).toHaveAttribute('data-pressed');
+    pointer('pointerup', el('check'));
+    pointer('pointerdown', el('b'), touch);
+    pointer('pointerup', el('b'), touch);
+    stop();
+    expect(el('b')).not.toHaveAttribute('data-pressed');
+  });
+
+  it('a label round a checkbox is pressable', () => {
+    pointer('pointerdown', el('check').querySelector('input') as HTMLElement);
+    expect(el('check')).toHaveAttribute('data-pressed');
   });
 });

@@ -69,6 +69,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       tab change), the next practice edged in the accent. New tests: `e2e/touch.spec.ts`,
       `e2e/brand.spec.ts`, `src/ui/press.test.ts`, `src/adapters/haptics.test.ts`. Walkthrough videos
       and stills for the coach in `artifacts/walkthrough/` and `artifacts/logo-touch/` (not in git).
+      After the design and code reviews: the sign-in form fits a 375 × 667 and 320 × 568 phone
+      without a scroll (smaller hero on short screens, one orbit ring), iOS-style tab changes (old
+      screen fades, new one comes in after; each tab's data fetched from the press, so no skeleton slides in),
+      a 70 ms rest before a finger's press shows, PNG favicon tiles, the logo preloaded and fetched
+      once, a hollow not-yet-done point in dark, Today's logo at 40.
 
 ## Phase 3: auth and onboarding
 

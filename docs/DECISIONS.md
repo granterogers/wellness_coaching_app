@@ -1707,3 +1707,30 @@ page." What changed (`docs/design-direction.md`, "Touch"):
   reaches its value (`points.spec.ts`); the "+20" already rises beside it.
 - **Not done:** pull-to-refresh (risky with Vaul and the page's overscroll rules, and the data
   refreshes on focus already).
+
+## 2026-12-23: Logo and touch, after the design and code reviews
+
+- **Short phones:** the hero is `min(280px, 36svh)` (30svh under 576 px tall) with the logo at 0.51
+  of it, and under 720 px tall the screen's top padding, the sign-in gaps and the card's padding
+  drop to 16; the sign-in button is in view without a scroll at 375 × 667 and 320 × 568 (e2e
+  `brand.spec.ts`). The inner dashed ring is gone: the logo has its own orbits. "WELLNESS" is at
+  the secondary size (15), so Join and the phone coach bar keep three sizes.
+- **Tabs:** the slide double-exposed both screens mid-way. Now the old screen fades out in 100 ms
+  without moving and the new one starts 60 ms later, 220 ms with a 10 px travel. A first visit
+  showed a skeleton sliding in: a press on the Week or Sessions tab now starts that screen's query
+  (its own key and reads, nothing with nobody signed in), and the tap waits at most 150 ms for it
+  inside the transition. Not while idle: that added reads to every Today visit (and to the request
+  counts of existing tests) for tabs that may never be opened. Me's data is the shell's own.
+- **Press:** a finger rests 70 ms before the mark (`TOUCH_DELAY`), so a scroll starting on a card
+  doesn't dip it; a quicker tap still shows the press for 90 ms. Checkbox labels press.
+- **Next practice:** the accent edge is an outline, so the hover and press shadows no longer hide
+  it and it moves without the 320 ms shadow fade.
+- **Favicon:** 16, 32 and 48 px PNG tiles (forest on the page colour) as the website does; the SVG
+  favicon was unreadable at 16 px and nearly invisible in dark. It stays in the manifest (large
+  sizes) and is no longer linked as the tab icon (`brand-consistency.test.ts` still checks its
+  colours). The logo is preloaded with `crossorigin`: a CSS mask is fetched in CORS mode, and
+  without it both engines fetched the file twice.
+- **Dark:** a practice not yet done had a 35% sheen fill that read as a grey disc; dark themes use
+  6%, so the point reads hollow.
+- **Kept:** Week's "82% this month" is the brief's own example ("Show consistency in words ('5 of
+  the last 7 days', '82% this month')"); the "no percentages" rule is the orbit's.

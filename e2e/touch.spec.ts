@@ -67,6 +67,43 @@ async function recordVibrations(page: Page) {
 const vibrations = (page: Page) =>
   page.evaluate(() => (window as unknown as { __vibrations: unknown[] }).__vibrations);
 
+interface SwitchTick {
+  focusSame: boolean;
+  scrollSame: boolean;
+  labelsLeft: number;
+}
+
+/**
+ * Makes the page an iPhone on iOS 18 for the haptics adapter (switches, no vibration), and records
+ * around each switch tick whether focus or the page moved, and whether anything was left behind.
+ */
+async function recordSwitchTicks(page: Page) {
+  await page.addInitScript(() => {
+    const ticks: unknown[] = [];
+    (window as unknown as { __switchTicks: unknown[] }).__switchTicks = ticks;
+    Object.defineProperty(Navigator.prototype, 'vibrate', { configurable: true, value: undefined });
+    Object.defineProperty(HTMLInputElement.prototype, 'switch', { configurable: true, value: false });
+    const proto = HTMLLabelElement.prototype;
+    const click = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'click')?.value as (
+      this: HTMLElement,
+    ) => void;
+    proto.click = function (this: HTMLLabelElement) {
+      const focus = document.activeElement;
+      const y = window.scrollY;
+      click.call(this);
+      queueMicrotask(() => {
+        ticks.push({
+          focusSame: document.activeElement === focus,
+          scrollSame: window.scrollY === y,
+          labelsLeft: document.querySelectorAll('body > label').length,
+        });
+      });
+    };
+  });
+}
+const switchTicks = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __switchTicks: SwitchTick[] }).__switchTicks);
+
 /**
  * Records each view transition the page starts, with the class the tab screen has once the page
  * has changed (the new screen's, which picks its animation).
@@ -256,6 +293,28 @@ test.describe('touch', () => {
     await expect(sheet).toBeVisible();
     await sheet.press('Escape');
     await expect(sheet).toBeHidden();
+  });
+
+  test('on an iPhone the haptic (a hidden switch toggled) moves neither focus nor the page', async ({
+    page,
+  }) => {
+    await recordSwitchTicks(page);
+    await page.goto('/today');
+    await card(page, 'Morning sit').click();
+    await expect.poll(async () => (await switchTicks(page)).length).toBe(1);
+    await page.getByRole('dialog', { name: 'How do you feel?' }).press('Escape');
+    await page.getByRole('navigation').getByRole('link', { name: 'Me' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Me' })).toBeVisible();
+    await expect.poll(async () => (await switchTicks(page)).length).toBe(2);
+    const dark = page.locator('.segment', { hasText: 'Dark' });
+    await dark.scrollIntoViewIfNeeded();
+    await dark.click();
+    await expect.poll(async () => (await switchTicks(page)).length).toBe(3);
+    for (const tick of await switchTicks(page)) {
+      expect(tick).toEqual({ focusSame: true, scrollSame: true, labelsLeft: 0 });
+    }
+    await expect(page.locator('body > label')).toHaveCount(0);
+    await expect(page.locator('input[switch]')).toHaveCount(0);
   });
 
   test('the haptics adapter answers a tick, a feeling and a tab change', async ({ page }) => {

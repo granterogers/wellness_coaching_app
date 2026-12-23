@@ -8,7 +8,7 @@ import { Loading } from '@/app/Loading';
 import { useMe } from './me/data';
 import { loadCalendarFeed } from './calendar/load';
 import { useOnboarding } from './onboarding/data';
-import { preloadTabs } from './tabs';
+import { prefetchTab, preloadTabs, tabDataReady } from './tabs';
 import { webHaptics } from '@/adapters/haptics';
 
 const TABS: { path: string; key: 'today' | 'week' | 'sessions' | 'me'; glyph: UiGlyphName }[] = [
@@ -104,6 +104,9 @@ export function ClientShell() {
             key={tab.key}
             to={tab.path}
             className="tab"
+            onPointerDown={() => {
+              if (TABS.indexOf(tab) !== current) prefetchTab(tab.path);
+            }}
             onClick={(event) => {
               const to = TABS.indexOf(tab);
               if (to === current) return;
@@ -115,8 +118,11 @@ export function ClientShell() {
               // that class, and nothing else on the screen ever slides (app.css, "Tab changes").
               event.preventDefault();
               const type = current >= 0 && to < current ? 'tab-back' : 'tab-forward';
+              // The tab's data comes first (fetched from the press, or a short wait), so it comes in
+              // whole rather than as a skeleton.
               startTransition(async () => {
                 addTransitionType(type);
+                await tabDataReady(tab.path);
                 await navigate(tab.path);
               });
             }}

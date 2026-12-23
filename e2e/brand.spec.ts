@@ -60,6 +60,52 @@ test.describe('sign-in', () => {
     await expect(page.locator('.brand')).toHaveText('Grant Rogers Wellness');
     await expect(page.getByText('Grant Rogers', { exact: true })).toBeVisible();
   });
+
+  for (const size of [
+    { width: 375, height: 667 },
+    { width: 320, height: 568 },
+  ]) {
+    test(`on a short phone (${size.width}×${size.height}) the sign-in button is in view without a scroll`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      await blockBackend(page);
+      await page.goto('/join');
+      const send = page.getByRole('button', { name: 'Send me a code' });
+      // In iOS Safari the app first offers the Home Screen (where the same form then opens).
+      const browser = page.getByRole('button', { name: 'Continue in the browser instead' });
+      await expect(send.or(browser)).toBeVisible();
+      if (await browser.isVisible()) await browser.click();
+      await expect(send).toBeVisible();
+      await expect(send).toBeInViewport({ ratio: 1 });
+      // Where it sits on the page, scrolled to the top (a click on the Home Screen offer may have
+      // scrolled to reach that button): wholly above the fold.
+      const bottom = await send.evaluate((el) => el.getBoundingClientRect().bottom + window.scrollY);
+      expect(bottom).toBeLessThanOrEqual(size.height);
+      // The logo is still the hero's centrepiece.
+      expect((await logoStyle(page, '.hero .hero-mark')).width).toBeGreaterThanOrEqual(80);
+    });
+  }
+
+  test('the logo is preloaded by the page, in the CORS mode a mask fetches it in', async ({ page }) => {
+    await blockBackend(page);
+    await page.goto('/join');
+    await expect(page.locator('.hero .hero-mark')).toBeVisible();
+    const preload = page.locator('link[rel="preload"][href="/brand/logo.svg"]');
+    await expect(preload).toHaveAttribute('as', 'image');
+    // A CSS mask is fetched in CORS mode: a preload without crossorigin isn't, and both engines then
+    // fetch the file a second time for the mask.
+    expect(await preload.evaluate((el) => (el as HTMLLinkElement).crossOrigin)).toBe('anonymous');
+    // The page's preload is what fetched it, before the styles asked.
+    const first = await page.evaluate(
+      () =>
+        performance
+          .getEntriesByType('resource')
+          .find((e) => new URL(e.name).pathname === '/brand/logo.svg') as
+          PerformanceResourceTiming | undefined,
+    );
+    expect(first?.initiatorType).toBe('link');
+  });
 });
 
 test.describe('Today', () => {
@@ -78,6 +124,46 @@ test.describe('Today', () => {
     expect(style.mask).toContain('/brand/logo.svg');
     expect(style.background).toBe(style.logo);
   });
+});
+
+test('the browser tab shows the logo on its own tile, sharp at 16 and 32 px', async ({ page }) => {
+  await page.goto('/styleguide');
+  const links = await page
+    .locator('link[rel="icon"]')
+    .evaluateAll((els) => els.map((el) => [el.getAttribute('href'), el.getAttribute('sizes')]));
+  expect(links).toEqual(
+    expect.arrayContaining([
+      ['/favicon-16.png', '16x16'],
+      ['/favicon-32.png', '32x32'],
+    ]),
+  );
+  for (const [href, sizes] of links) {
+    const tile = await page.evaluate(async (url) => {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('no canvas');
+      ctx.drawImage(img, 0, 0);
+      const data = ctx.getImageData(0, 0, img.naturalWidth, img.naturalHeight).data;
+      let alpha = 0;
+      let dark = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        alpha += (data[i + 3] ?? 0) / 255;
+        if ((data[i] ?? 255) + (data[i + 1] ?? 255) + (data[i + 2] ?? 255) < 450 && (data[i + 3] ?? 0) > 200)
+          dark++;
+      }
+      const n = img.naturalWidth * img.naturalHeight;
+      return { size: `${img.naturalWidth}x${img.naturalHeight}`, alpha: alpha / n, dark: dark / n };
+    }, href ?? '');
+    expect(tile.size, href ?? '').toBe(sizes);
+    // An opaque light tile (it reads on a dark tab bar too), with the logo dark on it.
+    expect(tile.alpha, href ?? '').toBeGreaterThan(0.9);
+    expect(tile.dark, href ?? '').toBeGreaterThan(0.15);
+  }
 });
 
 test('the home-screen icons are the logo on the page colour, at their sizes @core', async ({

@@ -420,6 +420,18 @@
       padding-block-start: var(--join-top-desktop);
     }
   }
+  /* A short phone (an iPhone SE): less air at the top and between, so the form is in view. */
+  @media (max-height: 45rem) {
+    .screen {
+      padding-block-start: max(var(--space-4), env(safe-area-inset-top));
+    }
+    .join {
+      gap: var(--space-4);
+    }
+    .join .join-step {
+      padding-block: var(--space-4);
+    }
+  }
   .join > * {
     inline-size: 100%;
     max-inline-size: var(--measure);
@@ -460,8 +472,8 @@
   }
   .join .brand-sub {
     font-family: var(--font-sans);
-    font-size: var(--text-caption);
-    line-height: var(--leading-caption);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
     font-weight: 500;
     letter-spacing: var(--tracking-label);
     text-transform: uppercase;
@@ -478,8 +490,8 @@
     }
     .brand-sub {
       font-family: var(--font-sans);
-      font-size: var(--text-caption);
-      line-height: var(--leading-caption);
+      font-size: var(--text-secondary);
+      line-height: var(--leading-secondary);
       font-weight: 500;
       letter-spacing: var(--tracking-label);
       text-transform: uppercase;
@@ -3578,14 +3590,15 @@
     box-shadow: var(--shadow-3);
   }
   /* The next practice to do: edged in the accent, still (nothing loops). */
-  .practice[data-next] {
-    box-shadow:
-      inset 0 0 0 var(--hairline) color-mix(in oklab, var(--color-accent) var(--next-edge), transparent),
-      var(--shadow-2);
+  /* An outline, apart from the card's shadows, so hovering or pressing it keeps the edge, and the
+     edge moves at once (the shadow's hover transition never touches it). A focus ring replaces it. */
+  .practice[data-next]:not(:focus-visible) {
+    outline: var(--hairline) solid color-mix(in oklab, var(--color-accent) var(--next-edge), transparent);
+    outline-offset: calc(-1 * var(--hairline));
   }
   .practice-point {
     position: relative;
-    background: color-mix(in oklab, var(--color-sheen) 35%, transparent);
+    background: color-mix(in oklab, var(--color-sheen) var(--sheen-point), transparent);
   }
   .practice-point[data-done='true'] {
     box-shadow:
@@ -4103,12 +4116,6 @@
     opacity: var(--hero-track-opacity);
     animation: ring-in var(--dur-draw) var(--ease-out) backwards;
   }
-  .hero-track-inner {
-    stroke-dasharray: 1 3;
-    stroke-linecap: round;
-    opacity: var(--hero-track-inner-opacity);
-    animation-delay: var(--ring-stagger);
-  }
   /* The planets glide into place once, then rest. */
   .hero-spin {
     animation:
@@ -4307,7 +4314,19 @@
   /* src/ui/press.ts marks what the finger is on at its first contact (data-pressed): iOS applies
      :active to a touch late or not at all. A press sinks it in --dur-instant; letting go springs it
      back on --ease-release. Scale only: nothing is laid out or repainted under the finger. */
-  :where(a[href], button, [role='button'], [role='tab'], summary, .segment, .programme-day, .press) {
+  :where(
+    a[href],
+    button,
+    [role='button'],
+    [role='tab'],
+    [role='radio'],
+    [role='option'],
+    summary,
+    label:has(> input[type='checkbox']),
+    .segment,
+    .programme-day,
+    .press
+  ) {
     transition: scale var(--press-dur) var(--press-ease);
   }
   :is(:active, [data-pressed]) {
@@ -4318,7 +4337,7 @@
     scale: var(--press-scale);
   }
 
-  /* Tab changes: the next screen slides in from its side and the last one out the other way, on
+  /* Tab changes: the last screen fades out where it is and the next comes in from its side, on
      the compositor (React's view transition, where the browser has them: ClientShell gives the
      screen the class tab-forward or tab-back for a tap on a tab). The rest of the page, the tab
      bar with its light sliding, changes live underneath. Elsewhere the screen's entrance plays. */
@@ -4330,29 +4349,16 @@
   ::view-transition-group(.tab-back) {
     animation: none;
   }
-  ::view-transition-old(.tab-forward) {
-    animation: tab-out-start var(--dur-tab) var(--ease-standard) both;
+  /* The last screen fades where it is; the next starts once it is mostly gone, from its side. */
+  ::view-transition-old(.tab-forward),
+  ::view-transition-old(.tab-back) {
+    animation: fade-out var(--dur-tab-out) var(--ease-standard) both;
   }
   ::view-transition-new(.tab-forward) {
-    animation: tab-in-end var(--dur-tab) var(--ease-standard) both;
-  }
-  ::view-transition-old(.tab-back) {
-    animation: tab-out-end var(--dur-tab) var(--ease-standard) both;
+    animation: tab-in-end var(--dur-tab-in) var(--ease-out) var(--tab-in-delay) both;
   }
   ::view-transition-new(.tab-back) {
-    animation: tab-in-start var(--dur-tab) var(--ease-standard) both;
-  }
-  @keyframes tab-out-start {
-    to {
-      opacity: 0;
-      translate: calc(-1 * var(--tab-shift)) 0;
-    }
-  }
-  @keyframes tab-out-end {
-    to {
-      opacity: 0;
-      translate: var(--tab-shift) 0;
-    }
+    animation: tab-in-start var(--dur-tab-in) var(--ease-out) var(--tab-in-delay) both;
   }
   @keyframes tab-in-end {
     from {
@@ -4368,13 +4374,9 @@
   }
   /* Reduced motion: the screens cross-fade, nothing moves. */
   @media (prefers-reduced-motion: reduce) {
-    ::view-transition-old(.tab-forward),
-    ::view-transition-old(.tab-back) {
-      animation: fade-out var(--dur-quick) var(--ease-standard) both;
-    }
     ::view-transition-new(.tab-forward),
     ::view-transition-new(.tab-back) {
-      animation: fade-in var(--dur-quick) var(--ease-standard) both;
+      animation: fade-in var(--dur-tab-in) var(--ease-standard) var(--tab-in-delay) both;
     }
   }
   @keyframes fade-out {
