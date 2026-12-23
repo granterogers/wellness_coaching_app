@@ -642,6 +642,9 @@
       "taken": "Taken {{taken}} of {{due}} days this week",
       "takenHidden": "Hidden while health-data sharing is off",
       "notDue": "Not due yet this week"
-    }
+    },
+    "back": "Practice library",
+    "loading": "Loading supplements",
+    "libraryLink": "Supplements you recommend"
   }
 }

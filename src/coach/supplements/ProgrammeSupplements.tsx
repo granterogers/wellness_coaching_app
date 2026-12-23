@@ -69,6 +69,22 @@ export function ProgrammeSupplements({
     return s ? supplementTitle(s, i18n.language) : t('coach.programme.unknownPractice');
   };
   const canAdd = ctx.editable && addFrom !== null;
+  // This week so far, from the client's Monday: "taken 5 of 7 days" on each row (live only).
+  const live = programme.status === 'active' && items.length > 0;
+  const days = useSupplementDays(ctx.clientId, isoWeekStart(ctx.clientToday), ctx.clientToday, live);
+  const taken = new Map(
+    live && days.data
+      ? adherence(days.data, ctx.clientToday, i18n.language).map((a) => [a.practiceId, a])
+      : [],
+  );
+  const takenText = (practiceId: string) => {
+    if (!live || !days.data) return null;
+    const a = taken.get(practiceId);
+    if (!a) return t('coach.supplements.programme.notDue');
+    return a.taken === null
+      ? t('coach.supplements.programme.takenHidden')
+      : t('coach.supplements.programme.taken', { taken: a.taken, due: a.due });
+  };
   if (items.length === 0 && !canAdd) return null;
 
   return (
@@ -86,6 +102,7 @@ export function ProgrammeSupplements({
               key={item.id}
               item={item}
               title={titleOf(item.practiceId)}
+              taken={takenText(item.practiceId)}
               programme={programme}
               library={library.data ?? []}
               ctx={ctx}
@@ -93,7 +110,6 @@ export function ProgrammeSupplements({
           ))}
         </ul>
       )}
-      {programme.status === 'active' && items.length > 0 && <Adherence ctx={ctx} />}
       {canAdd &&
         (adding ? (
           <AddSupplement
@@ -123,39 +139,18 @@ export function ProgrammeSupplements({
   );
 }
 
-/** This week so far, from the client's Monday: "taken 5 of 7 days" per supplement. */
-function Adherence({ ctx }: { ctx: SupplementContext }) {
-  const { t, i18n } = useTranslation();
-  const from = isoWeekStart(ctx.clientToday);
-  const days = useSupplementDays(ctx.clientId, from, ctx.clientToday);
-  if (!days.data) return null;
-  const rows = adherence(days.data, ctx.clientToday, i18n.language);
-  if (rows.length === 0) return <p className="client-sub">{t('coach.supplements.programme.notDue')}</p>;
-  return (
-    <ul className="supplement-adherence">
-      {rows.map((a) => (
-        <li key={a.practiceId}>
-          <span>{a.title}</span>
-          <span className="roster-data">
-            {a.taken === null
-              ? t('coach.supplements.programme.takenHidden')
-              : t('coach.supplements.programme.taken', { taken: a.taken, due: a.due })}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 function SupplementItemRowView({
   item,
   title,
+  taken,
   programme,
   library,
   ctx,
 }: {
   item: EditorSupplement;
   title: string;
+  /** This week's "taken 5 of 7 days", in the live programme. */
+  taken: string | null;
   programme: EditorProgramme;
   library: readonly Supplement[];
   ctx: SupplementContext;
@@ -195,6 +190,7 @@ function SupplementItemRowView({
         <span className="programme-item-text">
           <span className="programme-item-title">{title}</span>
           <span className="programme-item-when">{when.join(' · ')}</span>
+          {taken !== null && <span className="programme-item-taken">{taken}</span>}
         </span>
         {ctx.editable && mode === 'view' && (
           <span className="programme-item-actions">

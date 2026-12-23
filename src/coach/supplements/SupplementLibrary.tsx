@@ -1,5 +1,6 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import {
   checkSupplement,
   emptySupplement,
@@ -8,6 +9,7 @@ import {
   type SupplementField,
 } from '@/shared/supplements';
 import { Button } from '@/ui/Button';
+import { ErrorState, Skeleton } from '@/ui/States';
 import { UiGlyph } from '@/ui/Glyph';
 import { TextField } from '@/ui/TextField';
 import { useArchivePractice } from '../library/data';
@@ -21,7 +23,7 @@ import { supplementTitle, useSaveSupplement, useSupplements, type Supplement } f
 export function SupplementLibrary() {
   const { t, i18n } = useTranslation();
   const supplements = useSupplements();
-  const headingId = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [said, setSaid] = useState('');
   const newButton = useRef<HTMLButtonElement>(null);
@@ -32,8 +34,9 @@ export function SupplementLibrary() {
       setSaid(text);
     });
   };
-  // A quiet extra on the library page: if it can't load, the practices still show.
-  if (supplements.isPending) return null;
+  useEffect(() => {
+    heading.current?.focus();
+  }, [supplements.status]);
   const list = supplements.data ?? [];
   const current = list.filter((s) => s.archivedAt === null);
   const archived = list.filter((s) => s.archivedAt !== null);
@@ -102,16 +105,58 @@ export function SupplementLibrary() {
     );
   };
 
+  let body;
+  if (supplements.isPending) body = <Skeleton lines={3} label={t('coach.supplements.loading')} />;
+  else if (supplements.isError && supplements.data === undefined)
+    body = (
+      <ErrorState
+        title={t('coach.supplements.loadFailed')}
+        body={t('coach.library.errorBody')}
+        retryLabel={t('coach.retry')}
+        onRetry={() => void supplements.refetch()}
+      />
+    );
+  else
+    body = (
+      <>
+        {editing === 'new' && (
+          <SupplementForm
+            supplement={null}
+            onDone={(savedTitle) => {
+              setEditing(null);
+              if (savedTitle) say(t('coach.supplements.saved', { title: savedTitle }));
+              requestAnimationFrame(() => newButton.current?.focus());
+            }}
+          />
+        )}
+        {current.length > 0 ? (
+          <ul className="library-list">{current.map(row)}</ul>
+        ) : (
+          editing !== 'new' && <p className="client-sub">{t('coach.supplements.empty')}</p>
+        )}
+        {archived.length > 0 && (
+          <details className="library-archived">
+            <summary className="client-label">
+              {t('coach.supplements.archived', { count: archived.length })}
+            </summary>
+            <ul className="library-list">{archived.map(row)}</ul>
+          </details>
+        )}
+      </>
+    );
+
   return (
-    <section className="library-group supplement-library" aria-labelledby={headingId}>
+    <main className="coach-main library supplement-library">
+      <Link to="/coach/library" className="client-back">
+        {t('coach.supplements.back')}
+      </Link>
       <div className="library-head">
-        <h2 id={headingId} className="client-label">
+        <h1 ref={heading} tabIndex={-1} className="font-display text-title">
           {t('coach.supplements.title')}
-        </h2>
-        {editing !== 'new' && (
+        </h1>
+        {editing !== 'new' && supplements.data && (
           <Button
             ref={newButton}
-            variant="secondary"
             onClick={() => {
               setEditing('new');
             }}
@@ -120,38 +165,12 @@ export function SupplementLibrary() {
           </Button>
         )}
       </div>
-      <p className="client-sub">{t('coach.supplements.intro')}</p>
+      <p className="client-sub library-intro">{t('coach.supplements.intro')}</p>
       <p role="status" className="library-notice">
         {said}
       </p>
-      {supplements.isError && supplements.data === undefined && (
-        <p className="client-sub">{t('coach.supplements.loadFailed')}</p>
-      )}
-      {editing === 'new' && (
-        <SupplementForm
-          supplement={null}
-          onDone={(savedTitle) => {
-            setEditing(null);
-            if (savedTitle) say(t('coach.supplements.saved', { title: savedTitle }));
-            requestAnimationFrame(() => newButton.current?.focus());
-          }}
-        />
-      )}
-      {current.length > 0 ? (
-        <ul className="library-list">{current.map(row)}</ul>
-      ) : (
-        !supplements.isError &&
-        editing !== 'new' && <p className="client-sub">{t('coach.supplements.empty')}</p>
-      )}
-      {archived.length > 0 && (
-        <details className="library-archived">
-          <summary className="client-label">
-            {t('coach.supplements.archived', { count: archived.length })}
-          </summary>
-          <ul className="library-list">{archived.map(row)}</ul>
-        </details>
-      )}
-    </section>
+      {body}
+    </main>
   );
 }
 

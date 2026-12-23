@@ -642,6 +642,9 @@
       "taken": "Tomado {{taken}} de {{due}} días esta semana",
       "takenHidden": "Oculto mientras el permiso de datos de salud esté retirado",
       "notDue": "Aún no toca esta semana"
-    }
+    },
+    "back": "Biblioteca de prácticas",
+    "loading": "Cargando suplementos",
+    "libraryLink": "Suplementos que recomiendas"
   }
 }

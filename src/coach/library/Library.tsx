@@ -5,7 +5,6 @@ import { groupLibrary, titleIn, type Practice } from '@/shared/library';
 import { PRACTICE_TINT } from '@/shared/practice';
 import { PracticeGlyph } from '@/ui/Glyph';
 import { EmptyState, ErrorState, OfflineBadge, Skeleton } from '@/ui/States';
-import { SupplementLibrary } from '../supplements/SupplementLibrary';
 import { usePractices } from './data';
 
 /** Where the editor sends the coach back to, saying what it just did. */
@@ -109,7 +108,9 @@ export function Library() {
         {notice && t(`coach.library.notice.${notice.notice}`, { title: notice.title })}
       </p>
       {body}
-      <SupplementLibrary />
+      <p className="library-more">
+        <Link to="/coach/library/supplements">{t('coach.supplements.libraryLink')}</Link>
+      </p>
     </main>
   );
 }

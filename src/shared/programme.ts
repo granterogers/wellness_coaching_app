@@ -37,11 +37,7 @@ export function isStarted(
  */
 export function editorItems<
   T extends Pick<ScheduleItem, 'id' | 'programmeId' | 'sortOrder' | 'validFrom' | 'validTo'>,
->(
-  items: readonly T[],
-  programme: Pick<ScheduleProgramme, 'id' | 'status'>,
-  latest: LocalDate,
-): T[] {
+>(items: readonly T[], programme: Pick<ScheduleProgramme, 'id' | 'status'>, latest: LocalDate): T[] {
   const after = addDays(latest, 1);
   return items
     .filter(

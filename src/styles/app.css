@@ -1302,23 +1302,12 @@
     line-height: var(--leading-body);
     font-weight: 600;
   }
-  .supplement-adherence {
-    display: grid;
-    gap: var(--space-1);
+  .programme-item-taken {
+    color: var(--color-ink);
+  }
+  .library-more {
     font-size: var(--text-secondary);
     line-height: var(--leading-secondary);
-  }
-  .supplement-adherence li {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: var(--space-1) var(--space-4);
-  }
-  .supplement-library {
-    padding-block-start: var(--space-6);
-  }
-  .supplement-library .library-head {
-    margin-block-end: 0;
   }
   .supplement-form {
     padding-block: var(--space-4);

@@ -111,7 +111,7 @@ export function useSaveSupplement() {
  * A client's supplements day by day (supplement_days, at most 31 days): what the programme page's
  * "taken 5 of 7 days" counts. Under the coach's key, so the roster's pulses refresh it.
  */
-export function useSupplementDays(clientId: string, from: string, to: string) {
+export function useSupplementDays(clientId: string, from: string, to: string, enabled = true) {
   return useQuery({
     queryKey: [...COACH_KEY, 'supplement-days', clientId, from, to],
     queryFn: async (): Promise<SupplementDay[]> => {
@@ -120,6 +120,7 @@ export function useSupplementDays(clientId: string, from: string, to: string) {
       if (res.error) throw new Error('Supplements: couldn’t load the days');
       return (res.data ?? []) as SupplementDay[];
     },
+    enabled,
     networkMode: 'online',
   });
 }
