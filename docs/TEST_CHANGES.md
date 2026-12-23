@@ -347,3 +347,10 @@ false })` gives a client who hasn't been through it. No test or assertion change
   It then checks a tap at 690 ms is still ignored and one at 710 ms counts (the single `runFor(800)`
   became `runFor(690)` and `runFor(20)`), and lets the clock run again for the deletion and sign-out.
   No assertion changed or removed; lines only added.
+
+- 2026-12-23 · `e2e/calendar-feed.spec.ts` "Me: calendar feed › turning it on shows the link once,
+  to open in the calendar or copy" (PR `claude/calendar-date-test`). After a reload the test expects
+  "since 22 December 2026", but the app dates a new link by the device's clock
+  (`src/client/calendar/data.ts`), so from 23 December the test failed on main and every branch. The
+  browser's clock is now set to 22 December at the start of the test. Two lines added; no assertion
+  changed.
