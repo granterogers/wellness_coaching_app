@@ -4,6 +4,12 @@
 quiet daily companion that feels like the website (grantrogerswellness.com) in your hand. The coach
 area is the same system, set denser and desktop-first.
 
+**Layered on it: "Depth & glow"** (the coach's request, DECISIONS 2026-12-23). The room has light in
+it: a soft ambient glow drifts behind every screen, cards are lifted surfaces that catch the light on
+their top edge, what floats (tab bar, sheets, snackbar, coach bar, sign-in card) is frosted glass, and
+the orbit draws itself in, blooms when a practice is done and breathes while it waits. It should look
+stunning from the first screen, and still feel calm.
+
 Sources: brief §14; the website repo `granterogers/wellness_coaching` (`src/styles/tokens.css`,
 `design/CHOSEN.md`, `knowledge/design-system.md`). Tokens live only in `src/styles/tokens.css`;
 contrast is tested in `scripts/checks/tokens-contrast.test.ts`.
@@ -15,8 +21,12 @@ contrast is tested in `scripts/checks/tokens-contrast.test.ts`.
 2. **No noise.** No grid textures, figure captions, section eyebrows, decorative diagrams, or mono
    labels as ornament. Mono is for data only.
 3. **One signature: the orbit.** Taken from the atom logo; replaces every progress bar.
-4. **Motion follows breath.** Slow, soft, never bouncy; off under reduced motion (opacity only).
-5. **Anti-default test.** If you could swap the logo and ship it for another coach, it fails.
+4. **Motion follows breath.** Slow and soft; a little spring only where something lands (a point
+   lighting, the snackbar). Entrances rise into place, one part after another. Under reduced motion:
+   no movement, the ambient light still.
+5. **Depth, not decoration.** Light and elevation say what is above what: page → card → glass →
+   sheet. Glows sit behind things, never on text.
+6. **Anti-default test.** If you could swap the logo and ship it for another coach, it fails.
 
 ## Colour
 
@@ -99,14 +109,47 @@ and Courier New), so the swap causes no layout shift. Fonts are self-hosted (OFL
 
 - 4 px grid: 4 / 8 / 12 / 16 / 24 / 32 / 48 / 64. Mobile gutters 20. Reading measure 640.
 - Radius: cards 20, controls 14, sheets 28. 1 px hairlines.
-- One elevation token, `--shadow-sheet`, for sheets in light only. Cards are flat surfaces on hairlines.
-- Tap targets ≥ 44 × 44. Tab bar 49 + `env(safe-area-inset-bottom)`.
+- Tap targets ≥ 44 × 44. Tab bar 49, floating 12 above the home indicator (`--tabbar-foot`).
+
+### Elevation (Depth & glow)
+
+| Token             | Use                                                                  |
+| ----------------- | -------------------------------------------------------------------- |
+| `--shadow-1`      | Resting: secondary buttons, the chosen segment                       |
+| `--shadow-2`      | Cards: practice cards, Me's sections, Week, panels                   |
+| `--shadow-3`      | Lifted: a card under the pointer, the next session, the sign-in card |
+| `--shadow-4`      | Sheets and dialogs (`--shadow-sheet`)                                |
+| `--shadow-bar`    | The floating tab bar                                                 |
+| `--shadow-accent` | The primary button                                                   |
+| `--shadow-glow`   | A lit point or done mark                                             |
+
+Light shadows are layered, soft and tinted (ink and forest, a touch of umber), never black, each with
+the light catching the top edge (`inset 0 1px` in `--color-sheen`). Dark elevation is still a lighter
+surface first; its shadows are deep moss with a faint top highlight, and honey glows do the rest.
+
+### Glass
+
+`--color-glass` (surface at 86%: tab bar, coach bar) and `--color-glass-strong` (92%: sheets, the
+sign-in and onboarding card), `--color-glass-snackbar` (night at 90%), each with
+`backdrop-filter: blur(20) saturate(170%)` and a `--color-glass-edge` hairline. Mostly opaque where
+text sits: every text colour is tested at 4.5:1 composited over every backdrop the glass can cover
+(page, bands, cards, tints, the accent fill, the page under both glows). Without `backdrop-filter`,
+glass is the solid surface it stands for.
+
+### Ambient light
+
+Two radial glows, saffron (`--color-glow-1`) and sage (`--color-glow-2`) in light, honey and moss in
+dark, drift over 34 s and 47 s behind every screen (fixed, transform only, still under reduced
+motion). Faint by rule: muted text and control outlines keep their contrast where both overlap at full
+strength (tested). Stronger light (`--glow-orbit`) sits only where no text does: behind Today's ring,
+the Week orbit and the sign-in mark.
 
 ## Glyphs
 
 Practice icons, mood glyphs and empty-state illustrations reuse the website's breath-pacer and
 body-scan line style: hand-built SVG on a 24 px grid, 1.25 px stroke, round caps and joins,
-`currentColor`, no fills except the orbit's lit points. No icon library, no emoji.
+`currentColor`, no fills except the orbit's lit points. No icon library, no emoji. (Surfaces may carry
+a sheen or glow for depth; glyphs stay line drawings.)
 
 ## The orbit (signature motif)
 
@@ -129,23 +172,46 @@ Built in `src/ui/Orbit.tsx` on the geometry in `src/shared/orbit.ts`.
 - **Today** in the week view has a `--color-rule-strong` track.
 - **Level**: a warm wash inside Today's ring, faint at level 1 and warmest from level 10
   (`--orbit-wash-min`/`--orbit-wash-max`); it moves only after the ring has filled.
+- **Arriving**: Today's ring draws itself in, clockwise from 12 o'clock (a conic mask on an
+  `@property` angle, `--dur-draw`), on its own soft light; Week's seven rings turn into place one
+  after another, Monday first (`--ring-stagger`).
+- **Lighting**: the point blooms on an overshooting spring (`--ease-bloom`), sends out a warm ripple,
+  then its halo breathes; the ring's arc sweeps in with a faint warm glow. On the card, the point
+  blooms and ripples and a warm light spreads from it across the tint (a transition, so it plays
+  only when ticked). No confetti.
+- **Waiting**: the next practice's point breathes until it's done.
 - No percentages. A weekly streak and points are shown apart from the orbit (DECISIONS 2026-12-17). One image per orbit with the plain fact as its accessible name
   ("2 of 3 practices done today"), written by the screen in the user's language.
 
 ## Motion
 
-| Token     | Value                                    | Use                                 |
-| --------- | ---------------------------------------- | ----------------------------------- |
-| instant   | 90 ms, scale 0.97                        | Press feedback                      |
-| quick     | 180 ms                                   | Fades, toasts                       |
-| standard  | 320 ms `cubic-bezier(0.2, 0, 0, 1)`      | Route changes                       |
-| gentle    | 600 ms; spring stiffness 120, damping 20 | Orbit fill                          |
-| breathing | 5.5 s (in 2.2 / out 3.3), scale 1 → 1.03 | Idle breathing on the next practice |
+| Token     | Value                                       | Use                                 |
+| --------- | ------------------------------------------- | ----------------------------------- |
+| instant   | 90 ms, scale 0.97                           | Press feedback                      |
+| quick     | 180 ms                                      | Fades, toasts                       |
+| standard  | 320 ms `cubic-bezier(0.2, 0, 0, 1)`         | Route changes                       |
+| gentle    | 600 ms; spring stiffness 120, damping 20    | Orbit fill                          |
+| breathing | 5.5 s (in 2.2 / out 3.3), scale 1 → 1.03    | Idle breathing on the next practice |
+| enter     | 620 ms `--ease-out`, rise 14, 70 ms stagger | Each screen's parts arriving        |
+| draw      | 1.3 s                                       | Today's ring drawing itself in      |
+| bloom     | 720 ms `--ease-bloom` (overshoot)           | A point lighting                    |
+| ripple    | 900 ms                                      | The warm ring a lit point sends out |
+| drift     | 34 s / 47 s                                 | The ambient light                   |
+| orbit     | 26 s / 41 s                                 | The sign-in mark's orbits           |
 
-Route changes use View Transitions where supported, otherwise a cross-fade with an 8 px rise.
-Choreography on completing a practice: the orbit point lights → the ring fills → the reflection sheet
-rises 150 ms after the fill begins. Reduced motion: opacity only. An optional completion bell, off by
-default, with a slot for the coach's own recording.
+Every screen's parts rise into place one after another on first paint and on a route change (the new
+screen mounts). Text never fades: it arrives by `translate` only, so it is at full contrast at every
+frame; only graphics fade. Me's sections are uncovered from the top (`clip-path`) without moving.
+Never animate `filter` on large blocks: with glass on the page it crashed WebKit's web process. The tab
+bar's current tab is marked by a light that slides between tabs on the orbit spring. Choreography on
+completing a practice: the point blooms → the ring fills → the reflection sheet rises 150 ms after
+the fill begins. Only transform, opacity, clip-path and small filters animate. Reduced motion: no movement
+(the global rule ends every animation at once). An optional completion bell, off by default, with a
+slot for the coach's own recording.
+
+**Sign-in and onboarding** open on the hero (`src/ui/HeroOrbit.tsx`): the atom mark in its own light,
+two orbits turning slowly round it with a saffron and an accent point, the mark breathing; the words
+arrive after it on a glass card. On onboarding's first step the coach's photo slot sits at its centre.
 
 ## iOS and native polish (each item has a test)
 
@@ -157,8 +223,10 @@ default, with a slot for the coach's own recording.
 
 ## Dark mode craft
 
-Never pure black; elevation is a lighter surface; honey desaturated 5% for large fills; images dimmed
-8% (`--image-dim`); every pair tested as above.
+Never pure black; elevation is a lighter surface, with a faint top highlight and deep moss shadow;
+glows read best here, so the orbit, lit points, the primary button and the sign-in mark carry honey
+light; honey desaturated 5% for large fills; images dimmed 8% (`--image-dim`); every pair tested as
+above.
 
 ## Component state matrix (`/styleguide`)
 
@@ -175,10 +243,11 @@ Spanish with tú. Real empty states: "No practices today. Rest is practice too."
 
 ## Bans
 
-Default shadcn look; Inter; purple or blue gradients; glassmorphism; 3D blobs; stock illustrations or
+Default shadcn look; Inter; purple or blue gradients; 3D blobs; stock illustrations or
 photos; confetti; badges; streak flames; leaderboards; emoji in the UI; red for a missed practice;
 card-grid dashboards on client screens; more than one accent per screen; cream + terracotta. Photo
-slots are placeholders sized for the coach's own photography.
+slots are placeholders sized for the coach's own photography. (Glass is allowed since Depth & glow,
+DECISIONS 2026-12-23, within the contrast rules above.)
 
 ## Review loop
 

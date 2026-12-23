@@ -1581,3 +1581,29 @@ Checked today in `@supabase/auth-js` 2.120.0 (`lib/fetch.js`, `GoTrueClient.js`)
   Its retry is accepted if it comes within `refresh_token_reuse_interval` (10 s, `supabase/config.jsonc`)
   or, per Supabase Auth's reuse rule, while the old token is the active one's direct parent. To confirm
   on staging: cut a refresh after it reaches the server, then let the app refresh again.
+
+## 2026-12-23: Depth & glow (the coach's change to the design direction)
+
+The coach looked at the screens on 2026-12-22 and asked for more: "the interface looks a bit basic
+… I would really like the wow factor integrated: animations, smooth interface, drop shadows,
+transparency … it should look stunning from the off". So the direction gains a layer, **Depth &
+glow**, over "Lab notebook × meditation room" (`docs/design-direction.md`). It lifts these earlier
+rules: the ban on glassmorphism, "cards are flat surfaces on hairlines", "one elevation token",
+"no fills except the orbit's lit points" where depth needs a fill, and the very restrained motion.
+Every other ban stays (no Inter, no purple or blue gradients, no emoji, no confetti, no badges,
+streak flames or leaderboards, no red for a missed practice, no stock imagery, one accent per
+screen).
+
+- **CSS only, no new dependency.** Ambient light, glass, elevation and every animation are CSS
+  (`@property` for the orbit's sweep, `linear()` springs, `backdrop-filter`). The sign-in hero is a
+  small SVG component (`src/ui/HeroOrbit.tsx`) in the lazy sign-in and onboarding chunks, so the
+  initial client bundle hardly moves.
+- **Contrast stays tested.** Glass is mostly opaque where text sits (86% for bars, 92% for sheets and
+  the sign-in card); the ambient glows are faint (7–10%). `tokens-contrast.test.ts` composites each
+  translucent token over every backdrop it can cover (page, bands, cards, tints, the accent fill, the
+  page under both glows) and checks text at 4.5:1 and the focus ring at 3:1, in both themes.
+- **Text never fades.** An entrance rises into place (`translate` only; an animated blur crashed WebKit);
+  only graphics (the orbit, sparklines, glows) change opacity, so an accessibility scan mid-entrance
+  reads text at full contrast. Me's sections are uncovered from the top (`clip-path`), so nothing on Me shifts.
+- **Reduced motion:** no movement; the ambient light is still; glass and shadows stay.
+- **Fallback:** without `backdrop-filter`, glass is the solid surface it stands for.
