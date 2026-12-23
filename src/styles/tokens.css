@@ -128,8 +128,10 @@
   --control-h: 48px;
   --code-box: 40px; /* 6 × 40 + 5 × 8 = 280: fits a 320 px screen inside 20 px gutters */
   --code-gap: 32px;
-  --brand-mark: 28px;
-  --welcome-photo: 112px; /* the coach's photograph on the first onboarding screen */
+  --brand-mark: 36px; /* the logo beside the wordmark (the website's header: 40, phones 34) */
+  --brand-mark-narrow: 32px;
+  --today-logo: 32px; /* the logo at the top of Today */
+  --welcome-photo: 144px; /* the coach's photograph on the first onboarding screen (the logo until then) */
   --voice-ring: 56px; /* the voice recorder's breathing ring */
   --join-top-desktop: 96px; /* /join on wide screens: a fixed top, so steps don't shift */
   --qr-size: 192px; /* coach authenticator QR code */
@@ -291,8 +293,8 @@
   --snackbar-from-scale: 0.96;
   --tab-pill-w: 60px;
   --tab-pill-h: 32px;
-  --hero-orbit: 220px;
-  --hero-mark: 76px;
+  --hero-orbit: 280px;
+  --hero-mark: 144px; /* the logo at the centre of the sign-in and onboarding hero */
   --glow-orbit-size: 150%;
   --glow-orbit-max: 1.6; /* times the ring */
   --glow-orbit-stop: 72%; /* gone before the points line under the ring */
@@ -307,6 +309,7 @@
   --warm-halo-mix: 35%;
   --ripple-mix: 70%;
   --fill-glow-mix: 55%;
+  --next-edge: 45%; /* the accent edge round the next practice */
   --tab-pill-mix: 12%;
   --tab-pill-edge: 22%;
   --tab-pill-glow: 40%;
@@ -317,6 +320,21 @@
       max(var(--space-3), env(safe-area-inset-bottom))
   );
   --shimmer-mix: 60%;
+
+  /* The logo (DECISIONS 2026-12-23): Grant's meditating figure in the atom's orbits, served from
+     public/brand/logo.svg and drawn as a mask, so its colour is --color-logo. */
+  --logo-url: url('/brand/logo.svg');
+  --logo-aspect: 1886 / 1853;
+
+  /* Touch (DECISIONS 2026-12-23): a press answers at once; the release springs back. */
+  --dur-release: 260ms;
+  /* Spring stiffness 700, damping 46, mass 1, sampled over 260 ms: settles without a visible bounce
+     (short, so a released card is repainted for few frames). */
+  --ease-release: linear(0, 0.104, 0.306, 0.511, 0.68, 0.804, 0.889, 0.942, 0.974, 0.991, 1, 1.003, 1.004, 1);
+  --press-dur: var(--dur-release); /* a press's timing: the release, until pressed (app.css) */
+  --press-ease: var(--ease-release);
+  --dur-tab: 280ms; /* one tab sliding to the next */
+  --tab-shift: 24px; /* how far a screen slides as the next tab comes in */
 }
 
 /* Moss & Honey (dark): never pure black; elevation = lighter surface, not shadow. */
@@ -433,6 +451,13 @@
   --halo-opacity: 0.55;
   --orbit-wash-min: 0.06;
   --orbit-wash-max: 0.25;
+}
+
+/* The logo's colour, wherever a theme is set: the accent (forest in light, honey in dark). For
+   near-black ink and cream instead, change this one line to var(--color-ink). */
+:root,
+[data-theme] {
+  --color-logo: var(--color-accent);
 }
 
 /* Metric-matched fallbacks (size/ascent/descent from the font files vs Arial, Times, Courier). */

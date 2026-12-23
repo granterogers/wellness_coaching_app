@@ -144,7 +144,8 @@
     cursor: pointer;
     transition:
       background-color var(--dur-quick) var(--ease-standard),
-      border-color var(--dur-quick) var(--ease-standard);
+      border-color var(--dur-quick) var(--ease-standard),
+      scale var(--press-dur) var(--press-ease);
   }
   input[type='checkbox']::before {
     content: '';
@@ -218,12 +219,12 @@
     font-weight: 600;
     font-size: var(--text-body);
     transition:
-      transform var(--dur-instant) var(--ease-standard),
+      scale var(--press-dur) var(--press-ease),
       background-color var(--dur-quick) var(--ease-standard);
   }
   .btn:active:not(:disabled),
   .btn[data-force='pressed'] {
-    transform: scale(var(--press-scale));
+    scale: var(--press-scale);
   }
   .btn[data-force='focus'] {
     outline: var(--focus-ring) solid var(--color-focus);
@@ -430,10 +431,17 @@
     gap: var(--space-2);
     min-block-size: var(--tap-min);
   }
+  /* Grant's logo, public/brand/logo.svg as a mask: its colour is a token, and it costs no script. */
+  .logo {
+    display: block;
+    flex: none;
+    aspect-ratio: var(--logo-aspect);
+    background: var(--color-logo);
+    -webkit-mask: var(--logo-url) center / contain no-repeat;
+    mask: var(--logo-url) center / contain no-repeat;
+  }
   .brand-mark {
     inline-size: var(--brand-mark);
-    block-size: var(--brand-mark);
-    color: var(--color-accent);
   }
   .brand-wordmark {
     font-family: var(--font-display);
@@ -441,6 +449,42 @@
     line-height: var(--leading-body);
     font-weight: 500;
     letter-spacing: var(--tracking-display);
+  }
+  /* "Grant Rogers" over a small, wide-set "WELLNESS", as on the website's phone header: under the
+     sign-in hero, and wherever the screen is narrow. */
+  .join .brand-wordmark {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: var(--leading-secondary);
+  }
+  .join .brand-sub {
+    font-family: var(--font-sans);
+    font-size: var(--text-caption);
+    line-height: var(--leading-caption);
+    font-weight: 500;
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  @media (max-width: 30rem) {
+    .brand-mark {
+      inline-size: var(--brand-mark-narrow);
+    }
+    .brand-wordmark {
+      display: flex;
+      flex-direction: column;
+      line-height: var(--leading-secondary);
+    }
+    .brand-sub {
+      font-family: var(--font-sans);
+      font-size: var(--text-caption);
+      line-height: var(--leading-caption);
+      font-weight: 500;
+      letter-spacing: var(--tracking-label);
+      text-transform: uppercase;
+      color: var(--color-muted);
+    }
   }
   .join-step {
     display: grid;
@@ -485,8 +529,7 @@
     color: var(--color-accent);
   }
   .welcome-photo-mark {
-    inline-size: 50%;
-    block-size: 50%;
+    inline-size: 70%;
   }
   .welcome-details {
     resize: vertical;
@@ -2339,11 +2382,11 @@
     border-radius: var(--radius-card);
     color: var(--color-ink);
     text-align: start;
-    transition: transform var(--dur-instant) var(--ease-standard);
+    transition: scale var(--press-dur) var(--press-ease);
   }
   .practice:active:not(:disabled, [aria-disabled='true']),
   .practice[data-force='pressed'] {
-    transform: scale(var(--press-scale));
+    scale: var(--press-scale);
   }
   .practice[data-force='focus'] {
     outline: var(--focus-ring) solid var(--color-focus);
@@ -2485,7 +2528,20 @@
   /* Today */
   .today-header {
     display: grid;
-    gap: var(--space-1);
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-4);
+    row-gap: var(--space-1);
+    align-items: end;
+  }
+  .today-header > :not(.today-logo) {
+    grid-column: 1;
+  }
+  /* Grant's logo, small, beside the greeting. */
+  .today-logo {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    inline-size: var(--today-logo);
+    align-self: center;
   }
   .today-day {
     font-family: var(--font-mono);
@@ -2521,7 +2577,7 @@
     color: var(--color-muted);
   }
   .today-more:active {
-    transform: scale(var(--press-scale));
+    scale: var(--press-scale);
   }
   .today-rest {
     display: grid;
@@ -2994,13 +3050,13 @@
     color: var(--color-snackbar-ink);
     text-decoration: underline;
     text-underline-offset: var(--space-1);
-    transition: transform var(--dur-instant);
+    transition: scale var(--press-dur) var(--press-ease);
   }
   .snackbar-action + .snackbar-action {
     margin-inline-start: calc(-1 * var(--space-3));
   }
   .snackbar-action:active:not(:disabled) {
-    transform: scale(var(--press-scale));
+    scale: var(--press-scale);
   }
   .snackbar-action:disabled {
     opacity: var(--disabled-opacity);
@@ -3150,10 +3206,10 @@
     border-radius: var(--radius-control);
     font-size: var(--text-caption);
     line-height: var(--leading-caption);
-    transition: transform var(--dur-instant) var(--ease-standard);
+    transition: scale var(--press-dur) var(--press-ease);
   }
   .mood:active {
-    transform: scale(var(--press-scale));
+    scale: var(--press-scale);
   }
   .mood[aria-pressed='true'] {
     background: var(--color-bg-alt);
@@ -3465,7 +3521,7 @@
     position: relative;
     isolation: isolate;
     box-shadow: var(--shadow-2);
-    transition: scale var(--dur-instant) var(--ease-standard);
+    transition: scale var(--press-dur) var(--press-ease);
   }
   /* The sheen across the card's top (at most 8%, tested with the done light under it). */
   .practice::before,
@@ -3508,7 +3564,7 @@
   @media (hover: hover) {
     .practice {
       transition:
-        scale var(--dur-instant) var(--ease-standard),
+        scale var(--press-dur) var(--press-ease),
         box-shadow var(--dur-standard) var(--ease-out);
     }
     .practice:hover:not(:disabled, [aria-disabled='true']) {
@@ -3520,6 +3576,12 @@
   }
   .practice[data-force='hover'] {
     box-shadow: var(--shadow-3);
+  }
+  /* The next practice to do: edged in the accent, still (nothing loops). */
+  .practice[data-next] {
+    box-shadow:
+      inset 0 0 0 var(--hairline) color-mix(in oklab, var(--color-accent) var(--next-edge), transparent),
+      var(--shadow-2);
   }
   .practice-point {
     position: relative;
@@ -3556,7 +3618,7 @@
   }
   .today-more {
     transition:
-      scale var(--dur-instant) var(--ease-standard),
+      scale var(--press-dur) var(--press-ease),
       background-color var(--dur-quick) var(--ease-standard);
   }
   .today-more:active {
@@ -3573,7 +3635,7 @@
   /* --- Buttons --------------------------------------------------------------------------------- */
   .btn {
     transition:
-      transform var(--dur-instant) var(--ease-standard),
+      scale var(--press-dur) var(--press-ease),
       box-shadow var(--dur-standard) var(--ease-out),
       background-color var(--dur-quick) var(--ease-standard),
       filter var(--dur-quick) var(--ease-standard);
@@ -3627,7 +3689,8 @@
     transition:
       background-color var(--dur-quick) var(--ease-standard),
       box-shadow var(--dur-quick) var(--ease-standard),
-      color var(--dur-quick) var(--ease-standard);
+      color var(--dur-quick) var(--ease-standard),
+      scale var(--press-dur) var(--press-ease);
   }
   .segment:has(> .segment-input:checked) {
     box-shadow:
@@ -3719,7 +3782,7 @@
     border-radius: var(--radius-control);
     transition:
       color var(--dur-quick) var(--ease-standard),
-      scale var(--dur-instant) var(--ease-standard);
+      scale var(--press-dur) var(--press-ease);
   }
   .tab:active {
     scale: var(--press-scale);
@@ -3759,7 +3822,7 @@
   }
   .mood {
     transition:
-      scale var(--dur-instant) var(--ease-standard),
+      scale var(--press-dur) var(--press-ease),
       background-color var(--dur-quick) var(--ease-standard),
       box-shadow var(--dur-quick) var(--ease-standard);
   }
@@ -4079,11 +4142,10 @@
     place-items: center;
     animation: enter var(--dur-enter) var(--ease-out) var(--dur-standard) backwards;
   }
+  /* The logo, large, at the centre (a mask: a drop shadow on it would be masked away, so the light
+     around it is the hero's own glow). */
   .hero-mark {
     inline-size: var(--hero-mark);
-    block-size: var(--hero-mark);
-    color: var(--color-accent);
-    filter: drop-shadow(0 0 var(--space-3) var(--glow-orbit));
   }
   .join > .brand {
     justify-content: center;
@@ -4146,7 +4208,9 @@
     padding-block-start: var(--space-8);
   }
   .coach-nav-link {
-    transition: color var(--dur-quick) var(--ease-standard);
+    transition:
+      color var(--dur-quick) var(--ease-standard),
+      scale var(--press-dur) var(--press-ease);
   }
   /* Panels: the roster, the invite form, each section of a client's page, the library. */
   .roster-scroll,
@@ -4237,6 +4301,86 @@
   .heat-key .heat-l3 {
     box-shadow: 0 0 var(--space-2) calc(-1 * var(--hairline))
       color-mix(in oklab, var(--color-warm) 60%, transparent);
+  }
+
+  /* --- Touch: a press answers in a frame and springs back (DECISIONS 2026-12-23). ------------- */
+  /* src/ui/press.ts marks what the finger is on at its first contact (data-pressed): iOS applies
+     :active to a touch late or not at all. A press sinks it in --dur-instant; letting go springs it
+     back on --ease-release. Scale only: nothing is laid out or repainted under the finger. */
+  :where(a[href], button, [role='button'], [role='tab'], summary, .segment, .programme-day, .press) {
+    transition: scale var(--press-dur) var(--press-ease);
+  }
+  :is(:active, [data-pressed]) {
+    --press-dur: var(--dur-instant);
+    --press-ease: var(--ease-standard);
+  }
+  [data-pressed]:not(:disabled, [aria-disabled='true'], :has(:disabled)) {
+    scale: var(--press-scale);
+  }
+
+  /* Tab changes: the next screen slides in from its side and the last one out the other way, on
+     the compositor (React's view transition, where the browser has them: ClientShell gives the
+     screen the class tab-forward or tab-back for a tap on a tab). The rest of the page, the tab
+     bar with its light sliding, changes live underneath. Elsewhere the screen's entrance plays. */
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+  ::view-transition-group(.tab-forward),
+  ::view-transition-group(.tab-back) {
+    animation: none;
+  }
+  ::view-transition-old(.tab-forward) {
+    animation: tab-out-start var(--dur-tab) var(--ease-standard) both;
+  }
+  ::view-transition-new(.tab-forward) {
+    animation: tab-in-end var(--dur-tab) var(--ease-standard) both;
+  }
+  ::view-transition-old(.tab-back) {
+    animation: tab-out-end var(--dur-tab) var(--ease-standard) both;
+  }
+  ::view-transition-new(.tab-back) {
+    animation: tab-in-start var(--dur-tab) var(--ease-standard) both;
+  }
+  @keyframes tab-out-start {
+    to {
+      opacity: 0;
+      translate: calc(-1 * var(--tab-shift)) 0;
+    }
+  }
+  @keyframes tab-out-end {
+    to {
+      opacity: 0;
+      translate: var(--tab-shift) 0;
+    }
+  }
+  @keyframes tab-in-end {
+    from {
+      opacity: 0;
+      translate: var(--tab-shift) 0;
+    }
+  }
+  @keyframes tab-in-start {
+    from {
+      opacity: 0;
+      translate: calc(-1 * var(--tab-shift)) 0;
+    }
+  }
+  /* Reduced motion: the screens cross-fade, nothing moves. */
+  @media (prefers-reduced-motion: reduce) {
+    ::view-transition-old(.tab-forward),
+    ::view-transition-old(.tab-back) {
+      animation: fade-out var(--dur-quick) var(--ease-standard) both;
+    }
+    ::view-transition-new(.tab-forward),
+    ::view-transition-new(.tab-back) {
+      animation: fade-in var(--dur-quick) var(--ease-standard) both;
+    }
+  }
+  @keyframes fade-out {
+    to {
+      opacity: 0;
+    }
   }
 
   /* --- Reduced motion: no movement; the light stays where it is. ---------------------------- */

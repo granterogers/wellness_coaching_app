@@ -58,6 +58,17 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       animation ends), entrances 340 ms, solid sheets, snackbar without overshoot; tappables never
       move on entrance, nothing animates a shadow, scroll padding above the tab bar, only what is
       touched casts a shadow (flat sections and panels), the ambient light in the page background.
+- [x] Grant's logo and a tactile feel (the coach's request, 2026-12-23; branch
+      `claude/logo-and-touch`, DECISIONS 2026-12-23): the real logo (meditating figure in the atom's
+      orbits) replaces the old snake-and-orbit mark everywhere: the sign-in/onboarding hero's large
+      centrepiece, beside Today's greeting, the coach bar, the favicon and every icon (new maskable
+      icon). Served once from `public/brand/logo.svg` as a CSS mask in `--color-logo` (one line to
+      switch to ink), precached. Touch: every press sinks at the finger's first contact and springs
+      back (`src/ui/press.ts`), haptics on tick / tab / choice / sheet dismissed / long press (Android
+      vibration, iOS 18 switch tick), tabs slide in from their side (React `<ViewTransition>`, one per
+      tab change), the next practice edged in the accent. New tests: `e2e/touch.spec.ts`,
+      `e2e/brand.spec.ts`, `src/ui/press.test.ts`, `src/adapters/haptics.test.ts`. Walkthrough videos
+      and stills for the coach in `artifacts/walkthrough/` and `artifacts/logo-touch/` (not in git).
 
 ## Phase 3: auth and onboarding
 

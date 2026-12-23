@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { addTransitionType, startTransition, useEffect, useState, ViewTransition } from 'react';
 import { localUserId } from '@/adapters/auth';
-import { Navigate, NavLink, Outlet } from 'react-router';
+import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { syncPreferences } from '@/app/preferences';
 import { UiGlyph, type UiGlyphName } from '@/ui/Glyph';
@@ -9,6 +9,7 @@ import { useMe } from './me/data';
 import { loadCalendarFeed } from './calendar/load';
 import { useOnboarding } from './onboarding/data';
 import { preloadTabs } from './tabs';
+import { webHaptics } from '@/adapters/haptics';
 
 const TABS: { path: string; key: 'today' | 'week' | 'sessions' | 'me'; glyph: UiGlyphName }[] = [
   { path: '/today', key: 'today', glyph: 'today' },
@@ -16,6 +17,9 @@ const TABS: { path: string; key: 'today' | 'week' | 'sessions' | 'me'; glyph: Ui
   { path: '/sessions', key: 'sessions', glyph: 'sessions' },
   { path: '/me', key: 'me', glyph: 'me' },
 ];
+
+/** A view transition's class for the screen, by the type a tap on a tab gives it; none otherwise. */
+const TAB_SLIDE = { 'tab-forward': 'tab-forward', 'tab-back': 'tab-back', default: 'none' };
 
 /** How long a client screen waits to learn whether onboarding comes first. */
 const GATE_WAIT_MS = 2000;
@@ -26,6 +30,9 @@ export function ClientShell() {
   usePreferences();
   const onboarding = useOnboarding();
   const refreshing = useMe().isFetching;
+  const { pathname } = useLocation();
+  const current = TABS.findIndex((tab) => pathname.startsWith(tab.path));
+  const navigate = useNavigate();
   // Once the screens are showing, a later reload (a retry while offline) never hides them again.
   const [open, setOpen] = useState(false);
   if (!open && (onboarding === 'done' || onboarding === 'unknown')) setOpen(true);
@@ -84,12 +91,36 @@ export function ClientShell() {
   if (!open) return <Loading />;
   return (
     <div className="client-shell">
-      <div className="client-screen">
-        <Outlet />
-      </div>
+      {/* A tab slides in from its side where the browser has view transitions; elsewhere the
+          screen's own entrance plays. Nothing waits for it: the tabs are loaded ahead. */}
+      <ViewTransition key={pathname} name="tab-screen" default="none" share={TAB_SLIDE}>
+        <div className="client-screen">
+          <Outlet />
+        </div>
+      </ViewTransition>
       <nav className="tabbar" aria-label={t('tabs.label')}>
         {TABS.map((tab) => (
-          <NavLink key={tab.key} to={tab.path} className="tab">
+          <NavLink
+            key={tab.key}
+            to={tab.path}
+            className="tab"
+            onClick={(event) => {
+              const to = TABS.indexOf(tab);
+              if (to === current) return;
+              webHaptics.select();
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+                return;
+              // The tap names the way the tab slides in (a transition type), and the whole change,
+              // a first visit's code included, is one React transition: one view transition, with
+              // that class, and nothing else on the screen ever slides (app.css, "Tab changes").
+              event.preventDefault();
+              const type = current >= 0 && to < current ? 'tab-back' : 'tab-forward';
+              startTransition(async () => {
+                addTransitionType(type);
+                await navigate(tab.path);
+              });
+            }}
+          >
             <UiGlyph name={tab.glyph} />
             <span>{t(`tabs.${tab.key}`)}</span>
           </NavLink>

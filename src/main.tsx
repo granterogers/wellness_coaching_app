@@ -14,9 +14,12 @@ import { startSendingVoiceNotes } from '@/adapters/voiceOutbox';
 import { sendWrite } from '@/adapters/sync';
 import { persistOptions, queryClient } from '@/app/queryClient';
 import { restorePreferences } from '@/app/preferences';
+import { installPress } from '@/ui/press';
 
 // The language and theme this device last used, before the first paint.
 restorePreferences();
+// Every tappable thing answers the finger's first contact (src/ui/press.ts).
+installPress();
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root');

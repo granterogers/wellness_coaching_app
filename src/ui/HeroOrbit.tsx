@@ -2,8 +2,8 @@ import type { ReactNode } from 'react';
 import { BrandMark } from './Brand';
 
 /**
- * The first thing a client sees (sign-in, onboarding): the atom mark in its own light, with two
- * orbits turning slowly around it, a warm point and an accent point travelling them. Decorative:
+ * The first thing a client sees (sign-in, onboarding): Grant's logo, large, in its own light, with
+ * two orbits around it, a warm point and an accent point gliding into place on them. Decorative:
  * the rings are hidden from assistive technology; `children` (the coach's photo slot) keeps its own
  * name. Still under reduced motion (app.css).
  */

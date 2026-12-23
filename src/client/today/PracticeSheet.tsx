@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Drawer } from 'vaul';
 import type { TodayCard } from '@/shared/today';
 import { Button } from '@/ui/Button';
+import { webHaptics } from '@/adapters/haptics';
 
 /**
  * A practice's details (brief §8: instructions and media) and the ways to log it that a tap
@@ -31,6 +32,10 @@ export function PracticeSheet({
   return (
     <Drawer.Root
       open={card !== null}
+      // Let go of a drag that closes the sheet: a small tick, as the sheet goes.
+      onRelease={(_event, stillOpen) => {
+        if (!stillOpen) webHaptics.snap();
+      }}
       onOpenChange={(next) => {
         if (!next) onClose();
       }}

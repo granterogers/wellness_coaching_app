@@ -20,7 +20,7 @@ contrast is tested in `scripts/checks/tokens-contrast.test.ts`.
    types apart, warm saffron/honey only for marks and fills.
 2. **No noise.** No grid textures, figure captions, section eyebrows, decorative diagrams, or mono
    labels as ornament. Mono is for data only.
-3. **One signature: the orbit.** Taken from the atom logo; replaces every progress bar.
+3. **One signature: the orbit.** Taken from the logo's atom orbits; replaces every progress bar.
 4. **Motion follows breath.** Slow and soft; a little spring only where something lands (a point
    lighting, the snackbar). Entrances rise into place, one part after another. Under reduced motion:
    no movement, the ambient light still.
@@ -158,6 +158,27 @@ re-blurred on every frame of a scroll). `--glow-size` is capped at 900, so a wid
 strength (tested). Stronger light (`--glow-orbit`) sits only where no text does: behind Today's ring,
 the Week orbit and the sign-in mark.
 
+## Logo
+
+Grant's logo: a meditating figure inside the atom's orbits, a snake for a spine (the website's
+`assets/brand/logo-currentcolor.svg`; the old snake-and-orbit mark is no longer used anywhere). It is
+served once from `public/brand/logo.svg` (50 KB, 9 KB compressed), never inlined in JavaScript, and
+drawn as a CSS mask (`.logo`, aspect 1886 / 1853), so its colour is a token: `--color-logo`, the accent
+for now (forest in light, honey in dark). For near-black and cream instead, change that one line in
+`tokens.css` to `var(--color-ink)`. The service worker precaches it, so it shows offline with no
+flash. It is decoration (`aria-hidden`): the wordmark or the screen's heading beside it names the page.
+
+- **Sign-in and onboarding:** the centrepiece of the hero, 144 wide inside the orbit rings and their
+  light, over the wordmark "Grant Rogers" with a small, wide-set "WELLNESS" beneath (as on the
+  website's phone header). On onboarding's first step it fills the coach's photo slot until the photo
+  arrives.
+- **Today:** 32 wide beside the greeting. **Coach bar:** 36 beside "Grant Rogers Wellness" (32 and
+  stacked on narrow screens).
+- **Icons:** the logo in forest on a page-colour tile (`scripts/icons.mjs`, as the website's
+  `favicons.mjs`): 192 and 512 with rounded corners, a full-bleed 512 maskable icon with the logo
+  inside the safe zone, a full-bleed 180 apple-touch icon. The favicon is the logo itself, in each
+  scheme's accent. Push notifications use the 192 icon.
+
 ## Glyphs
 
 Practice icons, mood glyphs and empty-state illustrations reuse the website's breath-pacer and
@@ -207,7 +228,9 @@ Built in `src/ui/Orbit.tsx` on the geometry in `src/shared/orbit.ts`.
 
 | Token     | Value                                       | Use                                 |
 | --------- | ------------------------------------------- | ----------------------------------- |
-| instant   | 90 ms, scale 0.97                           | Press feedback                      |
+| instant   | 90 ms, scale 0.97                           | A press sinking                     |
+| release   | 260 ms spring (700 / 46)                    | A press springing back              |
+| tab       | 280 ms `cubic-bezier(0.2, 0, 0, 1)`, 24     | A tab sliding in from its side      |
 | quick     | 180 ms                                      | Fades, toasts                       |
 | standard  | 320 ms `cubic-bezier(0.2, 0, 0, 1)`         | Route changes                       |
 | gentle    | 600 ms; spring stiffness 120, damping 20    | Orbit fill                          |
@@ -216,7 +239,7 @@ Built in `src/ui/Orbit.tsx` on the geometry in `src/shared/orbit.ts`.
 | draw      | 900 ms                                      | Today's ring drawing itself in      |
 | bloom     | 720 ms `--ease-bloom` (overshoot)           | A point lighting                    |
 | ripple    | 900 ms                                      | The warm ring a lit point sends out |
-| settle    | 1.8 s `--ease-out`                          | The sign-in mark's planets arriving |
+| settle    | 1.8 s `--ease-out`                          | The sign-in hero's planets arriving |
 
 Every screen's parts rise into place one after another on first paint and on a route change (the new
 screen mounts), each in less time than a sheet takes to rise, so what can be tapped has settled by
@@ -235,9 +258,34 @@ small filters animate. Reduced motion: no movement and no delays (the global rul
 animation at once). An optional completion bell, off by default, with a
 slot for the coach's own recording.
 
-**Sign-in and onboarding** open on the hero (`src/ui/HeroOrbit.tsx`): the atom mark in its own light,
+**Sign-in and onboarding** open on the hero (`src/ui/HeroOrbit.tsx`): the logo in its own light,
 two orbits round it whose saffron and accent points glide into place and rest; the words
 arrive after it on a glass card. On onboarding's first step the coach's photo slot sits at its centre.
+
+## Touch (DECISIONS 2026-12-23)
+
+The coach's bar: it should feel like an iPhone app, never "push a button and wait". Every touch
+answers within a frame and nothing waits on the network to react.
+
+- **Press:** `src/ui/press.ts` marks whatever the finger first touches (`data-pressed`: buttons,
+  links, tabs, segments, practice cards, mood buttons, rows), because iOS Safari applies `:active` to
+  a touch late or not at all. It sinks to 0.97 in 90 ms, by `scale` only (nothing relaid out or
+  repainted), and springs back on release on `--ease-release`. A press that travels more than 10 px,
+  or that the browser takes over to pan, lets go. No 300 ms delay (`touch-action: manipulation`).
+- **Haptics** (`src/adapters/haptics.ts`): a short vibration where the browser has one (Android) on
+  a tick, a tab change, a choice (feeling, segment), a sheet dragged away and a long press; on iOS 18
+  and later the system's selection tick through a hidden switch (`<input type="checkbox" switch>`)
+  clicked in the same tap; elsewhere nothing.
+- **Tabs:** the next screen slides in from its side (left or right by tab order) and the last one out
+  the other way, in 280 ms, as a view transition run by React (`<ViewTransition>` with a transition
+  type per direction: one per tab change, nothing else on the screen slides). The tab bar stays put
+  while its light slides. Reduced motion: a cross-fade. Without view transitions: the screen's own
+  entrance. Focus stays on the chosen tab.
+- **Sheets** follow the finger down (Vaul), the page showing through more as they go; let go past a
+  quarter or with a flick and they go, otherwise they spring back. Escape, the close button and the
+  focus trap are unchanged.
+- **Today:** a tick lights at once (optimistic) with its haptic and bloom; the next practice to do
+  carries a faint accent edge, still.
 
 ## iOS and native polish (each item has a test)
 
