@@ -1837,3 +1837,12 @@ looks for an `age-plugin-pq` that isn't there), so every backup would have faile
   one character changed, removed or cut short is refused (the key carries a checksum).
 - The coach decrypts on their own PC (age 1.4.0 on Windows); `docs/RESTORE.md` has Command Prompt
   steps. The private key never leaves them.
+
+## 2026-12-23: A never-migrated production is skipped, not backed up
+
+The first production backup (run 51461570647) failed before encrypting anything: `grw-prod` is new
+and empty, and `dump.sh` found no migration history. The pre-deploy backup would have stopped the
+first release the same way. `scripts/backup/never-migrated.sh` now says whether a database has no
+migration history and no table in `public`; only then do the nightly backup, the restore drill and the
+pre-deploy backup skip, with a notice. A database with any table, or one that can't be asked, is
+backed up as before (and fails loudly if it can't be).

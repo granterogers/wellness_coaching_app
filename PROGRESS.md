@@ -666,8 +666,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       the key); `scripts/backup/encrypt.sh` fails, leaving no file, unless the output is age to exactly
       the listed `age1pq1…` keys; `encrypt-selftest.sh` in CI; drill passes locally; Windows steps in
       RESTORE.md
-- [ ] First production backup (Actions → backup → database) and the coach opening it on their PC;
-      then the first release (staging, then production on the coach's approval)
+- [x] Backups merged (PR #120). The first production backup (run 51461570647) failed loudly with
+      nothing uploaded: production is empty until the first release. A never-migrated database is now
+      skipped with a notice by the backups and the pre-deploy backup (`never-migrated.sh`)
+- [ ] First release (staging, then production on the coach's approval); then the first production
+      backup, and the coach opening it on their PC
 - [x] `pushsubscriptionchange`: the service worker replaces a dropped subscription with the same key
       and tells open windows, which save it at once (with none open, the next open saves it);
       `src/shared/push.ts` `renewPushSubscription`, e2e "renewed while the app is open"

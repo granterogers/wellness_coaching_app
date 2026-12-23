@@ -53,6 +53,9 @@ jobs:
           if ! grep -q '^age1' backup/age-recipients.txt || [ -z "$DB_URL" ]; then
             echo "::notice::No age public key or PROD_DB_URL yet (docs/SETUP.md, step 9); skipping."
             echo "ok=false" >> "$GITHUB_OUTPUT"
+          elif bash scripts/backup/never-migrated.sh "$DB_URL"; then
+            echo "::notice::Production has never been migrated (no tables yet): nothing to back up until the first release."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
           else
             echo "ok=true" >> "$GITHUB_OUTPUT"
           fi
@@ -170,6 +173,9 @@ jobs:
         run: |
           if [ -z "$DB_URL" ]; then
             echo "::notice::No PROD_DB_URL yet (docs/SETUP.md, step 9); skipping."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          elif bash scripts/backup/never-migrated.sh "$DB_URL"; then
+            echo "::notice::Production has never been migrated (no tables yet): nothing to restore until the first release."
             echo "ok=false" >> "$GITHUB_OUTPUT"
           else
             echo "ok=true" >> "$GITHUB_OUTPUT"

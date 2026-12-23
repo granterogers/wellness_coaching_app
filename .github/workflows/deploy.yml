@@ -89,24 +89,33 @@ jobs:
       # Production only: a backup taken just before the migrations, encrypted to the coach's key, so a
       # migration gone wrong can be undone from the state it found (docs/RESTORE.md).
       - name: Back up production before migrating
+        id: predeploy
         if: inputs.target == 'production'
         env:
           DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
           grep -q '^age1' backup/age-recipients.txt || { echo "::error::No age public key (docs/SETUP.md, step 9)"; exit 1; }
+          # The first release meets a new, empty project: nothing to back up. Any table at all, or a
+          # failure to ask, and the backup goes ahead.
+          if bash scripts/backup/never-migrated.sh "$DB_URL"; then
+            echo "::notice::Production has never been migrated (the first release): no backup needed."
+            echo "kept=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           bash scripts/backup/dump.sh "$DB_URL" "$RUNNER_TEMP/predeploy"
           name="predeploy-$(date -u +%Y%m%dT%H%MZ)-${GITHUB_SHA::7}"
           mkdir "$RUNNER_TEMP/out"
           bash scripts/backup/encrypt.sh "$RUNNER_TEMP/predeploy" "$RUNNER_TEMP/out/$name.tar.gz.age"
           rm -rf "$RUNNER_TEMP/predeploy"
           echo "BACKUP_NAME=$name" >> "$GITHUB_ENV"
+          echo "kept=true" >> "$GITHUB_OUTPUT"
       - name: Check artifact storage
-        if: inputs.target == 'production'
+        if: inputs.target == 'production' && steps.predeploy.outputs.kept == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/backup/storage-guard.sh "$RUNNER_TEMP/out"
       - name: Keep the backup (14 days)
-        if: inputs.target == 'production'
+        if: inputs.target == 'production' && steps.predeploy.outputs.kept == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: ${{ env.BACKUP_NAME }}
