@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { webHaptics } from '@/adapters/haptics';
 import { canRecord } from '@/adapters/recording';
 import type { QueuedWrite, TickStatus } from '@/shared/queue';
+import { supplementsView, type SupplementRow } from '@/shared/supplements';
 import { localDateIn, type LocalDate } from '@/shared/time';
 import {
   firstName,
@@ -23,6 +24,7 @@ import { QuietBoundary } from '@/ui/QuietBoundary';
 import { Snackbar } from '@/ui/Snackbar';
 import { EmptyState, ErrorState, Skeleton } from '@/ui/States';
 import { cancel, hold, save, useToday, useWaitingWrites, type TodayData } from './today/data';
+import { Supplements } from './today/Supplements';
 import { savedGlow } from './points/glow';
 import { useNow } from './useNow';
 import { useMe } from './me/data';
@@ -31,6 +33,9 @@ import { REFUSAL_TTL_MS, REFUSED_COPY, useLoggingClosed, useRefused } from './re
 // The sheets (and Vaul) load after the first paint, so they stay out of the initial bundle.
 const FeelSheet = lazy(() => import('./today/FeelSheet').then((m) => ({ default: m.FeelSheet })));
 const PracticeSheet = lazy(() => import('./today/PracticeSheet').then((m) => ({ default: m.PracticeSheet })));
+const SupplementSheet = lazy(() =>
+  import('./today/SupplementSheet').then((m) => ({ default: m.SupplementSheet })),
+);
 const TodayPoints = lazy(() => import('./points/screens').then((m) => ({ default: m.TodayPoints })));
 const TodayMilestone = lazy(() => import('./points/screens').then((m) => ({ default: m.TodayMilestone })));
 
@@ -141,6 +146,8 @@ function TodayLoaded({
   const [glow, setGlow] = useState(savedGlow);
   const [feelFor, setFeelFor] = useState<{ itemId: string; day: LocalDate } | null>(null);
   const [details, setDetails] = useState<string | null>(null);
+  /** The supplement whose details are open. */
+  const [supplementFor, setSupplementFor] = useState<string | null>(null);
   const [undo, setUndo] = useState<Undo | null>(null);
   /**
    * A refusal's reason waiting for an unrelated undo offer to end (it never cuts one short), and
@@ -183,7 +190,7 @@ function TodayLoaded({
   /** The tick whose feeling sheet is about to rise. */
   const sheetFor = useRef<{ itemId: string; day: LocalDate } | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const sheetOpen = feelFor !== null || details !== null;
+  const sheetOpen = feelFor !== null || details !== null || supplementFor !== null;
   const paused = sheetOpen || holdUndo;
 
   const busy = sheetOpen || undo !== null;
@@ -393,6 +400,28 @@ function TodayLoaded({
       about: aboutOf(write),
     });
   };
+  /**
+   * A supplement taken, or taken back: queued as a practice tick is, but with no feeling sheet and
+   * no undo offer (a second tap is the undo; nothing is lost with it, as a supplement has no note).
+   */
+  const takeSupplement = (row: SupplementRow, taken: boolean) => {
+    if (closed || row.taken === taken || !sameDay()) return;
+    const itemId = row.row.item_id;
+    webHaptics.tick();
+    save(
+      taken
+        ? {
+            kind: 'tick',
+            id: id(),
+            itemId,
+            day: data.day,
+            tz,
+            status: 'done',
+            completedAt: new Date().toISOString(),
+          }
+        : { kind: 'untick', id: id(), itemId, day: data.day },
+    );
+  };
   const takeBack = () => {
     const u = undoRef.current;
     if (!u) return;
@@ -418,6 +447,8 @@ function TodayLoaded({
   const title = name ? t(`today.greetingNamed.${part}`, { name }) : t(`today.greeting.${part}`);
   const position = programmeDay(data.programmes, data.day);
   const detailsCard = view.cards.find((c) => c.item.item_id === details) ?? null;
+  const supplements = supplementsView(data.supplements ?? [], queue, data.day, i18n.language);
+  const supplementShown = supplements.find((r) => r.row.item_id === supplementFor) ?? null;
 
   return (
     <main className="client-page today">
@@ -462,7 +493,7 @@ function TodayLoaded({
           <p className="state-body">{t('today.restBody')}</p>
           {view.restQueued && <p className="today-queued">{t('ui.queued')}</p>}
           {closed ? (
-            closedNote()
+            closedNote(closedId)
           ) : (
             <Button
               variant="secondary"
@@ -541,6 +572,21 @@ function TodayLoaded({
         </>
       )}
 
+      <Supplements
+        rows={supplements}
+        closed={closed}
+        // One closed note is on screen whenever logging is closed (the rest section's, the list's, or
+        // this one when neither is there), always with closedId.
+        describedBy={closed ? closedId : undefined}
+        note={closed && !view.rest && view.cards.length === 0 ? closedNote(closedId) : null}
+        onToggle={(row) => {
+          takeSupplement(row, !row.taken);
+        }}
+        onDetails={(row) => {
+          setSupplementFor(row.row.item_id);
+        }}
+      />
+
       <QuietBoundary>
         <Suspense fallback={null}>
           <TodayMilestone day={data.day} view={view} />
@@ -558,6 +604,7 @@ function TodayLoaded({
         onError={() => {
           setFeelFor(null);
           setDetails(null);
+          setSupplementFor(null);
         }}
       >
         <Suspense fallback={null}>
@@ -594,6 +641,22 @@ function TodayLoaded({
             onNotDone={() => {
               if (detailsCard) untick(detailsCard);
               setDetails(null);
+            }}
+          />
+
+          <SupplementSheet
+            row={supplementShown}
+            closedNote={closedNote()}
+            onClose={() => {
+              setSupplementFor(null);
+            }}
+            onTaken={() => {
+              if (supplementShown) takeSupplement(supplementShown, true);
+              setSupplementFor(null);
+            }}
+            onNotTaken={() => {
+              if (supplementShown) takeSupplement(supplementShown, false);
+              setSupplementFor(null);
             }}
           />
         </Suspense>

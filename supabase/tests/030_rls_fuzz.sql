@@ -21,7 +21,7 @@
 -- refusal is the database saying no, not a broken query. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(28);
+select plan(30);
 
 select setseed(0.20261216);
 -- Storage blocks deletes from SQL unless the Storage API's flag is set: set it, so storage deletes
@@ -65,6 +65,22 @@ set local session_replication_role = replica;
 update public.consents set granted_at = now() - interval '18 months'
  where granted and user_id in ('00000000-0000-4000-8000-0000000030b0', '00000000-0000-4000-8000-0000000030a2');
 set local session_replication_role = origin;
+-- Supplements for Lucía (paused below) and Nuno (ended below) on C1's magnesium, taken on a few
+-- days of the last fortnight: what supplement_days is compared with under a paused link, after an
+-- ended one (the client) and within an ended link's window (the coach).
+insert into public.programme_items (id, programme_id, practice_id, cadence, time_of_day, amount_en, amount_es, sort_order,
+                                    valid_from) values
+  ('00000000-0000-4000-8000-0000000030d7', '33333333-3333-4333-8333-000000000102', '22222222-2222-4222-8222-0000000000f1',
+   'daily', 'before_bed', '200 mg', '200 mg', 9, current_date - 20),
+  ('00000000-0000-4000-8000-0000000030d8', '33333333-3333-4333-8333-000000000105', '22222222-2222-4222-8222-0000000000f1',
+   'daily', 'before_bed', '200 mg', '200 mg', 9, current_date - 20);
+insert into public.completions (client_id, programme_item_id, scheduled_for, tz, status, completed_at, client_generated_id)
+select p.client_id, i.id, current_date - n, pr.timezone, 'done', now() - make_interval(days => n), gen_random_uuid()
+  from public.programme_items i
+  join public.programmes p on p.id = i.programme_id
+  join public.profiles pr on pr.id = p.client_id
+ cross join unnest(array[2, 3, 5, 8]) n
+ where i.id in ('00000000-0000-4000-8000-0000000030d7', '00000000-0000-4000-8000-0000000030d8');
 -- Nuno's coaching with C1 ends today: read-only from here.
 update public.coach_clients set status = 'ended', ends_on = current_date
  where coach_id = '11111111-1111-4111-8111-000000000001' and client_id = '11111111-1111-4111-8111-000000000105';
@@ -105,6 +121,22 @@ insert into public.completions (client_id, programme_item_id, scheduled_for, tz,
    '2025-02-04 08:00Z', gen_random_uuid());
 insert into public.rest_days (client_id, local_date, created_at) values
   ('11111111-1111-4111-8111-000000000103', '2025-02-05', '2025-02-05 07:00Z');
+-- And a supplement C2 recommended Sam then, taken that day: C2 still reads that it was in the plan,
+-- never that it was taken.
+-- B0 too, under the deleted link's programme.
+insert into public.practices (id, coach_id, type, title_en, title_es, amount_en, amount_es) values
+  ('00000000-0000-4000-8000-0000000030f4', '00000000-0000-4000-8000-0000000030c2', 'supplement', 'Old magnesium',
+   'Magnesio antiguo', '200 mg', '200 mg');
+insert into public.programme_items (id, programme_id, practice_id, cadence, time_of_day, amount_en, amount_es, valid_from) values
+  ('00000000-0000-4000-8000-0000000030d5', '00000000-0000-4000-8000-0000000030e3', '00000000-0000-4000-8000-0000000030f4',
+   'daily', 'before_bed', '200 mg', '200 mg', '2025-01-06'),
+  ('00000000-0000-4000-8000-0000000030d6', '00000000-0000-4000-8000-0000000030e4', '00000000-0000-4000-8000-0000000030f4',
+   'daily', 'before_bed', '200 mg', '200 mg', '2025-01-06');
+insert into public.completions (client_id, programme_item_id, scheduled_for, tz, status, completed_at, client_generated_id) values
+  ('11111111-1111-4111-8111-000000000103', '00000000-0000-4000-8000-0000000030d5', '2025-02-04', 'UTC', 'done',
+   '2025-02-04 22:00Z', gen_random_uuid()),
+  ('00000000-0000-4000-8000-0000000030b0', '00000000-0000-4000-8000-0000000030d6', '2025-02-04', 'UTC', 'done',
+   '2025-02-04 22:00Z', gen_random_uuid());
 -- A draft programme of C1's for B0 with no ticks, and a practice nobody uses: what the coach may
 -- delete (ticks keep items, programmes and practices in use).
 insert into public.practices (id, coach_id, type, title_en, title_es, duration_min) values
@@ -508,8 +540,8 @@ begin
   end if;
 end $$;
 
--- The read RPCs about another client, as `a`: rows, rows, active days, days of a year, and
--- (clients only) whether the export names them.
+-- The read RPCs about another client, as `a`: rows, rows, active days, days of a year, supplement
+-- rows, and (clients only) whether the export names them.
 create function pg_temp.rpc_reads(a fuzz_actor, aal text, other uuid) returns text language plpgsql as $$
 declare outcome text;
 begin
@@ -521,6 +553,7 @@ begin
       (select count(*) from public.consistency(other, current_date - 27, current_date)
         where practised_days > 0 or scheduled_days > 0),
       (select count(*) from public.progress_days(other, current_date - 365, current_date)),
+      (select count(*) from public.supplement_days(other, current_date - 6, current_date)),
       case when a.kind = 'client' then (select public.export_my_data()::text like '%' || other || '%')::text end);
     raise exception using errcode = 'FZ003', message = outcome;
   exception
@@ -911,6 +944,10 @@ create function pg_temp.summary_want(a fuzz_actor, client uuid) returns jsonb la
                  else 'created_at' end)::timestamptz as at) x
               where rel in ('public.completions', 'public.feedback', 'public.voice_notes', 'public.rest_days',
                             'public.reflections')
+                -- a supplement taken is not activity (DECISIONS 2026-12-23)
+                and not (rel = 'public.completions' and exists (
+                      select 1 from public.programme_items i join public.practices pr on pr.id = i.practice_id
+                       where i.id = (row_data ->> 'programme_item_id')::uuid and pr.type = 'supplement'))
                 and (at at time zone win.tz)::date >= win.today - 28),
     'moods', (select count(*) from win, seen fb join seen tick on tick.rel = 'public.completions'
                 and tick.row_data ->> 'id' = fb.row_data ->> 'completion_id'
@@ -952,8 +989,46 @@ create function pg_temp.progress_want(a fuzz_actor, client uuid) returns jsonb l
                             and v.row_data ->> 'feedback_id' = fb.row_data ->> 'id')))
 $$;
 create temp table fuzz_progress (kind text, actor uuid, aal text, client uuid, got jsonb, want jsonb);
+
+-- And supplement_days over the last 31 days and February 2025, for the same readers: the days it
+-- says taken are exactly the supplement ticks (on items) the oracle lets that reader see.
+create function pg_temp.supplements_as(a fuzz_actor, aal text, client uuid) returns jsonb language plpgsql as $$
+declare got jsonb;
+begin
+  begin
+    perform pg_temp.act_as(a, aal);
+    select coalesce(jsonb_agg(jsonb_build_array(s.item_id, s.day) order by s.item_id, s.day), '[]') into got
+      from (select * from public.supplement_days(client, current_date - 30, current_date)
+            union all
+            select * from public.supplement_days(client, '2025-02-01', '2025-02-28')) s
+     where s.taken;
+    raise exception using errcode = 'FZ008', message = got::text;
+  exception
+    when sqlstate 'FZ008' then got := sqlerrm::jsonb;
+  end;
+  return got;
+end $$;
+create function pg_temp.supplements_want(a fuzz_actor, client uuid) returns jsonb language sql stable as $$
+  select coalesce(jsonb_agg(jsonb_build_array(t.item, t.day) order by t.item, t.day), '[]')
+    from (select (f.row_data ->> 'programme_item_id')::uuid as item, (f.row_data ->> 'scheduled_for')::date as day
+            from fuzz_row f
+           where f.owner = client and f.rel = 'public.completions' and pg_temp.may_see(a, f)
+             -- and its plan: a client reads no programme of a coach they never had (a withdrawn or
+             -- deleted invite), so its ticks are rows without a day to sit on
+             and exists (select 1 from fuzz_row g where g.rel = 'public.programme_items' and pg_temp.may_see(a, g)
+                           and g.row_data ->> 'id' = f.row_data ->> 'programme_item_id')) t
+    join public.programme_items i on i.id = t.item
+    join public.practices pr on pr.id = i.practice_id and pr.type = 'supplement'
+   where t.day between current_date - 30 and current_date or t.day between '2025-02-01' and '2025-02-28'
+$$;
+create temp table fuzz_supplements (kind text, actor uuid, aal text, client uuid, got jsonb, want jsonb);
 insert into fuzz_progress
   select a.kind, a.id, l.aal, p.id, pg_temp.progress_as(a, l.aal, p.id), pg_temp.progress_want(a, p.id)
+    from fuzz_actor a cross join lateral (select coalesce(a.aal, 'aal1') as aal) l(aal)
+    join public.profiles p on p.role = 'client'
+   where p.id = a.id or (a.kind = 'coach' and a.aal = 'aal2' and pg_temp.link(a.id, p.id) in ('active', 'paused', 'ended'));
+insert into fuzz_supplements
+  select a.kind, a.id, l.aal, p.id, pg_temp.supplements_as(a, l.aal, p.id), pg_temp.supplements_want(a, p.id)
     from fuzz_actor a cross join lateral (select coalesce(a.aal, 'aal1') as aal) l(aal)
     join public.profiles p on p.role = 'client'
    where p.id = a.id or (a.kind = 'coach' and a.aal = 'aal2' and pg_temp.link(a.id, p.id) in ('active', 'paused', 'ended'));
@@ -985,6 +1060,19 @@ select is(
                 count(*) filter (where (got ->> 'notes')::int > 0)] >= array[1, 1, 1, 1, 1]::bigint[]
      from fuzz_progress),
   true, 'control: progress_days was compared on rest days and feelings for coaches and for clients, and on notes');
+select is(
+  (select array_agg(format('%s %s %s %s: got %s, want %s', kind, actor, aal, client, got, want)) from fuzz_supplements
+    where got is distinct from want),
+  null, 'supplement_days says taken on exactly the supplement ticks each reader may see');
+select is(
+  (select array[count(*) filter (where kind = 'coach' and client = '11111111-1111-4111-8111-000000000102' and got <> '[]'),
+                count(*) filter (where kind = 'client' and actor = '11111111-1111-4111-8111-000000000105' and got <> '[]'),
+                count(*) filter (where kind = 'coach' and client = '11111111-1111-4111-8111-000000000105' and got <> '[]'),
+                count(*) filter (where kind = 'coach' and actor = '00000000-0000-4000-8000-0000000030c2'
+                                   and client = '11111111-1111-4111-8111-000000000103')]
+     from fuzz_supplements),
+  array[1, 1, 1, 0]::bigint[],
+  'control: supplement_days was compared under a paused link, for a client after the link ended, for the coach within an ended link''s window, and never for a withdrawn invite');
 select set_eq(
   $$ select column_name::text from information_schema.column_privileges
       where table_schema = 'public' and table_name = 'client_settings' and grantee = 'authenticated'
@@ -1050,7 +1138,7 @@ select is(
 select is(
   (select array_agg(format('%s %s on %s: %s', kind, actor, other, outcome) order by actor)
      from fuzz_rpc where what = 'read'
-      and outcome not in (case when kind = 'client' then '0 0 0 0 false' else '0 0 0 0' end, 'refused 42501')),
+      and outcome not in (case when kind = 'client' then '0 0 0 0 0 false' else '0 0 0 0 0' end, 'refused 42501')),
   null, 'read RPCs say nothing about a client to anyone else, and export_my_data names nobody else');
 select is(
   (select array_agg(format('%s %s (%s) %s on %s', kind, actor, aal, what, other) order by what, actor)
@@ -1088,7 +1176,7 @@ select set_eq(
   $$ select p.proname::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'public' and (has_function_privilege('authenticated', p.oid, 'execute')
                                       or has_function_privilege('anon', p.oid, 'execute')) $$,
-  array['todays_items', 'week_items', 'consistency', 'progress_days', 'export_my_data', 'set_client_status',
+  array['todays_items', 'week_items', 'consistency', 'progress_days', 'supplement_days', 'export_my_data', 'set_client_status',
         'set_rest_allowance', 'set_game_settings', 'mark_health_seen', 'mark_voice_note_heard', 'voice_note_to_play',
         'record_completion', 'revise_programme_item', 'end_programme_item', 'start_programme', -- fuzzed here
         'activate_my_membership', 'my_account', 'keepalive', 'invite_client', -- caller-only: 012, 022, 015
@@ -1154,7 +1242,8 @@ begin
      where exists (select 1 from public.week_items(c, '2025-02-01', '2025-02-10') w where w.status is not null or w.rest_day)
         or exists (select 1 from public.todays_items(c, '2025-02-04') t where t.status is not null or t.rest_day)
         or exists (select 1 from public.progress_days(c, '2025-01-01', '2025-03-31'))
-        or exists (select 1 from public.consistency(c, '2025-02-01', '2025-02-10') k where k.practised_days > 0);
+        or exists (select 1 from public.consistency(c, '2025-02-01', '2025-02-10') k where k.practised_days > 0)
+        or exists (select 1 from public.supplement_days(c, '2025-02-01', '2025-02-10') s where s.taken is not null);
     raise exception using errcode = 'FZ007', message = coalesce(said, '');
   exception
     when sqlstate 'FZ007' then said := nullif(sqlerrm, '');

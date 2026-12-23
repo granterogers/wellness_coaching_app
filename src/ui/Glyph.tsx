@@ -182,6 +182,13 @@ const UI = {
       <circle cx="15" cy="17.5" r="1.25" />
     </>
   ),
+  // Capsule: a supplement, tilted, its two halves parted by a line.
+  capsule: (
+    <g transform="rotate(-40 12 12)">
+      <rect x="4" y="8.25" width="16" height="7.5" rx="3.75" />
+      <path d="M12 8.25v7.5" />
+    </g>
+  ),
   // More: three points in a row, for a practice's details.
   more: (
     <>

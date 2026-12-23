@@ -4,6 +4,7 @@ import { onSent } from '@/adapters/queue';
 import { supabase } from '@/adapters/supabase';
 import { clientKey, queryClient } from '@/app/queryClient';
 import { addDays, localDateIn, type LocalDate } from '@/shared/time';
+import { applySupplementSent, type SupplementDay } from '@/shared/supplements';
 import { applyWeekSent, gapToCheck, weekDays, type Reflection, type WeekItem } from '@/shared/week';
 
 export interface Consistency {
@@ -23,6 +24,11 @@ export interface WeekData {
   restDays: LocalDate[];
   /** Practice days missed since the last one practised (null: never practised), for "welcome back". */
   missedDays: number | null;
+  /**
+   * This week's supplements (DECISIONS 2026-12-23), a row of their own under the rings. Missing
+   * from a week saved on this device before supplements existed.
+   */
+  supplements?: SupplementDay[];
 }
 
 class LoadFailed extends Error {
@@ -51,7 +57,7 @@ async function loadWeek(userId: string): Promise<WeekData> {
   const days = weekDays(today);
   const weekStart = days[0] as LocalDate;
   const monthStart = `${today.slice(0, 8)}01` as LocalDate;
-  const [items, lastSeven, month, reflection, last, rests] = await Promise.all([
+  const [items, lastSeven, month, reflection, last, rests, supplements] = await Promise.all([
     sb.rpc('week_items', { client: userId, from_date: weekStart, to_date: days[6] }),
     sb
       .rpc('consistency', { client: userId, from_date: addDays(today, -6), to_date: today })
@@ -65,10 +71,12 @@ async function loadWeek(userId: string): Promise<WeekData> {
       .eq('client_id', userId)
       .eq('week_start', weekStart)
       .maybeSingle<Reflection>(),
+    // The last day practised: a supplement taken is not practice.
     sb
       .from('completions')
-      .select('scheduled_for')
+      .select('scheduled_for, programme_items!inner(practices!inner(type))')
       .eq('client_id', userId)
+      .neq('programme_items.practices.type', 'supplement')
       .lt('scheduled_for', today)
       .order('scheduled_for', { ascending: false })
       .limit(1)
@@ -80,6 +88,7 @@ async function loadWeek(userId: string): Promise<WeekData> {
       .gte('local_date', weekStart)
       .lte('local_date', days[6] as LocalDate)
       .overrideTypes<{ local_date: LocalDate }[], { merge: false }>(),
+    sb.rpc('supplement_days', { client: userId, from_date: weekStart, to_date: days[6] }),
   ]);
   if (items.error) throw new LoadFailed('practices');
   if (lastSeven.error || month.error) throw new LoadFailed('consistency');
@@ -107,6 +116,10 @@ async function loadWeek(userId: string): Promise<WeekData> {
     reflection: reflection.data,
     restDays: rests.data.map((r) => r.local_date),
     missedDays,
+    // A quiet extra: if it can't be read, the week still opens, with what this device saved.
+    supplements: supplements.error
+      ? (queryClient.getQueryData<WeekData>(['client', userId, 'week'])?.supplements ?? [])
+      : ((supplements.data ?? []) as SupplementDay[]),
   };
 }
 
@@ -114,7 +127,14 @@ async function loadWeek(userId: string): Promise<WeekData> {
 onSent(async (write, userId) => {
   const queryKey = ['client', userId, 'week'];
   await queryClient.cancelQueries({ queryKey });
-  queryClient.setQueryData<WeekData>(queryKey, (data) => data && applyWeekSent(data, write));
+  queryClient.setQueryData<WeekData>(
+    queryKey,
+    (data) =>
+      data && {
+        ...applyWeekSent(data, write),
+        supplements: applySupplementSent(data.supplements ?? [], write),
+      },
+  );
 });
 
 function weekQuery() {

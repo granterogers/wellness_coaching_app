@@ -670,6 +670,24 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       (rls-auditor, PR #101). Keep as is, or let clients keep reading programmes they practised?
 - [ ] PR previews (1.7) and the styleguide preview: `wrangler pages deploy --branch=pr-<n>` to
       `grw-staging` from ci.yml, once the Cloudflare secrets exist
+- [x] Supplements (branch `claude/supplements`, DECISIONS 2026-12-23): the coach recommends what to
+      take and when (on waking, morning, with food, afternoon, evening, before bed, any time). A
+      supplement is a practice of type `supplement` with an amount; a programme gives the client's
+      amount, time and days. Today lists them under the practices (tick queued offline, the coach's
+      note in a sheet, the GP/pharmacist line); Week has a taken row per day; the coach adds them in
+      the library (`/coach/library/supplements`) and in each programme, with "taken 3 of 3 days this
+      week". Never in the orbit, points, streaks, consistency, the roster, flags or the reminder count.
+      pgTAP `056_supplements.sql`, 030 extended; e2e `supplements.spec.ts`, `supplements-coach.spec.ts`.
+      Screenshots in `artifacts/supplements/` (not in git).
+- [x] Supplements review fixes (2026-12-23): amounts in English and Spanish (`amount_en` /
+      `amount_es`); `supplement_days` says null on days logging was closed; a swapped supplement
+      starts from its library amount; each supplement its own card on Today, lined up with the
+      practices, glowing when taken; today counts as due only once taken; a supplements-only draft can
+      start; no timeline mark for a supplement change; library header button; plain tiles. pgTAP 056
+      (66) and 030 figures; the supplement revise concurrency check run and recorded.
+- [ ] Coach decisions on supplements: "every n days" (none in the cadence model: daily, weekdays or
+      chosen days for now); whether the daily reminder should name supplements (not yet: no health
+      details in a notification); the Spanish safety line's "embarazada".
 
 ## CI notes
 

@@ -98,9 +98,14 @@ export function Library() {
         <h1 ref={heading} tabIndex={-1} className="font-display text-title">
           {t('coach.library.title')}
         </h1>
-        <Link to="/coach/library/new" className="btn btn-primary library-new">
-          <span>{t('coach.library.new')}</span>
-        </Link>
+        <span className="library-head-actions">
+          <Link to="/coach/library/supplements" className="btn btn-secondary library-new">
+            <span>{t('coach.supplements.libraryButton')}</span>
+          </Link>
+          <Link to="/coach/library/new" className="btn btn-primary library-new">
+            <span>{t('coach.library.new')}</span>
+          </Link>
+        </span>
       </div>
       <p className="client-sub library-intro">{t('coach.library.intro')}</p>
       {/* Empty when the page mounts; the notice arrives as a change, so it is announced. */}

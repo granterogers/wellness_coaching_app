@@ -109,6 +109,14 @@ open and with consent.
 - Lists are checked against the database (every `public` relation and RPC the API roles can reach,
   every storage bucket), so a new one fails the test until it is fuzzed or listed.
 
+Supplements (DECISIONS 2026-12-23) are rows of the tables above, so the fuzz covers them as it
+does practices; its fixtures add a supplement in an ended link's programme with a tick, the read RPCs
+include `supplement_days` (nothing about a client to anyone not coaching them, and `taken` null when
+the oracle says the reader may not see logs), and the roster's last active time leaves supplement
+ticks out. `056_supplements.sql` covers their own rules: the shapes, the editor RPC's amount, ticks
+only `done` and without feedback, every figure leaving them out, and `supplement_days` for every
+reader, plus export and deletion.
+
 Guard triggers run before the insert policies, so where a guard reads through the caller's own RLS
 (ticks, feedback) it refuses a forged row before the policy is reached: a policy regression there is
 caught only if the guard regresses too. Planted mistakes (2026-12-16, sessions 2026-12-21): 39, of
@@ -213,6 +221,10 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
   (Postgres locks the row before the trigger runs): with a deletion that held the profile first, one
   of the two fails with 40P01 (reproduced by the rls-auditor). Today's deletions remove the auth user
   in one statement, so that window is tiny.
+- `revise_programme_item` vs itself on one started supplement item (2026-12-23; it now takes the
+  amount in each language, its locks in the same order): Ana's vitamin D revised to two new amounts
+  at once, the first holding its transaction open for 5 s: the second waited about 4 s for the row
+  lock, then saw the version already stopping tomorrow and failed with 23514; one new version.
 - `invite_client` (resend) vs the client's first sign-in (2026-12-15): the sign-in waits for the
   resend, then activates; a resend after that returns `active`.
 

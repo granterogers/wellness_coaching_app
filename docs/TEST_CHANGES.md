@@ -354,3 +354,17 @@ false })` gives a client who hasn't been through it. No test or assertion change
   (`src/client/calendar/data.ts`), so from 23 December the test failed on main and every branch. The
   browser's clock is now set to 22 December at the start of the test. Two lines added; no assertion
   changed.
+
+- 2026-12-23 · `supabase/tests/030_rls_fuzz.sql` (branch `claude/supplements`, DECISIONS 2026-12-23
+  "Supplements"). The new read RPC `supplement_days` joins the fuzz, as every API-reachable RPC must:
+  it is added to the list of RPCs, to the read RPCs tried against every other client (so the expected
+  "says nothing" outcome gains one more `0`: `0 0 0 0` → `0 0 0 0 0`, `0 0 0 0 false` →
+  `0 0 0 0 0 false`), and to "a coach who no longer has the person" (with a fixture: a supplement C2
+  recommended Sam in 2025, taken once). The roster oracle's "last activity" now leaves out a supplement
+  taken, as the roster does (a supplement is not practice). Fixtures added: a supplement and a tick on
+  the deleted link's programme (B0) too, and supplements with ticks for Lucía (paused) and Nuno (ended
+  today). Two new Figures assertions compare `supplement_days`' taken days with the oracle for every
+  allowed reader (paused link, a client after the link ended, a coach within an ended link's window),
+  with a control; the plan goes from 28 to 30. Four existing lines changed in place (the plan, the two
+  RPC lists and the "no longer has the person" check, each extended), no assertion removed or
+  loosened.

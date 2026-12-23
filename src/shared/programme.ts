@@ -35,11 +35,9 @@ export function isStarted(
  * still running after today (a version that stops after today was changed or taken out today, and
  * its successor, if any, is shown instead).
  */
-export function editorItems<T extends ScheduleItem>(
-  items: readonly T[],
-  programme: Pick<ScheduleProgramme, 'id' | 'status'>,
-  latest: LocalDate,
-): T[] {
+export function editorItems<
+  T extends Pick<ScheduleItem, 'id' | 'programmeId' | 'sortOrder' | 'validFrom' | 'validTo'>,
+>(items: readonly T[], programme: Pick<ScheduleProgramme, 'id' | 'status'>, latest: LocalDate): T[] {
   const after = addDays(latest, 1);
   return items
     .filter(

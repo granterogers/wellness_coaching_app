@@ -316,3 +316,44 @@ join (values
   ('22222222-2222-4222-8222-000000000001'::uuid, 'Knee better. Moved strength to twice a week.'),
   ('22222222-2222-4222-8222-000000000008'::uuid, 'Ready to wind down: last block next month.')
 ) as n(id, body) on n.id = s.id;
+
+-- ---------------------------------------------------------------------------------------------
+-- Supplements (DECISIONS 2026-12-23): two in the coach's library, both in Ana's programme for the
+-- last three weeks, taken most days (magnesium most nights; vitamin D with breakfast, missed now
+-- and then, and taken this morning). Added last, so nothing above (feelings, the roster's story)
+-- sees them; never due as practices, so no figure counts them.
+insert into public.practices (id, coach_id, type, title_en, title_es, instructions_en, instructions_es, amount_en, amount_es, is_template)
+values
+  ('22222222-2222-4222-8222-0000000000f1', '11111111-1111-4111-8111-000000000001', 'supplement',
+   'Magnesium glycinate', 'Glicinato de magnesio',
+   'About an hour before bed, with a glass of water. It helps you wind down.',
+   'Una hora antes de dormir, con un vaso de agua. Te ayuda a relajarte.', '200 mg', '200 mg', true),
+  ('22222222-2222-4222-8222-0000000000f2', '11111111-1111-4111-8111-000000000001', 'supplement',
+   'Vitamin D3', 'Vitamina D3',
+   'With breakfast: it is better absorbed with a little fat.',
+   'Con el desayuno: se absorbe mejor con algo de grasa.', '1000 IU', '1000 UI', true);
+
+insert into public.programme_items (id, programme_id, practice_id, cadence, time_of_day, amount_en, amount_es, sort_order,
+                                    valid_from)
+select i.id::uuid, '33333333-3333-4333-8333-000000000101', i.practice::uuid, 'daily', i.slot, i.amount_en, i.amount_es,
+       i.sort, lt.day - 21
+from (values
+  ('44444444-4444-4444-8444-0000000101f1', '22222222-2222-4222-8222-0000000000f2', 'with_food', '1000 IU', '1000 UI', 1),
+  ('44444444-4444-4444-8444-0000000101f2', '22222222-2222-4222-8222-0000000000f1', 'before_bed', '200 mg', '200 mg', 2)
+) as i(id, practice, slot, amount_en, amount_es, sort)
+cross join (select (now() at time zone 'Europe/London')::date as day) lt;
+
+insert into public.completions (client_id, programme_item_id, scheduled_for, tz, status, completed_at, client_generated_id)
+select '11111111-1111-4111-8111-000000000101'::uuid, i.id, d.day, 'Europe/London', 'done',
+       least(now(), (d.day + case when i.id = '44444444-4444-4444-8444-0000000101f1' then time '08:10' else time '22:00' end)
+                    at time zone 'Europe/London'),
+       gen_random_uuid()
+  from public.programme_items i
+  cross join (select (now() at time zone 'Europe/London')::date as day) lt
+  cross join lateral (select g::date as day from generate_series(lt.day - 21, lt.day - 1, interval '1 day') g) d
+ where i.id in ('44444444-4444-4444-8444-0000000101f1', '44444444-4444-4444-8444-0000000101f2')
+   and (hashtext(i.id::text || d.day::text) & 2147483647) % 6 <> 0
+union all
+select '11111111-1111-4111-8111-000000000101'::uuid, '44444444-4444-4444-8444-0000000101f1'::uuid, lt.day, 'Europe/London', 'done',
+       least(now(), (lt.day + time '08:10') at time zone 'Europe/London'), gen_random_uuid()
+  from (select (now() at time zone 'Europe/London')::date as day) lt;

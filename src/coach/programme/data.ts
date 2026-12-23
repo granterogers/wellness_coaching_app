@@ -4,6 +4,13 @@ import { supabase } from '@/adapters/supabase';
 import { queryClient } from '@/app/queryClient';
 import { CADENCES, TIMES_OF_DAY, type ScheduleItem, type ScheduleProgramme } from '@/shared/cadence';
 import { editorItems, type ItemRow } from '@/shared/programme';
+import {
+  isSupplementTime,
+  SUPPLEMENT_CADENCES,
+  type SupplementCadence,
+  type SupplementItemRow,
+  type SupplementTime,
+} from '@/shared/supplements';
 import { asLocalDate, type LocalDate } from '@/shared/time';
 import { LIBRARY_KEY } from '../library/data';
 import { COACH_KEY } from '../roster/data';
@@ -15,14 +22,29 @@ export const programmesKey = (clientId: string) => [...PROGRAMMES_KEY, clientId]
 
 export type EditorProgramme = ScheduleProgramme & { title: string };
 
+/**
+ * A supplement in a programme (DECISIONS 2026-12-23): an item with an amount (in each language) and
+ * its own times.
+ */
+export type EditorSupplement = Omit<ScheduleItem, 'cadence' | 'timeOfDay' | 'timesPerWeek'> & {
+  cadence: SupplementCadence;
+  timeOfDay: SupplementTime;
+  amountEn: string;
+  amountEs: string;
+};
+
 export interface ClientProgrammes {
   programmes: EditorProgramme[];
+  /** The practices: what counts. */
   items: ScheduleItem[];
+  /** The supplements, apart: they never count, and have their own list. */
+  supplements: EditorSupplement[];
 }
 
 const COLUMNS =
   'id, title, starts_on, ends_on, status, programme_items(id, practice_id, cadence, days_of_week, ' +
-  'times_per_week, time_of_day, sort_order, valid_from, valid_to)';
+  'times_per_week, time_of_day, sort_order, valid_from, valid_to, amount_en, amount_es, ' +
+  'practices(type))';
 
 type Row = {
   id: string;
@@ -40,6 +62,9 @@ type Row = {
     sort_order: number;
     valid_from: string;
     valid_to: string | null;
+    amount_en?: string | null;
+    amount_es?: string | null;
+    practices?: { type: string } | null;
   }[];
 };
 
@@ -86,6 +111,7 @@ export async function loadProgrammes(clientId: string): Promise<ClientProgrammes
   if (res.error) throw new ProgrammeFailed('load', reasonOf(res.error));
   const programmes: EditorProgramme[] = [];
   const items: ScheduleItem[] = [];
+  const supplements: EditorSupplement[] = [];
   for (const p of res.data) {
     if (!isOneOf(STATUSES, p.status)) continue;
     programmes.push({
@@ -96,6 +122,23 @@ export async function loadProgrammes(clientId: string): Promise<ClientProgrammes
       endsOn: asLocalDate(p.ends_on),
     });
     for (const i of p.programme_items) {
+      if (i.practices?.type === 'supplement') {
+        if (!isOneOf(SUPPLEMENT_CADENCES, i.cadence) || !isSupplementTime(i.time_of_day)) continue;
+        supplements.push({
+          id: i.id,
+          programmeId: p.id,
+          practiceId: i.practice_id,
+          cadence: i.cadence,
+          daysOfWeek: i.days_of_week,
+          timeOfDay: i.time_of_day,
+          amountEn: i.amount_en ?? '',
+          amountEs: i.amount_es ?? '',
+          sortOrder: i.sort_order,
+          validFrom: asLocalDate(i.valid_from),
+          validTo: i.valid_to === null ? null : asLocalDate(i.valid_to),
+        });
+        continue;
+      }
       if (!isOneOf(CADENCES, i.cadence) || !isOneOf(TIMES_OF_DAY, i.time_of_day)) continue;
       items.push({
         id: i.id,
@@ -111,7 +154,7 @@ export async function loadProgrammes(clientId: string): Promise<ClientProgrammes
       });
     }
   }
-  return { programmes, items };
+  return { programmes, items, supplements };
 }
 
 export function useProgrammes(clientId: string) {
@@ -211,8 +254,12 @@ export function useStartProgramme(clientId: string) {
   });
 }
 
-function rpcArgs(item: string, newId: string, row: ItemRow) {
+type AnyItemRow = ItemRow | SupplementItemRow;
+
+function rpcArgs(item: string, newId: string, row: AnyItemRow) {
   return {
+    // A supplement's amounts (a practice's change sends none, as before supplements).
+    ...('amount_en' in row ? { amount_en: row.amount_en, amount_es: row.amount_es } : {}),
     item,
     new_id: newId,
     practice: row.practice_id,
@@ -236,7 +283,7 @@ export function useAddItem(clientId: string) {
       /** The new version's id, if a resend finds the item already started (kept per add). */
       reviseId: string;
       programmeId: string;
-      row: ItemRow;
+      row: AnyItemRow;
       sortOrder: number;
       validFrom: string;
     }) => {
@@ -264,7 +311,7 @@ export function useAddItem(clientId: string) {
 export function useReviseItem(clientId: string) {
   return useMutation({
     networkMode: 'always',
-    mutationFn: async ({ id, newId, row }: { id: string; newId: string; row: ItemRow }) => {
+    mutationFn: async ({ id, newId, row }: { id: string; newId: string; row: AnyItemRow }) => {
       const sb = await supabase();
       const res = await sb.rpc('revise_programme_item', rpcArgs(id, newId, row));
       if (res.error) throw new ProgrammeFailed('change an item', reasonOf(res.error));
@@ -383,5 +430,8 @@ export function useReorder(clientId: string) {
  */
 export function shownNow(clientId: string, programme: EditorProgramme, latest: LocalDate, itemId: string) {
   const data = queryClient.getQueryData<ClientProgrammes>(programmesKey(clientId));
-  return data !== undefined && editorItems(data.items, programme, latest).some((i) => i.id === itemId);
+  return (
+    data !== undefined &&
+    editorItems([...data.items, ...data.supplements], programme, latest).some((i) => i.id === itemId)
+  );
 }

@@ -949,6 +949,15 @@
   .library-new {
     text-decoration: none;
   }
+  .library-head-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+  /* Out of sight while its form is open, but still in the layout, so the heading never moves. */
+  .library-head-action[data-away] {
+    visibility: hidden;
+  }
   .library-intro {
     margin-block-start: calc(-1 * var(--space-6));
     font-size: var(--text-secondary);
@@ -1255,6 +1264,18 @@
   .programme-tint[data-tint] {
     box-shadow: none;
   }
+  /* A supplement's tile: one plain neutral fill, no outline and no practice tint, here and in the
+     library. */
+  .programme-tint[data-kind='supplement'],
+  .library-tint[data-kind='supplement'] {
+    background: var(--color-bg-alt);
+    box-shadow: none;
+  }
+  /* A supplement can't be dragged, but keeps the grip's column so its row lines up with the
+     practices'. */
+  .programme-grip-spacer {
+    visibility: hidden;
+  }
   .programme-item-text {
     display: grid;
     min-inline-size: 0;
@@ -1286,6 +1307,27 @@
   .programme-add,
   .programme-new {
     justify-self: start;
+  }
+  /* A programme's supplements (src/coach/supplements/ProgrammeSupplements.tsx): their own list
+     under the practices, no tint (they are not a practice type). */
+  .programme-supplements {
+    display: grid;
+    gap: var(--space-3);
+    padding-block-start: var(--space-4);
+  }
+  .programme-supplements-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    font-weight: 600;
+  }
+  .programme-item-taken {
+    color: var(--color-ink);
+  }
+  .supplement-form {
+    padding-block: var(--space-4);
   }
   .programme-adding {
     display: grid;
@@ -2600,6 +2642,149 @@
   .today-queued {
     font-size: var(--text-caption);
     line-height: var(--leading-caption);
+    color: var(--color-muted);
+  }
+
+  /* Supplements on Today (src/client/today/Supplements.tsx, DECISIONS 2026-12-23): below the
+     practices, each on the practice card's shell (surface, lift, radius) but untinted, with no orbit
+     point: a square that fills with a tick, so taking something never reads as practising. The
+     square sits where a practice card's point does, so the two columns line up. */
+  .supplements {
+    display: grid;
+    gap: var(--space-3);
+    padding-block-start: var(--space-2);
+  }
+  .supplements-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    font-weight: 600;
+    color: var(--color-muted);
+  }
+  .supplement-list {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .supplement {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    inline-size: 100%;
+    /* The square's centre on the practice point's: point inset + half a point - half the square. */
+    padding-block: var(--space-4);
+    padding-inline: var(--space-6) calc(var(--space-4) + var(--point) / 2 - var(--space-6) / 2);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-2);
+    color: var(--color-ink);
+    text-align: start;
+    transition: scale var(--press-dur) var(--press-ease);
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+  /* A press sinks the whole card, as a practice card does. */
+  .supplement:active:not([aria-disabled='true']) {
+    scale: var(--press-scale);
+  }
+  @media (hover: hover) {
+    .supplement {
+      transition:
+        scale var(--press-dur) var(--press-ease),
+        box-shadow var(--dur-standard) var(--ease-out);
+    }
+    .supplement:hover:not([aria-disabled='true']) {
+      box-shadow: var(--shadow-3);
+    }
+    .supplement:hover:active:not([aria-disabled='true']) {
+      box-shadow: var(--shadow-1);
+    }
+  }
+  .supplement[aria-disabled='true'] {
+    cursor: not-allowed;
+    opacity: var(--disabled-opacity);
+  }
+  .supplement-text {
+    display: grid;
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .supplement-name {
+    font-weight: 600;
+  }
+  .supplement-detail {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    color: var(--color-muted);
+  }
+  .supplement-check {
+    flex: none;
+    display: grid;
+    place-items: center;
+    inline-size: var(--space-6);
+    block-size: var(--space-6);
+    border: var(--control-border) solid var(--color-rule-strong);
+    border-radius: var(--radius-check);
+    transition:
+      background-color var(--dur-quick) var(--ease-standard),
+      border-color var(--dur-quick) var(--ease-standard),
+      box-shadow var(--dur-gentle) var(--ease-standard);
+  }
+  .supplement-check::before {
+    content: '';
+    inline-size: var(--space-4);
+    block-size: var(--space-4);
+    background: var(--color-on-accent);
+    mask: var(--icon-tick) center / contain no-repeat;
+    transform: scale(0);
+    transition: transform var(--dur-quick) var(--ease-spring);
+  }
+  /* Taken: the warm light of a lit point. A fresh tick blooms once, as a practice point does
+     (reduced motion: no scale, the global rule leaves the fill's fade). */
+  .supplement-check[data-taken='true'] {
+    border-color: var(--color-accent-fill);
+    background: var(--color-accent-fill);
+    box-shadow: var(--shadow-glow);
+  }
+  .supplement-check[data-just-lit] {
+    animation: bloom var(--dur-bloom) var(--ease-bloom);
+  }
+  .supplement-check[data-taken='true']::before {
+    transform: scale(1);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .supplement-check::before {
+      transform: none;
+      opacity: 0;
+      transition: opacity var(--dur-quick) var(--ease-standard);
+    }
+    .supplement-check[data-taken='true']::before {
+      opacity: 1;
+    }
+  }
+  .supplements-safety {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    color: var(--color-muted);
+  }
+  /* The week's supplements: the practice grid's shape, a square mark. */
+  .week-supplements {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .week-supplements .week-mark {
+    border-radius: calc(var(--week-mark) / 4);
+  }
+  /* "3 of 3" under the name: a supporting line, not data ornament. */
+  .week-supplement-count {
+    display: block;
+    font-family: var(--font-sans);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
     color: var(--color-muted);
   }
 
