@@ -78,10 +78,20 @@ async function routeToday(
     `${BACKEND}/rest/v1/programmes*`,
     json(200, [{ starts_on: plusDays(today, -2), ends_on: plusDays(today, 87) }]),
   );
-  await page.route(`${BACKEND}/rest/v1/rpc/todays_items`, json(200, items));
+  // Ticks the default answer stored, so the list read again after a tick shows them.
+  const stored = new Map<unknown, string>();
+  await page.route(`${BACKEND}/rest/v1/rpc/todays_items`, (route) =>
+    json(
+      200,
+      items.map((i) => (stored.has(i.item_id) ? { ...i, status: stored.get(i.item_id) } : i)),
+    )(route),
+  );
   await page.route(`${BACKEND}/rest/v1/rpc/record_completion`, async (route) => {
     sent.ticks++;
-    await (ticks ?? json(200, {}))(route);
+    if (ticks) return ticks(route);
+    const body = route.request().postDataJSON() as { item: string; status: string };
+    stored.set(body.item, body.status);
+    await json(200, {})(route);
   });
   await page.route(`${BACKEND}/rest/v1/completions*`, async (route) => {
     if (route.request().method() === 'DELETE') sent.unticks++;
@@ -320,6 +330,11 @@ test.describe('Refused writes on Today', () => {
     await expect(page.getByText(PAUSED_EN)).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Take a rest day' })).toBeVisible();
     await box.click();
+    // The feeling sheet rises 150 ms after the tick and, being modal, hides the orbit: close it first.
+    const sheet = page.getByRole('dialog', { name: 'How do you feel?' });
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
     await expect(page.getByRole('img', { name: '1 of 1 practice done today' })).toBeVisible();
     await expect.poll(() => sent.ticks).toBe(1);
   });

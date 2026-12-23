@@ -377,3 +377,17 @@ false })` gives a client who hasn't been through it. No test or assertion change
   `200 mg`); it now passes the Spanish amount too (`'300 mg', '300 mg'`). One line changed in place;
   what it asserts (a new version, its id, and test 50's amount and dates) is unchanged. The one-language
   refusal itself is tested in the new `057_supplement_amounts.sql`.
+
+- 2026-12-23 · `e2e/refused-writes.spec.ts` "Refused writes on Today › giving the health-data consent
+  again in Me opens ticks again" (branch `claude/refused-writes-race`). Flaky on main: under one CPU it
+  failed 25 of 32 runs (WebKit and Chromium). After the tick the test looked for the orbit ("1 of 1
+  practice done today") straight away, which raced two things. (1) The feeling sheet rises 150 ms after
+  a tick and, being modal, hides the page behind it from the accessibility tree (as `today.spec.ts`
+  asserts); the failure snapshots held only the dialog. (2) This file's `routeToday` answered
+  `todays_items` with the same list every time, so the reload the app makes after an accepted tick
+  brought back "not done" and the orbit rightly went back to "0 of 1". The test now waits for the
+  sheet, closes it with Escape and waits for it to go before checking the orbit, as `today.spec.ts`
+  does; and the default (accepting) answer to `record_completion` now stores the tick, so later reads
+  of `todays_items` show it, as `today.spec.ts`'s mock does. Only this test ticks with the default
+  answer; the tests that pass their own refusal are unchanged. No assertion changed or removed. After
+  the change: 32 of 32 on each project under `taskset -c 0`.
