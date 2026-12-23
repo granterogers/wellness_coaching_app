@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from 'react';
 import { PRACTICE_TINT, type PracticeType } from '@/shared/practice';
 import { PracticeGlyph } from './Glyph';
+import { useJustLit } from './useJustLit';
 
 /**
  * One practice on Today. Tapping the card marks it done (logging is the last breath of the
@@ -47,6 +48,7 @@ export function PracticeCard({
   onLongPress?: () => void;
 }) {
   const queuedId = useId();
+  const justLit = useJustLit(done) || undefined;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pressed = useRef(false);
   const tickedAt = useRef(Number.NEGATIVE_INFINITY);
@@ -117,7 +119,7 @@ export function PracticeCard({
           ) : null}
         </span>
       </span>
-      <span className="practice-point" data-done={done} aria-hidden="true" />
+      <span className="practice-point" data-done={done} data-just-lit={justLit} aria-hidden="true" />
     </button>
   );
 }
