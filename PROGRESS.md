@@ -125,8 +125,19 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       to the old one (feedback and undo still go through); all writes
       through the offline queue. Mood labels now match the brief. e2e `today.spec.ts` (stateful
       routed back end)
-- [ ] Today: a rest day refused by the weekly allowance (or a tick refused after logging closed)
-      is dropped by the queue and the screen silently returns to the server's view; say why
+- [x] Today: a rest day refused by the weekly allowance (or a tick refused after logging closed)
+      is dropped by the queue and the screen silently returns to the server's view; say why. The
+      queue tells listeners what it drops (`onDropped`), `refusalOf` reads why (rest allowance;
+      logging closed, RLS's 42501, e.g. consent withdrawn; practice no longer in the programme,
+      the guards' 23514, which also covers coaching having ended; other), and Today says so in the
+      snackbar in place of that write's undo offer (an offer about something else, such as a held
+      "not done yet", is never cut short: the reason waits for it to end; a refused tick takes its
+      feeling sheet with it; a reason left waiting over two minutes is dropped). While logging is
+      closed (consent withdrawn, or a refusal said so) Today offers nothing new: cards stay
+      focusable but `aria-disabled`, described by a quiet line that replaces the rest-day button
+      (pointing to Me when it's the consent), and the details sheet shows that line in place of
+      its ways to log; `src/client/refused.ts`, e2e `refused-writes.spec.ts`
+- [ ] Refused writes are explained only in the tab whose replay sent them
 - [ ] Today: offline, "not done yet" on a tick that never reached the server removes the unsent
       tick and its unsent feeling; Undo puts the tick back but not the feeling
 - [ ] Today: another open tab flashes the old state briefly when this tab's write is sent
@@ -134,9 +145,13 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       time out, on main as on branches (their 5 s undo window runs in real time); give them the
       voice spec's still clock
 - [x] Today: microphone button in the feeling sheet (with the voice-note recorder)
-- [ ] Week: the reflection form shows for clients whose logging is closed (ended link, consent
+- [x] Week: the reflection form shows for clients whose logging is closed (ended link, consent
       withdrawn); the server refuses and the queue drops it, so the status stays blank. Hide it
-      with the same signal Today needs for refused writes
+      with the same signal Today needs for refused writes. Hidden while the health-data consent
+      is withdrawn (Me's consents; a quiet line points to Me) or once a write was refused as
+      logging closed on this page load (no client-side signal for an ended link; giving the
+      consent again reopens it); a refused reflection says why in a snackbar, what was written
+      stays to read and copy (as does this week's saved one), and focus moves to the heading
 - [ ] Week: across devices the last reflection sent wins, not the last written (a device coming
       back online late can replace a newer one)
 - [x] `week_items(client, from, to)` (invoker, ≤ 31 days): each day's due items with ticks and the

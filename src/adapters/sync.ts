@@ -4,10 +4,15 @@ import { supabase } from './supabase';
 import { localUserId } from './auth';
 
 interface Reply {
-  error: { code?: string | null } | null;
+  error: { code?: string | null; message?: string | null } | null;
   status: number;
 }
-const answer = ({ error, status }: Reply): Answer => ({ status, code: error?.code ?? null });
+/** The answer, with the error's message when there is one (it tells the guards' refusals apart). */
+const answer = ({ error, status }: Reply): Answer => ({
+  status,
+  code: error?.code ?? null,
+  ...(error?.message ? { message: error.message } : {}),
+});
 
 /**
  * A write that hasn't been answered by then counts as no answer (status 0), so the queue moves on

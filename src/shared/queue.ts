@@ -183,6 +183,8 @@ export interface Answer {
   status: number;
   /** Postgres or PostgREST error code, when there is one. */
   code?: string | null;
+  /** The server's error message, when there is one (only to tell refusals apart, never logged). */
+  message?: string | null;
 }
 
 /** How long a write the server keeps failing on may hold up the queue before it is dropped. */
@@ -225,6 +227,33 @@ export function outcome(answer: Answer, retry: Retry = {}, now: Date = new Date(
     return faults >= GIVE_UP_AFTER_FAULTS && now.getTime() - since >= GIVE_UP_AFTER_MS ? 'drop' : 'later';
   }
   return 'drop';
+}
+
+/**
+ * Why the server refused a write for good (`drop`), so the screen that made it can say so:
+ * - `rest-allowance`: this week's rest days are used (the rest-day guard, 23514);
+ * - `logging-closed`: RLS said no (42501), so logging is closed (the health-data consent
+ *   withdrawn, or coaching ended for writes the programme guards don't see first);
+ * - `programme-changed`: the practice isn't in the client's programme on that day any more (the
+ *   programme ended, with coaching or replaced by another, or the practice was revised; the
+ *   completion and feedback guards, 23514);
+ * - `other`: anything else (a day out of range, a server that kept failing for days, feedback
+ *   whose tick never landed).
+ * Guard errors share 23514, so they are told apart by the guards' messages (the migrations'
+ * `raise exception` texts, pinned in the tests).
+ */
+export type Refusal = 'rest-allowance' | 'logging-closed' | 'programme-changed' | 'other';
+
+export function refusalOf(write: QueuedWrite, { code, message }: Answer): Refusal {
+  if (code === '42501') return 'logging-closed';
+  if (code !== '23514' || !message) return 'other';
+  if (write.kind === 'rest' && message.includes('rest days for that week are used')) return 'rest-allowance';
+  if (
+    (write.kind === 'tick' || write.kind === 'feedback') &&
+    (message.includes("isn't in your programme") || message.includes("isn't yours to describe"))
+  )
+    return 'programme-changed';
+  return 'other';
 }
 
 /** What a write remembers after an attempt that left it waiting (`later`). */

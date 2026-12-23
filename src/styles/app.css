@@ -2335,7 +2335,7 @@
     text-align: start;
     transition: transform var(--dur-instant) var(--ease-standard);
   }
-  .practice:active:not(:disabled),
+  .practice:active:not(:disabled, [aria-disabled='true']),
   .practice[data-force='pressed'] {
     transform: scale(var(--press-scale));
   }
@@ -2344,14 +2344,15 @@
     outline-offset: var(--focus-offset);
   }
   @media (hover: hover) {
-    .practice:hover:not(:disabled) {
+    .practice:hover:not(:disabled, [aria-disabled='true']) {
       box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
     }
   }
   .practice[data-force='hover'] {
     box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
   }
-  .practice:disabled {
+  .practice:disabled,
+  .practice[aria-disabled='true'] {
     cursor: not-allowed;
     opacity: var(--disabled-opacity);
   }
@@ -2906,6 +2907,17 @@
     display: grid;
     gap: var(--space-3);
   }
+  .week-closed a,
+  .today-closed a {
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  /* A reflection kept to read and copy while the form isn't offered. */
+  .week-kept {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
   .week-reflection fieldset {
     border: 0;
     padding: 0;
@@ -2956,6 +2968,10 @@
     line-height: var(--leading-secondary);
     pointer-events: auto;
     animation: snackbar-in var(--dur-quick) var(--ease-standard);
+  }
+  /* A message with no action sits evenly in its box. */
+  .snackbar:not(:has(.snackbar-action)) {
+    padding: var(--space-3) var(--space-4);
   }
   .snackbar > span {
     flex: 1 1 auto;

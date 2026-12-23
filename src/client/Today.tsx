@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { webHaptics } from '@/adapters/haptics';
 import { canRecord } from '@/adapters/recording';
 import type { QueuedWrite, TickStatus } from '@/shared/queue';
@@ -24,12 +25,16 @@ import { cancel, hold, save, useToday, useWaitingWrites, type TodayData } from '
 import { savedGlow } from './points/glow';
 import { useNow } from './useNow';
 import { useMe } from './me/data';
+import { REFUSAL_TTL_MS, REFUSED_COPY, useLoggingClosed, useRefused } from './refused';
 
 // The sheets (and Vaul) load after the first paint, so they stay out of the initial bundle.
 const FeelSheet = lazy(() => import('./today/FeelSheet').then((m) => ({ default: m.FeelSheet })));
 const PracticeSheet = lazy(() => import('./today/PracticeSheet').then((m) => ({ default: m.PracticeSheet })));
 const TodayPoints = lazy(() => import('./points/screens').then((m) => ({ default: m.TodayPoints })));
 const TodayMilestone = lazy(() => import('./points/screens').then((m) => ({ default: m.TodayMilestone })));
+
+/** The writes Today makes, whose refusals it explains. */
+const TODAY_WRITES = ['tick', 'untick', 'rest', 'unrest', 'feedback'] as const;
 
 /** How long the undo offer stays (brief §8). */
 export const UNDO_MS = 5000;
@@ -93,7 +98,15 @@ interface Undo {
   held?: Held;
   /** The practice to return focus to after Undo (else the heading). */
   itemId?: string;
+  /** What the offer is about (aboutOf), so a refusal of that write may take its place. */
+  about?: string;
 }
+
+/** What a write is about: a practice's day or a day's rest. */
+const aboutOf = (w: QueuedWrite) =>
+  w.kind === 'tick' || w.kind === 'untick' || w.kind === 'feedback'
+    ? `item:${w.itemId}:${w.day}`
+    : `rest:${w.day}`;
 
 /**
  * How long a held untick may wait while its offer is paused (a sheet open, the offer focused):
@@ -128,8 +141,46 @@ function TodayLoaded({
   const [feelFor, setFeelFor] = useState<{ itemId: string; day: LocalDate } | null>(null);
   const [details, setDetails] = useState<string | null>(null);
   const [undo, setUndo] = useState<Undo | null>(null);
+  /**
+   * A refusal's reason waiting for an unrelated undo offer to end (it never cuts one short), and
+   * when it was refused: one that waited past REFUSAL_TTL_MS is dropped, as it would lack context.
+   */
+  const [later, setLater] = useState<{ message: string; at: number } | null>(null);
+  if (undo === null && later !== null) {
+    setLater(null);
+    setUndo({ message: later.message, write: null });
+  }
+  useEffect(() => {
+    if (!later) return;
+    const timer = setTimeout(
+      () => {
+        setLater(null);
+      },
+      Math.max(0, later.at + REFUSAL_TTL_MS - Date.now()),
+    );
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [later]);
+  // Logging closed (consent withdrawn, or a refusal said so): nothing new is offered.
+  const closedCause = useLoggingClosed();
+  const closed = closedCause !== null;
+  const closedId = useId();
+  /** Why nothing new is offered, with the way back to Me when it's the consent. */
+  const closedNote = (id?: string) =>
+    closedCause && (
+      <p id={id} className="field-hint today-closed">
+        {closedCause === 'consent' ? (
+          <Trans i18nKey="today.paused" components={{ me: <Link to="/me" /> }} />
+        ) : (
+          t('today.closed')
+        )}
+      </p>
+    );
   const [holdUndo, setHoldUndo] = useState(false);
   const sheetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** The tick whose feeling sheet is about to rise. */
+  const sheetFor = useRef<{ itemId: string; day: LocalDate } | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const sheetOpen = feelFor !== null || details !== null;
   const paused = sheetOpen || holdUndo;
@@ -163,6 +214,7 @@ function TodayLoaded({
       const held = undoRef.current.held;
       if (held) hold(held.id, null);
       undoRef.current = null;
+      setLater(null);
       setUndo(null);
     };
     document.addEventListener('visibilitychange', hidden);
@@ -192,6 +244,7 @@ function TodayLoaded({
     if (!undo || paused) return;
     const timer = setTimeout(() => {
       if (undo.held) hold(undo.held.id, null);
+      undoRef.current = null;
       setUndo(null);
     }, UNDO_MS);
     return () => {
@@ -209,7 +262,30 @@ function TodayLoaded({
   const cancelSheet = () => {
     if (sheetTimer.current) clearTimeout(sheetTimer.current);
     sheetTimer.current = null;
+    sheetFor.current = null;
   };
+
+  // A write the server refused has left the queue, so the screen is back to the server's view:
+  // say why, in place of the undo offer for that write (there is nothing left to undo). An offer
+  // about something else is never cut short (its held untick would go at once): the reason waits
+  // for it to end. A refused tick takes its feeling sheet with it; feedback refused for want of
+  // its tick says nothing more.
+  useRefused(TODAY_WRITES, ({ write, reason }) => {
+    if (write.kind === 'feedback' && reason === 'other') return;
+    if (write.kind === 'tick') {
+      const same = (f: { itemId: string; day: LocalDate } | null) =>
+        f?.itemId === write.itemId && f.day === write.day;
+      if (same(sheetFor.current)) cancelSheet();
+      setFeelFor((f) => (same(f) ? null : f));
+    }
+    const message = t(REFUSED_COPY[reason]);
+    const current = undoRef.current;
+    if (current && (current.write || current.held) && current.about !== aboutOf(write)) {
+      setLater({ message, at: Date.now() });
+      return;
+    }
+    offerUndo({ message, write: null });
+  });
   /** False, and the screen reloads, when the client's day has turned over since it loaded. */
   const sameDay = () => {
     if (localDateIn(new Date(), data.timeZone) === data.day) return true;
@@ -226,6 +302,7 @@ function TodayLoaded({
   };
 
   const tick = (card: TodayCard, status: TickStatus) => {
+    if (closed) return;
     const itemId = card.item.item_id;
     const held = undoRef.current?.held;
     if (held?.itemId === itemId && held.day === data.day) {
@@ -266,13 +343,16 @@ function TodayLoaded({
       message: t(status === 'done' ? 'today.snackDone' : 'today.snackPartly'),
       write: undoOf(write, before, id(), new Date(), tz),
       itemId,
+      about: aboutOf(write),
     });
     cancelSheet();
     if (before === null) {
       const day = data.day;
+      sheetFor.current = { itemId, day };
       sheetTimer.current = setTimeout(
         () => {
           sheetTimer.current = null;
+          sheetFor.current = null;
           setFeelFor({ itemId, day });
         },
         reducedMotion() ? 0 : SHEET_DELAY_MS,
@@ -283,7 +363,8 @@ function TodayLoaded({
     const itemId = card.item.item_id;
     // A second tap before the first untick shows: it is already held.
     const held = undoRef.current?.held;
-    if (card.status === null || (held?.itemId === itemId && held.day === data.day) || !sameDay()) return;
+    if (closed || card.status === null || (held?.itemId === itemId && held.day === data.day) || !sameDay())
+      return;
     cancelSheet();
     const write: QueuedWrite = {
       kind: 'untick',
@@ -298,15 +379,17 @@ function TodayLoaded({
       write: null,
       held: { id: write.id, itemId, day: data.day, before: card.status },
       itemId,
+      about: aboutOf(write),
     });
   };
   const setRest = (on: boolean) => {
-    if (!sameDay()) return;
+    if (closed || !sameDay()) return;
     const write: QueuedWrite = { kind: on ? 'rest' : 'unrest', id: id(), day: data.day };
     save(write);
     offerUndo({
       message: t(on ? 'today.snackRest' : 'today.snackUnrest'),
       write: undoOf(write, null, id(), new Date(), tz),
+      about: aboutOf(write),
     });
   };
   const takeBack = () => {
@@ -376,14 +459,18 @@ function TodayLoaded({
           </h2>
           <p className="state-body">{t('today.restBody')}</p>
           {view.restQueued && <p className="today-queued">{t('ui.queued')}</p>}
-          <Button
-            variant="secondary"
-            onClick={() => {
-              setRest(false);
-            }}
-          >
-            {t('today.restUndo')}
-          </Button>
+          {closed ? (
+            closedNote()
+          ) : (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setRest(false);
+              }}
+            >
+              {t('today.restUndo')}
+            </Button>
+          )}
         </section>
       ) : view.cards.length === 0 ? (
         <EmptyState title={t('today.empty')} />
@@ -407,6 +494,8 @@ function TodayLoaded({
                     done={card.status !== null}
                     queued={card.queued}
                     queuedLabel={t('ui.queued')}
+                    unavailable={closed}
+                    describedBy={closed ? closedId : undefined}
                     onToggle={() => {
                       if (card.status === null) tick(card, 'done');
                       else untick(card);
@@ -430,14 +519,18 @@ function TodayLoaded({
               );
             })}
           </ul>
-          <Button
-            variant="quiet"
-            onClick={() => {
-              setRest(true);
-            }}
-          >
-            {t('today.restTake')}
-          </Button>
+          {closed ? (
+            closedNote(closedId)
+          ) : (
+            <Button
+              variant="quiet"
+              onClick={() => {
+                setRest(true);
+              }}
+            >
+              {t('today.restTake')}
+            </Button>
+          )}
         </>
       )}
 
@@ -479,6 +572,7 @@ function TodayLoaded({
 
           <PracticeSheet
             card={detailsCard}
+            closedNote={closedNote()}
             onClose={() => {
               setDetails(null);
             }}

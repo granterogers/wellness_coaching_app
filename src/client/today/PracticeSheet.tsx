@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Drawer } from 'vaul';
 import type { TodayCard } from '@/shared/today';
@@ -6,7 +6,8 @@ import { Button } from '@/ui/Button';
 
 /**
  * A practice's details (brief §8: instructions and media) and the ways to log it that a tap
- * doesn't give: partly done, done, or not done yet.
+ * doesn't give: partly done, done, or not done yet. While logging is closed, `closedNote` says
+ * why in their place.
  */
 export function PracticeSheet({
   card,
@@ -14,8 +15,10 @@ export function PracticeSheet({
   onDone,
   onPartly,
   onNotDone,
+  closedNote = null,
 }: {
   card: TodayCard | null;
+  closedNote?: ReactNode;
   onClose: () => void;
   onDone: () => void;
   onPartly: () => void;
@@ -54,14 +57,17 @@ export function PracticeSheet({
                   <span>{t('today.media')}</span>
                 </a>
               )}
+              {closedNote}
               <div className="sheet-actions">
-                {shown.status !== 'done' && <Button onClick={onDone}>{t('today.markDone')}</Button>}
-                {shown.status === null && (
+                {!closedNote && shown.status !== 'done' && (
+                  <Button onClick={onDone}>{t('today.markDone')}</Button>
+                )}
+                {!closedNote && shown.status === null && (
                   <Button variant="secondary" onClick={onPartly}>
                     {t('today.markPartly')}
                   </Button>
                 )}
-                {shown.status !== null && (
+                {!closedNote && shown.status !== null && (
                   <Button variant="secondary" onClick={onNotDone}>
                     {t('today.markNotDone')}
                   </Button>

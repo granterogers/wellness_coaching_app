@@ -41,6 +41,8 @@ const listeners = new Set<() => void>();
 const syncedListeners = new Set<() => void>();
 type SentListener = (write: QueuedWrite, userId: string) => void | Promise<void>;
 const sentListeners = new Set<SentListener>();
+type DroppedListener = (write: QueuedWrite, answer: Answer, userId: string) => void;
+const droppedListeners = new Set<DroppedListener>();
 
 // Other tabs hear about changes, so their "Saved on this device" marks and data stay current.
 const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('grw-queue');
@@ -152,6 +154,16 @@ export function onSent(listener: SentListener): () => void {
 }
 
 /**
+ * Called in this tab when a write is dropped for good (the server refused it, or kept failing on
+ * it for days), once it has left the queue, with the server's answer, so the screen that made it
+ * can say why its change didn't stay.
+ */
+export function onDropped(listener: DroppedListener): () => void {
+  droppedListeners.add(listener);
+  return () => droppedListeners.delete(listener);
+}
+
+/**
  * Adds a write (folding it into what's waiting) and tries to send straight away. Resolves to
  * whether it was saved: false only when nobody is signed in here.
  */
@@ -254,6 +266,14 @@ async function drain(send: Sender, userId: string): Promise<ReplayResult> {
       return { writes, sending: null };
     });
     if (!settled) break; // signed out meanwhile
+    if (next === 'drop')
+      for (const l of droppedListeners) {
+        try {
+          l(head, answer, userId);
+        } catch {
+          // A screen's listener never holds up the queue.
+        }
+      }
     if (next === 'later' || next === 'auth') {
       result = next;
       break;
