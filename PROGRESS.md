@@ -659,9 +659,15 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       Edge Functions, Pages; all 27 smoke checks passed; keep-alive then reached staging (HTTP 200)
 - [ ] On staging, by hand: the coach account (SETUP step 3), invite a test client, play a voice note,
       delete the account (RELEASE.md), since the smoke test can't show the token-checked functions start
-- [ ] Production Supabase project: the account's free slots are used (staging and another project);
-      needs a freed slot or a second free account (coach). Then prod keep-alive, deploy secrets and
-      backups (age public key, `PROD_DB_URL`, `PROD_SERVICE_ROLE_KEY`)
+- [x] Production Supabase project `grw-prod` (coach, 2026-12-23), with the `production` (main only,
+      the coach approves) and `backups` environments, `RELEASE_ENABLED` on
+- [x] Backups to the coach's post-quantum age key (branch `claude/age-pq-backups`, DECISIONS
+      2026-12-23): age v1.4.0 pinned by SHA-256 (`scripts/backup/install-age.sh`; Ubuntu's 1.1.1 refuses
+      the key); `scripts/backup/encrypt.sh` fails, leaving no file, unless the output is age to exactly
+      the listed `age1pq1…` keys; `encrypt-selftest.sh` in CI; drill passes locally; Windows steps in
+      RESTORE.md
+- [ ] First production backup (Actions → backup → database) and the coach opening it on their PC;
+      then the first release (staging, then production on the coach's approval)
 - [x] `pushsubscriptionchange`: the service worker replaces a dropped subscription with the same key
       and tells open windows, which save it at once (with none open, the next open saves it);
       `src/shared/push.ts` `renewPushSubscription`, e2e "renewed while the app is open"

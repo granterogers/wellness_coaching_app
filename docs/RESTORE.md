@@ -17,14 +17,59 @@ psql 17.6 or newer.
 2. In a private folder (it will hold every client's data in plain text):
 
    ```bash
-   mkdir db && age -d -i grant-backups.key database-YYYY-MM-DD.tar.gz.age | tar -xz -C db
+   mkdir db && age -d -i grant-backups.key database-YYYY-MM-DD.tar.gz.age | tar -xzf - -C db
    ```
 
    ```bash
-   mkdir vn && age -d -i grant-backups.key voice-notes-YYYY-MM-DD.tar.age | tar -x -C vn
+   mkdir vn && age -d -i grant-backups.key voice-notes-YYYY-MM-DD.tar.age | tar -xf - -C vn
    ```
 
 3. Keep the folders on this computer only, and delete them once the restore is done.
+
+### On Windows (Command Prompt)
+
+Windows 10 and 11 come with `tar`, which also opens GitHub's `.zip`. The backups are encrypted to a
+post-quantum key, so age must be 1.3 or later (`age --version`). Replace `C:\path\to\grant-backups.key`
+with where your key is, and the date with the backup's. If Command Prompt says `'age' is not
+recognized`, use age's full path instead of `age`, for example `"C:\Tools\age\age.exe"`.
+
+1. Unzip the download into a new folder and go there:
+
+   ```bat
+   cd %USERPROFILE%\Downloads
+   mkdir backup-check
+   tar -xf database-YYYY-MM-DD.zip -C backup-check
+   cd backup-check
+   ```
+
+2. **To check the key opens it** (writes nothing decrypted to disk): this lists the files inside.
+   age checks every byte as it decrypts, so a list ending with no error means the whole backup opens.
+
+   ```bat
+   age -d -i "C:\path\to\grant-backups.key" database-YYYY-MM-DD.tar.gz.age | tar -tzf -
+   ```
+
+   You should see `./roles.sql`, `./schema.sql`, `./data.sql`, `./migrations.txt`, `./counts.tsv`
+   and `./SHA256SUMS`. "no identity matched any of the
+   recipients" means it's the wrong key file.
+
+3. **To restore**, decrypt into a folder (this one holds client data in plain text):
+
+   ```bat
+   mkdir db
+   age -d -i "C:\path\to\grant-backups.key" database-YYYY-MM-DD.tar.gz.age | tar -xzf - -C db
+   ```
+
+   For voice notes, unzip their download into the same folder, then decrypt them into their own (no
+   `z` this time: they aren't gzipped):
+
+   ```bat
+   tar -xf ..\voice-notes-YYYY-MM-DD.zip
+   mkdir vn
+   age -d -i "C:\path\to\grant-backups.key" voice-notes-YYYY-MM-DD.tar.age | tar -xf - -C vn
+   ```
+
+4. When you're done, delete what you unpacked: `cd .. && rmdir /s /q backup-check`.
 
 ## 2. Restore
 
