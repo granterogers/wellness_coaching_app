@@ -46,6 +46,18 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Lighthouse CI in the full lane against `vite preview` (thresholds from `quality/thresholds.json`; local: /today 100/100/100, /styleguide 96/100/100) (PR #11)
 - [x] axe on `/styleguide` in EN and ES and `/today` in light and dark; fixed `<html lang>` not following the first language
 - [ ] Styleguide preview deploy (needs Cloudflare, task 1.7)
+- [x] Depth & glow (the coach's request, 2026-12-23; branch `claude/depth-and-glow`, DECISIONS
+      2026-12-23): ambient light, `--shadow-1..4`, glass tab bar / sheets / snackbar / coach bar,
+      staggered entrances, orbit drawing in and blooming, Week rings in turn, sign-in hero orbit.
+      CSS only, no new dependency; glass and glows contrast-tested in both themes. An animated
+      `filter: blur` on entrances crashed WebKit's web process, so entrances only rise.
+      Review fixes: Me fits 360 px (new e2e at 360 px for every client screen), idle Today does no
+      style or layout work per frame (no SVG loops), blooms only on a fresh tick, done glow kept to
+      the point, tab light centred, solid glass for reduced transparency and forced colours.
+      CI fix (iPhone 15 job over 15 minutes, a mood tap timing out): no loops anywhere (every
+      animation ends), entrances 340 ms, solid sheets, snackbar without overshoot; tappables never
+      move on entrance, nothing animates a shadow, scroll padding above the tab bar, only what is
+      touched casts a shadow (flat sections and panels), the ambient light in the page background.
 
 ## Phase 3: auth and onboarding
 

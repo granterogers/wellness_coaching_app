@@ -86,6 +86,19 @@
     min-height: 100dvh;
   }
 
+  /* The ambient light (Depth & glow): two soft glows, saffron and sage, at the top of every
+     screen, painted into the page's own background. They hold still and scroll with the page: a
+     fixed layer, or anything moving under the glass, is repainted (and the glass re-blurred) on
+     every frame of a scroll, where the page's background is painted once. */
+  body {
+    background:
+      radial-gradient(closest-side, var(--color-glow-1), transparent) calc(var(--glow-size) * -0.38)
+        calc(var(--glow-size) * -0.42) / var(--glow-size) var(--glow-size) no-repeat,
+      radial-gradient(closest-side, var(--color-glow-2), transparent) right calc(var(--glow-size) * -0.42) top
+        calc(100vh - var(--glow-size) * 0.54) / var(--glow-size) var(--glow-size) no-repeat,
+      var(--color-bg);
+  }
+
   input,
   textarea,
   select {
@@ -529,17 +542,10 @@
     overflow-wrap: anywhere;
     font-weight: 600;
   }
+  /* Rises only: text never fades (a contrast check mid-step would read it faint). */
   @keyframes step-in {
     from {
-      opacity: 0;
       translate: 0 var(--rise);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    @keyframes step-in {
-      from {
-        opacity: 0;
-      }
     }
   }
   .join-steps {
@@ -3005,17 +3011,11 @@
   .snackbar-action-quiet {
     font-weight: 400;
   }
+  /* Rises only, on the bloom spring (Depth & glow): text never fades. */
   @keyframes snackbar-in {
     from {
-      opacity: 0;
-      transform: translateY(var(--space-2));
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    @keyframes snackbar-in {
-      from {
-        opacity: 0;
-      }
+      translate: 0 var(--space-4);
+      scale: var(--snackbar-from-scale);
     }
   }
 
@@ -3324,10 +3324,946 @@
     /* A rest day stays the quietest ring, whatever the level. */
     opacity: var(--orbit-wash-min);
   }
+  /* ==========================================================================================
+     Depth & glow (docs/design-direction.md, DECISIONS 2026-12-23): ambient light behind every
+     screen, an elevation scale, glass on what floats, and motion that draws the eye in. Only
+     transform, opacity and filter animate; text never animates its opacity (it would read faint
+     to a contrast check mid-entrance), so text arrives by rising into place.
+     ========================================================================================== */
+
+  /* --- Entrances: each screen's words and graphics rise into place, one after another. -------
+     Anything that can be tapped (or holds something that can) never moves: it is where it will be
+     from its first frame, so a tap lands at once. */
+  :is(.client-page, .coach-main, .join, .welcome-step)
+    > :not(
+      .snackbar-slot,
+      .me-section,
+      .join-step,
+      a,
+      button,
+      input,
+      select,
+      textarea,
+      label,
+      details,
+      form,
+      [tabindex],
+      :has(a, button, input, select, textarea, summary, [tabindex])
+    ) {
+    animation: enter var(--dur-enter) var(--ease-out) backwards;
+  }
+  :is(.client-page, .coach-main, .join) > :nth-child(2) {
+    animation-delay: var(--enter-stagger);
+  }
+  :is(.client-page, .coach-main, .join) > :nth-child(3) {
+    animation-delay: calc(2 * var(--enter-stagger));
+  }
+  :is(.client-page, .coach-main, .join) > :nth-child(4) {
+    animation-delay: calc(3 * var(--enter-stagger));
+  }
+  :is(.client-page, .coach-main, .join) > :nth-child(5) {
+    animation-delay: calc(4 * var(--enter-stagger));
+  }
+  :is(.client-page, .coach-main, .join) > :nth-child(n + 6) {
+    animation-delay: calc(5 * var(--enter-stagger));
+  }
+  /* No blur on the way in: an animated filter on large blocks crashed WebKit's web process (with
+     glass on the page), and text never fades (contrast is judged with the opacity applied). */
+  @keyframes enter {
+    from {
+      translate: 0 var(--enter-rise);
+    }
+  }
+  /* Graphics (no text) may fade as well. */
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* --- Elevation: cards are lifted surfaces with the light catching their top edge. -------- */
+  /* Only what is touched casts a shadow: cards, buttons, the tab bar, sheets. The surfaces that
+     hold things (Me's sections, the lists, the coach's panels) lie flat on the page, edged with one
+     hairline (a different colour on one side is drawn the slow way round a rounded corner). Large
+     shadows were costly to repaint: a software renderer (the e2e suite's WebKit, at the iPhone's
+     3x scale) spent up to a second a frame on Me's. (Giving each surface a layer of its own cost
+     more than it saved there.) */
+  .me-section,
+  .sessions-list,
+  .week-grid-wrap,
+  .week-reflection,
+  .roster-scroll,
+  .coach-panel,
+  .client .client-section,
+  .library-list {
+    border: var(--hairline) solid var(--color-surface-edge);
+  }
+  .client-page,
+  .me-section {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .me-section .field-input {
+    min-inline-size: 0;
+    inline-size: 100%;
+  }
+  .me-section {
+    padding: var(--space-6) var(--space-4);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+  }
+  @media (min-width: 30rem) {
+    .me-section {
+      padding: var(--space-6);
+    }
+  }
+  /* The segmented controls keep their well on the card, in both themes. */
+  .me-section .segmented {
+    background: var(--color-well);
+  }
+  .me-consent {
+    border: none;
+    background: var(--color-bg);
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-rule);
+  }
+  .sessions-next {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border: none;
+    background: var(--color-surface);
+    box-shadow: var(--shadow-3);
+  }
+  /* A warm light in the corner of the next session, behind its words. */
+  .sessions-next::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset-block-start: calc(-1 * var(--orbit-day) / 2);
+    inset-inline-end: calc(-1 * var(--orbit-day) / 2);
+    inline-size: var(--orbit-day);
+    block-size: var(--orbit-day);
+    border-radius: 50%;
+    background: radial-gradient(closest-side, var(--color-corner-glow), transparent);
+    pointer-events: none;
+  }
+  .sessions-list,
+  .week-grid-wrap,
+  .week-reflection {
+    padding: var(--space-6);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+  }
+  .week-grid-wrap {
+    padding: var(--space-4) var(--space-4) var(--space-2);
+  }
+  .skeleton {
+    box-shadow: var(--shadow-1);
+  }
+
+  /* --- Practice cards: tinted, lifted, lit when done. ---------------------------------------- */
+  .practice {
+    position: relative;
+    isolation: isolate;
+    box-shadow: var(--shadow-2);
+    transition: scale var(--dur-instant) var(--ease-standard);
+  }
+  /* The sheen across the card's top (at most 8%, tested with the done light under it). */
+  .practice::before,
+  .practice::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  .practice::before {
+    background: linear-gradient(
+      170deg,
+      color-mix(in oklab, var(--color-sheen) var(--sheen-card), transparent),
+      transparent 60%
+    );
+  }
+  /* Done: a warm light around the point only, so every tint keeps its colour. A transition, so it
+     plays only when ticked. */
+  .practice::after {
+    background: radial-gradient(
+      circle var(--done-glow-r) at calc(100% - var(--space-4) - var(--point) / 2) 50%,
+      var(--color-done-glow),
+      transparent
+    );
+    opacity: 0;
+    transition: opacity var(--dur-gentle) var(--ease-standard);
+  }
+  .practice[aria-pressed='true']::after {
+    opacity: 1;
+  }
+  /* A press sinks the card (scale only: its shadow is not redrawn under the finger). */
+  .practice:active:not(:disabled, [aria-disabled='true']),
+  .practice[data-force='pressed'] {
+    transform: none;
+    scale: var(--press-scale);
+  }
+  /* Hover lifts by light alone (a deeper shadow): the card itself never moves under the pointer. */
+  @media (hover: hover) {
+    .practice {
+      transition:
+        scale var(--dur-instant) var(--ease-standard),
+        box-shadow var(--dur-standard) var(--ease-out);
+    }
+    .practice:hover:not(:disabled, [aria-disabled='true']) {
+      box-shadow: var(--shadow-3);
+    }
+    .practice:hover:active:not(:disabled, [aria-disabled='true']) {
+      box-shadow: var(--shadow-1);
+    }
+  }
+  .practice[data-force='hover'] {
+    box-shadow: var(--shadow-3);
+  }
+  .practice-point {
+    position: relative;
+    background: color-mix(in oklab, var(--color-sheen) 35%, transparent);
+  }
+  .practice-point[data-done='true'] {
+    box-shadow:
+      inset 0 0 0 var(--orbit-stroke) var(--color-accent),
+      0 0 0 var(--halo) color-mix(in oklab, var(--color-warm) var(--warm-halo-mix), transparent),
+      var(--shadow-glow);
+  }
+  /* A fresh tick blooms; a practice already done when Today opens just shows lit. */
+  .practice-point[data-just-lit] {
+    animation: bloom var(--dur-bloom) var(--ease-bloom);
+  }
+  /* The ripple: a warm ring that spreads and fades as the point lights (a fresh tick only, never on
+     load). Scale and opacity, so nothing is redrawn as it spreads; it may pass the card's edge. */
+  .practice-point::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    border: var(--orbit-stroke) solid color-mix(in oklab, var(--color-warm) var(--ripple-mix), transparent);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .practice-point[data-just-lit]::after {
+    animation: ripple var(--dur-ripple) var(--ease-out);
+  }
+  @keyframes bloom {
+    from {
+      scale: var(--bloom-from);
+    }
+  }
+  .today-more {
+    transition:
+      scale var(--dur-instant) var(--ease-standard),
+      background-color var(--dur-quick) var(--ease-standard);
+  }
+  .today-more:active {
+    transform: none;
+    scale: var(--press-scale);
+    background: color-mix(in oklab, var(--color-ink) 6%, transparent);
+  }
+  @media (hover: hover) {
+    .today-more:hover {
+      background: color-mix(in oklab, var(--color-ink) 6%, transparent);
+    }
+  }
+
+  /* --- Buttons --------------------------------------------------------------------------------- */
+  .btn {
+    transition:
+      transform var(--dur-instant) var(--ease-standard),
+      box-shadow var(--dur-standard) var(--ease-out),
+      background-color var(--dur-quick) var(--ease-standard),
+      filter var(--dur-quick) var(--ease-standard);
+  }
+  .btn-primary {
+    background: linear-gradient(
+      to bottom,
+      color-mix(in oklab, var(--color-sheen) var(--sheen-button), var(--color-accent-fill)),
+      var(--color-accent-fill)
+    );
+    box-shadow: var(--shadow-accent);
+  }
+  .btn-primary:active:not(:disabled) {
+    box-shadow: var(--shadow-1);
+  }
+  .btn-primary:disabled:not([aria-busy='true']) {
+    box-shadow: none;
+  }
+  /* Controls that hold their place (secondary buttons, the chosen segment) catch the light on their
+     top edge rather than casting a shadow: only one thing per screen is lifted this high. */
+  .btn-secondary {
+    background: color-mix(in oklab, var(--color-surface) var(--glass-button), transparent);
+    box-shadow:
+      inset 0 0 0 var(--hairline) var(--color-rule-strong),
+      inset 0 var(--hairline) 0 0 var(--color-glass-edge);
+  }
+  @media (hover: hover) {
+    .btn-primary:hover:not(:disabled) {
+      box-shadow: var(--shadow-accent), var(--shadow-2);
+    }
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--color-surface);
+    }
+  }
+
+  /* --- Fields: a glow around the one in use. ------------------------------------------------ */
+  .field-input {
+    transition: box-shadow var(--dur-quick) var(--ease-standard);
+  }
+  .field-input:focus-visible,
+  .field-input[data-force='focus'] {
+    box-shadow:
+      inset 0 0 0 var(--hairline) var(--color-rule-strong),
+      0 0 0 calc(var(--focus-ring) + var(--focus-offset) + var(--space-1))
+        color-mix(in oklab, var(--color-focus) 16%, transparent);
+  }
+  .field-input[aria-invalid='true'] {
+    box-shadow: inset 0 0 0 var(--focus-ring) var(--color-ink);
+  }
+  .segment {
+    transition:
+      background-color var(--dur-quick) var(--ease-standard),
+      box-shadow var(--dur-quick) var(--ease-standard),
+      color var(--dur-quick) var(--ease-standard);
+  }
+  .segment:has(> .segment-input:checked) {
+    box-shadow:
+      inset 0 0 0 var(--hairline) var(--color-rule-strong),
+      inset 0 var(--hairline) 0 0 var(--color-glass-edge);
+  }
+
+  /* --- Glass: what floats over the page lets it show through, blurred. ----------------------- */
+  .tabbar,
+  .snackbar {
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  }
+
+  /* The tab bar floats: a glass pill above the home indicator, its current tab marked by a light
+     that slides from tab to tab. */
+  .client-shell {
+    padding-block-end: calc(var(--tabbar-foot) + var(--space-3));
+  }
+  /* Whatever is scrolled to (a focused control, a field the keyboard reaches) lands above the bar,
+     never under it. */
+  :root:has(.client-shell > .tabbar) {
+    scroll-padding-block-end: calc(var(--tabbar-foot) + var(--space-3));
+  }
+  /* Content slides under the bar into the page's colour, never showing in the gap beneath it. */
+  .client-shell:has(> .tabbar)::after {
+    content: '';
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: var(--z-fade);
+    block-size: calc(var(--tabbar-foot) + var(--space-3));
+    background: linear-gradient(to top, var(--color-bg) var(--fade-solid), transparent);
+    pointer-events: none;
+  }
+  .tabbar {
+    inset-inline: var(--space-3);
+    inset-block-end: max(var(--space-3), env(safe-area-inset-bottom));
+    z-index: var(--z-snackbar);
+    max-inline-size: var(--measure);
+    margin-inline: auto;
+    padding: var(--space-2) var(--space-1);
+    border: var(--hairline) solid var(--color-glass-edge);
+    border-radius: var(--radius-sheet);
+    background: var(--color-glass);
+    box-shadow: var(--shadow-bar);
+    container-type: inline-size;
+    --tab-index: 0;
+    --tab-dir: 1;
+  }
+  .tabbar:dir(rtl) {
+    --tab-dir: -1;
+  }
+  .tabbar:has(> .tab:nth-child(2)[aria-current='page']) {
+    --tab-index: 1;
+  }
+  .tabbar:has(> .tab:nth-child(3)[aria-current='page']) {
+    --tab-index: 2;
+  }
+  .tabbar:has(> .tab:nth-child(4)[aria-current='page']) {
+    --tab-index: 3;
+  }
+  .tabbar::before {
+    content: '';
+    position: absolute;
+    /* Centred on the glyph: the tab's content (glyph, gap, caption) is centred in the tab. */
+    inset-block-start: calc(
+      var(--space-2) +
+        (max(var(--tab-bar), var(--tap-min)) - var(--glyph) - var(--space-1) - var(--leading-caption)) / 2 +
+        (var(--glyph) - var(--tab-pill-h)) / 2
+    );
+    inset-inline-start: calc(var(--space-1) + 12.5cqi - var(--tab-pill-w) / 2);
+    inline-size: var(--tab-pill-w);
+    block-size: var(--tab-pill-h);
+    border-radius: var(--radius-pill);
+    background: color-mix(in oklab, var(--color-accent) var(--tab-pill-mix), var(--color-surface));
+    box-shadow:
+      inset 0 0 0 var(--hairline) color-mix(in oklab, var(--color-accent) var(--tab-pill-edge), transparent),
+      0 0 var(--space-4) 0 color-mix(in oklab, var(--color-warm) var(--tab-pill-glow), transparent);
+    translate: calc(var(--tab-dir) * var(--tab-index) * 25cqi) 0;
+    transition: translate var(--dur-gentle) var(--ease-spring);
+    pointer-events: none;
+  }
+  .tabbar:not(:has(> [aria-current='page']))::before {
+    opacity: 0;
+  }
+  .tab {
+    position: relative;
+    border-radius: var(--radius-control);
+    transition:
+      color var(--dur-quick) var(--ease-standard),
+      scale var(--dur-instant) var(--ease-standard);
+  }
+  .tab:active {
+    scale: var(--press-scale);
+  }
+  .tab .glyph {
+    transition: translate var(--dur-standard) var(--ease-out);
+  }
+  .tab[aria-current='page'] {
+    font-weight: 600;
+  }
+  .tab[aria-current='page'] .glyph {
+    color: var(--color-accent);
+  }
+  .snackbar-slot {
+    inset-block-end: calc(var(--tabbar-foot) + var(--space-3));
+  }
+  :root:has(.snackbar-slot:not(.update-slot) > .snackbar) .update-slot {
+    inset-block-end: calc(var(--tabbar-foot) + var(--space-3) + var(--tap-min) + 3 * var(--space-2));
+  }
+  :root:not(:has(.tabbar)) .snackbar-slot {
+    inset-block-end: calc(env(safe-area-inset-bottom) + var(--space-6));
+  }
+
+  .snackbar {
+    border-radius: var(--radius-sheet);
+    background: var(--color-glass-snackbar);
+    box-shadow:
+      inset 0 0 0 var(--hairline) color-mix(in oklab, var(--color-snackbar-ink) 12%, transparent),
+      var(--shadow-3);
+    animation: snackbar-in var(--dur-standard) var(--ease-out);
+  }
+
+  /* Sheets: the raised surface over a dimmed page, rising on Vaul's spring. Solid, not glass: a
+     blur redrawn under a sliding sheet made it rise in fits on slower phones. */
+  .sheet {
+    border-block-start: var(--hairline) solid var(--color-glass-edge);
+  }
+  .mood {
+    transition:
+      scale var(--dur-instant) var(--ease-standard),
+      background-color var(--dur-quick) var(--ease-standard),
+      box-shadow var(--dur-quick) var(--ease-standard);
+  }
+  .mood:active {
+    transform: none;
+    scale: var(--press-scale);
+  }
+  .mood[aria-pressed='true'] {
+    background: var(--color-surface);
+    box-shadow:
+      inset 0 0 0 var(--hairline) var(--color-accent),
+      var(--shadow-2);
+  }
+  .mood[aria-pressed='true'] .glyph {
+    animation: bloom var(--dur-bloom) var(--ease-bloom);
+  }
+
+  /* Without backdrop blur, glass is the solid surface it stands for. */
+  @supports not ((backdrop-filter: none) or (-webkit-backdrop-filter: none)) {
+    .tabbar {
+      background: var(--color-surface);
+    }
+    .snackbar {
+      background: var(--color-snackbar);
+    }
+  }
+
+  /* Asked for less transparency: glass is solid, with nothing blurred behind it. */
+  @media (prefers-reduced-transparency: reduce) {
+    .tabbar,
+    .btn-secondary {
+      background: var(--color-surface);
+    }
+    .join-step,
+    .welcome-step {
+      background: var(--color-surface-raised);
+    }
+    .snackbar {
+      background: var(--color-snackbar);
+    }
+    .tabbar,
+    .snackbar {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+  /* Forced colours (Windows contrast themes): glass is the system's opaque canvas. */
+  @media (forced-colors: active) {
+    .tabbar,
+    .coach-bar,
+    .snackbar,
+    .join-step,
+    .welcome-step,
+    .btn-secondary {
+      background: Canvas;
+    }
+    .tabbar,
+    .snackbar {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+    body {
+      background-image: none;
+    }
+    .client-shell::after {
+      display: none;
+    }
+  }
+
+  /* --- Skeletons shimmer: a band of light passing over the brand-tone blocks. ----------------- */
+  .skeleton-block {
+    background: linear-gradient(
+        100deg,
+        transparent 30%,
+        color-mix(in oklab, var(--color-sheen) var(--shimmer-mix), transparent) 50%,
+        transparent 70%
+      )
+      var(--color-rule);
+    background-size: 250% 100%;
+    animation: shimmer var(--dur-shimmer) var(--ease-breath) infinite;
+  }
+  @keyframes shimmer {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: -150% 0;
+    }
+  }
+
+  /* --- The orbit ------------------------------------------------------------------------------ */
+  /* Today's ring draws itself in, clockwise from 12 o'clock, on a soft light of its own; each
+     point (and its arc, and its halo) lights as the drawing passes it. */
+  .today-orbit {
+    position: relative;
+  }
+  .today-orbit::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset-block-start: calc(var(--orbit-day) / 2);
+    inset-inline-start: 50%;
+    inline-size: var(--glow-orbit-size);
+    aspect-ratio: 1;
+    max-inline-size: calc(var(--orbit-day) * var(--glow-orbit-max));
+    translate: -50% -50%;
+    border-radius: 50%;
+    /* Gone before the points line under the ring, so nothing written sits on it. */
+    background: radial-gradient(closest-side, var(--glow-orbit), transparent var(--glow-orbit-stop));
+    /* It arrives once, with the ring, and swells as a practice lights; in between it holds still
+       (an idle loop would keep the page redrawing). Opacity and scale only. */
+    animation: glow-in var(--dur-draw) var(--ease-out) backwards;
+    pointer-events: none;
+  }
+  .today-orbit:has([data-just-lit])::before {
+    animation:
+      glow-in var(--dur-draw) var(--ease-out) backwards,
+      glow-swell var(--dur-bloom) var(--ease-standard);
+  }
+  @keyframes glow-in {
+    from {
+      opacity: 0;
+      scale: var(--ring-in-scale);
+    }
+  }
+  @keyframes glow-swell {
+    45% {
+      scale: var(--glow-swell);
+    }
+  }
+  .orbit-day .orbit-track {
+    rotate: -90deg;
+    transform-box: fill-box;
+    transform-origin: center;
+    stroke-dasharray: 100;
+    animation: track-draw var(--dur-draw) var(--ease-standard) var(--enter-stagger) backwards;
+  }
+  @keyframes track-draw {
+    from {
+      stroke-dashoffset: 100;
+    }
+  }
+  /* Each arc, point and halo fades in as the drawing reaches it (--at: how far round, 0–1). */
+  .orbit-day :is(.orbit-fill, .orbit-dot) {
+    animation: fade-in var(--dur-quick) var(--ease-standard)
+      calc(var(--enter-stagger) + var(--at, 0) * var(--dur-draw)) backwards;
+  }
+  .orbit-day .orbit-wash {
+    animation: fade-in var(--dur-draw) var(--ease-standard) var(--dur-standard) backwards;
+  }
+  .orbit-day .orbit-fill {
+    filter: drop-shadow(
+      0 0 var(--orbit-point) color-mix(in oklab, var(--color-warm) var(--fill-glow-mix), transparent)
+    );
+  }
+  .orbit-point,
+  .orbit-halo,
+  .orbit-ripple {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  /* Only a fresh tick blooms and ripples (data-just-lit, src/ui/useJustLit.ts): a point already
+     lit when the orbit mounts just fades in with the drawing. Nothing loops on the SVG, which would
+     cost style and layout work on every frame. */
+  .orbit-day .orbit-point[data-just-lit],
+  .orbit-mini .orbit-point[data-just-lit] {
+    animation: bloom var(--dur-bloom) var(--ease-bloom) var(--dur-instant) backwards;
+  }
+  .orbit-day .orbit-halo[data-just-lit] {
+    animation: halo-bloom var(--dur-bloom) var(--ease-out) var(--dur-instant) backwards;
+  }
+  .orbit-ripple {
+    fill: none;
+    stroke: var(--color-warm);
+    stroke-width: var(--orbit-sw);
+    opacity: 0;
+  }
+  .orbit-day .orbit-ripple[data-just-lit] {
+    animation: ripple var(--dur-ripple) var(--ease-out) var(--dur-instant);
+  }
+  /* The halo swells past its resting size, never to a solid disc. */
+  @keyframes halo-bloom {
+    from {
+      scale: var(--halo-bloom-from);
+      opacity: 0;
+    }
+    45% {
+      scale: var(--bloom-scale);
+      opacity: calc(var(--halo-opacity) * var(--halo-peak));
+    }
+  }
+  @keyframes ripple {
+    from {
+      scale: 1;
+      opacity: var(--ripple-opacity);
+    }
+    to {
+      scale: var(--ripple-scale);
+      opacity: 0;
+    }
+  }
+  /* Week: the seven rings arrive one after another, turning into place, Monday first. */
+  .orbit-week > * {
+    transform-box: view-box;
+    transform-origin: 50% 50%;
+    animation: ring-in var(--dur-ring) var(--ease-out) backwards;
+  }
+  .orbit-week > :nth-child(2) {
+    animation-delay: var(--ring-stagger);
+  }
+  .orbit-week > :nth-child(3) {
+    animation-delay: calc(2 * var(--ring-stagger));
+  }
+  .orbit-week > :nth-child(4) {
+    animation-delay: calc(3 * var(--ring-stagger));
+  }
+  .orbit-week > :nth-child(5) {
+    animation-delay: calc(4 * var(--ring-stagger));
+  }
+  .orbit-week > :nth-child(6) {
+    animation-delay: calc(5 * var(--ring-stagger));
+  }
+  .orbit-week > :nth-child(7) {
+    animation-delay: calc(6 * var(--ring-stagger));
+  }
+  @keyframes ring-in {
+    from {
+      opacity: 0;
+      transform: scale(var(--ring-in-scale)) rotate(var(--ring-in-turn));
+    }
+  }
+  .week .orbit-week {
+    filter: drop-shadow(0 0 var(--space-6) var(--glow-orbit));
+  }
+  .week-mark[data-cell='done'] {
+    box-shadow:
+      0 0 0 var(--week-halo) color-mix(in oklab, var(--color-warm) var(--warm-halo-mix), transparent),
+      var(--shadow-glow);
+  }
+
+  /* --- Sign-in and onboarding: the atom on its orbits, slowly turning. ------------------------ */
+  .hero {
+    position: relative;
+    display: grid;
+    place-items: center;
+    inline-size: var(--hero-orbit);
+    max-inline-size: 100%;
+    aspect-ratio: 1;
+    justify-self: center;
+    isolation: isolate;
+  }
+  .join > .hero {
+    margin-block-end: calc(-1 * var(--space-4));
+  }
+  /* The light it sits in. */
+  .hero::before {
+    content: '';
+    position: absolute;
+    inset: var(--hero-glow-inset);
+    z-index: -1;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, var(--glow-orbit), transparent);
+    animation: glow-in var(--dur-draw) var(--ease-out) backwards;
+  }
+  .hero-rings {
+    position: absolute;
+    inset: 0;
+    overflow: visible;
+  }
+  .hero-rings > * {
+    transform-box: view-box;
+    transform-origin: 50% 50%;
+  }
+  .hero-track {
+    fill: none;
+    stroke: color-mix(in oklab, var(--color-accent) 50%, var(--color-rule-strong));
+    stroke-width: var(--orbit-sw-day);
+    opacity: var(--hero-track-opacity);
+    animation: ring-in var(--dur-draw) var(--ease-out) backwards;
+  }
+  .hero-track-inner {
+    stroke-dasharray: 1 3;
+    stroke-linecap: round;
+    opacity: var(--hero-track-inner-opacity);
+    animation-delay: var(--ring-stagger);
+  }
+  /* The planets glide into place once, then rest. */
+  .hero-spin {
+    animation:
+      fade-in var(--dur-draw) var(--ease-standard) var(--dur-standard) backwards,
+      settle var(--dur-settle) var(--ease-out) var(--dur-standard) backwards;
+  }
+  .hero-spin-alt {
+    --settle-from: var(--settle-turn-alt);
+    animation:
+      fade-in var(--dur-draw) var(--ease-standard) var(--dur-gentle) backwards,
+      settle var(--dur-settle) var(--ease-out) var(--dur-gentle) backwards;
+  }
+  @keyframes settle {
+    from {
+      rotate: var(--settle-from, var(--settle-turn));
+    }
+  }
+  .hero-planet {
+    fill: var(--color-warm);
+  }
+  .hero-planet-halo {
+    fill: var(--color-warm);
+    opacity: var(--halo-opacity);
+  }
+  .hero-planet-small {
+    fill: var(--color-accent);
+  }
+  .hero-core {
+    position: relative;
+    display: grid;
+    place-items: center;
+    animation: enter var(--dur-enter) var(--ease-out) var(--dur-standard) backwards;
+  }
+  .hero-mark {
+    inline-size: var(--hero-mark);
+    block-size: var(--hero-mark);
+    color: var(--color-accent);
+    filter: drop-shadow(0 0 var(--space-3) var(--glow-orbit));
+  }
+  .join > .brand {
+    justify-content: center;
+  }
+  /* Under the hero the mark is already there: the name alone. */
+  .join > .hero + .brand .brand-mark {
+    display: none;
+  }
+  .welcome-photo {
+    box-shadow: var(--shadow-3);
+    background: var(--color-surface);
+  }
+
+  /* Onboarding's first step sits in the middle of the screen (a longer one still starts at the top:
+     the row grows to fit it). */
+  .welcome:has(.hero) {
+    align-content: stretch;
+    grid-template-rows: 1fr;
+  }
+  .welcome:has(.hero) > .welcome-step {
+    align-self: center;
+  }
+
+  /* The sign-in steps and onboarding questions sit on a card of frosted surface over the light,
+     edged in light. Nothing is blurred behind it (the light it sits on is already soft, so a blur
+     would show nothing) and it casts no shadow: it holds the form rather than being touched, and
+     a large shadow was slow to redraw as each code digit was typed. */
+  .join-step,
+  .welcome-step {
+    padding: var(--space-6) var(--space-4);
+    border: var(--hairline) solid var(--color-glass-edge);
+    border-radius: var(--radius-sheet);
+    background: var(--color-glass-strong);
+  }
+  @media (min-width: 30rem) {
+    .join-step,
+    .welcome-step {
+      padding: var(--space-8);
+    }
+  }
+
+  /* --- Coach: the same system, denser. -------------------------------------------------------- */
+  /* The bar spans the window and stays at the top; its content keeps the page's column. A solid
+     surface edged with a hairline: glass and a shadow on a bar that long pages scroll under were
+     redrawn on every frame of a scroll, and the coach's pages are long. */
+  .coach-bar {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: var(--z-snackbar);
+    max-inline-size: none;
+    padding-block: var(--space-3);
+    padding-inline: max(var(--space-6), calc((100% - var(--coach-max)) / 2 + var(--space-6)));
+    border-block-end: var(--hairline) solid var(--color-surface-edge);
+    background: var(--color-surface);
+  }
+  :root:has(.coach-bar) {
+    scroll-padding-block-start: calc(var(--tap-min) + 2 * var(--space-6));
+  }
+  .coach-main {
+    padding-block-start: var(--space-8);
+  }
+  .coach-nav-link {
+    transition: color var(--dur-quick) var(--ease-standard);
+  }
+  /* Panels: the roster, the invite form, each section of a client's page, the library. */
+  .roster-scroll,
+  .coach-panel,
+  .client .client-section,
+  .library-list {
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+  }
+  .coach-panel,
+  .client .client-section {
+    padding: var(--space-6);
+  }
+  /* On a phone the panels keep the page's full width (the twelve weeks, the invite form): no inset. */
+  @media (width < 40rem) {
+    .coach-panel,
+    .client .client-section {
+      padding-inline: 0;
+      border-radius: 0;
+      background: none;
+    }
+    .coach-panel,
+    .client .client-section {
+      border: none;
+    }
+  }
+  .library-list {
+    padding-inline: var(--space-6);
+  }
+  .library-row:last-child {
+    border-block-end: none;
+  }
+  .roster-table tr > :first-child {
+    padding-inline-start: var(--space-6);
+  }
+  .roster-table tr > :last-child {
+    padding-inline-end: var(--space-6);
+  }
+  .roster-table th[scope='col'] {
+    padding-block-start: var(--space-4);
+  }
+  .roster-table tbody tr:last-child > * {
+    border-block-end: none;
+  }
+  @media (width < 64rem) {
+    .roster-table tr > :first-child {
+      background: var(--color-surface);
+    }
+  }
+  .roster-table tbody tr > * {
+    transition: background-color var(--dur-quick) var(--ease-standard);
+  }
+  @media (hover: hover) {
+    .roster-table tbody tr:hover > * {
+      background: var(--color-bg-alt);
+    }
+    .library-row {
+      transition: background-color var(--dur-quick) var(--ease-standard);
+    }
+  }
+  /* Each row's figures fade in after the table, one row after another. */
+  .roster-table .spark,
+  .roster-flag::before {
+    animation: fade-in var(--dur-gentle) var(--ease-standard) var(--dur-standard) backwards;
+  }
+  .roster-table tbody tr:nth-child(2) .spark {
+    animation-delay: calc(var(--dur-standard) + var(--enter-stagger));
+  }
+  .roster-table tbody tr:nth-child(3) .spark {
+    animation-delay: calc(var(--dur-standard) + 2 * var(--enter-stagger));
+  }
+  .roster-table tbody tr:nth-child(4) .spark {
+    animation-delay: calc(var(--dur-standard) + 3 * var(--enter-stagger));
+  }
+  .roster-table tbody tr:nth-child(n + 5) .spark {
+    animation-delay: calc(var(--dur-standard) + 4 * var(--enter-stagger));
+  }
+  .roster-flag::before {
+    box-shadow: 0 0 var(--space-2) color-mix(in oklab, var(--color-warm) 70%, transparent);
+  }
+  /* The heatmap's rings are the colour of the panel they sit on. */
+  .client .client-section :is(.heat-l1, .heat-l2) {
+    box-shadow:
+      inset 0 0 0 var(--hairline) var(--color-rule-strong),
+      inset 0 0 0 var(--heat-inset) var(--color-surface);
+  }
+  .heat-l3,
+  .heat-key .heat-l3 {
+    box-shadow: 0 0 var(--space-2) calc(-1 * var(--hairline))
+      color-mix(in oklab, var(--color-warm) 60%, transparent);
+  }
+
+  /* --- Reduced motion: no movement; the light stays where it is. ---------------------------- */
+  @media (prefers-reduced-motion: reduce) {
+    @keyframes enter {
+      from {
+        opacity: 1;
+      }
+    }
+    .tabbar::before {
+      transition: opacity var(--dur-quick);
+    }
+  }
 }
 
 /* Printing the brief: the page alone, ink on paper, no app bar or buttons, sections kept whole. */
 @media print {
+  body {
+    background-image: none;
+  }
+  .coach-bar {
+    position: static;
+    background: none;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
   .coach-bar .btn,
   .brief-actions,
   .client-brief-link {
@@ -3392,6 +4328,7 @@
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-property: opacity !important;
     scroll-behavior: auto !important;

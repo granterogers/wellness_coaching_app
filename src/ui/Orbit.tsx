@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import { arcStroke, practiceArcs, ringPoints, weekLayout } from '@/shared/orbit';
+import { useJustLit } from './useJustLit';
 
 /**
  * The orbit (docs/design-direction.md): replaces every progress bar. A day is a ring; each practice
@@ -50,7 +51,10 @@ function Ring({
   const points = ringPoints(total, C, C, r, offset);
   return (
     <g className={today ? 'orbit-today' : undefined}>
-      <circle className="orbit-track" cx={C} cy={C} r={r} />
+      {/* pathLength lets Today's ring draw itself in (app.css, track-draw). */}
+      <circle className="orbit-track" cx={C} cy={C} r={r} pathLength={100} />
+      {/* Each arc ends at its practice's point, so it is whole once the drawing reaches that point
+          (the first practice's arc leads up to 12 o'clock: the end of the turn). */}
       {practiceArcs(total, offset).map((arc, k) => {
         const practice = day.practices[k];
         const stroke = arcStroke(r, arc, practice?.done ?? false);
@@ -66,6 +70,7 @@ function Ring({
             strokeDashoffset={stroke.offset}
             data-done={practice?.done ?? false}
             data-testid="orbit-fill"
+            style={{ '--at': k === 0 ? 1 : k / total } as CSSProperties}
           />
         );
       })}
@@ -73,19 +78,57 @@ function Ring({
         const practice = day.practices[i];
         if (!practice) return null;
         return (
-          <g key={practice.id}>
-            <circle className="orbit-halo" cx={pt.x} cy={pt.y} r={haloR} data-done={practice.done} />
-            <circle
-              className="orbit-point"
-              cx={pt.x}
-              cy={pt.y}
-              r={pointR}
-              data-done={practice.done}
-              data-testid="orbit-point"
-            />
-          </g>
+          <OrbitPoint
+            key={practice.id}
+            x={pt.x}
+            y={pt.y}
+            pointR={pointR}
+            haloR={haloR}
+            done={practice.done}
+            at={i / total}
+          />
         );
       })}
+    </g>
+  );
+}
+
+/**
+ * A practice's point, its halo and the ripple it sends out. `at` (0–1) is how far round the ring it
+ * sits, clockwise from 12 o'clock, so Today's ring can light it as the drawing passes. A fresh tick
+ * marks it `data-just-lit` for its bloom and ripple; a point already done when it mounts only fades in.
+ */
+function OrbitPoint({
+  x,
+  y,
+  pointR,
+  haloR,
+  done,
+  at,
+}: {
+  x: number;
+  y: number;
+  pointR: number;
+  haloR: number;
+  done: boolean;
+  at: number;
+}) {
+  const justLit = useJustLit(done) || undefined;
+  const style = { '--at': at } as CSSProperties;
+  return (
+    <g className="orbit-dot" style={style}>
+      <circle className="orbit-halo" cx={x} cy={y} r={haloR} data-done={done} data-just-lit={justLit} />
+      {/* The warm ring a point sends out as it lights (app.css; Today only). */}
+      <circle className="orbit-ripple" cx={x} cy={y} r={haloR} data-done={done} data-just-lit={justLit} />
+      <circle
+        className="orbit-point"
+        cx={x}
+        cy={y}
+        r={pointR}
+        data-done={done}
+        data-just-lit={justLit}
+        data-testid="orbit-point"
+      />
     </g>
   );
 }

@@ -1581,3 +1581,61 @@ Checked today in `@supabase/auth-js` 2.120.0 (`lib/fetch.js`, `GoTrueClient.js`)
   Its retry is accepted if it comes within `refresh_token_reuse_interval` (10 s, `supabase/config.jsonc`)
   or, per Supabase Auth's reuse rule, while the old token is the active one's direct parent. To confirm
   on staging: cut a refresh after it reaches the server, then let the app refresh again.
+
+## 2026-12-23: Depth & glow (the coach's change to the design direction)
+
+The coach looked at the screens on 2026-12-22 and asked for more: "the interface looks a bit basic
+… I would really like the wow factor integrated: animations, smooth interface, drop shadows,
+transparency … it should look stunning from the off". So the direction gains a layer, **Depth &
+glow**, over "Lab notebook × meditation room" (`docs/design-direction.md`). It lifts these earlier
+rules: the ban on glassmorphism, "cards are flat surfaces on hairlines", "one elevation token",
+"no fills except the orbit's lit points" where depth needs a fill, and the very restrained motion.
+Every other ban stays (no Inter, no purple or blue gradients, no emoji, no confetti, no badges,
+streak flames or leaderboards, no red for a missed practice, no stock imagery, one accent per
+screen).
+
+- **CSS only, no new dependency.** Ambient light, glass, elevation and every animation are CSS
+  (stroke drawing for the orbit, `linear()` springs, `backdrop-filter`); the only script is a small
+  hook (`useJustLit`) that marks a fresh tick so its bloom never replays on a remount. The sign-in hero is a
+  small SVG component (`src/ui/HeroOrbit.tsx`) in the lazy sign-in and onboarding chunks, so the
+  initial client bundle hardly moves.
+- **Contrast stays tested.** Glass is mostly opaque where text sits (86% for bars, 92% for sheets and
+  the sign-in card); the ambient glows are faint (7–10%). `tokens-contrast.test.ts` composites each
+  translucent token over every backdrop it can cover (page, bands, cards, tints, the accent fill, the
+  page under both glows) and checks text at 4.5:1 and the focus ring at 3:1, in both themes.
+- **Text never fades.** An entrance rises into place (`translate` only; an animated blur crashed WebKit);
+  only graphics (the orbit, sparklines, glows) change opacity, so an accessibility scan mid-entrance
+  reads text at full contrast.
+- **Idle costs nothing: no loops.** Every animation ends. The first version looped on the compositor
+  (an ambient drift, Today's light breathing, the next point breathing). Cheap on a phone, but
+  Playwright's WebKit renders in software and redraws the page (and every glass blur over it) on
+  each frame while anything runs: idle Today used a whole core (10 s on one core: 1004 ticks of
+  1000, any single loop alone ≥ 950, even stepped; main 65), the iPhone 15 job passed its 15-minute
+  limit, and a mood button in the feeling sheet never held still long enough for a tap before the
+  sheet's idle close took it away (e2e `headers.spec.ts`). Now the ambient light is still, Today's
+  light arrives once and swells as a practice lights, the sign-in planets glide into place once,
+  entrances take 340 ms (less than a sheet's rise), the snackbar rises without overshoot, and sheets
+  are solid. Idle Today: 198 ticks over the same 10 s, entrances included.
+- **Nothing that can be tapped moves, and nothing covers it.** Only words and graphics rise in;
+  cards and controls are there, still, from their first frame, so a tap never waits for one to
+  settle (an actionability wait of up to 2 s each in the e2e suite); the page scrolls what it
+  focuses above the floating tab bar (`scroll-padding`). A press sinks a card by scale alone, the
+  point's ripple spreads by scale and opacity, and the ring draws in 900 ms: nothing animates a
+  shadow.
+- **Only what is touched casts a shadow.** In Playwright's software-rendered WebKit at the
+  iPhone's 3× scale, large blurred shadows and two-colour borders round rounded corners are
+  repainted slowly on every change: `me.spec.ts` on one core took 88 s against main's 57 with
+  shadowed sections. So Me's sections, the lists and the coach's panels are flat with one
+  hairline, secondary buttons and the chosen segment have an inset top light instead of a shadow,
+  and the ambient light is painted into the page's background (a fixed layer was repainted on
+  every frame of a scroll): 68 s. The sign-in card is frosted surface with no blur or shadow, and
+  the coach bar a solid surface with a hairline. Cards, the primary button, the tab bar and sheets keep their
+  shadows. Giving each surface its own layer (`will-change`) was tried and cost more than it saved
+  there. Nothing loops on the SVG
+  either: a breathing halo cost a style and layout pass on every frame (181 in 3 s, measured with
+  `Performance.getMetrics`), so halos bloom once on a fresh tick and then rest.
+- **Reduced motion:** no movement and no delays; glass and shadows stay
+  (e2e `depth.spec.ts`).
+- **Fallback:** without `backdrop-filter`, with `prefers-reduced-transparency: reduce`, or under
+  forced colours, glass is solid and nothing is blurred behind it (e2e, Chromium only, as only its
+  DevTools protocol can emulate these).
