@@ -68,8 +68,8 @@ export async function blockBackend(page: Page): Promise<string[]> {
 }
 
 /**
- * Answers what Today reads on load (the profile, the live programmes, what's due and the points'
- * history) with an empty day, and the client shell's settings reads (language, theme, consents), for tests about
+ * Answers what Today reads on load (the profile, the live programmes, what's due, the supplements and
+ * the points' history) with an empty day, and the client shell's settings reads (language, theme, consents), for tests about
  * something else that land on Today.
  */
 export async function routeTodayReads(page: Page): Promise<void> {
@@ -81,6 +81,8 @@ export async function routeTodayReads(page: Page): Promise<void> {
   );
   await page.route(`${BACKEND}/rest/v1/programmes*`, answer([]));
   await page.route(`${BACKEND}/rest/v1/rpc/todays_items`, answer([]));
+  // Today's supplements (DECISIONS 2026-12-23): none.
+  await page.route(`${BACKEND}/rest/v1/rpc/supplement_days`, answer([]));
   await page.route(
     `${BACKEND}/rest/v1/client_settings*`,
     answer({ reminders_enabled: true, theme: 'system' }),
