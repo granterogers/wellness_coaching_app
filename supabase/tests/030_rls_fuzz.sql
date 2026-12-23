@@ -105,6 +105,17 @@ insert into public.completions (client_id, programme_item_id, scheduled_for, tz,
    '2025-02-04 08:00Z', gen_random_uuid());
 insert into public.rest_days (client_id, local_date, created_at) values
   ('11111111-1111-4111-8111-000000000103', '2025-02-05', '2025-02-05 07:00Z');
+-- And a supplement C2 recommended Sam then, taken that day: C2 still reads that it was in the plan,
+-- never that it was taken.
+insert into public.practices (id, coach_id, type, title_en, title_es, amount) values
+  ('00000000-0000-4000-8000-0000000030f4', '00000000-0000-4000-8000-0000000030c2', 'supplement', 'Old magnesium',
+   'Magnesio antiguo', '200 mg');
+insert into public.programme_items (id, programme_id, practice_id, cadence, time_of_day, amount, valid_from) values
+  ('00000000-0000-4000-8000-0000000030d5', '00000000-0000-4000-8000-0000000030e3', '00000000-0000-4000-8000-0000000030f4',
+   'daily', 'before_bed', '200 mg', '2025-01-06');
+insert into public.completions (client_id, programme_item_id, scheduled_for, tz, status, completed_at, client_generated_id) values
+  ('11111111-1111-4111-8111-000000000103', '00000000-0000-4000-8000-0000000030d5', '2025-02-04', 'UTC', 'done',
+   '2025-02-04 22:00Z', gen_random_uuid());
 -- A draft programme of C1's for B0 with no ticks, and a practice nobody uses: what the coach may
 -- delete (ticks keep items, programmes and practices in use).
 insert into public.practices (id, coach_id, type, title_en, title_es, duration_min) values
@@ -508,8 +519,8 @@ begin
   end if;
 end $$;
 
--- The read RPCs about another client, as `a`: rows, rows, active days, days of a year, and
--- (clients only) whether the export names them.
+-- The read RPCs about another client, as `a`: rows, rows, active days, days of a year, supplement
+-- rows, and (clients only) whether the export names them.
 create function pg_temp.rpc_reads(a fuzz_actor, aal text, other uuid) returns text language plpgsql as $$
 declare outcome text;
 begin
@@ -521,6 +532,7 @@ begin
       (select count(*) from public.consistency(other, current_date - 27, current_date)
         where practised_days > 0 or scheduled_days > 0),
       (select count(*) from public.progress_days(other, current_date - 365, current_date)),
+      (select count(*) from public.supplement_days(other, current_date - 6, current_date)),
       case when a.kind = 'client' then (select public.export_my_data()::text like '%' || other || '%')::text end);
     raise exception using errcode = 'FZ003', message = outcome;
   exception
@@ -911,6 +923,10 @@ create function pg_temp.summary_want(a fuzz_actor, client uuid) returns jsonb la
                  else 'created_at' end)::timestamptz as at) x
               where rel in ('public.completions', 'public.feedback', 'public.voice_notes', 'public.rest_days',
                             'public.reflections')
+                -- a supplement taken is not activity (DECISIONS 2026-12-23)
+                and not (rel = 'public.completions' and exists (
+                      select 1 from public.programme_items i join public.practices pr on pr.id = i.practice_id
+                       where i.id = (row_data ->> 'programme_item_id')::uuid and pr.type = 'supplement'))
                 and (at at time zone win.tz)::date >= win.today - 28),
     'moods', (select count(*) from win, seen fb join seen tick on tick.rel = 'public.completions'
                 and tick.row_data ->> 'id' = fb.row_data ->> 'completion_id'
@@ -1050,7 +1066,7 @@ select is(
 select is(
   (select array_agg(format('%s %s on %s: %s', kind, actor, other, outcome) order by actor)
      from fuzz_rpc where what = 'read'
-      and outcome not in (case when kind = 'client' then '0 0 0 0 false' else '0 0 0 0' end, 'refused 42501')),
+      and outcome not in (case when kind = 'client' then '0 0 0 0 0 false' else '0 0 0 0 0' end, 'refused 42501')),
   null, 'read RPCs say nothing about a client to anyone else, and export_my_data names nobody else');
 select is(
   (select array_agg(format('%s %s (%s) %s on %s', kind, actor, aal, what, other) order by what, actor)
@@ -1088,7 +1104,7 @@ select set_eq(
   $$ select p.proname::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'public' and (has_function_privilege('authenticated', p.oid, 'execute')
                                       or has_function_privilege('anon', p.oid, 'execute')) $$,
-  array['todays_items', 'week_items', 'consistency', 'progress_days', 'export_my_data', 'set_client_status',
+  array['todays_items', 'week_items', 'consistency', 'progress_days', 'supplement_days', 'export_my_data', 'set_client_status',
         'set_rest_allowance', 'set_game_settings', 'mark_health_seen', 'mark_voice_note_heard', 'voice_note_to_play',
         'record_completion', 'revise_programme_item', 'end_programme_item', 'start_programme', -- fuzzed here
         'activate_my_membership', 'my_account', 'keepalive', 'invite_client', -- caller-only: 012, 022, 015
@@ -1154,7 +1170,8 @@ begin
      where exists (select 1 from public.week_items(c, '2025-02-01', '2025-02-10') w where w.status is not null or w.rest_day)
         or exists (select 1 from public.todays_items(c, '2025-02-04') t where t.status is not null or t.rest_day)
         or exists (select 1 from public.progress_days(c, '2025-01-01', '2025-03-31'))
-        or exists (select 1 from public.consistency(c, '2025-02-01', '2025-02-10') k where k.practised_days > 0);
+        or exists (select 1 from public.consistency(c, '2025-02-01', '2025-02-10') k where k.practised_days > 0)
+        or exists (select 1 from public.supplement_days(c, '2025-02-01', '2025-02-10') s where s.taken is not null);
     raise exception using errcode = 'FZ007', message = coalesce(said, '');
   exception
     when sqlstate 'FZ007' then said := nullif(sqlerrm, '');
