@@ -127,9 +127,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       the guards' 23514, which also covers coaching having ended; other), and Today says so in the
       snackbar in place of that write's undo offer (an offer about something else, such as a held
       "not done yet", is never cut short: the reason waits for it to end; a refused tick takes its
-      feeling sheet with it). While logging is closed (consent withdrawn, or a refusal said so)
-      Today offers nothing new: cards can't be ticked and a quiet line replaces the rest-day
-      button; `src/client/refused.ts`, e2e `refused-writes.spec.ts`
+      feeling sheet with it; a reason left waiting over two minutes is dropped). While logging is
+      closed (consent withdrawn, or a refusal said so) Today offers nothing new: cards stay
+      focusable but `aria-disabled`, described by a quiet line that replaces the rest-day button
+      (pointing to Me when it's the consent), and the details sheet shows that line in place of
+      its ways to log; `src/client/refused.ts`, e2e `refused-writes.spec.ts`
 - [ ] Refused writes are explained only in the tab whose replay sent them
 - [ ] Today: offline, "not done yet" on a tick that never reached the server removes the unsent
       tick and its unsent feeling; Undo puts the tick back but not the feeling

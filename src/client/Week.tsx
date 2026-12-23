@@ -144,9 +144,12 @@ function WeekLoaded({ data, onWriting }: { data: WeekData; onWriting: (writing: 
       setKept(keptReflection);
     }
     // The form is going: focus in it (or just dropped from it) would be lost, so it moves to the
-    // heading.
+    // heading. Only when the form was showing (not the closed note's link to Me).
     const active = document.activeElement;
-    if (slot.current?.contains(active) || ((!active || active === document.body) && focusDropped.current))
+    const dropped = focusDropped.current;
+    focusDropped.current = false;
+    if (closed || !reflectionOpen(data.today)) return;
+    if (slot.current?.contains(active) || ((!active || active === document.body) && dropped))
       requestAnimationFrame(() => {
         heading.current?.focus();
       });

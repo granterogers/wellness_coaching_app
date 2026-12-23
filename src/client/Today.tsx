@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { webHaptics } from '@/adapters/haptics';
 import { canRecord } from '@/adapters/recording';
 import type { QueuedWrite, TickStatus } from '@/shared/queue';
@@ -24,7 +25,7 @@ import { cancel, hold, save, useToday, useWaitingWrites, type TodayData } from '
 import { savedGlow } from './points/glow';
 import { useNow } from './useNow';
 import { useMe } from './me/data';
-import { REFUSED_COPY, useLoggingClosed, useRefused } from './refused';
+import { REFUSAL_TTL_MS, REFUSED_COPY, useLoggingClosed, useRefused } from './refused';
 
 // The sheets (and Vaul) load after the first paint, so they stay out of the initial bundle.
 const FeelSheet = lazy(() => import('./today/FeelSheet').then((m) => ({ default: m.FeelSheet })));
@@ -140,14 +141,42 @@ function TodayLoaded({
   const [feelFor, setFeelFor] = useState<{ itemId: string; day: LocalDate } | null>(null);
   const [details, setDetails] = useState<string | null>(null);
   const [undo, setUndo] = useState<Undo | null>(null);
-  /** A refusal's reason waiting for an unrelated undo offer to end (it never cuts one short). */
-  const [later, setLater] = useState<string | null>(null);
+  /**
+   * A refusal's reason waiting for an unrelated undo offer to end (it never cuts one short), and
+   * when it was refused: one that waited past REFUSAL_TTL_MS is dropped, as it would lack context.
+   */
+  const [later, setLater] = useState<{ message: string; at: number } | null>(null);
   if (undo === null && later !== null) {
     setLater(null);
-    setUndo({ message: later, write: null });
+    setUndo({ message: later.message, write: null });
   }
+  useEffect(() => {
+    if (!later) return;
+    const timer = setTimeout(
+      () => {
+        setLater(null);
+      },
+      Math.max(0, later.at + REFUSAL_TTL_MS - Date.now()),
+    );
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [later]);
   // Logging closed (consent withdrawn, or a refusal said so): nothing new is offered.
-  const closed = useLoggingClosed() !== null;
+  const closedCause = useLoggingClosed();
+  const closed = closedCause !== null;
+  const closedId = useId();
+  /** Why nothing new is offered, with the way back to Me when it's the consent. */
+  const closedNote = (id?: string) =>
+    closedCause && (
+      <p id={id} className="field-hint today-closed">
+        {closedCause === 'consent' ? (
+          <Trans i18nKey="today.paused" components={{ me: <Link to="/me" /> }} />
+        ) : (
+          t('today.closed')
+        )}
+      </p>
+    );
   const [holdUndo, setHoldUndo] = useState(false);
   const sheetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** The tick whose feeling sheet is about to rise. */
@@ -252,7 +281,7 @@ function TodayLoaded({
     const message = t(REFUSED_COPY[reason]);
     const current = undoRef.current;
     if (current && (current.write || current.held) && current.about !== aboutOf(write)) {
-      setLater(message);
+      setLater({ message, at: Date.now() });
       return;
     }
     offerUndo({ message, write: null });
@@ -431,7 +460,7 @@ function TodayLoaded({
           <p className="state-body">{t('today.restBody')}</p>
           {view.restQueued && <p className="today-queued">{t('ui.queued')}</p>}
           {closed ? (
-            <p className="field-hint">{t('today.closed')}</p>
+            closedNote()
           ) : (
             <Button
               variant="secondary"
@@ -465,7 +494,8 @@ function TodayLoaded({
                     done={card.status !== null}
                     queued={card.queued}
                     queuedLabel={t('ui.queued')}
-                    disabled={closed}
+                    unavailable={closed}
+                    describedBy={closed ? closedId : undefined}
                     onToggle={() => {
                       if (card.status === null) tick(card, 'done');
                       else untick(card);
@@ -490,7 +520,7 @@ function TodayLoaded({
             })}
           </ul>
           {closed ? (
-            <p className="field-hint">{t('today.closed')}</p>
+            closedNote(closedId)
           ) : (
             <Button
               variant="quiet"
@@ -542,6 +572,7 @@ function TodayLoaded({
 
           <PracticeSheet
             card={detailsCard}
+            closedNote={closedNote()}
             onClose={() => {
               setDetails(null);
             }}

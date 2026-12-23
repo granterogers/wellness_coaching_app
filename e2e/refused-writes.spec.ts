@@ -95,7 +95,15 @@ async function routeToday(
     `${BACKEND}/rest/v1/client_settings*`,
     json(200, { reminders_enabled: true, theme: 'system' }),
   );
-  await page.route(`${BACKEND}/rest/v1/current_consents*`, json(200, consents(healthGranted)));
+  let given = consents(healthGranted);
+  await page.route(`${BACKEND}/rest/v1/current_consents*`, (route) => json(200, given)(route));
+  // Giving consent in Me.
+  await page.route(`${BACKEND}/rest/v1/consents*`, async (route) => {
+    const body = route.request().postDataJSON() as { kind: string; granted: boolean };
+    if (body.kind === 'health_data') given = consents(body.granted);
+    await route.fulfill({ status: 201 });
+  });
+  await page.route(`${BACKEND}/rest/v1/rpc/my_calendar_feed*`, json(200, null));
   return { today, sent };
 }
 
@@ -103,6 +111,7 @@ const card = (page: Page, name: RegExp | string) =>
   page.getByRole('button', { name, exact: false }).filter({ has: page.locator('.practice-title') });
 
 const CLOSED_EN = 'You can’t add anything new right now.';
+const PAUSED_EN = 'Ticks are paused while health-data sharing is off. You can share it again in Me.';
 
 test.describe('Refused writes on Today', () => {
   test.beforeEach(async ({ page }) => {
@@ -144,9 +153,17 @@ test.describe('Refused writes on Today', () => {
     await expect(page.getByRole('img', { name: '0 of 1 practice done today' })).toBeVisible();
     // The feeling sheet doesn't stay up for a tick that didn't land.
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    // Logging is closed now: the card can't be ticked and there's no rest day to take.
-    await expect(card(page, /Box breathing/)).toBeDisabled();
+    // Logging is closed now: the card can't be ticked (it keeps focus and says why) and there's no
+    // rest day to take.
+    const box = card(page, /Box breathing/);
+    await expect(box).toHaveAttribute('aria-disabled', 'true');
+    await expect(box).toHaveAccessibleDescription(CLOSED_EN);
     await expect(page.getByText(CLOSED_EN)).toBeVisible();
+    // Still focusable (in the tab order), and a tap does nothing.
+    await box.focus();
+    await expect(box).toBeFocused();
+    await box.click({ force: true });
+    await expect(page.getByRole('img', { name: '0 of 1 practice done today' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Take a rest day' })).toHaveCount(0);
     expect(sent.ticks).toBe(1);
   });
@@ -164,7 +181,7 @@ test.describe('Refused writes on Today', () => {
     ).toBeVisible();
     await expect(page.getByRole('img', { name: '0 of 1 practice done today' })).toBeVisible();
     // Not a closed log: the practice can still be ticked.
-    await expect(card(page, /Box breathing/)).toBeEnabled();
+    await expect(card(page, /Box breathing/)).not.toHaveAttribute('aria-disabled', 'true');
   });
 
   test('a refusal never cuts short the undo of a held "not done yet"; it waits for the offer to end', async ({
@@ -221,13 +238,90 @@ test.describe('Refused writes on Today', () => {
     expect(sent.unticks).toBe(0);
   });
 
-  test('while the health-data consent is withdrawn, nothing new is offered', async ({ page }) => {
+  test('a waiting reason shows once the unrelated offer runs out on its own', async ({ page }) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let refused = false;
+    const today = isoDay(new Date());
+    const { sent } = await routeToday(page, {
+      items: [
+        { ...practice, status: 'done' },
+        {
+          ...practice,
+          item_id: 'b',
+          practice_id: 'pr-b',
+          title_en: 'Sun salutation',
+          type: 'yoga',
+          sort_order: 2,
+        },
+      ],
+      ticks: async (route) => {
+        await held;
+        await NOT_IN_PROGRAMME(today)(route);
+        refused = true;
+      },
+    });
+    await page.goto('/today');
+    await card(page, /Sun salutation/).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await card(page, /Box breathing/).click();
+    const notDone = page.getByRole('status').filter({ hasText: 'Marked as not done' });
+    await expect(notDone).toBeVisible();
+    release();
+    await expect.poll(() => refused).toBe(true);
+
+    // The offer ends by itself (5 s): the held untick goes, then the reason shows.
+    const reason = page.getByRole('status').filter({
+      hasText: 'This practice isn’t in your programme any more, so it wasn’t saved.',
+    });
+    await expect(reason).toBeVisible({ timeout: 10_000 });
+    await expect(notDone).toHaveCount(0);
+    await expect.poll(() => sent.unticks).toBe(1);
+  });
+
+  test('while the health-data consent is withdrawn, nothing new is offered, in the list or the details', async ({
+    page,
+  }) => {
     const { sent } = await routeToday(page, { healthGranted: false });
     await page.goto('/today');
-    await expect(page.getByText(CLOSED_EN)).toBeVisible();
-    await expect(card(page, /Box breathing/)).toBeDisabled();
+    await expect(page.getByText(PAUSED_EN)).toBeVisible();
+    await expect(page.getByRole('main').getByRole('link', { name: 'Me' })).toHaveAttribute('href', '/me');
+    const box = card(page, /Box breathing/);
+    await expect(box).toHaveAttribute('aria-disabled', 'true');
+    await expect(box).toHaveAccessibleDescription(PAUSED_EN);
     await expect(page.getByRole('button', { name: 'Take a rest day' })).toHaveCount(0);
+
+    // The details still show how to do it, with the same line in place of the ways to log it.
+    await page.getByRole('button', { name: 'About Box breathing' }).click();
+    const sheet = page.getByRole('dialog');
+    await expect(sheet.getByText('Breathe in for four, hold for four.')).toBeVisible();
+    await expect(sheet.getByText(PAUSED_EN)).toBeVisible();
+    await expect(sheet.getByRole('button', { name: 'Mark as done' })).toHaveCount(0);
+    await expect(sheet.getByRole('button', { name: 'Mark as partly done' })).toHaveCount(0);
+    await sheet.getByRole('button', { name: 'Close' }).click();
     expect(sent.ticks + sent.rests).toBe(0);
+  });
+
+  test('giving the health-data consent again in Me opens ticks again', async ({ page }) => {
+    const { sent } = await routeToday(page, { healthGranted: false });
+    await page.goto('/today');
+    await page.getByRole('main').getByRole('link', { name: 'Me' }).click();
+    const health = page.getByRole('listitem', { name: 'Your practice and how it felt' });
+    await health.getByRole('button', { name: 'Give consent' }).click();
+    await expect(health).toContainText('Given on');
+
+    await page.getByRole('navigation').getByRole('link', { name: 'Today' }).click();
+    const box = card(page, /Box breathing/);
+    await expect(box).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByText(PAUSED_EN)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Take a rest day' })).toBeVisible();
+    await box.click();
+    await expect(page.getByRole('img', { name: '1 of 1 practice done today' })).toBeVisible();
+    await expect.poll(() => sent.ticks).toBe(1);
   });
 
   test.describe('in Spanish', () => {
@@ -246,10 +340,17 @@ test.describe('Refused writes on Today', () => {
       await expect(page.getByRole('button', { name: 'Tomar un día de descanso' })).toBeVisible();
     });
 
-    test('while the health-data consent is withdrawn, says nothing new can be added', async ({ page }) => {
+    test('while the health-data consent is withdrawn, says ticks are paused and where to share again', async ({
+      page,
+    }) => {
       await routeToday(page, { healthGranted: false });
       await page.goto('/today');
-      await expect(page.getByText('Ahora mismo no puedes anotar nada nuevo.')).toBeVisible();
+      await expect(
+        page.getByText(
+          'Las marcas están en pausa mientras no compartes tus datos de salud. Puedes volver a compartirlos en Yo.',
+        ),
+      ).toBeVisible();
+      await expect(page.getByRole('main').getByRole('link', { name: 'Yo' })).toHaveAttribute('href', '/me');
     });
   });
 });
@@ -347,7 +448,7 @@ test.describe('Refused writes on Week', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Your week' })).toBeVisible();
     await expect(
       page.getByText(
-        'Reflections are paused while health-data sharing is off. You can turn it back on in Me.',
+        'Reflections are paused while health-data sharing is off. You can share it again in Me.',
       ),
     ).toBeVisible();
     await expect(page.getByRole('main').getByRole('link', { name: 'Me' })).toHaveAttribute('href', '/me');
@@ -383,7 +484,7 @@ test.describe('Refused writes on Week', () => {
       await page.goto('/week');
       await expect(
         page.getByText(
-          'Las reflexiones están en pausa mientras no compartes tus datos de salud. Puedes volver a activarlo en Yo.',
+          'Las reflexiones están en pausa mientras no compartes tus datos de salud. Puedes volver a compartirlos en Yo.',
         ),
       ).toBeVisible();
       await expect(page.getByRole('main').getByRole('link', { name: 'Yo' })).toHaveAttribute('href', '/me');

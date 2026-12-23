@@ -23,6 +23,8 @@ export function PracticeCard({
   queued = false,
   queuedLabel,
   disabled,
+  unavailable = false,
+  describedBy,
   force,
   onToggle,
   onLongPress,
@@ -34,6 +36,12 @@ export function PracticeCard({
   queued?: boolean;
   queuedLabel?: string;
   disabled?: boolean;
+  /**
+   * Can't be logged now (logging closed): shown as disabled but kept focusable, with the reason
+   * as its description (`describedBy`), so focus and the tab order stay. The caller ignores taps.
+   */
+  unavailable?: boolean;
+  describedBy?: string | undefined;
   force?: 'hover' | 'pressed' | 'focus';
   onToggle?: () => void;
   onLongPress?: () => void;
@@ -78,7 +86,8 @@ export function PracticeCard({
       className="practice"
       style={{ background: `var(--tint-${PRACTICE_TINT[type]})` }}
       aria-pressed={done}
-      aria-describedby={showQueued ? queuedId : undefined}
+      aria-describedby={[showQueued ? queuedId : null, describedBy].filter(Boolean).join(' ') || undefined}
+      aria-disabled={unavailable || undefined}
       disabled={disabled}
       data-force={force}
       {...press}

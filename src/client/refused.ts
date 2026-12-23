@@ -72,7 +72,8 @@ queryClient.getQueryCache().subscribe((event) => {
   if (scope !== 'client' || name !== 'me' || typeof userId !== 'string' || userId !== localUserId()) return;
   const data = event.query.state.data as MeData | undefined;
   if (!data) return;
-  noteHealthConsent(data.consents.find((c) => c.kind === 'health_data')?.granted, userId);
+  // Loaded: a consent never answered counts as not given (onboarding's "Later").
+  noteHealthConsent(data.consents.find((c) => c.kind === 'health_data')?.granted ?? false, userId);
 });
 
 onDropped((write, answer, userId) => {

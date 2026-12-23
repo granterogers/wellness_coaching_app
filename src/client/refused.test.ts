@@ -198,6 +198,24 @@ describe('refused writes', () => {
     queryClient.clear();
   });
 
+  it('reopens when the health-data consent is given for the first time after a refusal', async () => {
+    const { result } = renderHook(() => useLoggingClosed());
+    const key = ['client', 'u1', 'me'];
+    await act(async () => {
+      // Loaded, with the consent never answered (onboarding's "Later").
+      queryClient.setQueryData(key, { consents: [] });
+      noteRefused({ write: rest, reason: 'logging-closed', at: Date.now() }, 'u1');
+      await Promise.resolve();
+    });
+    expect(result.current).toBe('refused');
+    await act(async () => {
+      queryClient.setQueryData(key, { consents: [health(true, '2026-12-23T10:00:00Z')] });
+      await Promise.resolve();
+    });
+    expect(result.current).toBeNull();
+    queryClient.clear();
+  });
+
   it('has copy for every reason in both languages', () => {
     const lookup = (dict: unknown, key: string) =>
       key.split('.').reduce<unknown>((d, k) => (d as Record<string, unknown> | undefined)?.[k], dict);
