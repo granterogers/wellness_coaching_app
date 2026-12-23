@@ -60,7 +60,7 @@ export function SupplementLibrary() {
           <UiGlyph name="capsule" />
         </span>
         <span className="library-names">
-          <span className="library-title">{title}</span>
+          <span className="programme-item-title">{title}</span>
           <span className="client-sub">{s.amount}</span>
         </span>
         <span className="library-facts">

@@ -343,7 +343,7 @@ test.describe('the coach’s supplements', () => {
       'page',
     );
     const group = page.getByRole('main');
-    await expect(group.locator('.library-title')).toHaveText(['Magnesium glycinate', 'Vitamin D3']);
+    await expect(group.locator('.programme-item-title')).toHaveText(['Magnesium glycinate', 'Vitamin D3']);
     await group.getByRole('button', { name: 'New supplement' }).click();
     const form = page.getByRole('form', { name: 'New supplement' });
     await expect(form).toContainText('This is guidance, not a prescription.');
@@ -369,7 +369,7 @@ test.describe('the coach’s supplements', () => {
         coach_id: COACH_ID,
       },
     });
-    await expect(group.locator('.library-title')).toContainText(['Omega-3']);
+    await expect(group.locator('.programme-item-title')).toContainText(['Omega-3']);
     await noSeriousAxeViolations(page);
   });
 });
