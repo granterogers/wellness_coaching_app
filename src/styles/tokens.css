@@ -53,7 +53,9 @@
      control outlines keep their contrast where both overlap at full strength. */
   --color-glow-1: #e3a63e1a;
   --color-glow-2: #9db88f14;
-  --color-done-glow: #e3a63e2e; /* a done practice's warm light, from its point */
+  --color-done-glow: #e3a63e2e; /* a done practice's warm light, around its point */
+  --color-corner-glow: #e3a63e2e; /* the warm corner of the next session (none in dark) */
+  --color-well: #e1e5d6; /* a control's well on a card (bg-alt in light, the page in dark) */
   --color-shadow: #1f2a24; /* shadows are tinted ink, never black */
   /* Elevation: soft, layered, warm-tinted. 1 = resting card, 2 = card, 3 = lifted/hero,
      4 = sheets and dialogs. Each carries the light catching its top edge. */
@@ -70,7 +72,8 @@
   --glow-orbit: #e3a63e38; /* the light behind Today's ring (no text sits on it) */
   --glass-blur: 20px;
   --glass-saturate: 170%;
-  --glow-size: 115vmax;
+  /* Capped, so a wide screen doesn't stretch the faint gradient into visible bands. */
+  --glow-size: min(115vmax, 900px);
 
   /* Type */
   --font-display: 'Newsreader', 'Newsreader Fallback', serif;
@@ -158,6 +161,7 @@
   --sheet-handle-h: 4px;
   --sheet-max: 88dvh;
   --overlay-opacity: 40%;
+  --z-fade: 15; /* the fade under the floating tab bar: above the page, below the bar */
   --z-snackbar: 20;
   --z-sheet: 30;
   --spinner: 16px;
@@ -179,7 +183,7 @@
   --glyph-stroke: 1.25px;
   --orbit-stroke: 1.25px;
   --orbit-point: 3px;
-  --orbit-day: 200px;
+  --orbit-day: 184px;
   --orbit-week: 288px;
   --week-col: 32px; /* one day in the Week grid (7 fit beside a title on a 320 px phone) */
   --week-mark: 12px;
@@ -190,7 +194,7 @@
   --orbit-mini: 40px;
   /* Orbit stroke in viewBox units (100 wide) so it renders at --orbit-stroke (1.25) at each size
      above: 1.25 × 100 / size. Change a size and its stroke here together (brand-consistency test). */
-  --orbit-sw-day: calc(1.25 * 100 / 200);
+  --orbit-sw-day: calc(1.25 * 100 / 184);
   --orbit-sw-week: calc(1.25 * 100 / 288);
   --orbit-sw-mini: calc(1.25 * 100 / 40);
 
@@ -280,11 +284,17 @@
     0.99,
     1
   );
-  --lift: -2px; /* a card rising under a pointer */
   --bloom-scale: 1.6;
+  --bloom-from: 0.4; /* a point lighting starts this small */
+  --halo-bloom-from: 0.3;
+  --halo-peak: 1.6; /* the halo's brightest, times its resting opacity: never a solid disc */
   --ripple-scale: 2.8;
-  --halo-breath: 1.28;
+  --ripple-opacity: 0.9;
   --point-breath: 1.18;
+  --breath-dim-at: -0.4; /* Today's light starts at the dimmest point of its breath */
+  --ring-in-scale: 0.86; /* Week's rings turn into place from here */
+  --ring-in-turn: -30deg;
+  --snackbar-from-scale: 0.96;
   --drift-x: 9%;
   --drift-y: 7%;
   --drift-scale: 1.12;
@@ -293,9 +303,26 @@
   --hero-orbit: 220px;
   --hero-mark: 76px;
   --glow-orbit-size: 150%;
+  --glow-orbit-max: 1.6; /* times the ring */
+  --glow-orbit-stop: 72%; /* gone before the points line under the ring */
+  --hero-glow-inset: -20%;
+  --hero-track-opacity: 0.6;
+  --hero-track-inner-opacity: 0.8;
+  --done-glow-r: calc(2 * var(--point)); /* the done light: the point's neighbourhood only */
+  /* How much of a colour is mixed in, for the depth effects. */
+  --sheen-card: 8%; /* tested with the done light under it */
+  --sheen-button: 10%; /* tested: on-accent stays at 4.5:1 */
+  --glass-button: 72%;
+  --warm-halo-mix: 35%;
+  --ripple-mix: 70%;
+  --fill-glow-mix: 55%;
+  --tab-pill-mix: 12%;
+  --tab-pill-edge: 22%;
+  --tab-pill-glow: 40%;
+  --fade-solid: 30%; /* where the fade under the tab bar is solid page colour */
   /* The floating tab bar's footprint: its tabs, its padding and edge, and the gap below it. */
   --tabbar-foot: calc(
-    max(var(--tab-bar), var(--tap-min)) + 2 * var(--space-1) + 2 * var(--hairline) +
+    max(var(--tab-bar), var(--tap-min)) + 2 * var(--space-2) + 2 * var(--hairline) +
       max(var(--space-3), env(safe-area-inset-bottom))
   );
   --shimmer-mix: 60%;
@@ -343,6 +370,8 @@
     --color-glow-1: #e2b65c12;
     --color-glow-2: #5e9a7218;
     --color-done-glow: #e2b65c26;
+    --color-corner-glow: #e2b65c00;
+    --color-well: #1d2420;
     --color-shadow: #0a0d0b;
     --shadow-1: 0 1px 0 0 #efe8d80f inset, 0 1px 2px #0a0d0b66, 0 4px 10px -4px #0a0d0b80;
     --shadow-2: 0 1px 0 0 #efe8d814 inset, 0 2px 4px #0a0d0b66, 0 12px 28px -10px #0a0d0bb3;
@@ -400,6 +429,8 @@
   --color-glow-1: #e2b65c12;
   --color-glow-2: #5e9a7218;
   --color-done-glow: #e2b65c26;
+  --color-corner-glow: #e2b65c00;
+  --color-well: #1d2420;
   --color-shadow: #0a0d0b;
   --shadow-1: 0 1px 0 0 #efe8d80f inset, 0 1px 2px #0a0d0b66, 0 4px 10px -4px #0a0d0b80;
   --shadow-2: 0 1px 0 0 #efe8d814 inset, 0 2px 4px #0a0d0b66, 0 12px 28px -10px #0a0d0bb3;

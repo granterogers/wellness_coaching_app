@@ -64,7 +64,11 @@ function whenOnScreen(target: Element, onSeen: () => void): () => void {
     onSeen();
     return () => undefined;
   }
-  const tabBar = getComputedStyle(document.documentElement).getPropertyValue('--tab-bar').trim() || '0%';
+  // What the floating tab bar covers, from its top edge to the foot of the window (a token holding
+  // env() would be refused as a rootMargin).
+  const bar = document.querySelector('.tabbar');
+  const covered = bar ? Math.max(0, Math.round(window.innerHeight - bar.getBoundingClientRect().top)) : 0;
+  const tabBar = `${covered}px`;
   const observer = new IntersectionObserver(
     (entries) => {
       if (entries.some((e) => e.isIntersecting)) {
