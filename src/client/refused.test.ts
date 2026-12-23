@@ -14,8 +14,18 @@ vi.mock('./me/data', () => ({ useMe: () => ({ data: me }) }));
 let me: { consents: Consent[] } | undefined;
 
 const { addWrite, replay, resetQueueCache } = await import('@/adapters/queue');
-const { loggingClosed, noteRefused, resetRefused, takeRefused, useLoggingClosed, useRefused, REFUSED_COPY } =
-  await import('./refused');
+const {
+  loggingClosed,
+  noteHealthConsent,
+  noteRefused,
+  resetRefused,
+  takeRefused,
+  useLoggingClosed,
+  useRefused,
+  REFUSED_COPY,
+  REFUSAL_TTL_MS,
+} = await import('./refused');
+const { queryClient } = await import('@/app/queryClient');
 const en = (await import('@/i18n/locales/en.json')).default;
 const es = (await import('@/i18n/locales/es.json')).default;
 
@@ -77,33 +87,42 @@ describe('refused writes', () => {
   });
 
   it('gives each screen only its own kinds, preferring a specific reason to a vague one', () => {
-    noteRefused({ write: tick('a'), reason: 'programme-changed', at: 1 }, 'u1');
-    noteRefused({ write: reflection, reason: 'logging-closed', at: 2 }, 'u1');
+    const now = Date.now();
+    noteRefused({ write: tick('a'), reason: 'programme-changed', at: now }, 'u1');
+    noteRefused({ write: reflection, reason: 'logging-closed', at: now + 1 }, 'u1');
     noteRefused(
       {
         write: { kind: 'feedback', id: 'f', itemId: 'i1', day, mood: 4, note: null },
         reason: 'other',
-        at: 3,
+        at: now + 2,
       },
       'u1',
     );
-    expect(takeRefused(['tick', 'feedback'])?.reason).toBe('programme-changed');
-    expect(takeRefused(['tick', 'feedback'])).toBeNull();
-    noteRefused({ write: tick('b'), reason: 'other', at: 4 }, 'u1');
-    expect(takeRefused(['tick'])?.reason).toBe('other');
-    expect(takeRefused(['reflection'])?.write).toBe(reflection);
+    expect(takeRefused(['tick', 'feedback'], now + 3)?.reason).toBe('programme-changed');
+    expect(takeRefused(['tick', 'feedback'], now + 3)).toBeNull();
+    noteRefused({ write: tick('b'), reason: 'other', at: now + 4 }, 'u1');
+    expect(takeRefused(['tick'], now + 5)?.reason).toBe('other');
+    expect(takeRefused(['reflection'], now + 5)?.write).toBe(reflection);
+  });
+
+  it('lets a refusal nobody showed in time go, rather than show it later without context', () => {
+    const at = Date.now();
+    noteRefused({ write: rest, reason: 'rest-allowance', at }, 'u1');
+    noteRefused({ write: tick('a'), reason: 'other', at }, 'u1');
+    expect(takeRefused(['tick'], at + REFUSAL_TTL_MS - 1)?.reason).toBe('other');
+    expect(takeRefused(['rest'], at + REFUSAL_TTL_MS)).toBeNull();
   });
 
   it("forgets another account's refusals", () => {
-    noteRefused({ write: rest, reason: 'logging-closed', at: 1 }, 'u1');
+    noteRefused({ write: rest, reason: 'logging-closed', at: Date.now() }, 'u1');
     signIn('u2');
     expect(takeRefused(['rest'])).toBeNull();
     const { result } = renderHook(() => useLoggingClosed());
-    expect(result.current).toBe(false);
+    expect(result.current).toBeNull();
   });
 
   it('calls a screen with a refusal waiting when it opens, then with each new one', () => {
-    noteRefused({ write: rest, reason: 'rest-allowance', at: 1 }, 'u1');
+    noteRefused({ write: rest, reason: 'rest-allowance', at: Date.now() }, 'u1');
     const seen: string[] = [];
     const kinds = ['rest', 'tick'] as const;
     const { unmount } = renderHook(() => {
@@ -111,40 +130,72 @@ describe('refused writes', () => {
     });
     expect(seen).toEqual(['rest-allowance']);
     act(() => {
-      noteRefused({ write: tick('a'), reason: 'logging-closed', at: 2 }, 'u1');
-      noteRefused({ write: reflection, reason: 'other', at: 3 }, 'u1'); // not this screen's
+      noteRefused({ write: tick('a'), reason: 'logging-closed', at: Date.now() }, 'u1');
+      noteRefused({ write: reflection, reason: 'other', at: Date.now() }, 'u1'); // not this screen's
     });
     expect(seen).toEqual(['rest-allowance', 'logging-closed']);
     unmount();
-    noteRefused({ write: tick('b'), reason: 'other', at: 4 }, 'u1');
+    noteRefused({ write: tick('b'), reason: 'other', at: Date.now() }, 'u1');
     expect(seen).toHaveLength(2);
     expect(takeRefused(['reflection'])?.reason).toBe('other');
   });
 
-  it('knows logging is closed from a withdrawn consent, or a refusal since consent was last given', () => {
-    expect(loggingClosed(undefined, null)).toBe(false);
-    expect(loggingClosed(health(true, '2026-12-01T10:00:00Z'), null)).toBe(false);
-    expect(loggingClosed(health(false, '2026-12-01T10:00:00Z'), null)).toBe(true);
-    const refusedAt = Date.parse('2026-12-21T10:00:00Z');
-    expect(loggingClosed(undefined, refusedAt)).toBe(true);
-    expect(loggingClosed(health(true, '2026-12-01T10:00:00Z'), refusedAt)).toBe(true);
-    expect(loggingClosed(health(true, null), refusedAt)).toBe(true);
-    // Given again after the refusal: logging may be open again.
-    expect(loggingClosed(health(true, '2026-12-22T10:00:00Z'), refusedAt)).toBe(false);
+  it('says why logging is closed: a withdrawn consent, else a refusal', () => {
+    expect(loggingClosed(undefined, null)).toBeNull();
+    expect(loggingClosed(health(true, '2026-12-01T10:00:00Z'), null)).toBeNull();
+    expect(loggingClosed(health(false, '2026-12-01T10:00:00Z'), null)).toBe('consent');
+    expect(loggingClosed(health(false, '2026-12-01T10:00:00Z'), 5)).toBe('consent');
+    expect(loggingClosed(undefined, 5)).toBe('refused');
+    expect(loggingClosed(health(true, '2026-12-01T10:00:00Z'), 5)).toBe('refused');
   });
 
   it('turns closed for the screen when a refusal says so', () => {
     me = { consents: [health(true, '2026-12-01T10:00:00Z')] };
     const { result } = renderHook(() => useLoggingClosed());
-    expect(result.current).toBe(false);
+    expect(result.current).toBeNull();
     act(() => {
       noteRefused({ write: rest, reason: 'rest-allowance', at: Date.now() }, 'u1');
     });
-    expect(result.current).toBe(false);
+    expect(result.current).toBeNull();
     act(() => {
       noteRefused({ write: reflection, reason: 'logging-closed', at: Date.now() }, 'u1');
     });
-    expect(result.current).toBe(true);
+    expect(result.current).toBe('refused');
+  });
+
+  it("reopens when the health-data consent is given again after a withdrawal, as Me's data shows", async () => {
+    me = { consents: [health(true, '2026-12-01T10:00:00Z')] };
+    const { result } = renderHook(() => useLoggingClosed());
+    const key = ['client', 'u1', 'me'];
+    const meData = (granted: boolean) => ({ consents: [health(granted, '2026-12-01T10:00:00Z')] });
+    await act(async () => {
+      queryClient.setQueryData(key, meData(true));
+      noteRefused({ write: reflection, reason: 'logging-closed', at: Date.now() }, 'u1');
+      await Promise.resolve();
+    });
+    // Still granted, as it was: the refusal stands (coaching may have ended).
+    await act(async () => {
+      queryClient.setQueryData(key, meData(true));
+      await Promise.resolve();
+    });
+    expect(result.current).toBe('refused');
+    await act(async () => {
+      queryClient.setQueryData(key, meData(false));
+      queryClient.setQueryData(key, meData(true));
+      await Promise.resolve();
+    });
+    expect(result.current).toBeNull();
+    // Another account's data, or a consent of unknown state, changes nothing.
+    await act(async () => {
+      noteRefused({ write: reflection, reason: 'logging-closed', at: Date.now() }, 'u1');
+      queryClient.setQueryData(['client', 'u2', 'me'], meData(false));
+      queryClient.setQueryData(['client', 'u1', 'today'], meData(true));
+      noteHealthConsent(undefined, 'u1');
+      noteHealthConsent(true, 'u1');
+      await Promise.resolve();
+    });
+    expect(result.current).toBe('refused');
+    queryClient.clear();
   });
 
   it('has copy for every reason in both languages', () => {

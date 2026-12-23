@@ -51,8 +51,9 @@ describe('refusalOf', () => {
   it('reads an RLS refusal as logging closed, whatever the write', () => {
     for (const write of [rest, tick, feedback, reflection])
       expect(refusalOf(write, RLS)).toBe('logging-closed');
-    expect(refusalOf(tick, { status: 403 })).toBe('logging-closed');
-    expect(refusalOf(tick, { status: 403, code: null })).toBe('logging-closed');
+    // Only RLS's own code says so: a bare 403 could be anything.
+    expect(refusalOf(tick, { status: 403 })).toBe('other');
+    expect(refusalOf(tick, { status: 403, code: null })).toBe('other');
   });
 
   it('reads a practice no longer in the programme as the programme changed, for ticks and feelings', () => {

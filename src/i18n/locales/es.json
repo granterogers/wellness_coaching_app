@@ -33,6 +33,7 @@
     "markNotDone": "Aún no la he hecho",
     "close": "Cerrar",
     "restTake": "Tomar un día de descanso",
+    "closed": "Ahora mismo no puedes anotar nada nuevo.",
     "restOn": "Día de descanso",
     "restBody": "Descansar también es practicar. Tus prácticas estarán aquí mañana.",
     "restUndo": "Volver a practicar",
@@ -169,8 +170,8 @@
     "screenErrorBody": "Revisa tu conexión y vuelve a intentarlo. Lo que guardaste está a salvo.",
     "refused": {
       "restAllowance": "Ya usaste los días de descanso de esta semana. Este no se guardó.",
-      "loggingClosed": "El registro está cerrado por ahora, así que esto no se guardó.",
-      "programmeChanged": "Tu programa cambió, así que esto no se guardó.",
+      "loggingClosed": "Ahora mismo no puedes anotar nada nuevo, así que esto no se guardó.",
+      "programmeChanged": "Esta práctica ya no está en tu programa, así que no se guardó.",
       "other": "Algo cambió, así que esto no se guardó."
     }
   },
@@ -211,6 +212,8 @@
     "range": "{{from}} – {{to}}",
     "rangeLong": "La semana del {{from}} al {{to}}",
     "welcomeBack": "Qué bien verte de nuevo. Tu práctica de hoy te espera.",
+    "reflectPaused": "Las reflexiones están en pausa mientras no compartes tus datos de salud. Puedes volver a activarlo en <me>Yo</me>.",
+    "reflectClosed": "Ahora mismo no puedes añadir una reflexión.",
     "toToday": "Ir a Hoy",
     "lastSeven_one": "{{practised}} de {{count}} día de práctica en la última semana",
     "lastSeven_other": "{{practised}} de {{count}} días de práctica en la última semana",

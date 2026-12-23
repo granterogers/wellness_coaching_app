@@ -41,33 +41,68 @@ const practice = {
   rest_day: false,
 };
 
+/** The client's health-data consent, as current_consents returns it (`undefined`: none answered). */
+const consents = (granted?: boolean) =>
+  granted === undefined
+    ? []
+    : [
+        {
+          kind: 'health_data',
+          granted,
+          policy_version: '2026-12',
+          granted_at: '2026-12-01T10:00:00Z',
+          withdrawn_at: granted ? null : '2026-12-02T10:00:00Z',
+        },
+      ];
+
 /** Routes what Today reads; ticks and rest days answer as given (refusals: nothing is stored). */
 async function routeToday(
   page: Page,
-  { ticks, rests }: { ticks?: (route: Route) => Promise<void>; rests?: (route: Route) => Promise<void> },
+  {
+    items = [practice],
+    ticks,
+    rests,
+    healthGranted,
+  }: {
+    items?: Record<string, unknown>[];
+    ticks?: (route: Route) => Promise<void>;
+    rests?: (route: Route) => Promise<void>;
+    healthGranted?: boolean;
+  },
 ) {
   const today = isoDay(new Date());
-  const sent = { ticks: 0, rests: 0 };
+  const sent = { ticks: 0, rests: 0, unticks: 0 };
   await blockBackend(page);
   await page.route(`${BACKEND}/rest/v1/profiles*`, json(200, { full_name: 'Ana López', timezone: ZONE }));
   await page.route(
     `${BACKEND}/rest/v1/programmes*`,
     json(200, [{ starts_on: plusDays(today, -2), ends_on: plusDays(today, 87) }]),
   );
-  await page.route(`${BACKEND}/rest/v1/rpc/todays_items`, json(200, [practice]));
+  await page.route(`${BACKEND}/rest/v1/rpc/todays_items`, json(200, items));
   await page.route(`${BACKEND}/rest/v1/rpc/record_completion`, async (route) => {
     sent.ticks++;
     await (ticks ?? json(200, {}))(route);
+  });
+  await page.route(`${BACKEND}/rest/v1/completions*`, async (route) => {
+    if (route.request().method() === 'DELETE') sent.unticks++;
+    await route.fulfill({ status: 204 });
   });
   await page.route(`${BACKEND}/rest/v1/rest_days*`, async (route) => {
     sent.rests++;
     await (rests ?? ((r: Route) => r.fulfill({ status: 201 })))(route);
   });
+  await page.route(
+    `${BACKEND}/rest/v1/client_settings*`,
+    json(200, { reminders_enabled: true, theme: 'system' }),
+  );
+  await page.route(`${BACKEND}/rest/v1/current_consents*`, json(200, consents(healthGranted)));
   return { today, sent };
 }
 
 const card = (page: Page, name: RegExp | string) =>
   page.getByRole('button', { name, exact: false }).filter({ has: page.locator('.practice-title') });
+
+const CLOSED_EN = 'You can’t add anything new right now.';
 
 test.describe('Refused writes on Today', () => {
   test.beforeEach(async ({ page }) => {
@@ -93,31 +128,106 @@ test.describe('Refused writes on Today', () => {
     await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
   });
 
-  test('a tick refused once logging has closed says so, and the practice stays not done', async ({
+  test('a tick refused after the health-data consent was withdrawn elsewhere says so, and nothing new is offered', async ({
     page,
   }) => {
-    await routeToday(page, { ticks: RLS('completions') });
+    // This device still thinks the consent is given; the server's RLS says no (42501).
+    const { sent } = await routeToday(page, { ticks: RLS('completions'), healthGranted: true });
     await page.goto('/today');
     await card(page, /Box breathing/).click();
 
     await expect(
-      page.getByRole('status').filter({ hasText: 'Logging is closed for now, so this wasn’t saved.' }),
+      page
+        .getByRole('status')
+        .filter({ hasText: 'You can’t add anything new right now, so this wasn’t saved.' }),
     ).toBeVisible();
     await expect(page.getByRole('img', { name: '0 of 1 practice done today' })).toBeVisible();
     // The feeling sheet doesn't stay up for a tick that didn't land.
     await expect(page.getByRole('dialog')).toHaveCount(0);
+    // Logging is closed now: the card can't be ticked and there's no rest day to take.
+    await expect(card(page, /Box breathing/)).toBeDisabled();
+    await expect(page.getByText(CLOSED_EN)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Take a rest day' })).toHaveCount(0);
+    expect(sent.ticks).toBe(1);
   });
 
-  test('a tick on a practice no longer in the programme says the programme has changed', async ({ page }) => {
+  test('a tick on a practice no longer in the programme says so', async ({ page }) => {
     const today = isoDay(new Date());
     await routeToday(page, { ticks: NOT_IN_PROGRAMME(today) });
     await page.goto('/today');
     await card(page, /Box breathing/).click();
 
     await expect(
-      page.getByRole('status').filter({ hasText: 'Your programme has changed, so this wasn’t saved.' }),
+      page.getByRole('status').filter({
+        hasText: 'This practice isn’t in your programme any more, so it wasn’t saved.',
+      }),
     ).toBeVisible();
     await expect(page.getByRole('img', { name: '0 of 1 practice done today' })).toBeVisible();
+    // Not a closed log: the practice can still be ticked.
+    await expect(card(page, /Box breathing/)).toBeEnabled();
+  });
+
+  test('a refusal never cuts short the undo of a held "not done yet"; it waits for the offer to end', async ({
+    page,
+  }) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let refused = false;
+    const today = isoDay(new Date());
+    const { sent } = await routeToday(page, {
+      items: [
+        { ...practice, status: 'done' },
+        {
+          ...practice,
+          item_id: 'b',
+          practice_id: 'pr-b',
+          title_en: 'Sun salutation',
+          type: 'yoga',
+          sort_order: 2,
+        },
+      ],
+      ticks: async (route) => {
+        await held;
+        await NOT_IN_PROGRAMME(today)(route);
+        refused = true;
+      },
+    });
+    await page.goto('/today');
+    // Sun salutation's tick is on its way (and will be refused); its feeling sheet is closed.
+    await card(page, /Sun salutation/).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // Box breathing is taken back: held on this device while its Undo shows.
+    await card(page, /Box breathing/).click();
+    const notDone = page.getByRole('status').filter({ hasText: 'Marked as not done' });
+    await expect(notDone).toBeVisible();
+
+    release();
+    await expect.poll(() => refused).toBe(true);
+    // The undo offer stays, and the held untick wasn't sent.
+    await expect(notDone.getByRole('button', { name: 'Undo' })).toBeVisible();
+    expect(sent.unticks).toBe(0);
+
+    await notDone.getByRole('button', { name: 'Undo' }).click();
+    await expect(
+      page.getByRole('status').filter({
+        hasText: 'This practice isn’t in your programme any more, so it wasn’t saved.',
+      }),
+    ).toBeVisible();
+    await expect(page.getByRole('img', { name: '1 of 2 practices done today' })).toBeVisible();
+    expect(sent.unticks).toBe(0);
+  });
+
+  test('while the health-data consent is withdrawn, nothing new is offered', async ({ page }) => {
+    const { sent } = await routeToday(page, { healthGranted: false });
+    await page.goto('/today');
+    await expect(page.getByText(CLOSED_EN)).toBeVisible();
+    await expect(card(page, /Box breathing/)).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Take a rest day' })).toHaveCount(0);
+    expect(sent.ticks + sent.rests).toBe(0);
   });
 
   test.describe('in Spanish', () => {
@@ -135,6 +245,12 @@ test.describe('Refused writes on Today', () => {
       ).toBeVisible();
       await expect(page.getByRole('button', { name: 'Tomar un día de descanso' })).toBeVisible();
     });
+
+    test('while the health-data consent is withdrawn, says nothing new can be added', async ({ page }) => {
+      await routeToday(page, { healthGranted: false });
+      await page.goto('/today');
+      await expect(page.getByText('Ahora mismo no puedes anotar nada nuevo.')).toBeVisible();
+    });
   });
 });
 
@@ -151,7 +267,16 @@ function lastFriday(): Date {
 /** Routes what Week reads (an empty week) and the client's consents; reflections answer as given. */
 async function routeWeek(
   page: Page,
-  { reflections, healthGranted }: { reflections?: (route: Route) => Promise<void>; healthGranted?: boolean },
+  {
+    reflections,
+    healthGranted,
+    saved = null,
+  }: {
+    reflections?: (route: Route) => Promise<void>;
+    healthGranted?: boolean;
+    /** This week's reflection the server already holds. */
+    saved?: { mood: number | null; text: string | null } | null;
+  },
 ) {
   const writes: string[] = [];
   await blockBackend(page);
@@ -167,24 +292,8 @@ async function routeWeek(
     `${BACKEND}/rest/v1/client_settings*`,
     json(200, { reminders_enabled: true, theme: 'system' }),
   );
-  await page.route(
-    `${BACKEND}/rest/v1/current_consents*`,
-    json(
-      200,
-      healthGranted === undefined
-        ? []
-        : [
-            {
-              kind: 'health_data',
-              granted: healthGranted,
-              policy_version: '2026-12',
-              granted_at: '2026-12-01T10:00:00Z',
-              withdrawn_at: healthGranted ? null : '2026-12-02T10:00:00Z',
-            },
-          ],
-    ),
-  );
-  let stored: unknown = null;
+  await page.route(`${BACKEND}/rest/v1/current_consents*`, json(200, consents(healthGranted)));
+  let stored: unknown = saved;
   await page.route(`${BACKEND}/rest/v1/reflections*`, async (route) => {
     const method = route.request().method();
     if (method === 'GET') return json(200, stored ? [stored] : [])(route);
@@ -204,30 +313,56 @@ test.describe('Refused writes on Week', () => {
     await page.clock.install({ time: lastFriday() });
   });
 
-  test('a reflection refused once logging has closed says so, and the form goes', async ({ page }) => {
+  test('a reflection refused once logging has closed says so, keeps what was written, and the form goes', async ({
+    page,
+  }) => {
     const { writes } = await routeWeek(page, { reflections: RLS('reflections'), healthGranted: true });
     await page.goto('/week');
-    const form = page.getByRole('region', { name: 'How was your week?' });
-    await expect(form).toBeVisible();
     await page.getByRole('button', { name: 'Steady' }).click();
-    await page.getByLabel('Your reflection').fill('A calm week.');
-    await page.getByRole('button', { name: 'Save reflection' }).click();
+    await page.getByLabel('Your reflection').fill('A calm week.\nSlept well.');
+    await page.getByRole('button', { name: 'Save reflection' }).press('Enter');
 
     await expect(
-      page.getByRole('status').filter({ hasText: 'Logging is closed for now, so this wasn’t saved.' }),
+      page
+        .getByRole('status')
+        .filter({ hasText: 'You can’t add anything new right now, so this wasn’t saved.' }),
     ).toBeVisible();
-    await expect(form).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Save reflection' })).toHaveCount(0);
+    await expect(page.getByLabel('Your reflection')).toHaveCount(0);
     expect(writes).toEqual(['PATCH', 'POST']);
-    await expect(page.getByRole('heading', { level: 1, name: 'Your week' })).toBeVisible();
+    // What was written stays to read and copy, with one quiet line on why.
+    const kept = page.getByRole('region', { name: 'How was your week?' });
+    await expect(kept.getByText('A calm week.')).toBeVisible();
+    await expect(kept.getByText('How the week felt: Steady')).toBeVisible();
+    await expect(kept.getByText('You can’t add a reflection right now.')).toBeVisible();
+    // Focus was on the form's button: it moves to the heading rather than being lost.
+    await expect(page.getByRole('heading', { level: 1, name: 'Your week' })).toBeFocused();
   });
 
-  test('the reflection is not offered while the health-data consent is withdrawn', async ({ page }) => {
+  test('while the health-data consent is withdrawn, the reflection is paused and says where to change it', async ({
+    page,
+  }) => {
     const { writes } = await routeWeek(page, { healthGranted: false });
     await page.goto('/week');
     await expect(page.getByRole('heading', { level: 1, name: 'Your week' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'How was your week?' })).toHaveCount(0);
+    await expect(
+      page.getByText(
+        'Reflections are paused while health-data sharing is off. You can turn it back on in Me.',
+      ),
+    ).toBeVisible();
+    await expect(page.getByRole('main').getByRole('link', { name: 'Me' })).toHaveAttribute('href', '/me');
     await expect(page.getByRole('button', { name: 'Save reflection' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'How was your week?' })).toHaveCount(0);
     expect(writes).toEqual([]);
+  });
+
+  test("while the consent is withdrawn, this week's saved reflection stays to read", async ({ page }) => {
+    await routeWeek(page, { healthGranted: false, saved: { mood: 4, text: 'A good week.' } });
+    await page.goto('/week');
+    const shown = page.getByRole('region', { name: 'How was your week?' });
+    await expect(shown.getByText('A good week.')).toBeVisible();
+    await expect(shown.getByText('How the week felt: Light')).toBeVisible();
+    await expect(shown.getByRole('textbox')).toHaveCount(0);
   });
 
   test('with the consent given, the reflection is offered and saves', async ({ page }) => {
@@ -238,5 +373,20 @@ test.describe('Refused writes on Week', () => {
     await expect(page.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
     expect(writes).toEqual(['PATCH', 'POST']);
     await expect(page.getByRole('heading', { name: 'How was your week?' })).toBeVisible();
+  });
+
+  test.describe('in Spanish', () => {
+    test.use({ locale: 'es-ES' });
+
+    test('while the health-data consent is withdrawn, the reflection is paused', async ({ page }) => {
+      await routeWeek(page, { healthGranted: false });
+      await page.goto('/week');
+      await expect(
+        page.getByText(
+          'Las reflexiones están en pausa mientras no compartes tus datos de salud. Puedes volver a activarlo en Yo.',
+        ),
+      ).toBeVisible();
+      await expect(page.getByRole('main').getByRole('link', { name: 'Yo' })).toHaveAttribute('href', '/me');
+    });
   });
 });

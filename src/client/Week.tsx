@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useId, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
+import { localUserId } from '@/adapters/auth';
 import { formatLocale } from '@/i18n';
 import { Link } from 'react-router';
 import { MOODS, type Mood } from '@/shared/practice';
@@ -23,7 +24,7 @@ import { useWeek, type WeekData } from './week/data';
 import { QuietBoundary } from '@/ui/QuietBoundary';
 import { clientKey, queryClient } from '@/app/queryClient';
 import type { PointsData } from './points/data';
-import { REFUSED_COPY, useLoggingClosed, useRefused } from './refused';
+import { REFUSED_COPY, useLoggingClosed, useRefused, type Closed } from './refused';
 
 const WeekStreak = lazy(() => import('./points/screens').then((m) => ({ default: m.WeekStreak })));
 
@@ -37,6 +38,18 @@ function streakExpected(): boolean {
 const WEEK_WRITES = ['reflection'] as const;
 /** How long a refusal's message stays (as Today's undo offer). */
 const NOTICE_MS = 5000;
+
+interface Kept {
+  userId: string;
+  week: LocalDate;
+  mood: number | null;
+  text: string | null;
+}
+/**
+ * The last reflection the server refused on this page load, so what the client wrote isn't lost
+ * when the form goes (they can still read and copy it).
+ */
+let keptReflection: Kept | null = null;
 
 /** A date in the client's language, read as a calendar date (not shifted by the device's zone). */
 const at = (day: LocalDate) => new Date(`${day}T12:00:00Z`);
@@ -99,8 +112,44 @@ function WeekLoaded({ data, onWriting }: { data: WeekData; onWriting: (writing: 
   const closed = useLoggingClosed();
   const [notice, setNotice] = useState<string | null>(null);
   const [holdNotice, setHoldNotice] = useState(false);
-  useRefused(WEEK_WRITES, ({ reason }) => {
+  const userId = localUserId();
+  const [kept, setKept] = useState(() =>
+    keptReflection?.userId === userId && keptReflection.week === data.weekStart ? keptReflection : null,
+  );
+  const heading = useRef<HTMLHeadingElement>(null);
+  const slot = useRef<HTMLDivElement | null>(null);
+  /** Focus left the form for nowhere (its button disabled itself while saving). */
+  const focusDropped = useRef(false);
+  const watchSlot = useCallback((el: HTMLDivElement | null) => {
+    slot.current = el;
+    if (!el) return;
+    const within = () => {
+      focusDropped.current = false;
+    };
+    const left = (e: FocusEvent) => {
+      focusDropped.current = e.relatedTarget === null;
+    };
+    el.addEventListener('focusin', within);
+    el.addEventListener('focusout', left);
+    return () => {
+      el.removeEventListener('focusin', within);
+      el.removeEventListener('focusout', left);
+    };
+  }, []);
+  useRefused(WEEK_WRITES, ({ write, reason }) => {
     setNotice(t(REFUSED_COPY[reason]));
+    if (reason !== 'logging-closed' || write.kind !== 'reflection' || !userId) return;
+    if (write.day === data.weekStart) {
+      keptReflection = { userId, week: write.day, mood: write.mood, text: write.text };
+      setKept(keptReflection);
+    }
+    // The form is going: focus in it (or just dropped from it) would be lost, so it moves to the
+    // heading.
+    const active = document.activeElement;
+    if (slot.current?.contains(active) || ((!active || active === document.body) && focusDropped.current))
+      requestAnimationFrame(() => {
+        heading.current?.focus();
+      });
   });
   useEffect(() => {
     if (!notice || holdNotice) return;
@@ -123,7 +172,9 @@ function WeekLoaded({ data, onWriting }: { data: WeekData; onWriting: (writing: 
             {t('week.rangeLong', { from: short.format(at(first)), to: short.format(at(last)) })}
           </span>
         </p>
-        <h1 className="font-display text-title">{t('week.title')}</h1>
+        <h1 ref={heading} tabIndex={-1} className="font-display text-title">
+          {t('week.title')}
+        </h1>
       </header>
 
       {back && (
@@ -195,10 +246,57 @@ function WeekLoaded({ data, onWriting }: { data: WeekData; onWriting: (writing: 
 
       {view.queued && <p className="today-queued">{t('ui.queued')}</p>}
 
-      {reflectionOpen(data.today) && !closed && <ReflectionForm data={data} onWriting={onWriting} />}
+      {reflectionOpen(data.today) && (
+        <div ref={watchSlot}>
+          {closed ? (
+            <ClosedReflection closed={closed} shown={kept ?? data.reflection} />
+          ) : (
+            <ReflectionForm data={data} onWriting={onWriting} />
+          )}
+        </div>
+      )}
 
       <Snackbar message={notice} onHold={setHoldNotice} />
     </main>
+  );
+}
+
+/**
+ * In place of the form while logging is closed: what the client wrote this week, if anything
+ * (refused here, or saved before), to read and copy, and one quiet line on why there's no form.
+ */
+function ClosedReflection({
+  closed,
+  shown,
+}: {
+  closed: Exclude<Closed, null>;
+  shown: { mood: number | null; text: string | null } | null;
+}) {
+  const { t } = useTranslation();
+  const titleId = useId();
+  const line = (
+    <p className="field-hint week-closed">
+      {closed === 'consent' ? (
+        <Trans i18nKey="week.reflectPaused" components={{ me: <Link to="/me" /> }} />
+      ) : (
+        t('week.reflectClosed')
+      )}
+    </p>
+  );
+  if (!shown || (shown.mood === null && !shown.text)) return line;
+  return (
+    <section className="week-reflection" aria-labelledby={titleId}>
+      <h2 id={titleId} className="font-display text-prompt">
+        {t('week.reflectTitle')}
+      </h2>
+      {shown.mood !== null && (
+        <p className="field-hint">
+          {t('week.reflectMood')}: {t(`mood.${shown.mood}`)}
+        </p>
+      )}
+      {shown.text && <p className="week-kept">{shown.text}</p>}
+      {line}
+    </section>
   );
 }
 

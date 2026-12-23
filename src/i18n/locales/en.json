@@ -33,6 +33,7 @@
     "markNotDone": "Not done yet",
     "close": "Close",
     "restTake": "Take a rest day",
+    "closed": "You can’t add anything new right now.",
     "restOn": "Rest day",
     "restBody": "Rest is practice too. Your practices will be here tomorrow.",
     "restUndo": "Back to practice",
@@ -169,8 +170,8 @@
     "screenErrorBody": "Check your connection and try again. Anything you saved is safe.",
     "refused": {
       "restAllowance": "You’ve used this week’s rest days. This one wasn’t saved.",
-      "loggingClosed": "Logging is closed for now, so this wasn’t saved.",
-      "programmeChanged": "Your programme has changed, so this wasn’t saved.",
+      "loggingClosed": "You can’t add anything new right now, so this wasn’t saved.",
+      "programmeChanged": "This practice isn’t in your programme any more, so it wasn’t saved.",
       "other": "Something changed, so this wasn’t saved."
     }
   },
@@ -211,6 +212,8 @@
     "range": "{{from}} – {{to}}",
     "rangeLong": "The week of {{from}} to {{to}}",
     "welcomeBack": "Welcome back. Today’s practice is ready.",
+    "reflectPaused": "Reflections are paused while health-data sharing is off. You can turn it back on in <me>Me</me>.",
+    "reflectClosed": "You can’t add a reflection right now.",
     "toToday": "Go to Today",
     "lastSeven_one": "{{practised}} of {{count}} practice day in the last week",
     "lastSeven_other": "{{practised}} of {{count}} practice days in the last week",

@@ -2906,6 +2906,16 @@
     display: grid;
     gap: var(--space-3);
   }
+  .week-closed a {
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  /* A reflection kept to read and copy while the form isn't offered. */
+  .week-kept {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
   .week-reflection fieldset {
     border: 0;
     padding: 0;
@@ -2956,6 +2966,10 @@
     line-height: var(--leading-secondary);
     pointer-events: auto;
     animation: snackbar-in var(--dur-quick) var(--ease-standard);
+  }
+  /* A message with no action sits evenly in its box. */
+  .snackbar:not(:has(.snackbar-action)) {
+    padding: var(--space-3) var(--space-4);
   }
   .snackbar > span {
     flex: 1 1 auto;
