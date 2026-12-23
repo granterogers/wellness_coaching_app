@@ -51,6 +51,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       staggered entrances, orbit drawing in and blooming, Week rings in turn, sign-in hero orbit.
       CSS only, no new dependency; glass and glows contrast-tested in both themes. An animated
       `filter: blur` on entrances crashed WebKit's web process, so entrances only rise.
+      Review fixes: Me fits 360 px (new e2e at 360 px for every client screen), idle Today does no
+      style or layout work per frame (no SVG loops), blooms only on a fresh tick, done glow kept to
+      the point, tab light centred, solid glass for reduced transparency and forced colours.
 
 ## Phase 3: auth and onboarding
 

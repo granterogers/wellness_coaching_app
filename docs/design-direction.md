@@ -7,7 +7,7 @@ area is the same system, set denser and desktop-first.
 **Layered on it: "Depth & glow"** (the coach's request, DECISIONS 2026-12-23). The room has light in
 it: a soft ambient glow drifts behind every screen, cards are lifted surfaces that catch the light on
 their top edge, what floats (tab bar, sheets, snackbar, coach bar, sign-in card) is frosted glass, and
-the orbit draws itself in, blooms when a practice is done and breathes while it waits. It should look
+the orbit draws itself in and blooms when a practice is done, on a light that breathes. It should look
 stunning from the first screen, and still feel calm.
 
 Sources: brief §14; the website repo `granterogers/wellness_coaching` (`src/styles/tokens.css`,
@@ -134,13 +134,15 @@ sign-in and onboarding card), `--color-glass-snackbar` (night at 90%), each with
 `backdrop-filter: blur(20) saturate(170%)` and a `--color-glass-edge` hairline. Mostly opaque where
 text sits: every text colour is tested at 4.5:1 composited over every backdrop the glass can cover
 (page, bands, cards, tints, the accent fill, the page under both glows). Without `backdrop-filter`,
-glass is the solid surface it stands for.
+or when the device asks for less transparency (`prefers-reduced-transparency`), glass is the solid
+surface it stands for, with nothing blurred behind it; under forced colours it is the system canvas.
+A soft fade in the page colour sits under the floating tab bar, so content slides beneath it.
 
 ### Ambient light
 
 Two radial glows, saffron (`--color-glow-1`) and sage (`--color-glow-2`) in light, honey and moss in
-dark, drift over 34 s and 47 s behind every screen (fixed, transform only, still under reduced
-motion). Faint by rule: muted text and control outlines keep their contrast where both overlap at full
+dark, drift over 34 s and 47 s behind every screen (fixed, transform only, so the compositor runs
+them; still under reduced motion). `--glow-size` is capped at 900, so a wide screen shows no bands. Faint by rule: muted text and control outlines keep their contrast where both overlap at full
 strength (tested). Stronger light (`--glow-orbit`) sits only where no text does: behind Today's ring,
 the Week orbit and the sign-in mark.
 
@@ -172,14 +174,18 @@ Built in `src/ui/Orbit.tsx` on the geometry in `src/shared/orbit.ts`.
 - **Today** in the week view has a `--color-rule-strong` track.
 - **Level**: a warm wash inside Today's ring, faint at level 1 and warmest from level 10
   (`--orbit-wash-min`/`--orbit-wash-max`); it moves only after the ring has filled.
-- **Arriving**: Today's ring draws itself in, clockwise from 12 o'clock (a conic mask on an
-  `@property` angle, `--dur-draw`), on its own soft light; Week's seven rings turn into place one
-  after another, Monday first (`--ring-stagger`).
-- **Lighting**: the point blooms on an overshooting spring (`--ease-bloom`), sends out a warm ripple,
-  then its halo breathes; the ring's arc sweeps in with a faint warm glow. On the card, the point
-  blooms and ripples and a warm light spreads from it across the tint (a transition, so it plays
-  only when ticked). No confetti.
-- **Waiting**: the next practice's point breathes until it's done.
+- **Arriving**: Today's track draws itself in, clockwise from 12 o'clock (`stroke-dashoffset` over
+  `pathLength` 100, `--dur-draw`), and each point, halo and arc fades in as the drawing passes it;
+  Week's seven rings turn into place one after another, Monday first (`--ring-stagger`). A point
+  already lit when the orbit appears just fades in: nothing replays on a tab switch or a refetch.
+- **Lighting** (a fresh tick only, `data-just-lit` from `src/ui/useJustLit.ts`): the point blooms on
+  an overshooting spring (`--ease-bloom`), its halo swells past its rest (never to a solid disc) and
+  sends out a warm ripple; the ring's arc sweeps in with a faint warm glow. On the card, the point
+  blooms and ripples (past the card's edge) and a warm light gathers round it, never across the tint,
+  so each of the seven tints stays itself. No confetti.
+- **Waiting**: the next practice's point breathes until it's done, and Today's light breathes behind
+  the ring. Both are one compositor animation each (opacity and scale, no `var()`-driven pairs on one
+  element); nothing loops on the SVG, so idle Today does no style or layout work per frame.
 - No percentages. A weekly streak and points are shown apart from the orbit (DECISIONS 2026-12-17). One image per orbit with the plain fact as its accessible name
   ("2 of 3 practices done today"), written by the screen in the user's language.
 
@@ -201,12 +207,15 @@ Built in `src/ui/Orbit.tsx` on the geometry in `src/shared/orbit.ts`.
 
 Every screen's parts rise into place one after another on first paint and on a route change (the new
 screen mounts). Text never fades: it arrives by `translate` only, so it is at full contrast at every
-frame; only graphics fade. Me's sections are uncovered from the top (`clip-path`) without moving.
-Never animate `filter` on large blocks: with glass on the page it crashed WebKit's web process. The tab
-bar's current tab is marked by a light that slides between tabs on the orbit spring. Choreography on
-completing a practice: the point blooms → the ring fills → the reflection sheet rises 150 ms after
-the fill begins. Only transform, opacity, clip-path and small filters animate. Reduced motion: no movement
-(the global rule ends every animation at once). An optional completion bell, off by default, with a
+frame; only graphics fade. The snackbar and the sign-in steps rise the same way. Me's sections lift
+off the page where they stand (their shadow grows), so nothing on Me moves or blocks a tap. Hover
+deepens a card's or button's shadow and never moves it, so the pointer can't make it flicker. Never
+animate `filter` on large blocks: with glass on the page it crashed WebKit's web process. The tab
+bar's current tab is marked by a light centred on its glyph that slides between tabs on the orbit
+spring (mirrored right to left). Choreography on completing a practice: the point blooms → the ring
+fills → the reflection sheet rises 150 ms after the fill begins. Only transform, opacity, stroke and
+small filters animate. Reduced motion: no movement and no delays (the global rule ends every
+animation at once). An optional completion bell, off by default, with a
 slot for the coach's own recording.
 
 **Sign-in and onboarding** open on the hero (`src/ui/HeroOrbit.tsx`): the atom mark in its own light,

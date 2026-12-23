@@ -1595,7 +1595,8 @@ streak flames or leaderboards, no red for a missed practice, no stock imagery, o
 screen).
 
 - **CSS only, no new dependency.** Ambient light, glass, elevation and every animation are CSS
-  (`@property` for the orbit's sweep, `linear()` springs, `backdrop-filter`). The sign-in hero is a
+  (stroke drawing for the orbit, `linear()` springs, `backdrop-filter`); the only script is a small
+  hook (`useJustLit`) that marks a fresh tick so its bloom never replays on a remount. The sign-in hero is a
   small SVG component (`src/ui/HeroOrbit.tsx`) in the lazy sign-in and onboarding chunks, so the
   initial client bundle hardly moves.
 - **Contrast stays tested.** Glass is mostly opaque where text sits (86% for bars, 92% for sheets and
@@ -1604,6 +1605,14 @@ screen).
   page under both glows) and checks text at 4.5:1 and the focus ring at 3:1, in both themes.
 - **Text never fades.** An entrance rises into place (`translate` only; an animated blur crashed WebKit);
   only graphics (the orbit, sparklines, glows) change opacity, so an accessibility scan mid-entrance
-  reads text at full contrast. Me's sections are uncovered from the top (`clip-path`), so nothing on Me shifts.
-- **Reduced motion:** no movement; the ambient light is still; glass and shadows stay.
-- **Fallback:** without `backdrop-filter`, glass is the solid surface it stands for.
+  reads text at full contrast. Me's sections lift in place (their shadow grows), so nothing on Me
+  shifts or blocks a tap.
+- **Idle costs nothing.** Loops run on the compositor only (the ambient drift, Today's light, the
+  next point's breath: opacity and transform, one animation per element). Nothing loops on the SVG:
+  a breathing halo cost a style and layout pass on every frame (181 in 3 s, measured with
+  `Performance.getMetrics`), so halos bloom once on a fresh tick and then rest.
+- **Reduced motion:** no movement and no delays; the ambient light is still; glass and shadows stay
+  (e2e `depth.spec.ts`).
+- **Fallback:** without `backdrop-filter`, with `prefers-reduced-transparency: reduce`, or under
+  forced colours, glass is solid and nothing is blurred behind it (e2e, Chromium only, as only its
+  DevTools protocol can emulate these).
