@@ -14,7 +14,13 @@ const answer = ({ error, status }: Reply): Answer => ({
   ...(error?.message ? { message: error.message } : {}),
 });
 
-/** A request that hasn't answered by then counts as no answer (status 0), so the queue moves on. */
+/**
+ * A write that hasn't been answered by then counts as no answer (status 0), so the queue moves on
+ * and tries again on the next round (a timer, coming online, the app opening or becoming visible).
+ * The limit covers the whole send, including supabase-js reading the session first, which may wait
+ * for a token refresh: requests to Auth have their own limit (supabase.ts), but a send never waits
+ * on it. Its requests share one signal, so none starts once the time is up.
+ */
 export const SEND_TIMEOUT_MS = 15_000;
 
 /**
@@ -33,7 +39,28 @@ export async function sendWrite(
     return { status: 0 };
   }
   if (localUserId() !== userId) return { status: 401 };
-  const signal = AbortSignal.timeout(SEND_TIMEOUT_MS);
+  const limit = new AbortController();
+  const late = new Promise<Answer>((resolve) => {
+    limit.signal.addEventListener('abort', () => {
+      resolve({ status: 0 });
+    });
+  });
+  const timer = setTimeout(() => {
+    limit.abort(new DOMException('No answer in time', 'TimeoutError'));
+  }, SEND_TIMEOUT_MS);
+  try {
+    return await Promise.race([send(sb, write, userId, limit.signal), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function send(
+  sb: SupabaseClient,
+  write: QueuedWrite,
+  userId: string,
+  signal: AbortSignal,
+): Promise<Answer> {
   switch (write.kind) {
     case 'tick':
       return answer(
