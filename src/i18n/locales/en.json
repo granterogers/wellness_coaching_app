@@ -166,7 +166,13 @@
     "start": "Start practice",
     "later": "Not now",
     "emptyBody": "Your next practice will be here when it’s time.",
-    "screenErrorBody": "Check your connection and try again. Anything you saved is safe."
+    "screenErrorBody": "Check your connection and try again. Anything you saved is safe.",
+    "refused": {
+      "restAllowance": "You’ve used this week’s rest days. This one wasn’t saved.",
+      "loggingClosed": "Logging is closed for now, so this wasn’t saved.",
+      "programmeChanged": "Your programme has changed, so this wasn’t saved.",
+      "other": "Something changed, so this wasn’t saved."
+    }
   },
   "invite": {
     "title": "Invite a client",

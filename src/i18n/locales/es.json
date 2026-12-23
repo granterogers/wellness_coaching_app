@@ -166,7 +166,13 @@
     "start": "Empezar práctica",
     "later": "Ahora no",
     "emptyBody": "Tu próxima práctica aparecerá aquí cuando toque.",
-    "screenErrorBody": "Revisa tu conexión y vuelve a intentarlo. Lo que guardaste está a salvo."
+    "screenErrorBody": "Revisa tu conexión y vuelve a intentarlo. Lo que guardaste está a salvo.",
+    "refused": {
+      "restAllowance": "Ya usaste los días de descanso de esta semana. Este no se guardó.",
+      "loggingClosed": "El registro está cerrado por ahora, así que esto no se guardó.",
+      "programmeChanged": "Tu programa cambió, así que esto no se guardó.",
+      "other": "Algo cambió, así que esto no se guardó."
+    }
   },
   "invite": {
     "title": "Invitar a un cliente",

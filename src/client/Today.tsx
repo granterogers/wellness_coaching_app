@@ -24,12 +24,16 @@ import { cancel, hold, save, useToday, useWaitingWrites, type TodayData } from '
 import { savedGlow } from './points/glow';
 import { useNow } from './useNow';
 import { useMe } from './me/data';
+import { REFUSED_COPY, useRefused } from './refused';
 
 // The sheets (and Vaul) load after the first paint, so they stay out of the initial bundle.
 const FeelSheet = lazy(() => import('./today/FeelSheet').then((m) => ({ default: m.FeelSheet })));
 const PracticeSheet = lazy(() => import('./today/PracticeSheet').then((m) => ({ default: m.PracticeSheet })));
 const TodayPoints = lazy(() => import('./points/screens').then((m) => ({ default: m.TodayPoints })));
 const TodayMilestone = lazy(() => import('./points/screens').then((m) => ({ default: m.TodayMilestone })));
+
+/** The writes Today makes, whose refusals it explains. */
+const TODAY_WRITES = ['tick', 'untick', 'rest', 'unrest', 'feedback'] as const;
 
 /** How long the undo offer stays (brief §8). */
 export const UNDO_MS = 5000;
@@ -130,6 +134,8 @@ function TodayLoaded({
   const [undo, setUndo] = useState<Undo | null>(null);
   const [holdUndo, setHoldUndo] = useState(false);
   const sheetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** The tick whose feeling sheet is about to rise. */
+  const sheetFor = useRef<{ itemId: string; day: LocalDate } | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const sheetOpen = feelFor !== null || details !== null;
   const paused = sheetOpen || holdUndo;
@@ -209,7 +215,22 @@ function TodayLoaded({
   const cancelSheet = () => {
     if (sheetTimer.current) clearTimeout(sheetTimer.current);
     sheetTimer.current = null;
+    sheetFor.current = null;
   };
+
+  // A write the server refused has left the queue, so the screen is back to the server's view:
+  // say why, in place of any undo offer (there is nothing left to undo). A refused tick takes its
+  // feeling sheet with it; feedback refused for want of its tick says nothing more.
+  useRefused(TODAY_WRITES, ({ write, reason }) => {
+    if (write.kind === 'feedback' && reason === 'other') return;
+    if (write.kind === 'tick') {
+      const same = (f: { itemId: string; day: LocalDate } | null) =>
+        f?.itemId === write.itemId && f.day === write.day;
+      if (same(sheetFor.current)) cancelSheet();
+      setFeelFor((f) => (same(f) ? null : f));
+    }
+    offerUndo({ message: t(REFUSED_COPY[reason]), write: null });
+  });
   /** False, and the screen reloads, when the client's day has turned over since it loaded. */
   const sameDay = () => {
     if (localDateIn(new Date(), data.timeZone) === data.day) return true;
@@ -270,9 +291,11 @@ function TodayLoaded({
     cancelSheet();
     if (before === null) {
       const day = data.day;
+      sheetFor.current = { itemId, day };
       sheetTimer.current = setTimeout(
         () => {
           sheetTimer.current = null;
+          sheetFor.current = null;
           setFeelFor({ itemId, day });
         },
         reducedMotion() ? 0 : SHEET_DELAY_MS,

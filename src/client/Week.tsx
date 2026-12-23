@@ -15,6 +15,7 @@ import {
 import { Button } from '@/ui/Button';
 import { MoodGlyph } from '@/ui/Glyph';
 import { OrbitWeek } from '@/ui/Orbit';
+import { Snackbar } from '@/ui/Snackbar';
 import { EmptyState, ErrorState, Skeleton } from '@/ui/States';
 import { save, useWaitingWrites } from './today/data';
 import { useNow } from './useNow';
@@ -22,6 +23,7 @@ import { useWeek, type WeekData } from './week/data';
 import { QuietBoundary } from '@/ui/QuietBoundary';
 import { clientKey, queryClient } from '@/app/queryClient';
 import type { PointsData } from './points/data';
+import { REFUSED_COPY, useLoggingClosed, useRefused } from './refused';
 
 const WeekStreak = lazy(() => import('./points/screens').then((m) => ({ default: m.WeekStreak })));
 
@@ -30,6 +32,11 @@ function streakExpected(): boolean {
   const saved = queryClient.getQueryData<PointsData | null>(clientKey('points'));
   return saved === undefined || (saved !== null && saved.settings.streak !== 'none');
 }
+
+/** The writes Week makes, whose refusals it explains. */
+const WEEK_WRITES = ['reflection'] as const;
+/** How long a refusal's message stays (as Today's undo offer). */
+const NOTICE_MS = 5000;
 
 /** A date in the client's language, read as a calendar date (not shifted by the device's zone). */
 const at = (day: LocalDate) => new Date(`${day}T12:00:00Z`);
@@ -87,6 +94,23 @@ function WeekLoaded({ data, onWriting }: { data: WeekData; onWriting: (writing: 
   });
   const seven = data.lastSeven;
   const month = percentOf(data.month?.practised_days ?? null, data.month?.scheduled_days ?? null);
+  // A reflection the server refused has left the queue: say why. While logging is closed (consent
+  // withdrawn, or a refusal said so) the form isn't offered at all.
+  const closed = useLoggingClosed();
+  const [notice, setNotice] = useState<string | null>(null);
+  const [holdNotice, setHoldNotice] = useState(false);
+  useRefused(WEEK_WRITES, ({ reason }) => {
+    setNotice(t(REFUSED_COPY[reason]));
+  });
+  useEffect(() => {
+    if (!notice || holdNotice) return;
+    const timer = setTimeout(() => {
+      setNotice(null);
+    }, NOTICE_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [notice, holdNotice]);
 
   return (
     <main className="client-page week">
@@ -171,7 +195,9 @@ function WeekLoaded({ data, onWriting }: { data: WeekData; onWriting: (writing: 
 
       {view.queued && <p className="today-queued">{t('ui.queued')}</p>}
 
-      {reflectionOpen(data.today) && <ReflectionForm data={data} onWriting={onWriting} />}
+      {reflectionOpen(data.today) && !closed && <ReflectionForm data={data} onWriting={onWriting} />}
+
+      <Snackbar message={notice} onHold={setHoldNotice} />
     </main>
   );
 }

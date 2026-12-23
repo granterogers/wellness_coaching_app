@@ -120,8 +120,12 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       to the old one (feedback and undo still go through); all writes
       through the offline queue. Mood labels now match the brief. e2e `today.spec.ts` (stateful
       routed back end)
-- [ ] Today: a rest day refused by the weekly allowance (or a tick refused after logging closed)
-      is dropped by the queue and the screen silently returns to the server's view; say why
+- [x] Today: a rest day refused by the weekly allowance (or a tick refused after logging closed)
+      is dropped by the queue and the screen silently returns to the server's view; say why. The
+      queue tells listeners what it drops (`onDropped`), `refusalOf` reads why (rest allowance,
+      logging closed, programme changed, other; from the code and the guards' messages), and
+      Today says so in the snackbar in place of the undo offer (a refused tick takes its feeling
+      sheet with it); `src/client/refused.ts`, e2e `refused-writes.spec.ts`
 - [ ] Today: offline, "not done yet" on a tick that never reached the server removes the unsent
       tick and its unsent feeling; Undo puts the tick back but not the feeling
 - [ ] Today: another open tab flashes the old state briefly when this tab's write is sent
@@ -129,9 +133,12 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       time out, on main as on branches (their 5 s undo window runs in real time); give them the
       voice spec's still clock
 - [x] Today: microphone button in the feeling sheet (with the voice-note recorder)
-- [ ] Week: the reflection form shows for clients whose logging is closed (ended link, consent
+- [x] Week: the reflection form shows for clients whose logging is closed (ended link, consent
       withdrawn); the server refuses and the queue drops it, so the status stays blank. Hide it
-      with the same signal Today needs for refused writes
+      with the same signal Today needs for refused writes. Hidden while the health-data consent
+      is withdrawn (Me's consents) or once a write was refused as logging closed on this page load
+      (no client-side signal for an ended link; given consent again after the refusal reopens
+      it); a refused reflection says why in a snackbar
 - [ ] Week: across devices the last reflection sent wins, not the last written (a device coming
       back online late can replace a newer one)
 - [x] `week_items(client, from, to)` (invoker, ≤ 31 days): each day's due items with ticks and the
