@@ -18,6 +18,7 @@ import { Button } from '@/ui/Button';
 import { UiGlyph } from '@/ui/Glyph';
 import { OrbitDay } from '@/ui/Orbit';
 import { PracticeCard } from '@/ui/PracticeCard';
+import { BrandMark } from '@/ui/Brand';
 import { QuietBoundary } from '@/ui/QuietBoundary';
 import { Snackbar } from '@/ui/Snackbar';
 import { EmptyState, ErrorState, Skeleton } from '@/ui/States';
@@ -421,6 +422,7 @@ function TodayLoaded({
   return (
     <main className="client-page today">
       <header className="today-header">
+        <BrandMark className="today-logo" />
         {position && (
           <p className="today-day">
             <span aria-hidden="true">{t('today.dayShort', position)}</span>
@@ -477,7 +479,7 @@ function TodayLoaded({
       ) : (
         <>
           <ul className="today-list">
-            {view.cards.map((card) => {
+            {view.cards.map((card, i) => {
               const minutes = card.item.duration_min
                 ? t('ui.minutes', { count: card.item.duration_min })
                 : null;
@@ -495,14 +497,19 @@ function TodayLoaded({
                     queued={card.queued}
                     queuedLabel={t('ui.queued')}
                     unavailable={closed}
+                    next={!closed && i === view.cards.findIndex((c) => c.status === null)}
                     describedBy={closed ? closedId : undefined}
                     onToggle={() => {
                       if (card.status === null) tick(card, 'done');
                       else untick(card);
                     }}
                     onLongPress={() => {
-                      if (card.status === null) tick(card, 'partial');
-                      else setDetails(card.item.item_id);
+                      if (card.status === null) {
+                        tick(card, 'partial'); // the tick's own haptic
+                        return;
+                      }
+                      webHaptics.long();
+                      setDetails(card.item.item_id);
                     }}
                   />
                   <button

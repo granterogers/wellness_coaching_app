@@ -25,7 +25,11 @@
       crossorigin
     />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- Tiles, not the SVG: at 16 px the logo needs its own light (DECISIONS 2026-12-23). -->
+    <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="icon" href="/favicon-16.png" type="image/png" sizes="16x16" />
+    <link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48" />
+    <link rel="preload" href="/brand/logo.svg" as="image" type="image/svg+xml" crossorigin />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Grant Rogers Wellness</title>
   </head>

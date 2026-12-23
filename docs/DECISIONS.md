@@ -1639,3 +1639,98 @@ screen).
 - **Fallback:** without `backdrop-filter`, with `prefers-reduced-transparency: reduce`, or under
   forced colours, glass is solid and nothing is blurred behind it (e2e, Chromium only, as only its
   DevTools protocol can emulate these).
+
+## 2026-12-23: Grant's logo everywhere, prominent
+
+The coach asked why the app still showed "that old symbol, the one with the circle and the line
+through it" (the snake-and-orbit mark): "we have our own symbol nowadays, which should be there and
+prominent". The website retired that mark on 17 Dec 2026 (its `assets/brand/README.md`).
+
+- **One file, drawn as a mask.** `public/brand/logo.svg` is the website's
+  `logo-currentcolor.svg` through svgo (visually identical; 50 KB, 9 KB compressed). It is not
+  inlined in JavaScript (the client's initial bundle stays at 163 of 170 KB): `.logo` draws it with
+  `mask` and `-webkit-mask`, as the website's header does, so its colour is a token. Images are
+  same-origin, so the CSP (`img-src 'self'`) already allows it, and the service worker precaches it
+  (`**/*.svg`), so it shows offline and with no flash after the first visit.
+- **`--color-logo`** is the accent for now (forest in light, honey in dark), set in one rule for
+  every theme context. If the coach prefers near-black and cream, that one line becomes
+  `var(--color-ink)`.
+- **Where:** the large centrepiece of the sign-in and onboarding hero (144 wide in the orbit rings'
+  light), the coach's photo slot until the photo arrives, beside Today's greeting (32), and beside
+  "Grant Rogers Wellness" in the coach bar. The wordmark follows the website: the full name, and on
+  narrow screens (and under the hero) "Grant Rogers" over a small, wide-set "WELLNESS".
+- **Icons** are made from it by `scripts/icons.mjs` (Playwright's Chromium rasterises it; sharp is
+  not a dependency here): forest on the page colour, 192 and 512 with rounded corners, a new
+  full-bleed `icon-maskable-512.png` (the logo inside the maskable safe zone; the manifest's maskable
+  entry used to reuse the rounded 512), and a full-bleed 180 apple-touch icon. The favicon is the
+  logo itself with each scheme's accent (50 KB, fetched once and precached); push notifications use
+  the new 192 icon. No startup images existed, so none were added.
+
+## 2026-12-23: Touch: answers in a frame, motion follows the finger
+
+The coach approved the depth work and asked for more: "if you load an app on the iPhone … it has
+such a great tactile feel. It's not like you push a button and wait, it's not like some shitty web
+page." What changed (`docs/design-direction.md`, "Touch"):
+
+- **Press feedback that iOS actually shows.** iOS Safari applies `:active` to a touch late or not at
+  all, so a tap there showed nothing until the next screen. `src/ui/press.ts` (installed once in
+  `main.tsx`, a few hundred bytes) marks what the finger first touches with `data-pressed`; the
+  stylesheet sinks it to `--press-scale` in `--dur-instant` and lets it spring back on
+  `--ease-release` (stiffness 700, damping 46, sampled as a `linear()` curve over 260 ms: sprung, no
+  visible bounce). A softer 420 ms spring felt nicer but kept a shadowed card repainting for longer
+  in Playwright's software-rendered WebKit, enough to lose a tight race in `refused-writes.spec.ts`
+  under load (1 run in 2 on two cores; 0 in 3 at 260 ms, main 0 in 2). Every press rule now uses the `scale` property (it
+  was `transform` on some), so the mark and `:active` never stack. A press that travels more than 10
+  px, or that the browser takes over to pan (`pointercancel`), lets go. A passive `touchstart`
+  listener makes iOS honour `:active` too.
+- **Haptics:** the adapter gains `select`, `snap` and `long` beside `tick`. Android vibrates (6–14
+  ms). iOS has no vibration API; since iOS 18 toggling a `<input type="checkbox" switch>` from a tap
+  plays the system's selection tick, also through a click on its label in the same gesture. Where
+  `switch` is supported and `vibrate` is not, the adapter adds a hidden label and switch, clicks the
+  label and removes both at once: nothing is shown, focused, announced or left in the page, and
+  outside a tap iOS simply plays nothing. There is no haptics setting to respect (the app has none).
+- **Tab changes slide** (left or right by tab order, 280 ms, opacity + translate on the
+  compositor) as a view transition. React Router 8 deprecates its own `viewTransition` prop for
+  React's `<ViewTransition>`. A plain boundary round the outlet animated more than intended: on a
+  tab's first visit the router commits twice (the lazy route loading), so the screen slid twice, and
+  any other transition inside it would slide too. So a tap on a tab starts one async React transition
+  that names its direction with `addTransitionType` and awaits the navigation (one commit, one view
+  transition), and the boundary is keyed by the path with a shared name, animating only the swap of
+  one screen for the next by that type (`default="none"`). Measured in both engines: exactly one view
+  transition per tab change, with the right direction, and none for a tick or a tap on the current
+  tab (e2e `touch.spec.ts`). Reduced motion: a 180 ms cross-fade.
+- **Sheets** already followed a drag with Vaul (velocity, a quarter of the height, the overlay
+  fading with the drag, the snap-back spring); they now give a small haptic when dragged away.
+- **Today:** the next practice to do has a faint accent edge (a box-shadow that changes only when a
+  practice is ticked, never animated or looping). Points do not count up: the line's text is read
+  by tests and screen readers as it changes, and a counting total under a stopped test clock never
+  reaches its value (`points.spec.ts`); the "+20" already rises beside it.
+- **Not done:** pull-to-refresh (risky with Vaul and the page's overscroll rules, and the data
+  refreshes on focus already).
+
+## 2026-12-23: Logo and touch, after the design and code reviews
+
+- **Short phones:** the hero is `min(280px, 36svh)` (30svh under 576 px tall) with the logo at 0.51
+  of it, and under 720 px tall the screen's top padding, the sign-in gaps and the card's padding
+  drop to 16; the sign-in button is in view without a scroll at 375 × 667 and 320 × 568 (e2e
+  `brand.spec.ts`). The inner dashed ring is gone: the logo has its own orbits. "WELLNESS" is at
+  the secondary size (15), so Join and the phone coach bar keep three sizes.
+- **Tabs:** the slide double-exposed both screens mid-way. Now the old screen fades out in 100 ms
+  without moving and the new one starts 60 ms later, 220 ms with a 10 px travel. A first visit
+  showed a skeleton sliding in: a press on the Week or Sessions tab now starts that screen's query
+  (its own key and reads, nothing with nobody signed in), and the tap waits at most 150 ms for it
+  inside the transition. Not while idle: that added reads to every Today visit (and to the request
+  counts of existing tests) for tabs that may never be opened. Me's data is the shell's own.
+- **Press:** a finger rests 70 ms before the mark (`TOUCH_DELAY`), so a scroll starting on a card
+  doesn't dip it; a quicker tap still shows the press for 90 ms. Checkbox labels press.
+- **Next practice:** the accent edge is an outline, so the hover and press shadows no longer hide
+  it and it moves without the 320 ms shadow fade.
+- **Favicon:** 16, 32 and 48 px PNG tiles (forest on the page colour) as the website does; the SVG
+  favicon was unreadable at 16 px and nearly invisible in dark. It stays in the manifest (large
+  sizes) and is no longer linked as the tab icon (`brand-consistency.test.ts` still checks its
+  colours). The logo is preloaded with `crossorigin`: a CSS mask is fetched in CORS mode, and
+  without it both engines fetched the file twice.
+- **Dark:** a practice not yet done had a 35% sheen fill that read as a grey disc; dark themes use
+  6%, so the point reads hollow.
+- **Kept:** Week's "82% this month" is the brief's own example ("Show consistency in words ('5 of
+  the last 7 days', '82% this month')"); the "no percentages" rule is the orbit's.

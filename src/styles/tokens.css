@@ -128,8 +128,12 @@
   --control-h: 48px;
   --code-box: 40px; /* 6 × 40 + 5 × 8 = 280: fits a 320 px screen inside 20 px gutters */
   --code-gap: 32px;
-  --brand-mark: 28px;
-  --welcome-photo: 112px; /* the coach's photograph on the first onboarding screen */
+  --brand-mark: 36px; /* the logo beside the wordmark (the website's header: 40, phones 34) */
+  --brand-mark-narrow: 32px;
+  --today-logo: 40px; /* the logo at the top of Today */
+  --welcome-photo: calc(
+    var(--hero-orbit) * 0.51
+  ); /* the coach's photograph on the first onboarding screen (the logo until then) */
   --voice-ring: 56px; /* the voice recorder's breathing ring */
   --join-top-desktop: 96px; /* /join on wide screens: a fixed top, so steps don't shift */
   --qr-size: 192px; /* coach authenticator QR code */
@@ -291,22 +295,24 @@
   --snackbar-from-scale: 0.96;
   --tab-pill-w: 60px;
   --tab-pill-h: 32px;
-  --hero-orbit: 220px;
-  --hero-mark: 76px;
+  /* At most a third of a short phone's height, so the sign-in form is in view without a scroll. */
+  --hero-orbit: min(280px, 36svh);
+  --hero-mark: calc(var(--hero-orbit) * 0.51); /* the logo at the centre of the sign-in and onboarding hero */
   --glow-orbit-size: 150%;
   --glow-orbit-max: 1.6; /* times the ring */
   --glow-orbit-stop: 72%; /* gone before the points line under the ring */
   --hero-glow-inset: -20%;
   --hero-track-opacity: 0.6;
-  --hero-track-inner-opacity: 0.8;
   --done-glow-r: calc(2 * var(--point)); /* the done light: the point's neighbourhood only */
   /* How much of a colour is mixed in, for the depth effects. */
   --sheen-card: 8%; /* tested with the done light under it */
+  --sheen-point: 35%; /* a point not yet done: a little light inside its ring (dark: barely, so it reads hollow) */
   --sheen-button: 10%; /* tested: on-accent stays at 4.5:1 */
   --glass-button: 72%;
   --warm-halo-mix: 35%;
   --ripple-mix: 70%;
   --fill-glow-mix: 55%;
+  --next-edge: 45%; /* the accent edge round the next practice */
   --tab-pill-mix: 12%;
   --tab-pill-edge: 22%;
   --tab-pill-glow: 40%;
@@ -317,6 +323,25 @@
       max(var(--space-3), env(safe-area-inset-bottom))
   );
   --shimmer-mix: 60%;
+
+  /* The logo (DECISIONS 2026-12-23): Grant's meditating figure in the atom's orbits, served from
+     public/brand/logo.svg and drawn as a mask, so its colour is --color-logo. */
+  --logo-url: url('/brand/logo.svg');
+  --logo-aspect: 1886 / 1853;
+
+  /* Touch (DECISIONS 2026-12-23): a press answers at once; the release springs back. */
+  --dur-release: 260ms;
+  /* Spring stiffness 700, damping 46, mass 1, sampled over 260 ms: settles without a visible bounce
+     (short, so a released card is repainted for few frames). */
+  --ease-release: linear(0, 0.104, 0.306, 0.511, 0.68, 0.804, 0.889, 0.942, 0.974, 0.991, 1, 1.003, 1.004, 1);
+  --press-dur: var(--dur-release); /* a press's timing: the release, until pressed (app.css) */
+  --press-ease: var(--ease-release);
+  /* A tab change, as on iOS: the last screen fades where it is, then the next comes in from its
+     side, never both at once at full strength. */
+  --dur-tab-out: 100ms;
+  --dur-tab-in: 220ms;
+  --tab-in-delay: 60ms;
+  --tab-shift: 10px; /* how far the next screen travels as it comes in */
 }
 
 /* Moss & Honey (dark): never pure black; elevation = lighter surface, not shadow. */
@@ -359,6 +384,7 @@
     --color-surface-edge: #efe8d814;
     --color-glass-snackbar: #2e3732eb;
     --color-sheen: #efe8d8;
+    --sheen-point: 6%;
     --color-glow-1: #e2b65c12;
     --color-glow-2: #5e9a7218;
     --color-done-glow: #e2b65c26;
@@ -417,6 +443,7 @@
   --color-surface-edge: #efe8d814;
   --color-glass-snackbar: #2e3732eb;
   --color-sheen: #efe8d8;
+  --sheen-point: 6%;
   --color-glow-1: #e2b65c12;
   --color-glow-2: #5e9a7218;
   --color-done-glow: #e2b65c26;
@@ -433,6 +460,13 @@
   --halo-opacity: 0.55;
   --orbit-wash-min: 0.06;
   --orbit-wash-max: 0.25;
+}
+
+/* The logo's colour, wherever a theme is set: the accent (forest in light, honey in dark). For
+   near-black ink and cream instead, change this one line to var(--color-ink). */
+:root,
+[data-theme] {
+  --color-logo: var(--color-accent);
 }
 
 /* Metric-matched fallbacks (size/ascent/descent from the font files vs Arial, Times, Courier). */
@@ -463,6 +497,13 @@
 
 /* Printed (the coach's pre-session brief): ink on paper whatever the theme on screen. Browsers
    leave backgrounds out, so dark-theme ink would print pale on white. */
+/* The smallest phones (an iPhone SE of 2016, 568 tall): a smaller hero still, so the form fits. */
+@media (max-height: 36rem) {
+  :root {
+    --hero-orbit: min(280px, 30svh);
+  }
+}
+
 @media print {
   :root,
   :root:not([data-theme='light']),

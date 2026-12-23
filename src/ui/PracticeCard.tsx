@@ -27,6 +27,7 @@ export function PracticeCard({
   unavailable = false,
   describedBy,
   force,
+  next = false,
   onToggle,
   onLongPress,
 }: {
@@ -44,6 +45,8 @@ export function PracticeCard({
   unavailable?: boolean;
   describedBy?: string | undefined;
   force?: 'hover' | 'pressed' | 'focus';
+  /** The next practice to do: edged in the accent, so the eye finds it (still, never looping). */
+  next?: boolean;
   onToggle?: () => void;
   onLongPress?: () => void;
 }) {
@@ -92,6 +95,7 @@ export function PracticeCard({
       aria-disabled={unavailable || undefined}
       disabled={disabled}
       data-force={force}
+      data-next={next || undefined}
       {...press}
       onClick={() => {
         // The click that ends a long press was the long press.

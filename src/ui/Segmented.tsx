@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react';
+import { webHaptics } from '@/adapters/haptics';
 
 /**
  * A small single-choice group drawn as segments (e.g. Light / Dark / Device). Native radios in a
@@ -32,6 +33,7 @@ export function Segmented<T extends string>({
             value={o.value}
             checked={o.value === value}
             onChange={() => {
+              webHaptics.select();
               onChange(o.value);
             }}
           />

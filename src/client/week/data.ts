@@ -117,14 +117,32 @@ onSent(async (write, userId) => {
   queryClient.setQueryData<WeekData>(queryKey, (data) => data && applyWeekSent(data, write));
 });
 
-export function useWeek() {
+function weekQuery() {
   const userId = localUserId();
-  return useQuery({
+  return {
     queryKey: clientKey('week'),
     queryFn: () => {
       if (!userId) throw new LoadFailed('session');
       return loadWeek(userId);
     },
     enabled: userId !== null,
-  });
+  };
+}
+
+export function useWeek() {
+  return useQuery(weekQuery());
+}
+
+/**
+ * The week, fetched ahead (from a press on the Week tab, src/client/tabs.ts), so Week opens on
+ * it rather than on a skeleton. Through the same query as the screen (the same key, and the same
+ * reads under RLS); nothing with nobody signed in, and never a failure (the screen shows its own).
+ */
+export function prefetchWeek(): Promise<void> {
+  const query = weekQuery();
+  if (!query.enabled) return Promise.resolve();
+  return queryClient.query(query).then(
+    () => undefined,
+    () => undefined,
+  );
 }

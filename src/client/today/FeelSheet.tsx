@@ -5,6 +5,7 @@ import { MOODS, type Mood } from '@/shared/practice';
 import { MoodGlyph, UiGlyph } from '@/ui/Glyph';
 import { Button } from '@/ui/Button';
 import { VoiceRecorder, type VoiceUse } from './VoiceRecorder';
+import { webHaptics } from '@/adapters/haptics';
 
 /** How long the sheet waits, untouched, before closing itself (brief §8). */
 export const IDLE_CLOSE_MS = 5000;
@@ -54,6 +55,10 @@ export function FeelSheet({
     <Drawer.Root
       open={open}
       dismissible={voiceUse !== 'live'}
+      // Let go of a drag that closes the sheet: a small tick, as the sheet goes.
+      onRelease={(_event, stillOpen) => {
+        if (!stillOpen) webHaptics.snap();
+      }}
       onOpenChange={(next) => {
         if (!next) close();
       }}
@@ -154,6 +159,7 @@ function FeelBody({
             className="mood"
             aria-pressed={picking ? picked === mood : undefined}
             onClick={() => {
+              webHaptics.select();
               if (picking) setPicked(mood);
               else onSave(mood, null);
             }}

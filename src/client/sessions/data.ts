@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { localUserId } from '@/adapters/auth';
 import { supabase } from '@/adapters/supabase';
-import { clientKey } from '@/app/queryClient';
+import { clientKey, queryClient } from '@/app/queryClient';
 import { bookingUrl } from '@/shared/booking';
 import type { Session, SessionSource, SessionStatus } from '@/shared/sessions';
 
@@ -76,13 +76,27 @@ async function loadSessions(userId: string): Promise<SessionsData> {
 
 /** Saved for offline use (a client key): the next session and its link stay on hand. */
 export function useSessions() {
+  return useQuery(sessionsQuery());
+}
+
+function sessionsQuery() {
   const userId = localUserId();
-  return useQuery({
+  return {
     queryKey: clientKey('sessions'),
     queryFn: () => {
       if (!userId) throw new LoadFailed('session');
       return loadSessions(userId);
     },
     enabled: userId !== null,
-  });
+  };
+}
+
+/** The sessions, fetched ahead, as `prefetchWeek` does for the week. */
+export function prefetchSessions(): Promise<void> {
+  const query = sessionsQuery();
+  if (!query.enabled) return Promise.resolve();
+  return queryClient.query(query).then(
+    () => undefined,
+    () => undefined,
+  );
 }
