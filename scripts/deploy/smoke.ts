@@ -155,20 +155,30 @@ export async function smoke(o: SmokeOptions): Promise<Check[]> {
 }
 
 /** Waits (up to `timeoutMs`) until the app serves the shell just built: Pages takes a moment. */
+/**
+ * Waits until Pages serves the new shell `settle` times in a row. Just after an upload, Pages can
+ * answer with either deployment for a while (1.0.4's staging deploy saw the new shell, then the old
+ * one on the next request), so one sighting isn't enough.
+ */
 export async function waitForShell(
   o: Pick<SmokeOptions, 'appUrl' | 'shell' | 'fetch'>,
   timeoutMs = 300_000,
   stepMs = 10_000,
+  settle = 1,
 ): Promise<boolean> {
   const get = o.fetch ?? fetch;
   const end = Date.now() + timeoutMs;
+  let inARow = 0;
   for (;;) {
+    let fresh = false;
     try {
       const res = await get(`${trim(o.appUrl)}/today`, { cache: 'no-store' });
-      if (res.status === 200 && (await res.text()) === o.shell) return true;
+      fresh = res.status === 200 && (await res.text()) === o.shell;
     } catch {
       // not reachable yet
     }
+    inARow = fresh ? inARow + 1 : 0;
+    if (inARow >= settle) return true;
     if (Date.now() + stepMs > end) return false;
     await new Promise((r) => setTimeout(r, stepMs));
   }
@@ -189,8 +199,9 @@ if (import.meta.url === `file://${process.argv[1] ?? ''}`) {
   };
   const dist = process.env['DIST'] ?? 'dist';
   const shell = readFileSync(join(dist, 'index.html'), 'utf8');
-  // The only wait: for Pages to serve the new deployment. The checks themselves run once.
-  if (!(await waitForShell({ appUrl: need('APP_URL'), shell }))) {
+  // The only wait: for Pages to serve the new deployment, three times in a row 5 s apart once it
+  // shows. The checks themselves run once.
+  if (!(await waitForShell({ appUrl: need('APP_URL'), shell }, 300_000, 5_000, 3))) {
     console.log('FAIL app: the new shell was never served (5 minutes)');
     process.exit(1);
   }
