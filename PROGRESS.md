@@ -687,6 +687,10 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       a deploy now refuses to run without them (checked against local Supabase's mail)
 - [x] Release 1.0.3 (run 51571086919): the sign-in email templates and the tab fix in production;
       the pre-deploy backup kept (56 KB, encrypted), auth config matches the repo, 27 of 27 smoke checks
+- [x] Stress test (local stack, 2026-12-24): k6 to saturation with ten coaches writing, and 12 browser
+      clients plus a coach on the real app. No duplicate, lost or leaked rows; offline ticks and undo
+      held. The roster's live refresh waited for a quiet gap, so steady activity postponed it: it
+      now refetches at least every 2 s during a burst (`PULSE_MAX_WAIT_MS`)
 - [ ] Watch: `join-auth.spec.ts:285` (WebKit) and `programme.spec.ts:753` (Pixel 7), each failed once
       on release 1.0.2's run
 - [x] `points.spec.ts:195` (WebKit, no "+20" after the second tick; 1.0.3's run and PR #132): a real

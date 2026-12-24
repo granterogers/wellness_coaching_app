@@ -622,7 +622,9 @@ hides the client's data from either roster; since 2026-12-18), profile
 changes (name, time zone) also an invite's coach, link changes the link's coach. An invite's or an
 ended link's coach gets no health pulse, and a coach whose invite was withdrawn hears nothing. Only that coach at AAL2 may receive on the topic (a policy on `realtime.messages`
 that also checks the topic being joined is the coach's own), and nobody may send on it. Pulses are
-debounced by 600 ms on the coach's side; rejoining after a drop also refetches, focus refetches as
+debounced by 600 ms on the coach's side, and refetched at least every 2 s while a burst lasts
+(`PULSE_MAX_WAIT_MS`, 2026-12-24, from a stress run where steady activity put the refresh off; the
+last change of a burst still lands, and a refetch already on its way is not cancelled); rejoining after a drop also refetches, focus refetches as
 usual and a 15-minute interval backs that up, so a missed pulse is caught up.
 
 Realtime's "Allow public access" setting is on by default, which lets any signed-in user join
