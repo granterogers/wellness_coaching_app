@@ -238,4 +238,37 @@ describe('the deploy smoke test', () => {
     const never: typeof fetch = () => Promise.resolve(new Response('old'));
     expect(await waitForShell({ appUrl: APP, shell: SHELL, fetch: never }, 20, 5)).toBe(false);
   });
+
+  it('waits until the new shell is served several times in a row, not just once', async () => {
+    // As Pages answered 1.0.4's staging deploy: new, old, then new from then on.
+    const answers = ['old', SHELL, 'old', SHELL, SHELL, SHELL];
+    let calls = 0;
+    const flapping: typeof fetch = () => Promise.resolve(new Response(answers[Math.min(calls++, 5)]));
+    expect(await waitForShell({ appUrl: APP, shell: SHELL, fetch: flapping }, 1000, 1, 3)).toBe(true);
+    expect(calls).toBe(6);
+    const neverSettles: typeof fetch = () => Promise.resolve(new Response(calls++ % 2 ? SHELL : 'old'));
+    calls = 0;
+    const seen = { count: 0 };
+    expect(await waitForShell({ appUrl: APP, shell: SHELL, fetch: neverSettles }, 30, 1, 3, seen)).toBe(
+      false,
+    );
+    expect(seen.count).toBeGreaterThan(0);
+  });
+
+  it('a request that fails, or answers other than 200, between sightings starts the count again', async () => {
+    for (const miss of [
+      () => Promise.reject(new TypeError('fetch failed')),
+      () => Promise.resolve(new Response(SHELL, { status: 404 })),
+    ]) {
+      let calls = 0;
+      const f: typeof fetch = () => (calls++ === 2 ? miss() : Promise.resolve(new Response(SHELL)));
+      expect(await waitForShell({ appUrl: APP, shell: SHELL, fetch: f }, 1000, 1, 3)).toBe(true);
+      expect(calls).toBe(6);
+    }
+  });
+
+  it('asks for at least one sighting, whatever settle says', async () => {
+    const never: typeof fetch = () => Promise.resolve(new Response('old'));
+    expect(await waitForShell({ appUrl: APP, shell: SHELL, fetch: never }, 20, 5, 0)).toBe(false);
+  });
 });

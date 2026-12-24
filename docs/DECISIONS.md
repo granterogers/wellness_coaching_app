@@ -1900,3 +1900,13 @@ commit, the staging deploy and its 27 smoke checks, an encrypted backup of the p
 taken before the migrations, production's own smoke checks, and a Pages rollback if they fail
 (migrations and functions are not rolled back; RELEASE.md). To bring the click back: Settings →
 Environments → production → tick **Required reviewers** and add yourself.
+
+## 2026-12-24: Pages can serve either deployment just after an upload
+
+Release 1.0.4's staging deploy: the smoke test's wait saw the new shell on `grw-staging.pages.dev`,
+then the shell check's next request got the previous deployment's (every other check passed; Pages
+was rolled back, and a re-run passed). So for a moment after `wrangler pages deploy`, the
+project's address answers with either deployment. The wait now needs the new shell three times in a
+row, 5 s apart (`waitForShell`, about 10 s more per deploy), and its failure says whether the shell
+was never served or never settled. If it happens again, raise the count rather than retry the checks:
+each check runs once.
