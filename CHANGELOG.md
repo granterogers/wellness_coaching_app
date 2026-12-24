@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.4](https://github.com/granterogers/wellness_coaching_app/compare/v1.0.3...v1.0.4) (2026-12-24)
+
+
+### Bug Fixes
+
+* **client:** a fading "+N" never takes a newer one with it ([#133](https://github.com/granterogers/wellness_coaching_app/issues/133)) ([0a0b868](https://github.com/granterogers/wellness_coaching_app/commit/0a0b868cc3386d9cb74bd4b62994c40cd4e7fcba))
+* **coach:** refresh the roster during long bursts of activity ([#132](https://github.com/granterogers/wellness_coaching_app/issues/132)) ([71766b1](https://github.com/granterogers/wellness_coaching_app/commit/71766b14795d22b95796fe051647cf823283c50d))
+
 ## [1.0.3](https://github.com/granterogers/wellness_coaching_app/compare/v1.0.2...v1.0.3) (2026-12-24)
 
 
