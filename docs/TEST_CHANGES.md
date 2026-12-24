@@ -409,3 +409,7 @@ false })` gives a client who hasn't been through it. No test or assertion change
 - 2026-12-24 · `src/coach/roster/roster.test.ts`: the import line now also imports
   `PULSE_MAX_WAIT_MS`, for the new test that a burst of pulses that never settles still refetches.
   No test or assertion changed.
+- 2026-12-24 · `supabase/tests/030_rls_fuzz.sql`: app membership (DECISIONS 2026-12-24) joins the
+  fuzzed write RPCs. `set_app_member` is added to the RPC list, to `rpc_write` and `rpc_may` (only
+  the coach of an active or paused link, at AAL2) and to the rounds, and the comment above `rpc_may`
+  names it. Nothing is removed or loosened; the edited lines only add the new RPC.

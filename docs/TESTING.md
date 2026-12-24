@@ -98,7 +98,7 @@ open and with consent.
   Nobody touches more rows than the oracle lets them write.
 - RPCs: the read RPCs say nothing about a client to anyone not coaching them, and `export_my_data`
   names nobody else; each write RPC (status, rest allowance, game settings, health seen, voice note
-  heard, voice note to play, tick, programme item revised or ended, programme started) is tried by
+  heard, voice note to play, tick, programme item revised or ended, programme started, app membership) is tried by
   every actor on every client and must succeed exactly when the oracle says so.
 - Controls: clients and the coach read their own rows through the same queries; owners and the coach
   write through the same statements (the list of writes that go only through an RPC, or are

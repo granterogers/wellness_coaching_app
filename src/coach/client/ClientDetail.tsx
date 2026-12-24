@@ -30,6 +30,7 @@ import { useOverflows } from '../useOverflows';
 import { ClientNotFound, useClientDetail, useMarkHeard, type ClientDetailData } from './data';
 import { HealthSection } from './HealthSection';
 import { ManageSection } from './ManageSection';
+import { manageState } from './manage';
 import { NotesSection } from './NotesSection';
 import { PointsSection } from './PointsSection';
 import { SessionsSection } from './SessionsSection';
@@ -108,6 +109,7 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
   const short = dayFormat(locale, { day: 'numeric', month: 'long' });
   const programme = data.programmes.find((p) => p.id === summary.programmeId);
   const status = summary.status;
+  const state = manageState(status, summary.member === true);
   const points = (
     <PointsSection
       key={clientId}
@@ -136,7 +138,7 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
       key={`manage-${clientId}`}
       clientId={clientId}
       name={entry.name ?? t('coach.programme.theClient')}
-      status={status}
+      status={state}
     />
   );
   return (
@@ -145,7 +147,7 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
         <dl className="client-dl">
           <div>
             <dt>{t('coach.client.status')}</dt>
-            <dd>{t(`coach.roster.status.${status}`)}</dd>
+            <dd>{t(`coach.roster.status.${state}`)}</dd>
           </div>
           <div>
             <dt>{t('coach.roster.colProgramme')}</dt>

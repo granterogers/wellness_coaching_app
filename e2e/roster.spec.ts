@@ -247,6 +247,30 @@ test.describe('roster', () => {
     await noSeriousAxeViolations(page);
   });
 
+  test('app members are listed apart, out of Needs attention (DECISIONS 2026-12-24)', async ({ page }) => {
+    const quiet = days(() => ({ done: 0, mood_count: 0, mood_sum: 0 }));
+    await openRoster(page, () => [
+      ...ROWS,
+      {
+        ...base,
+        client_id: 'zoe',
+        full_name: 'Zoe Hart',
+        member_since: localDate(-20),
+        days: quiet,
+        last_active_at: null,
+      },
+      { ...base, client_id: 'yan', full_name: 'Yan Li', member_since: localDate(-5), unheard_voice_notes: 1 },
+    ]);
+    await expect(clientNames(page)).toHaveText(CURRENT);
+    await expect(page.getByRole('heading', { level: 2, name: 'App members' })).toBeVisible();
+    const members = page.getByRole('table', { name: 'Clients who keep the app without coaching' });
+    // A voice note waiting is the only thing that asks for the coach, so Yan comes first.
+    await expect(members.getByRole('rowheader')).toHaveText([/Yan Li/, /Zoe Hart/]);
+    await expect(row(page, 'Zoe Hart').locator('.roster-flag')).toHaveCount(0);
+    await expect(row(page, 'Yan Li').locator('td').last()).toHaveText('1');
+    await noSeriousAxeViolations(page);
+  });
+
   test('a pulse on the coach’s private channel refetches the roster @core', async ({ page }) => {
     let rows = ROWS;
     const { asked, realtime } = await openRoster(page, () => rows);

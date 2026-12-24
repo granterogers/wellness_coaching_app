@@ -24,7 +24,7 @@ export const clientKey = (clientId: string) => [...COACH_KEY, 'client', clientId
 const SUMMARY =
   'client_id, full_name, timezone, status, invited_at, started_on, today, programme_id, programme_starts_on, ' +
   'programme_ends_on, health_consent, sees_logs, last_active_at, days, unheard_voice_notes, health_updated, ' +
-  'ended_at';
+  'ended_at, member_since';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -104,7 +104,7 @@ export async function loadClientDetail(
   if (row.data === null || row.data.status === 'withdrawn') throw new ClientNotFound();
   const summary = summaryFromRow(row.data);
   const roster = buildRoster([row.data], now, locale);
-  const entry = roster.current[0] ?? roster.past[0];
+  const entry = roster.current[0] ?? roster.members[0] ?? roster.past[0];
   if (entry === undefined) throw new ClientNotFound();
   const endedAt = summary.status === 'ended' ? row.data.ended_at : null;
   const window = detailWindow(lastDetailDay(summary.today, endedAt, summary.timeZone));

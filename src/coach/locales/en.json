@@ -26,6 +26,8 @@
   "roster": {
     "title": "Clients",
     "caption": "Your clients, those needing attention first",
+    "membersCaption": "Clients who keep the app without coaching",
+    "members": "App members",
     "pastCaption": "Clients whose coaching has ended",
     "past": "Past clients",
     "loading": "Loading your clients",
@@ -48,7 +50,8 @@
       "paused": "Paused",
       "ended": "Ended",
       "active": "Active",
-      "withdrawn": "Invite withdrawn"
+      "withdrawn": "Invite withdrawn",
+      "member": "App member"
     },
     "programmeDay": "D{{day}}/{{length}}",
     "programmeDayLabel": "Day {{day}} of {{length}}",
@@ -452,24 +455,32 @@
     "active": "Resume coaching",
     "ended": "End coaching",
     "withdrawn": "Withdraw invite",
+    "member": "Make app member",
+    "coaching": "Back to coaching",
     "ask": {
       "paused": "Pause coaching with {{name}}? Nothing changes for them: their programme carries on and their days still count. They won’t show under Needs attention until you resume.",
       "active": "Resume coaching with {{name}}?",
       "ended": "End coaching with {{name}}? Their programme stops now and they won’t be able to log anything more. You can still read their history, but not change it. This can’t be undone.",
-      "withdrawn": "Withdraw the invite to {{name}}? They won’t be able to join from it."
+      "withdrawn": "Withdraw the invite to {{name}}? They won’t be able to join from it.",
+      "member": "Make {{name}} an app member? They keep the app and their programme, and move to App members on your list, out of Needs attention. Payment is between you and them for now.",
+      "coaching": "Bring {{name}} back to coaching? They move back to your coaching list."
     },
     "yes": {
       "paused": "Pause it",
       "active": "Resume it",
       "ended": "End coaching",
-      "withdrawn": "Withdraw it"
+      "withdrawn": "Withdraw it",
+      "member": "Make member",
+      "coaching": "Bring back"
     },
     "keep": "Keep as it is",
     "said": {
       "paused": "Coaching with {{name}} is paused.",
       "active": "Coaching with {{name}} has resumed.",
       "ended": "Coaching with {{name}} has ended.",
-      "withdrawn": "The invite to {{name}} has been withdrawn."
+      "withdrawn": "The invite to {{name}} has been withdrawn.",
+      "member": "{{name}} is now an app member.",
+      "coaching": "{{name}} is back in coaching."
     },
     "resend": "To send the invite again, invite them with the same email from your client list.",
     "failedNetwork": "No answer came back, so it may or may not have changed. Check the status and try again.",

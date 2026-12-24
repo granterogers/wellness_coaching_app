@@ -1910,3 +1910,19 @@ project's address answers with either deployment. The wait now needs the new she
 row, 5 s apart (`waitForShell`, about 10 s more per deploy), and its failure says whether the shell
 was never served or never settled. If it happens again, raise the count rather than retry the checks:
 each check runs once.
+
+## 2026-12-24: App members keep the app after coaching
+
+The coach's idea: a client who finds the app useful can keep it after coaching, paying a monthly fee.
+For now the coach marks them **App member** on the client's page (Coaching → Make app member) and
+takes payment outside the app; card payments in the app (Stripe: no monthly charge, a fee on each
+payment) wait for the coach to ask, as anything that handles money does.
+
+A member's link stays open (active or paused, `coach_clients.member_since` set), so nothing about
+what the client or the coach may read or write changes: the client keeps ticking, logging, points and
+reminders; the coach keeps the programme and reads with consent. Only the coach's view changes: the
+roster lists members under App members, out of Needs attention, with no flag but a voice note waiting
+to be heard. Back to coaching clears it; ending the link ends membership (the client then sees the
+farewell, and retention runs from the end). A column rather than a new status, so every rule and
+test about open links holds as it is; `set_app_member` takes the link's lock first, as
+`set_client_status` does, and is fuzzed in 030 with the other write RPCs.

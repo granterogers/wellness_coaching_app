@@ -608,6 +608,7 @@ begin
                            case when to_edit.time_of_day = 'morning' then 'evening' else 'morning' end);
       when 'end item' then perform public.end_programme_item(to_edit.id);
       when 'start' then perform public.start_programme(draft);
+      when 'member' then perform public.set_app_member(other, true);
     end case;
     raise exception using errcode = 'FZ004';
   exception
@@ -615,8 +616,8 @@ begin
     when others then return sqlstate;
   end;
 end $$;
--- Whether it may succeed: pausing an active link, the allowance and game settings of an active or
--- paused one, marking seen or heard what the coach may read, ticking one's own live practice (a
+-- Whether it may succeed: pausing an active link, the allowance, game settings and app membership of
+-- an active or paused one, marking seen or heard what the coach may read, ticking one's own live practice (a
 -- replay of a tick already made succeeds even once logging has closed), and changing the programmes
 -- of a client whose link is open, the coach's own, until they end: a change to a started item is a
 -- new version from the day after app.latest_today(), so the item must run past it, in a programme
@@ -628,6 +629,7 @@ create function pg_temp.rpc_may(a fuzz_actor, aal text, what text, other uuid) r
     when 'status' then a.kind = 'coach' and aal = 'aal2' and pg_temp.link(a.id, other) = 'active'
     when 'rest' then a.kind = 'coach' and aal = 'aal2' and pg_temp.link(a.id, other) in ('active', 'paused')
     when 'games' then a.kind = 'coach' and aal = 'aal2' and pg_temp.link(a.id, other) in ('active', 'paused')
+    when 'member' then a.kind = 'coach' and aal = 'aal2' and pg_temp.link(a.id, other) in ('active', 'paused')
     when 'seen' then a.kind = 'coach' and coalesce(pg_temp.may_see(row(a.id, a.role, a.kind, aal)::fuzz_actor,
                                                                    pg_temp.latest('public.screenings', other)), false)
     when 'heard' then a.kind = 'coach' and coalesce(pg_temp.may_see(row(a.id, a.role, a.kind, aal)::fuzz_actor,
@@ -910,7 +912,7 @@ insert into fuzz_rpc
          pg_temp.rpc_may(a, l.aal, w.what, p.id)
     from fuzz_actor a cross join lateral (select coalesce(a.aal, 'aal2') as aal) l(aal)
     cross join (values ('status'), ('rest'), ('games'), ('seen'), ('heard'), ('play'), ('tick'),
-                       ('revise'), ('end item'), ('start')) w(what)
+                       ('revise'), ('end item'), ('start'), ('member')) w(what)
     join public.profiles p on p.role = 'client';
 
 -- 5. The roster's figures, as each actor reads them, against the rows the oracle lets that actor
@@ -1178,7 +1180,7 @@ select set_eq(
                                       or has_function_privilege('anon', p.oid, 'execute')) $$,
   array['todays_items', 'week_items', 'consistency', 'progress_days', 'supplement_days', 'export_my_data', 'set_client_status',
         'set_rest_allowance', 'set_game_settings', 'mark_health_seen', 'mark_voice_note_heard', 'voice_note_to_play',
-        'record_completion', 'revise_programme_item', 'end_programme_item', 'start_programme', -- fuzzed here
+        'record_completion', 'revise_programme_item', 'end_programme_item', 'start_programme', 'set_app_member', -- fuzzed here
         'activate_my_membership', 'my_account', 'keepalive', 'invite_client', -- caller-only: 012, 022, 015
         'save_push_subscription', 'forget_push_subscription', -- caller's own browser only: 042
         'set_booking_link', 'coach_booking_link', 'calendly_unmatched_bookings', -- the calling coach's own: 044

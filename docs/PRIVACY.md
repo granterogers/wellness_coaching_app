@@ -64,7 +64,8 @@ day: two of the EDPB's criteria, and good practice for health data at any scale.
 **Nature.** Collected from the client in the app (and voice recordings), from Calendly bookings, and
 written by the coach. Kept in Supabase London. Reached by the client, and by their coach as
 `docs/ARCHITECTURE.md` (RLS model) sets out: health data only while the health-data consent stands;
-an ended client's data read-only until retention; invited and withdrawn people's profile and status
+an ended client's data read-only until retention (an app member's link is still open, so the same as a
+coached client's, consent included); invited and withdrawn people's profile and status
 only; sessions, programmes and the coach's own notes whatever the consent. Enforced in the database
 (row-level security, tested exhaustively: `supabase/tests/030_rls_fuzz.sql`). The coach signs in with a one-time code and an
 authenticator app (two factors); clients with a one-time code.

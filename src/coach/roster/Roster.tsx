@@ -44,13 +44,19 @@ export function RosterPanel({ labelledBy }: { labelledBy: string }) {
         onRetry={() => void roster.refetch()}
       />
     );
-  else if (roster.data.current.length + roster.data.past.length === 0)
+  else if (roster.data.current.length + roster.data.members.length + roster.data.past.length === 0)
     body = <EmptyState title={t('coach.roster.emptyTitle')} body={t('coach.roster.emptyBody')} />;
   else
     body = (
       <>
         {offline && <OfflineBadge label={t('coach.roster.offlineTitle')} />}
         <RosterTable entries={roster.data.current} caption={t('coach.roster.caption')} />
+        {roster.data.members.length > 0 && (
+          <>
+            <h2 className="roster-subtitle">{t('coach.roster.members')}</h2>
+            <RosterTable entries={roster.data.members} caption={t('coach.roster.membersCaption')} />
+          </>
+        )}
         {roster.data.past.length > 0 && (
           <>
             <h2 className="roster-subtitle">{t('coach.roster.past')}</h2>

@@ -1,13 +1,20 @@
 import { useEffect, useId, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import type { LinkStatus } from '@/shared/flags';
 import { Button } from '@/ui/Button';
-import { changesFrom, StatusFailed, useSetStatus, type StatusChange } from './manage';
+import {
+  changesFrom,
+  landed,
+  StatusFailed,
+  useSetStatus,
+  type ManageState,
+  type StatusChange,
+} from './manage';
 
 /**
- * Pause, resume or end coaching, or withdraw an invite (brief §10, "Clients"). Each change is
- * asked about first; ending can't be undone, so it says what follows.
+ * Pause, resume or end coaching, make the client an app member or bring them back, or withdraw an
+ * invite (brief §10, "Clients"; DECISIONS 2026-12-24). Each change is asked about first; ending
+ * can't be undone, so it says what follows.
  */
 export function ManageSection({
   clientId,
@@ -16,7 +23,7 @@ export function ManageSection({
 }: {
   clientId: string;
   name: string;
-  status: LinkStatus;
+  status: ManageState;
 }) {
   const { t } = useTranslation();
   const titleId = useId();
@@ -50,7 +57,7 @@ export function ManageSection({
   // stays in the section rather than dropping to the page.
   useEffect(() => {
     const to = target.current;
-    if (to !== null && status === to) {
+    if (to !== null && landed(to, status)) {
       target.current = null;
       set.reset();
       setAsking(null);

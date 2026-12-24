@@ -6,15 +6,35 @@ import type { LinkStatus } from '@/shared/flags';
 import { COACH_KEY } from '../roster/data';
 import { sessionsKey } from './sessions';
 
-/** The changes the coach makes to a link (`public.set_client_status` decides which are allowed). */
-export type StatusChange = 'paused' | 'active' | 'ended' | 'withdrawn';
+/**
+ * Where a link stands for the coach: its status, or an app member (an open link the coach isn't
+ * coaching, DECISIONS 2026-12-24).
+ */
+export type ManageState = LinkStatus | 'member';
+
+/** The state of a link with this status and membership. */
+export function manageState(status: LinkStatus, member: boolean): ManageState {
+  return member && (status === 'active' || status === 'paused') ? 'member' : status;
+}
+
+/**
+ * The changes the coach makes to a link (`public.set_client_status` and `public.set_app_member`
+ * decide which are allowed): a status, an app member, or back to coaching.
+ */
+export type StatusChange = 'paused' | 'active' | 'ended' | 'withdrawn' | 'member' | 'coaching';
 
 /** What the coach may change a link to from where it is now. */
-export function changesFrom(status: LinkStatus): StatusChange[] {
-  if (status === 'invited') return ['withdrawn'];
-  if (status === 'active') return ['paused', 'ended'];
-  if (status === 'paused') return ['active', 'ended'];
+export function changesFrom(state: ManageState): StatusChange[] {
+  if (state === 'invited') return ['withdrawn'];
+  if (state === 'active') return ['paused', 'member', 'ended'];
+  if (state === 'paused') return ['active', 'ended'];
+  if (state === 'member') return ['coaching', 'ended'];
   return [];
+}
+
+/** Whether the link now stands where the change was meant to take it. */
+export function landed(to: StatusChange, state: ManageState): boolean {
+  return to === 'coaching' ? state === 'active' || state === 'paused' : state === to;
 }
 
 export type StatusFailure = 'network' | 'refused' | 'auth' | 'other';
@@ -27,7 +47,8 @@ export class StatusFailed extends Error {
 }
 
 /**
- * Changes the link's status as the coach (`set_client_status`, which locks the link first). A
+ * Changes the link's status or membership as the coach (`set_client_status` / `set_app_member`,
+ * each locking the link first). A
  * change sent again after a lost answer is refused as invalid (22023) once the first landed, so a
  * refusal is checked against the link: already at the new status means done.
  */
@@ -36,15 +57,19 @@ export function useSetStatus(clientId: string) {
     networkMode: 'always',
     mutationFn: async (to: StatusChange) => {
       const sb = await supabase();
-      const res = await sb.rpc('set_client_status', { client: clientId, new_status: to });
+      const res =
+        to === 'member' || to === 'coaching'
+          ? await sb.rpc('set_app_member', { client: clientId, member: to === 'member' })
+          : await sb.rpc('set_client_status', { client: clientId, new_status: to });
       if (!res.error) return;
       const now = await sb
         .from('coach_clients')
-        .select('status')
+        .select('status, member_since')
         .eq('client_id', clientId)
         .eq('coach_id', localUserId() ?? '')
-        .maybeSingle<{ status: LinkStatus }>();
-      if (!now.error && now.data?.status === to) return;
+        .maybeSingle<{ status: LinkStatus; member_since: string | null }>();
+      if (!now.error && now.data && landed(to, manageState(now.data.status, now.data.member_since !== null)))
+        return;
       // PostgREST answers a request that never reached the database with no code: if the link
       // could be read and hasn't changed, nothing went through; if not, nobody knows yet.
       const code = res.error.code;

@@ -13,7 +13,8 @@ export const ROSTER_KEY = ['coach', 'roster'] as const;
 
 const COLUMNS =
   'client_id, full_name, timezone, status, invited_at, started_on, today, programme_id, programme_starts_on, ' +
-  'programme_ends_on, health_consent, sees_logs, last_active_at, days, unheard_voice_notes, health_updated';
+  'programme_ends_on, health_consent, sees_logs, last_active_at, days, unheard_voice_notes, health_updated, ' +
+  'member_since';
 
 /**
  * A slow refetch as a backstop for a pulse lost while the channel looked joined (the pulse is
