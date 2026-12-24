@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.1](https://github.com/granterogers/wellness_coaching_app/compare/v1.1.0...v1.1.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **coach:** a programme with one practice shows no Up or Down buttons ([#141](https://github.com/granterogers/wellness_coaching_app/issues/141)) ([a4fea6f](https://github.com/granterogers/wellness_coaching_app/commit/a4fea6f6d135220dab539a02ac68a43b6d0ec901))
+
 ## [1.1.0](https://github.com/granterogers/wellness_coaching_app/compare/v1.0.4...v1.1.0) (2026-12-24)
 
 
