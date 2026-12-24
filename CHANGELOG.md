@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.2](https://github.com/granterogers/wellness_coaching_app/compare/v1.0.1...v1.0.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **client:** tabs slide on a first visit; release e2e in two shards ([#126](https://github.com/granterogers/wellness_coaching_app/issues/126)) ([d7196db](https://github.com/granterogers/wellness_coaching_app/commit/d7196db091e9c3314536834d799dc190ee9cd5c7))
+
 ## [1.0.1](https://github.com/granterogers/wellness_coaching_app/compare/v1.0.0...v1.0.1) (2026-12-24)
 
 
