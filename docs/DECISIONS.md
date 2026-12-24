@@ -1888,3 +1888,13 @@ a later step than the one the browser animated). Two changes:
 
 Under load here (four workers, both Chromium projects) the slide test then failed once in 180 runs
 (before: 8 to 10 in 40). The test also now waits for its recorder (TEST_CHANGES 2026-12-24).
+
+## 2026-12-24: Pages can serve either deployment just after an upload
+
+Release 1.0.4's staging deploy: the smoke test's wait saw the new shell on `grw-staging.pages.dev`,
+then the shell check's next request got the previous deployment's (every other check passed; Pages
+was rolled back, and a re-run passed). So for a moment after `wrangler pages deploy`, the
+project's address answers with either deployment. The wait now needs the new shell three times in a
+row, 5 s apart (`waitForShell`, about 10 s more per deploy), and its failure says whether the shell
+was never served or never settled. If it happens again, raise the count rather than retry the checks:
+each check runs once.

@@ -196,7 +196,8 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           CALENDLY: ${{ secrets.CALENDLY_TOKEN != '' && secrets.CALENDLY_SIGNING_KEY != '' && secrets.CALENDLY_COACH_ID != '' }}
           DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-        # Waits only for Pages to serve the new shell; every check then runs once (no retries).
+        # Waits only for Pages to serve the new shell (three times in a row); every check then runs
+        # once (no retries).
         run: |
           pnpm -s exec tsx scripts/deploy/smoke.ts
           psql "$DB_URL" -X -q -At -v ON_ERROR_STOP=1 -f scripts/deploy/smoke.sql
