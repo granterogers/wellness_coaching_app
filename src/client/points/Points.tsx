@@ -28,8 +28,10 @@ export function PointsLine({ progress }: { progress: Progress }) {
   }, [progress.points]);
   useEffect(() => {
     if (!gained) return;
+    // Clears only the "+N" it was set for: a newer one may already be set while this timer fires,
+    // before the render that would have cleared the timer (a tick just as the last "+N" goes).
     const timer = setTimeout(() => {
-      setGained(null);
+      setGained((current) => (current === gained ? null : current));
     }, GAINED_MS);
     return () => {
       clearTimeout(timer);

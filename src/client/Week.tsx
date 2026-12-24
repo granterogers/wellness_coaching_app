@@ -158,8 +158,9 @@ function WeekLoaded({ data, onWriting }: { data: WeekData; onWriting: (writing: 
   });
   useEffect(() => {
     if (!notice || holdNotice) return;
+    // Clears only the notice it was set for, as a newer one may be set while this timer fires.
     const timer = setTimeout(() => {
-      setNotice(null);
+      setNotice((current) => (current === notice ? null : current));
     }, NOTICE_MS);
     return () => {
       clearTimeout(timer);
