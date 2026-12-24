@@ -55,6 +55,11 @@ export function useRoster() {
 
 /** Bursts of changes (a tick, its feeling, a voice note) refetch once. */
 export const PULSE_SETTLE_MS = 600;
+/**
+ * However long a burst lasts, it refetches at least this often: under steady activity (many
+ * clients ticking at once) a quiet gap may never come, and the roster would wait for one.
+ */
+export const PULSE_MAX_WAIT_MS = 2000;
 
 type Realtime = Pick<SupabaseClient, 'channel' | 'getChannels' | 'removeChannel'> & {
   realtime: Pick<SupabaseClient['realtime'], 'setAuth'>;
@@ -88,12 +93,20 @@ export async function joinRosterChannel(
   let current: ReturnType<Realtime['channel']> | undefined;
   const topic = `roster:${coach}`;
 
+  let burstStarted: number | undefined;
   const settle = () => {
     if (left.signal.aborted) return;
     clearTimeout(settleTimer);
-    settleTimer = setTimeout(() => {
-      if (!left.signal.aborted) onChange();
-    }, PULSE_SETTLE_MS);
+    const now = Date.now();
+    burstStarted ??= now;
+    const wait = Math.min(PULSE_SETTLE_MS, burstStarted + PULSE_MAX_WAIT_MS - now);
+    settleTimer = setTimeout(
+      () => {
+        burstStarted = undefined;
+        if (!left.signal.aborted) onChange();
+      },
+      Math.max(0, wait),
+    );
   };
 
   const join = async () => {
@@ -205,9 +218,11 @@ export function useRosterLive(): void {
       .then(async () => {
         const sb = await supabase();
         const stop = await joinRosterChannel(sb, coach, () => {
-          void queryClient.invalidateQueries({ queryKey: COACH_KEY });
+          // A refetch already on its way finishes (cancelRefetch: false): under steady activity a
+          // slow roster would otherwise be cancelled by the next pulse each time and stay stale.
+          void queryClient.invalidateQueries({ queryKey: COACH_KEY }, { cancelRefetch: false });
           // A client's sessions on their detail page (kept off the coach key; see client/sessions.ts).
-          void queryClient.invalidateQueries({ queryKey: SESSIONS_ROOT });
+          void queryClient.invalidateQueries({ queryKey: SESSIONS_ROOT }, { cancelRefetch: false });
         });
         if (unmounted.signal.aborted) stop();
         else leave = stop;

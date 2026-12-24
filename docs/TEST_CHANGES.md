@@ -406,3 +406,6 @@ false })` gives a client who hasn't been through it. No test or assertion change
   untick's renewed minute-long hold is stored in IndexedDB. Moving it 90 s at once could let the
   queue judge an older stored hold (7 s, or the last renewal) against a clock already past it, and
   send the untick (failed once locally and once on WebKit in CI). Nothing removed; same assertions.
+- 2026-12-24 · `src/coach/roster/roster.test.ts`: the import line now also imports
+  `PULSE_MAX_WAIT_MS`, for the new test that a burst of pulses that never settles still refetches.
+  No test or assertion changed.
