@@ -6,8 +6,8 @@ Merging release-please's PR on `main` starts `release.yml`:
 
 1. The full lane and the heavy lane on the release commit (in parallel). Either failing stops the
    release before anything is deployed.
-2. `deploy.yml` for **staging**, then, only if that passed, for **production** (which may wait for
-   the coach's approval, SETUP step 10). Each deploy:
+2. `deploy.yml` for **staging**, then, only if that passed, for **production**, with no approval
+   step since 2026-12-24 (DECISIONS; the coach can turn it back on, SETUP step 10). Each deploy:
    - production only: an encrypted backup of the database, kept 14 days as an artifact
      (`predeploy-…`), taken just before the migrations;
    - applies the migrations (`supabase db push`), printing the list first;

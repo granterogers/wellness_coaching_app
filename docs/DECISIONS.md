@@ -1889,6 +1889,18 @@ a later step than the one the browser animated). Two changes:
 Under load here (four workers, both Chromium projects) the slide test then failed once in 180 runs
 (before: 8 to 10 in 40). The test also now waits for its recorder (TEST_CHANGES 2026-12-24).
 
+## 2026-12-24: Production deploys without an approval click
+
+At the coach's request, the `production` environment no longer has required reviewers: a release that
+passes goes live on its own, and Claude merges release-please's PR once `ci-gate` is green (as with
+any other PR). The coach turned the setting off; GitHub refuses this session's token for environment
+settings, so it can't be turned back on or off from here. Each environment still deploys from `main`
+only. What still stands between a merge and production: the full and heavy lanes on the release
+commit, the staging deploy and its 27 smoke checks, an encrypted backup of the production database
+taken before the migrations, production's own smoke checks, and a Pages rollback if they fail
+(migrations and functions are not rolled back; RELEASE.md). To bring the click back: Settings →
+Environments → production → tick **Required reviewers** and add yourself.
+
 ## 2026-12-24: Pages can serve either deployment just after an upload
 
 Release 1.0.4's staging deploy: the smoke test's wait saw the new shell on `grw-staging.pages.dev`,
