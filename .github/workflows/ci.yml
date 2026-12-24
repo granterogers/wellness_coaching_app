@@ -205,8 +205,9 @@ jobs:
     timeout-minutes: 15
     strategy:
       fail-fast: false
+      # Two halves (DECISIONS 2026-12-24): one took 14 of its 15 minutes and was cut off.
       matrix:
-        shard: ['1/1']
+        shard: ['1/2', '2/2']
     steps:
       - uses: actions/checkout@v7
       # First, so a miss fails before minutes go on browser installs.
