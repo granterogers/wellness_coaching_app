@@ -55,6 +55,11 @@ export function useRoster() {
 
 /** Bursts of changes (a tick, its feeling, a voice note) refetch once. */
 export const PULSE_SETTLE_MS = 600;
+/**
+ * However long a burst lasts, it refetches at least this often: under steady activity (many
+ * clients ticking at once) a quiet gap may never come, and the roster would wait for one.
+ */
+export const PULSE_MAX_WAIT_MS = 2000;
 
 type Realtime = Pick<SupabaseClient, 'channel' | 'getChannels' | 'removeChannel'> & {
   realtime: Pick<SupabaseClient['realtime'], 'setAuth'>;
@@ -88,12 +93,20 @@ export async function joinRosterChannel(
   let current: ReturnType<Realtime['channel']> | undefined;
   const topic = `roster:${coach}`;
 
+  let burstStarted: number | undefined;
   const settle = () => {
     if (left.signal.aborted) return;
     clearTimeout(settleTimer);
-    settleTimer = setTimeout(() => {
-      if (!left.signal.aborted) onChange();
-    }, PULSE_SETTLE_MS);
+    const now = Date.now();
+    burstStarted ??= now;
+    const wait = Math.min(PULSE_SETTLE_MS, burstStarted + PULSE_MAX_WAIT_MS - now);
+    settleTimer = setTimeout(
+      () => {
+        burstStarted = undefined;
+        if (!left.signal.aborted) onChange();
+      },
+      Math.max(0, wait),
+    );
   };
 
   const join = async () => {

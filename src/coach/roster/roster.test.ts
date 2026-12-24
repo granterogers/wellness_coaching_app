@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PULSE_SETTLE_MS, REJOIN_MAX_MS, joinRosterChannel } from './data';
+import { PULSE_MAX_WAIT_MS, PULSE_SETTLE_MS, REJOIN_MAX_MS, joinRosterChannel } from './data';
 
 // The live roster's channel logic against a stand-in for supabase-js's realtime client. Like
 // realtime-js, removing a channel reports CLOSED to it, and a close from the server removes the
@@ -107,6 +107,21 @@ describe('joinRosterChannel', () => {
     expect(onChange).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(onChange).toHaveBeenCalledOnce();
+  });
+
+  it('a burst that never settles still refetches every few seconds', async () => {
+    const rt = fakeRealtime();
+    const onChange = vi.fn();
+    await joinRosterChannel(rt.sb, 'coach-1', onChange);
+    rt.status('SUBSCRIBED');
+    // A pulse every 300 ms for 7 s: never the 600 ms of quiet a burst waits for.
+    for (let elapsed = 0; elapsed < 7000; elapsed += 300) {
+      rt.pulse();
+      vi.advanceTimersByTime(300);
+    }
+    expect(onChange).toHaveBeenCalledTimes(Math.floor(7000 / PULSE_MAX_WAIT_MS));
+    vi.advanceTimersByTime(PULSE_SETTLE_MS);
+    expect(onChange).toHaveBeenCalledTimes(Math.floor(7000 / PULSE_MAX_WAIT_MS) + 1);
   });
 
   it('the first join does not refetch (the roster has just loaded); a rejoin after an error does, once', async () => {
