@@ -74,6 +74,8 @@ export interface ClientSummary {
   days: readonly SummaryDay[];
   unheardVoiceNotes: number;
   healthUpdated: boolean;
+  /** An app member: keeps the app after coaching, listed apart (DECISIONS 2026-12-24). */
+  member?: boolean;
 }
 
 export const INACTIVE_DAYS = 2;
@@ -127,6 +129,9 @@ export function programmeLive(s: ClientSummary): boolean {
 }
 
 export function attentionFlags(s: ClientSummary, now: Date): FlagKind[] {
+  // An app member isn't being coached: only a voice note waiting to be heard asks for the coach.
+  if (s.member === true && (s.status === 'active' || s.status === 'paused'))
+    return s.unheardVoiceNotes > 0 ? ['voice'] : [];
   const flags = new Set<FlagKind>();
   const open = s.status === 'active' || s.status === 'paused';
   const coached = open || s.status === 'ended';
@@ -196,6 +201,8 @@ export interface SummaryRow {
   unheard_voice_notes: number;
   /** Null for anyone but the coach (it is the coach's own review state). */
   health_updated: boolean | null;
+  /** When the client became an app member (their local date), or null while coached. */
+  member_since?: string | null;
 }
 
 /** The facts the flags need, from a view row. */
@@ -222,5 +229,7 @@ export function summaryFromRow(row: SummaryRow): ClientSummary {
     })),
     unheardVoiceNotes: row.unheard_voice_notes,
     healthUpdated: row.health_updated === true,
+    // Only members carry the field, so a coached client's summary is as it always was.
+    ...(row.member_since != null && { member: true }),
   };
 }

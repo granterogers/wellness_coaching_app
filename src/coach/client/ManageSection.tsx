@@ -1,13 +1,20 @@
-import { useEffect, useId, useReducer, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import type { LinkStatus } from '@/shared/flags';
 import { Button } from '@/ui/Button';
-import { changesFrom, StatusFailed, useSetStatus, type StatusChange } from './manage';
+import {
+  changesFrom,
+  landed,
+  StatusFailed,
+  useSetStatus,
+  type ManageState,
+  type StatusChange,
+} from './manage';
 
 /**
- * Pause, resume or end coaching, or withdraw an invite (brief §10, "Clients"). Each change is
- * asked about first; ending can't be undone, so it says what follows.
+ * Pause, resume or end coaching, make the client an app member or bring them back, or withdraw an
+ * invite (brief §10, "Clients"; DECISIONS 2026-12-24). Each change is asked about first; ending
+ * can't be undone, so it says what follows.
  */
 export function ManageSection({
   clientId,
@@ -16,7 +23,7 @@ export function ManageSection({
 }: {
   clientId: string;
   name: string;
-  status: LinkStatus;
+  status: ManageState;
 }) {
   const { t } = useTranslation();
   const titleId = useId();
@@ -50,7 +57,7 @@ export function ManageSection({
   // stays in the section rather than dropping to the page.
   useEffect(() => {
     const to = target.current;
-    if (to !== null && status === to) {
+    if (to !== null && landed(to, status)) {
       target.current = null;
       set.reset();
       setAsking(null);
@@ -113,7 +120,7 @@ export function ManageSection({
             </Button>
             <Button
               ref={confirm}
-              variant={ask === 'active' ? 'primary' : 'quiet'}
+              variant={ask === 'active' || ask === 'coaching' ? 'primary' : 'quiet'}
               loading={set.isPending}
               onClick={() => {
                 const to = ask;
@@ -149,21 +156,26 @@ export function ManageSection({
         changes.length > 0 && (
           <div className="client-manage-actions">
             {changes.map((change) => (
-              <Button
-                key={change}
-                ref={(el) => {
-                  if (el) buttons.current.set(change, el);
-                  else buttons.current.delete(change);
-                }}
-                variant="secondary"
-                onClick={() => {
-                  set.reset();
-                  setSaid('');
-                  setAsking(change);
-                }}
-              >
-                {t(`coach.manage.${change}`)}
-              </Button>
+              <Fragment key={change}>
+                {/* With three changes, ending (the one that can't be undone) starts its own row. */}
+                {change === 'ended' && changes.length > 2 && (
+                  <span className="client-manage-break" aria-hidden="true" />
+                )}
+                <Button
+                  ref={(el) => {
+                    if (el) buttons.current.set(change, el);
+                    else buttons.current.delete(change);
+                  }}
+                  variant="secondary"
+                  onClick={() => {
+                    set.reset();
+                    setSaid('');
+                    setAsking(change);
+                  }}
+                >
+                  {t(`coach.manage.${change}`)}
+                </Button>
+              </Fragment>
             ))}
           </div>
         )

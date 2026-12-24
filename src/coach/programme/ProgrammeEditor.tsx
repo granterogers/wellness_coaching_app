@@ -84,7 +84,9 @@ export function ProgrammeEditor() {
   useEffect(() => {
     targets.flush();
   });
-  const entry = roster.data && [...roster.data.current, ...roster.data.past].find((e) => e.id === clientId);
+  const entry =
+    roster.data &&
+    [...roster.data.current, ...roster.data.members, ...roster.data.past].find((e) => e.id === clientId);
   const queries = [roster, programmes, practices];
   const pending = queries.some((q) => q.isPending);
   // Only a first load that failed: a refresh that fails keeps what is on the page (an open form

@@ -409,3 +409,16 @@ false })` gives a client who hasn't been through it. No test or assertion change
 - 2026-12-24 · `src/coach/roster/roster.test.ts`: the import line now also imports
   `PULSE_MAX_WAIT_MS`, for the new test that a burst of pulses that never settles still refetches.
   No test or assertion changed.
+- 2026-12-24 · `supabase/tests/030_rls_fuzz.sql`: app membership (DECISIONS 2026-12-24) joins the
+  fuzzed write RPCs. `set_app_member` is added to the RPC list, to `rpc_write` and `rpc_may` (only
+  the coach of an active or paused link, at AAL2) and to the rounds, and the comment above `rpc_may`
+  names it. Nothing is removed or loosened; the edited lines only add the new RPC.
+- 2026-12-24 · `e2e/client-detail.spec.ts` (`routeStatus`): the link read back after a lost answer
+  now asks for `status,member_since`, so the helper answers any read-back whose `select` starts with
+  `status` (it matched `status` exactly, so the read-back fell through to an empty answer and the
+  lost-answer test passed only through the refetch), returns the membership with it, and answers
+  `set_app_member` from the same list of answers. Its summary carries `member_since`. No assertion is
+  removed or loosened; the lost-answer test now exercises the read-back again.
+- 2026-12-24 · `supabase/tests/030_rls_fuzz.sql`: Priya and paused Lucía are app members in the
+  fixtures (so every oracle runs over member links), and `set_app_member(..., false)` joins the write
+  rounds as `unmember`, with the same oracle.

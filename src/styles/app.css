@@ -1881,6 +1881,10 @@
     align-items: center;
     gap: var(--space-3);
   }
+  .client-manage-break {
+    flex-basis: 100%;
+    block-size: 0;
+  }
   .client-manage .btn {
     font-size: var(--text-secondary);
     line-height: var(--leading-secondary);

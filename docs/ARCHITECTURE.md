@@ -87,6 +87,10 @@ src/
   link, so an ending can't slip past it); a deleted link's sessions leave that coach's sight for
   good (`link_deleted_at`). One private note per session (`session_notes`), coach only, like
   `coach_notes`, and gone with the link.
+- App members (DECISIONS 2026-12-24): an active or paused link can carry `member_since`, set or
+  cleared only by its coach at AAL2 through `set_app_member` (locks the link row first). The link
+  stays open, so every rule above holds as it is; the roster lists members apart, with no flag but
+  unheard voice notes. Ending the link ends membership (the date stays on the ended link).
 - Link lifecycle: invited → active (the client's first sign-in, `activate_my_membership`) ⇄ paused
   → ended; invited → withdrawn (coach). Dates follow the status (constraints): invites carry none,
   accepted links a local start date, only ended links an end date. `set_client_status` locks the

@@ -696,6 +696,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       deployment for a moment. The wait now needs the new shell three times in a row, 5 s apart
 - [x] Coaching ended → the client app shows a farewell (Download my data, Delete my account, Sign
       out) instead of the tabs (coach's decision 2026-12-24; `e2e/coaching-ended.spec.ts`)
+- [x] App members: the coach marks a client App member (keeps the app, listed apart, out of Needs
+      attention); payment outside the app for now (DECISIONS 2026-12-24)
 - [ ] Watch: `join-auth.spec.ts:285` (WebKit) and `programme.spec.ts:753` (Pixel 7), each failed once
       on release 1.0.2's run
 - [x] `points.spec.ts:195` (WebKit, no "+20" after the second tick; 1.0.3's run and PR #132): a real

@@ -98,7 +98,7 @@ open and with consent.
   Nobody touches more rows than the oracle lets them write.
 - RPCs: the read RPCs say nothing about a client to anyone not coaching them, and `export_my_data`
   names nobody else; each write RPC (status, rest allowance, game settings, health seen, voice note
-  heard, voice note to play, tick, programme item revised or ended, programme started) is tried by
+  heard, voice note to play, tick, programme item revised or ended, programme started, app membership) is tried by
   every actor on every client and must succeed exactly when the oracle says so.
 - Controls: clients and the coach read their own rows through the same queries; owners and the coach
   write through the same statements (the list of writes that go only through an RPC, or are
@@ -225,6 +225,12 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
   amount in each language, its locks in the same order): Ana's vitamin D revised to two new amounts
   at once, the first holding its transaction open for 5 s: the second waited about 4 s for the row
   lock, then saw the version already stopping tomorrow and failed with 23514; one new version.
+- `set_app_member` vs ending the link and vs deleting the account (2026-12-24, rls-auditor): an
+  ending first (held 3 s) makes it wait, then fail with 22023 (it is ended); a membership first makes
+  the ending wait, and the ended link keeps `member_since`; a membership first makes a deletion wait,
+  which then goes through; a deletion first makes it wait, then fail with 42501. It locks only the
+  link (then reads the profile without a lock), so it can't deadlock with `lock_open_link` or a
+  deletion.
 - `invite_client` (resend) vs the client's first sign-in (2026-12-15): the sign-in waits for the
   resend, then activates; a resend after that returns `active`.
 

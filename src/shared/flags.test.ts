@@ -400,3 +400,75 @@ describe('summaryFromRow', () => {
     expect(summaryFromRow({ ...row, health_updated: null }).healthUpdated).toBe(false);
   });
 });
+
+describe('app members (DECISIONS 2026-12-24)', () => {
+  it('raises nothing for a member but a voice note waiting to be heard', () => {
+    const quiet = days(() => ({ done: 0, moodSum: 1, moodCount: 1 }));
+    expect(flags({ member: true, days: quiet, lastActiveAt: null, healthConsent: false })).toEqual([]);
+    expect(flags({ member: true, status: 'paused', healthUpdated: true })).toEqual([]);
+    expect(flags({ member: true, unheardVoiceNotes: 2 })).toEqual(['voice']);
+  });
+
+  it('flags an ended member’s link like any ended link', () => {
+    expect(flags({ member: true, status: 'ended', unheardVoiceNotes: 1, healthUpdated: true })).toEqual([
+      'voice',
+      'health',
+    ]);
+  });
+
+  it('reads membership from the view row only when it began', () => {
+    const base = summaryFromRow({
+      client_id: 'c',
+      full_name: 'C',
+      timezone: 'Europe/London',
+      status: 'active',
+      invited_at: '2026-11-01T09:00:00Z',
+      started_on: '2026-11-02',
+      today: '2026-12-16',
+      programme_id: null,
+      programme_starts_on: null,
+      programme_ends_on: null,
+      health_consent: true,
+      sees_logs: true,
+      last_active_at: null,
+      days: [],
+      unheard_voice_notes: 0,
+      health_updated: false,
+    });
+    expect(base.member).toBeUndefined();
+    expect(summaryFromRow({ ...rowOf(base), member_since: null }).member).toBeUndefined();
+    expect(summaryFromRow({ ...rowOf(base), member_since: '2026-12-16' }).member).toBe(true);
+  });
+
+  it('never lets a member carry a flag other than a voice note, whatever the facts (property)', () => {
+    fc.assert(
+      fc.property(arbSummary, (s) => {
+        const open = s.status === 'active' || s.status === 'paused';
+        const got = attentionFlags({ ...s, member: true }, NOW);
+        if (open) expect(got).toEqual(s.unheardVoiceNotes > 0 ? ['voice'] : []);
+        else expect(got).toEqual(attentionFlags({ ...s, member: false }, NOW));
+      }),
+    );
+  });
+});
+
+function rowOf(s: ClientSummary) {
+  return {
+    client_id: 'c',
+    full_name: 'C',
+    timezone: s.timeZone,
+    status: s.status,
+    invited_at: s.invitedAt,
+    started_on: s.startedOn,
+    today: s.today,
+    programme_id: s.programmeId,
+    programme_starts_on: s.programmeStartsOn,
+    programme_ends_on: s.programmeEndsOn,
+    health_consent: s.healthConsent,
+    sees_logs: s.seesLogs,
+    last_active_at: s.lastActiveAt,
+    days: [],
+    unheard_voice_notes: s.unheardVoiceNotes,
+    health_updated: s.healthUpdated,
+  };
+}

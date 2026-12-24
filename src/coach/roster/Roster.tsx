@@ -44,13 +44,19 @@ export function RosterPanel({ labelledBy }: { labelledBy: string }) {
         onRetry={() => void roster.refetch()}
       />
     );
-  else if (roster.data.current.length + roster.data.past.length === 0)
+  else if (roster.data.current.length + roster.data.members.length + roster.data.past.length === 0)
     body = <EmptyState title={t('coach.roster.emptyTitle')} body={t('coach.roster.emptyBody')} />;
   else
     body = (
       <>
         {offline && <OfflineBadge label={t('coach.roster.offlineTitle')} />}
         <RosterTable entries={roster.data.current} caption={t('coach.roster.caption')} />
+        {roster.data.members.length > 0 && (
+          <>
+            <h2 className="roster-subtitle">{t('coach.roster.members')}</h2>
+            <RosterTable entries={roster.data.members} caption={t('coach.roster.membersCaption')} />
+          </>
+        )}
         {roster.data.past.length > 0 && (
           <>
             <h2 className="roster-subtitle">{t('coach.roster.past')}</h2>
@@ -119,7 +125,9 @@ function Row({ entry: e, next }: { entry: RosterEntry; next: ReactNode }) {
   const status = e.summary.status;
   const coached = status === 'active' || status === 'paused' || status === 'ended';
   // The status shows unless it is the usual one, or a flag already says it.
-  const showStatus = status !== 'active' && !(status === 'invited' && e.flags.includes('invite'));
+  // A member's table already says what they are (a paused member is still a member).
+  const showStatus =
+    e.summary.member !== true && status !== 'active' && !(status === 'invited' && e.flags.includes('invite'));
   const totals = sparkTotals(e.spark);
   const dayName = (d: SparkDay) =>
     new Intl.DateTimeFormat(locale, {

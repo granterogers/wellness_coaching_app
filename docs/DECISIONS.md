@@ -1929,3 +1929,21 @@ database already refuses anything new. The farewell opens on the logo in its lig
 is its one primary button, and it says the history is kept 12 months after coaching ends, with an
 email before it goes. Nothing changes in the database: RLS still lets the client
 read their own rows, which the export needs.
+
+## 2026-12-24: App members keep the app after coaching
+
+The coach's idea: a client who finds the app useful can keep it after coaching, paying a monthly fee.
+For now the coach marks them **App member** on the client's page (Coaching → Make app member) and
+takes payment outside the app; card payments in the app (Stripe: no monthly charge, a fee on each
+payment) wait for the coach to ask, as anything that handles money does.
+
+A member's link stays open (active or paused, `coach_clients.member_since` set), so nothing about
+what the client or the coach may read or write changes: the client keeps ticking, logging, points and
+reminders; the coach keeps the programme and reads with consent (the privacy notice says so, PRIVACY §1 and
+§5). Only the coach's view changes: the
+roster lists members under App members, out of Needs attention, with no flag but a voice note waiting
+to be heard. The client page offers it from active coaching (the coach resumes a paused link first; the RPC also
+accepts a paused one, which then shows as a member). Back to coaching clears it; ending the link ends membership (the client then sees the
+farewell, and retention runs from the end). A column rather than a new status, so every rule and
+test about open links holds as it is; `set_app_member` takes the link's lock first, as
+`set_client_status` does, and is fuzzed in 030 with the other write RPCs.

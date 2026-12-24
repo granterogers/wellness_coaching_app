@@ -26,6 +26,8 @@
   "roster": {
     "title": "Clientes",
     "caption": "Tus clientes, primero quienes necesitan atención",
+    "membersCaption": "Clientes que conservan la app sin coaching",
+    "members": "Miembros de la app",
     "pastCaption": "Clientes cuyo coaching ha terminado",
     "past": "Clientes anteriores",
     "loading": "Cargando tus clientes",
@@ -48,7 +50,8 @@
       "paused": "En pausa",
       "ended": "Coaching terminado",
       "active": "En curso",
-      "withdrawn": "Invitación retirada"
+      "withdrawn": "Invitación retirada",
+      "member": "Miembro de la app"
     },
     "programmeDay": "D{{day}}/{{length}}",
     "programmeDayLabel": "Día {{day}} de {{length}}",
@@ -452,24 +455,32 @@
     "active": "Reanudar el coaching",
     "ended": "Terminar el coaching",
     "withdrawn": "Retirar la invitación",
+    "member": "Hacer miembro de la app",
+    "coaching": "Volver al coaching",
     "ask": {
       "paused": "¿Pausar el coaching de {{name}}? Para esa persona no cambia nada: su programa continúa y sus días siguen contando. No aparecerá en Necesita atención hasta que lo reanudes.",
       "active": "¿Reanudar el coaching de {{name}}?",
       "ended": "¿Terminar el coaching de {{name}}? Su programa se detiene ahora y ya no podrá registrar nada más. Podrás seguir leyendo su historial, pero no cambiarlo. No se puede deshacer.",
-      "withdrawn": "¿Retirar la invitación a {{name}}? Ya no podrá unirse con ella."
+      "withdrawn": "¿Retirar la invitación a {{name}}? Ya no podrá unirse con ella.",
+      "member": "¿Hacer a {{name}} miembro de la app? Conserva la app y su programa, y pasa a Miembros de la app en tu lista. Allí solo te avisará una nota de voz. Por ahora, el pago queda entre tú y esa persona.",
+      "coaching": "¿Volver al coaching con {{name}}? Pasa de nuevo a tu lista de coaching."
     },
     "yes": {
       "paused": "Pausarlo",
       "active": "Reanudarlo",
       "ended": "Terminar el coaching",
-      "withdrawn": "Retirarla"
+      "withdrawn": "Retirarla",
+      "member": "Hacer miembro de la app",
+      "coaching": "Volver al coaching"
     },
     "keep": "Dejarlo como está",
     "said": {
       "paused": "El coaching de {{name}} está en pausa.",
       "active": "Se ha reanudado el coaching de {{name}}.",
       "ended": "Ha terminado el coaching de {{name}}.",
-      "withdrawn": "Se ha retirado la invitación a {{name}}."
+      "withdrawn": "Se ha retirado la invitación a {{name}}.",
+      "member": "{{name}} ya es miembro de la app.",
+      "coaching": "{{name}} ha vuelto al coaching."
     },
     "resend": "Para enviar la invitación de nuevo, vuelve a invitar con el mismo correo desde tu lista de clientes.",
     "failedNetwork": "No llegó respuesta, así que puede que haya cambiado o no. Revisa el estado y vuelve a intentarlo.",
