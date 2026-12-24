@@ -422,3 +422,9 @@ false })` gives a client who hasn't been through it. No test or assertion change
 - 2026-12-24 · `supabase/tests/030_rls_fuzz.sql`: Priya and paused Lucía are app members in the
   fixtures (so every oracle runs over member links), and `set_app_member(..., false)` joins the write
   rounds as `unmember`, with the same oracle.
+- 2026-12-24 · `e2e/today.spec.ts` ("DAY 3 · 90" → "DAY 3 OF 90") and `e2e/sessions.spec.ts`
+  ("Cancelled · 10:00–10:50" → "10:00–10:50 · Cancelled"): polish round. Today's day line now says
+  what the second number is, and a session's status always follows its time, as "Done" already did.
+  Same assertions on the new wording; nothing removed or loosened. The two day-line lookups in
+  today.spec.ts are now `exact` (case-sensitive), since the shown line and the spoken one differ only
+  in case and a loose lookup finds both.

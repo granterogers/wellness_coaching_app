@@ -222,19 +222,6 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
               />
               {/* Under what they did, the points they see and the streak the coach sets for them. */}
               {points}
-            </div>
-            <div className="client-side">
-              {/* Their health answers first, then the coach's own notes: what to have in mind before
-                  what was sent. */}
-              <HealthSection
-                key={clientId}
-                clientId={clientId}
-                updated={summary.healthUpdated}
-                timeZone={summary.timeZone}
-                showEarlier
-              />
-              {sessions}
-              {notes}
               <FeedSection
                 days={feed(
                   {
@@ -248,6 +235,19 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
                 timeZone={summary.timeZone}
                 clientId={clientId}
               />
+            </div>
+            <div className="client-side">
+              {/* Their health answers first, then sessions and the coach's own notes; what they sent sits
+                  under their charts, so the two columns end near each other. */}
+              <HealthSection
+                key={clientId}
+                clientId={clientId}
+                updated={summary.healthUpdated}
+                timeZone={summary.timeZone}
+                showEarlier
+              />
+              {sessions}
+              {notes}
               {manage}
             </div>
           </div>

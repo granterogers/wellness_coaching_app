@@ -119,7 +119,7 @@ test.describe('client sessions @core', () => {
     const later = page.getByRole('region', { name: 'Coming up' }).getByRole('listitem');
     await expect(later).toHaveCount(2);
     await expect(later.nth(0)).toContainText('Tuesday 22 December');
-    await expect(later.nth(0)).toContainText('Cancelled · 10:00–10:50');
+    await expect(later.nth(0)).toContainText('10:00–10:50 · Cancelled');
     // Next year's session says its year.
     await expect(later.nth(1)).toContainText('Tuesday 5 January 2027');
     await expect(later.nth(1)).toContainText('15:30–16:20');

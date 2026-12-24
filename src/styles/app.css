@@ -98,6 +98,18 @@
         calc(100vh - var(--glow-size) * 0.54) / var(--glow-size) var(--glow-size) no-repeat,
       var(--color-bg);
   }
+  /* On a wide screen the client column is centred: its light sits on the column's corners, not
+     the window's (a phone keeps the positions above). */
+  body:has(.client-shell) {
+    background:
+      radial-gradient(closest-side, var(--color-glow-1), transparent)
+        max(calc(var(--glow-size) * -0.38), calc((100vw - var(--measure)) / 2 - var(--glow-size) * 0.5))
+        calc(var(--glow-size) * -0.42) / var(--glow-size) var(--glow-size) no-repeat,
+      radial-gradient(closest-side, var(--color-glow-2), transparent) right
+        max(calc(var(--glow-size) * -0.42), calc((100vw - var(--measure)) / 2 - var(--glow-size) * 0.5)) top
+        calc(100vh - var(--glow-size) * 0.54) / var(--glow-size) var(--glow-size) no-repeat,
+      var(--color-bg);
+  }
 
   input,
   textarea,
@@ -735,7 +747,8 @@
 
   /* Coach home: one panel per task, in a readable column on wide screens. */
   /* The page heading takes focus on arrival for screen readers; it is not a control, so no ring. */
-  .coach-main h1[tabindex='-1']:focus-visible {
+  .coach-main h1[tabindex='-1']:focus-visible,
+  .coaching-ended h1[tabindex='-1']:focus-visible {
     outline: none;
   }
   .coach-panel {
@@ -784,7 +797,9 @@
   .coach-nav-link {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     min-block-size: var(--tap-min);
+    min-inline-size: var(--tap-min);
     color: var(--color-muted);
     font-size: var(--text-secondary);
     line-height: var(--leading-secondary);
@@ -989,6 +1004,10 @@
     font-size: var(--text-secondary);
     line-height: var(--leading-secondary);
   }
+  /* Nothing said: it stays (so what it says next is announced) but takes back its line and gap. */
+  .library-notice:empty {
+    margin-block-end: calc(-1 * (var(--leading-secondary) + var(--space-8)));
+  }
   .library-group,
   .library-archived {
     display: grid;
@@ -1173,6 +1192,15 @@
   .programme-header {
     display: grid;
     gap: var(--space-2);
+  }
+  /* On a wide screen what was just saved sits beside the title, so an empty line leaves no gap under it. */
+  @media (width >= 64rem) {
+    .programme-header {
+      grid-auto-flow: column;
+      justify-content: start;
+      align-items: baseline;
+      gap: var(--space-4);
+    }
   }
   .programme-said {
     min-block-size: var(--leading-secondary);
@@ -1564,6 +1592,12 @@
     line-height: var(--leading-body);
     font-weight: 600;
   }
+  /* The rows' links reach a 44 tap height without moving their line. */
+  .roster-name,
+  .library-title {
+    padding-block: calc((var(--tap-min) - var(--leading-body)) / 2);
+    margin-block: calc((var(--leading-body) - var(--tap-min)) / 2);
+  }
   .roster-status {
     display: block;
     color: var(--color-muted);
@@ -1589,9 +1623,9 @@
     /* Centred on the first line when the words wrap. */
     margin-block-start: calc((1lh - var(--flag-dot)) / 2);
   }
-  /* Figures (programme day, voice notes) in Plex Mono, at the table's size. */
+  /* Figures (programme day, voice notes) at the table's size in its own face, with even digits: Plex
+     Mono is kept for the 12 px labels. */
   .roster-data {
-    font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
@@ -1662,10 +1696,11 @@
     text-decoration: underline;
     text-underline-offset: 0.2em;
     font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
   }
   /* A 44 tap height around one line of link text, without moving the line. */
   .client-brief-link,
-  .brief .client-back {
+  .client-back {
     padding-block: calc((var(--tap-min) - var(--leading-secondary)) / 2);
     margin-block: calc((var(--leading-secondary) - var(--tap-min)) / 2);
     outline-offset: var(--space-1);
@@ -1837,7 +1872,7 @@
   /* Private notes: a short form, then the notes, newest first. */
   .client-side {
     display: grid;
-    gap: var(--space-12);
+    gap: var(--space-8);
     align-content: start;
   }
   .client-notes-form {
@@ -1881,9 +1916,10 @@
     align-items: center;
     gap: var(--space-3);
   }
-  .client-manage-break {
-    flex-basis: 100%;
-    block-size: 0;
+  /* The changes on offer stack, each its own width: an even column, ending last. */
+  .client-manage-changes {
+    display: grid;
+    justify-items: start;
   }
   .client-manage .btn {
     font-size: var(--text-secondary);
@@ -2991,8 +3027,13 @@
   }
 
   /* Sessions (client) */
+  /* The same section heading as Me's. */
   .sessions-heading {
-    font-weight: 600;
+    font-family: var(--font-display);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    font-weight: 500;
+    letter-spacing: var(--tracking-display);
   }
   .sessions-next {
     display: grid;
@@ -3439,6 +3480,10 @@
   .me-sign-out-quiet {
     justify-self: start;
   }
+  /* The quiet button's text lines up with the column, not its own padding. */
+  .coaching-ended .me-sign-out-quiet .btn-quiet {
+    margin-inline-start: calc(var(--space-3) * -1);
+  }
   .tabbar {
     position: fixed;
     inset-inline: 0;
@@ -3685,7 +3730,9 @@
     }
   }
   /* The segmented controls keep their well on the card, in both themes. */
-  .me-section .segmented {
+  .me-section .segmented,
+  .coach-panel .segmented,
+  .client-section .segmented {
     background: var(--color-well);
   }
   .me-consent {
@@ -4431,6 +4478,20 @@
   .client .client-section {
     padding: var(--space-6);
   }
+  /* A roster wider than the screen shows a soft shade at its right edge, which a cover scrolling with
+     the table hides once its end is reached: more columns lie that way. */
+  .roster-scroll[data-overflows] {
+    background:
+      linear-gradient(to left, var(--color-surface) var(--space-8), transparent) right / var(--space-12) 100%
+        no-repeat local,
+      radial-gradient(
+          farthest-side at 100% 50%,
+          color-mix(in oklab, var(--color-ink) 14%, transparent),
+          transparent
+        )
+        right / var(--space-4) 100% no-repeat scroll,
+      var(--color-surface);
+  }
   /* On a phone the panels keep the page's full width (the twelve weeks, the invite form): no inset. */
   @media (width < 40rem) {
     .coach-panel,
@@ -4594,6 +4655,26 @@
     }
     .tabbar::before {
       transition: opacity var(--dur-quick);
+    }
+  }
+  /* The tightest phones (DECISIONS 2026-12-24, polish): the Week grid's day columns narrow and its
+     panel's padding shrinks, so names wrap less; a practice card gives its detail line room. */
+  @media (width < 26rem) {
+    .week-grid thead th {
+      inline-size: var(--week-col-narrow);
+    }
+    .week-grid-wrap {
+      padding-inline: var(--space-3);
+    }
+  }
+  @media (width < 22.5rem) {
+    .practice {
+      gap: var(--space-3);
+      padding-inline-start: var(--space-4);
+    }
+    .supplement {
+      gap: var(--space-3);
+      padding-inline-start: var(--space-4);
     }
   }
 }

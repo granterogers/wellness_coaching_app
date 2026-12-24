@@ -506,7 +506,7 @@ function TodayLoaded({
           )}
         </section>
       ) : view.cards.length === 0 ? (
-        <EmptyState title={t('today.empty')} />
+        <EmptyState title={t('today.empty')} illustration={false} />
       ) : (
         <>
           <ul className="today-list">

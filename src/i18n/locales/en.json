@@ -16,7 +16,7 @@
       "afternoon": "Good afternoon, {{name}}",
       "evening": "Good evening, {{name}}"
     },
-    "dayShort": "DAY {{day}} · {{total}}",
+    "dayShort": "DAY {{day}} OF {{total}}",
     "dayLong": "Day {{day}} of {{total}}",
     "timeOfDay": {
       "morning": "Morning",

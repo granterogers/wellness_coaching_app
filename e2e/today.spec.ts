@@ -138,8 +138,8 @@ test.describe('Today @core', () => {
     await expect(
       page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening), Ana$/ }),
     ).toBeVisible();
-    await expect(page.getByText('Day 3 of 90')).toBeAttached();
-    await expect(page.getByText('DAY 3 · 90')).toBeVisible();
+    await expect(page.getByText('Day 3 of 90', { exact: true })).toBeAttached();
+    await expect(page.getByText('DAY 3 OF 90', { exact: true })).toBeVisible();
     await expect(page.getByRole('img', { name: '0 of 2 practices done today' })).toBeVisible();
     await expect(card(page, 'Box breathing')).toContainText('5 minutes · Morning');
     await expect(card(page, 'Sun salutation')).toContainText('20 minutes · Evening');

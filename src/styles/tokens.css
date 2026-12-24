@@ -185,6 +185,7 @@
   --orbit-point: 3px;
   --orbit-day: 184px;
   --orbit-week: 288px;
+  --week-col-narrow: 28px; /* the same, on phones under 416 px wide */
   --week-col: 32px; /* one day in the Week grid (7 fit beside a title on a 320 px phone) */
   --week-mark: 12px;
   --week-mark-inner: 6px;
