@@ -218,9 +218,11 @@ export function useRosterLive(): void {
       .then(async () => {
         const sb = await supabase();
         const stop = await joinRosterChannel(sb, coach, () => {
-          void queryClient.invalidateQueries({ queryKey: COACH_KEY });
+          // A refetch already on its way finishes (cancelRefetch: false): under steady activity a
+          // slow roster would otherwise be cancelled by the next pulse each time and stay stale.
+          void queryClient.invalidateQueries({ queryKey: COACH_KEY }, { cancelRefetch: false });
           // A client's sessions on their detail page (kept off the coach key; see client/sessions.ts).
-          void queryClient.invalidateQueries({ queryKey: SESSIONS_ROOT });
+          void queryClient.invalidateQueries({ queryKey: SESSIONS_ROOT }, { cancelRefetch: false });
         });
         if (unmounted.signal.aborted) stop();
         else leave = stop;

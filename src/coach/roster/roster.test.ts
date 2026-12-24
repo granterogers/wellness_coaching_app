@@ -114,14 +114,29 @@ describe('joinRosterChannel', () => {
     const onChange = vi.fn();
     await joinRosterChannel(rt.sb, 'coach-1', onChange);
     rt.status('SUBSCRIBED');
-    // A pulse every 300 ms for 7 s: never the 600 ms of quiet a burst waits for.
-    for (let elapsed = 0; elapsed < 7000; elapsed += 300) {
-      rt.pulse();
+    // A pulse every 300 ms: never the 600 ms of quiet a burst waits for.
+    rt.pulse();
+    for (let elapsed = 300; elapsed < PULSE_MAX_WAIT_MS; elapsed += 300) {
       vi.advanceTimersByTime(300);
+      rt.pulse();
     }
-    expect(onChange).toHaveBeenCalledTimes(Math.floor(7000 / PULSE_MAX_WAIT_MS));
+    // The burst began at 0: it refetches exactly PULSE_MAX_WAIT_MS later, pulses or not.
+    vi.advanceTimersByTime(PULSE_MAX_WAIT_MS - 1 - (Math.ceil(PULSE_MAX_WAIT_MS / 300) - 1) * 300);
+    expect(onChange).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(onChange).toHaveBeenCalledOnce();
+    // The next pulse starts a new burst, which also refetches PULSE_MAX_WAIT_MS after it began.
+    rt.pulse();
+    for (let elapsed = 300; elapsed < PULSE_MAX_WAIT_MS; elapsed += 300) {
+      vi.advanceTimersByTime(300);
+      rt.pulse();
+    }
+    vi.advanceTimersByTime(PULSE_MAX_WAIT_MS - (Math.ceil(PULSE_MAX_WAIT_MS / 300) - 1) * 300);
+    expect(onChange).toHaveBeenCalledTimes(2);
+    // Once quiet, the last change of the burst still lands, after the usual settle.
+    rt.pulse();
     vi.advanceTimersByTime(PULSE_SETTLE_MS);
-    expect(onChange).toHaveBeenCalledTimes(Math.floor(7000 / PULSE_MAX_WAIT_MS) + 1);
+    expect(onChange).toHaveBeenCalledTimes(3);
   });
 
   it('the first join does not refetch (the roster has just loaded); a rejoin after an error does, once', async () => {
