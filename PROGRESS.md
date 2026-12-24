@@ -698,6 +698,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       out) instead of the tabs (coach's decision 2026-12-24; `e2e/coaching-ended.spec.ts`)
 - [x] App members: the coach marks a client App member (keeps the app, listed apart, out of Needs
       attention); payment outside the app for now (DECISIONS 2026-12-24)
+- [x] Polish round after 1.1.0 (DECISIONS 2026-12-24): client copy and spacing, coach client
+      page balance, dark segmented wells, roster scroll shade, 44 px links.
 - [ ] Watch: `join-auth.spec.ts:285` (WebKit) and `programme.spec.ts:753` (Pixel 7), each failed once
       on release 1.0.2's run
 - [x] `points.spec.ts:195` (WebKit, no "+20" after the second tick; 1.0.3's run and PR #132): a real

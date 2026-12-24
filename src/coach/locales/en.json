@@ -37,7 +37,7 @@
     "emptyBody": "Invite your first client below.",
     "colClient": "Client",
     "colProgramme": "Programme",
-    "colDone": "Practice, last {{days}} days",
+    "colDone": "Practice",
     "colFeeling": "Feeling",
     "colLastActive": "Last active",
     "colNext": "Next session",

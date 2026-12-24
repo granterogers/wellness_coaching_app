@@ -92,7 +92,7 @@ function RosterTable({ entries, caption }: { entries: readonly RosterEntry[]; ca
   // and then it is a named region; otherwise the table's own caption names it once.
   const scroller = overflows ? { role: 'region', 'aria-label': caption, tabIndex: 0 } : {};
   return (
-    <div ref={ref} className="roster-scroll" {...scroller}>
+    <div ref={ref} className="roster-scroll" data-overflows={overflows || undefined} {...scroller}>
       <table className="roster-table">
         <caption className="sr-only">{caption}</caption>
         <thead>

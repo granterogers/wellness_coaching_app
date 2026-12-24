@@ -1,4 +1,4 @@
-import { expect, test, type Route } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import { coachSession, json, noSeriousAxeViolations, openSignedIn, routeCoach, type Factor } from './coach';
 import { BACKEND, blockBackend, fakeSession } from './session';
 
@@ -11,6 +11,12 @@ test.use({ serviceWorkers: 'block' });
 
 const FACTORS: Factor[] = [{ id: 'f1', factor_type: 'totp', status: 'verified' }];
 const INVITE = `${BACKEND}/functions/v1/invite-client`;
+
+/**
+ * The coach home has finished its first load (the roster's answer is on screen). Typing into the form
+ * in the same instant it first appears could be lost on a loaded WebKit (seen in CI, 2026-12-24).
+ */
+const settled = (page: Page) => expect(page.getByText('Invite your first client below.')).toBeVisible();
 
 test.describe('inviting a client', () => {
   test('the coach invites Ana, and Ana signs in from the link @core', async ({ page, browser }, testInfo) => {
@@ -111,6 +117,7 @@ test.describe('inviting a client', () => {
     await routeCoach(page, { factors: FACTORS });
     await page.route(INVITE, json(409, { error: 'linked_elsewhere' }));
     await openSignedIn(page, coachSession('aal2', FACTORS));
+    await settled(page);
     await page.getByRole('textbox', { name: 'Name' }).fill('Ana Ruiz');
     await page.getByRole('textbox', { name: 'Email' }).fill('ana@example.com');
     await page.getByRole('button', { name: 'Invite' }).click();
@@ -135,6 +142,7 @@ test.describe('inviting a client', () => {
       })(route);
     });
     await openSignedIn(page, coachSession('aal2', FACTORS));
+    await settled(page);
     await page.getByRole('textbox', { name: 'Name' }).fill('Ana Ruiz');
     await page.getByRole('textbox', { name: 'Email' }).fill('ana@example.com');
     await page.getByRole('button', { name: 'Invite' }).click();
@@ -150,6 +158,7 @@ test.describe('inviting a client', () => {
     await page.route(INVITE, json(403, { error: 'forbidden' }));
     await page.route(`${BACKEND}/auth/v1/logout*`, (route) => route.fulfill({ status: 204 }));
     await openSignedIn(page, coachSession('aal2', FACTORS));
+    await settled(page);
     await page.getByRole('textbox', { name: 'Name' }).fill('Ana Ruiz');
     await page.getByRole('textbox', { name: 'Email' }).fill('ana@example.com');
     await page.getByRole('button', { name: 'Invite' }).click();

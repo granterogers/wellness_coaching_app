@@ -1947,3 +1947,19 @@ accepts a paused one, which then shows as a member). Back to coaching clears it;
 farewell, and retention runs from the end). A column rather than a new status, so every rule and
 test about open links holds as it is; `set_app_member` takes the link's lock first, as
 `set_client_status` does, and is fuzzed in 030 with the other write RPCs.
+
+## 2026-12-24: Polish round after 1.1.0
+
+A design-critic sweep of every screen (both themes, both languages, 320 to 1440 wide) found no ban
+broken; this round takes its most visible fixes. Client: Today's day line reads "DAY 3 OF 90"; an
+empty day shows its own ring only (no second drawing under it); a session's status follows its time;
+Sessions' headings match Me's; on a wide screen the ambient light sits on the centred column's
+corners; the farewell's heading shows no focus box and its Sign out lines up with the column; on the
+tightest phones the Week grid's day columns narrow (`--week-col-narrow`) and practice cards give
+their detail line room. Coach: a client's page puts what the client sent under their charts, so the
+two columns end near each other, with even gaps; the Coaching choices stack in a column; segmented
+controls keep their well on dark panels; a roster wider than a phone shows a soft shade at its right
+edge until scrolled to the end; figures use the table's face with even digits (Plex Mono stays for
+the 12 px labels); back links, roster names and the nav's links reach 44 px; the
+programme's status line sits beside its title on a wide screen; the roster's practice column reads
+"Practice". The library keeps its reserved notice line, so a notice arriving moves nothing.

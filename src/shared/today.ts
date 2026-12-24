@@ -24,7 +24,7 @@ export interface ProgrammeDates {
 }
 
 /**
- * `DAY 23 · 90`: the day of the programme that today falls in, and its length. With more than
+ * `DAY 23 OF 90`: the day of the programme that today falls in, and its length. With more than
  * one live programme, the one that started first. Null on a day outside every programme.
  */
 export function programmeDay(

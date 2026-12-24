@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useReducer, useRef, useState } from 'react';
+import { useEffect, useId, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { Button } from '@/ui/Button';
@@ -154,28 +154,23 @@ export function ManageSection({
         </div>
       ) : (
         changes.length > 0 && (
-          <div className="client-manage-actions">
+          <div className="client-manage-actions client-manage-changes">
             {changes.map((change) => (
-              <Fragment key={change}>
-                {/* With three changes, ending (the one that can't be undone) starts its own row. */}
-                {change === 'ended' && changes.length > 2 && (
-                  <span className="client-manage-break" aria-hidden="true" />
-                )}
-                <Button
-                  ref={(el) => {
-                    if (el) buttons.current.set(change, el);
-                    else buttons.current.delete(change);
-                  }}
-                  variant="secondary"
-                  onClick={() => {
-                    set.reset();
-                    setSaid('');
-                    setAsking(change);
-                  }}
-                >
-                  {t(`coach.manage.${change}`)}
-                </Button>
-              </Fragment>
+              <Button
+                key={change}
+                ref={(el) => {
+                  if (el) buttons.current.set(change, el);
+                  else buttons.current.delete(change);
+                }}
+                variant="secondary"
+                onClick={() => {
+                  set.reset();
+                  setSaid('');
+                  setAsking(change);
+                }}
+              >
+                {t(`coach.manage.${change}`)}
+              </Button>
             ))}
           </div>
         )

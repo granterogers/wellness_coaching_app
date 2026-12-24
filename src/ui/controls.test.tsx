@@ -149,6 +149,14 @@ describe('States', () => {
     expect(screen.getByText('Nothing planned today')).toBeInTheDocument();
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
+
+  it('the empty state leaves out its orbit where the screen already shows one', () => {
+    const { container } = render(<EmptyState title="Nothing planned today" illustration={false} />);
+    expect(screen.getByText('Nothing planned today')).toBeInTheDocument();
+    expect(container.querySelector('svg')).toBeNull();
+    const { container: withOrbit } = render(<EmptyState title="Rest" />);
+    expect(withOrbit.querySelector('svg')).not.toBeNull();
+  });
 });
 
 describe('PracticeCard', () => {
