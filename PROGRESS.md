@@ -685,8 +685,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Sign-in emails: `supabase/templates/` was never committed, so the deploy applied none and
       Supabase sent its default link. Templates added (code, English then Spanish), used locally too;
       a deploy now refuses to run without them (checked against local Supabase's mail)
+- [x] Release 1.0.3 (run 51571086919): the sign-in email templates and the tab fix in production;
+      the pre-deploy backup kept (56 KB, encrypted), auth config matches the repo, 27 of 27 smoke checks
 - [ ] Watch: `join-auth.spec.ts:285` (WebKit) and `programme.spec.ts:753` (Pixel 7), each failed once
-      on the release run
+      on release 1.0.2's run; `points.spec.ts:195` (WebKit, no "+20" after the second tick) once on
+      1.0.3's (100 of 100 locally, with and without CPU load)
 - [x] `today.spec.ts` (undo held under the pointer): failed once locally and once on WebKit in CI (PR
       #128). The pause's hold is stored in IndexedDB a moment late, and the test moved the fake clock
       90 s at once, past holds not yet renewed; it now moves 30 s at a time, each once the renewal
