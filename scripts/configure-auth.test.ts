@@ -323,7 +323,8 @@ describe('configure-auth run()', () => {
   });
 
   it("a real run applies the repository's templates (no template directory given)", async () => {
-    const { templateDir: _unused, ...deps } = harness().deps;
+    const deps: RunDeps = { ...harness().deps };
+    delete deps.templateDir;
     const lines: string[] = [];
     expect(await run(args(), { ...deps, log: (l) => lines.push(l) })).toBe(0);
     const config = JSON.parse(lines.join('\n')) as Record<string, string>;
