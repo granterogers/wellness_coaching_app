@@ -434,3 +434,6 @@ false })` gives a client who hasn't been through it. No test or assertion change
   branch) a name typed in the same instant the form first appeared was lost, so the invite went out
   without a name and the expected message never came. Lines added only; no assertion removed or
   loosened. With the wait: 48 of 48.
+- 2026-12-24 · `e2e/programme.spec.ts` ("shows the live programme…"): two lines added, checking that a
+  programme with one practice (the Spring draft) shows no Up or Down buttons but still its Edit.
+  Nothing removed or loosened.
