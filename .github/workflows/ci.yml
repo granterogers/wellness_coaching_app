@@ -202,12 +202,12 @@ jobs:
     needs: static
     if: needs.static.outputs.full == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 20, not 15 (DECISIONS 2026-12-24): all its tests took 14 minutes and the job was cut off.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
-      # Two halves (DECISIONS 2026-12-24): one took 14 of its 15 minutes and was cut off.
       matrix:
-        shard: ['1/2', '2/2']
+        shard: ['1/1']
     steps:
       - uses: actions/checkout@v7
       # First, so a miss fails before minutes go on browser installs.

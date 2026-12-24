@@ -1964,10 +1964,11 @@ the 12 px labels); back links, roster names and the nav's links reach 44 px; the
 programme's status line sits beside its title on a wide screen; the roster's practice column reads
 "Practice". The library keeps its reserved notice line, so a notice arriving moves nothing.
 
-## 2026-12-24: The full lane's WebKit e2e runs in two halves
+## 2026-12-24: The full lane's WebKit e2e job gets 20 minutes
 
 The WebKit e2e job ran all 419 tests in 14 of its 15 minutes and was cut off while finishing (all
-passed). It now runs as two shards (`1/2`, `2/2`), like the release's Chromium run, so each half has
-room and the full lane stays under its 15-minute wall clock. The minutes are free while the repository
-is public; once it is private, each run costs about two extra runner start-ups of the 2,000 free
-minutes a month.
+passed). Two shards were tried first: each half took 7 to 9 minutes, but the second half failed the
+same points test twice on CI ("leaving Today before a card shows", the Week tab not opening under a
+paused clock) while it passed locally as a shard and 24 of 24 times repeated. Until that is
+understood the job stays whole, with a 20-minute limit; the full lane's wall clock is then about 15
+minutes rather than under it.
