@@ -412,6 +412,9 @@ test.describe('programme editor', () => {
     await expect(draft).toContainText('Draft');
     await expect(titles(page, 'Spring')).toHaveText(['Body scan']);
     await expect(draft.locator('.programme-item-when')).toHaveText('Every day · Anytime');
+    // One practice: nothing to reorder, so no Up or Down at all.
+    await expect(draft.getByRole('button', { name: /^Move Body scan (up|down)$/ })).toHaveCount(0);
+    await expect(draft.getByRole('button', { name: 'Edit Body scan' })).toBeVisible();
     // The first and last can't move further.
     await expect(live.getByRole('button', { name: 'Move Sun salutation up' })).toBeDisabled();
     await expect(live.getByRole('button', { name: 'Move Hip circles down' })).toBeDisabled();
