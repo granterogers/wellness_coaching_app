@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.3](https://github.com/granterogers/wellness_coaching_app/compare/v1.0.2...v1.0.3) (2026-12-24)
+
+
+### Bug Fixes
+
+* **auth:** add the sign-in email templates the deploy applies ([#128](https://github.com/granterogers/wellness_coaching_app/issues/128)) ([fb814e6](https://github.com/granterogers/wellness_coaching_app/commit/fb814e658fdd4840cf472bb1eed7fc6082beb7f0))
+
 ## [1.0.2](https://github.com/granterogers/wellness_coaching_app/compare/v1.0.1...v1.0.2) (2026-12-24)
 
 
