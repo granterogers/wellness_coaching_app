@@ -48,3 +48,23 @@ describe('invite email colours', () => {
     ]);
   });
 });
+
+describe('sign-in email colours (supabase/templates)', () => {
+  const allowed = new Set(
+    [
+      'color-bg',
+      'color-surface',
+      'color-ink',
+      'color-muted',
+      'color-accent',
+      'color-on-accent',
+      'color-rule',
+    ].map(lightToken),
+  );
+  it.each(['magic_link', 'confirmation', 'invite'])('%s uses only the light theme’s colours', (kind) => {
+    const html = read(`supabase/templates/${kind}.html`);
+    const colours = [...html.matchAll(/#[0-9a-f]{3,8}\b/gi)].map((m) => m[0].toLowerCase());
+    expect(colours.length).toBeGreaterThan(0);
+    for (const colour of colours) expect(allowed).toContain(colour);
+  });
+});

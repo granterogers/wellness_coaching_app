@@ -677,6 +677,16 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       sliding). Chromium runs in two shards on releases; a tap waits for the tab's code (loaded once,
       rendered from its module) and data, then navigates in its own transition (1 failure in 180 runs
       under load, from about 1 in 5); the last screen stays while a tab's code loads
+- [x] Release 1.0.2 (run 51495546891): production live at app.grantrogerswellness.com, 27 of 27 smoke
+      checks. First production backup (run 51549229840, 54 tables, post-quantum key) opened on the
+      coach's PC. Coach account set up in grw-prod with TOTP. Flakes on the way (re-run green):
+      `join-auth.spec.ts:285` on WebKit (status still "New code sent." when cleared), `programme.spec.ts:753`
+      on Pixel 7 (old title in the saved message), k6's container port
+- [x] Sign-in emails: `supabase/templates/` was never committed, so the deploy applied none and
+      Supabase sent its default link. Templates added (code, English then Spanish), used locally too;
+      a deploy now refuses to run without them (checked against local Supabase's mail)
+- [ ] Watch: `join-auth.spec.ts:285` (WebKit) and `programme.spec.ts:753` (Pixel 7), each failed once
+      on the release run
 - [x] `today.spec.ts` (undo held under the pointer): failed once locally and once on WebKit in CI (PR
       #128). The test moved the fake clock before React committed the pause; it now waits for the
       stored hold first (225 of 225 runs of the undo tests on three projects)
