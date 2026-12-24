@@ -428,3 +428,9 @@ false })` gives a client who hasn't been through it. No test or assertion change
   Same assertions on the new wording; nothing removed or loosened. The two day-line lookups in
   today.spec.ts are now `exact` (case-sensitive), since the shown line and the spoken one differ only
   in case and a loose lookup finds both.
+- 2026-12-24 · `e2e/invite.spec.ts`: three tests now wait for the coach home's first load (the
+  roster's "Invite your first client below.") before typing, as the first test already waits for its
+  heading. On a loaded WebKit (CI, and locally with 8 workers: 1 in 24 on main, 3 in 24 on the polish
+  branch) a name typed in the same instant the form first appeared was lost, so the invite went out
+  without a name and the expected message never came. Lines added only; no assertion removed or
+  loosened. With the wait: 48 of 48.
