@@ -315,6 +315,9 @@ jobs:
       - run: pnpm exec playwright test --project=live-chromium --project=live-webkit --workers=1
         env:
           E2E_LIVE: '1'
+      - name: Tests wrote no files (no snapshot or baseline updates)
+        if: always()
+        run: git diff --exit-code && test -z "$(git status --porcelain --untracked-files=all)"
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
