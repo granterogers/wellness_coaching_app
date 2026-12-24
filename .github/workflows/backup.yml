@@ -1,0 +1,216 @@
+# Backups (brief §16): the production database nightly, the voice-note files weekly (pg_dump doesn't
+# hold Storage files), each encrypted with age to the coach's public key (backup/age-recipients.txt;
+# the private key stays with the coach) and kept as an artifact for 14 days; and a monthly restore
+# drill, which restores a fresh dump of production into a throwaway local Supabase on the runner and
+# checks every table (never into staging, whose preview URLs are public: DECISIONS 2026-12-22).
+# The repository is public, so anyone signed in to GitHub can download the artifacts: they are only
+# ever the encrypted files. Nothing about the data is printed. Skips quietly until the coach has added
+# the key and the secrets (docs/SETUP.md, step 9).
+name: backup
+
+on:
+  schedule:
+    - cron: '37 1 * * *' # the database, nightly
+    - cron: '7 2 * * 0' # the voice notes, Sundays
+    - cron: '7 3 1 * *' # the restore drill, on the 1st
+  workflow_dispatch:
+    inputs:
+      what:
+        description: What to run
+        type: choice
+        options: [database, voice-notes, drill]
+        default: database
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  database:
+    concurrency:
+      group: backup-database
+      cancel-in-progress: false
+    if: github.event.schedule == '37 1 * * *' || inputs.what == 'database'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Its own environment, deployable from main only (SETUP step 9): the release's `production`
+    # environment may get required reviewers, which would hold every nightly run.
+    environment: backups
+    permissions:
+      contents: read
+      actions: read # the artifact-storage check
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: ready
+        name: Check the key and the secret
+        env:
+          DB_URL: ${{ secrets.PROD_DB_URL }}
+        run: |
+          if ! grep -q '^age1' backup/age-recipients.txt || [ -z "$DB_URL" ]; then
+            echo "::notice::No age public key or PROD_DB_URL yet (docs/SETUP.md, step 9); skipping."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          elif bash scripts/backup/never-migrated.sh "$DB_URL"; then
+            echo "::notice::Production has never been migrated (no tables yet): nothing to back up until the first release."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.ready.outputs.ok == 'true'
+        uses: ./.github/actions/setup
+      - if: steps.ready.outputs.ok == 'true'
+        name: Install age (pinned release, SHA-256 checked)
+        run: bash scripts/backup/install-age.sh
+      - if: steps.ready.outputs.ok == 'true'
+        name: Dump and encrypt
+        env:
+          DB_URL: ${{ secrets.PROD_DB_URL }}
+        run: |
+          umask 077
+          bash scripts/backup/dump.sh "$DB_URL" "$RUNNER_TEMP/dump"
+          name="database-$(date -u +%F)"
+          mkdir -p "$RUNNER_TEMP/out"
+          # Fails, leaving no file, unless the result is encrypted to the coach's key.
+          bash scripts/backup/encrypt.sh "$RUNNER_TEMP/dump" "$RUNNER_TEMP/out/$name.tar.gz.age"
+          rm -rf "$RUNNER_TEMP/dump"
+          echo "NAME=$name" >> "$GITHUB_ENV"
+      - if: steps.ready.outputs.ok == 'true'
+        name: Artifact storage stays under 400 MB
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/backup/storage-guard.sh "$RUNNER_TEMP/out"
+      - if: steps.ready.outputs.ok == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.NAME }}
+          # Only the file encrypt.sh checked and named.
+          path: ${{ runner.temp }}/out/${{ env.NAME }}.tar.gz.age
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+
+  voice-notes:
+    concurrency:
+      group: backup-voice-notes
+      cancel-in-progress: false
+    if: github.event.schedule == '7 2 * * 0' || inputs.what == 'voice-notes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: backups
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: ready
+        name: Check the key and the secrets
+        env:
+          SUPABASE_URL: ${{ secrets.PROD_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PROD_SERVICE_ROLE_KEY }}
+        run: |
+          if ! grep -q '^age1' backup/age-recipients.txt || [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::notice::No age public key or production Storage secrets yet (docs/SETUP.md, step 9); skipping."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.ready.outputs.ok == 'true'
+        uses: ./.github/actions/setup
+      - if: steps.ready.outputs.ok == 'true'
+        name: Install age (pinned release, SHA-256 checked)
+        run: bash scripts/backup/install-age.sh
+      - if: steps.ready.outputs.ok == 'true'
+        name: Download and encrypt
+        env:
+          SUPABASE_URL: ${{ secrets.PROD_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PROD_SERVICE_ROLE_KEY }}
+        run: |
+          umask 077
+          pnpm -s tsx scripts/backup/voice-notes.ts backup "$RUNNER_TEMP/vn"
+          name="voice-notes-$(date -u +%F)"
+          mkdir -p "$RUNNER_TEMP/out"
+          # Audio is already compressed: tar only. Fails, leaving no file, unless encrypted to the coach's key.
+          bash scripts/backup/encrypt.sh "$RUNNER_TEMP/vn" "$RUNNER_TEMP/out/$name.tar.age"
+          rm -rf "$RUNNER_TEMP/vn"
+          echo "NAME=$name" >> "$GITHUB_ENV"
+      - if: steps.ready.outputs.ok == 'true'
+        name: Artifact storage stays under 400 MB
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/backup/storage-guard.sh "$RUNNER_TEMP/out"
+      - if: steps.ready.outputs.ok == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.NAME }}
+          path: ${{ runner.temp }}/out/${{ env.NAME }}.tar.age
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+
+  drill:
+    concurrency:
+      group: backup-drill
+      cancel-in-progress: false
+    if: github.event.schedule == '7 3 1 * *' || inputs.what == 'drill'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: backups
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: ready
+        name: Check the secret
+        env:
+          DB_URL: ${{ secrets.PROD_DB_URL }}
+        run: |
+          if [ -z "$DB_URL" ]; then
+            echo "::notice::No PROD_DB_URL yet (docs/SETUP.md, step 9); skipping."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          elif bash scripts/backup/never-migrated.sh "$DB_URL"; then
+            echo "::notice::Production has never been migrated (no tables yet): nothing to restore until the first release."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.ready.outputs.ok == 'true'
+        uses: ./.github/actions/setup
+      - if: steps.ready.outputs.ok == 'true'
+        name: Dump production (kept on the runner only)
+        env:
+          DB_URL: ${{ secrets.PROD_DB_URL }}
+        run: |
+          umask 077
+          bash scripts/backup/dump.sh "$DB_URL" "$RUNNER_TEMP/dump"
+      - if: steps.ready.outputs.ok == 'true'
+        name: Start a throwaway local Supabase
+        run: pnpm db:start
+      - if: steps.ready.outputs.ok == 'true'
+        name: Migrate it to production's migrations, without the seed
+        run: |
+          # Production may lag main by migrations not yet released: apply exactly the backup's.
+          mapfile -t want < "$RUNNER_TEMP/dump/migrations.txt"
+          mapfile -t have < <(ls supabase/migrations | sed -n 's/^\([0-9]\{14\}\)_.*\.sql$/\1/p' | sort)
+          [ "${#want[@]}" -le "${#have[@]}" ] || { echo "production has migrations this commit doesn't"; exit 1; }
+          for i in "${!want[@]}"; do
+            [ "${want[$i]}" = "${have[$i]}" ] || { echo "production's migrations differ from this commit's"; exit 1; }
+          done
+          skip=$(( ${#have[@]} - ${#want[@]} ))
+          if [ "$skip" -gt 0 ]; then
+            pnpm exec supabase db reset --no-seed --last "$skip"
+          else
+            pnpm exec supabase db reset --no-seed
+          fi
+      - if: steps.ready.outputs.ok == 'true'
+        name: Restore and check every table
+        run: bash scripts/backup/restore.sh postgresql://postgres:postgres@127.0.0.1:54322/postgres "$RUNNER_TEMP/dump"
+      - if: always()
+        name: Remove the plaintext dump
+        run: rm -rf "$RUNNER_TEMP/dump"

@@ -5,7 +5,54 @@
   },
   "today": {
     "title": "Hoy",
-    "empty": "Hoy no hay prácticas. Descansar también es practicar."
+    "empty": "Hoy no hay prácticas. Descansar también es practicar.",
+    "greeting": {
+      "morning": "Buenos días",
+      "afternoon": "Buenas tardes",
+      "evening": "Buenas noches"
+    },
+    "greetingNamed": {
+      "morning": "Buenos días, {{name}}",
+      "afternoon": "Buenas tardes, {{name}}",
+      "evening": "Buenas noches, {{name}}"
+    },
+    "dayShort": "DÍA {{day}} · {{total}}",
+    "dayLong": "Día {{day}} de {{total}}",
+    "timeOfDay": {
+      "morning": "Mañana",
+      "afternoon": "Tarde",
+      "evening": "Noche",
+      "anytime": "Cuando quieras"
+    },
+    "partly": "Hecha en parte",
+    "more": "Sobre {{title}}",
+    "howTo": "Cómo practicar",
+    "media": "Abrir la guía",
+    "markDone": "Marcar como hecha",
+    "markPartly": "Marcar como hecha en parte",
+    "markNotDone": "Aún no la he hecho",
+    "close": "Cerrar",
+    "restTake": "Tomar un día de descanso",
+    "closed": "Ahora mismo no puedes anotar nada nuevo.",
+    "paused": "Las marcas están en pausa mientras no compartes tus datos de salud. Puedes volver a compartirlos en <me>Yo</me>.",
+    "restOn": "Día de descanso",
+    "restBody": "Descansar también es practicar. Tus prácticas estarán aquí mañana.",
+    "restUndo": "Volver a practicar",
+    "snackDone": "Marcada como hecha",
+    "snackPartly": "Marcada como hecha en parte",
+    "snackNotDone": "Marcada como no hecha",
+    "snackRest": "Día de descanso marcado",
+    "snackUnrest": "Día de descanso quitado",
+    "undo": "Deshacer",
+    "feelTitle": "¿Cómo te sientes?",
+    "feelBody": "Tu práctica está guardada. Elige lo que encaje, o cierra esto.",
+    "addNote": "Añadir una nota",
+    "noteLabel": "Nota para Grant",
+    "saveNote": "Guardar nota",
+    "noteSaved": "Nota guardada",
+    "pickMood": "Elige cómo te sientes para guardar tu nota.",
+    "newDayTitle": "Un nuevo día",
+    "newDayBody": "Las prácticas de hoy se cargarán cuando vuelvas a tener conexión."
   },
   "join": {
     "title": "Te damos la bienvenida",
@@ -32,10 +79,9 @@
     "codeIncomplete": "Escribe los 6 dígitos.",
     "resent": "Nuevo código enviado.",
     "offline": "No hemos podido conectar. Revisa tu conexión e inténtalo de nuevo.",
-    "anotherIn": "Otro en {{s}} s"
-  },
-  "coach": {
-    "title": "Coach"
+    "anotherIn": "Otro en {{s}} s",
+    "deleted": "Tu cuenta y todo su contenido se han eliminado.",
+    "ended": "Se cerró tu sesión en este dispositivo. Si aún tienes cuenta, vuelve a iniciar sesión."
   },
   "styleguide": {
     "title": "Guía de estilo",
@@ -48,6 +94,8 @@
     "orbit": "Órbita",
     "buttons": "Botones",
     "fields": "Campo de texto",
+    "checkboxes": "Casilla",
+    "ticked": "Marcada",
     "practices": "Tarjeta de práctica",
     "states": "Carga, vacío, error, sin conexión",
     "language": "Idioma",
@@ -76,8 +124,9 @@
     "home": "Volver a hoy"
   },
   "update": {
-    "ready": "Hay una versión nueva lista",
-    "reload": "Actualizar"
+    "ready": "Hay una versión nueva",
+    "reload": "Actualizar",
+    "later": "Más tarde"
   },
   "practice": {
     "yoga": "Yoga",
@@ -89,11 +138,11 @@
     "strength": "Fuerza"
   },
   "mood": {
-    "1": "Pesadez",
-    "2": "Desánimo",
-    "3": "Equilibrio",
-    "4": "Bienestar",
-    "5": "Vitalidad"
+    "1": "Pesado",
+    "2": "Apagado",
+    "3": "Estable",
+    "4": "Ligero",
+    "5": "Radiante"
   },
   "ui": {
     "queued": "Guardado en este dispositivo",
@@ -118,6 +167,289 @@
     "codeError": "Ese código no coincide. Mira el correo más reciente e inténtalo de nuevo.",
     "start": "Empezar práctica",
     "later": "Ahora no",
-    "emptyBody": "Tu próxima práctica aparecerá aquí cuando toque."
+    "emptyBody": "Tu próxima práctica aparecerá aquí cuando toque.",
+    "screenErrorBody": "Revisa tu conexión y vuelve a intentarlo. Lo que guardaste está a salvo.",
+    "refused": {
+      "restAllowance": "Ya usaste los días de descanso de esta semana. Este no se guardó.",
+      "loggingClosed": "Ahora mismo no puedes anotar nada nuevo, así que esto no se guardó.",
+      "programmeChanged": "Esta práctica ya no está en tu programa, así que no se guardó.",
+      "other": "Algo cambió, así que esto no se guardó."
+    }
+  },
+  "invite": {
+    "title": "Invitar a un cliente",
+    "nameLabel": "Nombre",
+    "emailLabel": "Correo electrónico",
+    "languageLabel": "Idioma",
+    "timezoneLabel": "Zona horaria",
+    "submit": "Invitar",
+    "nameMissing": "Añade el nombre.",
+    "emailInvalid": "Parece que falta algo en el correo.",
+    "sent": "Invitación enviada a {{name}}.",
+    "resent": "Invitación enviada de nuevo a {{name}}.",
+    "emailFailed": "Hemos invitado a {{name}}, pero el correo no se ha enviado. Pulsa Invitar otra vez para reenviarlo.",
+    "refused": {
+      "active": "{{email}} ya trabaja contigo.",
+      "ended": "El coaching con {{email}} ha terminado, así que no se puede invitar de nuevo desde aquí.",
+      "not_client": "{{email}} es una cuenta de coach, no de cliente.",
+      "linked_elsewhere": "{{email}} ya trabaja con otro coach."
+    },
+    "invalid": "No se ha podido guardar la invitación. Revisa el nombre, el correo y la zona horaria.",
+    "offline": "No hemos podido conectar. Revisa tu conexión e inténtalo de nuevo.",
+    "error": "La invitación no se ha enviado. Inténtalo de nuevo en un momento.",
+    "keptDetails": "Ya había entrado antes, así que se han mantenido su nombre e idioma guardados.",
+    "unknown": "Aún no hay respuesta, así que puede que se haya enviado o no. Puedes pulsar Invitar otra vez sin problema."
+  },
+  "tabs": {
+    "label": "Principal",
+    "today": "Hoy",
+    "week": "Semana",
+    "sessions": "Sesiones",
+    "me": "Yo"
+  },
+  "week": {
+    "title": "Tu semana",
+    "empty": "Tu semana se irá llenando a medida que practiques.",
+    "range": "{{from}} – {{to}}",
+    "rangeLong": "La semana del {{from}} al {{to}}",
+    "welcomeBack": "Qué bien verte de nuevo. Tu práctica de hoy te espera.",
+    "reflectPaused": "Las reflexiones están en pausa mientras no compartes tus datos de salud. Puedes volver a compartirlos en <me>Yo</me>.",
+    "reflectClosed": "Ahora mismo no puedes añadir una reflexión.",
+    "toToday": "Ir a Hoy",
+    "lastSeven_one": "{{practised}} de {{count}} día de práctica en la última semana",
+    "lastSeven_other": "{{practised}} de {{count}} días de práctica en la última semana",
+    "month": "{{percent}} % este mes",
+    "gridCaption": "Tus prácticas de esta semana, día a día",
+    "cell": {
+      "done": "Hecha",
+      "partial": "Hecha en parte",
+      "open": "Sin marcar",
+      "ahead": "Por llegar",
+      "rest": "Día de descanso"
+    },
+    "reflectTitle": "¿Qué tal tu semana?",
+    "reflectBody": "Unas palabras para Grant, si quieres. Solo Grant las lee.",
+    "reflectMood": "Cómo se sintió la semana",
+    "reflectLabel": "Tu reflexión",
+    "reflectSave": "Guardar reflexión",
+    "reflectUpdate": "Actualizar reflexión",
+    "reflectSaved": "Guardada"
+  },
+  "sessions": {
+    "title": "Sesiones",
+    "empty": "Aún no tienes sesiones reservadas.",
+    "next": "Próxima sesión",
+    "noneBooked": "Ahora mismo no hay nada reservado.",
+    "timeRange": "{{from}}–{{to}}",
+    "startsIn": "Empieza {{when}}",
+    "underWay": "Ya ha empezado",
+    "join": "Unirte a la sesión",
+    "addToCalendar": "Añadir al calendario",
+    "calendarTitle": "Sesión de coaching · GR Wellness",
+    "later": "Más adelante",
+    "past": "Sesiones pasadas",
+    "status": {
+      "cancelled": "Cancelada",
+      "completed": "Realizada"
+    },
+    "showEarlier_one": "Ver {{count}} sesión anterior",
+    "showEarlier_other": "Ver {{count}} sesiones anteriores",
+    "zoneHint": "Las horas son de la {{zone}}, según tus ajustes en {{me}}.",
+    "noneBookedBody": "Tu próxima sesión aparecerá aquí.",
+    "emptyBody": "Cuando se reserve tu primera sesión, aparecerá aquí.",
+    "emptyBodyBook": "Reserva un momento que te venga bien y aparecerá aquí.",
+    "dayWithYear": "{{day}} de {{year}}",
+    "withStatus": "{{first}} · {{second}}",
+    "book": "Reservar una sesión",
+    "bookAnother": "Reservar otra sesión",
+    "opensNewTab": "(se abre en una pestaña nueva)",
+    "changeHint": "Para cambiar o cancelar esta sesión, usa el enlace de tu correo de Calendly."
+  },
+  "me": {
+    "title": "Yo",
+    "signOut": "Cerrar sesión",
+    "errorBody": "Tus ajustes están a salvo. Revisa tu conexión e inténtalo de nuevo.",
+    "settings": "Ajustes",
+    "language": "Idioma",
+    "timezone": "Zona horaria",
+    "useDeviceZone": "Usar la zona horaria de este dispositivo ({{zone}})",
+    "reminderTime": "Recordatorio diario",
+    "reminderHint": "Un aviso suave a esta hora los días con prácticas pendientes.",
+    "reminderSave": "Guardar la hora del recordatorio",
+    "reminders": "Recordatorios suaves",
+    "saved": "Guardado",
+    "notSaved": "No se ha guardado. Revisa tu conexión e inténtalo de nuevo.",
+    "privacy": "Privacidad",
+    "privacyBody": "Lo que has aceptado y cuándo. Puedes cambiar de opinión cuando quieras.",
+    "consentNone": "Sin dar",
+    "consentGiven": "Dado el {{date}}",
+    "consentWithdrawn": "Retirado el {{date}}",
+    "withdraw": "Retirar",
+    "withdrawConfirm": "Sí, retirar",
+    "keep": "Mantener",
+    "give": "Dar consentimiento",
+    "consent": {
+      "health_data": {
+        "title": "Tu práctica y cómo te sentiste",
+        "body": "Grant ve las prácticas que registras, cómo te sentiste y tus notas, para acompañarte.",
+        "withdrawEffect": "Grant dejará de ver lo que registras y el registro se pausará hasta que vuelvas a dar tu consentimiento."
+      },
+      "voice_notes": {
+        "title": "Notas de voz",
+        "body": "Puedes enviar notas de voz a Grant. Solo Grant las escucha.",
+        "withdrawEffect": "Las notas de voz que ya enviaste se borrarán en menos de un día, y no podrás enviar nuevas hasta que vuelvas a dar tu consentimiento."
+      }
+    },
+    "refused": "No se ha guardado. Inténtalo más tarde y avisa a Grant si sigue pasando.",
+    "data": "Tus datos",
+    "dataBody": "Una copia de todo lo que has compartido aquí, con tus notas de voz, en un archivo ZIP.",
+    "download": "Descargar mis datos",
+    "downloadStarted": "Tu descarga ha comenzado.",
+    "downloadFailed": "No pudimos preparar tu descarga. Revisa tu conexión e inténtalo de nuevo.",
+    "deleteTitle": "Eliminar tu cuenta",
+    "deleteStart": "Eliminar mi cuenta",
+    "deleteExplain": "Esto elimina tu cuenta y todo su contenido: tu historial de práctica, cómo te sentiste, tus notas, notas de voz y ajustes. Grant ya no verá nada de esto. Si quieres una copia, descarga tus datos antes.",
+    "deleteContinue": "Continuar",
+    "deleteKeep": "Mantener mi cuenta",
+    "deleteFinal": "Esto no se puede deshacer. ¿Eliminar ahora tu cuenta y todo su contenido?",
+    "deleteConfirm": "Sí, eliminar todo",
+    "deleteFailed": "Tu cuenta no se ha eliminado. Inténtalo de nuevo en un momento.",
+    "deleteRefused": "Esta cuenta no se puede eliminar aquí.",
+    "deleteUnknown": "No hemos podido confirmar que tu cuenta se haya eliminado. Revisa tu conexión e inténtalo de nuevo.",
+    "device": {
+      "title": "Recordatorios en este dispositivo",
+      "on": "Activados. Los recordatorios llegarán aquí.",
+      "off": "Desactivados por ahora.",
+      "turnOn": "Activar",
+      "turnOff": "Desactivar",
+      "blocked": "Las notificaciones de esta app están bloqueadas. Puedes permitirlas en los ajustes del navegador o del teléfono.",
+      "installFirst": "En iPhone y iPad, los recordatorios solo llegan a la app de tu pantalla de inicio. En Safari, toca Compartir y luego Añadir a pantalla de inicio. Abre la app desde allí y actívalos en Yo.",
+      "unsupported": "Este navegador no puede mostrar recordatorios. Siguen llegando a cualquier otro dispositivo donde los hayas activado.",
+      "failed": "No se pudieron activar los recordatorios ahora. Inténtalo de nuevo en un momento.",
+      "offFailed": "No se pudieron desactivar los recordatorios ahora. Inténtalo de nuevo en un momento.",
+      "turnedOn": "Recordatorios activados en este dispositivo.",
+      "turnedOff": "Recordatorios desactivados en este dispositivo.",
+      "onButPaused": "Activados aquí, pero los recordatorios suaves están desactivados arriba, así que no llegará ninguno."
+    }
+  },
+  "welcome": {
+    "title": "Te doy la bienvenida, {{name}}",
+    "photo": "Grant",
+    "intro": "Soy Grant y me alegra que estés aquí. Unas pocas preguntas, unos dos minutos, y tu primera práctica estará lista.",
+    "start": "Empecemos",
+    "loadFailed": "No hemos podido preparar tu bienvenida",
+    "youTitle": "Un poco sobre ti",
+    "name": "Tu nombre",
+    "nameHint": "Cómo quieres que te llame Grant.",
+    "nameMissing": "Escribe tu nombre para continuar.",
+    "reminderHint": "Un aviso suave a esta hora los días con prácticas pendientes. Puedes cambiarlo cuando quieras en Yo.",
+    "continue": "Continuar",
+    "saveFailed": "No se ha guardado. Revisa tu conexión e inténtalo de nuevo.",
+    "saveRefused": "No se ha podido guardar. Inténtalo de nuevo en un momento.",
+    "consentTitle": "Tu información de salud",
+    "consentBody": "Para acompañarte, Grant ve lo que compartes aquí: tus prácticas, cómo te sientes y tus notas. Se guarda en el Reino Unido, solo la ve Grant y puedes retirar tu consentimiento cuando quieras en Yo.",
+    "consentHealth": "Acepto que Grant use mi información de salud para acompañarme.",
+    "consentVoice": "También quiero enviar notas de voz (opcional). Solo Grant las escucha.",
+    "consentLater": "Puedes cambiar de opinión cuando quieras en Yo.",
+    "consentWithout": "Sin esto puedes echar un vistazo, pero aún no puedes registrar prácticas. Puedes aceptarlo más adelante en Yo.",
+    "screeningTitle": "Antes de empezar",
+    "screeningBody": "Para que Grant pueda adaptar tus prácticas con seguridad.",
+    "injury": "¿Tienes alguna lesión o dolor que limite tu movimiento?",
+    "condition": "¿Tienes algún problema de salud que Grant deba conocer?",
+    "pregnant": "¿Estás en periodo de embarazo?",
+    "yes": "Sí",
+    "no": "No",
+    "details": "¿Algo más que Grant deba saber? (opcional)",
+    "answerAll": "Responde a cada pregunta para continuar.",
+    "disclaimer": "Esto es coaching, no un tratamiento médico. Si no tienes claro que una práctica sea adecuada para ti, consulta antes con tu médico.",
+    "understood": "Entendido",
+    "installTitle": "Añade la app a tu pantalla de inicio",
+    "installWhy": "Se abre como cualquier otra app, funciona sin conexión y puede enviarte recordatorios suaves.",
+    "installStep3": "Abre GR Wellness desde tu pantalla de inicio e inicia sesión allí una vez más.",
+    "installOther": "Abre el menú del navegador y elige «Instalar aplicación» o «Añadir a pantalla de inicio».",
+    "remindersTitle": "Recordatorios suaves",
+    "remindersBody": "Un aviso breve a tu hora de recordatorio los días con prácticas pendientes. Puedes desactivarlos cuando quieras en Yo.",
+    "remindersOn": "Activar recordatorios suaves",
+    "later": "Ahora no",
+    "loadFailedBody": "Revisa tu conexión e inténtalo de nuevo."
+  },
+  "voice": {
+    "record": "Grabar una nota de voz",
+    "why": "Solo Grant la escucha. Tu navegador te pedirá usar el micrófono.",
+    "allow": "Usar el micrófono",
+    "cancel": "Cancelar",
+    "close": "Cerrar",
+    "denied": "El micrófono está desactivado para esta app. Puedes activarlo en los ajustes del navegador o del teléfono.",
+    "unsupported": "Este navegador no puede grabar notas de voz. Una nota escrita sirve igual.",
+    "recording": "Grabando una nota de voz",
+    "elapsed": "{{time}} grabado",
+    "cap": "Hasta 2 minutos.",
+    "send": "Enviar a Grant",
+    "short": "Ha sido un poco corta para enviarla. Vuelve a intentarlo cuando quieras.",
+    "failed": "La grabación no ha empezado. Inténtalo de nuevo en un momento.",
+    "saveFailed": "No se ha podido guardar en este dispositivo. Inténtalo de nuevo en un momento.",
+    "sent": "Nota de voz guardada. Grant la escuchará pronto.",
+    "interrupted": "La grabación se ha detenido. Puedes enviar lo que hay o cancelar.",
+    "empty": "No se ha grabado nada. Inténtalo de nuevo en un momento.",
+    "tooLarge": "Esa nota es demasiado grande para enviarla. Prueba con una más corta."
+  },
+  "points": {
+    "line_one": "Nivel {{level}} · {{points}} punto",
+    "line_other": "Nivel {{level}} · {{points}} puntos",
+    "gainedShort": "+{{count}}",
+    "gained_one": "{{count}} punto ganado, {{total}} en total",
+    "gained_other": "{{count}} puntos ganados, {{total}} en total",
+    "milestone": {
+      "level": "Nivel {{level}}",
+      "levelBody1": "Tu práctica va tomando forma.",
+      "levelBody2": "Esto se va haciendo tuyo.",
+      "levelBody3": "Poco a poco, todo suma.",
+      "weeks_one": "{{count}} semana seguida",
+      "weeks_other": "{{count}} semanas seguidas",
+      "weeksBody": "Las semanas constantes suman.",
+      "days_one": "{{count}} día seguido",
+      "days_other": "{{count}} días seguidos",
+      "daysBody": "Día a día.",
+      "close": "Gracias"
+    },
+    "streak": {
+      "weeks_one": "{{count}} semana seguida",
+      "weeks_other": "{{count}} semanas seguidas",
+      "days_one": "{{count}} día seguido",
+      "days_other": "{{count}} días seguidos",
+      "freshWeek": "Cada semana es un nuevo comienzo",
+      "freshDay": "Cada día es un nuevo comienzo"
+    },
+    "me": {
+      "title": "Tu progreso",
+      "level": "Nivel",
+      "points": "Puntos",
+      "streak": "Mejor racha"
+    }
+  },
+  "supplements": {
+    "title": "Suplementos",
+    "safety": "Si tomas medicación o estás embarazada, consúltalo antes con tu médico o farmacéutico.",
+    "when": {
+      "on_waking": "Al despertar",
+      "morning": "Por la mañana",
+      "with_food": "Con comida",
+      "afternoon": "Por la tarde",
+      "evening": "Por la noche",
+      "before_bed": "Antes de dormir",
+      "anytime": "Cuando quieras"
+    },
+    "more": "Sobre {{title}}",
+    "note": "De Grant",
+    "markTaken": "Marcar como tomado",
+    "markNotTaken": "Marcar como no tomado",
+    "weekCaption": "Tus suplementos de esta semana, día a día",
+    "weekCount": "{{taken}} de {{due}}",
+    "weekCountLong": "Lo has tomado {{taken}} de {{due}} días hasta ahora",
+    "cell": {
+      "taken": "Tomado",
+      "open": "Sin marcar",
+      "ahead": "Por llegar"
+    }
   }
 }

@@ -50,17 +50,60 @@ export function checkParity(locales: Record<string, Tree>, sources: Record<strin
   return problems;
 }
 
+/**
+ * `coach.*` strings load only with the coach chunk, so anywhere else they would show as raw keys.
+ * Like `usedKeys`, it sees literal keys only, not template literals.
+ */
+export function coachKeysOutsideCoach(sources: Record<string, string>): string[] {
+  return Object.entries(sources).flatMap(([file, src]) =>
+    file.startsWith('src/coach/')
+      ? []
+      : usedKeys(src)
+          .filter((key) => key.startsWith('coach.'))
+          .map((key) => `${file} uses "${key}", which loads only with the coach area`),
+  );
+}
+
+/** Strings that load with a lazy chunk (`prefix.*`), used outside the folder that loads them. */
+export function lazyKeysOutside(sources: Record<string, string>, prefix: string, dir: string): string[] {
+  return Object.entries(sources).flatMap(([file, src]) =>
+    file.startsWith(dir)
+      ? []
+      : usedKeys(src)
+          .filter((key) => key.startsWith(`${prefix}.`))
+          .map((key) => `${file} uses "${key}", which loads only with ${dir}`),
+  );
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = process.cwd();
-  const dir = join(root, 'src/i18n/locales');
-  const locales = {
-    en: JSON.parse(readFileSync(join(dir, 'en.json'), 'utf8')) as Tree,
-    es: JSON.parse(readFileSync(join(dir, 'es.json'), 'utf8')) as Tree,
+  // The coach's strings live with the coach chunk (src/coach/i18n.ts adds them under `coach`).
+  const read = (locale: string): Tree => {
+    const app = JSON.parse(readFileSync(join(root, 'src/i18n/locales', `${locale}.json`), 'utf8')) as Tree;
+    const coach = JSON.parse(readFileSync(join(root, 'src/coach/locales', `${locale}.json`), 'utf8')) as Tree;
+    if ('coach' in app)
+      misplaced.push(`src/i18n/locales/${locale}.json has coach strings: they go in src/coach/locales`);
+    // The calendar feed's strings load with its section (src/client/calendar/i18n.ts).
+    const calendar = JSON.parse(
+      readFileSync(join(root, 'src/client/calendar/locales', `${locale}.json`), 'utf8'),
+    ) as Tree;
+    if ('calendar' in app)
+      misplaced.push(
+        `src/i18n/locales/${locale}.json has calendar strings: they go in src/client/calendar/locales`,
+      );
+    return { ...app, coach, calendar };
   };
+  const misplaced: string[] = [];
+  const locales = { en: read('en'), es: read('es') };
   const sources = Object.fromEntries(
     walk(join(root, 'src'))
       .filter((f) => /\.(ts|tsx)$/.test(f) && !f.endsWith('.test.ts') && !f.endsWith('.test.tsx'))
       .map((f) => [`src/${f}`, readFileSync(join(root, 'src', f), 'utf8')]),
   );
-  report('i18n key parity', checkParity(locales, sources));
+  report('i18n key parity', [
+    ...misplaced,
+    ...checkParity(locales, sources),
+    ...coachKeysOutsideCoach(sources),
+    ...lazyKeysOutside(sources, 'calendar', 'src/client/calendar/'),
+  ]);
 }

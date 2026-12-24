@@ -103,9 +103,53 @@ else may cost money without asking first.
 
 ## Coach account
 
-- 2026-12-14 · Coach email: `grant.e.rogers@gmail.com` (provided by the coach). Used to create the
-  coach account (`scripts/make-coach.sql`, TOTP enrolment) and wherever the brief needs the coach's
-  address. Never sent to third-party services beyond Supabase Auth and Resend.
+- 2026-12-14 · The coach gave their email for the coach account (`scripts/make-coach.sql`, TOTP
+  enrolment) and wherever the brief needs the coach's address. It is kept out of the repository
+  (public since 2026-12-15) and goes only into Supabase Auth, Resend and GitHub secrets, never to
+  other third-party services.
+
+## Public repository
+
+- 2026-12-15 · **The repository is public** (the coach's choice) so GitHub Actions runs on free
+  standard runners: the private repo's free minutes ran out mid-month. Before the switch the full
+  history was scanned: gitleaks found only the e2e placeholder anon key and the well-known local
+  Supabase demo key; the coach's email appears in two earlier commits of `docs/DECISIONS.md` and is
+  removed from the current text (history is not rewritten). Rules that follow from being public:
+  no real names, emails, links to the secret Calendly event, or client data in code, docs, issues,
+  PRs or logs; secrets only in GitHub and Supabase secrets; fork PRs get no secrets
+  (`pull_request_target` runs only the base branch's integrity check), and first-time
+  contributors' workflows wait for approval (GitHub's default).
+- 2026-12-15 · **`pull_request_target` is allowed for this repository** (coach's choice, set in
+  Settings → Actions). Since 2026-12-02 GitHub blocks that trigger by default in public
+  repositories, so the trusted integrity gate (`integrity-gate.yml`) ended in `startup_failure` with
+  no jobs on every PR once the repo went public. The gate is the kind of workflow the block is
+  meant to protect: it checks out only the base commit, fetches the PR's git objects without
+  running anything from them, holds a read-only token, and runs the base commit's
+  `scripts/test-integrity/check.ts`. The alternative, moving it to a `workflow_run` trigger, would
+  change protected files under the coach's label and stop every merge until it landed. Keep the
+  allowance limited to this repository. If the gate ever gains write permissions or secrets, or
+  runs PR code, revisit this.
+
+## Coach sign-in (Phase 3)
+
+- 2026-12-15 · **One sign-in, then a second step.** The coach signs in with the same email code as
+  clients, at `/join?next=coach` (no install guide on that path; `next` accepts only `coach`, so it
+  can't send anyone elsewhere). `/coach` then checks, in order: a session the server accepts
+  (`listFactors` asks Auth, so a revoked session is cleared and goes back to sign in), the coach
+  role (a client is shown "This area is for Grant" and never offered enrolment), and AAL2. A coach
+  with a verified TOTP factor gets the code prompt; one without gets the QR code and key. Coach
+  RLS already requires `aal2`, so the gate is the way in, not the lock.
+- 2026-12-15 · **An abandoned enrolment is removed before a new one.** Checked live against local
+  Supabase (CLI 2.x, auth-js 2.120): a second `enroll` with the same friendly name answers 422
+  `mfa_factor_name_conflict`, so the screen unenrols unverified TOTP factors first. The same run
+  confirmed: a wrong code answers 422 `mfa_verification_failed`; after `challengeAndVerify` the
+  session's `aal` is `aal2` with `otp` + `totp` in `amr`; `invite_client` refuses the coach at
+  AAL1 (42501) and runs at AAL2. The QR code arrives as raw SVG behind `data:image/svg+xml;utf-8,`;
+  the screen percent-encodes it into a proper data URI and sits it on light paper in both themes.
+- 2026-12-15 · **Recovery** for a lost authenticator is deleting the factor in the Supabase
+  dashboard (SETUP step 2); no recovery codes in the app for one coach account.
+- 2026-12-15 · **Sign-out from the coach area** uses the same clean-up as clients' and returns to
+  `/join?next=coach`.
 
 ## Auth settings script
 
@@ -228,6 +272,247 @@ else may cost money without asking first.
   `SUPABASE_ANON_KEY` / `SUPABASE_SERVICE_ROLE_KEY` and gateway `verify_jwt`; confirm both exist and
   behave on the staging project, and record the result here. The projects must run Postgres 17
   (`config.jsonc` `major_version`; migration 20261215000000 revokes PG17's `MAINTAIN`).
+- 2026-12-15 · **Health records need open coaching.** A withdrawn invite leaves an account that can
+  still sign in, so granting health-data consent and recording a screening also require an
+  invited, active or paused coach link (`app.i_am_linked()`, statuses listed rather than excluded
+  so a new status stays shut). Invited counts because onboarding can run before activation lands.
+  Ended clients are read-only: what they recorded stays readable to the coach until retention,
+  nothing new is added. Withdrawing a consent is always allowed; reminder and voice-note consents
+  hold no health information and are unchanged. Accepted gap (rls-auditor L1 on PR #17): an
+  invitee who records a screening and is then withdrawn before accepting leaves records no coach
+  sees; they go with account deletion, and retention (Phase 7) deletes never-accepted withdrawn
+  accounts. Every later client-written health table (logs, voice notes and their storage policy)
+  needs the same `app.i_am_linked()` check (docs/ARCHITECTURE.md).
+- 2026-12-15 · **A withdrawn invite reads the profile only while nobody else has the person**
+  (rls-auditor, invite form PR). Before, any link status opened the profile, so a coach could invite
+  an address, withdraw, and keep reading that person's live profile after they became another
+  coach's client. `app.coach_can_see_profile` now allows invited, active, paused and ended links as
+  before, and withdrawn only while the person has no link to another coach except withdrawn ones,
+  for as long as those rows exist. pgTAP 017 also pins `invite_client`'s refusals to `{result}`
+  only, because coaches can call the RPC directly and its reply is the real boundary.
+- 2026-12-15 · **Before a second coach account** (none can happen with one coach; rls-auditor on
+  the withdrawn-profile PR). Fix these first:
+  - **Client logs belong to the client, not to a link.** A former coach (ended link) still reads a
+    client's new logs and voice notes, and can mark notes heard. Scope coach reads of logs to the
+    coach whose link covers the date (as completions already are, through the programme).
+  - **Expired links of a client who stays** (retention, 2026-12-22). A client still coached, or with a
+    later link inside its 12 months, keeps every expired link, so that link's coach keeps reading
+    what an ended link shows. Deleting it as things stand would hide the client's own programmes from
+    them (`app.client_programmes` asks for a link with the programme's coach) while that coach still
+    reads them (`programmes_select_coach` checks only the coach). Scope programme reads to the link
+    first, then delete expired links daily.
+  - **Re-inviting another coach's former client.** `invite_client` refuses only open links
+    elsewhere, so a coach can re-invite someone whose link with another coach has ended. That
+    brings back profile access, and the success reply echoes the person's own saved name and
+    language. Refuse it, or echo only what the coach typed.
+  - **Unseen acceptance.** `activate_my_membership` accepts any invited link on the next app
+    start. Health-data consent belongs to the person, not the link, so a former client's health
+    data would reach a coach whose invite they never saw. Make accepting explicit for anyone who
+    has signed in before, and tie consent to the link or ask again when a new link starts.
+  - **The usage panel is project-wide** (2026-12-21, rls-auditor on the usage PR). Any coach at
+    AAL2 reads the whole project's figures, so a second coach would see totals move with the first
+    coach's clients' uploads, purges, invites and plays. Sizes are rounded up to whole MiB so a
+    single upload rarely shows, but counts are exact. Limit `usage_summary` to an owner coach first.
+  - **Withdrawn rows never expire.** They keep reading the live profile, and the "nobody else has
+    the person" rule reopens once another coach's row is deleted at retention. Time-limit them, or
+    delete them at retention.
+- 2026-12-15 · **Accepted: refusals say whether an account exists.** `not_client` tells the coach
+  the address belongs to a coach, `linked_elsewhere` that it has an open link to another coach, and
+  `no_user` versus the rest shows whether an account existed. With one coach this reveals nothing
+  the coach doesn't already know. Revisit if a second coach account is ever added.
+
+## Programmes and completions (Phase 4)
+
+- 2026-12-15 · Programme status is `draft | active | ended` (the brief names the column only):
+  draft → active → ended, only drafts are deleted, one active programme per client, and the client
+  never sees a draft. The coach writes programmes and items while the link is invited, active or
+  paused; an ended client's programmes are read-only. A withdrawn invitee sees no programme. A
+  programme references the coach and client profiles, not the link, so retention removing a link
+  never deletes a client's history.
+- 2026-12-15 · `programme_items.valid_to` is exclusive: a new version starts on the day the old one
+  stops (`old.valid_to = new.valid_from`). Versioning is by date, never by reading ticks (rls-auditor
+  H1 on the programmes PR: a lock that read completions told the coach about ticks that withdrawn
+  consent hides). Once an item in a live programme has started (`valid_from` on or before the
+  client's local today), only `valid_to` and `sort_order` change, `valid_to` only to a day after
+  today, an ended version doesn't change, and the item is end-dated rather than deleted. "Today"
+  is the latest date anywhere on earth (UTC+14), because a tick is accepted for any day that has
+  started in the zone the device sends (rls-auditor re-audit M1); so a change takes effect from the
+  day after that. The guards run as the caller and step aside when RLS would
+  refuse the write anyway, so no message describes rows the caller can't see. `time_of_day` is a
+  slot (`morning | afternoon | evening | anytime`), shown on the card.
+- 2026-12-15 · A started programme keeps its start date and can't end before today. Once a started
+  programme uses a practice, its type and duration are fixed (they feed the coach's figures);
+  titles, instructions and media can still be corrected. Ending coaching or withdrawing an invite
+  (`set_client_status`) ends the active programme; drafts stay.
+- 2026-12-15 · Server code never deletes programme rows or started items directly: the guards refuse
+  it for the service role too. Account deletion (`delete-account`) and Phase 7 retention remove a
+  client's data through the auth-user cascade (or an owner-run SQL job), which the guards allow.
+- 2026-12-15 · The coach's account is never deleted by a cascade (that would remove every client's
+  programmes and history). Offboarding the coach is a deliberate script that sets
+  `app.allow_coach_deletion = on` for its own transaction (written when it's needed).
+- 2026-12-15 · Ticks go through `record_completion` (SECURITY INVOKER): a replayed
+  `client_generated_id` returns its row unchanged, and reusing it for another practice or day is
+  refused; a tick for the same practice and day from another device merges into the first row (which
+  keeps the first device's id, so the queue matches replies by row id); a tick that would change
+  nothing returns the existing row without writing, so a replay succeeds even after logging has
+  closed; done never goes back to partial. `client_generated_id` is unique per
+  client, like consents. `completed_at` is when the client ticked (an offline replay sends it
+  later), never in the future nor more than a day before the day ticked. A client can't tick a day
+  that hasn't started in the zone they send. Logging needs an open link to the programme's coach and
+  current health-data consent; changing or undoing a tick also needs its programme to be active
+  (ticks in an ended programme are history). The coach reads ticks on their own programmes, past the
+  invite, with consent.
+
+- 2026-12-15 · Rest days, feedback, voice notes and reflections are health data: the client logs
+  them only while linked with current consent (`app.i_can_log()`), always reads their own, and the
+  coach reads them past the invite with consent. A rest day is for today or the past week (not after
+  the latest date anywhere, as for ticks), within the weekly allowance per ISO week; a per-client
+  lock makes two devices queue, so only one gets the last rest day, and a replayed day is a
+  duplicate, not a used allowance. Feedback is one per tick, on the client's own tick in an active
+  programme, and goes when the tick is undone; a voice note attached to it stays, on its own.
+  Voice notes also need the separate voice-note consent (brief §8): to send them, and for the coach
+  to read or mark them heard. They never change after upload except `heard_by_coach_at`
+  (`mark_voice_note_heard`, coach at AAL2), at most 20 a day per client (free-tier storage), and a
+  client can always delete their own, rows and files, whatever their consent or link. Reflections
+  are one per ISO week (`week_start` a Monday, this week or last).
+- 2026-12-15 · The `voice-notes` bucket is private, 2 MiB per file, `audio/mp4` or `audio/webm`,
+  names `{client_id}/{uuid}.{m4a|webm}`. Every file has its `voice_notes` row, made first: a client
+  uploads only to the path of their own unheard row from the last hour, and the coach reads a file
+  only through a row they may read, so a file without a row is neither writable nor readable. On
+  the way out it's the file, then the row (the row's delete policy waits for its file), so no file
+  outlives its row or the daily cap. If an upload hasn't landed within the hour, the app deletes the
+  row and makes a new one. Until a note is heard, within that hour, the client may replace its audio
+  (accepted). No update policy, so a file is never overwritten or moved. Storage rows are deleted only through the
+  Storage API (Supabase blocks SQL deletes) and have no foreign key to the user, so a profile can't
+  be deleted while it still has voice-note files: `delete-account` and retention remove the
+  `{client_id}/` files first (brief §8).
+- 2026-12-15 · Accepted until Phase 5: the Storage API signs URLs for any lifetime, so "signed URLs
+  ≤ 10 minutes" is enforced by the app, not the server. Phase 5's voice-note player signs through an
+  Edge Function that checks AAL2 and consent and caps expiry at 600 s; the coach's direct read policy
+  on `storage.objects` goes then. Done 2026-12-17: `voice-note-url` asks `voice_note_to_play` with the coach's
+  JWT (the checks of marking a note heard: AAL2, a link that lets them hear it then, voice-note
+  consent, nothing from before the latest withdrawal), signs only a `{client}/{uuid}.m4a|webm` path
+  for 600 s and answers the signed path, which the app joins to its project URL. A note whose upload
+  hasn't landed answers "not yet" (404) instead of a URL to nothing. The player fetches nothing until
+  Play, asks again when the URL is within a minute of expiring, plays one note at a time, offers 1.5×,
+  and a download when the browser can't play the format (Safari and WebM). A signed URL can't be taken back: for up to
+  600 s it outlives a consent withdrawal or the link ending, and the browser may keep the audio for
+  the upload's cache life (an hour); deleting the file (the purge) ends it (accepted). The RPC refuses
+  anyone but a coach at AAL2 before looking the note up, so timing says nothing about which notes exist.
+- 2026-12-15 · What's due (brief §8): an item is due on a local date when its programme is live
+  (active, `starts_on`..`ends_on`), the item version applies (`valid_from` ≤ day < `valid_to`) and
+  its cadence says so. Twice-a-week style items (`times_per_week` N) are offered every day of the
+  ISO week until N ticks of that practice in that programme are in; ticks of earlier versions count,
+  so editing an item mid-week doesn't reset the week, and a practice ticked today stays on today's
+  list. Another item of the same practice running alongside (overlapping dates) is a separate slot
+  and its ticks don't count. Ending a
+  programme early brings `ends_on` back to the client's today, so the days after never count as
+  missed; one ended before it started ends the day before its start, so it's never due. Ticks
+  aren't consulted, so whoever ends it learns nothing from `ends_on`; a tick a device ahead of the
+  profile's zone already made for the next day stays (exported, not counted), as does one racing the
+  end (accepted). Ticks and rest days are read only when the caller may see them (`app.sees_logs`,
+  once per call), so a coach without consent can't tell from the response time whether any exist. The
+  rules live twice, `app.due_items` for online and `src/shared/cadence.ts` for offline
+  (whose cache must hold ended item versions and the whole week's ticks), and one worked example is
+  checked on both sides.
+- 2026-12-15 · Consistency is "practised days of scheduled days", never a streak: a scheduled day
+  had something due (live or ended programmes) and wasn't a rest day; practised means at least one
+  tick that day, on any item. Ranges are 1–91 days (13 weeks of history), worked out in one set-based pass. Anyone who
+  can't see the client's ticks (a coach without health-data
+  consent) gets nulls rather than a false "0 of N"; such a coach still sees the programme's items,
+  with no tick status.
+- 2026-12-16 · `delete-account` never takes an id from the request: Postgres names the caller from
+  their own JWT (`public.my_account()`, invoker rights), and only a client may continue (the coach
+  is offboarded by script). The voice-note files go first, listed and removed with the client's
+  own token (their storage policies allow it), so the service key is used for one call: deleting
+  the auth user, whose cascade removes every row in one transaction. That is the brief's "files,
+  then rows, then the auth user" with the last two as one step. A note sent from another device
+  mid-way makes Auth refuse (the profile keeps its files), so the function sweeps again and retries
+  once. Sessions aren't revoked separately: deleting the user ends them, and an access token that
+  outlives it finds no account. The request must carry `{"confirm": "delete my account"}`, sent
+  only from the second confirmation in Me, where the confirm button never sits where Continue was
+  and ignores taps for 0.7 s. Only the function's own `no_account` 404 counts as "already
+  deleted"; after no answer or a server error the app asks `my_account` whether the account is
+  still there before saying anything. Sign-in shows "deleted" only from a one-time flag the app
+  sets after the local clean-up, never from the address. A sign-in account with no profile (made by
+  `invite-client` when the invite itself then failed) is still the caller's, so it is deleted too.
+  Deletion needs no fresh sign-in: anyone holding a signed-in phone can already read everything in
+  it, and a new code for each deletion would mostly stop the person it's meant for. The coach's
+  records about that client (programmes, link history, health reviews) go with the account, before
+  any retention period: the client's right to erasure wins. Left outside the database rows: Auth's
+  own audit log (`auth.audit_log_entries`, no link to the user) keeps sign-in events with the email
+  address and IP, and Resend keeps its log of the invite email. Production turns off Auth's
+  database audit log (Phase 7 checklist) and relies on Resend's own retention.
+- 2026-12-16 · Onboarding needs no new column: it is due while the client has never answered the
+  health-data consent, or agreed but has no screening (the app closed between the two, so it picks
+  up at the screening). Declining is allowed and recorded (`granted = false`): the client can look
+  around, can't log, and can agree later in Me; the screening, being health data, waits for
+  consent. Once a client has agreed and has a screening, that is remembered on the device
+  (`grw-onboarded:<id>`), so the installed app never waits on the network to open; a client who
+  declined is checked again each time the app opens, so agreeing later in Me brings the screening
+  back. Onboarding never traps anyone: a save that fails or is refused offers "Not now" (the
+  screening, which keeps practices safe, offers it only then), which opens the
+  app for the rest of that session (sessionStorage), and once a session has opened Today it isn't
+  sent back to onboarding by a later refetch; without it, client screens wait at most 2 s for the server
+  (the client library retries a failed request for several seconds) and then open, moving to
+  onboarding if the answer, when it comes, says so. A saved "not done" waits for the server's
+  fresh answer, so onboarding on one device isn't repeated on another. The reminders question asks
+  for notification permission and persistent storage on the tap; subscribing to push comes with
+  `send-reminders` (Phase 6).
+- 2026-12-16 · Voice notes record AAC in MP4 where `MediaRecorder` can, else Opus in WebM, at
+  48 kbps, and store the type the recorder reports (the bare container when its codecs wouldn't
+  pass the database check). A note is kept on the device (IndexedDB, as an ArrayBuffer: Blobs in
+  IndexedDB have been unreliable on iOS) and sent in the background: the row first (its
+  `client_generated_id` makes a resend land once), then the file, because the storage policy only
+  takes a file for the client's own row less than an hour old. A resent row older than 45 minutes
+  without its file is deleted and made again (the delete policy keeps a row whose file arrived, so
+  "nothing deleted" means it's there). A note the server refuses for good (consent withdrawn,
+  logging closed, the 20-a-day cap) leaves the device with its row; Storage answers HTTP 400 with
+  the real status in `statusCode` ("409" already there, "403" refused, checked against local
+  Supabase). A voice note stands on its own (no `feedback_id`): the feeling's feedback may still be
+  queued, and the coach's feed shows both by time. The explanation ("Only Grant hears this.") shows
+  before the browser's first microphone prompt on each device; the microphone only shows to clients
+  who agreed to voice notes, on a browser that records.
+- 2026-12-16 · Voice-note sending, after review: only real server faults (5xx, 408/425/429, PostgREST
+  connection errors) count towards giving up on a note; being offline never does. A refused file
+  (403) renews the row once on the server's word before giving up, because the 45-minute freshness
+  check uses the device clock and a wrong clock would otherwise lose the note; the row's own policy
+  re-checks consent and logging. Each note's audio has its own IndexedDB key (the list holds only
+  metadata), so changing the list never rewrites every recording, and a listed note whose audio is
+  gone is dropped. Recordings over 2 MiB (the bucket's limit) or empty aren't kept, and the screen
+  says why. If something else takes the microphone (a call, the screen locking, the recorder
+  failing) the recording stops, the screen says so and the client can send what there is. While
+  the microphone is on or a note is being kept, the feeling sheet can't be swiped, tapped or
+  Escaped away and a mood tap only picks the mood (saved when the sheet closes): only Send or
+  Cancel ends it. A muted track counts as taken (iOS is reported to mute, not end, the track for a
+  call or Siri; to confirm on a device). The recorder stops itself at 1.75 MiB as well as at two
+  minutes, in case a browser ignores the 48 kbps asked for (Safari's handling unconfirmed). A
+  failed IndexedDB read never rewrites the list or drops a note; each request has its own 30 s
+  limit, and a file still uploading in this tab isn't sent again alongside it.
+- 2026-12-16 · Download my data fetches each voice note's audio with the client's own session (the
+  storage policies let a client read their own folder) instead of the signed URLs the brief
+  mentions: nothing shareable is created, and the result is the same. A note whose upload never
+  landed has no file (Storage answers `NoSuchKey`), so the ZIP leaves it out while the data still
+  lists it; any other failed file (a refused session gets the same HTTP 400 and "404", with another
+  code) stops the download rather than handing over an incomplete copy without saying so. The ZIP
+  is built as the files arrive and named by the client's own date.
+- 2026-12-16 · Me shows two consents: health data and voice notes. Reminders depend only on
+  `client_settings.reminders_enabled` (the switch in Me), so they stop as easily as they start;
+  the seeded `reminders` consent row is not shown and `send-reminders` must not read it. Language
+  and theme are kept on the device for the first paint; a copy older than the device's last choice
+  changes nothing, and a choice made in Me drops a `?lang=` link from the address.
+- 2026-12-16 · The Week screen. `week_items` lists what was due each day, including ended
+  programmes for the days they ran. While an ended programme's last day is still the client's today
+  (the coach ended it early), only what was ticked that day shows: nothing else can be ticked any
+  more. Consistency still counts that unfinished day as due, as it does every day until it ends.
+  "Welcome back" needs three or more missed practice days since the last one practised (rest days
+  and days with nothing due don't count), something due today, and today not a rest day, so keeping
+  to a sparse plan never triggers it. The reflection opens on Friday; a reflection being written
+  keeps its week on screen past midnight until it's saved.
+- 2026-12-15 · `export_my_data()` returns the caller's own rows as JSON (profile, settings, links,
+  consents, screenings, programmes past draft and their items and practices, ticks, rest days,
+  feedback, voice-note metadata, reflections). Coach-only tables never appear. The app adds the
+  audio through signed URLs and builds the download in the browser.
 
 ## Brand
 
@@ -235,6 +520,9 @@ else may cost money without asking first.
   approved (heather as the seventh tint, deeper light honey, dark sage)"): heather `#DDD8E5` as the seventh tint
   (meditation, paired with the website's dusk in dark), the deeper light honey `#EDC78E`, and the
   dark sage `#3B4332`. Rationale in `docs/design-direction.md`.
+- 2026-12-15 · Secondary text is 15/20, not the brief's 15/22 (§14): 22 px put every label, hint
+  and error off the 4 px grid. The practice card's minimum grows from 76 to 80 px so a one-line card
+  stays at 80 px. The sign-in code digits are set in IBM Plex Mono, as data.
 
 ## Spikes
 
@@ -247,3 +535,1380 @@ else may cost money without asking first.
   from downloading JSR modules, so that half runs only in CI. A fresh application-server key pair is
   generated per message. Fallback `npm:web-push` is not needed unless the runtime test fails.
   _Result: recorded after the first full-lane run of the Supabase skeleton PR._
+- 2026-12-16 · Voice notes recorded before a client withdraws voice-note consent are deleted within
+  the hour (brief §15 promises 24 h): pg_cron runs `app.call_purge_voice_notes()` at :23 each hour,
+  which posts to the `purge-voice-notes` Edge Function with the shared secret from Vault
+  (`x-cron-secret`, compared in constant time; JWT verification is off for this function only, as
+  no user is involved). The function lists due notes with `voice_notes_to_purge` (service role
+  only: notes created at or before the client's latest withdrawal, so re-consenting later doesn't
+  save older notes), removes their files, then their rows, 200 at a time within a 20 s budget, and
+  logs only counts and error codes. A note whose file removal fails keeps its row and is retried
+  next hour. The same rule (`app.voice_note_withdrawn`) is in the access rules, so a due note is out
+  of reach at once, not only once purged: the coach can't read it, open its file or mark it heard,
+  and the client can't upload its file, even after agreeing again. Without both Vault secrets
+  (`project_url`, `cron_secret`) the job sends nothing; since pg_net reports no failures, the
+  release smoke must check the secrets and the function's answer (PROGRESS). pg_net's grants on
+  its `net` schema to the API roles come from Supabase's admin role and can't be revoked by
+  migrations; they're unreachable while the API exposes only `public`, so `net` must never be
+  exposed. Signed-in callers reach the rule only through helpers tied to them
+  (`coach_hears_voice_note`, `my_voice_note_kept`), so nobody can learn when another client
+  withdrew. A note inserted in the microseconds while a withdrawal is committing can escape the
+  rule (both are stamped with their transaction's start); it stays hidden while consent is
+  withdrawn. Accepted.
+
+## 2026-12-16 · A former coach reads only what was recorded while they coached
+
+Found by the RLS fuzz: an ended link read every health row of the client, so a former coach saw
+their reflections, feedback, screenings, rest days and voice notes from their next coaching too.
+Links now carry `ended_at`, stamped by a trigger when the link ends (however it ends) and never
+changed; links that had already ended get the end of their last day in the client's zone. An ended
+link reads rows recorded before `ended_at` (`app.coach_reads_health(client, recorded)`): "recorded"
+is `created_at`, or `updated_at` for reflections, which can be edited later. A fixed moment, so
+neither the next coach resending an invite nor the client changing time zone moves the window (an
+earlier version computed it from those, and the audit showed both could). The coach policies on
+screenings, rest days, feedback, reflections and voice notes, `coach_hears_voice_note`,
+`mark_voice_note_heard` and `mark_health_seen` use it; the unwindowed `coach_reads_voice_notes` is
+gone. Ending or withdrawing a link now ends the coach's live programmes in a trigger, not only in
+`set_client_status`, so ticks and feedback on them can't change afterwards. There is no lower
+bound: a former coach keeps the history they could read while coaching, including what came before
+them. Consent, settings and the profile stay readable, as before (narrowed on 2026-12-18, below).
+
+## 2026-12-16 · A double tap ticks once
+
+Brief §19.5 asks that a double tap make exactly one completion. Until now a second tap ticked and
+then took the tick back (held for undo, then sent). The practice card now ignores a tap within
+400 ms of a tap that ticked it (`DOUBLE_TAP_MS`), about a double-tap interval and well under the
+pause before anyone deliberately takes a tick back. Taps after "not done yet" are not limited, so
+tapping straight back still restores the tick. Found by the live e2e (`e2e/live/ticks.spec.ts`).
+
+## 2026-12-16 · Attention flags: what each rule reads
+
+The roster's flags (brief §7) are worked out in `src/shared/flags.ts` from the facts the
+`coach_client_summary` view returns (a security-invoker view, so the coach's own RLS decides what
+it holds). Where the brief leaves room:
+
+- **No activity**: a tick, a feeling, a voice note, a rest day or a reflection all count. The flag
+  shows when the client's local today is 2 or more days after their last one (or after coaching
+  started, if nothing yet), only while the link is active and the active programme runs today
+  (started and not past its end date: nothing ends a programme automatically when its dates pass).
+- **Mood**: the 7-day mean of individual feelings against the 28-day mean, with at least 3 feelings
+  in the 7 days.
+- **Low week**: from Wednesday, done ÷ due over Monday to yesterday (today isn't over), rest days
+  left out; partly done counts as done.
+- **Health info updated** (from the Phase 3 decision) joins the list. Data flags never show while
+  the coach can't read the data (consent withdrawn); "consent withdrawn" shows instead, while the
+  link is active or paused.
+- **Ended links** keep the flags for things from the coaching still to review (an unheard voice
+  note, unopened health information, both recorded before the end) and drop the ones about the
+  coaching going on (consent, no activity, mood, low week).
+- Order: consent, voice note, no activity, mood, low week, health, invite. The roster sorts by the
+  most urgent flag, then the number of flags, then name.
+
+Every flag has a seeded example (Sam, Lucía, Priya, Mei, Tomás), checked against the real view by
+`e2e/live/flags.spec.ts`.
+
+## 2026-12-16 · The roster stays live through an empty pulse, not Postgres Changes
+
+The brief asks for realtime on completions, feedback and voice notes over one channel. Postgres
+Changes would send row contents through the `supabase_realtime` publication, and Supabase applies
+no RLS to delete events: every subscriber to a table gets the old row's key. Instead, a trigger on
+each table the roster reads (ticks, feelings, voice notes, rest days, reflections, screenings,
+consents and the link itself) sends an empty private broadcast, `roster`, on `roster:<coach id>`,
+and the roster refetches `coach_client_summary` through the coach's RLS. The message names no
+client and no row. The triggers are per statement, so a bulk write sends one pulse per coach, and an
+update that changes nothing (besides `updated_at`) sends none. A pulse goes only to coaches who could
+read the change: an active or paused link, health consent for health rows, and for voice notes also
+voice-note consent and a note recorded outside a withdrawn voice consent; consent changes reach
+coaches of open links, and of ended links for health-data and voice-note consent only (a withdrawal
+hides the client's data from either roster; since 2026-12-18), profile
+changes (name, time zone) also an invite's coach, link changes the link's coach. An invite's or an
+ended link's coach gets no health pulse, and a coach whose invite was withdrawn hears nothing. Only that coach at AAL2 may receive on the topic (a policy on `realtime.messages`
+that also checks the topic being joined is the coach's own), and nobody may send on it. Pulses are
+debounced by 600 ms on the coach's side, and refetched at least every 2 s while a burst lasts
+(`PULSE_MAX_WAIT_MS`, 2026-12-24, from a stress run where steady activity put the refresh off; the
+last change of a burst still lands, and a refetch already on its way is not cancelled); rejoining after a drop also refetches, focus refetches as
+usual and a 15-minute interval backs that up, so a missed pulse is caught up.
+
+Realtime's "Allow public access" setting is on by default, which lets any signed-in user join
+public channels (nothing here uses them). At deploy (Phase 7) it is turned off in the staging and
+production Realtime settings, so only private channels with a policy can be joined. Broadcast rows
+stay in `realtime.messages` until Supabase drops the day's partition; they hold only `{}`.
+
+Pulses are not throttled: a throttle would drop the last change of a burst (a tick, then its
+feeling seconds later) until the 15-minute refetch. A linked client writing in a tight loop could
+spend the monthly message quota (about 50 statements a second for half a day). That can only
+restrict Realtime (the roster falls back to refetching), costs nothing and exposes nothing, and the
+person is one the coach invited; accepted, and revisited if the usage panel (Phase 5) shows it.
+
+Free-plan Realtime limits (checked 2026-12-16 on supabase.com: 200 concurrent connections, 100
+messages a second, 2 million messages a month; a project far over quota can be restricted, never
+billed) are far above one coach's needs: a pulse per client write, a few dozen a day. The roster's "next session" column came with sessions (2026-12-21, "The roster's next session").
+
+## 2026-12-17 · Points, levels and a weekly streak (the coach's change to the brief)
+
+The brief said "never gamified" and banned badges, confetti and streak flames. The coach asked for
+a points system in the spirit of Duolingo, so finishing a practice feels like progress rather than a
+chore. The coach's choices (2026-12-17):
+
+- **Streak:** weekly by default: weeks in a row where the client hit a weekly target (for example,
+  practised on 5 of 7 days; a rest day counts as a day). The week in progress never breaks it, and
+  one bad day can't wipe it. The coach can change it per client from the coach area: the streak
+  type (weekly, a daily streak that rest days and a few pause days a month protect, a classic daily
+  streak, or none) and the weekly target.
+- **Private:** each client sees only their own points, level and personal bests; the coach sees
+  everyone's on the roster. No leaderboards or leagues (they would tell clients who else the coach
+  coaches, which is health information).
+- **Calm but rewarding:** points appear as a practice is ticked, levels show as the client's orbit
+  growing brighter, milestones are cards drawn in the line style, with a soft haptic and the
+  optional bell. Still no confetti, flames, badges or emoji, and never guilt: nothing is ever "lost"
+  in words, a streak that ends just starts again ("Every week is a fresh start").
+- **When:** straight after the coach's client detail page.
+
+So the "never gamified" line and the streak-count ban in `docs/design-direction.md` give way for
+points, levels and the streak; the other bans stand. Points come from what the client already
+records (ticks, feelings, notes, rest days, reflections), so there is no separate ledger to edit,
+and the rules live in `src/shared` with property tests like the other domain logic.
+
+**The rules** (`src/shared/points.ts`, 2026-12-17):
+
+- Points: a practice done 10, partly done 5 (showing up is the habit), a feeling with a tick 2, a
+  note with a tick 3, every practice due that day done +10, a rest day taken 5, the weekly
+  reflection 15 (once a week however often saved). Nothing counts twice and nothing is ever taken
+  away.
+- Levels: level 1 at 0, then 100, 250, 450, 700… (25 × (n − 1) × (n + 2)), so early levels come
+  within days and later ones still move. A level shows as the orbit growing brighter, never a bar or
+  a percentage.
+- On the client (2026-12-17): the level is a warm wash inside Today's ring (`--color-warm`, from
+  `--orbit-wash-min` at level 1 to `--orbit-wash-max` from level 10), visible whatever is ticked,
+  kept on the device so Today opens at it. Today's points line sits under the orbit ("+10" beside it
+  for a moment); a milestone card appears below the practice list, so nothing moves under a finger,
+  and counts as shown only once it has appeared. Week shows the current run only (the best is on
+  Me). After midnight the history is read again; Week and Me count ticks still waiting to be sent.
+- Each day is one of three: showed up (something done or partly done, or a rest day taken),
+  nothing asked (no programme yet, nothing due that day, or logging paused), or missed. The
+  history has a row for every day; a day without one reads as missed, never as kept.
+- Streaks, per client (defaults for anyone the coach hasn't set): weekly with a target of 5 days. A
+  week counts when the client showed up at least once and the days they showed up plus the days
+  nothing was asked reach the target, so a Monday/Wednesday/Friday plan can reach 5 and an empty
+  week never counts. A first week started midweek asks for its share (5 a week, started Thursday: 3
+  of its 4 days). Protected daily: each day showed up adds one, a day with nothing asked keeps it
+  without adding, and up to 2 missed days in each calendar month of a run (0–4) are forgiven: the
+  ones that keep the run going, so showing up on one more day never shortens a streak (2026-12-17:
+  spending them as the misses came let an early start use up a month's pause days). A miss past
+  the month's pause days doesn't take the streak back to nothing: it starts again from the day
+  after that month's earliest miss in the run. Classic daily: the same without forgiven days. Or
+  none. The day or week in progress never breaks a streak; it adds once it counts. A rest day gives
+  its points instead of the full-day bonus.
+- Milestone cards: each new level; weekly streaks of 2, 4, 8, 12, 26, 52 weeks; daily streaks of 7,
+  14, 30, 60, 100, 200, 365 days. Each card is shown once ever (kept on the device), so an undo and
+  a retick never repeat one, and a mark passed overnight still shows.
+- Stored (2026-12-17): the coach's choices are three columns on `client_settings` (streak mode,
+  weekly target, pause days), written only through `set_game_settings` (coach at AAL2, active or
+  paused link); the client reads them and can't change them. When a link ends they are kept on it
+  (`coach_clients.ended_*`, 2026-12-18), and its coach reads those. Points have no table: the app scores
+  `progress_days` (one row per day, up to 366 a call, through the caller's RLS). A day when logging
+  was paused all day (health-data consent withdrawn, in the client's zone) comes back with nothing
+  due (and a tick or rest day backfilled for it later scores nothing), so it reads as nothing asked.
+  Days are read in the profile's zone as it is now. An ended programme's last day counts only what
+  was ticked (ending early brings it to that day), the same whenever asked, so points never shrink.
+  A paused coaching link isn't recorded over time, so its days count like any other (open with the
+  coach). A tick on a day its practice wasn't due scores nothing (consistency still counts the day
+  as practised; open with the coach).
+- Open with the coach: a "3 times a week" practice counts as due each day until its 3 are done, so
+  in the daily streaks skipping a day it didn't need breaks the streak. The weekly streak (the
+  default) is unaffected.
+
+## 2026-12-17 · Private coach notes
+
+- `coach_notes` (brief §5) is a table of its own that no client policy touches, so a note can never
+  reach the client through a row they may read. Only the coach who wrote a note reads it, and only
+  while they have the person: invited, active, paused or ended (their own record of the work), not
+  a withdrawn invite. They write and delete notes only while the link is invited, active or paused,
+  so an ended client's are read-only.
+- Notes go with the link: deleting it (a withdrawn invite, the 12-month retention purge in Phase 7)
+  deletes that coach's notes about the person, by a trigger that runs as the owner (the service role
+  has no rights on the table). They also go when the client deletes their account (cascade).
+- A new note is filed under the programme running now (`programme_id`, optional); the database
+  checks it is that coach's programme for that client. Only `body` can change; the app writes and
+  deletes but doesn't edit yet. Up to 4,000 characters, never blank. Each save carries a write id
+  (`client_generated_id`, unique per coach), kept while the coach retries the same text, so a save
+  whose answer was lost lands once.
+- Accepted: a note saved in the same instant as the link is ended can land just after it ends (the
+  insert doesn't take the link's lock, unlike the status RPCs). It is the coach's own note, read
+  only by them, so this is not worth an RPC.
+- Notes are not in `export_my_data` (they are the coach's, not the client's). A subject access
+  request would need them exported by hand: open with the coach (PROGRESS).
+
+## 2026-12-18 · What a former coach reads of consents and settings
+
+Until now a coach whose link had ended read every consent event and the client's current settings,
+including the game settings a later coach chose. Now:
+
+- **Consents:** the health-data and voice-note events, whenever made, and never reminders. Those
+  two decide what the former coach may still read of their own time, so a withdrawal reads the same
+  on the roster as in the data it hides. A first version windowed consents by `ended_at`; the RLS
+  audit showed the roster then said "consent given" while the logs were hidden.
+- **Settings:** the game settings in force when the link ends are kept on the link
+  (`ended_streak_mode`, `ended_weekly_target`, `ended_pause_days`, set by the trigger that stamps
+  `ended_at`, tied to `status = 'ended'` by a check). The former coach reads those, and their points
+  for their time are scored as the client saw them; `client_settings` is read only by an open
+  link's coach. A first version let the former coach read the row until a later coach took the
+  client on, which told them when the client moved on and scored by defaults after it.
+- Realtime follows: no pulse to an ended link's coach for a reminders change.
+- Open question for the coach (pre-existing): a client who withdrew health-data consent and agrees
+  again for a new coach also re-opens a former coach's view of their own time.
+
+## 2026-12-21 · The practice library's writes
+
+- **A new practice's id is made on the device** (`insert (id)` granted on `practices`), kept while
+  the form is open. A save whose answer was lost, sent again, hits the duplicate key and is then
+  written over by id (RLS: only the coach's own), so it lands once and as last typed. An id is only a
+  uuid: whose practice it is stays RLS's and `practices_check_coach`'s decision.
+  Accepted (RLS audit): a coach at AAL2 who already knows another coach's practice id learns from a
+  23505 that it is taken, and nothing else; ids are random and only a client of both could pass one
+  on. Everyone else sending an existing id gets the same refusal as with a new one (pgTAP 036).
+- **Archive time is the database's** (`practices_archived_at`): archiving stamps `now()`,
+  archiving again keeps the first time, restoring clears it. The device's clock is not believed.
+- **A practice a started programme uses keeps its type and length** (`practices_guard`, Phase 4).
+  The editor locks both with the reason; if a programme takes the practice up while the editor is
+  open, the refusal is named and the form goes back to the stored type and length, keeping the
+  other changes for the next save. Only a refusal of a save that changed either is named that way;
+  any other refusal is a plain failure.
+- **Delete** only a practice no programme has used (any status, drafts included: the foreign key
+  refuses it); otherwise archive. A delete whose answer was lost is done once the practice is gone.
+- **Templates** are practices marked `is_template`: listed first, and a new practice can start
+  from one (copied as an ordinary practice). Typed work is replaced only after asking.
+
+## 2026-12-21 · The programme editor's writes
+
+- **Multi-row edits are RPCs that run as the coach** (`revise_programme_item`,
+  `end_programme_item`, `start_programme`): the policies and guards still decide; the functions
+  only make the change atomic and date it by the database. A change to a started item is a new
+  version from the day after the latest date on earth (UTC+14), the guards' own "today", so no
+  tick already possible anywhere falls outside its version; for a client in the west that can be
+  two of their days ahead, so the editor shows the date the new version starts. A new version
+  names the one it replaces (`replaces`, written once, one successor each, checked to be in the
+  same programme and to start the day it stops), so versions stay linked whatever is reordered.
+  Reordering is a plain `sort_order` update (allowed on started items).
+- **Each lands once when sent again after a lost answer.** A new version takes an id made on the
+  device (`new_id`), so a resend finds it and returns it; an in-place change is the same change;
+  taking out an item already stopping after today, with nothing after it, is already done;
+  starting a programme already live leaves it as it is. Only the current version of a started
+  item changes or is taken out: a version replaced today refuses both, so a replaced version
+  can't be ended while its successor keeps running.
+- **Starting a draft ends the coach's live programme for that client** in the same step. A
+  programme goes live only from the client's today or later (never backdated: days nobody could
+  practise would be due and counted), only while the link is open, and under a share lock on the
+  link taken before the live programme ends (the order `set_client_status` takes), so it can't
+  race the link ending and the two never deadlock (checked by hand, TESTING.md). A draft starting
+  later leaves the days until then without a programme, and a draft already over doesn't start.
+- **A programme that hasn't started takes its practices along when its start moves**
+  (`programmes_move_items`, 2027-01-01 migration): each practice not yet started shifts by the
+  same number of days, both ends, so the plan keeps its shape, versions stay joined and moving
+  there and back is a round trip. Without it, a draft moved earlier and started would leave the
+  client nothing to do until the old date. It runs as the caller (policies and guards decide). A
+  start moves on its own: moving it in the same write that starts or ends the programme is
+  refused (23514), as either would leave practices on the wrong days. A move never takes a live
+  start into the client's past (also for the service role), and a version not started can't move
+  away from a started one it follows (23514; the move locks the programme's practices first, so a
+  revision committing meanwhile is waited for and seen). The end date is the coach's to set:
+  practices past it simply aren't due. The editor sends only the details that changed, so a
+  title or end-date save doesn't touch the start. Known gap: a start change on a live programme
+  takes the programme row, then the link (share), then the items, while ending a link (or the
+  client deleting their account) takes the link first; the two could deadlock (one fails with
+  40P01 and is tried again). It needs a start move at the same moment, so it's left for an RPC
+  that locks the link first if it is ever seen.
+  These rules bind the coach; the service role (server code, and the local tests' fixtures) can
+  still write a programme directly, as before, including a live one with a past start (only a
+  move is checked for it). No server code starts programmes today.
+- **The switch day.** The old programme's last day is the day it is replaced, as when any
+  programme ends: what was done that day stays, and what wasn't can no longer be ticked. The
+  editor says so before the coach starts the new one. (Open with the coach: whether the old
+  programme's unticked practices that day should count; see PROGRESS.)
+- **New programmes and items carry an id made on the device**, as practices do, so a save resent
+  after a lost answer lands once. The same accepted trade-off as practices: a coach at AAL2 who
+  already knows another coach's programme or item id learns from a 23505 that it is taken, and
+  nothing else; a client is refused before the key is checked (pgTAP 037). As with practices, a
+  resend that arrives after the row was deleted (a draft, or an item not yet started, removed from
+  another device) brings it back; the editor shows it and it can be removed again.
+
+## 2026-12-21 · Usage panel
+
+- **What it shows** (brief §10, §16): database size (`pg_database_size`) against Supabase Free's
+  500 MB, file storage (the sum of `storage.objects` sizes) against 1 GB, both rounded up to whole
+  MiB, invite emails sent today and this month against Resend Free's 100 a day (reset at 00:00 UTC) and 3,000 a month, and Edge Function
+  calls this month against 500,000. From four fifths of a limit it says which limit is close
+  ("Close to today's limit.", "Close to this month's limit.") in plain text (never red). Sizes are binary, as Supabase reports them.
+- **Counting.** Each Edge Function wraps its handler in `counted()` and calls `note_usage` with the
+  runtime's service key, after the answer (`EdgeRuntime.waitUntil`), so it never slows or fails a
+  request; invite-client also counts each email Resend accepted (a repeated invite that Resend
+  sends once, by its idempotency key, is counted twice: the figure errs high). The function and
+  email names are a fixed list in the table's check, and `scripts/checks/functions-counted.test.ts`
+  fails if a function doesn't count, or isn't on that list. One row per UTC day,
+  kind and function name (`app.usage_counts`, not exposed, RLS on, no grant to the API roles), kept
+  400 days. Counts only: no ids, addresses or request details. A count that can't be written is
+  logged as a status and dropped, so it never fails the request. Preflights answered by the gateway
+  never reach a function, so they aren't counted; the plan's own figure may be a little higher.
+- **Months are calendar months (UTC).** Supabase counts calls per billing cycle, which may start on
+  another day; the panel is a guide, and the Supabase and Resend dashboards hold the exact figures.
+- **Sign-in codes** go through Supabase Auth's SMTP (the same Resend account) and aren't counted;
+  the panel says so. Counting them would need an Auth "send email" hook (not worth it on Free yet).
+- **Reading.** `usage_summary()` is SECURITY DEFINER and answers only a coach at AAL2 (42501
+  otherwise); it is listed in the fuzz's pinned RPCs and tested in pgTAP 039.
+
+## 2026-12-21 · Sessions
+
+- **Not health data.** A session is the coach's diary entry (when, where to join, whether it
+  happened), so withdrawn health-data consent doesn't hide it, unlike logs and reflections. What
+  was said goes in the coach's private `session_notes`, never on the session row the client reads.
+- **Who reads.** The client reads all their own sessions, with every coach they had. A coach reads
+  theirs while they have the person (invited, active, paused or ended; not a withdrawn invite),
+  like `coach_notes`. An ended link's sessions are read-only.
+- **Who writes.** The coach adds sessions by hand (scheduled, manual) and moves them, changes the
+  link, cancels or completes them while the link is open. A Calendly booking is moved or cancelled
+  in Calendly (the sync brings the change); here the coach can only mark it completed. Completed
+  only once it has started; a cancelled, completed or superseded session doesn't change. Only a
+  reschedule supersedes (the sync, as the service role, which gets its grants with Phase 6.5).
+  Nobody deletes a session. https joining links only.
+- **Ending coaching** (or withdrawing an invite) cancels the coach's sessions still to come with the
+  person, Calendly's included; pausing keeps them. The Calendly booking itself stays until the
+  coach cancels it in Calendly (or the sync learns to, Phase 6.5).
+- **A coach's write to a session or session note holds the open link** (share lock) until it
+  commits, as a programme going live does: an ending waits for it and cancels a session still to
+  come, a deletion waits and takes it out of sight; either one first makes the write refuse. A session under way when coaching ends, or a past one never marked completed, stays
+  `scheduled` (nobody may change an ended link's sessions); the apps show a session as past once
+  it has ended (one under way is still coming up).
+- **Sessions on client detail (Phase 6.2).** Times are in the coach's device zone, with the
+  client's time beside them when their zone differs; a time typed for a day the clocks skip moves
+  forward by the gap, and one they repeat takes the first (a move that leaves the date and time as
+  they were keeps the stored start exactly). Coming up holds what isn't over yet, a cancelled
+  session included (marked, in its place) until its time has passed; Past holds the rest, latest
+  first, without superseded bookings. Only manual sessions still to come can be moved or cancelled
+  (a Calendly booking changes in Calendly); any session that has started and is still scheduled
+  can be marked completed. A session may be added for a past date (one logged afterwards). One
+  write id per add form: an answer lost, then the draft changed and saved again, changes the
+  session it added. A note saves as one row per session: the last save wins, and saving it empty
+  deletes it. A refusal from the database (an error, or nothing changed) says the change wasn't
+  saved and why, and the list refetches; ending or withdrawing coaching on the page refreshes it too. The lists
+  move on every minute, but hold still while a form or question is open in them (an item that
+  moved list would lose what was typed).
+- **A deleted link** (an invite deleted while open or after withdrawal, an ended link purged at
+  retention) cancels its sessions still to come and stamps every session from it
+  `link_deleted_at`: the coach never reads those again, even after inviting the person anew, so
+  nothing about the person stays with that coach (as with their notes). The client keeps them.
+- **Notes** (one per session): coach only, written while the link is open, only on sessions the
+  coach still reads, deleted with the link
+  (a deleted invite, the retention purge), as `coach_notes`. The sessions stay with the client.
+- **Download my data** includes the client's sessions (without the coach's write id), not the notes.
+- **The roster's next session** is each client's soonest scheduled session not yet over (one under
+  way counts, marked "under way"), in the coach's own time, written as on the client's page ("Fri
+  18 Dec 10:00", with the year when it isn't this year), read from `sessions` beside
+  `coach_client_summary` in its own query, soonest first: a failed one says "Couldn't load" in the
+  column (never a dash, which means nothing booked), and the roster itself still shows. The column
+  moves on every minute. The roster's widest grows to 1280 px to fit it. A change to a
+  session pulses its coach's roster topic (`app.sessions_pulse`, pgTAP `041`), once per statement,
+  not for a deleted link's sessions; the pulse also refreshes an open client's sessions.
+
+## 2026-12-21: The client's Sessions tab
+
+Times are in the zone from the client's settings (the one their reminders use). When the device is
+elsewhere, the next session's card names that zone in words ("Eastern Time", from
+`Intl.DateTimeFormat` `longGeneric`, else the city), never its id. The countdown says minutes in
+the last hour, hours until 12 hours away, then calendar days in that zone ("tomorrow"), through
+`Intl.RelativeTimeFormat`, and "Happening now" until the session ends; a session minutes away just
+after midnight never says "tomorrow".
+
+"Add to calendar" is a `data:text/calendar` link with `download`. It is not yet checked on a real
+iPhone home-screen app or on Android (Google Calendar can't open a downloaded file): a device check
+is a follow-up in PROGRESS, and if it fails, the 6.6 `ics` function serves the same file per session
+over https. The file carries a generic title, the joining link, and a UID from the first session of
+its reschedule chain (`originalSessionId`, `sessionUid`, which the 6.6 feed will use too), so adding a
+moved session again updates the same event. Calendly also emails its own invitation for a booking,
+under its own UID, so a client who adds both gets two events; the button stays, since many clients
+never open that email. It is hidden while a session is under way. Superseded sessions (moved) aren't
+shown; cancelled ones still to come are, muted, with the status first. Booking and rescheduling
+arrive with Calendly (6.5).
+
+## 2026-12-21: Push subscriptions
+
+- **Server-only tables.** Nobody reads a subscription through the API, not even its owner: the browser
+  knows whether it is subscribed, and Me asks the browser. Saving and forgetting go through two
+  caller-only RPCs (`save_push_subscription(endpoint, p256dh, auth_secret)`, `forget_push_subscription`).
+  A browser saved by another account becomes the caller's only when the caller also has its keys
+  (the browser re-subscribed for them), so an endpoint seen elsewhere can't be taken over. Ten
+  devices per person, by when each was last saved; the oldest goes. The coach saves devices only at
+  AAL2. No user agent or other browser details are kept.
+- **Endpoints are limited to the push services** (FCM, Mozilla, Apple, Windows) by a check
+  constraint, so send-reminders never posts to an address a client made up (no SSRF through push).
+  A new push service means a migration.
+- **Never inherited.** The device remembers who turned reminders on (`grw-push-owner`); opening
+  the app as someone else drops that subscription instead of saving it for them (the previous person
+  may have left without signing out). Push code runs one operation at a time and loads only after the
+  first screen. An address the server refuses (a push service it doesn't know) reads as "this browser
+  can't show reminders", not "try again".
+- **The page clears the app badge**, whenever it is in front; the worker doesn't on a tap (clearing it
+  and then focusing a window crashed the page in Chromium).
+- **Signing out forgets the browser** (server first, then the browser's own subscription), so the
+  next person on a shared device gets no reminders meant for someone else.
+- **Not in Download my data.** A subscription is a browser-issued address with no personal content,
+  and the reminder time and switch already are. The log holds only dates and kinds; send-reminders
+  will keep it short (a later step).
+- **Builds need `VITE_VAPID_PUBLIC_KEY`** (from `scripts/gen-vapid.ts`; the private half goes to the
+  Edge Functions as `VAPID_KEYS_JWK`). Without it, Me says the browser can't show reminders. Test
+  builds use a public key whose private half was thrown away.
+- **A new push key re-subscribes.** On open, a subscription made with another key is dropped and
+  made again with the current one, so rotating the VAPID key needs no action from anyone.
+  `pushsubscriptionchange` isn't handled yet (the next open re-saves).
+- **Headless Chromium never grants notifications**, so the e2e test of the service worker records
+  what `showNotification` was asked to show, after a real push event delivered over CDP.
+
+## 2026-12-21: Daily and weekly reminders (send-reminders)
+
+- **When.** The daily reminder goes in the hour after the client's reminder time, in their own zone;
+  runs every 15 minutes (at :04, :19, :34, :49), so it arrives up to 15 minutes after, and a late or
+  missed run still sends inside the hour, but never past the client's midnight (it says "today"); a
+  time after 23:45 counts as 23:45, so it still has a run before midnight. A
+  time skipped by a clock change sends an hour later in clock terms, once; a time that comes twice
+  sends the second time. Each push lives with the push service only while it is true (its time to
+  live: two hours, or until the client's midnight if sooner; the reflection until Sunday ends), so a
+  phone that was off never shows yesterday's "today". The weekly reflection reminder: Sunday from
+  18:00 local, for a week with something due in it, unless that week's reflection is written.
+- **Who.** Clients only (a coach's session reminders come with session-reminders), while coaching is
+  **active** (not paused: a pause is a break, so no nudges), with health-data consent (ticks and
+  reflections need it), Gentle reminders on (the only switch, as decided on 2026-12-16: the `reminders` consent row isn't read), and a device. The daily
+  one only with practices left that day (a partial tick counts as done) and not on a rest day.
+- **At most once, never twice.** Postgres claims each reminder by writing its log row first
+  (`claim_reminders`, one statement, `on conflict do nothing`), so overlapping or repeated runs can't
+  send one twice; a push that fails isn't retried. Daily and weekly rows are kept two weeks, session
+  rows 30 days after sending; each run prunes, by when rows were sent (the server's clock, never the
+  run's), so a run with a wrong clock can't clear the log and resend. A push gets 8 seconds; device
+  updates go a hundred at a time. Reminders are claimed 50 at a time (each device costs a key
+  agreement, and an Edge Function has little CPU time), claiming again until none are left or 20
+  seconds have passed; the next run picks up the rest inside the hour.
+- **Words.** "A gentle reminder: Your practice for today is waiting, whenever suits you." / "Un
+  recordatorio amable: Tu práctica de hoy te espera, cuando te venga bien." (with a number: "Your 3
+  practices for today are waiting…" / "Tus 3 prácticas de hoy te esperan…"). The reflection: "Your
+  week: A few quiet minutes to look back on your week?" / "Tu semana: ¿Unos minutos tranquilos para
+  repasar tu semana?" The badge shows what's left; the reflection leaves it alone. Copy lives in the
+  function (server-side, en/es).
+- **Devices.** A push service's 404/410 deletes the device; a success notes `last_success_at`.
+  Logs carry counts only.
+
+## 2026-12-21: Calendly bookings (calendly-webhook, sync-calendly)
+
+- **The link.** The coach pastes their secret event type's link into the app (`set_booking_link`, at
+  AAL2, kept in lower case, unique in any case); it is never in the repository. Clients read it while
+  coaching is open (`my_booking_link`) to book with their name, email and client id (`utm_content`)
+  pre-filled.
+- **One token, one coach.** The Calendly token is the coach's own (`CALENDLY_TOKEN`), and
+  `CALENDLY_COACH_ID` names that coach: the sync resolves only their link, and only to one of the
+  token's **secret** event types whose `scheduling_url` matches. Another coach's account, or a public
+  link pasted by mistake (the discovery call), can never be fed bookings. Only bookings of that event
+  type are applied; anything else is dropped before anything of it is read or kept.
+- **Applying a booking** is Postgres's (`calendly_apply`, service role only): keyed by the invitee URI,
+  so a duplicate delivery changes nothing (Calendly's "deduplicate on `payload.uri` + event"), and
+  order-free: a cancellation that arrives first is stored cancelled, a session no longer scheduled
+  never changes again (a late "active" doesn't revive it), a session changes time or place only while
+  coaching is open, a session from a deleted link is left as it was, and a reschedule links the new
+  booking to the old one and supersedes the old one whichever event comes first. Locks follow an
+  ending's and an account deletion's order (account, unmatched bookings, profile, link, sessions):
+  every booking first locks the accounts it concerns (a stored one: its sessions' clients; a new one:
+  the client id, the email's owner and the old booking's client), so a deletion either waits for it
+  and then forgets it, or commits while it waits and it is forgotten too; a new one then locks the
+  profile and the open link (an ending waits, then cancels it); last, the sessions involved, in one
+  order (both halves of a reschedule arriving together wait, never deadlock). A booking first seen
+  after a deletion has committed is like any other new booking. A booking already stored keeps
+  changing even if the booking it rescheduled was forgotten. Checked by hand (TESTING).
+- **Who it is.** The client id the app pre-filled, unless the email typed names a different client
+  (then nobody: a client can't put a session in someone else's diary by typing their email); else the
+  email's owner (any case); else, for a reschedule, the old booking's client. Always among the coach's
+  clients while coaching is open. Anyone else goes to an unmatched list the coach sees, kept until a
+  week after the booking ends (a daily job, whether or not Calendly can be reached), and is matched by
+  the next sync once invited.
+- **Matching by email alone, by design.** A booking with no client id (someone who booked from the
+  coach's public link rather than the app) goes to the client whose account email it names. The
+  brief asks for email matching, every client was invited by the coach, and the coach sees every
+  session, so a booking under someone else's email is the coach's to cancel in Calendly; the app's
+  own button always sends the client id, which wins.
+- **A deleted account** forgets its bookings: every Calendly session deleted with it (a trigger on
+  `sessions`, so a booking applied while the deletion waited is caught too) and every unmatched
+  booking under its email (a trigger on `auth.users`, where the email still is) leaves its invitee
+  URI, kept until a week after the booking ends (URIs only), so the sync never stores their name and
+  email again, nor a reschedule of one of those bookings.
+- **The webhook** checks `Calendly-Webhook-Signature` (HMAC-SHA256 of `"<t>." + raw body`, hex, 5-minute
+  window, constant-time) on a body of at most 256 KB (refused by its length before it is read) and
+  answers 2xx for anything signed, so Calendly never disables the subscription over a booking we
+  ignore; 500 only when Postgres can't be reached (Calendly retries).
+- **The signing key is ours.** Calendly lets the creator of a subscription supply its signing key and
+  never shows it back, so the key is a Supabase secret (`CALENDLY_SIGNING_KEY`, 32+ characters) and the
+  sync creates the subscription with it. Rotating the key: delete the subscription in Calendly (or let
+  the sync re-create it once Calendly disables it). The token goes only to `api.calendly.com`.
+- **The sync** runs every 30 minutes (:11 and :41): it resolves the link, re-creates the webhook
+  subscription if it is missing or disabled (a failure there is logged and the bookings still sync:
+  polling is the safety net), and lists the coach's events starting in the next 60 days, cancelled
+  ones included. It asks for the invitees only of events that are new or changed (Postgres tells it
+  what it has: status, times, join link), so a run normally costs a handful of requests; at most 45 a
+  run (under the Free plan's 50 a minute) and 60 seconds, and one booking failing doesn't stop the
+  others.
+- **Not yet:** cancelling the Calendly booking when the account is deleted (it's forgotten; the coach
+  cancels in Calendly). Done 2026-12-22 (below). The coach's screen and the client's Book button followed (6.5b), and
+  cancelling when coaching ends (below).
+
+## 2026-12-21: Cancelling in Calendly what the app cancels
+
+- When coaching ends, or an invite is withdrawn or deleted, the app cancels the sessions still to come.
+  A Calendly one is then cancelled in Calendly too, by the next sync that lists it (every 30 minutes; Calendly bookings within 60 days, up to
+  10 a run), so the
+  client's calendar and Calendly's emails agree with the app.
+- `calendly_sync_start` names the events of the coach's Calendly sessions still to come whose every
+  session the app has cancelled (a deleted invite's included). The sync cancels one
+  (`POST /scheduled_events/{uuid}/cancellation`) only while Calendly lists it active as a one-person
+  event (`invitees_counter.limit` 1) with its one invitee. A session the client cancelled (already
+  cancelled there) and any event that can hold someone else (a group event) are never touched.
+  Calendly's cancellation then arrives as a webhook and changes nothing.
+- The reason Calendly shows the client is fixed, in both languages, with no client data: "Cancelled by
+  your coach in the coaching app. / Cancelada por tu coach en la app."
+- At most 10 cancellations a run, and the first failure (a token without the scope fails them all)
+  stops the rest until the next run, so the bookings themselves always get their turn. Failures are
+  counted and logged by status.
+- The coach's token needs `scheduled_events:write` for this, if Calendly asks for scopes.
+- The coach never cancels a Calendly session in the app (only marks it completed), so "cancelled in
+  the app, active in Calendly" means the app ended it.
+
+## 2026-12-22: The calendar feed (ics)
+
+- A client turns a feed on in Me and gets a link, `/functions/v1/ics/{token}.ics`, to subscribe to in
+  their calendar app. The token is 32 random bytes (pgcrypto's `gen_random_bytes`) in base64url,
+  shown once; Postgres keeps only its SHA-256 (`calendar_feeds`, one per client), so a database
+  leak gives no working link. A new link replaces the old one at once; turning it off deletes the
+  row; deleting the account takes it with it. Nobody reads the table through the API.
+- A calendar app sends no JWT, so `ics` runs with JWT verification off and the token is the key. It
+  refuses anything not shaped like a token without asking Postgres, then asks `calendar_feed` as the
+  service role: one call, which answers only for a token whose hash it holds. Unknown, turned-off and
+  replaced links all get the same 404. The function logs a step and a status, never the token
+  (Supabase's own request logs, which only the project's owners see, may keep the path, token included).
+- What the feed holds is what the client reads in the app: their own sessions with any coach,
+  scheduled or completed, ending within the last 90 days or later (at most 500: the latest, so those
+  to come before past ones). Cancelled and superseded sessions are left out, so a subscribed calendar
+  drops them; each event's UID is the first session of its reschedule chain, followed only through
+  superseded sessions (the app's "Add to calendar" file uses the same chain), so a moved session
+  moves, and a session still shown keeps its own id: no two events share a UID. (The app's file
+  follows the chain whatever the earlier session's status; they differ only for a booking naming a
+  session that was already completed, which Calendly isn't expected to send.) Titles are generic ("Coaching session · GR Wellness", or in Spanish), with the
+  joining link when it is a plain https address. `Cache-Control: private, max-age=900`; the calendar
+  asks for an hourly refresh.
+- Only clients have a feed (a coach's diary names clients). Calls are counted for the usage panel.
+- Not in the data export: the table holds only a hash and a date.
+
+## 2026-12-22: Session reminders (session-reminders)
+
+- A session's reminders go out 24 hours before (in the hour from then) and 1 hour before (until 10
+  minutes before), from `session-reminders` every 15 minutes (pg_cron, at :07, :22, :37 and :52,
+  between `send-reminders`' runs). Postgres claims each in `notification_log` before it is sent
+  (`claim_session_reminders`, service role only): once per person, kind and session, whatever the
+  run, with the database's clock. A missed window isn't made up; a session booked or moved after a
+  window passed gets no reminder for it. A session moved in place (a manual one, or a Calendly time
+  change to the same row) has its reminders re-armed by a trigger, so they go out again for the new
+  time (with a new Resend idempotency key); a Calendly reschedule is a new session, so it gets its
+  own, and the superseded one gets no more.
+- Who: the client gets an email (to their sign-in address) and, with Gentle reminders on, a push;
+  the coach a push on the devices they saved (no email: the coach has their own diary and
+  Calendly's). Only for a session still scheduled, whose link is there and open (invited, active or
+  paused). Sessions aren't health data, so consent doesn't stop them.
+- The email is an appointment reminder, so Gentle reminders (which covers the nudges) doesn't turn
+  it off. It goes through Resend with an idempotency key per session, kind and person, and counts
+  towards the usage panel's emails. Volume: two emails a session, so about 260 a month at 30
+  sessions a week, inside Resend Free's 3,000 a month and 100 a day alongside invites. If the coach
+  also turns on Calendly's own reminder workflows, Calendly clients get both: leave those off.
+- Times are written in the person's own zone and language ("tomorrow at 10:00 (GMT)", "mañana a las
+  11:00 (CET)"), with the weekday and date when it isn't tomorrow or today. The hour's reminder says
+  "in about an hour" from 45 minutes, otherwise the minutes left (a session booked late). Each push
+  is tagged per session and kind, so the hour's alerts again rather than silently replacing the
+  day's. The coach's push names the client
+  (end-to-end encrypted to the coach's own device); no names, addresses or times are logged.
+- Without VAPID keys the emails still go; each push then counts as failed in the run's log line.
+- No send starts more than 60 seconds into a run (a slow push service or Resend can't hold it past
+  the Edge Function's limit); what's left counts as failed, as a claimed reminder is never resent.
+
+## 2026-12-22: The heavy lane (load test and mutation testing)
+
+`heavy.yml` runs weekly (Monday 03:41 UTC) and on demand. It is callable (`workflow_call`), so the
+release run can call it once the deploy jobs land; that wiring isn't in yet. Two jobs: Stryker on
+`src/shared`, and k6 against local Supabase. The dependency audit and the full-history secret scan
+stay in `security.yml`, which runs on the same day. The 90-day simulation (brief §19.2 layer 11) runs
+in the full lane instead (below).
+
+**Load test (`load/today.js`, `load/fixture.sql`; brief §19.2 layer 10).**
+
+- **Clients per coach (the coach to confirm).** 500 clients split across ten coaches, 50 each. A
+  one-person practice is unlikely to coach more than about 50 people at once. With all 500 under one
+  coach, one roster read is 1.5 MB and grows with every client, which isn't a load the app will meet.
+- **History.** Each client has four weeks of ticks and feelings, as a practice four weeks in would
+  have. An empty history understated what the roster and Week read, and the empty table's planner
+  statistics made the first minutes misleading.
+- **Pacing (the coach to confirm).**
+  - Clients arrive at a constant rate over the 10 minutes, and so do roster refreshes, as people do.
+  - The spike is 200 ticks in ten bursts of 20, one burst a second. Each tick is sent twice at once
+    (a double tap or a replay), so 40 requests land together every second, 24 times the clients'
+    pace.
+  - Firing all 400 requests in the same instant only measured the queue for the database pool
+    (1.3 s median), which no real double tap produces.
+- **What is checked.**
+  - Thresholds come from `quality/thresholds.json`: p95 < 300 ms, errors < 0.5%, no duplicates and
+    no RLS violations. They apply to all requests together and to the clients' and the spike's own
+    requests.
+  - The roster has its own guard of 1 s (see below). It still counts towards the overall p95.
+  - A tick counts as a duplicate unless exactly one row is stored, it is that write
+    (`client_generated_id`), and both of a double tap's answers name it.
+  - Each client reads another client's practices, profile, ticks and feelings: one client under
+    their own coach and one under another. Every read must answer, and empty. A roster row from
+    another coach also counts as a violation.
+  - The script also checks that every client and spike tick finished every step, that no iteration
+    was dropped, and that every check passed. Nearly every app request carries a check, so in
+    practice every request must succeed: stricter than the brief's 0.5% error budget, which still
+    applies on its own. A failed request shows as a failed request, not as a duplicate.
+  - k6 v1.4.2 is downloaded in the workflow and checked against the SHA-256 in the release's own
+    `k6-v1.4.2-checksums.txt` on GitHub (checked 2026-12-22).
+- **First runs.**
+  - The runs found the programme item and practice policies reading every item in the database.
+    #80 fixed that: `todays_items` went from ~140 ms to ~7 ms.
+  - The runs also found the coach's health-data policies checking each row. #81 fixed that: the
+    roster went from ~1.5 s to ~0.4 s for 50 clients with history.
+  - What remains of the roster is each client's `due_items` call, about 6 ms per client. That is
+    why the roster has a 1 s guard rather than 300 ms: a set-based roster query would remove it if
+    a coach's practice grows past about 40 clients (PROGRESS).
+  - Last local run (2 minutes, with history): clients p95 26 ms, spike p95 255 ms, roster p95
+    450 ms. No errors, duplicates or leaks.
+
+**Mutation testing (`stryker.config.mjs`; brief §19.2 layer 12).**
+
+- Stryker 10 with the Vitest runner on `src/shared/**`. Per-test coverage, and a Node-only Vitest
+  config (`vitest.stryker.config.ts`, shared tests only).
+- The break threshold is `quality/thresholds.json` `mutation.minScore` (70).
+- First run: 90.84% (3,437 mutants, ~5 minutes; 90.78% on a re-run). Lowest files: `time.ts` 84.7, `voice.ts` 84.2,
+  `cadence.ts` 87.0.
+- The HTML and JSON reports are a workflow artifact, and the job summary lists each file's score.
+
+## 2026-12-22: Retention
+
+Brief §15: "all of a client's data 12 months after their programme ends, with an export reminder sent
+30 days before". The daily `retention` job (pg_cron at 02:43 UTC, then the Edge Function) carries it
+out. Postgres decides who is due (`app.retention_plan`); the function only sends and deletes.
+
+- **When the clock starts.** It starts from the end of coaching, the link's `ends_on`, not from a
+  programme's end date. A client between programmes is still being coached. An ended link expires
+  the day after 12 months from that date, in the client's own time zone (the link guard, which uses
+  the server's date, never runs here: the job deletes as the owner).
+- **What goes.**
+  - A client with no open link goes on the day their last link expires. The whole account goes
+    through the sign-in account's cascade, files first, as when the client deletes it themselves.
+  - Withdrawn invites expire 12 months after the local day they were sent. This closes "withdrawn
+    rows never expire" (2026-12-15).
+  - An account with no link at all (an invite the coach deleted) goes a week after it was made, as
+    does a sign-in account with no profile (an invite that failed half-way).
+  - A client with an open link (invited, active or paused), or a later link still inside its 12
+    months, keeps their account and every link. With one coach that can't happen: an ended client
+    can't be invited again (`invite_client` answers `ended`). Deleting just the expired link waits for
+    a second coach (see "Before a second coach account").
+  - The coach's account is never touched once it has its profile. The coach's sign-in account is made
+    in the dashboard, then `make-coach.sql` gives it the profile: SETUP says to do both the same day.
+    A smoke-test account needs a profile and an open link, or the job deletes it after a week.
+- **The reminder.**
+  - Only people who ever signed in get one. Someone who never did has no data of their own to
+    export.
+  - It is claimed first (`app.retention_reminders`), then confirmed once Resend accepted it. Only a
+    confirmed reminder starts the 30 days, so a lost answer, a run that dies, or a failed send never
+    lets an account go unwarned. A failed send gives the claim back; a claim never confirmed is taken
+    again 6 hours on, so the next day's run sends it again. That email names a later day (its own
+    idempotency key), and the later day is the one applied, so a client who got both is never
+    deleted earlier than either says.
+  - The account goes on the 30th of the client's own days after the confirmed reminder, the day the
+    email names. If the job finds an account already past its due day (for example on its first
+    run), the reminder goes now and the deletion 30 days later.
+  - At most 20 a day. Resend's free plan sends 100 emails a day, shared with sign-in codes, which a
+    reminded client needs to download their data; a backlog takes a few days.
+  - The email names the day and points to Me, then Download my data, and invites a reply
+    (`EMAIL_REPLY_TO`, set by the coach). **The coach to review the wording** with the privacy notice.
+  - An address Resend refuses for good keeps failing daily and the account stays. Nothing alerts the
+    coach yet (PROGRESS).
+- **Safety.**
+  - Before an account's files go, Postgres is asked whether it may still go, so an invite since the
+    claim keeps its voice notes. `retention_delete` then locks the sign-in account, then the profile
+    (the cascade's order), and checks again under the locks.
+  - The public functions read the database's clock only. The versions that take a time are in `app`,
+    for pgTAP, and no API role can call them, so a wrong runtime clock or a backdated call can't bring
+    a deletion forward.
+  - A deletion is refused while voice-note files remain (`profiles_keep_files`). The function removes
+    them through the Storage API, at most 20 pages per account a day.
+  - Logs carry counts only.
+- **Not covered.**
+  - An invite still open is never due. The coach withdraws it.
+  - Resend's log of sent emails and Auth's audit log follow their own retention (2026-12-15). Deleting
+    the sign-in account in SQL leaves no Auth audit entry.
+
+## 2026-12-22: The time-zone check
+
+The first heavy run on GitHub put the spike's p95 at 299 ms against its 300 ms limit. A tick took
+~25–35 ms on the load data and 3.7 ms with triggers off; the roster pulse (`realtime.send`) was ~1 ms.
+Most of it was `app.is_valid_timezone`, which the completions guard calls: it asked
+`pg_timezone_names`, which reads the server's whole tz database from disk, ~24 ms a call.
+
+- The accepted names now live in `app.known_timezones`, filled by the migration from the same list
+  by the same rules, and looked up by key. A name the table holds is still checked against the
+  server (`now() at time zone`, one zone file, cached per connection), because tzdata does drop names
+  now and then (`US/Pacific-New` in 2020b; distributions move old links out). A name the table doesn't
+  hold gets the old check, so a zone a later tzdata update adds is accepted, only slower, as is a
+  wrong name that looks like one (`Europe/Nowhere`, as before). After a Postgres image upgrade, a
+  migration can refill the table so new zones are fast too.
+- The function runs with definer rights so the guards (running as the caller) read the table with no
+  grant on it; the API roles can't read it directly.
+- The threshold stays at 300 ms (thresholds only get stricter).
+
+## 2026-12-22: The 90-day simulation
+
+Brief §19.2 layer 11: one client through a full programme, with gaps, rest days, a summer-time change,
+a mid-programme edit and a time-zone change, checking consistency, flags, reminder counts and
+retention. Two halves, one scenario. Both run in a few seconds, so they sit with the other pgTAP files
+and unit tests (every full lane, and test-integrity watches them) rather than in the heavy lane the
+brief names.
+
+- **Database (`supabase/tests/053_simulation_90d.sql`).** The 2026-12-14 note planned an `app.now()`
+  override behind every `now()`. It isn't needed: the guards only refuse days that haven't started,
+  so the 90 days are a past window (a UK clock change on day 31: spring or autumn, by the time of year
+  it runs), ticks go through `record_completion` with the client's JWT at their simulated times, the
+  move is saved as the client, and the functions that run on a schedule already take a time
+  (`claim_reminders`, and retention's `app.*` functions). Writes whose RPCs read the clock (the coach's
+  revision, rest days, reflections, the ending) are made as postgres in the shape those RPCs leave:
+  the revision made on day 45 starts on day 47, the day after the latest date on earth, and names the
+  version it replaces. `claim_reminders` runs every 15 minutes of the 90 days. Checked against the
+  scenario: one daily reminder on each day with something left at 19:00 local, at 19:04 local across
+  the clock change (its UTC hour moving the right way) and the move, never on a rest day, with the
+  count left; one on the move's day, not one per zone; Sunday reflection reminders for the unwritten
+  weeks; `progress_days` and `consistency`; after the ending, no reminders and no ticks (a refusal
+  only the client's own path gives, so the ticks above are known to run as the client); then the
+  export reminder 30 days before 12 months on (none the evening before in New York, already the next
+  day in UTC), confirmed, the account not due the evening before the day and deleted on it, with every
+  row about the person. Five planted mistakes (rest days ignored, reminders in UTC, specific days read
+  as daily, written reflections ignored, retention's dates in UTC) each fail it. It runs only against
+  the local seed (it refuses otherwise).
+- **Shared rules (`src/shared/simulation.test.ts`).** The same scenario, over a spring and an autumn
+  window, through `dueItems`, `consistency`, `localDateIn` and `attentionFlags` at noon each day: the
+  inactive and thin-week flags exactly when the scenario's day numbers say (given a last-active time that
+  counts rest days and reflections, which is the roster query's choice and not simulated; a second gap,
+  a Monday and Tuesday, makes a thin week), with expected values never
+  worked out from instants and zones. A thin-week flag switched off, its boundary moved, a changed
+  inactivity threshold, dates read in UTC and specific days read as daily each fail it.
+- **Not simulated:** the reminder log's pruning (by the real clock), which local day a tick falls on in
+  the database (ticks name their day; the shared half checks the conversion), the roster's figures
+  (`coach_client_summary` reads the clock; the flags' rules are the shared half, and 030 covers who may
+  read what), the client's own write path for rest days and reflections (030, 040), session reminders
+  and Calendly (their own claim tests), and the Edge Functions' sending (their integration tests).
+
+## 2026-12-22: Backups and the restore drill
+
+Brief §16. `.github/workflows/backup.yml`, scripts in `scripts/backup/`, runbook in `docs/RESTORE.md`.
+
+- **Nightly, the database** (01:37 UTC).
+  - `dump.sh` runs the Supabase CLI's `db dump` three times: roles, schema, data.
+  - The data dump leaves out Storage's own bookkeeping tables. The app doesn't use them, and postgres
+    can't write some of them on a restore.
+  - It adds a manifest: the migrations applied (read before and after the dump, which fails if they
+    changed), each table's row count counted in the dump itself, and checksums.
+  - It fails, naming the table, if any table outside Supabase's managed schemas (scheduled jobs,
+    outgoing HTTP, Realtime, Vault, migration history) isn't in the dump and isn't one of the named
+    exclusions. So a table the CLI stopped dumping can't go unnoticed.
+  - The result is tarred, gzipped, encrypted with age to the coach's public key
+    (`backup/age-recipients.txt`; the private key stays with the coach) and kept as a 14-day
+    artifact. This run also keeps production awake.
+- **Weekly, the voice notes** (Sundays).
+  - `voice-notes.ts` downloads every file in the bucket and writes a manifest (path, size, SHA-256).
+    It's encrypted the same way.
+  - Its restore runs after the database restore, which brings back Storage's row for each file but
+    not its bytes. A listed file that won't download is uploaded over its row; one whose bytes differ
+    is refused. This was tried against local Storage with the bytes removed.
+- **Restoring rebuilds the schema from the migrations, not from `schema.sql`.**
+  - pg_dump leaves out Supabase's managed schemas, and with them the Storage and Realtime policies and
+    the scheduled jobs. Tried 2026-12-22: three policies and six jobs went missing.
+  - So the target is a fresh project at the backup's exact migrations. `restore.sh` loads the data in
+    one transaction with triggers off.
+  - It first empties the two tables the migrations fill (the time-zone list, the bucket row), refuses
+    a target holding any other rows, and checks every table's row count.
+  - A failed load prints only the SQLSTATE and the table. psql's default would quote the failing row
+    (an email, a TOTP secret) into a public log.
+  - `schema.sql` stays in the backup as a record.
+- **The restore drill.** The brief says monthly into staging. Staging holds fake data only (its
+  preview URLs are public), so production data never goes there. Instead:
+  - Every full lane runs `drill.sh` in the db job, after the tests have written data. It counts every
+    table before and after the dump (equal, or it stops), encrypts to a throwaway key, and wipes back
+    to the migrations. It checks that a copy with a duplicated row is refused, restores nothing and
+    quotes nothing. Then it decrypts, restores, and compares every table (about 40 s in CI).
+  - On the 1st of each month, `backup.yml` restores a fresh production dump into a throwaway local
+    Supabase on the runner, at production's migrations (main may be ahead). It checks every table,
+    then deletes the plaintext.
+  - Only the coach can decrypt the real artifacts, so SETUP step 9 has them list one once.
+- **Secrets and their reach.**
+  - The jobs run in a `backups` environment the coach limits to `main`. In a public repository, a
+    workflow pushed on any other branch can't read them, and the release's `production` environment
+    can take required reviewers without holding the nightly run.
+  - The secrets are given only to the steps that use them, not to `pnpm install`.
+  - The service key runs outside an Edge Function here (rule 8 is about the app's runtime). It adds
+    little: `PROD_DB_URL` already carries the postgres password, which reaches more than the service
+    key does. Storage's S3 keys would narrow the voice-note job alone, at the cost of a SigV4 client;
+    it can move to them if the coach prefers.
+- **The repository is public, so any signed-in GitHub user can download the artifacts.**
+  - They are only the age-encrypted files (X25519 and ChaCha20-Poly1305); their sizes are visible.
+  - Logs print table names and counts of files, never data or paths. The database password is
+    masked in any pg_dump error.
+  - The coach should know this; the alternative (storage elsewhere) needs another account.
+- **Size ceilings.**
+  - The 400 MB guard (`storage-guard.sh`, the brief's limit, set for a private repository's 500 MB)
+    sums the unexpired artifacts before each upload.
+  - With 14 nightly database artifacts (small: a few MB each at this scale) and 2 weekly voice-note
+    ones, the voice-note job fails once the bucket passes roughly 160 MB (two copies of it plus the database ones under 400 MB). The failure is a plain
+    message; nightly database backups carry on.
+  - The fix then is fewer voice-note copies (one week's retention) or storage elsewhere; Claude
+    changes it when the usage panel's file storage nears 120 MB.
+  - Egress: each nightly dump reads the database once (30 × its size a month) and each weekly backup
+    the bucket once, against the 5 GB monthly egress the usage panel shows.
+- **A restore can't know what changed after the backup.** A consent withdrawn or an account deleted
+  since then comes back. Nothing outside the database records them (that would be a copy of the
+  same data), so `scripts/backup/after-restore.sql` withdraws every client's health-data consent before
+  the app reopens: nothing health-related is shown until each client confirms in Me, and the coach
+  emails everyone to repeat any deletion or withdrawal. Voice-note consent is left alone, as
+  withdrawing it purges the notes; without health-data consent the coach can't hear them. Tried on a
+  restored copy of the seed: five consents withdrawn, voice notes kept.
+- **The coach restores on their own computer** (`docs/RESTORE.md`): a decrypted backup goes nowhere
+  else, not to another person or a Claude session.
+- **Deleted data lives on in backups for 14 days.** A client who deletes their account, or whose voice
+  notes are purged, is still in the encrypted backups until they expire, and a restore brings them
+  back. The privacy notice says so (`docs/PRIVACY.md`).
+- **Unattended.** GitHub emails failures to whoever last changed the workflow's schedule, and pauses
+  scheduled workflows in a public repository after 60 days without a commit (with a warning email).
+  SETUP step 9 tells the coach both.
+- **Until the coach adds the key, the environment and the two secrets (SETUP step 9), every job skips
+  with a notice.**
+
+## 2026-12-22: Pages headers and the Content Security Policy
+
+Brief §12. `public/_headers` never existed. The build now writes `dist/_headers` (`scripts/headers.ts`,
+via a Vite plugin), because the policy names the build's own Supabase origin: staging and production
+differ, and a `*.supabase.co` wildcard would let injected code send data to any Supabase project.
+
+- **Policy.**
+  - `default-src`, `script-src`, fonts, workers and the manifest: `'self'`.
+  - Network: `'self'` plus the project's HTTPS and WSS origins. Voice notes play from its signed URLs.
+  - Images may also be `data:` (the coach's sign-in QR code). Nothing needs `blob:`: the export ZIP's
+    blob URL is a download, which the policy doesn't govern. A recording preview would add it.
+  - No frames either way (`frame-src`/`frame-ancestors 'none'`, plus `X-Frame-Options: DENY`).
+  - `object-src`/`base-uri 'none'`, `form-action 'self'`.
+  - `upgrade-insecure-requests` whenever Supabase is HTTPS.
+  - A build pointing at plain-HTTP Supabase anywhere but `localhost`/`127.0.0.1` fails, so a LAN build
+    for phone testing needs HTTPS or localhost forwarding.
+- **Each environment builds its own `dist`.** The policy names that environment's Supabase project, so
+  a staging build deployed to production would refuse every API call. The release builds once per
+  environment, and its smoke test checks the deployed CSP names the right project (PROGRESS).
+- **Calendly needs no entry.** The brief says to allow Calendly, but the app reaches it only by links
+  that open a new tab, and the server does the rest. If Calendly is ever embedded, `frame-src` gets
+  its origin then.
+- **Inline `<style>` elements are allowed (`style-src-elem 'self' 'unsafe-inline'`); style attributes
+  (`style-src-attr 'none'`) and inline scripts are not.**
+  - The e2e test found two libraries that add a `<style>` element at run time:
+    - vaul, the sheets' slide (a fixed stylesheet);
+    - react-remove-scroll-bar, the dialogs' scroll lock, whose padding is measured, so no hash can
+      name it.
+  - Refusing them would leave sheets unanimated and the page scrolling behind modals.
+  - CSS injection needs an HTML-injection bug first; React escapes output and the app sets no raw
+    HTML. Scripts stay strictly `'self'`.
+  - Browsers without `style-src-elem` (Safari before 15.4) fall back to `style-src 'self'` and lose
+    only those two stylesheets.
+- **Other headers.**
+  - `Referrer-Policy: no-referrer`.
+  - `X-Content-Type-Options: nosniff`.
+  - `Permissions-Policy`: microphone for the app itself; camera, geolocation, payment, USB, screen
+    capture and topics off.
+  - `Cross-Origin-Opener-Policy: same-origin`.
+  - `Strict-Transport-Security` for a year (no preload: that is hard to undo).
+- **Caching.** Hashed `/assets/*` for a year, immutable. `/`, `/sw.js` and the manifest are
+  `no-cache` (Pages redirects `/index.html` to `/`). Pages joins values when two rules match, so `/*`
+  carries no `Cache-Control`. Fonts and icons keep Pages' default, as their names aren't hashed.
+- **Installed apps get new headers through the shell's hash.** The service worker serves the shell
+  from its precache with the headers it had when cached, and updates only when `index.html` or
+  `sw.js` changes. So `index.html` carries `<meta name="gr-headers">`, a hash of `_headers`: a change
+  to the headers alone still updates installed apps.
+- **No violation reports.** Without `report-to`, a violation in production is invisible; no free
+  collector fits the £0 and no-third-party rules. The e2e test is the guard.
+- **Tests.**
+  - `scripts/headers.test.ts` covers the generator.
+  - `e2e/headers.spec.ts` (`@core`, all projects) applies the built file's `/*` headers to every
+    response from the app's origin, as Pages does (`vite preview` doesn't read `_headers`). It fails on
+    any violation on:
+    - the styleguide;
+    - Today, its practice sheet and a toast;
+    - Week, Sessions and Me;
+    - the coach area;
+    - the shell served from the service worker's precache, with an inline script then refused, so a
+      page served without the headers would fail it (`@chromium-only`).
+  - A control shows the check catches an inline script and a style attribute.
+  - The release's smoke test is to check the deployed headers (PROGRESS: not built yet).
+
+## 2026-12-22: Privacy document and processor facts
+
+`docs/PRIVACY.md` (brief §15). Facts checked on 2026-12-22:
+
+- Resend keeps account data, email metadata and logs in the USA whichever sending region is chosen.
+  Its DPA is pre-signed for every account; transfers rest on the Data Privacy Framework (UK Extension)
+  and SCCs. So the app's emails carry no health data (they never have), and the notice names the USA.
+- Calendly's DPA (effective 2026-06-01) relies on the Data Privacy Framework, then SCCs with the UK
+  Addendum. A signed copy is on request.
+- Supabase offers a signed DPA through a PandaDoc request; whether the free plan qualifies is for the
+  coach to ask.
+- ICO fee tier 1: £52 a year (£5 off by Direct Debit).
+- An EU representative (Article 27) depends on whether the coach offers coaching to people in the
+  EU; the checklist asks the coach to take advice, as a representative service costs money (rule 7).
+
+## 2026-12-22: CodeQL
+
+Code scanning is free for public repositories, and Actions minutes for them too, so `codeql.yml`
+scans the app, functions and scripts (JavaScript/TypeScript, `security-extended`) and the workflows
+(the Actions language: script injection, untrusted checkouts, over-broad tokens) on pull requests,
+pushes to `main` and weekly. It reports to Security → Code scanning and isn't in `ci-gate`: findings
+are triaged (fixed, or dismissed with a reason), not allowed to block unrelated work. If the
+repository goes private again, the workflow stops being free and is removed (rule 7).
+
+- **First scan (2026-12-22, also run locally, as the Claude app can't read code-scanning alerts):**
+  three third-party actions on moving tags (now pinned to commits: `pnpm/action-setup` v6.1.1,
+  `denoland/setup-deno` v2.0.5; GitHub's own `actions/*` and `github/*` stay on major tags) and the
+  service worker's message handler without an origin check (added). Two warnings stay open as false
+  positives: `scripts/ci/minutes.ts` writes a rounded number from GitHub's billing API to the step
+  output, and `scripts/gen-vapid.test.ts` checks then reads a file in its own temporary folder.
+- **Dependabot keeps the pins current:** monthly, one grouped PR for the three third-party actions
+  (`pnpm/action-setup`, `denoland/setup-deno`, `googleapis/release-please-action`), none of which is
+  in a protected workflow. GitHub's own actions stay on major tags, bumped by hand.
+
+## 2026-12-22: Release deploys
+
+Brief §20.2. `deploy.yml` (one environment, called by `release.yml` for staging and then production,
+or run by hand), with `docs/RELEASE.md` as the runbook.
+
+- **One reusable workflow, run per environment**, each in its own GitHub environment limited to
+  `main`. So the same steps run in staging before production, and production's secrets reach only
+  production's job. Production can take required reviewers without affecting staging or backups.
+- **Each environment builds its own `dist`** (headers DECISIONS 2026-12-22): the policy and the app
+  name that environment's project, and the smoke test fails a deploy whose served shell isn't the one
+  just built.
+- **Order:** backup (production), migrations, secrets, Auth, functions, Pages, smoke. The back end
+  goes first, so the new app never meets an old schema; migrations stay compatible with the release
+  before (clients' installed apps update a little later).
+- **Rollback covers Pages only.** Cloudflare keeps every deployment and rolls back through its API,
+  to the deployment live before this one (`canonical_deployment`, not the newest, which may be one
+  already rolled back), also when the job is cancelled or times out.
+  Migrations and functions are fixed forward; a migration that damaged data is undone from the
+  pre-deploy backup. Supabase has no function rollback, and down-migrations would be code nothing
+  tests.
+- **Functions by name** (`scripts/deploy/functions.ts`, tested against `supabase/functions` and
+  `config.jsonc`): a new function is a test failure until it's listed, and `push-selftest` never
+  ships. Bundled with `--use-api` (no Docker on the runner).
+- **`CRON_SECRET` is made once, in Vault,** at the first deploy, and copied to the functions' secrets
+  on every deploy, so the two never drift. Never printed.
+- **No retries in the smoke test.** It waits (up to five minutes) only for Pages to serve the shell
+  just built; every check then runs once. The API check accepts only a refusal for want of a grant or
+  an empty answer, and a control probe of a missing function must get 404, so a gateway error or a
+  missing table can't pass as "refused".
+- **Production only through a release.** A manual run deploys staging only. Each environment has its
+  own Supabase token (scoped to its project where Supabase allows); Cloudflare's token can't be scoped
+  to one Pages project, so both environments accept only `main`. The cron secret is masked in the log
+  and psql runs with terse errors, which don't echo statements.
+- **The browser's preflight is checked** for the three functions the app calls with the user's
+  token (invite-client, delete-account, voice-note-url): from the app's origin, with exactly the
+  headers supabase-js sends, it must succeed, allow that origin, name each header (`*` never covers
+  Authorization) and allow POST. `*` for the origin passes only against a local gateway, which
+  answers preflights itself; hosted, it would mean our function didn't answer. Their token-less 401 comes from
+  the gateway, so whether they start shows only on a real call: the first staging deploy includes one
+  by hand (RELEASE.md).
+- **The smoke test uses no one's account**: the publishable key and unauthenticated requests only. It
+  checks every function answers as a deployed function refusing a stranger (401, or 405 for the
+  feed; 503 for Calendly until its secrets are set), not Supabase's 404.
+- **Wrangler is run pinned with `pnpm dlx`** (4.176.2) rather than added to the lockfile: only the
+  deploy job needs it, and it is a large download for every other job.
+- **Not automated:** turning off Realtime's public access and Auth's database audit log (dashboard
+  settings without a stable API; PROGRESS), and creating the Pages projects and tokens (SETUP step 10).
+- **Until the coach completes SETUP step 10, a deploy fails at its first step, naming what's
+  missing.** The release itself stays off until step 8 (`RELEASE_ENABLED`).
+
+## 2026-12-22: A deleted account's Calendly bookings are cancelled in Calendly
+
+- A client who deletes their account (or whose account retention deletes) had their bookings still to
+  come forgotten, not cancelled: Calendly kept them, and so did the coach's calendar and Calendly's
+  reminder emails, until the coach cancelled them by hand. Ending coaching already cancels them
+  (2026-12-21); a deletion now does the same.
+- The trigger that forgets a deleted Calendly session (`forget_calendly_session`) also keeps, for a
+  session still to come that wasn't moved (superseded) or completed, its coach and its event URI in
+  `calendly_forgotten`. `calendly_sync_start` names that event among those to cancel while the
+  booking hasn't ended and nobody else is still booked on it; the sync cancels it under the same rules
+  as before (active, one-person, its one invitee), and only an event that is the invitee's own (the
+  invitee URI's prefix). Calendly ids only (pseudonymous: the coach can look them up in Calendly),
+  pruned a week after the booking ends, like the invitee URI. Calendly's cancellation message is
+  now neutral ("Cancelled in the coaching app. / Cancelada en la app."), as it also reaches someone who deleted their account. The coach's id cascades with them; a coach's own deletion runs the same trigger
+  and records no coach (their profile is already gone) (`20270117000000_calendly_forgotten_cancel.sql`, pgTAP 055).
+- **Not cancelled:** bookings that never matched an account (`calendly_unmatched`) under a deleted
+  account's email. Those are forgotten as before, so a former client who books again under the same
+  email doesn't lose that booking when retention deletes their old account. A booking that arrives
+  while the deletion is under way, or a reschedule of a forgotten booking that arrives after it (a late
+  webhook), is forgotten by `calendly_apply` and not cancelled either; both are rare, and the booking
+  stays in the coach's Calendly. Sessions more than 60 days ahead are cancelled once they come into the
+  sync's window; the 10-a-run cap applies as before.
+- The notice's wording: bookings stay in the coach's Calendly (cancelled ones included) until the
+  coach removes them; Calendly emails the person about each cancellation.
+
+- 2026-12-22 · **Realtime is private-only, set by the deploy.** `scripts/deploy/realtime.ts` sets
+  `private_only: true` through the Management API (`PATCH /v1/projects/{ref}/config/realtime`, which needs
+  the token's `realtime_config_write`; checked in the API's OpenAPI spec today). A token without that
+  permission gets a warning naming the dashboard switch, so the deploy still goes on; any other error
+  fails it. Auth's database audit log has no Management API setting (the auth config body has no such
+  field), so turning it off in production stays a dashboard step (SETUP step 2).
+
+## 2026-12-23: Bounding the token refresh (offline replay)
+
+Checked today in `@supabase/auth-js` 2.120.0 (`lib/fetch.js`, `GoTrueClient.js`):
+
+- A fetch that rejects, an abort included, becomes `AuthRetryableFetchError` (status 0).
+  `_callRefreshToken` removes the session (and says `SIGNED_OUT`) only for errors that are not
+  retryable, so cutting a refresh off keeps the session, as being offline does.
+- A refresh retries within its 30 s tick and then gives up; a failure is cached for 60 s
+  (`REFRESH_FAILURE_COOLDOWN_MS`). In that window an expired session reads as none, so PostgREST
+  calls carry the anon key; every table and RPC the queue writes to is revoked from anon, so the
+  answer is a 401 and the queue keeps the write.
+- So the client's fetch (`boundedFetch`) cuts off only `/auth/v1/token` and `/auth/v1/user` after
+  15 s. Sign-in (`/verify`, `/otp`) and the coach's authenticator (`/factors`) are left to the browser:
+  a code the server used before its slow reply was cut would then be refused as wrong.
+- A refresh the server processed but whose reply was cut leaves the device with the old refresh token.
+  Its retry is accepted if it comes within `refresh_token_reuse_interval` (10 s, `supabase/config.jsonc`)
+  or, per Supabase Auth's reuse rule, while the old token is the active one's direct parent. To confirm
+  on staging: cut a refresh after it reaches the server, then let the app refresh again.
+
+## 2026-12-23: Depth & glow (the coach's change to the design direction)
+
+The coach looked at the screens on 2026-12-22 and asked for more: "the interface looks a bit basic
+… I would really like the wow factor integrated: animations, smooth interface, drop shadows,
+transparency … it should look stunning from the off". So the direction gains a layer, **Depth &
+glow**, over "Lab notebook × meditation room" (`docs/design-direction.md`). It lifts these earlier
+rules: the ban on glassmorphism, "cards are flat surfaces on hairlines", "one elevation token",
+"no fills except the orbit's lit points" where depth needs a fill, and the very restrained motion.
+Every other ban stays (no Inter, no purple or blue gradients, no emoji, no confetti, no badges,
+streak flames or leaderboards, no red for a missed practice, no stock imagery, one accent per
+screen).
+
+- **CSS only, no new dependency.** Ambient light, glass, elevation and every animation are CSS
+  (stroke drawing for the orbit, `linear()` springs, `backdrop-filter`); the only script is a small
+  hook (`useJustLit`) that marks a fresh tick so its bloom never replays on a remount. The sign-in hero is a
+  small SVG component (`src/ui/HeroOrbit.tsx`) in the lazy sign-in and onboarding chunks, so the
+  initial client bundle hardly moves.
+- **Contrast stays tested.** Glass is mostly opaque where text sits (86% for bars, 92% for sheets and
+  the sign-in card); the ambient glows are faint (7–10%). `tokens-contrast.test.ts` composites each
+  translucent token over every backdrop it can cover (page, bands, cards, tints, the accent fill, the
+  page under both glows) and checks text at 4.5:1 and the focus ring at 3:1, in both themes.
+- **Text never fades.** An entrance rises into place (`translate` only; an animated blur crashed WebKit);
+  only graphics (the orbit, sparklines, glows) change opacity, so an accessibility scan mid-entrance
+  reads text at full contrast.
+- **Idle costs nothing: no loops.** Every animation ends. The first version looped on the compositor
+  (an ambient drift, Today's light breathing, the next point breathing). Cheap on a phone, but
+  Playwright's WebKit renders in software and redraws the page (and every glass blur over it) on
+  each frame while anything runs: idle Today used a whole core (10 s on one core: 1004 ticks of
+  1000, any single loop alone ≥ 950, even stepped; main 65), the iPhone 15 job passed its 15-minute
+  limit, and a mood button in the feeling sheet never held still long enough for a tap before the
+  sheet's idle close took it away (e2e `headers.spec.ts`). Now the ambient light is still, Today's
+  light arrives once and swells as a practice lights, the sign-in planets glide into place once,
+  entrances take 340 ms (less than a sheet's rise), the snackbar rises without overshoot, and sheets
+  are solid. Idle Today: 198 ticks over the same 10 s, entrances included.
+- **Nothing that can be tapped moves, and nothing covers it.** Only words and graphics rise in;
+  cards and controls are there, still, from their first frame, so a tap never waits for one to
+  settle (an actionability wait of up to 2 s each in the e2e suite); the page scrolls what it
+  focuses above the floating tab bar (`scroll-padding`). A press sinks a card by scale alone, the
+  point's ripple spreads by scale and opacity, and the ring draws in 900 ms: nothing animates a
+  shadow.
+- **Only what is touched casts a shadow.** In Playwright's software-rendered WebKit at the
+  iPhone's 3× scale, large blurred shadows and two-colour borders round rounded corners are
+  repainted slowly on every change: `me.spec.ts` on one core took 88 s against main's 57 with
+  shadowed sections. So Me's sections, the lists and the coach's panels are flat with one
+  hairline, secondary buttons and the chosen segment have an inset top light instead of a shadow,
+  and the ambient light is painted into the page's background (a fixed layer was repainted on
+  every frame of a scroll): 68 s. The sign-in card is frosted surface with no blur or shadow, and
+  the coach bar a solid surface with a hairline. Cards, the primary button, the tab bar and sheets keep their
+  shadows. Giving each surface its own layer (`will-change`) was tried and cost more than it saved
+  there. Nothing loops on the SVG
+  either: a breathing halo cost a style and layout pass on every frame (181 in 3 s, measured with
+  `Performance.getMetrics`), so halos bloom once on a fresh tick and then rest.
+- **Reduced motion:** no movement and no delays; glass and shadows stay
+  (e2e `depth.spec.ts`).
+- **Fallback:** without `backdrop-filter`, with `prefers-reduced-transparency: reduce`, or under
+  forced colours, glass is solid and nothing is blurred behind it (e2e, Chromium only, as only its
+  DevTools protocol can emulate these).
+
+## 2026-12-23: Grant's logo everywhere, prominent
+
+The coach asked why the app still showed "that old symbol, the one with the circle and the line
+through it" (the snake-and-orbit mark): "we have our own symbol nowadays, which should be there and
+prominent". The website retired that mark on 17 Dec 2026 (its `assets/brand/README.md`).
+
+- **One file, drawn as a mask.** `public/brand/logo.svg` is the website's
+  `logo-currentcolor.svg` through svgo (visually identical; 50 KB, 9 KB compressed). It is not
+  inlined in JavaScript (the client's initial bundle stays at 163 of 170 KB): `.logo` draws it with
+  `mask` and `-webkit-mask`, as the website's header does, so its colour is a token. Images are
+  same-origin, so the CSP (`img-src 'self'`) already allows it, and the service worker precaches it
+  (`**/*.svg`), so it shows offline and with no flash after the first visit.
+- **`--color-logo`** is the accent for now (forest in light, honey in dark), set in one rule for
+  every theme context. If the coach prefers near-black and cream, that one line becomes
+  `var(--color-ink)`.
+- **Where:** the large centrepiece of the sign-in and onboarding hero (144 wide in the orbit rings'
+  light), the coach's photo slot until the photo arrives, beside Today's greeting (32), and beside
+  "Grant Rogers Wellness" in the coach bar. The wordmark follows the website: the full name, and on
+  narrow screens (and under the hero) "Grant Rogers" over a small, wide-set "WELLNESS".
+- **Icons** are made from it by `scripts/icons.mjs` (Playwright's Chromium rasterises it; sharp is
+  not a dependency here): forest on the page colour, 192 and 512 with rounded corners, a new
+  full-bleed `icon-maskable-512.png` (the logo inside the maskable safe zone; the manifest's maskable
+  entry used to reuse the rounded 512), and a full-bleed 180 apple-touch icon. The favicon is the
+  logo itself with each scheme's accent (50 KB, fetched once and precached); push notifications use
+  the new 192 icon. No startup images existed, so none were added.
+
+## 2026-12-23: Touch: answers in a frame, motion follows the finger
+
+The coach approved the depth work and asked for more: "if you load an app on the iPhone … it has
+such a great tactile feel. It's not like you push a button and wait, it's not like some shitty web
+page." What changed (`docs/design-direction.md`, "Touch"):
+
+- **Press feedback that iOS actually shows.** iOS Safari applies `:active` to a touch late or not at
+  all, so a tap there showed nothing until the next screen. `src/ui/press.ts` (installed once in
+  `main.tsx`, a few hundred bytes) marks what the finger first touches with `data-pressed`; the
+  stylesheet sinks it to `--press-scale` in `--dur-instant` and lets it spring back on
+  `--ease-release` (stiffness 700, damping 46, sampled as a `linear()` curve over 260 ms: sprung, no
+  visible bounce). A softer 420 ms spring felt nicer but kept a shadowed card repainting for longer
+  in Playwright's software-rendered WebKit, enough to lose a tight race in `refused-writes.spec.ts`
+  under load (1 run in 2 on two cores; 0 in 3 at 260 ms, main 0 in 2). Every press rule now uses the `scale` property (it
+  was `transform` on some), so the mark and `:active` never stack. A press that travels more than 10
+  px, or that the browser takes over to pan (`pointercancel`), lets go. A passive `touchstart`
+  listener makes iOS honour `:active` too.
+- **Haptics:** the adapter gains `select`, `snap` and `long` beside `tick`. Android vibrates (6–14
+  ms). iOS has no vibration API; since iOS 18 toggling a `<input type="checkbox" switch>` from a tap
+  plays the system's selection tick, also through a click on its label in the same gesture. Where
+  `switch` is supported and `vibrate` is not, the adapter adds a hidden label and switch, clicks the
+  label and removes both at once: nothing is shown, focused, announced or left in the page, and
+  outside a tap iOS simply plays nothing. There is no haptics setting to respect (the app has none).
+- **Tab changes slide** (left or right by tab order, 280 ms, opacity + translate on the
+  compositor) as a view transition. React Router 8 deprecates its own `viewTransition` prop for
+  React's `<ViewTransition>`. A plain boundary round the outlet animated more than intended: on a
+  tab's first visit the router commits twice (the lazy route loading), so the screen slid twice, and
+  any other transition inside it would slide too. So a tap on a tab starts one async React transition
+  that names its direction with `addTransitionType` and awaits the navigation (one commit, one view
+  transition), and the boundary is keyed by the path with a shared name, animating only the swap of
+  one screen for the next by that type (`default="none"`). Measured in both engines: exactly one view
+  transition per tab change, with the right direction, and none for a tick or a tap on the current
+  tab (e2e `touch.spec.ts`). Reduced motion: a 180 ms cross-fade.
+- **Sheets** already followed a drag with Vaul (velocity, a quarter of the height, the overlay
+  fading with the drag, the snap-back spring); they now give a small haptic when dragged away.
+- **Today:** the next practice to do has a faint accent edge (a box-shadow that changes only when a
+  practice is ticked, never animated or looping). Points do not count up: the line's text is read
+  by tests and screen readers as it changes, and a counting total under a stopped test clock never
+  reaches its value (`points.spec.ts`); the "+20" already rises beside it.
+- **Not done:** pull-to-refresh (risky with Vaul and the page's overscroll rules, and the data
+  refreshes on focus already).
+
+## 2026-12-23: Logo and touch, after the design and code reviews
+
+- **Short phones:** the hero is `min(280px, 36svh)` (30svh under 576 px tall) with the logo at 0.51
+  of it, and under 720 px tall the screen's top padding, the sign-in gaps and the card's padding
+  drop to 16; the sign-in button is in view without a scroll at 375 × 667 and 320 × 568 (e2e
+  `brand.spec.ts`). The inner dashed ring is gone: the logo has its own orbits. "WELLNESS" is at
+  the secondary size (15), so Join and the phone coach bar keep three sizes.
+- **Tabs:** the slide double-exposed both screens mid-way. Now the old screen fades out in 100 ms
+  without moving and the new one starts 60 ms later, 220 ms with a 10 px travel. A first visit
+  showed a skeleton sliding in: a press on the Week or Sessions tab now starts that screen's query
+  (its own key and reads, nothing with nobody signed in), and the tap waits at most 150 ms for it
+  inside the transition. Not while idle: that added reads to every Today visit (and to the request
+  counts of existing tests) for tabs that may never be opened. Me's data is the shell's own.
+- **Press:** a finger rests 70 ms before the mark (`TOUCH_DELAY`), so a scroll starting on a card
+  doesn't dip it; a quicker tap still shows the press for 90 ms. Checkbox labels press.
+- **Next practice:** the accent edge is an outline, so the hover and press shadows no longer hide
+  it and it moves without the 320 ms shadow fade.
+- **Favicon:** 16, 32 and 48 px PNG tiles (forest on the page colour) as the website does; the SVG
+  favicon was unreadable at 16 px and nearly invisible in dark. It stays in the manifest (large
+  sizes) and is no longer linked as the tab icon (`brand-consistency.test.ts` still checks its
+  colours). The logo is preloaded with `crossorigin`: a CSS mask is fetched in CORS mode, and
+  without it both engines fetched the file twice.
+- **Dark:** a practice not yet done had a 35% sheen fill that read as a grey disc; dark themes use
+  6%, so the point reads hollow.
+- **Kept:** Week's "82% this month" is the brief's own example ("Show consistency in words ('5 of
+  the last 7 days', '82% this month')"); the "no percentages" rule is the orbit's.
+
+## 2026-12-23: Supplements
+
+The coach asked for supplements they recommend "for sleep or to do in the morning".
+
+- **A practice of its own type, not a new table.** A supplement is a `practices` row of type
+  `supplement` with an amount and no length; in a programme it is a `programme_items` row with the
+  client's own amount and a time of day; taking it is a `completions` row (only `done`). Reusing the
+  tables gives supplements the programme versioning (`revise_programme_item`, which gained the
+  amounts; `end_programme_item`; starting and moving programmes), the offline tick queue, RLS,
+  consent, the link lifecycle, export, account deletion, retention, the roster's pulse and the fuzz,
+  with no new policy to get wrong. The alternative, a `supplements` table and its own ticks, would
+  have repeated all of it. A practice can't become a supplement or back (`practices_kind_fixed`).
+- **Never counted.** `app.due_items_core` leaves supplements out, so they are not in Today's orbit,
+  Week's rings, consistency, progress days, points, streaks, levels, the roster's figures, flags or the
+  daily reminder's count. Consistency's practised days, the roster's last active time and Week's last
+  day practised skip supplement ticks. A supplement has no feeling sheet or note (feedback is refused).
+- **Amounts in both languages:** `amount_en` / `amount_es` on practices (the library's usual amount)
+  and on items, both required for a supplement, as its names are: an amount is mostly numbers and
+  units, but not always ("1000 IU" / "1000 UI", "1 capsule" / "1 cápsula"). Revising an item keeps its
+  amounts only while the supplement stays the same; swapping it for another starts from the new one's
+  library amounts, never the old dose (rls-auditor).
+- **Reading them:** `supplement_days(client, from, to)`, at most 31 days, security invoker, so RLS
+  decides what comes back; `taken` is null for a reader who may not see the client's logs, and for a
+  day logging was closed all day (consent withdrawn: progress_days' per-day test), which is never
+  "not taken" since the client couldn't tick it.
+- **What counts as due in a count** (Week's "3 of 3", the coach's "taken 3 of 3 days this week"): the
+  days before today, and today once it is taken. Today still to take is not a day missed. A day whose
+  `taken` is null counts neither way.
+- **Rest days:** a supplement due on a rest day stays due. Rest is from practice; magnesium before bed
+  doesn't stop for it, and nothing counts a supplement anyway.
+- **The coach's timeline:** a change to a supplement adds no "programme changed" mark on the client's
+  page. The marks explain changes in the practice figures shown beside them, and a supplement changes
+  none; labelling them apart would add a second kind of mark for something the page doesn't chart.
+  The client page reads each item's type and leaves supplements out.
+- **Starting a draft:** supplements count as content, so a draft holding only supplements can start.
+- **Times:** on waking, morning, with food, afternoon, evening, before bed, any time (practices keep
+  their four). **How often:** every day, weekdays or chosen days; "n times a week" is refused for a
+  supplement, and there is no "every n days" in the cadence model, so that waits for the coach.
+- **Client:** Today, under the practices and "Take a rest day", each on its own untinted card (the
+  practice card's surface, lift and radius; the square check on the practice point's column; the whole
+  card sinks on a press; taken glows as a lit point does, and a fresh tick blooms once): name, amount
+  and when; a tap marks it taken and a second takes it back (no undo snackbar: nothing is lost); the
+  details sheet has the coach's note and "Mark as not taken". One line under the list: "If you take
+  medication or are pregnant, check with your GP or pharmacist first." Week: a row per supplement under
+  the rings, square marks, "3 of 3" as a supporting line.
+- **Coach:** the library's header has a "Supplements" button beside "New practice"
+  (`/coach/library/supplements`: both names, the usual amount in each language, an optional note in
+  each, archive and restore; supplements sit on a plain neutral tile, here and in programmes) and each form says it is guidance, not a
+  prescription. Each programme lists its supplements under its practices; adding one is choosing it
+  (its usual amount fills in) and pressing Add; the live programme shows "taken 3 of 3 days this week"
+  on each. Not on the roster or the client's page.
+- **Daily reminder:** unchanged. Naming supplements would put health details in a notification, and
+  the reminder's count already leaves them out.
+- **Seed:** Ana takes magnesium glycinate 200 mg before bed and vitamin D3 1000 IU (1000 UI in
+  Spanish) with food, daily, with three weeks of history.
+
+## 2026-12-23: Supplement amounts in both languages
+
+An RLS re-audit of the supplements migration (`20270118000000_supplements.sql`) found that
+`revise_programme_item` took an amount in one language and filled the other from the item or the
+library: a swap to vitamin D with only `400 mg` stored `400 mg` / `1000 UI`, so a Spanish-speaking
+client read another dose.
+
+- **One amount alone is refused** (22023, "give the amount in English and Spanish, or neither"), in
+  `20270119000000_supplement_amounts.sql`. Neither amount keeps the old rule (the item's own while the
+  supplement stays the same, the library's for a different one). The check comes straight after the
+  item's row lock, so a caller who may not change the item still gets 42501 and the lock order is
+  unchanged. The coach's editor always sends both, so nothing in the app changes.
+- **Leaving supplements out no longer depends on what the reader sees.** Consistency's practised days
+  and the roster's last active time asked whether a tick's item was a supplement through the reader's
+  RLS on items and practices. They now ask `app.is_supplement_item(item)`: SECURITY DEFINER, stable,
+  `search_path = ''`, authenticated only (not anon, service_role or PUBLIC), in `app` (not exposed
+  through the API, so outside the fuzz's RPC list), and it answers a boolean about an item id (false
+  for an id that names nothing). Consistency and the view still run as the caller.
+- **Pinned:** a started supplement keeps its Spanish amount (23514) as well as its English one; a
+  client, the coach of an ended link and the coach at AAL1 change no amount (0 rows); the API roles'
+  column privileges on `practices` and `programme_items`. pgTAP `057_supplement_amounts.sql`.
+
+## 2026-12-23: Backups to a post-quantum key, age pinned to a checked release
+
+The coach made their backup key on Windows with age 1.4.0, which makes post-quantum keys by default
+(`age1pq1…`, hybrid ML-KEM-768 + X25519, one line of 1959 characters). age added these recipients in
+1.3.0 ("age now has native post-quantum recipients based on HPKE with a hybrid ML-KEM-768 KEM", the
+v1.3.0 release notes). Ubuntu's `age` package on the runners is 1.1.1, which refuses the key (it
+looks for an `age-plugin-pq` that isn't there), so every backup would have failed.
+
+- **age is installed from the official release, pinned:** `scripts/backup/install-age.sh` downloads
+  v1.4.0's `linux-amd64` tarball and checks it against a pinned SHA-256
+  (`63d2f666…650867cd`, the digest on the release page, matched by our own download on 2026-12-23)
+  before installing, then checks `age --version`. Used by `backup.yml`, `deploy.yml` (the pre-deploy
+  backup) and CI's restore drill, so CI exercises the same version.
+- **One script encrypts, and it fails loudly:** `scripts/backup/encrypt.sh` refuses a recipients file
+  holding a private key, any key that isn't one whole `age1pq1…` line, or age older than 1.3.0. It
+  packs with `pipefail`, has age write to a `.part` file, and gives the file its name only once its
+  header is an age header with one `mlkem768x25519` stanza per key and nothing else; on any failure it
+  deletes the output and stops the job, so the upload step (which runs only after success) never runs.
+  The upload names that one file. `encrypt-selftest.sh` runs in CI's db job: every refusal leaves no
+  file, a throwaway key's backup opens again, and the coach's key encrypts.
+- **The key was checked on arrival:** 1959 characters, encrypts with age 1.4.0, and the same key with
+  one character changed, removed or cut short is refused (the key carries a checksum).
+- The coach decrypts on their own PC (age 1.4.0 on Windows); `docs/RESTORE.md` has Command Prompt
+  steps. The private key never leaves them.
+
+## 2026-12-23: A never-migrated production is skipped, not backed up
+
+The first production backup (run 51461570647) failed before encrypting anything: `grw-prod` is new
+and empty, and `dump.sh` found no migration history. The pre-deploy backup would have stopped the
+first release the same way. `scripts/backup/never-migrated.sh` now says whether a database has no
+migration history and no table in `public`; only then do the nightly backup, the restore drill and the
+pre-deploy backup skip, with a notice. A database with any table, or one that can't be asked, is
+backed up as before (and fails loudly if it can't be).
+
+## 2026-12-24: The release passes secrets to its deploys
+
+The first release (1.0.0, run 51472216185) passed the full and heavy lanes, then stopped at the
+staging deploy: "The staging environment is missing" every secret, though its variables arrived and
+the same secrets had worked in the hand-run staging deploy. A workflow called with `uses:` gets no
+secrets unless the caller passes them, its environment's own included. `release.yml` now calls
+`deploy.yml` with `secrets: inherit` for staging and production. Each secret still reaches only the
+steps that name it, and each environment's branch rule and the coach's approval for production still
+apply. Nothing was deployed by 1.0.0; the next release (1.0.1) carries this fix.
+
+## 2026-12-24: The release's Chromium e2e runs in two halves
+
+Releases run every e2e test on Chromium (826, Pixel 7 and desktop). In 1.0.0 that took 12 of the
+job's 15 minutes; in 1.0.1 it ran out (run 51478925194, with one test that waited out its timeout),
+so the release stopped before staging. The job is now a matrix like WebKit's: pull requests keep one
+`@core` job (`1/1`), releases and manual runs split everything with `--shard` into `1/2` and `2/2`.
+Same tests, same 15-minute limit per job, each half with room to spare; `ci-gate` still needs the job,
+which fails if either half does.
+
+The test that failed (`touch.spec.ts`, tabs slide in from their side) had found a real fault: on a
+tab's first visit the screen sometimes came in without sliding (about one run in five under load
+here). The tap names the slide with a transition type, but the router's `lazy` route opened a first
+visit after an await, outside the tap's transition, so its change carried no type (and committed in
+a later step than the one the browser animated). Two changes:
+
+- **Each tab screen is loaded once and rendered straight from its module** (`tabScreen` in
+  `src/client/tabs.ts`), and a tap waits for that code (`tabCodeReady`, at once after the idle
+  preload) along with the tab's data, so the new screen renders in the same commit as the tap's
+  transition. React's own `lazy` was tried first: it suspends at least once even with the code here,
+  and with the Suspense inside the keyed screen a tap before the code arrived showed "Just a moment…"
+  instead of keeping the last screen (the reviewer's catch). The Suspense now sits outside the keyed
+  `ViewTransition`, so it stays mounted: only opening a tab's address directly shows Loading. Code
+  that fails to load throws to `RouteError`, whose Try again reloads the page. New e2e:
+  `route-error.spec.ts`, a tab tapped before its code has arrived keeps the last screen until it has.
+- **The navigation after that wait is its own transition**, with the type named again
+  (`ClientShell.tsx`): after an await, React no longer counts updates as part of the action.
+
+Under load here (four workers, both Chromium projects) the slide test then failed once in 180 runs
+(before: 8 to 10 in 40). The test also now waits for its recorder (TEST_CHANGES 2026-12-24).
+
+## 2026-12-24: Production deploys without an approval click
+
+At the coach's request, the `production` environment no longer has required reviewers: a release that
+passes goes live on its own, and Claude merges release-please's PR once `ci-gate` is green (as with
+any other PR). The coach turned the setting off; GitHub refuses this session's token for environment
+settings, so it can't be turned back on or off from here. Each environment still deploys from `main`
+only. What still stands between a merge and production: the full and heavy lanes on the release
+commit, the staging deploy and its 27 smoke checks, an encrypted backup of the production database
+taken before the migrations, production's own smoke checks, and a Pages rollback if they fail
+(migrations and functions are not rolled back; RELEASE.md). To bring the click back: Settings →
+Environments → production → tick **Required reviewers** and add yourself.
+
+## 2026-12-24: Pages can serve either deployment just after an upload
+
+Release 1.0.4's staging deploy: the smoke test's wait saw the new shell on `grw-staging.pages.dev`,
+then the shell check's next request got the previous deployment's (every other check passed; Pages
+was rolled back, and a re-run passed). So for a moment after `wrangler pages deploy`, the
+project's address answers with either deployment. The wait now needs the new shell three times in a
+row, 5 s apart (`waitForShell`, about 10 s more per deploy), and its failure says whether the shell
+was never served or never settled. If it happens again, raise the count rather than retry the checks:
+each check runs once.

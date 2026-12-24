@@ -282,13 +282,22 @@
       //   "sender_name": "Admin"
       // },
 
-      // Uncomment to customize email template
-      // "template": {
-      //   "invite": {
-      //     "subject": "You have been invited",
-      //     "content_path": "./supabase/templates/invite.html"
-      //   }
-      // },
+      // The same templates the deploy applies to staging and production (scripts/configure-auth.ts):
+      // a sign-in sends the 6-digit code, never a link. Subjects match each file's <title>.
+      "template": {
+        "magic_link": {
+          "subject": "Your sign-in code · Tu código de acceso",
+          "content_path": "./supabase/templates/magic_link.html",
+        },
+        "confirmation": {
+          "subject": "Your sign-in code · Tu código de acceso",
+          "content_path": "./supabase/templates/confirmation.html",
+        },
+        "invite": {
+          "subject": "Your invitation to Grant Rogers Wellness · Tu invitación a Grant Rogers Wellness",
+          "content_path": "./supabase/templates/invite.html",
+        },
+      },
 
       // Uncomment to customize notification email template
       // "notification": {
@@ -464,6 +473,38 @@
     // "secrets": {
     //   "secret_key": "env(SECRET_VALUE)"
     // },
+  },
+
+  // Per-function settings. purge-voice-notes is called by pg_cron with a shared secret, not a
+  // user's JWT, so the gateway doesn't check one; the function refuses without the secret.
+  "functions": {
+    "purge-voice-notes": {
+      "verify_jwt": false,
+    },
+    // Likewise send-reminders (every 15 minutes, the same shared secret).
+    "send-reminders": {
+      "verify_jwt": false,
+    },
+    // session-reminders too (every 15 minutes, between send-reminders' runs).
+    "session-reminders": {
+      "verify_jwt": false,
+    },
+    // retention too (daily, the same shared secret).
+    "retention": {
+      "verify_jwt": false,
+    },
+    // Calendly signs its deliveries (HMAC over the raw body) instead of sending a JWT.
+    "calendly-webhook": {
+      "verify_jwt": false,
+    },
+    // sync-calendly runs from pg_cron with the shared secret, like send-reminders.
+    "sync-calendly": {
+      "verify_jwt": false,
+    },
+    // ics: a calendar app subscribing to a client's feed sends no JWT; the feed's token is the key.
+    "ics": {
+      "verify_jwt": false,
+    },
   },
 
   "analytics": {

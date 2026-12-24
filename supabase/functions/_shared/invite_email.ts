@@ -11,7 +11,7 @@ export interface InviteEmail {
   text: string;
 }
 
-const COLOURS = {
+export const COLOURS = {
   bg: '#ecede4',
   surface: '#f4f2ea',
   ink: '#1f2a24',

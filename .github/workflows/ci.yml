@@ -88,6 +88,8 @@ jobs:
         env:
           VITE_SUPABASE_URL: http://127.0.0.1:54321
           VITE_SUPABASE_ANON_KEY: placeholder
+          # A public key whose private half was thrown away: push can be turned on in tests only.
+          VITE_VAPID_PUBLIC_KEY: BJcAdNKqtZL1HRPXH_LmMSVlIPrl5h0yHsMNTMWZR_7epw1GXgEOw5PzfcbdlcjIiWZR1ya8YEI1fA6M8-_Av9o
       - run: pnpm check:bundle | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Tests wrote no files (no snapshot or baseline updates)
         if: always()
@@ -142,7 +144,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
-      - uses: denoland/setup-deno@v2
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with:
           deno-version: v2.x
           cache: true
@@ -186,7 +188,14 @@ jobs:
         run: |
           export PUSH_RECEIVER_HOST="$(docker network inspect "supabase_network_wellness_coaching_app" --format '{{(index .IPAM.Config 0).Gateway}}')"
           echo "receiver host: $PUSH_RECEIVER_HOST"
+          # Two people past retention, for tests/retention_test.ts (pgTAP has already run).
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -q -f tests/retention_fixture.sql
           deno test --frozen --allow-net --allow-env tests/
+      - name: Backup and restore drill (after the tests, so there's data to bring back)
+        run: |
+          bash scripts/backup/install-age.sh
+          bash scripts/backup/encrypt-selftest.sh
+          bash scripts/backup/drill.sh
       - name: Tests wrote no files (no snapshot or baseline updates)
         if: always()
         run: git diff --exit-code && test -z "$(git status --porcelain --untracked-files=all)"
@@ -231,11 +240,17 @@ jobs:
           if-no-files-found: ignore
 
   e2e-chromium:
-    name: e2e Pixel 7 + desktop Chromium
+    name: e2e Pixel 7 + desktop Chromium (${{ matrix.shard }})
     needs: static
     if: needs.static.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # Everything (releases, manual runs: 826 tests) took 12 of the 15 minutes in one job and ran
+        # out in the next release (DECISIONS 2026-12-24), so it runs in two halves; @core stays whole.
+        shard: ${{ github.event_name == 'pull_request' && fromJSON('["1/1"]') || fromJSON('["1/2", "2/2"]') }}
     env:
       # Pull requests run the @core subset on Chromium; releases and manual runs run everything.
       E2E_CHROMIUM_SCOPE: ${{ github.event_name == 'pull_request' && 'core' || 'all' }}
@@ -251,14 +266,59 @@ jobs:
       - uses: ./.github/actions/playwright
         with:
           browsers: chromium
-      - run: pnpm exec playwright test --project=pixel-7-chromium --project=desktop-chromium
+      - run: pnpm exec playwright test --project=pixel-7-chromium --project=desktop-chromium --shard=${{ matrix.shard }}
       - name: Tests wrote no files (no snapshot or baseline updates)
         if: always()
         run: git diff --exit-code && test -z "$(git status --porcelain --untracked-files=all)"
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-chromium
+          name: playwright-chromium-${{ strategy.job-index }}
+          path: |
+            playwright-report
+            test-results
+          retention-days: 3
+          if-no-files-found: ignore
+
+  e2e-live:
+    name: e2e live (ticks against local Supabase)
+    needs: static
+    if: needs.static.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      # First, so a miss fails before minutes go on browser installs.
+      - uses: actions/cache/restore@v6
+        with:
+          path: dist
+          key: dist-e2e-${{ github.run_id }}
+          fail-on-cache-miss: true
+      - uses: ./.github/actions/setup
+      - name: Start local Supabase
+        run: pnpm db:start
+      - uses: ./.github/actions/playwright
+        with:
+          browsers: chromium webkit
+      - name: Local keys
+        run: |
+          # Local development values only (from the local stack), masked anyway. The tests send the
+          # anon key, sign a session with the JWT secret, count ticks with the service key and add
+          # their fixture client through the database URL.
+          status=$(pnpm exec supabase status -o env)
+          for name in ANON_KEY SERVICE_ROLE_KEY JWT_SECRET DB_URL; do
+            value=$(printf '%s\n' "$status" | sed -n "s/^$name=\"\{0,1\}\([^\"]*\)\"\{0,1\}\$/\1/p")
+            [ -n "$value" ] || { echo "no local $name"; exit 1; }
+            echo "::add-mask::$value"
+            echo "SUPABASE_$name=$value" >> "$GITHUB_ENV"
+          done
+      - run: pnpm exec playwright test --project=live-chromium --project=live-webkit --workers=1
+        env:
+          E2E_LIVE: '1'
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-live
           path: |
             playwright-report
             test-results
@@ -307,7 +367,7 @@ jobs:
     # The lane is part of the check name so the merge script can require "ci-gate (full)".
     name: ci-gate (${{ needs.static.outputs.full == 'true' && 'full' || 'fast' }})
     if: always()
-    needs: [static, integrity, db, e2e-webkit, e2e-chromium, lighthouse]
+    needs: [static, integrity, db, e2e-webkit, e2e-chromium, e2e-live, lighthouse]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

@@ -107,6 +107,22 @@ describe('orbit geometry as rendered', () => {
     expect(screen.getAllByTestId('orbit-fill')[0]?.getAttribute('transform')).toBe('rotate(-180 50 50)');
   });
 
+  it('draws the level as a wash inside the ring only when given a glow, kept between 0 and 1', () => {
+    const { container, rerender } = render(<OrbitDay day={day(true, false)} label="x" />);
+    expect(screen.queryByTestId('orbit-wash')).toBeNull();
+    expect(container.querySelector('svg')?.style.getPropertyValue('--orbit-glow')).toBe('');
+    rerender(<OrbitDay day={day(true, false)} label="x" glow={0.4} />);
+    expect(screen.getByTestId('orbit-wash')).toBeTruthy();
+    expect(container.querySelector('svg')?.style.getPropertyValue('--orbit-glow')).toBe('0.4');
+    rerender(<OrbitDay day={{ practices: [], rest: true }} label="x" glow={3} />);
+    expect(screen.getByTestId('orbit-wash')).toBeTruthy();
+    expect(container.querySelector('svg')?.style.getPropertyValue('--orbit-glow')).toBe('1');
+    // A rest day is marked, so its wash stays the faintest.
+    expect(container.querySelector('svg')?.getAttribute('data-rest')).toBe('true');
+    rerender(<OrbitDay day={day(true, false)} label="x" glow={0.4} />);
+    expect(container.querySelector('svg')?.hasAttribute('data-rest')).toBe(false);
+  });
+
   it('refuses a week of more than seven days', () => {
     const eight = Array.from({ length: 8 }, () => day(true));
     expect(() => render(<OrbitWeek days={eight} todayIndex={0} label="w" />)).toThrow(RangeError);

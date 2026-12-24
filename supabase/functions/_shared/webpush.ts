@@ -1,9 +1,9 @@
 // Web Push for Edge Functions: jsr:@negrel/webpush (Web Crypto only). See docs/DECISIONS.md (spike).
 import {
   ApplicationServer,
+  type ExportedVapidKeys,
   importVapidKeys,
   PushMessageError,
-  type ExportedVapidKeys,
   type PushSubscription,
 } from 'jsr:@negrel/webpush@0.5.0';
 
@@ -31,7 +31,8 @@ export function buildPushPayload(c: ReminderContent): string {
     title: c.title,
     body: c.body,
     url: c.url,
-    badge: c.badgeCount ?? 0,
+    // No count, no badge field: a reminder without one (the reflection) leaves the badge alone.
+    ...(c.badgeCount !== undefined ? { badge: c.badgeCount } : {}),
     web_push: 8030,
     notification: { title: c.title, body: c.body, navigate: c.url, lang: c.lang, tag: c.tag },
     ...(c.badgeCount !== undefined ? { app_badge: c.badgeCount } : {}),
@@ -43,12 +44,15 @@ export function buildPushPayload(c: ReminderContent): string {
   return json;
 }
 
-/** Push services browsers actually use. Anything else is refused (SSRF guard, rls-auditor #4). */
+/**
+ * Push services browsers actually use. Anything else is refused (SSRF guard, rls-auditor #4).
+ * The same hosts as the endpoint check on public.push_subscriptions (20270105000000_push.sql).
+ */
 const PUSH_SERVICE_HOSTS = [
   /^fcm\.googleapis\.com$/,
   /^updates\.push\.services\.mozilla\.com$/,
-  /^(?:[a-z0-9-]+\.)*push\.apple\.com$/,
-  /^(?:[a-z0-9-]+\.)*notify\.windows\.com$/,
+  /^web\.push\.apple\.com$/,
+  /^[a-z0-9-]+\.notify\.windows\.com$/,
 ];
 
 export function isKnownPushService(url: URL): boolean {
@@ -64,7 +68,11 @@ export function isKnownPushService(url: URL): boolean {
 export interface SendOptions {
   /** Tests and the local self-test only: which endpoints may be contacted. */
   allowEndpoint?: (url: URL) => boolean;
+  /** Seconds the push service may hold the message for an offline device (default 12 hours). */
+  ttl?: number;
 }
+
+export const DEFAULT_TTL_S = 60 * 60 * 12;
 
 export interface SendResult {
   ok: boolean;
@@ -95,7 +103,9 @@ export async function sendPush(
     vapidKeys: await importVapidKeys(vapid),
   });
   try {
-    await server.subscribe(subscription).pushTextMessage(payload, { ttl: 60 * 60 * 12 });
+    await server.subscribe(subscription).pushTextMessage(payload, {
+      ttl: Math.max(0, Math.min(DEFAULT_TTL_S, Math.floor(options.ttl ?? DEFAULT_TTL_S))),
+    });
     return { ok: true, gone: false, status: 201 };
   } catch (e) {
     if (e instanceof PushMessageError) {

@@ -1,5 +1,7 @@
-import { clear as clearKeyval } from 'idb-keyval';
+import { clear as clearKeyval, delMany, keys as keyvalKeys } from 'idb-keyval';
 import { AUTH_STORAGE_KEY, supabase } from './supabase';
+import { ENDED_FLAG, holdSessionEnd, isLeaving } from './session-end';
+import { forgetThisDevice } from './push-device';
 
 /**
  * Email + 6-digit code sign-in (brief §5). Sign-ups are off on the server; `shouldCreateUser:
@@ -26,7 +28,7 @@ export async function sendCode(email: string): Promise<SendResult> {
 /** `offline`: the request never reached the server, so the code may well be right. */
 export type VerifyResult = 'ok' | 'invalid' | 'offline';
 
-function isNetworkFailure(error: unknown): boolean {
+export function isNetworkFailure(error: unknown): boolean {
   if (typeof navigator !== 'undefined' && !navigator.onLine) return true;
   if (error instanceof TypeError) return true;
   return error instanceof Error && error.name === 'AuthRetryableFetchError';
@@ -73,7 +75,65 @@ export function hasLocalSession(): boolean {
   return storedSession() !== null;
 }
 
+/** The signed-in account's id as stored on this device, or null. Local and synchronous. */
+export function localUserId(): string | null {
+  const id = storedSession()?.user?.id;
+  return typeof id === 'string' && id !== '' ? id : null;
+}
+
 const activatedKey = (userId: string) => `grw-activated:${userId}`;
+const coachKey = (userId: string) => `grw-coach:${userId}`;
+const coachListeners = new Set<() => void>();
+
+/**
+ * Does this device know the signed-in account is the coach's? Only the profile role says so, read
+ * by activation or by the coach gate, and the coach gate clears it again for anyone it finds is not
+ * the coach. Local and synchronous, like hasLocalSession: it decides where the app sends someone,
+ * never what they may read (RLS does that).
+ */
+export function isKnownCoach(): boolean {
+  const id = storedSession()?.user?.id;
+  if (typeof id !== 'string' || id === '') return false;
+  try {
+    return localStorage.getItem(coachKey(id)) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** Records that the signed-in account (or `userId`) is the coach's, and tells listeners. */
+export function rememberCoach(userId?: string): void {
+  const id = userId ?? storedSession()?.user?.id;
+  if (typeof id !== 'string' || id === '') return;
+  try {
+    if (localStorage.getItem(coachKey(id)) === '1') return;
+    localStorage.setItem(coachKey(id), '1');
+  } catch {
+    return;
+  }
+  coachListeners.forEach((listener) => {
+    listener();
+  });
+}
+
+/** Forgets a coach role this device recorded for the signed-in account (its role is not coach). */
+export function forgetCoach(userId?: string): void {
+  const id = userId ?? storedSession()?.user?.id;
+  if (typeof id !== 'string' || id === '') return;
+  try {
+    localStorage.removeItem(coachKey(id));
+  } catch {
+    // Storage unavailable: nothing was recorded.
+  }
+}
+
+/** Called when the device learns that the signed-in account is the coach's. */
+export function onCoachKnown(listener: () => void): () => void {
+  coachListeners.add(listener);
+  return () => {
+    coachListeners.delete(listener);
+  };
+}
 /** Link statuses that mean the client has accepted; nothing is left for them to activate. */
 const ACCEPTED = new Set(['active', 'paused', 'ended']);
 let inFlight: Promise<void> | null = null;
@@ -110,7 +170,10 @@ async function activate(userId?: string): Promise<void> {
     } else if (links.length === 0) {
       const { data: me, error: meError } = await sb.from('profiles').select('role').eq('id', id);
       const role = ((me ?? []) as { role: string }[])[0]?.role;
-      if (!meError && role === 'coach') localStorage.setItem(activatedKey(id), '1');
+      if (!meError && role === 'coach') {
+        localStorage.setItem(activatedKey(id), '1');
+        rememberCoach(id);
+      }
     }
   } catch {
     // Retried on the next trigger.
@@ -128,7 +191,10 @@ export async function signOut(
     location.replace(path);
   },
 ): Promise<void> {
+  holdSessionEnd(true);
   try {
+    // While still signed in: the server forgets this browser, so the next person here gets no reminders.
+    await forgetThisDevice().catch(() => undefined);
     const sb = await supabase();
     await sb.auth.signOut({ scope: 'local' });
   } catch {
@@ -139,12 +205,56 @@ export async function signOut(
   }
 }
 
+/**
+ * supabase-js ended the session itself: the server refused its refresh. Usually it was revoked, or
+ * the account deleted, on another device; but a lost reply to an earlier refresh or a rate limit is
+ * refused the same way. So this device's data goes, as on signing out, except the writes and voice
+ * notes not yet sent: they are kept under the account's own id and go out only if that person signs
+ * in here again (each write once, by its id). Sign-in opens saying why. The browser drops its push
+ * subscription (the server can't be asked to forget it without a session; the push service then
+ * tells it the address is gone).
+ */
+export async function sessionEnded(
+  go: (path: string) => void = (path) => {
+    location.replace(path);
+  },
+): Promise<void> {
+  // This page's own sign-out (or account deletion) also makes supabase-js say SIGNED_OUT.
+  if (isLeaving()) return;
+  holdSessionEnd(true);
+  const coach = location.pathname.startsWith('/coach');
+  await forgetThisDevice(1000).catch(() => undefined);
+  await clearLocalData({ keepUnsent: true });
+  try {
+    sessionStorage.setItem(ENDED_FLAG, '1');
+  } catch {
+    // No storage: sign-in opens without the explanation.
+  }
+  go(coach ? '/join?next=coach' : '/join');
+}
+
 const DELETE_WAIT_MS = 2000;
 
-export async function clearLocalData(): Promise<void> {
-  await clearKeyval().catch(() => undefined);
+/** Keys of writes and voice notes not yet sent, each under its account's id (queue.ts, voiceOutbox.ts). */
+const UNSENT = /^grw-(queue|voice|voice-audio):/;
+/** idb-keyval's own database, which holds them. */
+const KEYVAL_DB = 'keyval-store';
+
+/**
+ * Everything this app keeps on the device. `keepUnsent`: except writes and voice notes not yet sent
+ * (each account's own; they replay only for that account).
+ */
+export async function clearLocalData({ keepUnsent = false }: { keepUnsent?: boolean } = {}): Promise<void> {
+  if (keepUnsent) {
+    const all = await keyvalKeys().catch(() => [] as IDBValidKey[]);
+    await delMany(all.filter((k) => !(typeof k === 'string' && UNSENT.test(k)))).catch(() => undefined);
+  } else {
+    await clearKeyval().catch(() => undefined);
+  }
   if (typeof indexedDB !== 'undefined' && 'databases' in indexedDB) {
-    const dbs = await indexedDB.databases().catch(() => []);
+    const dbs = (await indexedDB.databases().catch(() => [])).filter(
+      ({ name }) => !(keepUnsent && name === KEYVAL_DB),
+    );
     await Promise.all(
       dbs.map(
         ({ name }) =>

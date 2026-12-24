@@ -1,7 +1,7 @@
 {
   "name": "grant-rogers-wellness-app",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.4",
   "type": "module",
   "packageManager": "pnpm@10.28.0",
   "engines": {
@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "build:e2e": "VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_ANON_KEY=placeholder pnpm build",
+    "build:e2e": "VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_ANON_KEY=placeholder VITE_VAPID_PUBLIC_KEY=BJcAdNKqtZL1HRPXH_LmMSVlIPrl5h0yHsMNTMWZR_7epw1GXgEOw5PzfcbdlcjIiWZR1ya8YEI1fA6M8-_Av9o pnpm build",
     "preview": "vite preview --port 4173 --strictPort",
     "typecheck": "tsc -b",
     "lint": "eslint . --max-warnings=0",
@@ -23,6 +23,8 @@
     "check:bundle": "tsx scripts/checks/bundle-budget.ts",
     "test:fast": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm check:i18n && pnpm check:tokens && pnpm test:coverage",
     "test:e2e": "playwright test",
+    "test:mutation": "stryker run",
+    "test:load": "k6 run load/today.js",
     "db:start": "supabase start -x studio,imgproxy,vector,logflare",
     "db:reset": "supabase db reset",
     "db:test": "supabase test db"
@@ -32,6 +34,7 @@
     "@tanstack/query-async-storage-persister": "5.108.7",
     "@tanstack/react-query": "5.108.7",
     "@tanstack/react-query-persist-client": "5.108.7",
+    "fflate": "0.8.4",
     "i18next": "27.2.12",
     "idb-keyval": "6.3.0",
     "motion": "15.0.2",
@@ -53,6 +56,8 @@
     "@eslint/js": "9.39.5",
     "@lhci/cli": "0.17.0",
     "@playwright/test": "1.63.0",
+    "@stryker-mutator/core": "10.2.0",
+    "@stryker-mutator/vitest-runner": "10.2.0",
     "@tailwindcss/vite": "4.3.5",
     "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.3",

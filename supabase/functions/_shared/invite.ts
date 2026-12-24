@@ -145,10 +145,18 @@ export async function handleInvite(req: Request, deps: InviteDeps): Promise<Resp
     to: input.email,
     idempotencyKey: `invite/${data.client_id}/${data.invited_at}/${await shortHash(`${data.locale}\n${data.full_name}`)}`,
   });
-  // The invite stands either way; the coach can press Resend if the email did not go.
+  // The invite stands either way; the coach can press Resend if the email did not go. The name and
+  // language the email used go back too: for someone who has signed in before they are the saved
+  // ones, not what the coach typed, and the coach should know.
   return json(
     200,
-    { result: data.result, client_id: data.client_id, email: sent ? 'sent' : 'failed' },
+    {
+      result: data.result,
+      client_id: data.client_id,
+      full_name: data.full_name,
+      locale: data.locale,
+      email: sent ? 'sent' : 'failed',
+    },
     origin,
   );
 }

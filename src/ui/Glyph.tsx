@@ -133,6 +133,70 @@ const UI = {
       <rect x="9.5" y="7.5" width="5" height="5" rx="1.25" />
     </>
   ),
+  // A list that opens: a chevron pointing down.
+  chevron: <path d="M7 10l5 5 5-5" />,
+  // Tabs. Today: a day ring with its point.
+  today: (
+    <>
+      <circle cx="12" cy="12" r="7.5" />
+      <circle cx="12" cy="4.5" r="1.5" />
+    </>
+  ),
+  // Week: concentric rings (the week orbit).
+  week: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="5" />
+      <circle cx="12" cy="12" r="1.5" />
+    </>
+  ),
+  // Sessions: a calendar page.
+  sessions: (
+    <>
+      <rect x="4" y="5.5" width="16" height="14.5" rx="2.5" />
+      <path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" />
+    </>
+  ),
+  // Me: a person.
+  me: (
+    <>
+      <circle cx="12" cy="8.5" r="3.5" />
+      <path d="M5 20c1.2-3.6 3.8-5.5 7-5.5s5.8 1.9 7 5.5" />
+    </>
+  ),
+  // A voice note: a microphone on its stand.
+  mic: (
+    <>
+      <rect x="9" y="3.5" width="6" height="11" rx="3" />
+      <path d="M6 11.5a6 6 0 0 0 12 0M12 17.5v3" />
+    </>
+  ),
+  // Grip: two columns of three points, for a row that can be dragged.
+  grip: (
+    <>
+      <circle cx="9" cy="6.5" r="1.25" />
+      <circle cx="15" cy="6.5" r="1.25" />
+      <circle cx="9" cy="12" r="1.25" />
+      <circle cx="15" cy="12" r="1.25" />
+      <circle cx="9" cy="17.5" r="1.25" />
+      <circle cx="15" cy="17.5" r="1.25" />
+    </>
+  ),
+  // Capsule: a supplement, tilted, its two halves parted by a line.
+  capsule: (
+    <g transform="rotate(-40 12 12)">
+      <rect x="4" y="8.25" width="16" height="7.5" rx="3.75" />
+      <path d="M12 8.25v7.5" />
+    </g>
+  ),
+  // More: three points in a row, for a practice's details.
+  more: (
+    <>
+      <circle cx="6" cy="12" r="1.25" />
+      <circle cx="12" cy="12" r="1.25" />
+      <circle cx="18" cy="12" r="1.25" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type UiGlyphName = keyof typeof UI;

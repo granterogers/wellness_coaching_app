@@ -1,32 +1,22 @@
 /**
- * The atom mark and "Grant Rogers" wordmark, as in the website header (granterogers/wellness_coaching,
- * Header.astro). The mark is the logo drawn in currentColor, so it follows the theme's accent.
+ * Grant's logo (the meditating figure in the atom's orbits) and the "Grant Rogers Wellness"
+ * wordmark, as in the website header (granterogers/wellness_coaching, Header.astro). The logo is
+ * public/brand/logo.svg drawn as a CSS mask, so it is never in the JavaScript bundle, the service
+ * worker keeps it for offline use, and its colour is the `--color-logo` token. It is decoration:
+ * the wordmark beside it, or the screen's own heading, names the page.
  */
 export function BrandMark({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 64 64" className={className} aria-hidden="true" focusable="false">
-      <g fill="none" stroke="currentColor" strokeLinecap="round">
-        <ellipse
-          cx="32"
-          cy="32"
-          rx="27"
-          ry="11"
-          transform="rotate(-28 32 32)"
-          strokeWidth="3.4"
-          strokeDasharray="118 14"
-        />
-        <path d="M32 8 c-7 6 7 10 0 16 c-7 6 7 10 0 16 c-7 6 7 10 0 16" strokeWidth="4.2" />
-      </g>
-      <circle cx="53" cy="20.6" r="4.6" fill="currentColor" />
-    </svg>
-  );
+  return <span className={className ? `logo ${className}` : 'logo'} aria-hidden="true" />;
 }
 
+/** The logo and the name. On narrow screens "Wellness" sits under "Grant Rogers", small and set wide. */
 export function Brand() {
   return (
     <div className="brand">
       <BrandMark className="brand-mark" />
-      <span className="brand-wordmark">Grant Rogers</span>
+      <span className="brand-wordmark">
+        <span>Grant Rogers</span> <span className="brand-sub">Wellness</span>
+      </span>
     </div>
   );
 }

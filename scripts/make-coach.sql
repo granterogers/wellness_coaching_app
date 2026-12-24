@@ -1,6 +1,8 @@
 -- Make one existing Auth user the coach (brief §5). Run once per project in the Supabase SQL
--- editor, after creating the user in Authentication → Users. Change the email on the line marked
--- below. Then sign in and enrol TOTP: every coach view requires it.
+-- editor, the same day as creating the user in Authentication → Users (the daily retention job
+-- deletes a sign-in account with no profile after a week). Change the email on the line marked
+-- below. Then open /coach, sign in with the emailed code and set up an authenticator app (scan the
+-- QR code): every coach view requires that second step (AAL2).
 do $$
 declare
   coach_email constant text := 'coach@example.com'; -- ← your email

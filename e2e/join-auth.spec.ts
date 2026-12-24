@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { BACKEND, blockBackend, fakeSession, signIn, TEST_USER_ID } from './session';
+import { BACKEND, blockBackend, fakeSession, signIn, TEST_USER_ID, routeTodayReads } from './session';
 
 // /join against routed Supabase answers (brief §5): the screen is the same whatever the server says
 // about an email, a refused code reads calmly, an unreachable server says so, and a good code
@@ -42,6 +42,7 @@ test.describe('signed-out and signed-in routing @core', () => {
 
   test('a signed-in client who opens /join goes to Today', async ({ page }) => {
     const attempted = await blockBackend(page);
+    await routeTodayReads(page);
     await signIn(page);
     await page.goto('/join');
     await expect(page).toHaveURL(/\/today$/);
@@ -51,6 +52,7 @@ test.describe('signed-out and signed-in routing @core', () => {
 
   test('an app start retries activation until the link is accepted, then stops', async ({ page }) => {
     const attempted = await blockBackend(page);
+    await routeTodayReads(page);
     const rpcCalls: string[] = [];
     let linkStatus = 'invited';
     await page.route(`${BACKEND}/rest/v1/rpc/activate_my_membership`, async (route) => {
@@ -175,6 +177,87 @@ test.describe('checking the code @core', () => {
     await expect(page.getByRole('alert')).toHaveText(
       'We couldn’t connect. Check your connection and try again.',
     );
+  });
+
+  test('offline on the code step keeps the code and never marks it invalid', async ({ page }) => {
+    await page.route(`${BACKEND}/auth/v1/verify*`, (route) => route.abort('internetdisconnected'));
+    await sendCodeTo(page, 'ana@example.com');
+    const code = page.getByRole('textbox', { name: '6-digit code' });
+    await code.fill('123456');
+    const shown = page.getByRole('alert').filter({ hasText: /\S/ });
+    await expect(shown).toHaveText('We couldn’t connect. Check your connection and try again.');
+    await expect(code).toHaveAccessibleDescription(/We couldn’t connect/);
+    await expect(code).not.toHaveAttribute('aria-invalid', 'true');
+    await expect(code).toHaveValue('123456');
+    // Typing again clears the message.
+    await code.press('Backspace');
+    await expect(shown).toHaveCount(0);
+  });
+
+  test('a resend that cannot connect says so without marking the code invalid', async ({ page }) => {
+    await page.clock.install();
+    await sendCodeTo(page, 'ana@example.com');
+    await page.route(`${BACKEND}/auth/v1/otp*`, (route) => route.abort('internetdisconnected'));
+    await page.clock.runFor(61_000);
+    await page.getByRole('button', { name: 'Send a new code' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toHaveText(
+      'We couldn’t connect. Check your connection and try again.',
+    );
+    await expect(page.getByRole('textbox', { name: '6-digit code' })).not.toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    await expect(page.getByRole('status')).toHaveText('');
+  });
+
+  test('an offline resend after a wrong code reports the connection, not the old code', async ({ page }) => {
+    await page.clock.install();
+    await page.route(
+      `${BACKEND}/auth/v1/verify*`,
+      json(403, { code: 'otp_expired', msg: 'Token has expired or is invalid' }),
+    );
+    await sendCodeTo(page, 'ana@example.com');
+    const code = page.getByRole('textbox', { name: '6-digit code' });
+    await code.fill('000000');
+    const shown = page.getByRole('alert').filter({ hasText: /\S/ });
+    await expect(shown).toHaveText(/That code didn’t work/);
+    let release: () => void = () => {};
+    const held = new Promise<void>((r) => {
+      release = r;
+    });
+    await page.route(`${BACKEND}/auth/v1/otp*`, async (route) => {
+      await held;
+      await route.abort('internetdisconnected');
+    });
+    await page.clock.runFor(61_000);
+    const resend = page.getByRole('button', { name: 'Send a new code' });
+    await resend.click();
+    // While the request is out, the old message is gone, so the answer is announced as new.
+    await expect(shown).toHaveCount(0);
+    release();
+    await expect(shown).toHaveText('We couldn’t connect. Check your connection and try again.');
+    await expect(code).not.toHaveAttribute('aria-invalid', 'true');
+  });
+
+  test('a second offline resend empties the message first, so it is announced again', async ({ page }) => {
+    await page.clock.install();
+    await sendCodeTo(page, 'ana@example.com');
+    // Each resend is held until released, so the empty state in between can be seen.
+    const held: (() => void)[] = [];
+    await page.route(`${BACKEND}/auth/v1/otp*`, async (route) => {
+      await new Promise<void>((r) => held.push(r));
+      await route.abort('internetdisconnected');
+    });
+    await page.clock.runFor(61_000);
+    const shown = page.getByRole('alert').filter({ hasText: /\S/ });
+    const resend = page.getByRole('button', { name: 'Send a new code' });
+    for (let i = 0; i < 2; i++) {
+      await resend.click();
+      await expect.poll(() => held.length).toBe(i + 1);
+      await expect(shown).toHaveCount(0);
+      held[i]?.();
+      await expect(shown).toHaveText('We couldn’t connect. Check your connection and try again.');
+    }
   });
 
   test('a good code signs in, activates the membership and lands on Today', async ({ page }) => {

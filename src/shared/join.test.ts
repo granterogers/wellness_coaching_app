@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import {
+  afterSignIn,
   CODE_LENGTH,
   emailFromHash,
   isCompleteCode,
@@ -118,6 +119,25 @@ describe('resendRemaining', () => {
         expect(r2).toBeLessThanOrEqual(r1);
         expect(r1).toBeGreaterThanOrEqual(0);
         expect(r1).toBeLessThanOrEqual(60);
+      }),
+    );
+  });
+});
+
+describe('afterSignIn', () => {
+  it('returns to the coach area only for next=coach', () => {
+    expect(afterSignIn('?next=coach')).toBe('/coach');
+    expect(afterSignIn('next=coach')).toBe('/coach');
+    expect(afterSignIn('')).toBe('/today');
+    expect(afterSignIn('?next=today')).toBe('/today');
+    expect(afterSignIn('?next=https://example.com')).toBe('/today');
+    expect(afterSignIn('?next=/coach')).toBe('/today');
+  });
+
+  it('never returns anything but the two app paths', () => {
+    fc.assert(
+      fc.property(fc.string(), (search) => {
+        expect(['/coach', '/today']).toContain(afterSignIn(search));
       }),
     );
   });

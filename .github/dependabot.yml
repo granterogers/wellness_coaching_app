@@ -1,7 +1,21 @@
-# npm only. Actions are bumped by hand in each phase's protected batch PR: their bumps touch the
-# protected workflows, which need the coach's label (docs/DECISIONS.md, "Security scanning").
+# npm, and the third-party actions pinned to commits (DECISIONS, CodeQL). GitHub's own actions stay on
+# major tags and are bumped by hand: the protected workflows use them, and a bump there needs the
+# coach's label (DECISIONS, "Security scanning"). None of the allowed actions is in a protected file.
 version: 2
 updates:
+  - package-ecosystem: github-actions
+    directories: [/, /.github/actions/setup]
+    schedule: { interval: monthly }
+    open-pull-requests-limit: 2
+    rebase-strategy: disabled
+    allow:
+      - dependency-name: pnpm/action-setup
+      - dependency-name: denoland/setup-deno
+      - dependency-name: googleapis/release-please-action
+    groups:
+      pinned-actions:
+        patterns: ['*']
+    commit-message: { prefix: 'ci(deps)' }
   - package-ecosystem: npm
     directory: /
     # Monthly, grouped and at most two PRs: each one runs the full lane once before merging.

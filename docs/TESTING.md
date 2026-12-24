@@ -25,7 +25,11 @@
 - Platform limits are declared, not skipped: a test tagged `@chromium-only` does not run on the
   WebKit project because Playwright's WebKit build cannot run service workers. Each tag is listed
   here:
-  - `@chromium-only`: service worker registration/control, offline reload.
+  - `@chromium-only`: service worker registration/control, offline reload; a screen whose code failed
+    to load opening after Try again (WebKit keeps a module that failed to load for the life of the
+    page, even across a reload, so there the error stays until the app is reopened; checked against a
+    real server on 2026-12-22, not only Playwright's routing).; emulating `prefers-reduced-transparency`
+    and forced colours (only Chromium's DevTools protocol can; `e2e/depth.spec.ts`).
 
 ## test-integrity
 
@@ -42,6 +46,114 @@ quarantined test. Changing the protected files themselves needs the coach (label
 the repository owner applied them outside the Claude GitHub App (verified via the API); see
 `docs/SETUP.md` for the coach's steps.
 
+## Heavy lane
+
+`heavy.yml` runs weekly and on demand; it is callable, so the release run can call it once the deploy
+jobs land. It runs Stryker on `src/shared` (`pnpm test:mutation`, which breaks below
+`mutation.minScore`) and k6 against local Supabase (`load/today.js` over `load/fixture.sql`). The
+90-day simulation is fast enough for the full lane: `supabase/tests/053_simulation_90d.sql` and
+`src/shared/simulation.test.ts` (DECISIONS 2026-12-22). The heavy lane's k6 run covers:
+
+- 500 clients with four weeks of history, under ten coaches;
+- 50 roster refreshes;
+- a spike of 200 doubled ticks within 10 seconds.
+
+See DECISIONS 2026-12-22. Locally, after `pnpm db:start`, with [k6](https://grafana.com/docs/k6/latest/set-up/install-k6/)
+installed:
+
+```bash
+psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -q -f load/fixture.sql
+```
+
+```bash
+eval "$(pnpm exec supabase status -o env | grep -E '^(ANON_KEY|JWT_SECRET|API_URL)=' | sed 's/^/export SUPABASE_/')"
+```
+
+```bash
+SUPABASE_URL=$SUPABASE_API_URL LOAD_DAY=$(TZ=Europe/London date +%F) pnpm test:load
+```
+
+`LOAD_MINUTES` shortens the run for a quick look. The clients and roster then arrive 10 / `LOAD_MINUTES`
+times faster than the real pace. The fixture stays until `pnpm db:reset`. 030 is slow with it
+loaded, so reset before `pnpm db:test`.
+
+## RLS fuzzing
+
+`supabase/tests/030_rls_fuzz.sql` checks zero cross-client access from every side, over the seeded
+data plus fixtures: a second coach with their own client and a link with Ana that ended in 2025 (with
+rows and sessions from then), a coach with no clients who withdrew an invite, a client with no rows, published programmes under a withdrawn invite and a deleted link, an ended link
+(with a reminders change after it ended), a paused link and withdrawn consent. Actors: every client at both AALs, a token whose account is
+gone, both coaches at AAL1 and AAL2, the coach with no clients and anon. What each may see or write
+comes from an oracle in the test, written from the rules in `ARCHITECTURE.md`, not from the policies:
+link states, consent (and which kinds an ended link's coach reads), an ended link's window, and clients writing health data only while coaching is
+open and with consent.
+
+- Reads are exhaustive: every actor reads every relation; nothing outside the oracle comes back.
+- Writes: three seeded random rounds of actor × relation × update/delete/insert on rows the actor
+  may not write (their own included, when the oracle says no), plus every coach on every programme,
+  item and practice.
+- Forged inserts: rows an actor builds, valid for the guards, naming another client or their parents,
+  or the actor's own id against someone else's tick or item.
+- Blind writes: `UPDATE`/`DELETE` with no `WHERE`, so no column is read and only the write policies
+  decide (a keyed write also passes the select policies, which would hide a write-only mistake).
+  Nobody touches more rows than the oracle lets them write.
+- RPCs: the read RPCs say nothing about a client to anyone not coaching them, and `export_my_data`
+  names nobody else; each write RPC (status, rest allowance, game settings, health seen, voice note
+  heard, voice note to play, tick, programme item revised or ended, programme started) is tried by
+  every actor on every client and must succeed exactly when the oracle says so.
+- Controls: clients and the coach read their own rows through the same queries; owners and the coach
+  write through the same statements (the list of writes that go only through an RPC, or are
+  append-only, is pinned); allowed forged rows land; every refusal is a permission, constraint or
+  guard error.
+- Figures: the roster's counts and `progress_days` (rest days flagged, feelings and notes counted)
+  are compared, for every reader allowed to call them, with the rows the oracle lets that reader see.
+- Lists are checked against the database (every `public` relation and RPC the API roles can reach,
+  every storage bucket), so a new one fails the test until it is fuzzed or listed.
+
+Supplements (DECISIONS 2026-12-23) are rows of the tables above, so the fuzz covers them as it
+does practices; its fixtures add a supplement in an ended link's programme with a tick, the read RPCs
+include `supplement_days` (nothing about a client to anyone not coaching them, and `taken` null when
+the oracle says the reader may not see logs), and the roster's last active time leaves supplement
+ticks out. `056_supplements.sql` covers their own rules: the shapes, the editor RPC's amount, ticks
+only `done` and without feedback, every figure leaving them out, and `supplement_days` for every
+reader, plus export and deletion.
+
+Guard triggers run before the insert policies, so where a guard reads through the caller's own RLS
+(ticks, feedback) it refuses a forged row before the policy is reached: a policy regression there is
+caught only if the guard regresses too. Planted mistakes (2026-12-16, sessions 2026-12-21): 39, of
+which 35 fail the test. The other four are the two guarded inserts above, a practices policy change
+that the programme policies still contain, and a sessions update policy whose `USING` drops the
+open-link test, which its `WITH CHECK` still holds.
+
+## Live e2e (ticks against the real back end)
+
+Most e2e tests route the Supabase calls they expect. `e2e/live/` instead runs the built app against
+local Supabase (brief §19.5): a double tap, two devices, offline ticks then reconnecting, and a flaky
+network (30% of back-end calls failing on a fixed sequence, half before reaching the server and half
+after it committed, plus offline toggles and a reload) each end with exactly one completion per
+practice. The database keeps one tick per practice and day whatever arrives, so the tests also
+check the devices: one write id per tick, the stored tick is that write, and no answer was refused.
+
+- They add their own client (`e2e/live/fixture.sql`: three practices due every day, Europe/London)
+  as postgres, sign a real local session for it with the local JWT secret, send the local anon key
+  with each request, and clear its ticks before each test, so they run one worker at a time.
+- The service worker is blocked so every request is visible to the test.
+- They run only with `E2E_LIVE=1` (projects `live-chromium` and `live-webkit`; the other projects
+  ignore `e2e/live/`), in the `e2e-live` job of the full lane.
+
+Locally (after `pnpm db:start` and `pnpm build:e2e`; stop any `vite preview` left from another
+checkout first, as Playwright reuses a running one):
+
+```bash
+eval "$(pnpm exec supabase status -o env | grep -E '^(ANON_KEY|JWT_SECRET|SERVICE_ROLE_KEY|DB_URL)=' | sed 's/^/export SUPABASE_/')"
+```
+
+```bash
+E2E_LIVE=1 pnpm exec playwright test --project=live-chromium
+```
+
+The fixture client stays in the local database until `pnpm db:reset`; reset before `pnpm db:test`.
+
 ## Concurrency checks (manual)
 
 pgTAP runs in one session, so races are checked by hand with two `psql` sessions against local
@@ -55,6 +167,65 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
 - two screening versions based on the same version: one lands, the other fails with PT409.
 - `invite_client` vs `invite_client` for the same person (2026-12-15): the second waits for the
   first's lock, then returns the same `invited_at`, so both emails carry one idempotency key.
+- `set_game_settings` vs ending the link (2026-12-18): the ending waits for the settings write, and
+  the link keeps the settings just written (`ended_*`).
+- `start_programme` vs ending the link (2026-12-21), with a live programme to end: a start first
+  makes the ending wait for its link lock, and the ending then ends the programme just started; an
+  ending first makes the start wait, then refuses it (42501) and the draft stays a draft. The start
+  locks the link before the live programme, in `set_client_status`'s order, so neither deadlocks.
+- `revise_programme_item` vs itself on one started item (2026-12-21): the second waits for the row
+  lock, then sees the version already stopping tomorrow and fails with 23514.
+- `start_programme` vs itself, two drafts of one client (2026-12-21): the second waits, then fails
+  on the one-live-programme index (23505).
+- moving a live programme's start vs `revise_programme_item` on one of its started items
+  (2026-12-21): a revise first makes the move wait for the item's lock, and the move then sees the
+  new version and fails with 23514 (under way); a move first makes the revise wait, and it then
+  adds its version from tomorrow, joined to the one it replaces, the move's shift already applied
+  to the practices not started.
+- adding a session still to come vs ending the link (2026-12-21): every coach write to a session
+  or session note share-locks the open link, so a session first makes the ending wait, and the
+  ending then cancels it; an ending first makes the session wait, then refuses it (42501, "coaching with this client
+  isn't open").
+- adding a session vs the client deleting their account (2026-12-21): the session's write locks
+  the client's profile before the link, in the deletion's order, so one waits for the other and
+  neither deadlocks (40P01).
+- `calendly_apply` (a new booking) vs ending the link (2026-12-21): a booking first makes the ending
+  wait for its link lock, and the ending then cancels it; an ending first makes the booking wait, and
+  it is then unmatched (no session). The same with a reschedule (a new booking naming a stored one):
+  the ending waits, then cancels the new one; the old one stays superseded.
+- `calendly_apply` vs the client deleting their account (2026-12-21), for a new booking, a reschedule
+  of a stored one, a booking already unmatched now matched, the same with the link held by a third
+  session, an unmatched booking (no link), and a booking naming the client only by id: a booking
+  first makes the deletion wait for its account lock, and the deletion then forgets it (its invitee
+  URI kept, no session or unmatched row left); a deletion first makes the booking wait, and it is
+  then ignored and forgotten, so the next sync ignores it too. The same for a stored reschedule sent
+  again (it locks its sessions' accounts first): a delivery first makes the deletion wait, a deletion
+  first leaves it ignored. No deadlock in any.
+- `calendly_apply` vs itself, both halves of a reschedule at once (2026-12-21): the new booking (naming
+  the old) and the old one's cancellation (naming the new) lock the two sessions in one order, so the
+  second waits for the first, then changes nothing; the old one ends superseded and the new one
+  points at it, no deadlock.
+- `claim_reminders` vs itself at the same instant (2026-12-21): the second waits about as long as
+  the first's transaction stays open, then claims nothing; the log holds one row.
+- `claim_session_reminders` vs itself (2026-12-22), a session 23½ hours away: the second waits about
+  as long as the first's transaction stays open, then claims nothing; the log holds one row per person.
+- `claim_retention` vs itself (2026-12-22), a reminder due: the second waits about as long as the
+  first's transaction stays open, then claims nothing; one claim row.
+- `retention_delete` vs `invite_client` for the same person (2026-12-22, rls-auditor): a deletion
+  first makes the invite wait, which then fails on the profile's foreign key (the coach's retry goes
+  through as a new person); an invite first makes the deletion wait, which then returns false and the
+  invite stays.
+- `lock_open_link` vs a deletion holding the client's profile (2026-12-22): the coach waits for the
+  profile and holds no link while it waits (`pgrowlocks` shows none), then takes the link once the
+  deletion lets go, so a programme or session written during an account deletion can't deadlock.
+  An UPDATE of a live programme, a session or a note still locks its row before the profile
+  (Postgres locks the row before the trigger runs): with a deletion that held the profile first, one
+  of the two fails with 40P01 (reproduced by the rls-auditor). Today's deletions remove the auth user
+  in one statement, so that window is tiny.
+- `revise_programme_item` vs itself on one started supplement item (2026-12-23; it now takes the
+  amount in each language, its locks in the same order): Ana's vitamin D revised to two new amounts
+  at once, the first holding its transaction open for 5 s: the second waited about 4 s for the row
+  lock, then saw the version already stopping tomorrow and failed with 23514; one new version.
 - `invite_client` (resend) vs the client's first sign-in (2026-12-15): the sign-in waits for the
   resend, then activates; a resend after that returns `active`.
 
@@ -158,3 +329,7 @@ when either is empty.
   points the app at a placeholder back end (`http://127.0.0.1:54321`, the same as CI's build step);
   tests route the Supabase calls they expect and abort the rest (`e2e/session.ts`).
 - Database: `pnpm db:start && pnpm db:reset && pnpm db:test`.
+- Edge Function integration tests: after `pnpm db:reset`, apply
+  `supabase/functions/tests/retention_fixture.sql` with psql (two people past retention; the test
+  deletes one), serve the functions with `--env-file supabase/functions/test.env`, then
+  `deno test --allow-net --allow-env tests/` in `supabase/functions`.

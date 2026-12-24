@@ -6,28 +6,22 @@ import { TextField } from '@/ui/TextField';
 import { CodeInput } from '@/ui/CodeInput';
 import { UiGlyph, type UiGlyphName } from '@/ui/Glyph';
 import { Brand } from '@/ui/Brand';
+import { HeroOrbit } from '@/ui/HeroOrbit';
 import {
+  afterSignIn,
   CODE_LENGTH,
   emailFromHash,
   isPlausibleEmail,
-  joinPlatform,
   normaliseEmail,
   RESEND_COOLDOWN_S,
   resendRemaining,
-  type JoinPlatform,
 } from '@/shared/join';
 import { sendCode, verifyCode } from '@/adapters/auth';
+import { takeEndedFlag } from '@/adapters/session-end';
+import { takeDeletedFlag } from './me/deleteAccount';
+import { detectPlatform } from './platform';
 
 type Step = 'install' | 'email' | 'code';
-
-function detectPlatform(): JoinPlatform {
-  const nav = navigator as Navigator & { standalone?: boolean };
-  return joinPlatform({
-    userAgent: nav.userAgent,
-    maxTouchPoints: nav.maxTouchPoints,
-    standalone: nav.standalone === true || matchMedia('(display-mode: standalone)').matches,
-  });
-}
 
 /** Ticks once a second until `until` (a timestamp) has passed, then stops. */
 function useNow(until: number | null) {
@@ -51,13 +45,22 @@ function useNow(until: number | null) {
 export function Join() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [step, setStep] = useState<Step>(() => (detectPlatform() === 'ios-browser' ? 'install' : 'email'));
+  // The coach signs in on a computer, and comes here from /coach: no install guide for them.
+  const next = afterSignIn(location.search);
+  // Straight after deleting an account on this device (Me): say it's done, before anything else.
+  const [deleted] = useState(takeDeletedFlag);
+  const [ended] = useState(takeEndedFlag);
+  const [step, setStep] = useState<Step>(() =>
+    !deleted && !ended && next === '/today' && detectPlatform() === 'ios-browser' ? 'install' : 'email',
+  );
   const [email, setEmail] = useState(() => emailFromHash(location.hash) ?? '');
   const [emailError, setEmailError] = useState<string>();
   // Not an error in the address, so it never marks the field invalid.
   const [emailNotice, setEmailNotice] = useState<string>();
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState<string>();
+  // Offline on the code step: not a fault in the code, so it never marks the code invalid.
+  const [codeNotice, setCodeNotice] = useState<string>();
   const [sending, setSending] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const busy = sending || verifying;
@@ -77,6 +80,9 @@ export function Join() {
 
   function goToEmail() {
     setResent(false);
+    // Messages about the last try don't carry over to a later visit to the code step.
+    setCodeError(undefined);
+    setCodeNotice(undefined);
     focusEmailNext.current = true;
     setStep('email');
   }
@@ -87,6 +93,13 @@ export function Join() {
       focusEmailNext.current = false;
       emailRef.current?.focus();
     }
+  }, [step]);
+
+  // The code boxes set digits in Plex Mono, which nothing earlier on /join uses: fetch it while the
+  // email is typed, so the first digit doesn't arrive in the fallback face and then swap.
+  useEffect(() => {
+    if (step !== 'email' || !('fonts' in document)) return;
+    document.fonts.load('400 1em "IBM Plex Mono"', '0123456789').catch(() => undefined);
   }, [step]);
 
   // Focus the email field once its error has rendered, so the alert and the field are read together.
@@ -102,14 +115,19 @@ export function Join() {
   async function requestCode({ resend }: { resend: boolean }) {
     const address = normaliseEmail(email);
     setSending(true);
-    // Empty the live region first, so a second "New code sent." is a change and gets announced.
+    // Empty the live regions first, so a second "New code sent." or offline message is a change and
+    // gets announced; and an earlier "code didn't work" never hides what this resend reports.
     setResent(false);
+    if (resend) {
+      setCodeError(undefined);
+      setCodeNotice(undefined);
+    }
     // Same outcome whatever the server says, so nobody can find out who is a client (brief §5);
     // only a request that never left the device is reported, and nothing is pretended sent.
     const result = await sendCode(address);
     setSending(false);
     if (result === 'offline') {
-      if (resend) setCodeError(t('join.offline'));
+      if (resend) setCodeNotice(t('join.offline'));
       else setEmailNotice(t('join.offline'));
       return;
     }
@@ -117,6 +135,7 @@ export function Join() {
     setSentFor(address);
     setCode('');
     setCodeError(undefined);
+    setCodeNotice(undefined);
     if (resend) {
       setResends((n) => n + 1);
       setTimeout(() => {
@@ -153,20 +172,24 @@ export function Join() {
     verifyingRef.current = true;
     setVerifying(true);
     setCodeError(undefined);
+    setCodeNotice(undefined);
     const result = await verifyCode(normaliseEmail(email), value).catch(() => 'invalid' as const);
     verifyingRef.current = false;
     setVerifying(false);
     if (result === 'ok') {
-      void navigate('/today', { replace: true });
+      void navigate(next, { replace: true });
     } else {
-      // Offline isn't a hint about who is a client, so it gets its own, more useful message.
+      // Offline isn't a hint about who is a client, so it gets its own, more useful message, and
+      // it says nothing about the code, so the code stays as typed and is not marked invalid.
       setResent(false);
-      setCodeError(t(result === 'offline' ? 'join.offline' : 'join.codeInvalid'));
+      if (result === 'offline') setCodeNotice(t('join.offline'));
+      else setCodeError(t('join.codeInvalid'));
     }
   }
 
   return (
     <main className="screen join">
+      <HeroOrbit />
       <Brand />
       {step === 'install' && (
         <section className="join-step" aria-labelledby="join-install-title">
@@ -199,10 +222,28 @@ export function Join() {
           <h1 id="join-email-title" className="text-title font-display">
             {t('join.title')}
           </h1>
+          {deleted && (
+            <p id="join-deleted" className="text-muted" role="status">
+              {t('join.deleted')}
+            </p>
+          )}
+          {ended && !deleted && (
+            <p id="join-ended" className="text-muted" role="status">
+              {t('join.ended')}
+            </p>
+          )}
           <p>{t('join.emailTitle')}</p>
           <TextField
             ref={emailRef}
-            aria-describedby={emailNotice ? 'join-email-notice' : undefined}
+            aria-describedby={
+              [
+                deleted && 'join-deleted',
+                ended && !deleted && 'join-ended',
+                emailNotice && 'join-email-notice',
+              ]
+                .filter(Boolean)
+                .join(' ') || undefined
+            }
             label={t('join.emailLabel')}
             hint={t('join.emailHint')}
             error={emailError}
@@ -256,10 +297,12 @@ export function Join() {
             onChange={(c) => {
               setCode(c);
               setCodeError(undefined);
+              setCodeNotice(undefined);
               setResent(false);
             }}
             onComplete={(c) => void submitCode(c)}
             error={codeError}
+            notice={codeNotice}
             hint={t('join.sent')}
             busy={verifying}
             focusOnMount

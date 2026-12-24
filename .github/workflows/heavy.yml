@@ -1,0 +1,128 @@
+# Heavy lane (brief §19.2 layers 10 and 12, §19.5): mutation testing on src/shared and the k6 load
+# test against local Supabase, weekly and on demand; callable, so the release run can call it before
+# deploying once the deploy jobs land. The 90-day simulation (layer 11) is fast enough for the other
+# lanes: supabase/tests/053_simulation_90d.sql with the full lane's pgTAP, src/shared/simulation.test.ts
+# with the unit tests (fast lane too); the
+# dependency audit and the history secret scan (layer 13) run in security.yml on the same day.
+name: heavy
+
+on:
+  schedule:
+    - cron: '41 3 * * 1'
+  workflow_dispatch:
+  workflow_call:
+    secrets:
+      BILLING_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  # A release's call never shares a queue with the weekly or a manual run (which could cancel it).
+  group: heavy-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  mutation:
+    name: mutation (Stryker, src/shared)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Minutes this month
+        uses: ./.github/actions/minutes
+        with:
+          token: ${{ secrets.BILLING_TOKEN }}
+          owner: ${{ github.repository_owner }}
+      - name: Stryker (breaks below quality/thresholds.json mutation.minScore)
+        run: pnpm test:mutation
+      - name: Summary
+        if: always()
+        run: |
+          node -e '
+            const fs = require("fs");
+            if (!fs.existsSync("reports/mutation/mutation.json")) process.exit(0);
+            const r = JSON.parse(fs.readFileSync("reports/mutation/mutation.json", "utf8"));
+            const rows = [];
+            let killed = 0, valid = 0;
+            for (const [file, f] of Object.entries(r.files)) {
+              let k = 0, v = 0;
+              for (const m of f.mutants) {
+                if (m.status === "CompileError" || m.status === "RuntimeError" || m.status === "Ignored") continue;
+                v++;
+                if (m.status === "Killed" || m.status === "Timeout") k++;
+              }
+              killed += k; valid += v;
+              rows.push(`| ${file} | ${v ? (100 * k / v).toFixed(1) : "–"} |`);
+            }
+            const out = [`### Mutation score ${(100 * killed / valid).toFixed(2)}%`, "", "| File | Score |", "| --- | --- |", ...rows.sort()];
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, out.join("\n") + "\n");
+          '
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mutation-report
+          path: reports/mutation
+          retention-days: 14
+          if-no-files-found: ignore
+
+  load:
+    name: load (k6 against local Supabase)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Start local Supabase
+        run: pnpm db:start
+      - name: Load fixture and local keys
+        run: |
+          # Local development values only (from the local stack), masked anyway.
+          status=$(pnpm exec supabase status -o env)
+          for name in ANON_KEY JWT_SECRET API_URL DB_URL; do
+            value=$(printf '%s\n' "$status" | sed -n "s/^$name=\"\{0,1\}\([^\"]*\)\"\{0,1\}\$/\1/p")
+            [ -n "$value" ] || { echo "no local $name"; exit 1; }
+            [ "$name" = API_URL ] || echo "::add-mask::$value"
+            echo "SUPABASE_$name=$value" >> "$GITHUB_ENV"
+          done
+          db=$(printf '%s\n' "$status" | sed -n 's/^DB_URL="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p')
+          psql "$db" -v ON_ERROR_STOP=1 -q -f load/fixture.sql
+          echo "LOAD_DAY=$(TZ=Europe/London date +%F)" >> "$GITHUB_ENV"
+      - name: Install k6 (pinned release, checksum from its published list)
+        run: |
+          version=v1.4.2
+          sum=c827501f510265db9c3313e4164d2585a97c7a3485ed440b93f7b1cfe6facd28
+          curl -fsSL -o "$RUNNER_TEMP/k6.tgz" \
+            "https://github.com/grafana/k6/releases/download/$version/k6-$version-linux-amd64.tar.gz"
+          echo "$sum  $RUNNER_TEMP/k6.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/k6.tgz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/k6-$version-linux-amd64" >> "$GITHUB_PATH"
+      - name: k6 (thresholds from quality/thresholds.json)
+        run: |
+          k6 run --summary-export=k6-summary.json load/today.js 2>&1 | tee k6-summary.txt
+        env:
+          SUPABASE_URL: ${{ env.SUPABASE_API_URL }}
+      - name: Summary
+        if: always()
+        run: |
+          [ -f k6-summary.txt ] || exit 0
+          { echo '### Load test (k6)'; echo '```'; sed -n '/THRESHOLDS/,$p' k6-summary.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: k6-summary
+          path: |
+            k6-summary.json
+            k6-summary.txt
+          retention-days: 14
+          if-no-files-found: ignore

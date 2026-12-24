@@ -10,7 +10,7 @@ src/
   shared/     pure domain logic: dates/time zones, cadence, consistency, rest days, flags
   ui/         design-system components (orbit, glyphs, controls) shared by client and coach
   adapters/   platform seams (haptics, push, recording, storage) — web now, Capacitor later
-  i18n/       react-i18next, en.json + es.json (parity enforced)
+  i18n/       react-i18next, en.json + es.json (parity enforced); coach strings in src/coach/locales
   styles/     tokens.css (only place for raw values) + app.css (Tailwind v4)
   sw.ts       Workbox service worker (injectManifest)
 ```
@@ -32,26 +32,83 @@ src/
 - Auth: email OTP (6 digits, 600 s), sign-ups disabled, invite-only. Coach requires TOTP; coach
   policies require `(auth.jwt()->>'aal') = 'aal2'`.
 - Edge Functions: `invite-client` (Postgres decides via `invite_client` with the coach's JWT;
-  service key only for creating the sign-in account), `delete-account`, `send-reminders`, `session-reminders`,
-  `calendly-webhook` (HMAC), `sync-calendly`, `ics` (hashed token).
+  service key only for creating the sign-in account, and for counting usage), `delete-account`, `send-reminders` (cron secret; every 15 minutes, Postgres claims what's due through
+  `claim_reminders`, logging each before it is sent),
+  `session-reminders` (cron secret; every 15 minutes, Postgres claims each session's 24-hour and 1-hour reminders through `claim_session_reminders`, logging each before it is sent: the client by email and, with Gentle reminders on, push; the coach by push),
+  `calendly-webhook` (HMAC over the raw body with our signing key; Postgres applies each booking through
+  `calendly_apply`), `sync-calendly` (cron secret; every 30 minutes, the coach's Calendly token, the next
+  60 days, the webhook subscription kept alive, and the bookings the app cancelled, or a deleted account's still to come, cancelled in Calendly), `ics` (no JWT: the client's calendar feed by its token, of which Postgres keeps only the SHA-256;
+  the service key only for `calendar_feed`), `purge-voice-notes` (cron
+  secret; voice notes after a withdrawn consent), `retention` (cron secret; daily, Postgres claims the
+  export reminders through `claim_retention` and each is confirmed once Resend accepted it; the
+  service key removes a departing account's voice-note files, then `retention_delete` deletes the
+  account under a lock; 12 months after coaching ends, the account goes 30 days after a confirmed
+  reminder), `voice-note-url` (Postgres names the file via
+  `voice_note_to_play` with the coach's JWT; service key only to sign it, ≤ 600 s, and to count usage). The coach has
+  no direct read on voice-note files. Every function counts its calls (and its emails:
+  invite-client, session-reminders, retention) through `note_usage` for the coach's usage panel (`usage_summary`, coach at AAL2).
 - pg_cron + pg_net drive scheduled functions; the shared secret lives in Vault.
+- Realtime: one private broadcast topic per coach, `roster:<coach id>`, carrying an empty pulse from
+  triggers when something the coach may read changes (a session too, on its own coach's topic, while
+  its link isn't deleted); the roster, its next sessions and an open client's sessions refetch
+  through RLS.
+- Push (brief §9): `push_subscriptions` (one row per browser, endpoints limited to the browsers'
+  push services) and `notification_log` (one row per person, kind, local date and session, written
+  before a reminder goes out). The API roles reach neither table: the signed-in user saves or forgets
+  their own browser through `save_push_subscription` / `forget_push_subscription` (saving an endpoint
+  another account saved hands it over; ten devices each); server code reads them as the service role.
+  Signing out forgets the browser. The service worker shows a push (classic or declarative fields) and
+  opens a same-origin page on a tap.
 - Storage: private `voice-notes` bucket, `{client_id}/{uuid}.{ext}`; signed URLs ≤10 min.
 
 ## Hosting and delivery
 
 - Cloudflare Pages (direct upload only, never Git-connected) at `app.grantrogerswellness.com`.
+  The build writes `dist/_headers` (`scripts/headers.ts`): a strict CSP naming the build's Supabase
+  project, security headers, and caching per path.
 - PR previews: `wrangler pages deploy dist --branch=pr-<n>` against the **staging** project.
-- Releases: release-please → same run re-runs full + heavy lanes → staging migrate + smoke →
-  prod migrate → functions → Pages production → smoke → rollback on failure.
+- Releases: release-please → same run re-runs full + heavy lanes → `deploy.yml` for staging, then
+  production: backup (prod), migrations, secrets, Auth, functions, Pages, smoke → Pages rollback on
+  failure (`docs/RELEASE.md`).
 
 ## RLS model (summary; detail lands with the Phase 3/4 migrations)
 
-- Clients: full access to their own rows except coach-only tables.
-- Coach: linked clients by status — invited or withdrawn (profile + status only), active, paused,
-  ended (read-only until retention). Writes programmes, items, practices, sessions, notes.
+- Clients: full access to their own rows except coach-only tables. Programmes, their items and
+  practices are the coach's: a client reads their published ones only from a coach they have or had
+  (invited, active, paused or ended; not a withdrawn invite's, nor a deleted link's).
+- Coach: linked clients by status — invited or withdrawn (profile + status only; withdrawn only
+  while no other coach has the person), active, paused, ended (read-only until retention, and no health data recorded after the link ended (`ended_at`, fixed when it ends); of the client's consents and settings, only the health-data and voice-note consents (whenever made) and the game settings kept on the link as it ended; a client who deletes their account takes it all with them). Writes programmes, items, practices, sessions and private notes (`coach_notes`: read only by the coach who wrote them, written while the link is open).
+- Sessions (`sessions`): the coach's diary, not health data (consent doesn't hide them). The client
+  reads their own; the coach reads theirs while they have the person (not a withdrawn invite), adds
+  and changes manual ones while the link is open, and marks a Calendly booking completed (anything
+  else about it changes in Calendly, through the sync). Never deleted: cancelled, completed, or
+  superseded by a reschedule (`rescheduled_from`). Ending a link or withdrawing or deleting an
+  invite cancels the sessions still to come (a coach's session still to come share-locks the open
+  link, so an ending can't slip past it); a deleted link's sessions leave that coach's sight for
+  good (`link_deleted_at`). One private note per session (`session_notes`), coach only, like
+  `coach_notes`, and gone with the link.
 - Link lifecycle: invited → active (the client's first sign-in, `activate_my_membership`) ⇄ paused
   → ended; invited → withdrawn (coach). Dates follow the status (constraints): invites carry none,
   accepted links a local start date, only ended links an end date. `set_client_status` locks the
   link row first, so concurrent changes serialise.
+- Supplements (DECISIONS 2026-12-23): a `practices` row of type `supplement` (`amount_en` /
+  `amount_es`, no length) in the coach's library, a `programme_items` row with the client's amounts and a time such
+  as `before_bed`, and a tick in `completions` (only `done`, never feedback). So they take the
+  programme, tick, consent, link-lifecycle, export, deletion and retention rules as they are, with no
+  new table or policy. `app.due_items_core` leaves them out, so they never reach the orbit, Week's
+  rings, consistency, progress days, points, the roster's figures, flags or the daily reminder's
+  count; consistency's practised days and the roster's last active time skip their ticks too. They are
+  read through `supplement_days` (security invoker, at most 31 days), which says `taken` only to a
+  reader who sees the client's logs (the client; their coach with health-data consent, within an
+  ended link's window), and null otherwise, or on a day logging was closed all day.
 - Column-level writes (e.g. voice note heard) go through RPCs.
+- Programme edits that take more than one row go through RPCs that run as the coach (policies and
+  guards decide): `revise_programme_item` (in place until it starts, then a new version from the
+  day after the latest date on earth), `end_programme_item`, and `start_programme` (ends the live
+  one). A programme goes live only under a share lock on its open link, so it can't race the
+  link ending. Moving the start of a programme that hasn't started shifts its practices not
+  started by as many days (`programmes_move_items`).
 - Withdrawn health-data consent hides the client's data from coach views and pauses logging.
+- Clients write health data (consent grants, screenings, and every later client-written health
+  table and storage policy) only while coaching is open: `app.i_am_linked()` (invited, active or
+  paused). Ended clients are read-only.

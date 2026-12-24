@@ -13,6 +13,9 @@ export default tseslint.config(
       'playwright-report',
       'test-results',
       'artifacts',
+      '.stryker-tmp/**',
+      'reports/**',
+      '.shots',
       'supabase/functions/**',
     ],
   },
@@ -42,6 +45,11 @@ export default tseslint.config(
     extends: [tseslint.configs.disableTypeChecked],
     languageOptions: { sourceType: 'commonjs' },
     rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
+  {
+    // ES module tool configs outside the TypeScript projects (Stryker loads stryker.config.mjs).
+    files: ['**/*.mjs'],
+    extends: [tseslint.configs.disableTypeChecked],
   },
   {
     files: ['src/**/*.{ts,tsx}'],

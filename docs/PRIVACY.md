@@ -1,0 +1,252 @@
+# Privacy and data protection
+
+Brief §15. This is a working draft for the coach. It is not legal advice: the coach is the
+controller and decides what goes out. Square brackets mark what only the coach can fill in. Platform
+facts were checked on 2026-12-22 (sources at the end); check them again before go-live.
+
+## 1. Record of processing (UK GDPR Article 30)
+
+**Controller:** [the coach's trading name], [postal address], [contact address for privacy
+requests]. A sole trader; no DPO is needed (no large-scale processing of special-category data).
+
+| What                                                                                                                     | Whose                                                                               | Why                                     | Lawful basis (Art. 6)                                                                | Special category (Art. 9)                                                                                                                                        | Where it lives                                                                                                                | How long                                                                                                                                                                                                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Name, email (in Supabase Auth), language, time zone, reminder time                                                       | Clients, and people invited who never accept (the coach types their name and email) | An account; reminders in their language | Contract (6(1)(b)); for an invite, steps before a contract                           | —                                                                                                                                                                | Supabase (London)                                                                                                             | See "Retention" below                                                                                                                                                                                                                                                                                             |
+| Sign-in records: Auth's audit log (email, IP address, time), Supabase API and function logs (IP addresses)               | Everyone who signs in                                                               | Security                                | Legitimate interests (6(1)(f))                                                       | —                                                                                                                                                                | Supabase (London)                                                                                                             | Platform logs: 1 day on the free plan. The database copy of Auth's audit log is to be turned off at go-live (PROGRESS), as it would outlive a deleted account                                                                                                                                                     |
+| Health screening (injury, condition, pregnancy, free text)                                                               | Clients                                                                             | Keep practices safe                     | Contract                                                                             | Explicit consent (9(2)(a)), versioned                                                                                                                            | Supabase (London)                                                                                                             | Each version kept (a new answer adds one); see "Retention"                                                                                                                                                                                                                                                        |
+| Practices logged, supplements ticked as taken, how they felt, notes, weekly reflections, rest days                       | Clients                                                                             | Coaching                                | Contract                                                                             | Explicit consent (health data)                                                                                                                                   | Supabase (London)                                                                                                             | Withdrawing consent hides them from the coach and pauses logging; see "Retention"                                                                                                                                                                                                                                 |
+| Voice notes (audio files)                                                                                                | Clients                                                                             | Coaching                                | Contract                                                                             | Explicit consent (voice notes, separate)                                                                                                                         | Supabase Storage (London)                                                                                                     | Deleted within 24 hours of withdrawing that consent; see "Retention"                                                                                                                                                                                                                                              |
+| Programmes, practices and supplements (name, amount, when) the coach assigns, the coach's mark that a screening was read | Clients                                                                             | Coaching                                | Contract                                                                             | A programme can reveal health (its title, what it avoids): the health-data consent. They stay visible to the coach after a withdrawal (§4)                       | Supabase (London)                                                                                                             | See "Retention"                                                                                                                                                                                                                                                                                                   |
+| Settings (rest allowance, theme, streak and points settings)                                                             | Clients                                                                             | The app's features                      | Contract                                                                             | —                                                                                                                                                                | Supabase (London)                                                                                                             | See "Retention"                                                                                                                                                                                                                                                                                                   |
+| Consent records (kind, version, given, withdrawn)                                                                        | Clients                                                                             | Proof of consent (Art. 7(1))            | Legal obligation (6(1)(c))                                                           | —                                                                                                                                                                | Supabase (London)                                                                                                             | As the account                                                                                                                                                                                                                                                                                                    |
+| Coach's notes (on a client, on a session)                                                                                | Clients                                                                             | Coaching                                | Legitimate interests                                                                 | May hold health details: the health-data consent. They stay readable to the coach after a withdrawal, so the coach adds no health details to them after one (§4) | Supabase (London)                                                                                                             | Deleted with the client's account, when the coach deletes the link, or by retention                                                                                                                                                                                                                               |
+| Sessions (times, status, meeting link)                                                                                   | Clients                                                                             | Scheduling                              | Contract                                                                             | —                                                                                                                                                                | Supabase (London)                                                                                                             | See "Retention"                                                                                                                                                                                                                                                                                                   |
+| Calendly bookings: the name and email the app pre-fills, an internal client id (in the booking link), times              | Clients and anyone booking with the coach's link                                    | Booking; matching a booking to a client | Contract; legitimate interests for someone not yet a client                          | —                                                                                                                                                                | Calendly (USA); Supabase (London)                                                                                             | Calendly: the coach's account, under the coach's control. Supabase: unmatched bookings until matched or 7 days after the booking ends; a deleted client's booking ids (pseudonymous) kept so the next sync ignores them, and cancels in Calendly the bookings still to come, until a week after each booking ends |
+| Push subscriptions (browser endpoint and keys)                                                                           | Clients and the coach                                                               | Reminders                               | Consent: the browser's own permission prompt, then the Gentle reminders switch in Me | —                                                                                                                                                                | Supabase (London)                                                                                                             | Until switched off, signed out, ten newer devices, or the push service says it's gone                                                                                                                                                                                                                             |
+| Reminder log (who, which reminder, which day)                                                                            | Clients and the coach                                                               | Send each reminder once                 | Contract                                                                             | —                                                                                                                                                                | Supabase (London)                                                                                                             | 14 days (daily reminders), 30 days (session reminders)                                                                                                                                                                                                                                                            |
+| Calendar feed token (only its SHA-256 is stored)                                                                         | Clients                                                                             | Sessions in their calendar app          | Contract                                                                             | —                                                                                                                                                                | Supabase (London)                                                                                                             | Until the client turns the feed off or deletes the account                                                                                                                                                                                                                                                        |
+| Retention reminders sent (who, when)                                                                                     | Clients                                                                             | Delete only after a confirmed reminder  | Legal obligation                                                                     | —                                                                                                                                                                | Supabase (London)                                                                                                             | Until the account goes                                                                                                                                                                                                                                                                                            |
+| Emails (address, subject and body of invites, one-time codes, session reminders, retention reminders)                    | Clients                                                                             | Sign-in, invites, reminders             | Contract                                                                             | — (no health data in any email)                                                                                                                                  | Resend (USA)                                                                                                                  | Resend's own logs                                                                                                                                                                                                                                                                                                 |
+| On the client's devices: the app's cache of their data, unsent ticks, unsent voice recordings, settings flags            | Clients                                                                             | Working offline                         | Contract                                                                             | The same health data, on the client's own device                                                                                                                 | The browser's storage (IndexedDB, localStorage)                                                                               | Until the client signs out on that device or clears the browser. A deletion clears the device it's made on; other devices keep their copy until then                                                                                                                                                              |
+| Encrypted backups: the database nightly, voice notes weekly (from go-live; `docs/RESTORE.md`)                            | Everyone in the database                                                            | Recovery                                | Legitimate interests                                                                 | The same data, encrypted with age to a key only the coach holds                                                                                                  | GitHub Actions artifacts (USA); plaintext only on GitHub's runner while it's encrypted, or during the monthly drill (minutes) | 14 days. A voice note withdrawn or an account deleted lives on in the backups until they expire. A restore would undo deletions and withdrawals made since the backup, so every health-data consent is withdrawn after one and clients are asked to repeat any deletion (`docs/RESTORE.md`)                       |
+
+**Retention.** A client's data goes when they delete their account (straight away, from the app), or
+automatically about 12 months after coaching ends: the daily job emails an export reminder, and
+deletes the account no sooner than 30 days after that email was accepted. A withdrawn invite goes 12
+months after it was sent, a deleted invite after a week, and a sign-in account that never got a
+profile after a week. Coaching that is still open (invited, active or paused) never expires, so the
+coach ends coaching with clients who stop (§4).
+
+Not collected: analytics, advertising identifiers, location, contacts. No cookies: the sign-in
+session lives in the browser's storage. Nothing about clients goes into the app's logs.
+
+## 2. Processors
+
+| Processor          | What it does                                                                   | Personal data it sees                                                                                                                                                                                                                                                        | Where                                                                     | DPA                                                                                                     | Transfer mechanism                                     |
+| ------------------ | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Supabase           | Database, sign-in, file storage, server functions                              | All of §1                                                                                                                                                                                                                                                                    | London (AWS eu-west-2); support and sub-processors may reach from the USA | Supabase DPA. Signing a copy: request it from Supabase (a PandaDoc link); check the free plan qualifies | UK IDTA / Addendum to the EU SCCs in its DPA           |
+| Cloudflare         | Serves the app's files                                                         | Visitors' IP addresses and request details in its edge logs; no client data (the app talks to Supabase directly)                                                                                                                                                             | Global edge                                                               | Cloudflare's DPA, part of its self-serve terms                                                          | Data Privacy Framework (UK Extension) and SCCs         |
+| Resend             | Sends email                                                                    | Recipient address and each email's content (invites, one-time codes, session reminders, retention reminders)                                                                                                                                                                 | **USA**, whatever sending region is chosen                                | Pre-signed DPA for every account                                                                        | Data Privacy Framework (UK Extension) and SCCs         |
+| Calendly           | Booking (the coach's Standard plan)                                            | The name and email the app pre-fills (and anything the person types), an internal client id in the booking link, times; the app also cancels bookings through its API                                                                                                        | USA                                                                       | Calendly DPA (updated 2026-06-01); a signed copy on request                                             | Data Privacy Framework, then SCCs with the UK Addendum |
+| GitHub (Microsoft) | Runs the backups (from go-live) and stores the encrypted artifacts for 14 days | Its runners hold the plaintext dump while it's encrypted and during the monthly restore drill (minutes), and the production credentials as secrets; the stored artifacts are ciphertext. The repository is public, so any signed-in GitHub user can download that ciphertext | USA                                                                       | GitHub's DPA (in its customer terms)                                                                    | Data Privacy Framework (UK Extension) and SCCs         |
+
+**Not processors in practice.** The browsers' push services (Apple, Google, Mozilla, Microsoft) carry
+reminders end to end encrypted (Web Push): they see an endpoint and ciphertext, never the text.
+The coach's own email and calendar providers receive what the coach forwards or subscribes to.
+
+## 3. DPIA (data protection impact assessment)
+
+The ICO expects one for health data. This follows the ICO's template headings.
+
+**Need.** Health data, about people who may be vulnerable (an injury, pregnancy), tracked day by
+day: two of the EDPB's criteria, and good practice for health data at any scale.
+
+**Nature.** Collected from the client in the app (and voice recordings), from Calendly bookings, and
+written by the coach. Kept in Supabase London. Reached by the client, and by their coach as
+`docs/ARCHITECTURE.md` (RLS model) sets out: health data only while the health-data consent stands;
+an ended client's data read-only until retention; invited and withdrawn people's profile and status
+only; sessions, programmes and the coach's own notes whatever the consent. Enforced in the database
+(row-level security, tested exhaustively: `supabase/tests/030_rls_fuzz.sql`). The coach signs in with a one-time code and an
+authenticator app (two factors); clients with a one-time code.
+
+**Scope.** One coach, tens of clients, UK and Spanish-speaking clients. Health data is brief and
+self-reported: how a practice felt (five moods), short notes, a three-question screening.
+
+**Context.** Clients are adults who chose coaching and were invited. They expect the coach to see
+what they log. Some may be vulnerable (an injury, pregnancy). The app is not a medical device and
+says so.
+
+**Purposes.** To coach: adapt practices, notice someone struggling, keep practices safe.
+
+**Consultation.** [The coach: ask two or three clients to read the privacy notice and the consent
+screen, and note what they said.]
+
+**Necessity and proportionality.** Minimal fields; free text optional; voice notes separately
+optional; no analytics; export (ZIP with voice notes) and deletion in Me, tested end to end;
+retention automatic once coaching ends (about 12 months, a reminder at least 30 days before); consent
+withdrawn as easily as given, from Me.
+
+**Risks and measures.**
+
+| Risk                                                               | Likelihood / severity | Measures                                                                                                                                                                                     | Residual |
+| ------------------------------------------------------------------ | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| One client sees another's data                                     | Remote / severe       | RLS on every table, deny by default; pgTAP and fuzz tests across every actor; reviewed on every database change                                                                              | Low      |
+| The coach's account is taken over                                  | Possible / severe     | Two factors required for every coach read (AAL2 in the database); 2FA on every provider account (checklist)                                                                                  | Low      |
+| A former coach keeps seeing a client                               | Remote / moderate     | Links end; an ended coach sees only what the rules allow, read-only, until retention                                                                                                         | Low      |
+| Data kept too long                                                 | Possible / moderate   | Daily retention job; voice notes purged within 24 hours of withdrawal; backups expire after 14 days; the coach ends coaching with clients who stop                                           | Low      |
+| Transfer to the USA (Resend, Calendly, GitHub)                     | Certain / low         | Emails and bookings hold no health data (the coach adds no health questions in Calendly); backups encrypted before upload; DPF and SCCs                                                      | Low      |
+| Leak through logs or error reports                                 | Remote / moderate     | No third-party analytics or error tracking; the app's logs carry no client data; backup errors print no client data                                                                          | Low      |
+| Loss of data                                                       | Remote / moderate     | Nightly encrypted backups from go-live; a restore drill on every full test run (test data), and monthly from production into a throwaway database on the runner                              | Low      |
+| Backups exposed (public artifacts; the private key lost or stolen) | Remote / severe       | age encryption (X25519, ChaCha20-Poly1305); the key only with the coach, kept offline too; secrets limited to `main` (SETUP step 9); the coach restores on their own computer; 14-day expiry | Low      |
+| A client relies on the app instead of a doctor                     | Possible / moderate   | The disclaimer before starting; screening flags shown to the coach                                                                                                                           | Low      |
+
+**Sign-off.** [The coach: name, date, and "approved"; review yearly or when anything above changes.]
+
+## 4. The coach's checklist
+
+- [ ] **ICO data protection fee.** Pay at <https://ico.org.uk/fee> (tier 1, £52 a year; £5 off by
+      Direct Debit, as of 2026). Processing health data for coaching isn't exempt.
+- [ ] **Two-factor sign-in on every account:** GitHub, Supabase, Cloudflare, Resend, Calendly, the
+      domain registrar, the email account all of these send resets to, and the password manager.
+- [ ] **Processor terms.** Keep a copy (PDF) of each DPA in §2. Ask Supabase for the signed copy.
+- [ ] **EU representative (Article 27 EU GDPR).** Needed only if the coach offers coaching to people
+      in the EU (for example clients in Spain) without an establishment there, and the processing isn't
+      occasional. Health data at any scale makes the "occasional and low risk" exemption hard to rely
+      on. Options: take advice, or appoint a representative service (it costs money: ask before
+      committing, rule 7), or coach only people in the UK. Clients outside the EU and UK (Latin
+      America) bring their own local laws; take advice if that grows.
+- [ ] **The privacy notice** (§5): fill in the brackets, publish it on grantrogerswellness.com, and
+      link it from the invite email and the consent screen.
+- [ ] **The DPIA** (§3): consultation and sign-off.
+- [ ] **A breach plan.** If client data leaks: within 72 hours tell the ICO (unless unlikely to harm
+      anyone) and, if the risk is high, the people affected. Keep a log of any incident, reported or
+      not.
+- [ ] **Requests from clients.** Export, deletion and consent are self-serve in Me. The export
+      covers what the client logged; it doesn't hold the coach's notes about them, their sign-in
+      email or device records. A client asking for everything gets those from the coach (Claude can
+      write the query). Any request gets an answer within one month.
+- [ ] **End coaching with clients who stop.** Open coaching never expires, so retention starts only
+      once the coach ends it.
+- [ ] **Notes and programmes after a withdrawal.** The coach's notes and programmes stay visible
+      after a client withdraws health consent: add no health details to them after that.
+- [ ] **Calendly.** Add no booking questions that invite health details, and keep Calendly's own
+      data retention in step with the app's (Calendly → Settings).
+
+## 5. Privacy notice
+
+For the coach to review. The app's consent screen is consistent with it, in brief.
+
+### English
+
+**Your privacy with GR Wellness**
+
+I'm [Grant Rogers], a wellness coach, and I'm responsible for your information ("controller").
+Contact me at [privacy contact address].
+
+**What I collect, and why.** Your name and email address, to give you an account and send your
+sign-in codes. Your language, time zone and reminder time, so the app works for you. To coach you,
+with your explicit consent: your answers to the health questions before you start, the practices
+you log, the supplements you mark as taken, how they felt, your notes and reflections, and, if you choose, voice notes. When you book a
+session, Calendly receives your name and email (the app fills them in) and an internal reference.
+My own notes about our coaching.
+
+**What I don't do.** No advertising, no analytics, no selling or sharing of your information. Only
+I see your health information, and I stop seeing what you log if you withdraw your consent.
+
+**Legal basis.** Coaching you under our agreement; your explicit consent for health information and
+voice notes; keeping a record of your consent because the law asks me to.
+
+**Where it's kept.** In the UK (Supabase, London). Cloudflare delivers the app itself. A few
+services I use are based in the USA: Resend sends the app's emails, Calendly handles bookings, and
+GitHub stores encrypted backups for 14 days. Each is bound by a data processing agreement and
+approved transfer safeguards. Your health information is never in emails or bookings, and backups
+are encrypted with a key only I hold.
+
+**How long.** While our coaching lasts, and for about 12 months after it ends; you'll get an email at
+least a month before I delete your data, so you can download a copy. Voice notes are deleted within a day
+if you withdraw consent for them (encrypted backups expire within 14 days). If you delete your account, it goes from the app straight away.
+Copies elsewhere follow their own timetable: encrypted backups expire within 14 days, Resend keeps
+its record of emails sent to you, and your bookings stay in my Calendly until I remove them. When you
+delete your account, the app cancels your sessions still to come there, and Calendly emails you about
+each: usually within the hour for the next 60 days, later ones as they come into that window.
+
+**Your rights.** In the app (Me) you can download a copy of everything you've logged and delete
+your account. You can withdraw consent at any time, as easily as you gave it; logging pauses until
+you give it again. You can ask me for anything else I hold about you (my notes included), ask me to
+correct something or limit how I use it, or object to how I use it, and I'll answer within a
+month. If you're unhappy, you can complain to the
+Information Commissioner's Office (ico.org.uk) [or, in Spain, the AEPD (aepd.es)].
+
+**Not medical advice.** This is coaching, not medical treatment. If you're not sure a practice is
+right for you, check with your doctor first.
+
+Last updated: [date]. Version 2026-12 (the consent version the app records).
+
+### Español
+
+**Tu privacidad en GR Wellness**
+
+Soy [Grant Rogers], coach de bienestar, y soy responsable de tu información («responsable del
+tratamiento»). Puedes escribirme a [dirección de contacto para privacidad].
+
+**Qué recojo y por qué.** Tu nombre y tu correo, para darte una cuenta y enviarte los códigos de
+acceso. Tu idioma, tu zona horaria y la hora de tus recordatorios, para que la app funcione para ti.
+Para acompañarte, con tu consentimiento explícito: tus respuestas a las preguntas de salud antes de
+empezar, las prácticas que registras, los suplementos que marcas como tomados, cómo te sentiste, tus notas y reflexiones y, si lo eliges,
+notas de voz. Cuando reservas una sesión, Calendly recibe tu nombre y tu correo (la app los
+rellena) y una referencia interna. Mis propias notas sobre nuestro trabajo.
+
+**Lo que no hago.** Nada de publicidad ni estadísticas de uso, y no vendo ni comparto tu
+información. Solo yo veo tu información de salud, y dejo de ver lo que registras si retiras tu
+consentimiento.
+
+**Base legal.** Acompañarte según lo que acordamos; tu consentimiento explícito para la información
+de salud y las notas de voz; guardar constancia de tu consentimiento porque la ley me lo pide.
+
+**Dónde se guarda.** En el Reino Unido (Supabase, Londres). Cloudflare entrega la propia app.
+Algunos servicios que uso están en Estados Unidos: Resend envía los correos de la app, Calendly gestiona las reservas y GitHub guarda
+copias de seguridad cifradas durante 14 días. Todos están sujetos a un acuerdo de tratamiento de
+datos y a garantías de transferencia aprobadas. Tu información de salud nunca va en los correos ni
+en las reservas, y las copias se cifran con una clave que solo tengo yo.
+
+**Cuánto tiempo.** Mientras dure nuestro acompañamiento y unos 12 meses después de que termine; te
+llegará un correo al menos un mes antes de borrar tus datos, para que puedas descargar una copia. Si
+retiras el consentimiento para las notas de voz, se borran en un día (las copias de seguridad
+cifradas caducan en 14 días). Si borras tu cuenta,
+desaparece de la app al momento. Las copias en otros sitios siguen sus propios plazos: las copias de
+seguridad cifradas caducan en 14 días, Resend conserva su registro de los correos que te envió y tus
+reservas siguen en mi Calendly hasta que las quite. Cuando borras tu cuenta, la app cancela allí tus
+sesiones por venir y Calendly te avisa por correo de cada una: normalmente en menos de una hora para
+los próximos 60 días, y las posteriores cuando entran en ese plazo.
+
+**Tus derechos.** Desde la app (Yo) puedes descargar una copia de todo lo que has registrado y
+borrar tu cuenta. Puedes retirar tu consentimiento cuando quieras, tan fácilmente como lo diste; el
+registro se pausa hasta que lo vuelvas a dar. Puedes pedirme cualquier otra cosa que tenga sobre ti
+(también mis notas), pedirme que corrija algo o que limite su uso, u oponerte a cómo uso tu información, y te
+responderé en un mes. Si no estás conforme, puedes
+reclamar ante la Information Commissioner's Office (ico.org.uk) [o, en España, la AEPD (aepd.es)].
+
+**No es consejo médico.** Esto es coaching, no un tratamiento médico. Si no tienes claro que una
+práctica sea adecuada para ti, consulta antes con tu médico.
+
+Última actualización: [fecha]. Versión 2026-12 (la versión del consentimiento que guarda la app).
+
+## 6. The disclaimer
+
+Shown before the first practice (onboarding), and in the notice above. The app's copy, in
+`src/i18n/locales`:
+
+- EN: "This is coaching, not medical treatment. If you're not sure a practice is right for you, check
+  with your doctor first."
+- ES: "Esto es coaching, no un tratamiento médico. Si no tienes claro que una práctica sea adecuada
+  para ti, consulta antes con tu médico."
+
+## Sources (checked 2026-12-22)
+
+- ICO fee: <https://ico.org.uk/for-organisations/data-protection-fee/>
+- Supabase DPA: <https://supabase.com/legal/dpa>
+- Cloudflare DPA: <https://www.cloudflare.com/cloudflare-customer-dpa/>
+- Resend DPA and data location: <https://resend.com/legal/dpa>, <https://resend.com/security/gdpr>
+- Calendly DPA and transfers: <https://calendly.com/legal/data-processing-addendum>,
+  <https://calendly.com/help/data-storage-and-international-data-transfers>
+- GitHub DPA: <https://github.com/customer-terms/github-data-protection-agreement>

@@ -30,17 +30,27 @@ export function fakeSession(userId = TEST_USER_ID) {
 }
 
 /**
- * A signed-in, already activated client: what an installed app holds after the first sign-in.
- * Set `activated: false` for a client whose activation never got through.
+ * A signed-in, already activated and onboarded client: what an installed app holds after the first
+ * sign-in. Set `activated: false` for a client whose activation never got through, and
+ * `onboarded: false` for one who hasn't been through onboarding on this device.
  */
-export async function signIn(page: Page, { activated = true }: { activated?: boolean } = {}) {
+export async function signIn(
+  page: Page,
+  { activated = true, onboarded = true }: { activated?: boolean; onboarded?: boolean } = {},
+) {
   const session = fakeSession();
   await page.addInitScript(
-    ([key, value, activatedKey]) => {
+    ([key, value, activatedKey, onboardedKey]) => {
       localStorage.setItem(key, value);
       if (activatedKey) localStorage.setItem(activatedKey, '1');
+      if (onboardedKey) localStorage.setItem(onboardedKey, '1');
     },
-    [AUTH_STORAGE_KEY, JSON.stringify(session), activated ? `grw-activated:${session.user.id}` : ''] as const,
+    [
+      AUTH_STORAGE_KEY,
+      JSON.stringify(session),
+      activated ? `grw-activated:${session.user.id}` : '',
+      onboarded ? `grw-onboarded:${session.user.id}` : '',
+    ] as const,
   );
 }
 
@@ -55,4 +65,30 @@ export async function blockBackend(page: Page): Promise<string[]> {
     await route.abort('connectionrefused');
   });
   return attempted;
+}
+
+/**
+ * Answers what Today reads on load (the profile, the live programmes, what's due, the supplements and
+ * the points' history) with an empty day, and the client shell's settings reads (language, theme, consents), for tests about
+ * something else that land on Today.
+ */
+export async function routeTodayReads(page: Page): Promise<void> {
+  const answer = (body: unknown) => (route: Route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  await page.route(
+    `${BACKEND}/rest/v1/profiles*`,
+    answer({ full_name: 'Ana López', timezone: 'Europe/London' }),
+  );
+  await page.route(`${BACKEND}/rest/v1/programmes*`, answer([]));
+  await page.route(`${BACKEND}/rest/v1/rpc/todays_items`, answer([]));
+  // Today's supplements (DECISIONS 2026-12-23): none.
+  await page.route(`${BACKEND}/rest/v1/rpc/supplement_days`, answer([]));
+  await page.route(
+    `${BACKEND}/rest/v1/client_settings*`,
+    answer({ reminders_enabled: true, theme: 'system' }),
+  );
+  await page.route(`${BACKEND}/rest/v1/current_consents*`, answer([]));
+  // Today's points (src/client/points/data.ts): the weeks reflected and the days' history.
+  await page.route(`${BACKEND}/rest/v1/reflections*`, answer([]));
+  await page.route(`${BACKEND}/rest/v1/rpc/progress_days`, answer([]));
 }

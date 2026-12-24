@@ -184,3 +184,293 @@ any such line exists.
   - `.github/workflows/baselines.yml` itself follows in its own PR once this is on `main` (the
     trusted gate runs `main`'s `check.ts`). It is new there, so it lands without a second label;
     every later change needs one.
+- 2026-12-15 · `supabase/functions/_shared/invite_test.ts` (PR `claude/p3-invite-form`, reviewer
+  note on the invite form). The function's 200 reply now also carries `full_name` and `locale`, the
+  details the email used (the saved ones for someone who has signed in before), so the coach's
+  screen can say when what they typed was not applied. The one exact-match assertion on the reply
+  body gains those two fields; every other assertion is unchanged and nothing is removed.
+- 2026-12-15 · `src/adapters/auth.test.ts` (PR `claude/p3-coach-today-redirect`). The one-line
+  import of the module under test becomes a multi-line list that also imports `forgetCoach`,
+  `isKnownCoach`, `onCoachKnown` and `rememberCoach` for the new `isKnownCoach` tests. No existing
+  test or assertion changes; the file only gains tests.
+- 2026-12-15 · `e2e/delivery.spec.ts`, `e2e/join-auth.spec.ts` (PR `claude/p4-today-screen`). Today
+  now reads its data from Supabase when it opens. In delivery's "makes no request outside our own
+  origin", on `/today` only, requests to our own back end (`BACKEND`, the Supabase origin) no
+  longer count as foreign, and Today's reads are answered (`routeTodayReads`); any other origin,
+  and any back-end request from `/styleguide`, still fails the test, so the no-third-party rule
+  is still enforced. In
+  join-auth's "a signed-in client who opens /join goes to Today" and "an app start retries
+  activation…", a new `routeTodayReads(page)` line (`e2e/session.ts`) answers Today's three reads
+  with an empty day, so `attempted` stays empty and still catches any other unrouted call. The
+  join-auth import gains that name. No assertion is removed or loosened otherwise.
+- 2026-12-16 · `e2e/today.spec.ts` (PR `claude/e2e-undo-clock`). In "undo takes the tick back",
+  `page.clock.install()` moves from after the feeling sheet opens to the start of the test, as in
+  the other undo tests. Installed midway, timers already running on the real clock could fire
+  during the test: on WebKit the snackbar re-rendered under the Undo click (detached, timeout).
+  Every step and assertion is unchanged; nothing is removed or loosened.
+- 2026-12-16 · `src/shared/queue.test.ts` (PR `claude/p4-week-screen`). The queue gains a sixth
+  write kind, the weekly reflection. In the existing property test of held writes, the kind
+  generator also draws `'reflection'` (built with a mood and no text), and `about`, which names the
+  thing a write is about, gains a `week/<day>` branch for it. Every existing assertion is unchanged
+  and nothing is removed; the property now covers one more kind. New reflection tests are added.
+- 2026-12-16 · `e2e/session.ts` (PR `claude/p4-me-settings`). The client shell now reads the
+  client's settings and consents on every screen, to apply their saved language and theme.
+  `routeTodayReads` also answers those two reads (`client_settings`, `current_consents`) with
+  defaults, so tests that use it and check `attempted` still catch any other unrouted call. The
+  helper only gains two routes; no test or assertion changes.
+- 2026-12-16 · `e2e/me.spec.ts` (PR `claude/p4-delete-account`). The import line gains
+  `AUTH_STORAGE_KEY` and `fakeSession` for the new delete-account tests; no existing test or
+  assertion changes.
+- 2026-12-16 · `e2e/session.ts` and `e2e/me.spec.ts` (PR `claude/p4-onboarding`). Client screens
+  now send a client who hasn't onboarded to `/welcome`. `signIn` (and the delete-account tests' own
+  sign-in) also record the client as onboarded on the device, as an installed app holds after its
+  first sign-in, so tests about other screens land where they did; `signIn(page, { onboarded:
+false })` gives a client who hasn't been through it. No test or assertion changes.
+- 2026-12-16 · `supabase/tests/011_auth_schema_audit.sql`, `014_link_transitions.sql`,
+  `020_today.sql`, `021_week.sql` (PR `claude/p4-ended-window`). A former coach now reads only
+  health data recorded while the link was open. These fixtures ended links months ago but created
+  the ended client's screening or rest day today, which no real client could do (an ended client is
+  read-only). Each gains one line dating that row inside the link; no test or assertion changes.
+- 2026-12-16 · `playwright.config.ts` (PR `claude/p4-live-e2e`). Adds the `live-chromium` and
+  `live-webkit` projects for `e2e/live/*.spec.ts`, present only with `E2E_LIVE=1`; the existing
+  projects ignore those files and are otherwise unchanged (same devices, retries, timeouts and
+  test files). With `E2E_LIVE=1` the run uses one worker, as the live tests share one client.
+- 2026-12-16 · `src/ui/PracticeCard.test.tsx` (PR `claude/p4-live-e2e`). The import line gains
+  `DOUBLE_TAP_MS` for the new double-tap tests; no existing test or assertion changes.
+- 2026-12-16 · `e2e/today.spec.ts`, "undo takes the tick back" (PR `claude/p4-live-e2e`). Flaky on
+  WebKit under load, on main too (failed in 4 of 5 local loops of 25 runs; once in CI on this PR):
+  an installed fake clock keeps moving with real time, so a slow runner could let the 5 s undo offer
+  lapse before the tap. The clock is now paused once Today shows and stepped by hand (the sheet,
+  its closing, then 3.5 s into the offer), and resumed after the tap. Same steps and assertions;
+  315 of 315 runs pass.
+- 2026-12-16 · `supabase/tests/030_rls_fuzz.sql` (PR `claude/p5-flags`). The new
+  `coach_client_summary` view joins the fuzzed relations (its own test checks every relation is
+  fuzzed): one line in the relation table and its rule in the oracle (a coach's own links whose
+  client's profile they may see). Lines only added: also a new section 5 and two assertions (plan 21
+  → 23) checking the view's figures against the oracle for every actor. No existing assertion
+  changes.
+- 2026-12-16 · `e2e/coach.ts` (PR `claude/p5-roster`). The shared `routeCoach` helper now also
+  answers the roster's `coach_client_summary` read with no rows, as the coach home loads the roster;
+  without it the specs that check no unrouted call was made would see one. It also holds the
+  roster's realtime WebSocket open unanswered, so no coach spec reaches a real local Supabase. Lines
+  only added; tests that need rows or pulses route their own.
+- 2026-12-17 · `supabase/tests/030_rls_fuzz.sql` (PR `claude/points-db`). Two new RPCs join the
+  fuzz, as its list check requires: `progress_days` is read by every actor about every other client
+  (one more count in each read outcome, so the expected "nothing" strings gain a `0`), and
+  `set_game_settings` is tried by every actor on every client with its oracle (a coach at AAL2 on an
+  active or paused link, as for the rest allowance). Both names join the list of callable RPCs.
+  Also new (plan 23 → 26): `progress_days` figures against the oracle for every allowed reader, its
+  control, and a pin on the `client_settings` columns clients may write; the client-write oracle's
+  comment now says settings means reminders and theme. Two fixture clients' consent grants are
+  dated 18 months back (consent comes before anything recorded, and `progress_days` reads days
+  before a grant as paused); `supabase/seed.sql` does the same for the seed clients. No assertion is
+  removed or loosened.
+- 2026-12-17 · `src/shared/points.test.ts` (PR `claude/protected-streak`). The property "showing up
+  on one more day never shortens the streak" failed on a random seed (seed 127719845): the protected
+  streak spent pause days as misses came, so showing up earlier in a month could use up the pause
+  days a longer run needed later, and the best fell from 9 to 5. The rule now forgives the misses
+  that keep a run going (the longest stretch where no month has more misses than the pause days),
+  which the property and a new brute-force reference property agree on. One example assertion was written for
+  the old greedy rule: 28 Nov – 6 Dec with misses on 2, 3 and 5 December now has a current streak of
+  2 (3 and 5 December forgiven, so 4 and 6 count), not 1; its best (3) is unchanged. A new example
+  pins the counterexample's shape. No assertion is removed or loosened.
+- 2026-12-17 · `e2e/today.spec.ts` (PR `claude/today-escape-flake`). "Partly done from the
+  practice's details" failed about 2 in 30 runs under load, on main as well. Radix's dialog works out
+  whether it is the top layer during render, and it re-renders just after it mounts; an Escape sent
+  in that window is ignored by every layer. A person can't press that fast, but the tests pressed
+  Escape on the page the moment the sheet was visible. Three tests that do that now press Escape on
+  the sheet itself, which waits until the sheet has stopped moving. Same steps and assertions;
+  120 of 120 runs of a probe of the same steps pass; before, it failed several times in 120.
+- 2026-12-17 · `e2e/client-detail.spec.ts` (PR `claude/coach-points`). Client detail now reads the
+  client's streak settings, `progress_days` and the week starts of the link's reflections for its
+  points section, so `openDetail` routes `client_settings`, `progress_days` and `set_game_settings` (lines
+  only added; the first test still checks that nothing unrouted was asked). The check that the
+  detail's reflections read starts at the twelve-week window now picks that read by its columns
+  (`select=id,…`) instead of taking the last reflections read, since the points read every week's
+  start too; it asserts the same filter. Eight tests added.
+- 2026-12-17 · `supabase/tests/019_logging.sql`, `supabase/tests/024_voice_purge.sql`,
+  `supabase/tests/025_ended_link_window.sql`, `supabase/tests/030_rls_fuzz.sql`,
+  `supabase/functions/tests/voice_notes_test.ts` (PR `claude/voice-note-url`). The rule changed: the
+  coach no longer reads voice-note files straight from Storage (the `voice_notes_objects_select_coach`
+  policy goes, DECISIONS 2026-12-15); they play a note through `voice-note-url`, which signs a file
+  only once `voice_note_to_play` says they may hear it. So the checks that the coach could read a
+  file now check that they can't, and that `voice_note_to_play` gives them exactly the files they
+  could read before (019: one file, and nothing for a note not yet uploaded; 024: only the note
+  since agreeing again, not an earlier one; 025: the note from the ended link's time, not a later
+  one). 019's policy list loses the dropped policy. The fuzz oracle says no coach reads
+  `storage.objects` (a stricter rule), so its two coach controls ("may read some rows and not
+  others", "reads every relation") leave that relation out; the RPC is fuzzed with the write RPCs
+  (every actor on every client's latest note, succeeding exactly when the oracle lets them read
+  it) and joins the pinned RPC list; a dead `'storage.objects'` in the voice-note branch goes. The Storage integration test's "the coach downloads it" step
+  now checks the download is refused; `supabase/functions/tests/voice_note_url_test.ts` checks the
+  signed URL plays. `e2e/client-detail.spec.ts`: `openDetail` routes the function and the signed
+  file and returns them (one changed line); two tests added.
+- 2026-12-17 · `supabase/tests/030_rls_fuzz.sql`, `e2e/client-detail.spec.ts` (PR
+  `claude/coach-notes`). New relation `coach_notes`: the fuzz lists it (fixture notes by every coach,
+  including one from the second coach's ended time with Ana, one on a withdrawn invite and one with
+  no link), its oracle adds it to the relations clients never read (one changed line) and gives it
+  its own read rule (the writing coach, while they have the person), and adds it to the coach writes
+  allowed while the link is open (one changed line); four forged inserts are added. The blind update
+  set its column to null, which a NOT NULL column refuses before any row is judged, so a blind
+  update on such a column checked nothing; it now sets a constant for NOT NULL text columns (still
+  reading no column; two changed lines and the comment). `openDetail` routes `coach_notes` and
+  returns it (one changed line); five tests added.
+- 2026-12-17 · `e2e/client-detail.spec.ts` (PR `claude/voice-can-play`). Client detail now reads each
+  voice note's `mime_type`, to ask the browser (`canPlayType`) before offering Play, so the voice-note
+  fixtures carry one: the first is now WebM, written over several lines instead of one, and the
+  others MP4 (lines added). Same notes otherwise; every assertion unchanged. One test added.
+- 2026-12-17 · `scripts/checks/checks.test.ts` (PR `claude/coach-strings-lazy`). The import line also
+  names the new `coachKeysOutsideCoach` (one changed line); every existing test unchanged, one added.
+- 2026-12-17 · `e2e/client-detail.spec.ts` (PR `claude/coach-health`). The page and the brief now read
+  the client's screening versions, so `openDetail` routes `screenings` and `mark_health_seen` and
+  returns their state (`health`), added to its one return line (one changed line). Every existing
+  assertion unchanged; four tests added.
+- 2026-12-18 · `supabase/tests/030_rls_fuzz.sql` (PR `claude/ended-coach-consents`). The rule changed:
+  an ended link's coach reads only the health-data and voice-note consents, and not the client's
+  settings (the game settings in force are kept on the link). The oracle's one line for settings and
+  consents becomes those rules (one changed line, rules added), and a fixture adds a reminders
+  change Nuno makes after his link ends. Each old policy, put back, fails the read check.
+- 2026-12-18 · `supabase/tests/032_roster_pulse.sql` (same PR). `plan` 39 → 40 for one added test: an
+  ended link's coach hears nothing of a reminders change (one changed line).
+- 2026-12-21 · `supabase/tests/030_rls_fuzz.sql` (PR `claude/programme-rpcs`). Three new write RPCs
+  (`revise_programme_item`, `end_programme_item`, `start_programme`) are fuzzed like the others: the
+  list of write RPCs tried and the pinned list of callable RPCs each name them, and the comment
+  above the oracle describes their rules (three changed lines); the oracle's `case` gains their
+  rules before its `end` (lines added). Every existing case and assertion unchanged.
+- 2026-12-21 · `supabase/tests/018_programmes.sql` (PR `claude/programme-rpcs`). "One active programme
+  per client" now starts its second live programme tomorrow instead of today (one changed line): a
+  programme goes live only from the client's today or later, and the client's London date runs a day
+  ahead of the database's UTC date for an hour each night in summer, when the new rule would answer
+  first. The assertion (23505 from the one-live-programme index) is unchanged.
+- 2026-12-21 · `supabase/functions/tests/record_completion_test.ts` (same PR). The live programme that
+  started five days ago is made with the local service key instead of the coach's token (one changed
+  line, plus the key read and checked): the coach can no longer start a programme before the client's
+  today. Every assertion unchanged.
+- 2026-12-21 · `supabase/tests/030_rls_fuzz.sql` (PR `claude/usage-panel`). The pinned list of RPCs
+  the API roles can call gains `usage_summary` (one changed line, one added): it returns
+  project-wide figures (sizes in whole MiB) to a coach at AAL2 only, accepted with one coach
+  (DECISIONS, "Before a second coach account"), and `039_usage.sql` tests who may call it. The
+  assertion is unchanged.
+- 2026-12-21 · `e2e/points.spec.ts` (PR `claude/usage-panel`). "leaving Today before a card shows
+  keeps it for next time" was flaky on CI: it stops the clock 50 ms after the tick, and the points
+  total updates on timers, so on a slow runner the total could stay at 440 while the clock stood
+  still. The check for "450 points" now moves the stopped clock on 10 ms at a time until it shows
+  (one changed line becomes a poll), far short of the card's 700 ms wait. The assertion and the rest
+  of the test are unchanged.
+- 2026-12-21 · `supabase/tests/020_today.sql` (PR `claude/sessions-schema`). The pinned list of the
+  export's sections gains `sessions` (one changed line): Download my data now includes the client's
+  sessions (not the coach's notes on them, which `040_sessions.sql` checks). The assertion is
+  unchanged.
+- 2026-12-21 · `supabase/tests/030_rls_fuzz.sql` (PR `claude/sessions-schema`). The new `sessions`
+  and `session_notes` tables are fuzzed like `coach_notes`: the oracle's list of coach-only tables
+  and its coach-notes rule name them, and the comment above `may_write` and its list of what a
+  coach writes while coaching is open include them, and a session from a deleted link is out of
+  its coach's sight (changed and added lines in the oracle); the pinned list of writes
+  that never land gains `public.sessions delete` (a line added); the loop that tries every coach
+  write on every programme, item and practice also takes sessions and session notes (its comment and
+  relation list change: three lines). Fixtures, relations and forgeries are added. Every existing
+  case and assertion unchanged.
+- 2026-12-21 · `e2e/client-detail.spec.ts` (PR `claude/coach-sessions-ui`). The helper that opens a
+  client's page also returns the fake sessions back end it sets up (`sessions` added to its return
+  object: one changed line), for the new sessions tests. Every existing test and assertion unchanged.
+
+- 2026-12-22 · `e2e/coach-gate.spec.ts` (4 lines), `e2e/coach-routing.spec.ts` (1),
+  `e2e/roster.spec.ts` (3), `e2e/client-detail.spec.ts` (1) (PR `claude/coach-polish`). The coach
+  home's h1 is now "Clients" (it was "Coach"), and it names the roster, whose own h2 "Clients" is
+  gone; "Past clients" moves up from h3 to h2 so the headings don't skip a level. The checks look for
+  the level-1 "Clients" / "Clientes" heading and the level-2 "Past clients" instead. Where a check
+  used the roster's own heading to show the roster had rendered (`client-detail.spec.ts`, and the
+  first roster test), a new line checks the "Clients" region the title names. No lines lost.
+- 2026-12-22 · `supabase/tests/030_rls_fuzz.sql` (PR `claude/fuzz-programme-link`). The oracle's rule
+  for a client reading programmes and programme items gains the link test the rules give (from a
+  coach they have or had: not a withdrawn invite's, nor a deleted link's): two changed lines, and a
+  comment. Before, it checked only owner and not draft, so it allowed more than the policies and the
+  reads couldn't catch a policy that dropped the link test. New fixtures (C2's published programmes
+  for Sam, under the withdrawn invite, and for B0, under no link) make the difference visible: with
+  the old rule the clients' read control (B0's) fails. A new assertion checks that the coach's own
+  schedule for these clients carries none of their ticks or rest days. Every existing case and
+  assertion unchanged.
+
+- 2026-12-22 `e2e/client-detail.spec.ts` (a private note on a session): the check that "Note saved."
+  is said again as a new node now polls, like `e2e/me.spec.ts`'s. The note text shows at once
+  (optimistic) and the announcement changes only when the save returns, so the old node, with the
+  same words, could still be there (3 failures in 20 runs on main). Same assertion, no lines lost.
+
+- 2026-12-22 · `e2e/points.spec.ts` (PR `claude/bundle-split`). "a tick made offline counts at once,
+  on Today and on Me" went offline as soon as Today showed, then opened Me. Me's code is now its own
+  chunk, fetched once Today is idle; on a device the service worker keeps it, but Playwright's WebKit
+  has no service worker, so the test failed whenever the chunk hadn't arrived yet (once in CI). It now
+  waits for Me's chunk before going offline, as `e2e/route-error.spec.ts` does. Lines added only;
+  every assertion unchanged.
+
+- 2026-12-22 · `e2e/me.spec.ts` "Delete my account › asks twice, can be kept at either step, then
+  deletes and signs out" (PR `claude/delete-test-clock`). The test checks that a tap the moment the
+  last question appears is ignored (the app ignores taps within 700 ms, the end of a double tap). It
+  installed Playwright's clock but let time flow, so on a loaded machine more than 700 ms passed
+  before the tap, which then counted: 17 of 50 failed with ten workers, on main. The clock now stands
+  still from just before the last question, so the tap lands at the same instant, as the test means.
+  It then checks a tap at 690 ms is still ignored and one at 710 ms counts (the single `runFor(800)`
+  became `runFor(690)` and `runFor(20)`), and lets the clock run again for the deletion and sign-out.
+  No assertion changed or removed; lines only added.
+
+- 2026-12-23 · `e2e/calendar-feed.spec.ts` "Me: calendar feed › turning it on shows the link once,
+  to open in the calendar or copy" (PR `claude/calendar-date-test`). After a reload the test expects
+  "since 22 December 2026", but the app dates a new link by the device's clock
+  (`src/client/calendar/data.ts`), so from 23 December the test failed on main and every branch. The
+  browser's clock is now set to 22 December at the start of the test. Two lines added; no assertion
+  changed.
+
+- 2026-12-23 · `supabase/tests/030_rls_fuzz.sql` (branch `claude/supplements`, DECISIONS 2026-12-23
+  "Supplements"). The new read RPC `supplement_days` joins the fuzz, as every API-reachable RPC must:
+  it is added to the list of RPCs, to the read RPCs tried against every other client (so the expected
+  "says nothing" outcome gains one more `0`: `0 0 0 0` → `0 0 0 0 0`, `0 0 0 0 false` →
+  `0 0 0 0 0 false`), and to "a coach who no longer has the person" (with a fixture: a supplement C2
+  recommended Sam in 2025, taken once). The roster oracle's "last activity" now leaves out a supplement
+  taken, as the roster does (a supplement is not practice). Fixtures added: a supplement and a tick on
+  the deleted link's programme (B0) too, and supplements with ticks for Lucía (paused) and Nuno (ended
+  today). Two new Figures assertions compare `supplement_days`' taken days with the oracle for every
+  allowed reader (paused link, a client after the link ended, a coach within an ended link's window),
+  with a control; the plan goes from 28 to 30. Four existing lines changed in place (the plan, the two
+  RPC lists and the "no longer has the person" check, each extended), no assertion removed or
+  loosened.
+
+- 2026-12-23 · `supabase/tests/056_supplements.sql` (branch `claude/supplement-amounts`, RLS re-audit of
+  supplements, DECISIONS 2026-12-23 "Supplement amounts in both languages"). `revise_programme_item`
+  now refuses an amount in one language only (22023): taking one and filling the other from the item
+  stored a different dose per language. Test 49 ("a new amount for a supplement under way is a new
+  version") called it with only `'300 mg'`, which encoded that bug (the new version was `300 mg` /
+  `200 mg`); it now passes the Spanish amount too (`'300 mg', '300 mg'`). One line changed in place;
+  what it asserts (a new version, its id, and test 50's amount and dates) is unchanged. The one-language
+  refusal itself is tested in the new `057_supplement_amounts.sql`.
+
+- 2026-12-23 · `e2e/refused-writes.spec.ts` "Refused writes on Today › giving the health-data consent
+  again in Me opens ticks again" (branch `claude/refused-writes-race`). Flaky on main: under one CPU it
+  failed 25 of 32 runs (WebKit and Chromium). After the tick the test looked for the orbit ("1 of 1
+  practice done today") straight away, which raced two things. (1) The feeling sheet rises 150 ms after
+  a tick and, being modal, hides the page behind it from the accessibility tree (as `today.spec.ts`
+  asserts); the failure snapshots held only the dialog. (2) This file's `routeToday` answered
+  `todays_items` with the same list every time, so the reload the app makes after an accepted tick
+  brought back "not done" and the orbit rightly went back to "0 of 1". The test now waits for the
+  sheet, closes it with Escape and waits for it to go before checking the orbit, as `today.spec.ts`
+  does; and the default (accepting) answer to `record_completion` now stores the tick, so later reads
+  of `todays_items` show it, as `today.spec.ts`'s mock does. Only this test ticks with the default
+  answer; the tests that pass their own refusal are unchanged. No assertion changed or removed. After
+  the change: 32 of 32 on each project under `taskset -c 0`.
+- 2026-12-24 · `e2e/touch.spec.ts` "touch › tabs slide in from their side without getting in the way
+  of navigation or focus": the check of each tab's transition class now waits for it
+  (`expect.poll`) instead of reading it once. The test's own recorder writes the class just after the
+  transition's update resolves, so a read straight after the heading appears could see the empty
+  placeholder. Same assertion, same expected class for every step; nothing removed. (The failure in
+  release 1.0.1's Chromium run, 51478925194, was a real fault this test caught, fixed in the app:
+  DECISIONS 2026-12-24.)
+- 2026-12-24 · `scripts/configure-auth.test.ts`: the two import lines at the top now also import
+  `readFileSync` and `dirname`, for the new tests on the repository's email templates. No test or
+  assertion changed.
+- 2026-12-24 · `e2e/today.spec.ts` "an undo offer held under the pointer keeps “not done yet”
+  unsent": the fake clock now moves 30 s at a time (90 s in all, as before), each step once the
+  untick's renewed minute-long hold is stored in IndexedDB. Moving it 90 s at once could let the
+  queue judge an older stored hold (7 s, or the last renewal) against a clock already past it, and
+  send the untick (failed once locally and once on WebKit in CI). Nothing removed; same assertions.
+- 2026-12-24 · `src/coach/roster/roster.test.ts`: the import line now also imports
+  `PULSE_MAX_WAIT_MS`, for the new test that a burst of pulses that never settles still refetches.
+  No test or assertion changed.

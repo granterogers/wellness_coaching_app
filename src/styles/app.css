@@ -86,6 +86,19 @@
     min-height: 100dvh;
   }
 
+  /* The ambient light (Depth & glow): two soft glows, saffron and sage, at the top of every
+     screen, painted into the page's own background. They hold still and scroll with the page: a
+     fixed layer, or anything moving under the glass, is repainted (and the glass re-blurred) on
+     every frame of a scroll, where the page's background is painted once. */
+  body {
+    background:
+      radial-gradient(closest-side, var(--color-glow-1), transparent) calc(var(--glow-size) * -0.38)
+        calc(var(--glow-size) * -0.42) / var(--glow-size) var(--glow-size) no-repeat,
+      radial-gradient(closest-side, var(--color-glow-2), transparent) right calc(var(--glow-size) * -0.42) top
+        calc(100vh - var(--glow-size) * 0.54) / var(--glow-size) var(--glow-size) no-repeat,
+      var(--color-bg);
+  }
+
   input,
   textarea,
   select {
@@ -112,6 +125,78 @@
 }
 
 @layer components {
+  /*
+   * Checkboxes, drawn: the browser's own box is pure white on light and grey on dark. A surface box
+   * with a rule-strong outline (3:1); ticked, it fills with the accent and shows a tick, so the state
+   * is in the shape, not only the colour. Forced colours keep the system's own.
+   */
+  input[type='checkbox'] {
+    appearance: none;
+    display: inline-grid;
+    flex: none;
+    place-content: center;
+    inline-size: var(--space-6);
+    block-size: var(--space-6);
+    margin: 0;
+    border: var(--control-border) solid var(--color-rule-strong);
+    border-radius: var(--radius-check);
+    background: var(--color-surface);
+    cursor: pointer;
+    transition:
+      background-color var(--dur-quick) var(--ease-standard),
+      border-color var(--dur-quick) var(--ease-standard),
+      scale var(--press-dur) var(--press-ease);
+  }
+  input[type='checkbox']::before {
+    content: '';
+    inline-size: var(--space-4);
+    block-size: var(--space-4);
+    background: var(--color-on-accent);
+    mask: var(--icon-tick) center / contain no-repeat;
+    transform: scale(0);
+    transition: transform var(--dur-quick) var(--ease-standard);
+  }
+  input[type='checkbox']:checked {
+    border-color: var(--color-accent-fill);
+    background: var(--color-accent-fill);
+  }
+  input[type='checkbox']:checked::before {
+    transform: scale(1);
+  }
+  @media (hover: hover) {
+    input[type='checkbox']:hover:not(:disabled, :checked) {
+      border-color: var(--color-ink);
+    }
+  }
+  input[type='checkbox'][data-force='hover']:not(:checked) {
+    border-color: var(--color-ink);
+  }
+  input[type='checkbox']:active:not(:disabled),
+  input[type='checkbox'][data-force='pressed'] {
+    scale: var(--press-scale);
+  }
+  input[type='checkbox'][data-force='focus'] {
+    outline: var(--focus-ring) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+  input[type='checkbox']:disabled {
+    opacity: var(--disabled-opacity);
+    cursor: not-allowed;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    input[type='checkbox'],
+    input[type='checkbox']::before {
+      transition: opacity var(--dur-quick);
+    }
+  }
+  @media (forced-colors: active) {
+    input[type='checkbox'] {
+      appearance: auto;
+    }
+    input[type='checkbox']::before {
+      content: none;
+    }
+  }
   .sr-only {
     position: absolute;
     inline-size: var(--hairline);
@@ -123,6 +208,7 @@
 
   /* Buttons */
   .btn {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -133,12 +219,12 @@
     font-weight: 600;
     font-size: var(--text-body);
     transition:
-      transform var(--dur-instant) var(--ease-standard),
+      scale var(--press-dur) var(--press-ease),
       background-color var(--dur-quick) var(--ease-standard);
   }
   .btn:active:not(:disabled),
   .btn[data-force='pressed'] {
-    transform: scale(var(--press-scale));
+    scale: var(--press-scale);
   }
   .btn[data-force='focus'] {
     outline: var(--focus-ring) solid var(--color-focus);
@@ -154,6 +240,10 @@
   }
   .btn[aria-busy='true'] {
     opacity: var(--busy-opacity);
+  }
+  /* Transparent, not hidden: the label stays the button's accessible name. */
+  .btn[aria-busy='true'] > :not(.btn-spinner) {
+    opacity: 0;
   }
   .btn-primary {
     background: var(--color-accent-fill);
@@ -187,7 +277,11 @@
   .btn-primary[data-force='hover'] {
     filter: brightness(var(--hover-brightness));
   }
+  /* The spinner sits over the label, which keeps its space, so the button never changes width. */
   .btn-spinner {
+    position: absolute;
+    inset: 0;
+    margin: auto;
     inline-size: var(--spinner);
     block-size: var(--spinner);
     border-radius: var(--radius-pill);
@@ -215,6 +309,23 @@
     color: var(--color-ink);
     box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
   }
+  /* A select drawn like the text inputs, with the chevron from the glyph set. */
+  .field-select {
+    position: relative;
+    display: grid;
+  }
+  .field-select > select {
+    appearance: none;
+    padding-inline-end: calc(var(--space-4) + var(--glyph) + var(--space-2));
+  }
+  .field-select-glyph {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: var(--space-4);
+    margin-block: auto;
+    color: var(--color-muted);
+    pointer-events: none;
+  }
   .field-input[data-force='focus'] {
     outline: var(--focus-ring) solid var(--color-focus);
     outline-offset: var(--focus-offset);
@@ -234,6 +345,57 @@
   .field-error {
     color: var(--color-ink);
     font-weight: 600;
+  }
+  /* A list of choices, each with a line saying what it means. Native radios in a fieldset. */
+  .choice-list {
+    display: grid;
+    gap: var(--space-2);
+    min-inline-size: 0;
+    border: 0;
+    padding: 0;
+    margin: 0;
+  }
+  .choice {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-3);
+    min-block-size: var(--tap-min);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-control);
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
+    cursor: pointer;
+  }
+  .choice:has(> .choice-input:checked) {
+    background: var(--color-surface);
+    box-shadow: inset 0 0 0 var(--focus-ring) var(--color-accent);
+  }
+  .choice:has(> .choice-input:focus-visible) {
+    outline: var(--focus-ring) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+  .choice-input {
+    margin: 0;
+    margin-block-start: var(--space-1);
+    accent-color: var(--color-accent);
+    cursor: pointer;
+  }
+  /* The row draws the ring where :has() works; elsewhere the radio keeps its own. */
+  @supports selector(:has(*)) {
+    .choice-input:focus-visible {
+      outline: none;
+    }
+  }
+  .choice-text {
+    display: grid;
+    gap: var(--space-1);
+  }
+  .choice-name {
+    color: var(--color-ink);
+    font-weight: 600;
+  }
+  .choice-help {
+    color: var(--color-muted);
   }
   /* The alert region is always present (so it is announced when text arrives); empty, it leaves
      the grid, so it adds no gap and nothing below moves when an error appears. */
@@ -258,6 +420,18 @@
       padding-block-start: var(--join-top-desktop);
     }
   }
+  /* A short phone (an iPhone SE): less air at the top and between, so the form is in view. */
+  @media (max-height: 45rem) {
+    .screen {
+      padding-block-start: max(var(--space-4), env(safe-area-inset-top));
+    }
+    .join {
+      gap: var(--space-4);
+    }
+    .join .join-step {
+      padding-block: var(--space-4);
+    }
+  }
   .join > * {
     inline-size: 100%;
     max-inline-size: var(--measure);
@@ -269,10 +443,17 @@
     gap: var(--space-2);
     min-block-size: var(--tap-min);
   }
+  /* Grant's logo, public/brand/logo.svg as a mask: its colour is a token, and it costs no script. */
+  .logo {
+    display: block;
+    flex: none;
+    aspect-ratio: var(--logo-aspect);
+    background: var(--color-logo);
+    -webkit-mask: var(--logo-url) center / contain no-repeat;
+    mask: var(--logo-url) center / contain no-repeat;
+  }
   .brand-mark {
     inline-size: var(--brand-mark);
-    block-size: var(--brand-mark);
-    color: var(--color-accent);
   }
   .brand-wordmark {
     font-family: var(--font-display);
@@ -281,11 +462,99 @@
     font-weight: 500;
     letter-spacing: var(--tracking-display);
   }
+  /* "Grant Rogers" over a small, wide-set "WELLNESS", as on the website's phone header: under the
+     sign-in hero, and wherever the screen is narrow. */
+  .join .brand-wordmark {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: var(--leading-secondary);
+  }
+  .join .brand-sub {
+    font-family: var(--font-sans);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    font-weight: 500;
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  @media (max-width: 30rem) {
+    .brand-mark {
+      inline-size: var(--brand-mark-narrow);
+    }
+    .brand-wordmark {
+      display: flex;
+      flex-direction: column;
+      line-height: var(--leading-secondary);
+    }
+    .brand-sub {
+      font-family: var(--font-sans);
+      font-size: var(--text-secondary);
+      line-height: var(--leading-secondary);
+      font-weight: 500;
+      letter-spacing: var(--tracking-label);
+      text-transform: uppercase;
+      color: var(--color-muted);
+    }
+  }
   .join-step {
     display: grid;
     gap: var(--space-6);
     justify-items: start;
     animation: step-in var(--dur-quick) var(--ease-standard) both;
+  }
+  /* Onboarding: one question per screen, set like sign-in. */
+  .welcome {
+    display: grid;
+    align-content: start;
+  }
+  .welcome > * {
+    inline-size: 100%;
+    max-inline-size: var(--measure);
+    margin-inline: auto;
+  }
+  .welcome-step {
+    display: grid;
+    gap: var(--space-6);
+    justify-items: start;
+    animation: step-in var(--dur-quick) var(--ease-standard) both;
+  }
+  .welcome-step > .field,
+  .welcome-row {
+    justify-self: stretch;
+  }
+  .welcome-step h1:focus {
+    outline: none;
+  }
+  .welcome-row {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .welcome-photo {
+    display: grid;
+    place-items: center;
+    inline-size: var(--welcome-photo);
+    block-size: var(--welcome-photo);
+    border-radius: 50%;
+    background: var(--color-bg-alt);
+    color: var(--color-accent);
+  }
+  .welcome-photo-mark {
+    inline-size: 70%;
+  }
+  .welcome-details {
+    resize: vertical;
+    min-block-size: calc(3 * var(--leading-body) + 2 * var(--space-3));
+  }
+  .welcome-note {
+    padding-inline-start: var(--space-4);
+    border-inline-start: var(--hairline) solid var(--color-rule-strong);
+  }
+  .welcome-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
   }
   .join-step > .field {
     justify-self: stretch;
@@ -328,17 +597,10 @@
     overflow-wrap: anywhere;
     font-weight: 600;
   }
+  /* Rises only: text never fades (a contrast check mid-step would read it faint). */
   @keyframes step-in {
     from {
-      opacity: 0;
       translate: 0 var(--rise);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    @keyframes step-in {
-      from {
-        opacity: 0;
-      }
     }
   }
   .join-steps {
@@ -362,6 +624,1753 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
+  }
+
+  /* Coach second step: the QR code sits on light paper in both themes, so any reader can scan it. */
+  .coach-qr {
+    display: block;
+    inline-size: calc(var(--qr-size) + 2 * var(--qr-quiet));
+    block-size: calc(var(--qr-size) + 2 * var(--qr-quiet));
+    padding: var(--qr-quiet);
+    background: var(--color-qr-paper);
+    border-radius: var(--radius-control);
+  }
+  .coach-scan {
+    display: grid;
+    gap: var(--space-4);
+    justify-items: start;
+  }
+  .coach-secret {
+    display: grid;
+    gap: var(--space-1);
+  }
+  .coach-secret-value {
+    display: inline-block;
+    padding: var(--space-2) var(--space-3);
+    background: var(--color-surface);
+    border-radius: var(--radius-control);
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+  /* Numbered in mono, in the same glyph column as /join's steps. */
+  .coach-steps {
+    display: grid;
+    gap: var(--space-3);
+    counter-reset: step;
+  }
+  .coach-steps > li {
+    display: grid;
+    grid-template-columns: var(--glyph) 1fr;
+    gap: var(--space-3);
+    counter-increment: step;
+  }
+  .coach-steps > li::before {
+    content: counter(step);
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--color-muted);
+  }
+  /* Desktop: the QR code and key beside the steps, so the whole set-up fits on one screen. */
+  @media (min-width: 64rem) {
+    .join:has(.coach-enrol) {
+      padding-block-start: var(--space-12);
+    }
+    .join:has(.coach-enrol) > * {
+      max-inline-size: var(--measure-coach-gate);
+    }
+    .coach-enrol {
+      grid-template-columns: auto 1fr;
+      grid-template-areas:
+        'title title'
+        'why why'
+        'scan steps'
+        'scan code'
+        'scan submit';
+      column-gap: var(--space-12);
+      align-content: start;
+    }
+    .coach-enrol > h1 {
+      grid-area: title;
+    }
+    .coach-enrol > .coach-why {
+      grid-area: why;
+    }
+    .coach-enrol > .coach-steps {
+      grid-area: steps;
+    }
+    .coach-enrol > .coach-scan {
+      grid-area: scan;
+      align-self: start;
+    }
+    .coach-enrol > .field {
+      grid-area: code;
+    }
+    .coach-enrol > .btn {
+      grid-area: submit;
+      justify-self: start;
+    }
+  }
+  .coach-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    max-inline-size: var(--coach-max);
+    margin-inline: auto;
+    padding: var(--space-6);
+  }
+
+  .coach-main {
+    display: grid;
+    gap: var(--space-8);
+    align-content: start;
+    max-inline-size: var(--coach-max);
+    margin-inline: auto;
+    padding: 0 var(--space-6) var(--space-12);
+  }
+
+  /* Coach home: one panel per task, in a readable column on wide screens. */
+  /* The page heading takes focus on arrival for screen readers; it is not a control, so no ring. */
+  .coach-main h1[tabindex='-1']:focus-visible {
+    outline: none;
+  }
+  .coach-panel {
+    display: grid;
+    gap: var(--space-4);
+    max-inline-size: var(--measure-coach-gate);
+  }
+  .coach-panel-title {
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    font-weight: 600;
+  }
+  .invite-form {
+    display: grid;
+    gap: var(--space-6);
+    justify-items: start;
+  }
+  .invite-form > .field {
+    justify-self: stretch;
+  }
+  /* Desktop: name beside email, language beside time zone, Invite below. */
+  @media (min-width: 64rem) {
+    .invite-form {
+      grid-template-columns: 1fr 1fr;
+      column-gap: var(--space-6);
+    }
+    .invite-form > .btn {
+      grid-column: 1 / -1;
+    }
+  }
+  .invite-result {
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+  }
+  .invite-result:empty {
+    position: absolute;
+  }
+
+  /* Coach bar: the two areas, as plain links; the current one carries the weight and the line. */
+  .coach-nav {
+    display: flex;
+    gap: var(--space-6);
+    margin-inline-end: auto;
+    margin-inline-start: var(--space-8);
+  }
+  .coach-nav-link {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--tap-min);
+    color: var(--color-muted);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    text-decoration: underline;
+    text-decoration-color: transparent;
+    text-underline-offset: 0.35em;
+    border-radius: var(--radius-control);
+  }
+  /* Phones: the bar keeps the name and Sign out on one line; the areas go beneath. */
+  .coach-bar .brand-wordmark,
+  .coach-bar .btn {
+    white-space: nowrap;
+  }
+  @media (max-width: 40rem) {
+    .coach-bar {
+      flex-wrap: wrap;
+      row-gap: 0;
+    }
+    .coach-nav {
+      order: 3;
+      flex-basis: 100%;
+      margin-inline-start: 0;
+    }
+  }
+  .coach-nav-link:hover {
+    color: var(--color-ink);
+    text-decoration-color: var(--color-rule-strong);
+  }
+  .coach-nav-link[aria-current='page'] {
+    color: var(--color-ink);
+    font-weight: 600;
+    text-decoration-color: var(--color-accent);
+    text-decoration-thickness: var(--underline-current);
+  }
+
+  /* Practice library: one list per type, a reading measure wide. */
+  .library {
+    max-inline-size: var(--coach-max);
+  }
+  .library > :not(.library-head) {
+    max-inline-size: var(--measure-roster);
+  }
+  /* Bookings: the link, then the bookings to match, a reading measure wide. */
+  .bookings {
+    display: grid;
+    gap: var(--space-8);
+    align-content: start;
+  }
+  .bookings > * {
+    max-inline-size: var(--measure);
+  }
+  .bookings-head,
+  .bookings-section,
+  .bookings-form {
+    display: grid;
+    gap: var(--space-3);
+  }
+  /* Three sizes on the page: the title, body (headings set in weight) and secondary lines. */
+  .bookings-heading {
+    font-weight: 600;
+  }
+  .bookings-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  /* Calm states read as body text; only what needs action is set in weight. */
+  .bookings-state[data-state='not-found'],
+  .bookings-alert {
+    font-weight: 600;
+  }
+  /* An empty alert takes no row, so the page doesn't keep a gap for it. */
+  .bookings-alert:empty {
+    position: absolute;
+  }
+  .bookings-item[data-cancelled] .bookings-who {
+    color: var(--color-muted);
+    font-weight: 400;
+  }
+  .bookings .state {
+    padding-block: 0;
+  }
+  .bookings .state-title {
+    text-wrap: pretty;
+  }
+  .bookings-list {
+    display: grid;
+  }
+  .bookings-item {
+    display: grid;
+    gap: var(--space-1);
+    padding-block: var(--space-4);
+    border-block-end: var(--hairline) solid var(--color-rule);
+  }
+  .bookings-who {
+    font-weight: 600;
+  }
+  .bookings-email,
+  .bookings-when {
+    color: var(--color-muted);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    overflow-wrap: anywhere;
+  }
+  .bookings .skeleton {
+    padding: 0;
+    background: none;
+  }
+  /* Usage: one figure per row, read down the page. */
+  .usage > * {
+    max-inline-size: var(--measure);
+  }
+  .usage-head,
+  .usage-notes {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .usage-notes {
+    gap: var(--space-3);
+  }
+  .usage-dl {
+    display: grid;
+    gap: var(--space-6);
+  }
+  .usage-row {
+    display: grid;
+    gap: var(--space-1);
+    padding-block-end: var(--space-6);
+    border-block-end: var(--hairline) solid var(--color-rule);
+  }
+  .usage-figure {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .usage-near {
+    font-weight: 600;
+  }
+  .usage-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  /* The quiet button's text lines up with the page; the line beside it starts at the edge. */
+  .usage-foot > .btn {
+    margin-inline-start: calc(var(--space-3) * -1);
+  }
+  /* Loading: flat on the page, as the figures will be, not a card. */
+  .usage .skeleton {
+    padding: 0;
+    background: none;
+  }
+  .library-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    max-inline-size: var(--measure-roster);
+  }
+  .library-new {
+    text-decoration: none;
+  }
+  .library-head-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+  /* Out of sight while its form is open, but still in the layout, so the heading never moves. */
+  .library-head-action[data-away] {
+    visibility: hidden;
+  }
+  .library-intro {
+    margin-block-start: calc(-1 * var(--space-6));
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  /* The title and, under it, a message from the page the coach came from; its line is kept, so
+     the message arriving moves nothing. */
+  .coach-head {
+    display: grid;
+    gap: var(--space-2);
+  }
+  /* The coach home's title sits with the roster it names. */
+  .coach-home-roster {
+    display: grid;
+    gap: var(--space-4);
+  }
+  /* The bar's last button: its text, not its padding, ends at the content's edge. */
+  .coach-bar > .btn:last-child {
+    margin-inline-end: calc(-1 * var(--space-3));
+  }
+  .coach-head > [role='status'] {
+    min-block-size: var(--leading-secondary);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  /* Its line is kept, so the notice arriving moves nothing. */
+  .library-notice {
+    min-block-size: var(--leading-secondary);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .library-group,
+  .library-archived {
+    display: grid;
+    gap: var(--space-2);
+  }
+  /* The disclosure is a control: accent and underlined, unlike the type headings. */
+  .library-archived > summary {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    min-block-size: var(--tap-min);
+    inline-size: fit-content;
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    cursor: pointer;
+    border-radius: var(--radius-control);
+  }
+  .library-archived > summary::-webkit-details-marker {
+    display: none;
+  }
+  /* Archived practices keep their type's shape but not its fill. */
+  .library-archived .library-tint {
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
+  }
+  .library-list {
+    display: grid;
+    border-block-start: var(--hairline) solid var(--color-rule);
+  }
+  .library-row {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: var(--space-4);
+    padding-block: var(--space-3);
+    border-block-end: var(--hairline) solid var(--color-rule);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .library-tint {
+    display: grid;
+    place-items: center;
+    inline-size: var(--space-12);
+    block-size: var(--space-12);
+    border-radius: var(--radius-control);
+    color: var(--color-ink);
+  }
+  .library-names {
+    display: grid;
+    min-inline-size: 0;
+  }
+  .library-title {
+    justify-self: start;
+    color: var(--color-ink);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: var(--color-rule-strong);
+    text-underline-offset: 0.2em;
+    overflow-wrap: anywhere;
+    border-radius: var(--radius-control);
+  }
+  .library-title:hover {
+    text-decoration-color: var(--color-accent);
+  }
+  .library-facts {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+  }
+  .library-template {
+    color: var(--color-muted);
+  }
+  .library-facts .roster-data {
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-label);
+  }
+
+  /* Practice editor: the two languages side by side on desktop. */
+  .library-editor {
+    max-inline-size: var(--coach-max);
+  }
+  .library-editor > * {
+    max-inline-size: var(--measure-roster);
+  }
+  .library-form {
+    display: grid;
+    gap: var(--space-6);
+    align-items: start;
+  }
+  .library-form .field-input[inputmode='numeric'] {
+    max-inline-size: var(--field-number-max);
+  }
+  /* Locked type and length: one look, read in full ink, plainly not for editing. */
+  .library-form .field-input:is([readonly], :disabled) {
+    opacity: 1;
+    color: var(--color-ink);
+    /* The page's own colour: sunk into it in both themes (dark bg-alt is the surface). */
+    background: var(--color-bg);
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-rule);
+  }
+  .library-form .field-select:has(:disabled) .field-select-glyph {
+    display: none;
+  }
+  /* The language's name heads its two fields, apart from their labels. */
+  .library-language > legend {
+    inline-size: 100%;
+    margin-block-end: var(--space-2);
+    padding-block-end: var(--space-2);
+    border-block-end: var(--hairline) solid var(--color-rule);
+  }
+  .library-language {
+    display: grid;
+    gap: var(--space-4);
+    min-inline-size: 0;
+  }
+  .library-instructions {
+    resize: vertical;
+  }
+  .library-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4);
+  }
+  /* Shared states sit at the page's start, in its sizes. */
+  .library .state,
+  .library-editor .state,
+  .usage .state,
+  .bookings .state {
+    justify-items: start;
+    text-align: start;
+    padding-inline: 0;
+  }
+  .library .state-title,
+  .library-editor .state-title,
+  .usage .state-title,
+  .bookings .state-title {
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    letter-spacing: normal;
+    font-weight: 600;
+  }
+  .library .state-body,
+  .usage .state-body,
+  .bookings .state-body {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .library-lifecycle [role='group'] {
+    flex-basis: 100%;
+  }
+  .library-lifecycle {
+    display: grid;
+    gap: var(--space-2);
+    padding-block-start: var(--space-6);
+    border-block-start: var(--hairline) solid var(--color-rule);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  @media (min-width: 64rem) {
+    .library-form {
+      grid-template-columns: 1fr 1fr;
+      column-gap: var(--space-8);
+    }
+    .library-wide {
+      grid-column: 1 / -1;
+    }
+  }
+
+  /* Programme editor: each programme a band of rows in the client's order. Three type sizes: the
+     page title, body for names, secondary for the rest. */
+  .programme {
+    max-inline-size: var(--coach-max);
+  }
+  .programme > * {
+    max-inline-size: var(--measure-roster);
+  }
+  /* The title and its status line read as one block: the reserved line sits just under it. */
+  .programme-header {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .programme-said {
+    min-block-size: var(--leading-secondary);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .programme-section {
+    display: grid;
+    gap: var(--space-4);
+    padding-block-start: var(--space-6);
+    border-block-start: var(--hairline) solid var(--color-rule);
+  }
+  .programme-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--space-4);
+  }
+  .programme-name {
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  /* A programme's name in the display face (same size), so sections stand apart from rows. */
+  h2.programme-name {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+  .programme-kind,
+  .programme-dates {
+    color: var(--color-muted);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  /* Quiet actions keep their padding as tap area but line their text up with the column. */
+  .programme-head .btn {
+    margin-inline-start: auto;
+    margin-inline-end: calc(var(--space-3) * -1);
+  }
+  .programme-items {
+    display: grid;
+    border-block-start: var(--hairline) solid var(--color-rule);
+  }
+  .programme-item {
+    display: grid;
+    gap: var(--space-4);
+    padding-block: var(--space-3);
+    border-block-end: var(--hairline) solid var(--color-rule);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .programme-item[draggable='true'] {
+    cursor: grab;
+  }
+  /* Where a dragged row lands: an accent rule on the side it will take. */
+  .programme-item[data-drop='before'] {
+    box-shadow: inset 0 var(--underline-current) 0 var(--color-accent);
+  }
+  .programme-item[data-drop='after'] {
+    box-shadow: inset 0 calc(var(--underline-current) * -1) 0 var(--color-accent);
+  }
+  /* An open form or question in a row lines up with the row's text, on the alternate band. */
+  .programme-item > .programme-form,
+  .programme-item > .programme-actions {
+    margin-inline-start: calc(var(--space-12) + var(--space-3) * 2 + var(--space-6));
+  }
+  .programme-item-row {
+    display: grid;
+    grid-template-columns: auto auto 1fr auto;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .programme-item-row:not(:has(.programme-grip)) {
+    grid-template-columns: auto 1fr auto;
+  }
+  .programme-grip {
+    color: var(--color-muted);
+  }
+  .programme-tint {
+    display: grid;
+    place-items: center;
+    inline-size: var(--space-12);
+    block-size: var(--space-12);
+    border-radius: var(--radius-control);
+    color: var(--color-ink);
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
+  }
+  .programme-tint[data-tint] {
+    box-shadow: none;
+  }
+  /* A supplement's tile: one plain neutral fill, no outline and no practice tint, here and in the
+     library. */
+  .programme-tint[data-kind='supplement'],
+  .library-tint[data-kind='supplement'] {
+    background: var(--color-bg-alt);
+    box-shadow: none;
+  }
+  /* A supplement can't be dragged, but keeps the grip's column so its row lines up with the
+     practices'. */
+  .programme-grip-spacer {
+    visibility: hidden;
+  }
+  .programme-item-text {
+    display: grid;
+    min-inline-size: 0;
+  }
+  .programme-item-title {
+    color: var(--color-ink);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .programme-item-when {
+    color: var(--color-muted);
+  }
+  .programme-item-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: end;
+    gap: var(--space-1);
+    margin-inline-end: calc(var(--space-3) * -1);
+  }
+  /* Up at the top, Down at the bottom: not a link, so no underline. */
+  .programme-item-actions .btn-quiet:disabled {
+    text-decoration: none;
+  }
+  .programme-empty .state {
+    padding-block: var(--space-2);
+  }
+  .programme-add,
+  .programme-new {
+    justify-self: start;
+  }
+  /* A programme's supplements (src/coach/supplements/ProgrammeSupplements.tsx): their own list
+     under the practices, no tint (they are not a practice type). */
+  .programme-supplements {
+    display: grid;
+    gap: var(--space-3);
+    padding-block-start: var(--space-4);
+  }
+  .programme-supplements-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    font-weight: 600;
+  }
+  .programme-item-taken {
+    color: var(--color-ink);
+  }
+  .supplement-form {
+    padding-block: var(--space-4);
+  }
+  .programme-adding {
+    display: grid;
+    gap: var(--space-4);
+  }
+  .programme-form {
+    display: grid;
+    gap: var(--space-4) var(--space-6);
+    align-items: start;
+    max-inline-size: var(--measure);
+  }
+  .programme-days {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+  }
+  .programme-days > legend {
+    inline-size: 100%;
+    margin-block-end: var(--space-2);
+  }
+  .programme-days .field-error {
+    flex-basis: 100%;
+  }
+  .programme-day {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: var(--tap-min);
+  }
+  .programme-day input {
+    inline-size: var(--space-6);
+    block-size: var(--space-6);
+    margin: 0;
+  }
+  .programme-actions,
+  .programme-draft-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4);
+  }
+  .programme-actions > span {
+    flex-basis: 100%;
+  }
+  .programme-actions > .field-error,
+  .programme-draft-actions > .field-hint {
+    flex-basis: 100%;
+    margin: 0;
+  }
+  /* Starting or deleting the draft is its own step, apart from adding practices. */
+  .programme-draft-actions {
+    margin-block-start: var(--space-4);
+    padding-block-start: var(--space-4);
+    border-block-start: var(--hairline) solid var(--color-rule);
+  }
+  .programme-past > summary {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    min-block-size: var(--tap-min);
+    inline-size: fit-content;
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    cursor: pointer;
+    border-radius: var(--radius-control);
+  }
+  .programme-past > summary::-webkit-details-marker {
+    display: none;
+  }
+  .programme-past-glyph {
+    margin-inline-start: var(--space-1);
+    transition: transform var(--dur-quick) var(--ease-standard);
+  }
+  .programme-past[open] > summary .programme-past-glyph {
+    transform: rotate(180deg);
+  }
+  .programme-past ul {
+    display: grid;
+    gap: var(--space-2);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .programme .state {
+    justify-items: start;
+    text-align: start;
+    padding-inline: 0;
+  }
+  .programme .state-title {
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    letter-spacing: normal;
+    font-weight: 600;
+  }
+  .programme .state-body {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  @media (min-width: 64rem) {
+    .programme-form {
+      grid-template-columns: 1fr 1fr;
+    }
+    .programme-wide {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (max-width: 40rem) {
+    .programme-item-row {
+      grid-template-columns: auto 1fr;
+    }
+    .programme-item-row:not(:has(.programme-grip)) {
+      grid-template-columns: auto 1fr;
+    }
+    .programme-grip {
+      display: none;
+    }
+    .programme-item-actions {
+      grid-column: 1 / -1;
+      justify-content: start;
+      margin-inline: calc(var(--space-3) * -1) 0;
+    }
+    .programme-item > .programme-form,
+    .programme-item > .programme-actions {
+      margin-inline-start: 0;
+    }
+  }
+
+  /* Coach roster: a dense table (desktop-first), those needing attention first. Two type sizes:
+     names in body, everything else secondary. */
+  .roster {
+    display: grid;
+    gap: var(--space-4);
+    max-inline-size: var(--measure-roster);
+  }
+  .roster-subtitle {
+    margin-block-start: var(--space-4);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    font-weight: 600;
+  }
+  /* Positioned, so the screen-reader-only text inside is placed within it and never widens the page. */
+  .roster-scroll {
+    position: relative;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+  .roster-scroll:focus-visible {
+    outline: var(--focus-ring) solid var(--color-accent);
+    outline-offset: var(--focus-offset);
+  }
+  /* Fixed layout and shared column widths, so the current and past tables line up; below its
+     minimum width the table scrolls sideways in its own region. */
+  .roster-table {
+    inline-size: 100%;
+    min-inline-size: var(--roster-min);
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .roster-table th,
+  .roster-table td {
+    padding: var(--space-3);
+    text-align: start;
+    vertical-align: baseline;
+    font-weight: 400;
+  }
+  .roster-table th[scope='col'] {
+    vertical-align: bottom;
+    padding-block: var(--space-2);
+    border-block-end: var(--hairline) solid var(--color-rule-strong);
+    color: var(--color-muted);
+  }
+  .roster-table td,
+  .roster-table th[scope='row'] {
+    border-block-end: var(--hairline) solid var(--color-rule);
+  }
+  /* The table's edges line up with the page's. */
+  .roster-table tr > :first-child {
+    padding-inline-start: 0;
+  }
+  .roster-table tr > :last-child {
+    padding-inline-end: 0;
+  }
+  .roster-table th.roster-num,
+  .roster-table td.roster-num {
+    text-align: end;
+  }
+  /* Client, attention, programme, the two sparks (their own width), last active (the rest), next
+     session, to hear. */
+  .roster-table th[scope='col']:nth-child(1) {
+    inline-size: 16%;
+  }
+  .roster-table th[scope='col']:nth-child(2) {
+    inline-size: 20%;
+  }
+  .roster-table th[scope='col']:nth-child(3) {
+    inline-size: 11%;
+  }
+  .roster-table th[scope='col']:nth-child(4),
+  .roster-table th[scope='col']:nth-child(5) {
+    inline-size: calc(var(--spark-w) + var(--space-3) * 2);
+  }
+  .roster-table th[scope='col']:nth-child(7) {
+    inline-size: 12%;
+  }
+  .roster-table th[scope='col']:nth-child(8) {
+    inline-size: 7%;
+  }
+  /* A next session breaks only between its day and its time. */
+  .roster-next > span {
+    white-space: nowrap;
+  }
+  /* On narrower screens the table scrolls; the client column stays in view. */
+  @media (width < 64rem) {
+    .roster-table th[scope='col']:nth-child(1) {
+      inline-size: var(--roster-client-narrow);
+    }
+    /* "Por escuchar" needs its own width at the table's narrowest. */
+    .roster-table th[scope='col']:nth-child(8) {
+      inline-size: 5.5rem;
+    }
+    .roster-table tr > :first-child {
+      position: sticky;
+      inset-inline-start: 0;
+      z-index: 1;
+      background: var(--color-bg);
+    }
+  }
+  .roster-name {
+    display: block;
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    font-weight: 600;
+  }
+  .roster-status {
+    display: block;
+    color: var(--color-muted);
+  }
+  .roster-flags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+  }
+  .roster-flag {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+  }
+  /* A warm mark, never the signal on its own: the words carry it. */
+  .roster-flag::before {
+    content: '';
+    flex: none;
+    inline-size: var(--flag-dot);
+    block-size: var(--flag-dot);
+    border-radius: var(--radius-pill);
+    background: var(--color-warm);
+    /* Centred on the first line when the words wrap. */
+    margin-block-start: calc((1lh - var(--flag-dot)) / 2);
+  }
+  /* Figures (programme day, voice notes) in Plex Mono, at the table's size. */
+  .roster-data {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .roster-none {
+    color: var(--color-muted);
+  }
+
+  /* Roster sparklines: viewBox units are pixels at --spark-w; strokes stay at their token width.
+     The completion spark speaks the orbit's language: lit, partly lit, unlit, rest. */
+  .spark {
+    display: block;
+    inline-size: var(--spark-w);
+    block-size: var(--spark-h);
+    overflow: visible;
+  }
+  .spark-mid {
+    stroke: var(--color-rule);
+    stroke-width: var(--hairline);
+    vector-effect: non-scaling-stroke;
+  }
+  .spark-done {
+    fill: var(--color-accent-fill);
+  }
+  .spark-ring,
+  .spark-rest {
+    fill: none;
+    stroke: var(--color-rule-strong);
+    stroke-width: var(--hairline);
+    vector-effect: non-scaling-stroke;
+  }
+  .spark-rest {
+    stroke-dasharray: var(--spark-dash) var(--spark-dash);
+  }
+  .spark-arc {
+    fill: none;
+    stroke: var(--color-accent);
+    stroke-width: var(--spark-stroke);
+  }
+  .spark-free {
+    fill: var(--color-rule-strong);
+  }
+  .spark-hit {
+    fill: transparent;
+  }
+  .spark-line {
+    fill: none;
+    stroke: var(--color-accent);
+    stroke-width: var(--spark-stroke);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .spark-point {
+    fill: var(--color-accent);
+  }
+  .spark-hit-point {
+    fill: transparent;
+  }
+
+  /* Coach client detail (brief §10): facts, charts on the left, the feed on the right on wide
+     screens. Three sizes: the title, secondary for text, caption for chart labels. */
+  .client {
+    gap: var(--space-6);
+  }
+  .client-back {
+    justify-self: start;
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    font-size: var(--text-secondary);
+  }
+  /* A 44 tap height around one line of link text, without moving the line. */
+  .client-brief-link,
+  .brief .client-back {
+    padding-block: calc((var(--tap-min) - var(--leading-secondary)) / 2);
+    margin-block: calc((var(--leading-secondary) - var(--tap-min)) / 2);
+    outline-offset: var(--space-1);
+    border-radius: var(--radius-control);
+  }
+  .client-links {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--space-6);
+    justify-self: start;
+    margin-block-start: calc(var(--space-4) * -1);
+  }
+  .client-brief-link {
+    justify-self: start;
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+
+  /* The pre-session brief: one reading column where the client page starts, set to print on a
+     page or two. */
+  .brief > * {
+    max-inline-size: var(--measure);
+  }
+  .brief-as-of {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    margin-block-start: calc(var(--space-4) * -1);
+  }
+  /* The Print button is taller than a line: pulled into the gap so the title lands where the
+     client page's name was. */
+  .brief-actions {
+    margin-block: calc((var(--leading-secondary) - var(--tap-min)) / 2);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+  }
+  .brief-section {
+    display: grid;
+    gap: var(--space-2);
+    padding-block-start: var(--space-4);
+    border-block-start: var(--hairline) solid var(--color-rule);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .brief-list {
+    display: grid;
+    gap: var(--space-1);
+  }
+  .brief-quotes {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .brief-meta {
+    color: var(--color-muted);
+  }
+  .brief-quote {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .client-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4) var(--space-12);
+    align-items: start;
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .client-dl {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4) var(--space-8);
+  }
+  .client-dl dt {
+    color: var(--color-muted);
+  }
+  /* Section headings lead in ink; the line under each is muted. */
+  .client-label {
+    color: var(--color-ink);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    font-weight: 600;
+  }
+  .client-attention {
+    display: grid;
+    gap: var(--space-1);
+  }
+  .client-grid {
+    display: grid;
+    gap: var(--space-12);
+    align-items: start;
+  }
+  @media (width >= 64rem) {
+    .client-grid {
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    }
+  }
+  .client-charts {
+    display: grid;
+    gap: var(--space-8);
+  }
+  .client-section {
+    display: grid;
+    gap: var(--space-2);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  /* The coach's settings sit apart from the figures above them. */
+  .client-points-form {
+    display: grid;
+    gap: var(--space-4);
+    margin-block-start: var(--space-4);
+    max-inline-size: var(--measure);
+  }
+  .client-points-fields {
+    display: grid;
+    gap: var(--space-4);
+    min-inline-size: 0;
+    border: 0;
+    padding: 0;
+    margin: 0;
+  }
+  /* Labels inside the form read like the facts' terms, under the section's own heading. */
+  .client-points-legend {
+    padding: 0;
+    margin-block-end: var(--space-2);
+    font-weight: 400;
+    color: var(--color-muted);
+  }
+  .client-points .field {
+    gap: 0;
+  }
+  .client-points .btn {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .client-points-number {
+    min-inline-size: var(--tap-min);
+    padding-inline: var(--space-2);
+  }
+  .client-points-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  /* Focus lands here after a save only to keep the place; it isn't a control, so no ring. */
+  .client-points-actions:focus {
+    outline: none;
+  }
+  .client-points-alert {
+    color: var(--color-ink);
+    font-weight: 600;
+  }
+  .client-points-actions > [role='status']:empty,
+  .client-points-alert:empty {
+    position: absolute;
+  }
+  .client-points-error {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  /* Private notes: a short form, then the notes, newest first. */
+  .client-side {
+    display: grid;
+    gap: var(--space-12);
+    align-content: start;
+  }
+  .client-notes-form {
+    display: grid;
+    gap: var(--space-2);
+    max-inline-size: var(--measure);
+    margin-block-start: var(--space-4);
+  }
+  /* "No notes yet." under the form reads as the list's state, not the save's answer. */
+  .client-notes-form + :is(.client-sub, .client-points-error, .skeleton) {
+    margin-block-start: var(--space-4);
+  }
+  .client-notes-label {
+    font-weight: 400;
+    color: var(--color-muted);
+  }
+  /* Grows with the draft (where supported) from three lines up to ten. */
+  .client-notes-input {
+    padding-block: var(--space-3);
+    line-height: var(--leading-body);
+    resize: vertical;
+    field-sizing: content;
+    min-block-size: calc(3lh + 2 * var(--space-3));
+    max-block-size: calc(10lh + 2 * var(--space-3));
+  }
+  .client-notes .client-points-error > .btn-quiet {
+    margin-inline-start: calc(var(--space-3) * -1);
+  }
+  /* Nothing said yet: out of the flow, so it leaves no gap under the heading. */
+  .client-manage > [role='status']:empty {
+    position: absolute;
+  }
+  .client-manage-ask {
+    display: grid;
+    gap: var(--space-3);
+    max-inline-size: var(--measure);
+  }
+  .client-manage-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .client-manage .btn {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .client-notes-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .client-notes .btn {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .client-health-answers {
+    display: grid;
+    gap: var(--space-2);
+    margin-block-start: var(--space-2);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .client-health-answers dt,
+  .client-health-none {
+    color: var(--color-muted);
+  }
+  /* What changed, and every yes, carry the weight: they are what the coach looks for. */
+  .client-health-was,
+  .client-health-changed dt {
+    color: var(--color-ink);
+  }
+  .client-health-yes {
+    font-weight: 600;
+  }
+  /* The warm mark Needs attention uses; the words ("was No", "changed") carry the signal. */
+  .client-health-changed dt::before {
+    content: '';
+    display: inline-block;
+    inline-size: var(--flag-dot);
+    block-size: var(--flag-dot);
+    margin-inline-end: var(--space-2);
+    border-radius: var(--radius-pill);
+    background: var(--color-warm);
+    vertical-align: middle;
+  }
+  .client-health-words {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+  .client-health-earlier {
+    margin-block-start: var(--space-4);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .client-health-earlier > summary {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    min-block-size: var(--tap-min);
+    inline-size: fit-content;
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    cursor: pointer;
+    border-radius: var(--radius-control);
+  }
+  .client-health-earlier > summary::-webkit-details-marker {
+    display: none;
+  }
+  .client-health-earlier > ol {
+    display: grid;
+    gap: var(--space-4);
+  }
+  .client-health-earlier li {
+    padding-block-start: var(--space-4);
+    border-block-start: var(--hairline) solid var(--color-rule);
+  }
+  .client-notes-list {
+    display: grid;
+    gap: var(--space-4);
+    margin-block-start: var(--space-2);
+  }
+  .client-note {
+    display: grid;
+    gap: var(--space-1);
+    padding-block-start: var(--space-4);
+    border-block-start: var(--hairline) solid var(--color-rule);
+  }
+  /* The time and Delete share one row; Delete keeps its 44 tap height without growing it. */
+  .client-note-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+  .client-note-time {
+    color: var(--color-muted);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .client-notes .client-note-delete {
+    margin-block: calc((var(--leading-secondary) - var(--tap-min)) / 2);
+    margin-inline-end: calc(var(--space-3) * -1);
+  }
+  .client-note-head + .client-note-body {
+    margin-block-start: 0;
+  }
+  .client-note-body {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .client-sub {
+    color: var(--color-muted);
+  }
+  /* Sessions: coming up, then past; each a time line, a quiet state line and its actions. */
+  .client-sessions-said:empty {
+    position: absolute;
+  }
+  .client-sessions-add {
+    justify-self: start;
+    margin-block-start: var(--space-4);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .client-sessions-group {
+    margin-block-start: var(--space-6);
+    color: var(--color-ink);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    font-weight: 600;
+  }
+  .client-sessions-list {
+    display: grid;
+    gap: var(--space-3);
+    margin-block-start: var(--space-2);
+  }
+  .client-session {
+    display: grid;
+    gap: var(--space-1);
+    padding-block-start: var(--space-4);
+    border-block-start: var(--hairline) solid var(--color-rule);
+  }
+  .client-session-time {
+    font-weight: 600;
+  }
+  /* Plex Mono is self-hosted at 400 and 500 only: no faux bold on the times. */
+  .client-session-time .roster-data {
+    font-weight: 500;
+  }
+  .client-session-theirs,
+  .client-session-meta {
+    color: var(--color-muted);
+    font-weight: 400;
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .client-session-meta a {
+    color: var(--color-accent);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .client-sessions .btn {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  /* Quiet buttons space themselves (their padding), so a wrapped one lines up with the text too;
+     the row gives back the space a 44 px target adds under the last line. */
+  .client-session > .client-notes-actions {
+    margin-inline-start: calc(var(--space-3) * -1);
+    column-gap: 0;
+    margin-block-end: calc((var(--leading-secondary) - var(--tap-min)) / 2);
+  }
+  .client-session > .client-notes-actions > span {
+    padding-inline: var(--space-3);
+  }
+  .client-sessions-form {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    gap: var(--space-3);
+    align-items: start;
+    min-inline-size: 0;
+    max-inline-size: var(--measure);
+    margin-block-start: var(--space-4);
+  }
+  .client-sessions-wide,
+  .client-sessions-form > .field:has(.client-sessions-url) {
+    grid-column: 1 / -1;
+  }
+  /* Live regions stay in the page (so they announce) but take no room while empty. */
+  .client-sessions-form > .field-error:empty,
+  .client-sessions-form > .client-sub:empty {
+    position: absolute;
+  }
+  .client-sessions-more {
+    justify-self: start;
+    margin-inline-start: calc(var(--space-3) * -1);
+  }
+  /* Shared states sit at the page's start and in its sizes (three per screen). */
+  .client .state {
+    justify-items: start;
+    text-align: start;
+    padding-inline: 0;
+  }
+  .client .state-body {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+
+  /* Heatmap: one hue, light to dark, as the orbit lights; a day not done is a hollow ring, never a
+     colour of its own; a rest day is dashed. */
+  .heat-scroll {
+    position: relative;
+    overflow-x: auto;
+  }
+  .heat {
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: var(--space-1);
+    margin-inline-start: calc(var(--space-1) * -1);
+  }
+  .heat th {
+    font-weight: 400;
+    color: var(--color-muted);
+    font-size: var(--text-caption);
+    line-height: var(--leading-caption);
+    white-space: nowrap;
+  }
+  /* Columns as wide as a day; a month's name starts its first week and may run into the next. */
+  .heat th.heat-week {
+    inline-size: var(--heat-cell);
+    max-inline-size: var(--heat-cell);
+    overflow: visible;
+    text-align: start;
+    padding-block-end: var(--space-1);
+  }
+  .heat-dow {
+    text-align: start;
+    padding-inline-end: var(--space-2);
+  }
+  .heat td {
+    padding: 0;
+  }
+  .heat-cell {
+    display: block;
+    inline-size: var(--heat-cell);
+    block-size: var(--heat-cell);
+    border-radius: var(--radius-pill);
+  }
+  .heat-l0 {
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
+  }
+  /* Shape carries the level, as the orbit's points do: inside the outline ring, a filled centre
+     that grows with how much was done, up to a full fill. */
+  .heat-l1,
+  .heat-l2 {
+    background: var(--color-accent-fill);
+    box-shadow:
+      inset 0 0 0 var(--hairline) var(--color-rule-strong),
+      inset 0 0 0 var(--heat-inset) var(--color-bg);
+  }
+  .heat-l1 {
+    --heat-inset: var(--heat-inset-some);
+  }
+  .heat-l2 {
+    --heat-inset: var(--heat-inset-most);
+  }
+  .heat-key .heat-l1 {
+    --heat-inset: var(--heat-key-inset-some);
+  }
+  .heat-key .heat-l2 {
+    --heat-inset: var(--heat-key-inset-most);
+  }
+  .heat-l3 {
+    background: var(--color-accent-fill);
+  }
+  .heat-rest {
+    border: var(--hairline) dashed var(--color-rule-strong);
+  }
+  .heat-free {
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-rule);
+    transform: scale(0.4);
+  }
+  .heat-key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+    color: var(--color-muted);
+  }
+  .heat-key li {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .heat-key .heat-cell {
+    inline-size: var(--heat-key);
+    block-size: var(--heat-key);
+  }
+
+  /* Feeling line: the drawing stretches to the box (preserveAspectRatio none), so the axis labels
+     meet the grid at any width; strokes and points keep their token size (non-scaling strokes). */
+  .mood-chart {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+  .mood-axis {
+    display: grid;
+    align-content: space-between;
+    block-size: var(--mood-chart-h);
+    color: var(--color-muted);
+    font-size: var(--text-caption);
+    line-height: var(--leading-caption);
+    text-align: end;
+  }
+  .mood-svg {
+    display: block;
+    inline-size: 100%;
+    block-size: var(--mood-chart-h);
+    overflow: visible;
+  }
+  .mood-grid {
+    stroke: var(--color-rule);
+    stroke-width: var(--hairline);
+    vector-effect: non-scaling-stroke;
+  }
+  .mood-mark {
+    stroke: var(--color-rule-strong);
+    stroke-width: var(--hairline);
+    stroke-dasharray: var(--spark-dash) var(--spark-dash);
+    vector-effect: non-scaling-stroke;
+  }
+  .mood-mark-start,
+  .mood-mark-end {
+    stroke-dasharray: none;
+  }
+  .mood-line {
+    fill: none;
+    stroke: var(--color-accent);
+    stroke-width: var(--spark-stroke);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .mood-point {
+    stroke: var(--color-accent);
+    stroke-width: var(--mood-point);
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .mood-ticks {
+    display: flex;
+    justify-content: space-between;
+    grid-column: 2;
+    color: var(--color-muted);
+    font-size: var(--text-caption);
+    line-height: var(--leading-caption);
+  }
+  .mood-hit {
+    fill: transparent;
+  }
+  .mood-marks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-4);
+    color: var(--color-muted);
+  }
+  /* Each entry carries the line it names: solid for a start or end, dashed for a change. */
+  .mood-marks li {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .mood-marks li::before {
+    content: '';
+    inline-size: 0;
+    block-size: var(--heat-key);
+    border-inline-start: var(--hairline) solid var(--color-rule-strong);
+  }
+  .mood-marks .mood-marks-change::before {
+    border-inline-start-style: dashed;
+  }
+
+  /* Completion per practice: the practice's tint as a mark, figures in Plex Mono. */
+  .rates {
+    display: grid;
+  }
+  .rate {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: var(--space-3);
+    align-items: baseline;
+    padding-block: var(--space-2);
+    border-block-end: var(--hairline) solid var(--color-rule);
+  }
+  .rate-tint {
+    inline-size: var(--heat-key);
+    block-size: var(--heat-key);
+    border-radius: var(--radius-pill);
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
+    align-self: center;
+  }
+  .rate-figure {
+    white-space: nowrap;
+  }
+
+  /* Feed: newest first, a day at a time. */
+  .feed {
+    display: grid;
+    gap: var(--space-6);
+  }
+  .feed-day {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .feed-date {
+    color: var(--color-muted);
+    font-weight: 600;
+    font-size: var(--text-secondary);
+  }
+  .feed-events {
+    display: grid;
+  }
+  .feed-event {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-3);
+    padding-block: var(--space-3);
+    border-block-start: var(--hairline) solid var(--color-rule);
+  }
+  .feed-time {
+    color: var(--color-muted);
+  }
+  .feed-body {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .feed-line {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+  }
+  .feed-glyph {
+    color: var(--color-ink);
+    inline-size: 1lh;
+    block-size: 1lh;
+    flex: none;
+  }
+  .feed-keep {
+    white-space: nowrap;
+  }
+  .feed-note {
+    white-space: pre-line;
+  }
+  .feed-voice {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+    align-items: center;
+  }
+  .feed-heard {
+    min-block-size: var(--tap-min);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  /* The quiet button's padding is its tap area: its text lines up with the text beside it. */
+  .feed-voice .feed-heard {
+    margin-inline-start: calc(var(--space-3) * -1);
+  }
+  .feed-error {
+    color: var(--color-ink);
+  }
+  /* The player sits in the voice-note line: its buttons' padding is their tap area. */
+  .voice-player {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .voice-button {
+    min-block-size: var(--tap-min);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .voice-button[aria-pressed='true'] {
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
+    font-weight: 600;
+  }
+  .voice-player > [role='status']:empty {
+    position: absolute;
   }
 
   /* 6-digit code: one transparent input over six drawn boxes */
@@ -399,6 +2408,8 @@
     border-radius: var(--radius-control);
     background: var(--color-surface);
     box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
+    /* The code is data, so it is set in Plex Mono like other figures. */
+    font-family: var(--font-mono);
     font-size: var(--text-title);
     font-variant-numeric: tabular-nums;
     color: var(--color-ink);
@@ -425,27 +2436,32 @@
     border-radius: var(--radius-card);
     color: var(--color-ink);
     text-align: start;
-    transition: transform var(--dur-instant) var(--ease-standard);
+    transition: scale var(--press-dur) var(--press-ease);
   }
-  .practice:active:not(:disabled),
+  .practice:active:not(:disabled, [aria-disabled='true']),
   .practice[data-force='pressed'] {
-    transform: scale(var(--press-scale));
+    scale: var(--press-scale);
   }
   .practice[data-force='focus'] {
     outline: var(--focus-ring) solid var(--color-focus);
     outline-offset: var(--focus-offset);
   }
   @media (hover: hover) {
-    .practice:hover:not(:disabled) {
+    .practice:hover:not(:disabled, [aria-disabled='true']) {
       box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
     }
   }
   .practice[data-force='hover'] {
     box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
   }
-  .practice:disabled {
+  .practice:disabled,
+  .practice[aria-disabled='true'] {
     cursor: not-allowed;
     opacity: var(--disabled-opacity);
+  }
+  .practice {
+    -webkit-touch-callout: none;
+    user-select: none;
   }
   .practice-text {
     display: grid;
@@ -519,6 +2535,11 @@
   }
   /* Forced colours drop backgrounds and shadows, so the chosen segment needs an outline. */
   @media (forced-colors: active) {
+    /* Forced colours drop box-shadows, which draw the fields' edges. */
+    .field-input {
+      outline: var(--hairline) solid CanvasText;
+      outline-offset: calc(-1 * var(--hairline));
+    }
     .segment:has(> .segment-input:checked) {
       outline: var(--focus-ring) solid Highlight;
       outline-offset: calc(-1 * var(--focus-ring));
@@ -557,6 +2578,881 @@
     block-size: var(--skeleton-tall);
     inline-size: 60%;
   }
+  /* Client app: the screen scrolls above a fixed bottom tab bar (brief §8). */
+  /* Today */
+  .today-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-4);
+    row-gap: var(--space-1);
+    align-items: end;
+  }
+  .today-header > :not(.today-logo) {
+    grid-column: 1;
+  }
+  /* Grant's logo, small, beside the greeting. */
+  .today-logo {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    inline-size: var(--today-logo);
+    align-self: center;
+  }
+  .today-day {
+    font-family: var(--font-mono);
+    font-size: var(--text-label);
+    line-height: var(--leading-label);
+    letter-spacing: var(--tracking-label);
+    color: var(--color-muted);
+  }
+  .today-orbit {
+    /* The orbit and its points line read as one. */
+    display: grid;
+    gap: var(--space-3);
+  }
+  .today .orbit-day {
+    justify-self: center;
+  }
+  .today-list {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .today-item {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .today-more {
+    display: grid;
+    place-items: center;
+    min-inline-size: var(--tap-min);
+    min-block-size: var(--tap-min);
+    border-radius: var(--radius-pill);
+    color: var(--color-muted);
+  }
+  .today-more:active {
+    scale: var(--press-scale);
+  }
+  .today-rest {
+    display: grid;
+    gap: var(--space-3);
+    justify-items: center;
+    text-align: center;
+  }
+  .today-queued {
+    font-size: var(--text-caption);
+    line-height: var(--leading-caption);
+    color: var(--color-muted);
+  }
+
+  /* Supplements on Today (src/client/today/Supplements.tsx, DECISIONS 2026-12-23): below the
+     practices, each on the practice card's shell (surface, lift, radius) but untinted, with no orbit
+     point: a square that fills with a tick, so taking something never reads as practising. The
+     square sits where a practice card's point does, so the two columns line up. */
+  .supplements {
+    display: grid;
+    gap: var(--space-3);
+    padding-block-start: var(--space-2);
+  }
+  .supplements-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    font-weight: 600;
+    color: var(--color-muted);
+  }
+  .supplement-list {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .supplement {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    inline-size: 100%;
+    /* The square's centre on the practice point's: point inset + half a point - half the square. */
+    padding-block: var(--space-4);
+    padding-inline: var(--space-6) calc(var(--space-4) + var(--point) / 2 - var(--space-6) / 2);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-2);
+    color: var(--color-ink);
+    text-align: start;
+    transition: scale var(--press-dur) var(--press-ease);
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+  /* A press sinks the whole card, as a practice card does. */
+  .supplement:active:not([aria-disabled='true']) {
+    scale: var(--press-scale);
+  }
+  @media (hover: hover) {
+    .supplement {
+      transition:
+        scale var(--press-dur) var(--press-ease),
+        box-shadow var(--dur-standard) var(--ease-out);
+    }
+    .supplement:hover:not([aria-disabled='true']) {
+      box-shadow: var(--shadow-3);
+    }
+    .supplement:hover:active:not([aria-disabled='true']) {
+      box-shadow: var(--shadow-1);
+    }
+  }
+  .supplement[aria-disabled='true'] {
+    cursor: not-allowed;
+    opacity: var(--disabled-opacity);
+  }
+  .supplement-text {
+    display: grid;
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .supplement-name {
+    font-weight: 600;
+  }
+  .supplement-detail {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    color: var(--color-muted);
+  }
+  .supplement-check {
+    flex: none;
+    display: grid;
+    place-items: center;
+    inline-size: var(--space-6);
+    block-size: var(--space-6);
+    border: var(--control-border) solid var(--color-rule-strong);
+    border-radius: var(--radius-check);
+    transition:
+      background-color var(--dur-quick) var(--ease-standard),
+      border-color var(--dur-quick) var(--ease-standard),
+      box-shadow var(--dur-gentle) var(--ease-standard);
+  }
+  .supplement-check::before {
+    content: '';
+    inline-size: var(--space-4);
+    block-size: var(--space-4);
+    background: var(--color-on-accent);
+    mask: var(--icon-tick) center / contain no-repeat;
+    transform: scale(0);
+    transition: transform var(--dur-quick) var(--ease-spring);
+  }
+  /* Taken: the warm light of a lit point. A fresh tick blooms once, as a practice point does
+     (reduced motion: no scale, the global rule leaves the fill's fade). */
+  .supplement-check[data-taken='true'] {
+    border-color: var(--color-accent-fill);
+    background: var(--color-accent-fill);
+    box-shadow: var(--shadow-glow);
+  }
+  .supplement-check[data-just-lit] {
+    animation: bloom var(--dur-bloom) var(--ease-bloom);
+  }
+  .supplement-check[data-taken='true']::before {
+    transform: scale(1);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .supplement-check::before {
+      transform: none;
+      opacity: 0;
+      transition: opacity var(--dur-quick) var(--ease-standard);
+    }
+    .supplement-check[data-taken='true']::before {
+      opacity: 1;
+    }
+  }
+  .supplements-safety {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    color: var(--color-muted);
+  }
+  /* The week's supplements: the practice grid's shape, a square mark. */
+  .week-supplements {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .week-supplements .week-mark {
+    border-radius: calc(var(--week-mark) / 4);
+  }
+  /* "3 of 3" under the name: a supporting line, not data ornament. */
+  .week-supplement-count {
+    display: block;
+    font-family: var(--font-sans);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-muted);
+  }
+
+  /* Points (src/client/points/Points.tsx) */
+  .today-points {
+    /* Held open for the line, so the list doesn't move when it arrives. */
+    min-block-size: var(--leading-label);
+  }
+  .points-line {
+    display: flex;
+    justify-content: center;
+    gap: var(--space-2);
+    font-family: var(--font-mono);
+    font-size: var(--text-label);
+    line-height: var(--leading-label);
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-muted);
+  }
+  .points-total {
+    /* "+10" sits outside the flow, so the centred line doesn't move when it comes and goes. */
+    position: relative;
+  }
+  .points-gained {
+    position: absolute;
+    inset-inline-start: calc(100% + var(--space-2));
+    color: var(--color-accent);
+    animation: points-rise var(--dur-quick) var(--ease-standard) var(--dur-instant) both;
+  }
+  .milestone {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-3);
+    padding: var(--space-6) var(--space-4);
+    text-align: center;
+    background: var(--color-surface);
+    border: var(--hairline) solid var(--color-rule);
+    border-radius: var(--radius-card);
+    animation: points-rise var(--dur-standard) var(--ease-standard) both;
+  }
+  .milestone-mark {
+    inline-size: var(--glyph);
+    block-size: var(--glyph);
+    fill: none;
+    stroke: var(--color-accent);
+    stroke-width: var(--glyph-stroke);
+  }
+  .milestone-halo {
+    fill: var(--color-warm);
+    stroke: none;
+    opacity: var(--halo-opacity);
+  }
+  .milestone-point {
+    fill: var(--color-accent-fill);
+  }
+  .milestone-body {
+    color: var(--color-muted);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .week-streak-slot {
+    /* Held open for the streak line, so nothing below moves when it arrives. */
+    min-block-size: var(--leading-secondary);
+  }
+  .week-streak {
+    text-align: center;
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .progress-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-6);
+  }
+  .progress-facts dt {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    color: var(--color-muted);
+  }
+  .progress-facts dd {
+    font-variant-numeric: tabular-nums;
+  }
+  @keyframes points-rise {
+    from {
+      opacity: 0;
+      transform: translateY(var(--rise));
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .points-gained,
+    .milestone {
+      animation-name: points-fade;
+    }
+  }
+  @keyframes points-fade {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* Me */
+  .me-section {
+    display: grid;
+    gap: var(--space-4);
+    padding-block-start: var(--space-8);
+    border-block-start: var(--hairline) solid var(--color-rule);
+  }
+  /* Me's sections: serif headings at body size, keeping Me to three type sizes. */
+  .me-section-title {
+    font-family: var(--font-display);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    font-weight: 500;
+    letter-spacing: var(--tracking-display);
+  }
+  .me-row {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .me-row .btn {
+    justify-self: start;
+  }
+  /* The box beside the label's first line, however many lines it takes. */
+  .me-switch {
+    display: flex;
+    align-items: start;
+    gap: var(--space-3);
+    min-block-size: var(--tap-min);
+    padding-block: calc((var(--tap-min) - var(--leading-body)) / 2);
+  }
+  .me-switch input {
+    margin-block-start: calc((var(--leading-body) - var(--space-6)) / 2);
+  }
+  .me-switch:has(input:disabled) {
+    color: var(--color-muted);
+  }
+  .me-consents {
+    display: grid;
+    gap: var(--space-3);
+    padding: 0;
+    margin: 0;
+    list-style: none;
+  }
+  .me-consent {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-4);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    border: var(--hairline) solid var(--color-rule);
+  }
+  .me-consent .btn {
+    justify-self: start;
+  }
+  /* Set like a field label, a step below the section's heading. */
+  .me-consent-title {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    font-weight: 600;
+  }
+  .me-consent-state {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    color: var(--color-muted);
+  }
+  .me-consent-action {
+    display: grid;
+    justify-items: start;
+  }
+  .me-confirm {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .me-confirm p {
+    flex-basis: 100%;
+  }
+
+  .calendar-link {
+    font-family: var(--font-mono);
+    font-size: var(--text-input-min);
+    line-height: var(--leading-body);
+    overflow-wrap: anywhere;
+    word-break: break-all;
+    resize: none;
+    padding-block: var(--space-3);
+    /* As tall as the address, wherever it wraps (rows={5} where this isn't supported). */
+    field-sizing: content;
+  }
+  /* A quiet button on its own line, its text on the section's edge. */
+  .calendar-quiet {
+    margin-inline-start: calc(-1 * var(--space-3));
+  }
+  /* The live region stays in the page but takes no row while it is empty. */
+  .calendar-status:empty,
+  .status-quiet:empty {
+    position: absolute;
+  }
+
+  /* Sessions (client) */
+  .sessions-heading {
+    font-weight: 600;
+  }
+  .sessions-next {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-6);
+    border: var(--hairline) solid var(--color-rule);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+  }
+  .sessions-next-day {
+    margin-block-start: var(--space-2);
+  }
+  .sessions-next-time,
+  .sessions-item-time {
+    font-variant-numeric: tabular-nums;
+  }
+  .sessions-next-countdown {
+    color: var(--color-muted);
+  }
+  /* Under way: the line that matters most right now, in ink. */
+  .sessions-next-countdown[data-under-way] {
+    color: var(--color-ink);
+    font-weight: 600;
+  }
+  .sessions-next-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    margin-block-start: var(--space-4);
+  }
+  /* On a phone each takes the full width (never two odd pills); wider, they keep their size. */
+  @media (max-width: 40rem) {
+    .sessions-next-actions .btn {
+      flex: 1 1 auto;
+    }
+  }
+  .sessions-book {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-2);
+  }
+  @media (max-width: 40rem) {
+    .sessions-book {
+      justify-items: stretch;
+    }
+  }
+  .sessions-none {
+    display: grid;
+    gap: var(--space-1);
+  }
+  .sessions-zone {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    color: var(--color-muted);
+  }
+  .sessions-list {
+    display: grid;
+    gap: var(--space-3);
+    padding-block-start: var(--space-4);
+    border-block-start: var(--hairline) solid var(--color-rule);
+  }
+  .sessions-item {
+    display: grid;
+    gap: var(--space-1);
+    padding-block: var(--space-2);
+  }
+  .sessions-item:focus-visible {
+    outline: var(--focus-ring) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+  .sessions-item-time {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    color: var(--color-muted);
+  }
+  /* Cancelled reads as not happening: muted throughout, its status first (never red). */
+  .sessions-item[data-status='cancelled'] .sessions-item-day {
+    color: var(--color-muted);
+  }
+  .sessions-more {
+    justify-self: start;
+    margin-inline-start: calc(-1 * var(--space-3));
+  }
+
+  /* Week */
+  .week .orbit-week {
+    justify-self: center;
+  }
+  .week-back {
+    color: var(--color-ink);
+  }
+  .week-back a {
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .week-words {
+    display: grid;
+    gap: var(--space-1);
+    text-align: center;
+    color: var(--color-muted);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .week-grid-wrap {
+    overflow-x: auto;
+    overscroll-behavior: contain;
+  }
+  .week-grid {
+    inline-size: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .week-grid th,
+  .week-grid td {
+    padding-block: var(--space-2);
+    border-block-end: var(--hairline) solid var(--color-rule);
+  }
+  .week-grid thead th {
+    inline-size: var(--week-col);
+    font-family: var(--font-mono);
+    font-size: var(--text-label);
+    line-height: var(--leading-label);
+    letter-spacing: var(--tracking-label);
+    font-weight: normal;
+    color: var(--color-muted);
+    text-align: center;
+  }
+  .week-grid thead th[data-today] {
+    color: var(--color-ink);
+  }
+  .week-grid tbody th {
+    text-align: start;
+    font-weight: normal;
+    padding-inline-end: var(--space-2);
+  }
+  .week-grid tbody td {
+    text-align: center;
+  }
+  .week-mark {
+    display: inline-grid;
+    place-items: center;
+    inline-size: var(--week-mark);
+    block-size: var(--week-mark);
+    border-radius: var(--radius-pill);
+    vertical-align: middle;
+  }
+  .week-mark[data-cell='done'] {
+    background: var(--color-accent-fill);
+    outline: var(--week-halo) solid color-mix(in oklab, var(--color-warm) 35%, transparent);
+  }
+  .week-mark[data-cell='partial'] {
+    border: var(--hairline) solid var(--color-rule-strong);
+  }
+  .week-mark[data-cell='partial']::before {
+    content: '';
+    inline-size: var(--week-mark-inner);
+    block-size: var(--week-mark-inner);
+    border-radius: var(--radius-pill);
+    background: var(--color-accent-fill);
+  }
+  .week-mark[data-cell='open'] {
+    border: var(--hairline) solid var(--color-rule-strong);
+  }
+  .week-mark[data-cell='ahead'] {
+    border: var(--hairline) dashed var(--color-rule-strong);
+  }
+  .week-mark[data-cell='rest'] {
+    inline-size: var(--week-dash);
+    block-size: var(--week-dash-h);
+    background: var(--color-rule-strong);
+  }
+  .week-reflection {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .week-closed a,
+  .today-closed a {
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  /* A reflection kept to read and copy while the form isn't offered. */
+  .week-kept {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .week-reflection fieldset {
+    border: 0;
+    padding: 0;
+    margin: 0;
+  }
+
+  /* Snackbar */
+  .snackbar-slot {
+    position: fixed;
+    inset-inline: var(--gutter-mobile);
+    inset-block-end: calc(var(--tab-bar) + env(safe-area-inset-bottom) + var(--space-3));
+    z-index: var(--z-snackbar);
+    display: grid;
+    justify-items: stretch;
+    pointer-events: none;
+  }
+  /* Screens without a tab bar (coach, join, styleguide). */
+  :root:not(:has(.tabbar)) .snackbar-slot {
+    inset-block-end: calc(env(safe-area-inset-bottom) + var(--space-6));
+  }
+  /* The update prompt lifts above an undo while one shows, so neither hides the other. */
+  .update-slot {
+    transition: inset-block-end var(--dur-standard) var(--ease-standard);
+  }
+  :root:has(.snackbar-slot:not(.update-slot) > .snackbar) .update-slot {
+    inset-block-end: calc(
+      var(--tab-bar) + env(safe-area-inset-bottom) + var(--space-3) + var(--tap-min) + 3 * var(--space-2)
+    );
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .update-slot {
+      transition: none;
+    }
+  }
+  .snackbar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    inline-size: 100%;
+    max-inline-size: var(--measure);
+    justify-self: center;
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+    border-radius: var(--radius-control);
+    background: var(--color-snackbar);
+    color: var(--color-snackbar-ink);
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-rule);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    pointer-events: auto;
+    animation: snackbar-in var(--dur-quick) var(--ease-standard);
+  }
+  /* A message with no action sits evenly in its box. */
+  .snackbar:not(:has(.snackbar-action)) {
+    padding: var(--space-3) var(--space-4);
+  }
+  .snackbar > span {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    text-wrap: pretty;
+  }
+  .snackbar-action {
+    flex: none;
+    white-space: nowrap;
+    min-block-size: var(--tap-min);
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-control);
+    font-weight: 600;
+    color: var(--color-snackbar-ink);
+    text-decoration: underline;
+    text-underline-offset: var(--space-1);
+    transition: scale var(--press-dur) var(--press-ease);
+  }
+  .snackbar-action + .snackbar-action {
+    margin-inline-start: calc(-1 * var(--space-3));
+  }
+  .snackbar-action:active:not(:disabled) {
+    scale: var(--press-scale);
+  }
+  .snackbar-action:disabled {
+    opacity: var(--disabled-opacity);
+  }
+  .snackbar :focus-visible {
+    outline-color: var(--color-snackbar-ink);
+  }
+  .snackbar-action-quiet {
+    font-weight: 400;
+  }
+  /* Rises only, on the bloom spring (Depth & glow): text never fades. */
+  @keyframes snackbar-in {
+    from {
+      translate: 0 var(--space-4);
+      scale: var(--snackbar-from-scale);
+    }
+  }
+
+  /* Sheets (Vaul) */
+  .sheet-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-sheet);
+    background: color-mix(in oklab, var(--color-night) var(--overlay-opacity), transparent);
+  }
+  .sheet {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: var(--z-sheet);
+    display: grid;
+    gap: var(--space-4);
+    max-block-size: var(--sheet-max);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    max-inline-size: var(--measure);
+    margin-inline: auto;
+    padding: var(--space-3) var(--gutter-mobile) calc(var(--space-6) + env(safe-area-inset-bottom));
+    border-start-start-radius: var(--radius-sheet);
+    border-start-end-radius: var(--radius-sheet);
+    background: var(--color-surface-raised);
+    box-shadow: var(--shadow-sheet);
+    outline: none;
+  }
+  .sheet-inner {
+    display: contents;
+  }
+  .sheet-handle {
+    justify-self: center;
+    inline-size: var(--sheet-handle-w);
+    block-size: var(--sheet-handle-h);
+    border-radius: var(--radius-pill);
+    background: var(--color-rule-strong);
+  }
+  .sheet-body {
+    color: var(--color-muted);
+    white-space: pre-line;
+  }
+  .sheet-section {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .sheet-actions,
+  .sheet-note {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .sheet-more {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    justify-self: start;
+    min-block-size: var(--tap-min);
+    color: var(--color-accent);
+    font-weight: 600;
+  }
+  /* The voice recorder: a ring that breathes while it listens, the time, Send and Cancel. */
+  .voice {
+    display: grid;
+    gap: var(--space-3);
+    justify-items: start;
+  }
+  .voice-why {
+    color: var(--color-ink);
+  }
+  .voice-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+  .voice-meter {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+  }
+  .voice-ring {
+    display: grid;
+    place-items: center;
+    inline-size: var(--voice-ring);
+    block-size: var(--voice-ring);
+    border: var(--hairline) solid var(--color-rule-strong);
+    border-radius: 50%;
+    color: var(--color-muted);
+  }
+  .voice-ring[data-live] {
+    border-color: var(--color-accent);
+    color: var(--color-accent);
+    animation: voice-breathe var(--dur-breath) var(--ease-breath) infinite;
+  }
+  .voice-clock {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+  }
+  @keyframes voice-breathe {
+    0%,
+    100% {
+      transform: scale(1);
+    }
+    40% {
+      transform: scale(var(--breath-scale));
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    @keyframes voice-breathe {
+      0%,
+      100% {
+        opacity: 1;
+      }
+      40% {
+        opacity: var(--breath-dim-opacity);
+      }
+    }
+  }
+  .moods {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: var(--space-1);
+  }
+  .mood {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-1);
+    min-block-size: var(--tap-min);
+    padding-block: var(--space-2);
+    border-radius: var(--radius-control);
+    font-size: var(--text-caption);
+    line-height: var(--leading-caption);
+    transition: scale var(--press-dur) var(--press-ease);
+  }
+  .mood:active {
+    scale: var(--press-scale);
+  }
+  .mood[aria-pressed='true'] {
+    background: var(--color-bg-alt);
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-accent);
+  }
+
+  .client-shell {
+    min-block-size: 100dvh;
+    padding-block-end: calc(var(--tab-bar) + env(safe-area-inset-bottom));
+  }
+  .client-page {
+    display: grid;
+    gap: var(--space-6);
+    max-inline-size: var(--measure);
+    margin-inline: auto;
+    padding: var(--space-8) var(--gutter-mobile);
+  }
+  .tabbar {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    padding-block-end: env(safe-area-inset-bottom);
+    background: var(--color-surface);
+    border-block-start: var(--hairline) solid var(--color-rule);
+  }
+  .tab {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: var(--space-1);
+    min-block-size: max(var(--tab-bar), var(--tap-min));
+    color: var(--color-muted);
+    font-size: var(--text-caption);
+    line-height: var(--leading-caption);
+    text-decoration: none;
+  }
+  .tab[aria-current='page'] {
+    color: var(--color-ink);
+  }
+  .tab:focus-visible {
+    outline: var(--focus-ring) solid var(--color-focus);
+    outline-offset: calc(-1 * var(--focus-ring));
+  }
+
   .state {
     display: grid;
     justify-items: center;
@@ -668,6 +3564,1080 @@
   .orbit-halo[data-done='true'] {
     opacity: var(--halo-opacity);
   }
+  .orbit-wash {
+    /* The level (OrbitDay's glow): faint at level 1, warmest from level 10. It moves once the
+       ring has filled. */
+    fill: var(--color-warm);
+    opacity: calc(
+      var(--orbit-wash-min) + (var(--orbit-wash-max) - var(--orbit-wash-min)) * var(--orbit-glow, 0)
+    );
+    transition: opacity var(--dur-gentle) var(--ease-standard) var(--dur-gentle);
+  }
+  .orbit[data-rest] .orbit-wash {
+    /* A rest day stays the quietest ring, whatever the level. */
+    opacity: var(--orbit-wash-min);
+  }
+  /* ==========================================================================================
+     Depth & glow (docs/design-direction.md, DECISIONS 2026-12-23): ambient light behind every
+     screen, an elevation scale, glass on what floats, and motion that draws the eye in. Only
+     transform, opacity and filter animate; text never animates its opacity (it would read faint
+     to a contrast check mid-entrance), so text arrives by rising into place.
+     ========================================================================================== */
+
+  /* --- Entrances: each screen's words and graphics rise into place, one after another. -------
+     Anything that can be tapped (or holds something that can) never moves: it is where it will be
+     from its first frame, so a tap lands at once. */
+  :is(.client-page, .coach-main, .join, .welcome-step)
+    > :not(
+      .snackbar-slot,
+      .me-section,
+      .join-step,
+      a,
+      button,
+      input,
+      select,
+      textarea,
+      label,
+      details,
+      form,
+      [tabindex],
+      :has(a, button, input, select, textarea, summary, [tabindex])
+    ) {
+    animation: enter var(--dur-enter) var(--ease-out) backwards;
+  }
+  :is(.client-page, .coach-main, .join) > :nth-child(2) {
+    animation-delay: var(--enter-stagger);
+  }
+  :is(.client-page, .coach-main, .join) > :nth-child(3) {
+    animation-delay: calc(2 * var(--enter-stagger));
+  }
+  :is(.client-page, .coach-main, .join) > :nth-child(4) {
+    animation-delay: calc(3 * var(--enter-stagger));
+  }
+  :is(.client-page, .coach-main, .join) > :nth-child(5) {
+    animation-delay: calc(4 * var(--enter-stagger));
+  }
+  :is(.client-page, .coach-main, .join) > :nth-child(n + 6) {
+    animation-delay: calc(5 * var(--enter-stagger));
+  }
+  /* No blur on the way in: an animated filter on large blocks crashed WebKit's web process (with
+     glass on the page), and text never fades (contrast is judged with the opacity applied). */
+  @keyframes enter {
+    from {
+      translate: 0 var(--enter-rise);
+    }
+  }
+  /* Graphics (no text) may fade as well. */
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* --- Elevation: cards are lifted surfaces with the light catching their top edge. -------- */
+  /* Only what is touched casts a shadow: cards, buttons, the tab bar, sheets. The surfaces that
+     hold things (Me's sections, the lists, the coach's panels) lie flat on the page, edged with one
+     hairline (a different colour on one side is drawn the slow way round a rounded corner). Large
+     shadows were costly to repaint: a software renderer (the e2e suite's WebKit, at the iPhone's
+     3x scale) spent up to a second a frame on Me's. (Giving each surface a layer of its own cost
+     more than it saved there.) */
+  .me-section,
+  .sessions-list,
+  .week-grid-wrap,
+  .week-reflection,
+  .roster-scroll,
+  .coach-panel,
+  .client .client-section,
+  .library-list {
+    border: var(--hairline) solid var(--color-surface-edge);
+  }
+  .client-page,
+  .me-section {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .me-section .field-input {
+    min-inline-size: 0;
+    inline-size: 100%;
+  }
+  .me-section {
+    padding: var(--space-6) var(--space-4);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+  }
+  @media (min-width: 30rem) {
+    .me-section {
+      padding: var(--space-6);
+    }
+  }
+  /* The segmented controls keep their well on the card, in both themes. */
+  .me-section .segmented {
+    background: var(--color-well);
+  }
+  .me-consent {
+    border: none;
+    background: var(--color-bg);
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-rule);
+  }
+  .sessions-next {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border: none;
+    background: var(--color-surface);
+    box-shadow: var(--shadow-3);
+  }
+  /* A warm light in the corner of the next session, behind its words. */
+  .sessions-next::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset-block-start: calc(-1 * var(--orbit-day) / 2);
+    inset-inline-end: calc(-1 * var(--orbit-day) / 2);
+    inline-size: var(--orbit-day);
+    block-size: var(--orbit-day);
+    border-radius: 50%;
+    background: radial-gradient(closest-side, var(--color-corner-glow), transparent);
+    pointer-events: none;
+  }
+  .sessions-list,
+  .week-grid-wrap,
+  .week-reflection {
+    padding: var(--space-6);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+  }
+  .week-grid-wrap {
+    padding: var(--space-4) var(--space-4) var(--space-2);
+  }
+  .skeleton {
+    box-shadow: var(--shadow-1);
+  }
+
+  /* --- Practice cards: tinted, lifted, lit when done. ---------------------------------------- */
+  .practice {
+    position: relative;
+    isolation: isolate;
+    box-shadow: var(--shadow-2);
+    transition: scale var(--press-dur) var(--press-ease);
+  }
+  /* The sheen across the card's top (at most 8%, tested with the done light under it). */
+  .practice::before,
+  .practice::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  .practice::before {
+    background: linear-gradient(
+      170deg,
+      color-mix(in oklab, var(--color-sheen) var(--sheen-card), transparent),
+      transparent 60%
+    );
+  }
+  /* Done: a warm light around the point only, so every tint keeps its colour. A transition, so it
+     plays only when ticked. */
+  .practice::after {
+    background: radial-gradient(
+      circle var(--done-glow-r) at calc(100% - var(--space-4) - var(--point) / 2) 50%,
+      var(--color-done-glow),
+      transparent
+    );
+    opacity: 0;
+    transition: opacity var(--dur-gentle) var(--ease-standard);
+  }
+  .practice[aria-pressed='true']::after {
+    opacity: 1;
+  }
+  /* A press sinks the card (scale only: its shadow is not redrawn under the finger). */
+  .practice:active:not(:disabled, [aria-disabled='true']),
+  .practice[data-force='pressed'] {
+    transform: none;
+    scale: var(--press-scale);
+  }
+  /* Hover lifts by light alone (a deeper shadow): the card itself never moves under the pointer. */
+  @media (hover: hover) {
+    .practice {
+      transition:
+        scale var(--press-dur) var(--press-ease),
+        box-shadow var(--dur-standard) var(--ease-out);
+    }
+    .practice:hover:not(:disabled, [aria-disabled='true']) {
+      box-shadow: var(--shadow-3);
+    }
+    .practice:hover:active:not(:disabled, [aria-disabled='true']) {
+      box-shadow: var(--shadow-1);
+    }
+  }
+  .practice[data-force='hover'] {
+    box-shadow: var(--shadow-3);
+  }
+  /* The next practice to do: edged in the accent, still (nothing loops). */
+  /* An outline, apart from the card's shadows, so hovering or pressing it keeps the edge, and the
+     edge moves at once (the shadow's hover transition never touches it). A focus ring replaces it. */
+  .practice[data-next]:not(:focus-visible) {
+    outline: var(--hairline) solid color-mix(in oklab, var(--color-accent) var(--next-edge), transparent);
+    outline-offset: calc(-1 * var(--hairline));
+  }
+  .practice-point {
+    position: relative;
+    background: color-mix(in oklab, var(--color-sheen) var(--sheen-point), transparent);
+  }
+  .practice-point[data-done='true'] {
+    box-shadow:
+      inset 0 0 0 var(--orbit-stroke) var(--color-accent),
+      0 0 0 var(--halo) color-mix(in oklab, var(--color-warm) var(--warm-halo-mix), transparent),
+      var(--shadow-glow);
+  }
+  /* A fresh tick blooms; a practice already done when Today opens just shows lit. */
+  .practice-point[data-just-lit] {
+    animation: bloom var(--dur-bloom) var(--ease-bloom);
+  }
+  /* The ripple: a warm ring that spreads and fades as the point lights (a fresh tick only, never on
+     load). Scale and opacity, so nothing is redrawn as it spreads; it may pass the card's edge. */
+  .practice-point::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    border: var(--orbit-stroke) solid color-mix(in oklab, var(--color-warm) var(--ripple-mix), transparent);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .practice-point[data-just-lit]::after {
+    animation: ripple var(--dur-ripple) var(--ease-out);
+  }
+  @keyframes bloom {
+    from {
+      scale: var(--bloom-from);
+    }
+  }
+  .today-more {
+    transition:
+      scale var(--press-dur) var(--press-ease),
+      background-color var(--dur-quick) var(--ease-standard);
+  }
+  .today-more:active {
+    transform: none;
+    scale: var(--press-scale);
+    background: color-mix(in oklab, var(--color-ink) 6%, transparent);
+  }
+  @media (hover: hover) {
+    .today-more:hover {
+      background: color-mix(in oklab, var(--color-ink) 6%, transparent);
+    }
+  }
+
+  /* --- Buttons --------------------------------------------------------------------------------- */
+  .btn {
+    transition:
+      scale var(--press-dur) var(--press-ease),
+      box-shadow var(--dur-standard) var(--ease-out),
+      background-color var(--dur-quick) var(--ease-standard),
+      filter var(--dur-quick) var(--ease-standard);
+  }
+  .btn-primary {
+    background: linear-gradient(
+      to bottom,
+      color-mix(in oklab, var(--color-sheen) var(--sheen-button), var(--color-accent-fill)),
+      var(--color-accent-fill)
+    );
+    box-shadow: var(--shadow-accent);
+  }
+  .btn-primary:active:not(:disabled) {
+    box-shadow: var(--shadow-1);
+  }
+  .btn-primary:disabled:not([aria-busy='true']) {
+    box-shadow: none;
+  }
+  /* Controls that hold their place (secondary buttons, the chosen segment) catch the light on their
+     top edge rather than casting a shadow: only one thing per screen is lifted this high. */
+  .btn-secondary {
+    background: color-mix(in oklab, var(--color-surface) var(--glass-button), transparent);
+    box-shadow:
+      inset 0 0 0 var(--hairline) var(--color-rule-strong),
+      inset 0 var(--hairline) 0 0 var(--color-glass-edge);
+  }
+  @media (hover: hover) {
+    .btn-primary:hover:not(:disabled) {
+      box-shadow: var(--shadow-accent), var(--shadow-2);
+    }
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--color-surface);
+    }
+  }
+
+  /* --- Fields: a glow around the one in use. ------------------------------------------------ */
+  .field-input {
+    transition: box-shadow var(--dur-quick) var(--ease-standard);
+  }
+  .field-input:focus-visible,
+  .field-input[data-force='focus'] {
+    box-shadow:
+      inset 0 0 0 var(--hairline) var(--color-rule-strong),
+      0 0 0 calc(var(--focus-ring) + var(--focus-offset) + var(--space-1))
+        color-mix(in oklab, var(--color-focus) 16%, transparent);
+  }
+  .field-input[aria-invalid='true'] {
+    box-shadow: inset 0 0 0 var(--focus-ring) var(--color-ink);
+  }
+  .segment {
+    transition:
+      background-color var(--dur-quick) var(--ease-standard),
+      box-shadow var(--dur-quick) var(--ease-standard),
+      color var(--dur-quick) var(--ease-standard),
+      scale var(--press-dur) var(--press-ease);
+  }
+  .segment:has(> .segment-input:checked) {
+    box-shadow:
+      inset 0 0 0 var(--hairline) var(--color-rule-strong),
+      inset 0 var(--hairline) 0 0 var(--color-glass-edge);
+  }
+
+  /* --- Glass: what floats over the page lets it show through, blurred. ----------------------- */
+  .tabbar,
+  .snackbar {
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  }
+
+  /* The tab bar floats: a glass pill above the home indicator, its current tab marked by a light
+     that slides from tab to tab. */
+  .client-shell {
+    padding-block-end: calc(var(--tabbar-foot) + var(--space-3));
+  }
+  /* Whatever is scrolled to (a focused control, a field the keyboard reaches) lands above the bar,
+     never under it. */
+  :root:has(.client-shell > .tabbar) {
+    scroll-padding-block-end: calc(var(--tabbar-foot) + var(--space-3));
+  }
+  /* Content slides under the bar into the page's colour, never showing in the gap beneath it. */
+  .client-shell:has(> .tabbar)::after {
+    content: '';
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: var(--z-fade);
+    block-size: calc(var(--tabbar-foot) + var(--space-3));
+    background: linear-gradient(to top, var(--color-bg) var(--fade-solid), transparent);
+    pointer-events: none;
+  }
+  .tabbar {
+    inset-inline: var(--space-3);
+    inset-block-end: max(var(--space-3), env(safe-area-inset-bottom));
+    z-index: var(--z-snackbar);
+    max-inline-size: var(--measure);
+    margin-inline: auto;
+    padding: var(--space-2) var(--space-1);
+    border: var(--hairline) solid var(--color-glass-edge);
+    border-radius: var(--radius-sheet);
+    background: var(--color-glass);
+    box-shadow: var(--shadow-bar);
+    container-type: inline-size;
+    --tab-index: 0;
+    --tab-dir: 1;
+  }
+  .tabbar:dir(rtl) {
+    --tab-dir: -1;
+  }
+  .tabbar:has(> .tab:nth-child(2)[aria-current='page']) {
+    --tab-index: 1;
+  }
+  .tabbar:has(> .tab:nth-child(3)[aria-current='page']) {
+    --tab-index: 2;
+  }
+  .tabbar:has(> .tab:nth-child(4)[aria-current='page']) {
+    --tab-index: 3;
+  }
+  .tabbar::before {
+    content: '';
+    position: absolute;
+    /* Centred on the glyph: the tab's content (glyph, gap, caption) is centred in the tab. */
+    inset-block-start: calc(
+      var(--space-2) +
+        (max(var(--tab-bar), var(--tap-min)) - var(--glyph) - var(--space-1) - var(--leading-caption)) / 2 +
+        (var(--glyph) - var(--tab-pill-h)) / 2
+    );
+    inset-inline-start: calc(var(--space-1) + 12.5cqi - var(--tab-pill-w) / 2);
+    inline-size: var(--tab-pill-w);
+    block-size: var(--tab-pill-h);
+    border-radius: var(--radius-pill);
+    background: color-mix(in oklab, var(--color-accent) var(--tab-pill-mix), var(--color-surface));
+    box-shadow:
+      inset 0 0 0 var(--hairline) color-mix(in oklab, var(--color-accent) var(--tab-pill-edge), transparent),
+      0 0 var(--space-4) 0 color-mix(in oklab, var(--color-warm) var(--tab-pill-glow), transparent);
+    translate: calc(var(--tab-dir) * var(--tab-index) * 25cqi) 0;
+    transition: translate var(--dur-gentle) var(--ease-spring);
+    pointer-events: none;
+  }
+  .tabbar:not(:has(> [aria-current='page']))::before {
+    opacity: 0;
+  }
+  .tab {
+    position: relative;
+    border-radius: var(--radius-control);
+    transition:
+      color var(--dur-quick) var(--ease-standard),
+      scale var(--press-dur) var(--press-ease);
+  }
+  .tab:active {
+    scale: var(--press-scale);
+  }
+  .tab .glyph {
+    transition: translate var(--dur-standard) var(--ease-out);
+  }
+  .tab[aria-current='page'] {
+    font-weight: 600;
+  }
+  .tab[aria-current='page'] .glyph {
+    color: var(--color-accent);
+  }
+  .snackbar-slot {
+    inset-block-end: calc(var(--tabbar-foot) + var(--space-3));
+  }
+  :root:has(.snackbar-slot:not(.update-slot) > .snackbar) .update-slot {
+    inset-block-end: calc(var(--tabbar-foot) + var(--space-3) + var(--tap-min) + 3 * var(--space-2));
+  }
+  :root:not(:has(.tabbar)) .snackbar-slot {
+    inset-block-end: calc(env(safe-area-inset-bottom) + var(--space-6));
+  }
+
+  .snackbar {
+    border-radius: var(--radius-sheet);
+    background: var(--color-glass-snackbar);
+    box-shadow:
+      inset 0 0 0 var(--hairline) color-mix(in oklab, var(--color-snackbar-ink) 12%, transparent),
+      var(--shadow-3);
+    animation: snackbar-in var(--dur-standard) var(--ease-out);
+  }
+
+  /* Sheets: the raised surface over a dimmed page, rising on Vaul's spring. Solid, not glass: a
+     blur redrawn under a sliding sheet made it rise in fits on slower phones. */
+  .sheet {
+    border-block-start: var(--hairline) solid var(--color-glass-edge);
+  }
+  .mood {
+    transition:
+      scale var(--press-dur) var(--press-ease),
+      background-color var(--dur-quick) var(--ease-standard),
+      box-shadow var(--dur-quick) var(--ease-standard);
+  }
+  .mood:active {
+    transform: none;
+    scale: var(--press-scale);
+  }
+  .mood[aria-pressed='true'] {
+    background: var(--color-surface);
+    box-shadow:
+      inset 0 0 0 var(--hairline) var(--color-accent),
+      var(--shadow-2);
+  }
+  .mood[aria-pressed='true'] .glyph {
+    animation: bloom var(--dur-bloom) var(--ease-bloom);
+  }
+
+  /* Without backdrop blur, glass is the solid surface it stands for. */
+  @supports not ((backdrop-filter: none) or (-webkit-backdrop-filter: none)) {
+    .tabbar {
+      background: var(--color-surface);
+    }
+    .snackbar {
+      background: var(--color-snackbar);
+    }
+  }
+
+  /* Asked for less transparency: glass is solid, with nothing blurred behind it. */
+  @media (prefers-reduced-transparency: reduce) {
+    .tabbar,
+    .btn-secondary {
+      background: var(--color-surface);
+    }
+    .join-step,
+    .welcome-step {
+      background: var(--color-surface-raised);
+    }
+    .snackbar {
+      background: var(--color-snackbar);
+    }
+    .tabbar,
+    .snackbar {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+  /* Forced colours (Windows contrast themes): glass is the system's opaque canvas. */
+  @media (forced-colors: active) {
+    .tabbar,
+    .coach-bar,
+    .snackbar,
+    .join-step,
+    .welcome-step,
+    .btn-secondary {
+      background: Canvas;
+    }
+    .tabbar,
+    .snackbar {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+    body {
+      background-image: none;
+    }
+    .client-shell::after {
+      display: none;
+    }
+  }
+
+  /* --- Skeletons shimmer: a band of light passing over the brand-tone blocks. ----------------- */
+  .skeleton-block {
+    background: linear-gradient(
+        100deg,
+        transparent 30%,
+        color-mix(in oklab, var(--color-sheen) var(--shimmer-mix), transparent) 50%,
+        transparent 70%
+      )
+      var(--color-rule);
+    background-size: 250% 100%;
+    animation: shimmer var(--dur-shimmer) var(--ease-breath) infinite;
+  }
+  @keyframes shimmer {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: -150% 0;
+    }
+  }
+
+  /* --- The orbit ------------------------------------------------------------------------------ */
+  /* Today's ring draws itself in, clockwise from 12 o'clock, on a soft light of its own; each
+     point (and its arc, and its halo) lights as the drawing passes it. */
+  .today-orbit {
+    position: relative;
+  }
+  .today-orbit::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset-block-start: calc(var(--orbit-day) / 2);
+    inset-inline-start: 50%;
+    inline-size: var(--glow-orbit-size);
+    aspect-ratio: 1;
+    max-inline-size: calc(var(--orbit-day) * var(--glow-orbit-max));
+    translate: -50% -50%;
+    border-radius: 50%;
+    /* Gone before the points line under the ring, so nothing written sits on it. */
+    background: radial-gradient(closest-side, var(--glow-orbit), transparent var(--glow-orbit-stop));
+    /* It arrives once, with the ring, and swells as a practice lights; in between it holds still
+       (an idle loop would keep the page redrawing). Opacity and scale only. */
+    animation: glow-in var(--dur-draw) var(--ease-out) backwards;
+    pointer-events: none;
+  }
+  .today-orbit:has([data-just-lit])::before {
+    animation:
+      glow-in var(--dur-draw) var(--ease-out) backwards,
+      glow-swell var(--dur-bloom) var(--ease-standard);
+  }
+  @keyframes glow-in {
+    from {
+      opacity: 0;
+      scale: var(--ring-in-scale);
+    }
+  }
+  @keyframes glow-swell {
+    45% {
+      scale: var(--glow-swell);
+    }
+  }
+  .orbit-day .orbit-track {
+    rotate: -90deg;
+    transform-box: fill-box;
+    transform-origin: center;
+    stroke-dasharray: 100;
+    animation: track-draw var(--dur-draw) var(--ease-standard) var(--enter-stagger) backwards;
+  }
+  @keyframes track-draw {
+    from {
+      stroke-dashoffset: 100;
+    }
+  }
+  /* Each arc, point and halo fades in as the drawing reaches it (--at: how far round, 0–1). */
+  .orbit-day :is(.orbit-fill, .orbit-dot) {
+    animation: fade-in var(--dur-quick) var(--ease-standard)
+      calc(var(--enter-stagger) + var(--at, 0) * var(--dur-draw)) backwards;
+  }
+  .orbit-day .orbit-wash {
+    animation: fade-in var(--dur-draw) var(--ease-standard) var(--dur-standard) backwards;
+  }
+  .orbit-day .orbit-fill {
+    filter: drop-shadow(
+      0 0 var(--orbit-point) color-mix(in oklab, var(--color-warm) var(--fill-glow-mix), transparent)
+    );
+  }
+  .orbit-point,
+  .orbit-halo,
+  .orbit-ripple {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  /* Only a fresh tick blooms and ripples (data-just-lit, src/ui/useJustLit.ts): a point already
+     lit when the orbit mounts just fades in with the drawing. Nothing loops on the SVG, which would
+     cost style and layout work on every frame. */
+  .orbit-day .orbit-point[data-just-lit],
+  .orbit-mini .orbit-point[data-just-lit] {
+    animation: bloom var(--dur-bloom) var(--ease-bloom) var(--dur-instant) backwards;
+  }
+  .orbit-day .orbit-halo[data-just-lit] {
+    animation: halo-bloom var(--dur-bloom) var(--ease-out) var(--dur-instant) backwards;
+  }
+  .orbit-ripple {
+    fill: none;
+    stroke: var(--color-warm);
+    stroke-width: var(--orbit-sw);
+    opacity: 0;
+  }
+  .orbit-day .orbit-ripple[data-just-lit] {
+    animation: ripple var(--dur-ripple) var(--ease-out) var(--dur-instant);
+  }
+  /* The halo swells past its resting size, never to a solid disc. */
+  @keyframes halo-bloom {
+    from {
+      scale: var(--halo-bloom-from);
+      opacity: 0;
+    }
+    45% {
+      scale: var(--bloom-scale);
+      opacity: calc(var(--halo-opacity) * var(--halo-peak));
+    }
+  }
+  @keyframes ripple {
+    from {
+      scale: 1;
+      opacity: var(--ripple-opacity);
+    }
+    to {
+      scale: var(--ripple-scale);
+      opacity: 0;
+    }
+  }
+  /* Week: the seven rings arrive one after another, turning into place, Monday first. */
+  .orbit-week > * {
+    transform-box: view-box;
+    transform-origin: 50% 50%;
+    animation: ring-in var(--dur-ring) var(--ease-out) backwards;
+  }
+  .orbit-week > :nth-child(2) {
+    animation-delay: var(--ring-stagger);
+  }
+  .orbit-week > :nth-child(3) {
+    animation-delay: calc(2 * var(--ring-stagger));
+  }
+  .orbit-week > :nth-child(4) {
+    animation-delay: calc(3 * var(--ring-stagger));
+  }
+  .orbit-week > :nth-child(5) {
+    animation-delay: calc(4 * var(--ring-stagger));
+  }
+  .orbit-week > :nth-child(6) {
+    animation-delay: calc(5 * var(--ring-stagger));
+  }
+  .orbit-week > :nth-child(7) {
+    animation-delay: calc(6 * var(--ring-stagger));
+  }
+  @keyframes ring-in {
+    from {
+      opacity: 0;
+      transform: scale(var(--ring-in-scale)) rotate(var(--ring-in-turn));
+    }
+  }
+  .week .orbit-week {
+    filter: drop-shadow(0 0 var(--space-6) var(--glow-orbit));
+  }
+  .week-mark[data-cell='done'] {
+    box-shadow:
+      0 0 0 var(--week-halo) color-mix(in oklab, var(--color-warm) var(--warm-halo-mix), transparent),
+      var(--shadow-glow);
+  }
+
+  /* --- Sign-in and onboarding: the atom on its orbits, slowly turning. ------------------------ */
+  .hero {
+    position: relative;
+    display: grid;
+    place-items: center;
+    inline-size: var(--hero-orbit);
+    max-inline-size: 100%;
+    aspect-ratio: 1;
+    justify-self: center;
+    isolation: isolate;
+  }
+  .join > .hero {
+    margin-block-end: calc(-1 * var(--space-4));
+  }
+  /* The light it sits in. */
+  .hero::before {
+    content: '';
+    position: absolute;
+    inset: var(--hero-glow-inset);
+    z-index: -1;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, var(--glow-orbit), transparent);
+    animation: glow-in var(--dur-draw) var(--ease-out) backwards;
+  }
+  .hero-rings {
+    position: absolute;
+    inset: 0;
+    overflow: visible;
+  }
+  .hero-rings > * {
+    transform-box: view-box;
+    transform-origin: 50% 50%;
+  }
+  .hero-track {
+    fill: none;
+    stroke: color-mix(in oklab, var(--color-accent) 50%, var(--color-rule-strong));
+    stroke-width: var(--orbit-sw-day);
+    opacity: var(--hero-track-opacity);
+    animation: ring-in var(--dur-draw) var(--ease-out) backwards;
+  }
+  /* The planets glide into place once, then rest. */
+  .hero-spin {
+    animation:
+      fade-in var(--dur-draw) var(--ease-standard) var(--dur-standard) backwards,
+      settle var(--dur-settle) var(--ease-out) var(--dur-standard) backwards;
+  }
+  .hero-spin-alt {
+    --settle-from: var(--settle-turn-alt);
+    animation:
+      fade-in var(--dur-draw) var(--ease-standard) var(--dur-gentle) backwards,
+      settle var(--dur-settle) var(--ease-out) var(--dur-gentle) backwards;
+  }
+  @keyframes settle {
+    from {
+      rotate: var(--settle-from, var(--settle-turn));
+    }
+  }
+  .hero-planet {
+    fill: var(--color-warm);
+  }
+  .hero-planet-halo {
+    fill: var(--color-warm);
+    opacity: var(--halo-opacity);
+  }
+  .hero-planet-small {
+    fill: var(--color-accent);
+  }
+  .hero-core {
+    position: relative;
+    display: grid;
+    place-items: center;
+    animation: enter var(--dur-enter) var(--ease-out) var(--dur-standard) backwards;
+  }
+  /* The logo, large, at the centre (a mask: a drop shadow on it would be masked away, so the light
+     around it is the hero's own glow). */
+  .hero-mark {
+    inline-size: var(--hero-mark);
+  }
+  .join > .brand {
+    justify-content: center;
+  }
+  /* Under the hero the mark is already there: the name alone. */
+  .join > .hero + .brand .brand-mark {
+    display: none;
+  }
+  .welcome-photo {
+    box-shadow: var(--shadow-3);
+    background: var(--color-surface);
+  }
+
+  /* Onboarding's first step sits in the middle of the screen (a longer one still starts at the top:
+     the row grows to fit it). */
+  .welcome:has(.hero) {
+    align-content: stretch;
+    grid-template-rows: 1fr;
+  }
+  .welcome:has(.hero) > .welcome-step {
+    align-self: center;
+  }
+
+  /* The sign-in steps and onboarding questions sit on a card of frosted surface over the light,
+     edged in light. Nothing is blurred behind it (the light it sits on is already soft, so a blur
+     would show nothing) and it casts no shadow: it holds the form rather than being touched, and
+     a large shadow was slow to redraw as each code digit was typed. */
+  .join-step,
+  .welcome-step {
+    padding: var(--space-6) var(--space-4);
+    border: var(--hairline) solid var(--color-glass-edge);
+    border-radius: var(--radius-sheet);
+    background: var(--color-glass-strong);
+  }
+  @media (min-width: 30rem) {
+    .join-step,
+    .welcome-step {
+      padding: var(--space-8);
+    }
+  }
+
+  /* --- Coach: the same system, denser. -------------------------------------------------------- */
+  /* The bar spans the window and stays at the top; its content keeps the page's column. A solid
+     surface edged with a hairline: glass and a shadow on a bar that long pages scroll under were
+     redrawn on every frame of a scroll, and the coach's pages are long. */
+  .coach-bar {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: var(--z-snackbar);
+    max-inline-size: none;
+    padding-block: var(--space-3);
+    padding-inline: max(var(--space-6), calc((100% - var(--coach-max)) / 2 + var(--space-6)));
+    border-block-end: var(--hairline) solid var(--color-surface-edge);
+    background: var(--color-surface);
+  }
+  :root:has(.coach-bar) {
+    scroll-padding-block-start: calc(var(--tap-min) + 2 * var(--space-6));
+  }
+  .coach-main {
+    padding-block-start: var(--space-8);
+  }
+  .coach-nav-link {
+    transition:
+      color var(--dur-quick) var(--ease-standard),
+      scale var(--press-dur) var(--press-ease);
+  }
+  /* Panels: the roster, the invite form, each section of a client's page, the library. */
+  .roster-scroll,
+  .coach-panel,
+  .client .client-section,
+  .library-list {
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+  }
+  .coach-panel,
+  .client .client-section {
+    padding: var(--space-6);
+  }
+  /* On a phone the panels keep the page's full width (the twelve weeks, the invite form): no inset. */
+  @media (width < 40rem) {
+    .coach-panel,
+    .client .client-section {
+      padding-inline: 0;
+      border-radius: 0;
+      background: none;
+    }
+    .coach-panel,
+    .client .client-section {
+      border: none;
+    }
+  }
+  .library-list {
+    padding-inline: var(--space-6);
+  }
+  .library-row:last-child {
+    border-block-end: none;
+  }
+  .roster-table tr > :first-child {
+    padding-inline-start: var(--space-6);
+  }
+  .roster-table tr > :last-child {
+    padding-inline-end: var(--space-6);
+  }
+  .roster-table th[scope='col'] {
+    padding-block-start: var(--space-4);
+  }
+  .roster-table tbody tr:last-child > * {
+    border-block-end: none;
+  }
+  @media (width < 64rem) {
+    .roster-table tr > :first-child {
+      background: var(--color-surface);
+    }
+  }
+  .roster-table tbody tr > * {
+    transition: background-color var(--dur-quick) var(--ease-standard);
+  }
+  @media (hover: hover) {
+    .roster-table tbody tr:hover > * {
+      background: var(--color-bg-alt);
+    }
+    .library-row {
+      transition: background-color var(--dur-quick) var(--ease-standard);
+    }
+  }
+  /* Each row's figures fade in after the table, one row after another. */
+  .roster-table .spark,
+  .roster-flag::before {
+    animation: fade-in var(--dur-gentle) var(--ease-standard) var(--dur-standard) backwards;
+  }
+  .roster-table tbody tr:nth-child(2) .spark {
+    animation-delay: calc(var(--dur-standard) + var(--enter-stagger));
+  }
+  .roster-table tbody tr:nth-child(3) .spark {
+    animation-delay: calc(var(--dur-standard) + 2 * var(--enter-stagger));
+  }
+  .roster-table tbody tr:nth-child(4) .spark {
+    animation-delay: calc(var(--dur-standard) + 3 * var(--enter-stagger));
+  }
+  .roster-table tbody tr:nth-child(n + 5) .spark {
+    animation-delay: calc(var(--dur-standard) + 4 * var(--enter-stagger));
+  }
+  .roster-flag::before {
+    box-shadow: 0 0 var(--space-2) color-mix(in oklab, var(--color-warm) 70%, transparent);
+  }
+  /* The heatmap's rings are the colour of the panel they sit on. */
+  .client .client-section :is(.heat-l1, .heat-l2) {
+    box-shadow:
+      inset 0 0 0 var(--hairline) var(--color-rule-strong),
+      inset 0 0 0 var(--heat-inset) var(--color-surface);
+  }
+  .heat-l3,
+  .heat-key .heat-l3 {
+    box-shadow: 0 0 var(--space-2) calc(-1 * var(--hairline))
+      color-mix(in oklab, var(--color-warm) 60%, transparent);
+  }
+
+  /* --- Touch: a press answers in a frame and springs back (DECISIONS 2026-12-23). ------------- */
+  /* src/ui/press.ts marks what the finger is on at its first contact (data-pressed): iOS applies
+     :active to a touch late or not at all. A press sinks it in --dur-instant; letting go springs it
+     back on --ease-release. Scale only: nothing is laid out or repainted under the finger. */
+  :where(
+    a[href],
+    button,
+    [role='button'],
+    [role='tab'],
+    [role='radio'],
+    [role='option'],
+    summary,
+    label:has(> input[type='checkbox']),
+    .segment,
+    .programme-day,
+    .press
+  ) {
+    transition: scale var(--press-dur) var(--press-ease);
+  }
+  :is(:active, [data-pressed]) {
+    --press-dur: var(--dur-instant);
+    --press-ease: var(--ease-standard);
+  }
+  [data-pressed]:not(:disabled, [aria-disabled='true'], :has(:disabled)) {
+    scale: var(--press-scale);
+  }
+
+  /* Tab changes: the last screen fades out where it is and the next comes in from its side, on
+     the compositor (React's view transition, where the browser has them: ClientShell gives the
+     screen the class tab-forward or tab-back for a tap on a tab). The rest of the page, the tab
+     bar with its light sliding, changes live underneath. Elsewhere the screen's entrance plays. */
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+  ::view-transition-group(.tab-forward),
+  ::view-transition-group(.tab-back) {
+    animation: none;
+  }
+  /* The last screen fades where it is; the next starts once it is mostly gone, from its side. */
+  ::view-transition-old(.tab-forward),
+  ::view-transition-old(.tab-back) {
+    animation: fade-out var(--dur-tab-out) var(--ease-standard) both;
+  }
+  ::view-transition-new(.tab-forward) {
+    animation: tab-in-end var(--dur-tab-in) var(--ease-out) var(--tab-in-delay) both;
+  }
+  ::view-transition-new(.tab-back) {
+    animation: tab-in-start var(--dur-tab-in) var(--ease-out) var(--tab-in-delay) both;
+  }
+  @keyframes tab-in-end {
+    from {
+      opacity: 0;
+      translate: var(--tab-shift) 0;
+    }
+  }
+  @keyframes tab-in-start {
+    from {
+      opacity: 0;
+      translate: calc(-1 * var(--tab-shift)) 0;
+    }
+  }
+  /* Reduced motion: the screens cross-fade, nothing moves. */
+  @media (prefers-reduced-motion: reduce) {
+    ::view-transition-new(.tab-forward),
+    ::view-transition-new(.tab-back) {
+      animation: fade-in var(--dur-tab-in) var(--ease-standard) var(--tab-in-delay) both;
+    }
+  }
+  @keyframes fade-out {
+    to {
+      opacity: 0;
+    }
+  }
+
+  /* --- Reduced motion: no movement; the light stays where it is. ---------------------------- */
+  @media (prefers-reduced-motion: reduce) {
+    @keyframes enter {
+      from {
+        opacity: 1;
+      }
+    }
+    .tabbar::before {
+      transition: opacity var(--dur-quick);
+    }
+  }
+}
+
+/* Printing the brief: the page alone, ink on paper, no app bar or buttons, sections kept whole. */
+@media print {
+  body {
+    background-image: none;
+  }
+  .coach-bar {
+    position: static;
+    background: none;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .coach-bar .btn,
+  .brief-actions,
+  .client-brief-link {
+    display: none;
+  }
+  .coach-bar {
+    padding: 0 0 var(--space-4);
+  }
+  .roster-flag::before,
+  .client-health-changed dt::before {
+    print-color-adjust: exact;
+  }
+  .client-health-answers > div {
+    break-inside: avoid;
+  }
+  html,
+  body {
+    background: none;
+  }
+  .coach-main {
+    padding: 0;
+  }
+  /* Tighter on paper, so a usual fortnight fits one page. The rule sits on each heading, so a
+     heading that moves to the next page takes its rule along. */
+  .coach-main {
+    gap: var(--space-4);
+  }
+  .brief-section {
+    border: 0;
+    padding-block-start: 0;
+  }
+  .brief-section > h2 {
+    border-block-start: var(--hairline) solid var(--color-rule);
+    padding-block-start: var(--space-3);
+  }
+  /* Keep each item whole and each heading with what follows; long sections may run on. */
+  .brief-list > li,
+  .brief-quotes > li {
+    break-inside: avoid;
+  }
+  .brief-section > h2 {
+    break-after: avoid;
+  }
 }
 
 @keyframes spin {
@@ -689,6 +4659,7 @@
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-property: opacity !important;
     scroll-behavior: auto !important;

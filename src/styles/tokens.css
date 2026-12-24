@@ -14,6 +14,7 @@
   --color-surface: #f4f2ea; /* cards on bg */
   --color-surface-raised: #f4f2ea; /* sheets (+ the one elevation shadow in light) */
   --color-ink: #1f2a24;
+  --color-qr-paper: #fdfdfb; /* behind the QR code in both themes, matching the white inside Supabase's SVG: readers need dark on light */
   --color-muted: #56615a;
   --color-rule: #cdd2c2; /* hairlines: decoration only */
   --color-rule-strong: #79837a; /* control outlines: >= 3:1 on bg, alt and surface (website #7d877e) */
@@ -24,6 +25,8 @@
   --color-on-warm: #1f2a24;
   --color-night: #22302a;
   --color-night-ink: #efede4;
+  --color-snackbar: #22302a;
+  --color-snackbar-ink: #efede4;
   --color-night-muted: #aeb8ae;
   --color-focus: #3f5f4a;
 
@@ -37,7 +40,36 @@
   --tint-7: #ddd8e5; /* heather: oklch(0.89 0.018 305), approved by the coach 2026-12-14 */
 
   --image-dim: 0%;
-  --shadow-sheet: 0 -8px 32px -12px #1f2a2433;
+  --shadow-sheet: 0 1px 0 0 #fdfdfbb3 inset, 0 -12px 40px -16px #1f2a243d, 0 -2px 8px -4px #3f5f4a1f;
+
+  /* Depth & glow (DECISIONS 2026-12-23). Glass is a surface that lets the page show through; text
+     on it is tested composited over every backdrop it can sit on (tokens-contrast.test.ts). */
+  --color-glass: #f4f2eadb; /* tab bar, coach bar: surface at 86% */
+  --color-glass-strong: #f4f2eaeb; /* sheets, sign-in card: surface at 92% */
+  --color-glass-edge: #fdfdfbb3; /* the light catching a glass or card edge */
+  --color-surface-edge: #cdd2c2b3; /* the hairline round a flat surface (rule at 70%) */
+  --color-glass-snackbar: #22302ae6; /* night at 90% */
+  --color-sheen: #fdfdfb; /* highlight mixed into fills and card tops */
+  /* The ambient light behind every screen: saffron and sage, faint enough that muted text and
+     control outlines keep their contrast where both overlap at full strength. */
+  --color-glow-1: #e3a63e1a;
+  --color-glow-2: #9db88f14;
+  --color-done-glow: #e3a63e2e; /* a done practice's warm light, around its point */
+  --color-corner-glow: #e3a63e2e; /* the warm corner of the next session (none in dark) */
+  --color-well: #e1e5d6; /* a control's well on a card (bg-alt in light, the page in dark) */
+  /* Elevation: soft, layered, warm-tinted. 1 = resting card, 2 = card, 3 = lifted/hero,
+     4 = sheets and dialogs. Each carries the light catching its top edge. */
+  --shadow-1: 0 1px 0 0 #fdfdfb99 inset, 0 1px 2px #1f2a240f, 0 2px 6px -2px #3f5f4a14;
+  --shadow-2: 0 1px 0 0 #fdfdfbb3 inset, 0 1px 2px #1f2a2414, 0 8px 20px -8px #3f5f4a33;
+  --shadow-3: 0 1px 0 0 #fdfdfbcc inset, 0 2px 4px #1f2a2418, 0 18px 40px -14px #3f5f4a47;
+  --shadow-bar: 0 1px 0 0 #fdfdfbb3 inset, 0 10px 30px -10px #1f2a244d;
+  --shadow-accent: 0 1px 0 0 #fdfdfb33 inset, 0 8px 20px -8px #3f5f4a99;
+  --shadow-glow: 0 0 24px -2px #e3a63e73; /* a lit point, a done mark */
+  --glow-orbit: #e3a63e38; /* the light behind Today's ring (no text sits on it) */
+  --glass-blur: 20px;
+  --glass-saturate: 170%;
+  /* Capped, so a wide screen doesn't stretch the faint gradient into visible bands. */
+  --glow-size: min(115vmax, 900px);
 
   /* Type */
   --font-display: 'Newsreader', 'Newsreader Fallback', serif;
@@ -53,7 +85,7 @@
   --text-body: 17px;
   --leading-body: 26px;
   --text-secondary: 15px;
-  --leading-secondary: 22px;
+  --leading-secondary: 20px;
   --text-caption: 13px;
   --leading-caption: 18px;
   --text-label: 12px;
@@ -72,7 +104,9 @@
   --space-16: 64px;
   --gutter-mobile: 20px;
   --measure: 640px;
-  --coach-max: 1360px;
+  --measure-coach-gate: 880px; /* coach authenticator set-up on desktop: QR beside the steps */
+  /* The coach column: the roster's widest plus the gutters, so the bar and every page share edges. */
+  --coach-max: calc(var(--measure-roster) + 2 * var(--space-6));
 
   /* Shape */
   --radius-card: 20px;
@@ -80,6 +114,13 @@
   --radius-sheet: 28px;
   --radius-pill: 999px;
   --hairline: 1px;
+  /* A drawn checkbox's outline and its corners. */
+  --control-border: 2px;
+  --radius-check: 6px;
+  /* The tick: a line glyph like the others (round caps and joins), drawn as a mask. */
+  --icon-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.4l2.4 2.4 4.6-5' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --field-number-max: 160px; /* a field for at most three digits */
+  --underline-current: 2px; /* the line under the coach area being shown */
   --focus-ring: 2px;
   --focus-offset: 2px;
   --tap-min: 44px;
@@ -87,10 +128,42 @@
   --control-h: 48px;
   --code-box: 40px; /* 6 × 40 + 5 × 8 = 280: fits a 320 px screen inside 20 px gutters */
   --code-gap: 32px;
-  --brand-mark: 28px;
+  --brand-mark: 36px; /* the logo beside the wordmark (the website's header: 40, phones 34) */
+  --brand-mark-narrow: 32px;
+  --today-logo: 40px; /* the logo at the top of Today */
+  --welcome-photo: calc(
+    var(--hero-orbit) * 0.51
+  ); /* the coach's photograph on the first onboarding screen (the logo until then) */
+  --voice-ring: 56px; /* the voice recorder's breathing ring */
   --join-top-desktop: 96px; /* /join on wide screens: a fixed top, so steps don't shift */
-  --practice-min: 76px;
+  --qr-size: 192px; /* coach authenticator QR code */
+  --qr-quiet: 16px; /* the light margin a QR reader needs around the code */
+  --spark-w: 112px; /* a roster sparkline: 14 days of 8 */
+  --spark-h: 24px;
+  --spark-stroke: 1.5px;
+  --flag-dot: 6px;
+  --roster-min: 1000px; /* the roster table's narrowest; below it, it scrolls sideways */
+  --roster-client-narrow: 136px; /* the roster's client column while the table scrolls */
+  --measure-roster: 1280px; /* the roster's widest */
+  --spark-dash: 1.5px; /* a rest day's dashed ring in the completion spark */
+  --heat-cell: 20px; /* a day in the client detail heatmap */
+  --heat-key: 12px;
+  /* Heatmap levels by shape: the page-coloured ring inside the outline (cell 20, key 12). */
+  --heat-inset-some: 6px;
+  --heat-inset-most: 3px;
+  --heat-key-inset-some: 4px;
+  --heat-key-inset-most: 2px;
+  --mood-chart-h: 96px;
+  --mood-point: 5px; /* the client detail feeling line */
+  --practice-min: 80px;
   --point: 14px;
+  --sheet-handle-w: 36px;
+  --sheet-handle-h: 4px;
+  --sheet-max: 88dvh;
+  --overlay-opacity: 40%;
+  --z-fade: 15; /* the fade under the floating tab bar: above the page, below the bar */
+  --z-snackbar: 20;
+  --z-sheet: 30;
   --spinner: 16px;
   --skeleton-line: 14px;
   --skeleton-tall: 24px;
@@ -99,6 +172,9 @@
   --disabled-opacity: 0.45;
   --busy-opacity: 0.8;
   --halo-opacity: 0.35;
+  /* The level's warm wash inside Today's ring, level 1 to level 10 and up. */
+  --orbit-wash-min: 0.06;
+  --orbit-wash-max: 0.26;
   --breath-dim-opacity: 0.45;
   --hover-brightness: 1.06;
 
@@ -107,12 +183,18 @@
   --glyph-stroke: 1.25px;
   --orbit-stroke: 1.25px;
   --orbit-point: 3px;
-  --orbit-day: 168px;
+  --orbit-day: 184px;
   --orbit-week: 288px;
+  --week-col: 32px; /* one day in the Week grid (7 fit beside a title on a 320 px phone) */
+  --week-mark: 12px;
+  --week-mark-inner: 6px;
+  --week-halo: 4px; /* the soft warm ring around a done mark */
+  --week-dash: 10px;
+  --week-dash-h: 2px;
   --orbit-mini: 40px;
   /* Orbit stroke in viewBox units (100 wide) so it renders at --orbit-stroke (1.25) at each size
      above: 1.25 × 100 / size. Change a size and its stroke here together (brand-consistency test). */
-  --orbit-sw-day: calc(1.25 * 100 / 168);
+  --orbit-sw-day: calc(1.25 * 100 / 184);
   --orbit-sw-week: calc(1.25 * 100 / 288);
   --orbit-sw-mini: calc(1.25 * 100 / 40);
 
@@ -164,6 +246,102 @@
   --spring-stiffness: 120;
   --spring-damping: 20;
   --spring-mass: 1;
+
+  /* Depth & glow motion (DECISIONS 2026-12-23): entrances, the orbit drawing itself, the tick's
+     bloom. All of it is transform or opacity, and all of it ends: nothing loops while the screen
+     is idle. */
+  --dur-enter: 340ms; /* shorter than a sheet's rise: what can be tapped settles at once */
+  --enter-stagger: 40ms;
+  --enter-rise: 14px;
+  --dur-draw: 900ms; /* Today's ring drawing itself in */
+  --dur-ring: 700ms; /* each of Week's rings */
+  --ring-stagger: 90ms;
+  --dur-bloom: 720ms;
+  --dur-ripple: 900ms;
+  --dur-settle: 1800ms; /* the sign-in mark's planets gliding into place */
+  --settle-turn: -100deg;
+  --settle-turn-alt: 70deg;
+  --glow-swell: 1.14; /* Today's light, as a practice lights */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  /* A spring with a little overshoot (stiffness 180, damping 12), for a point blooming. */
+  --ease-bloom: linear(
+    0,
+    0.09,
+    0.3,
+    0.56,
+    0.8,
+    0.99,
+    1.11,
+    1.17,
+    1.18,
+    1.15,
+    1.1,
+    1.05,
+    1.01,
+    0.99,
+    0.98,
+    0.98,
+    0.99,
+    1
+  );
+  --bloom-scale: 1.6;
+  --bloom-from: 0.4; /* a point lighting starts this small */
+  --halo-bloom-from: 0.3;
+  --halo-peak: 1.6; /* the halo's brightest, times its resting opacity: never a solid disc */
+  --ripple-scale: 2.8;
+  --ripple-opacity: 0.9;
+  --ring-in-scale: 0.86; /* Week's rings turn into place from here */
+  --ring-in-turn: -30deg;
+  --snackbar-from-scale: 0.96;
+  --tab-pill-w: 60px;
+  --tab-pill-h: 32px;
+  /* At most a third of a short phone's height, so the sign-in form is in view without a scroll. */
+  --hero-orbit: min(280px, 36svh);
+  --hero-mark: calc(var(--hero-orbit) * 0.51); /* the logo at the centre of the sign-in and onboarding hero */
+  --glow-orbit-size: 150%;
+  --glow-orbit-max: 1.6; /* times the ring */
+  --glow-orbit-stop: 72%; /* gone before the points line under the ring */
+  --hero-glow-inset: -20%;
+  --hero-track-opacity: 0.6;
+  --done-glow-r: calc(2 * var(--point)); /* the done light: the point's neighbourhood only */
+  /* How much of a colour is mixed in, for the depth effects. */
+  --sheen-card: 8%; /* tested with the done light under it */
+  --sheen-point: 35%; /* a point not yet done: a little light inside its ring (dark: barely, so it reads hollow) */
+  --sheen-button: 10%; /* tested: on-accent stays at 4.5:1 */
+  --glass-button: 72%;
+  --warm-halo-mix: 35%;
+  --ripple-mix: 70%;
+  --fill-glow-mix: 55%;
+  --next-edge: 45%; /* the accent edge round the next practice */
+  --tab-pill-mix: 12%;
+  --tab-pill-edge: 22%;
+  --tab-pill-glow: 40%;
+  --fade-solid: 30%; /* where the fade under the tab bar is solid page colour */
+  /* The floating tab bar's footprint: its tabs, its padding and edge, and the gap below it. */
+  --tabbar-foot: calc(
+    max(var(--tab-bar), var(--tap-min)) + 2 * var(--space-2) + 2 * var(--hairline) +
+      max(var(--space-3), env(safe-area-inset-bottom))
+  );
+  --shimmer-mix: 60%;
+
+  /* The logo (DECISIONS 2026-12-23): Grant's meditating figure in the atom's orbits, served from
+     public/brand/logo.svg and drawn as a mask, so its colour is --color-logo. */
+  --logo-url: url('/brand/logo.svg');
+  --logo-aspect: 1886 / 1853;
+
+  /* Touch (DECISIONS 2026-12-23): a press answers at once; the release springs back. */
+  --dur-release: 260ms;
+  /* Spring stiffness 700, damping 46, mass 1, sampled over 260 ms: settles without a visible bounce
+     (short, so a released card is repainted for few frames). */
+  --ease-release: linear(0, 0.104, 0.306, 0.511, 0.68, 0.804, 0.889, 0.942, 0.974, 0.991, 1, 1.003, 1.004, 1);
+  --press-dur: var(--dur-release); /* a press's timing: the release, until pressed (app.css) */
+  --press-ease: var(--ease-release);
+  /* A tab change, as on iOS: the last screen fades where it is, then the next comes in from its
+     side, never both at once at full strength. */
+  --dur-tab-out: 100ms;
+  --dur-tab-in: 220ms;
+  --tab-in-delay: 60ms;
+  --tab-shift: 10px; /* how far the next screen travels as it comes in */
 }
 
 /* Moss & Honey (dark): never pure black; elevation = lighter surface, not shadow. */
@@ -175,6 +353,7 @@
     --color-surface: #252e29;
     --color-surface-raised: #2e3732;
     --color-ink: #efe8d8;
+    --color-qr-paper: #fdfdfb; /* unchanged: QR readers need dark on light */
     --color-muted: #aeb3a6;
     --color-rule: #34403a;
     --color-rule-strong: #76827a; /* website #6a766e lifted to >= 3:1 on raised surfaces */
@@ -185,6 +364,8 @@
     --color-on-warm: #1d2420;
     --color-night: #141916;
     --color-night-ink: #efe8d8;
+    --color-snackbar: #2e3732;
+    --color-snackbar-ink: #efe8d8;
     --color-night-muted: #aeb3a6;
     --color-focus: #e2b65c;
     /* Paired with the light tints by OKLCH hue, so a practice keeps its colour across themes. */
@@ -196,9 +377,31 @@
     --tint-6: #28382f; /* pine */
     --tint-7: #33303a; /* dusk (website) for heather */
     --image-dim: 8%;
-    --shadow-sheet: none;
+    --shadow-sheet: 0 1px 0 0 #efe8d81a inset, 0 -16px 48px -16px #0a0d0bcc;
+    --color-glass: #252e29d9;
+    --color-glass-strong: #2e3732eb;
+    --color-glass-edge: #efe8d824;
+    --color-surface-edge: #efe8d814;
+    --color-glass-snackbar: #2e3732eb;
+    --color-sheen: #efe8d8;
+    --sheen-point: 6%;
+    --color-glow-1: #e2b65c12;
+    --color-glow-2: #5e9a7218;
+    --color-done-glow: #e2b65c26;
+    --color-corner-glow: #e2b65c00;
+    --color-well: #1d2420;
+    --shadow-1: 0 1px 0 0 #efe8d80f inset, 0 1px 2px #0a0d0b66, 0 4px 10px -4px #0a0d0b80;
+    --shadow-2: 0 1px 0 0 #efe8d814 inset, 0 2px 4px #0a0d0b66, 0 12px 28px -10px #0a0d0bb3;
+    --shadow-3: 0 1px 0 0 #efe8d81a inset, 0 4px 8px #0a0d0b80, 0 22px 48px -16px #0a0d0bcc;
+    --shadow-bar: 0 1px 0 0 #efe8d81a inset, 0 14px 36px -10px #0a0d0bd9;
+    --shadow-accent: 0 1px 0 0 #fdfdfb4d inset, 0 8px 24px -8px #e2b65c80;
+    --shadow-glow: 0 0 28px 0 #e2b65c80;
+    --glow-orbit: #e2b65c2e;
+    --shimmer-mix: 18%;
     /* Honey on moss at the light theme's 35% reads as a muddy rim; stronger reads as a glow. */
     --halo-opacity: 0.55;
+    --orbit-wash-min: 0.06;
+    --orbit-wash-max: 0.25;
   }
 }
 
@@ -210,6 +413,7 @@
   --color-surface: #252e29;
   --color-surface-raised: #2e3732;
   --color-ink: #efe8d8;
+  --color-qr-paper: #fdfdfb; /* unchanged: QR readers need dark on light */
   --color-muted: #aeb3a6;
   --color-rule: #34403a;
   --color-rule-strong: #76827a;
@@ -220,6 +424,8 @@
   --color-on-warm: #1d2420;
   --color-night: #141916;
   --color-night-ink: #efe8d8;
+  --color-snackbar: #2e3732;
+  --color-snackbar-ink: #efe8d8;
   --color-night-muted: #aeb3a6;
   --color-focus: #e2b65c;
   --tint-1: #3b4332;
@@ -230,8 +436,37 @@
   --tint-6: #28382f;
   --tint-7: #33303a;
   --image-dim: 8%;
-  --shadow-sheet: none;
+  --shadow-sheet: 0 1px 0 0 #efe8d81a inset, 0 -16px 48px -16px #0a0d0bcc;
+  --color-glass: #252e29d9;
+  --color-glass-strong: #2e3732eb;
+  --color-glass-edge: #efe8d824;
+  --color-surface-edge: #efe8d814;
+  --color-glass-snackbar: #2e3732eb;
+  --color-sheen: #efe8d8;
+  --sheen-point: 6%;
+  --color-glow-1: #e2b65c12;
+  --color-glow-2: #5e9a7218;
+  --color-done-glow: #e2b65c26;
+  --color-corner-glow: #e2b65c00;
+  --color-well: #1d2420;
+  --shadow-1: 0 1px 0 0 #efe8d80f inset, 0 1px 2px #0a0d0b66, 0 4px 10px -4px #0a0d0b80;
+  --shadow-2: 0 1px 0 0 #efe8d814 inset, 0 2px 4px #0a0d0b66, 0 12px 28px -10px #0a0d0bb3;
+  --shadow-3: 0 1px 0 0 #efe8d81a inset, 0 4px 8px #0a0d0b80, 0 22px 48px -16px #0a0d0bcc;
+  --shadow-bar: 0 1px 0 0 #efe8d81a inset, 0 14px 36px -10px #0a0d0bd9;
+  --shadow-accent: 0 1px 0 0 #fdfdfb4d inset, 0 8px 24px -8px #e2b65c80;
+  --shadow-glow: 0 0 28px 0 #e2b65c80;
+  --glow-orbit: #e2b65c2e;
+  --shimmer-mix: 18%;
   --halo-opacity: 0.55;
+  --orbit-wash-min: 0.06;
+  --orbit-wash-max: 0.25;
+}
+
+/* The logo's colour, wherever a theme is set: the accent (forest in light, honey in dark). For
+   near-black ink and cream instead, change this one line to var(--color-ink). */
+:root,
+[data-theme] {
+  --color-logo: var(--color-accent);
 }
 
 /* Metric-matched fallbacks (size/ascent/descent from the font files vs Arial, Times, Courier). */
@@ -258,4 +493,39 @@
   ascent-override: 102.5%;
   descent-override: 27.5%;
   line-gap-override: 0%;
+}
+
+/* Printed (the coach's pre-session brief): ink on paper whatever the theme on screen. Browsers
+   leave backgrounds out, so dark-theme ink would print pale on white. */
+/* The smallest phones (an iPhone SE of 2016, 568 tall): a smaller hero still, so the form fits. */
+@media (max-height: 36rem) {
+  :root {
+    --hero-orbit: min(280px, 30svh);
+  }
+}
+
+@media print {
+  :root,
+  :root:not([data-theme='light']),
+  :root[data-theme='dark'],
+  [data-theme='dark'] {
+    color-scheme: light;
+    --color-bg: #ecede4;
+    --color-bg-alt: #e1e5d6;
+    --color-surface: #f4f2ea;
+    --color-surface-raised: #f4f2ea;
+    --color-ink: #1f2a24;
+    --color-muted: #56615a;
+    --color-rule: #cdd2c2;
+    --color-rule-strong: #79837a;
+    --color-accent: #3f5f4a;
+    --color-accent-fill: #3f5f4a;
+    --color-on-accent: #f4f2ea;
+    --color-focus: #3f5f4a;
+  }
+}
+@media print {
+  @page {
+    margin: 18mm 16mm;
+  }
 }

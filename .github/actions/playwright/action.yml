@@ -1,5 +1,5 @@
 name: Playwright browsers
-description: Installs (and caches) the Playwright browsers needed by a job.
+description: Installs (and caches) the Playwright browsers needed by a job, and their system packages.
 inputs:
   browsers:
     description: Space-separated browser names.
@@ -9,15 +9,51 @@ runs:
   steps:
     - id: v
       shell: bash
-      run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      run: |
+        echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+        echo "image=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
     - uses: actions/cache@v6
       id: cache
       with:
         path: ~/.cache/ms-playwright
         key: playwright-${{ runner.os }}-${{ steps.v.outputs.version }}-${{ inputs.browsers }}
+    # The system packages come from the Ubuntu mirror on every run, and a slow mirror has twice pushed
+    # the WebKit job past its time limit before any test ran (PRs #9 and #17). Keep apt's downloaded
+    # .deb files in a cached folder, so a run only fetches what changed since the cache was saved.
+    # Saved as soon as apt is done, not at the end of the job: a job that runs out of time never saves,
+    # so after a new runner image every WebKit run fetched it all again (PR #94, 10 minutes at 189 kB/s).
+    - uses: actions/cache/restore@v6
+      id: apt
+      with:
+        path: ~/.cache/apt-archives
+        key: apt-${{ steps.v.outputs.image }}-pw${{ steps.v.outputs.version }}-${{ inputs.browsers }}
+        restore-keys: |
+          apt-${{ steps.v.outputs.image }}-pw${{ steps.v.outputs.version }}-
+          apt-${{ steps.v.outputs.image }}-
+    - shell: bash
+      run: |
+        mkdir -p "$HOME/.cache/apt-archives/partial"
+        sudo tee /etc/apt/apt.conf.d/90-ci-archives >/dev/null <<EOF
+        Dir::Cache::Archives "$HOME/.cache/apt-archives";
+        APT::Keep-Downloaded-Packages "true";
+        Acquire::Retries "3";
+        Acquire::http::Timeout "30";
+        EOF
     - if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       run: pnpm exec playwright install --with-deps ${{ inputs.browsers }}
     - if: steps.cache.outputs.cache-hit == 'true'
       shell: bash
       run: pnpm exec playwright install-deps ${{ inputs.browsers }}
+    # apt ran as root; hand the folder back so it can be saved.
+    - if: always()
+      shell: bash
+      run: |
+        sudo rm -rf "$HOME/.cache/apt-archives/partial" "$HOME/.cache/apt-archives/lock"
+        sudo chown -R "$(id -u):$(id -g)" "$HOME/.cache/apt-archives"
+        du -sh "$HOME/.cache/apt-archives" || true
+    - if: steps.apt.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ~/.cache/apt-archives
+        key: ${{ steps.apt.outputs.cache-primary-key }}
