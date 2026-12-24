@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   desiredAuthConfig,
@@ -320,5 +320,42 @@ describe('configure-auth run()', () => {
     );
     expect(() => loadRepoTemplates(dir)).toThrow('confirmation.html must contain {{ .Token }}');
     rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("a real run applies the repository's templates (no template directory given)", async () => {
+    const { templateDir: _unused, ...deps } = harness().deps;
+    const lines: string[] = [];
+    expect(await run(args(), { ...deps, log: (l) => lines.push(l) })).toBe(0);
+    const config = JSON.parse(lines.join('\n')) as Record<string, string>;
+    expect(config.mailer_subjects_magic_link).toBe('Your sign-in code · Tu código de acceso');
+    expect(Object.keys(config)).toEqual(
+      expect.arrayContaining([
+        'mailer_templates_magic_link_content',
+        'mailer_templates_confirmation_content',
+        'mailer_templates_invite_content',
+      ]),
+    );
+  });
+
+  it('a sign-in email that also carries a link is refused', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tpl-'));
+    writeFileSync(
+      join(dir, 'magic_link.html'),
+      '<title>Code</title><p>{{ .Token }}</p><a href="{{ .ConfirmationURL }}">x</a>',
+    );
+    writeFileSync(join(dir, 'confirmation.html'), '<title>Code</title><p>{{ .Token }}</p>');
+    writeFileSync(join(dir, 'invite.html'), '<title>Invite</title><p>Hi</p>');
+    expect(() => loadRepoTemplates(dir)).toThrow('magic_link.html must send the code, not a link');
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('local Supabase uses the same subjects as the deploy (each template’s title)', () => {
+    const config = readFileSync(join(dirname(TEMPLATE_DIR), 'config.jsonc'), 'utf8');
+    for (const [kind, t] of Object.entries(loadRepoTemplates())) {
+      const local = new RegExp(
+        `"${kind}": \\{\\s*"subject": "([^"]+)",\\s*"content_path": "\\./supabase/templates/${kind}\\.html"`,
+      ).exec(config);
+      expect(local?.[1]).toBe(t.subject);
+    }
   });
 });

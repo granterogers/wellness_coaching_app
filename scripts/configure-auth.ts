@@ -14,8 +14,9 @@
  *
  * Env: SUPABASE_ACCESS_TOKEN (required for --check/--apply), RESEND_API_KEY (SMTP password,
  * --apply only), SMTP_SENDER (default noreply@mail.grantrogerswellness.com).
- * Templates are read from supabase/templates/*.html (resolved from this file, not the cwd); the
- * magic-link template must contain {{ .Token }} so clients get the 6-digit code, not a link.
+ * Templates are read from supabase/templates/*.html (resolved from this file, not the cwd): a deploy
+ * needs all three (magic_link, confirmation, invite), and the two sign-in emails must carry
+ * {{ .Token }} and no link, so clients get the 6-digit code.
  * Neither secret is ever printed: dry runs omit the SMTP password and errors are scrubbed.
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -192,8 +193,12 @@ export function loadRepoTemplates(dir: string = TEMPLATE_DIR): NonNullable<AuthO
     throw new Error(`supabase/templates is missing ${missing.map((kind) => `${kind}.html`).join(', ')}`);
   }
   for (const kind of ['magic_link', 'confirmation'] as const) {
-    if (!/\{\{\s*\.Token\s*\}\}/.test(templates[kind]?.content ?? '')) {
+    const content = templates[kind]?.content ?? '';
+    if (!/\{\{\s*\.Token\s*\}\}/.test(content)) {
       throw new Error(`supabase/templates/${kind}.html must contain {{ .Token }}`);
+    }
+    if (/\.(ConfirmationURL|TokenHash|RedirectTo)\b/.test(content)) {
+      throw new Error(`supabase/templates/${kind}.html must send the code, not a link`);
     }
   }
   return templates;
