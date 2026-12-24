@@ -76,6 +76,10 @@ jobs:
     uses: ./.github/workflows/deploy.yml
     with:
       target: staging
+    # A called workflow gets no secrets unless passed, not even its environment's own: without this the
+    # release's deploy saw every environment secret empty (run 51472216185). Each secret still reaches
+    # only the steps that name it, and the environments' branch rules still apply.
+    secrets: inherit
 
   deploy-production:
     needs: deploy-staging
@@ -85,3 +89,4 @@ jobs:
     uses: ./.github/workflows/deploy.yml
     with:
       target: production
+    secrets: inherit

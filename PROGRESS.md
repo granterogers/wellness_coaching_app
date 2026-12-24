@@ -669,7 +669,10 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Backups merged (PR #120). The first production backup (run 51461570647) failed loudly with
       nothing uploaded: production is empty until the first release. A never-migrated database is now
       skipped with a notice by the backups and the pre-deploy backup (`never-migrated.sh`)
-- [ ] First release (staging, then production on the coach's approval); then the first production
+- [x] Release 1.0.0 (run 51472216185): full and heavy lanes passed; the staging deploy stopped before
+      changing anything (no secrets reach a called workflow unless passed). `secrets: inherit` added;
+      release-please's manifest left out of Prettier (PR #123)
+- [ ] Release 1.0.1 (staging, then production on the coach's approval); then the first production
       backup, and the coach opening it on their PC
 - [x] `pushsubscriptionchange`: the service worker replaces a dropped subscription with the same key
       and tells open windows, which save it at once (with none open, the next open saves it);

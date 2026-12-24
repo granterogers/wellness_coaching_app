@@ -1846,3 +1846,13 @@ first release the same way. `scripts/backup/never-migrated.sh` now says whether 
 migration history and no table in `public`; only then do the nightly backup, the restore drill and the
 pre-deploy backup skip, with a notice. A database with any table, or one that can't be asked, is
 backed up as before (and fails loudly if it can't be).
+
+## 2026-12-24: The release passes secrets to its deploys
+
+The first release (1.0.0, run 51472216185) passed the full and heavy lanes, then stopped at the
+staging deploy: "The staging environment is missing" every secret, though its variables arrived and
+the same secrets had worked in the hand-run staging deploy. A workflow called with `uses:` gets no
+secrets unless the caller passes them, its environment's own included. `release.yml` now calls
+`deploy.yml` with `secrets: inherit` for staging and production. Each secret still reaches only the
+steps that name it, and each environment's branch rule and the coach's approval for production still
+apply. Nothing was deployed by 1.0.0; the next release (1.0.1) carries this fix.
