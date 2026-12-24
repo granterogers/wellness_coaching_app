@@ -391,3 +391,10 @@ false })` gives a client who hasn't been through it. No test or assertion change
   of `todays_items` show it, as `today.spec.ts`'s mock does. Only this test ticks with the default
   answer; the tests that pass their own refusal are unchanged. No assertion changed or removed. After
   the change: 32 of 32 on each project under `taskset -c 0`.
+- 2026-12-24 · `e2e/touch.spec.ts` "touch › tabs slide in from their side without getting in the way
+  of navigation or focus": the check of each tab's transition class now waits for it
+  (`expect.poll`) instead of reading it once. The test's own recorder writes the class just after the
+  transition's update resolves, so a read straight after the heading appears could see the empty
+  placeholder. Same assertion, same expected class for every step; nothing removed. (The failure in
+  release 1.0.1's Chromium run, 51478925194, was a real fault this test caught, fixed in the app:
+  DECISIONS 2026-12-24.)

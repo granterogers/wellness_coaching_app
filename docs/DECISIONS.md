@@ -1856,3 +1856,28 @@ secrets unless the caller passes them, its environment's own included. `release.
 `deploy.yml` with `secrets: inherit` for staging and production. Each secret still reaches only the
 steps that name it, and each environment's branch rule and the coach's approval for production still
 apply. Nothing was deployed by 1.0.0; the next release (1.0.1) carries this fix.
+
+## 2026-12-24: The release's Chromium e2e runs in two halves
+
+Releases run every e2e test on Chromium (826, Pixel 7 and desktop). In 1.0.0 that took 12 of the
+job's 15 minutes; in 1.0.1 it ran out (run 51478925194, with one test that waited out its timeout),
+so the release stopped before staging. The job is now a matrix like WebKit's: pull requests keep one
+`@core` job (`1/1`), releases and manual runs split everything with `--shard` into `1/2` and `2/2`.
+Same tests, same 15-minute limit per job, each half with room to spare; `ci-gate` still needs the job,
+which fails if either half does.
+
+The test that failed (`touch.spec.ts`, tabs slide in from their side) had found a real fault: on a
+tab's first visit the screen sometimes came in without sliding (about one run in five under load
+here). The tap names the slide with a transition type, but the router's `lazy` route opened a first
+visit after an await, outside the tap's transition, so its change carried no type (and committed in
+a later step than the one the browser animated). Two changes, then 60 of 60 runs passed:
+
+- **The tab screens use React's `lazy`** (`src/app/routes.tsx`) instead of the router's: the screen
+  suspends inside the tap's transition, so the last screen stays until the code is there (normally
+  fetched while idle) and the swap carries the slide. A direct visit to a tab's address waits on a
+  Suspense fallback (Loading) in the shell. A screen that fails to load still shows `RouteError`, whose
+  Try again reloads the page, so React caching the failure doesn't matter.
+- **The navigation after the wait for the tab's data is its own transition**, with the type named
+  again (`ClientShell.tsx`): after an await, React no longer counts updates as part of the action.
+
+The test also now waits for its recorder (TEST_CHANGES 2026-12-24).

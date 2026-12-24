@@ -227,7 +227,8 @@ test.describe('touch', () => {
       await expect(link).toHaveAttribute('aria-current', 'page');
       // Focus stays on the tab that was chosen, as a native tab bar's does.
       await expect(link).toBeFocused();
-      if (supported) expect((await transitions())[i]).toBe(cls);
+      // The recorder names the transition just after its update resolves, so wait for it.
+      if (supported) await expect.poll(async () => (await transitions())[i]).toBe(cls);
     }
     const count = (await transitions()).length;
     expect(count).toBe(supported ? steps.length : 0);

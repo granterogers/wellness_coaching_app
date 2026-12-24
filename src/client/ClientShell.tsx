@@ -1,4 +1,4 @@
-import { addTransitionType, startTransition, useEffect, useState, ViewTransition } from 'react';
+import { addTransitionType, startTransition, Suspense, useEffect, useState, ViewTransition } from 'react';
 import { localUserId } from '@/adapters/auth';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
@@ -95,7 +95,10 @@ export function ClientShell() {
           screen's own entrance plays. Nothing waits for it: the tabs are loaded ahead. */}
       <ViewTransition key={pathname} name="tab-screen" default="none" share={TAB_SLIDE}>
         <div className="client-screen">
-          <Outlet />
+          {/* Opening a tab's address directly waits for its code here; a tap keeps the last screen. */}
+          <Suspense fallback={<Loading />}>
+            <Outlet />
+          </Suspense>
         </div>
       </ViewTransition>
       <nav className="tabbar" aria-label={t('tabs.label')}>
@@ -120,10 +123,15 @@ export function ClientShell() {
               const type = current >= 0 && to < current ? 'tab-back' : 'tab-forward';
               // The tab's data comes first (fetched from the press, or a short wait), so it comes in
               // whole rather than as a skeleton.
+              // After an await React no longer counts what follows as the same transition, so the
+              // navigation starts its own, with the type named again.
               startTransition(async () => {
                 addTransitionType(type);
                 await tabDataReady(tab.path);
-                await navigate(tab.path);
+                startTransition(async () => {
+                  addTransitionType(type);
+                  await navigate(tab.path);
+                });
               });
             }}
           >

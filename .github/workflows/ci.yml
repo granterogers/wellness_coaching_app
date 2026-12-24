@@ -231,11 +231,17 @@ jobs:
           if-no-files-found: ignore
 
   e2e-chromium:
-    name: e2e Pixel 7 + desktop Chromium
+    name: e2e Pixel 7 + desktop Chromium (${{ matrix.shard }})
     needs: static
     if: needs.static.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # Everything (releases, manual runs: 826 tests) took 12 of the 15 minutes in one job and ran
+        # out in the next release (DECISIONS 2026-12-24), so it runs in two halves; @core stays whole.
+        shard: ${{ github.event_name == 'pull_request' && fromJSON('["1/1"]') || fromJSON('["1/2", "2/2"]') }}
     env:
       # Pull requests run the @core subset on Chromium; releases and manual runs run everything.
       E2E_CHROMIUM_SCOPE: ${{ github.event_name == 'pull_request' && 'core' || 'all' }}
@@ -251,11 +257,11 @@ jobs:
       - uses: ./.github/actions/playwright
         with:
           browsers: chromium
-      - run: pnpm exec playwright test --project=pixel-7-chromium --project=desktop-chromium
+      - run: pnpm exec playwright test --project=pixel-7-chromium --project=desktop-chromium --shard=${{ matrix.shard }}
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-chromium
+          name: playwright-chromium-${{ strategy.job-index }}
           path: |
             playwright-report
             test-results
