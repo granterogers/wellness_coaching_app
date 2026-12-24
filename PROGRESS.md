@@ -672,7 +672,14 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Release 1.0.0 (run 51472216185): full and heavy lanes passed; the staging deploy stopped before
       changing anything (no secrets reach a called workflow unless passed). `secrets: inherit` added;
       release-please's manifest left out of Prettier (PR #123)
-- [ ] Release 1.0.1 (staging, then production on the coach's approval); then the first production
+- [x] Release 1.0.1 (run 51478925194): stopped in the full lane before deploying (the release's
+      Chromium e2e ran out of its 15 minutes; touch.spec caught a tab's first visit coming in without
+      sliding). Chromium runs in two shards on releases; a tap waits for the tab's code (loaded once,
+      rendered from its module) and data, then navigates in its own transition (1 failure in 180 runs
+      under load, from about 1 in 5); the last screen stays while a tab's code loads
+- [ ] Watch: `today.spec.ts:379` (undo held under the pointer) failed once in a local full Chromium run
+      at 4 workers (a DELETE sent during the hover hold); 30 of 30 alone. Not seen in CI yet
+- [ ] Release 1.0.2 (staging, then production on the coach's approval); then the first production
       backup, and the coach opening it on their PC
 - [x] `pushsubscriptionchange`: the service worker replaces a dropped subscription with the same key
       and tells open windows, which save it at once (with none open, the next open saves it);

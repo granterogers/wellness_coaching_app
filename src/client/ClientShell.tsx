@@ -1,4 +1,4 @@
-import { addTransitionType, startTransition, useEffect, useState, ViewTransition } from 'react';
+import { addTransitionType, startTransition, Suspense, useEffect, useState, ViewTransition } from 'react';
 import { localUserId } from '@/adapters/auth';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
@@ -8,7 +8,7 @@ import { Loading } from '@/app/Loading';
 import { useMe } from './me/data';
 import { loadCalendarFeed } from './calendar/load';
 import { useOnboarding } from './onboarding/data';
-import { prefetchTab, preloadTabs, tabDataReady } from './tabs';
+import { prefetchTab, preloadTabs, tabCodeReady, tabDataReady } from './tabs';
 import { webHaptics } from '@/adapters/haptics';
 
 const TABS: { path: string; key: 'today' | 'week' | 'sessions' | 'me'; glyph: UiGlyphName }[] = [
@@ -92,12 +92,16 @@ export function ClientShell() {
   return (
     <div className="client-shell">
       {/* A tab slides in from its side where the browser has view transitions; elsewhere the
-          screen's own entrance plays. Nothing waits for it: the tabs are loaded ahead. */}
-      <ViewTransition key={pathname} name="tab-screen" default="none" share={TAB_SLIDE}>
-        <div className="client-screen">
-          <Outlet />
-        </div>
-      </ViewTransition>
+          screen's own entrance plays. The Suspense stays mounted across tabs: opening a tab's
+          address directly waits for its code here, while a tap keeps the last screen until the
+          new one's code is there (the tap waits for it). */}
+      <Suspense fallback={<Loading />}>
+        <ViewTransition key={pathname} name="tab-screen" default="none" share={TAB_SLIDE}>
+          <div className="client-screen">
+            <Outlet />
+          </div>
+        </ViewTransition>
+      </Suspense>
       <nav className="tabbar" aria-label={t('tabs.label')}>
         {TABS.map((tab) => (
           <NavLink
@@ -113,17 +117,22 @@ export function ClientShell() {
               webHaptics.select();
               if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
                 return;
-              // The tap names the way the tab slides in (a transition type), and the whole change,
-              // a first visit's code included, is one React transition: one view transition, with
-              // that class, and nothing else on the screen ever slides (app.css, "Tab changes").
+              // The tap names the way the tab slides in (a transition type): one view transition,
+              // with that class, and nothing else on the screen ever slides (app.css, "Tab changes").
               event.preventDefault();
               const type = current >= 0 && to < current ? 'tab-back' : 'tab-forward';
-              // The tab's data comes first (fetched from the press, or a short wait), so it comes in
-              // whole rather than as a skeleton.
+              // The tab's code (usually already loaded while idle) and data (fetched from the press,
+              // or a short wait) come first, so the screen renders in one commit, whole rather than
+              // as a skeleton.
+              // After an await React no longer counts what follows as the same transition, so the
+              // navigation starts its own, with the type named again.
               startTransition(async () => {
                 addTransitionType(type);
-                await tabDataReady(tab.path);
-                await navigate(tab.path);
+                await Promise.all([tabCodeReady(tab.path), tabDataReady(tab.path)]);
+                startTransition(async () => {
+                  addTransitionType(type);
+                  await navigate(tab.path);
+                });
               });
             }}
           >
