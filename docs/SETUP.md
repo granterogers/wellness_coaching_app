@@ -105,7 +105,8 @@ _Status: steps are written out in full as each phase reaches them._
     - **GitHub**: Settings → Environments → New environment, twice: `staging` and `production`. In
       each, **Deployment branches and tags** → Selected → add `main`. For `production` you may also
       tick **Required reviewers** and add yourself: each release then waits for your click before it
-      touches production (other releases queue behind it meanwhile). Then, in each environment:
+      touches production (other releases queue behind it meanwhile). Since 2026-12-24 it is off, at
+      the coach's request: a release that passes goes live on its own (DECISIONS). Then, in each environment:
       - Environment secrets: `SUPABASE_ACCESS_TOKEN` (that environment's token; one limited to its
         project works, with read and write on Project settings, Auth config, Edge Functions and Edge
         function secrets, as staging's is, plus **Realtime config** read and write so the deploy can
