@@ -1910,3 +1910,16 @@ project's address answers with either deployment. The wait now needs the new she
 row, 5 s apart (`waitForShell`, about 10 s more per deploy), and its failure says whether the shell
 was never served or never settled. If it happens again, raise the count rather than retry the checks:
 each check runs once.
+
+## 2026-12-24: A client whose coaching has ended no longer uses the app
+
+The coach's decision: a client who stops loses access. Once none of a client's links is open
+(invited, active or paused) and one has ended, or the only one is a withdrawn invite, the client app
+shows a farewell instead of Today, Week, Sessions and Me, whatever address is opened. It keeps
+**Download my data** and **Delete my account** (UK GDPR: access and erasure stay self-serve) and
+**Sign out**. Coaching that is still open with another coach keeps the app. The state is read from
+the client's own `coach_clients` rows (`src/shared/coaching.ts`) and cached with the rest of the
+client's data, so the farewell shows offline too, and coaching that opens again (a re-sent invite)
+shows the app at the next refetch. With no link, or no answer, the app is shown as before: the
+database already refuses anything new. Nothing changes in the database: RLS still lets the client
+read their own rows, which the export needs.

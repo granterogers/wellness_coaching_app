@@ -1,4 +1,12 @@
-import { addTransitionType, startTransition, Suspense, useEffect, useState, ViewTransition } from 'react';
+import {
+  addTransitionType,
+  lazy,
+  startTransition,
+  Suspense,
+  useEffect,
+  useState,
+  ViewTransition,
+} from 'react';
 import { localUserId } from '@/adapters/auth';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +18,11 @@ import { loadCalendarFeed } from './calendar/load';
 import { useOnboarding } from './onboarding/data';
 import { prefetchTab, preloadTabs, tabCodeReady, tabDataReady } from './tabs';
 import { webHaptics } from '@/adapters/haptics';
+import { coachingClosed } from '@/shared/coaching';
+import { useCoaching } from './coaching/data';
+
+// Only a client whose coaching has ended needs it, so it stays out of the first load.
+const CoachingEnded = lazy(() => import('./CoachingEnded').then((m) => ({ default: m.CoachingEnded })));
 
 const TABS: { path: string; key: 'today' | 'week' | 'sessions' | 'me'; glyph: UiGlyphName }[] = [
   { path: '/today', key: 'today', glyph: 'today' },
@@ -29,6 +42,7 @@ export function ClientShell() {
   const { t } = useTranslation();
   usePreferences();
   const onboarding = useOnboarding();
+  const coaching = useCoaching();
   const refreshing = useMe().isFetching;
   const { pathname } = useLocation();
   const current = TABS.findIndex((tab) => pathname.startsWith(tab.path));
@@ -84,6 +98,15 @@ export function ClientShell() {
       window.removeEventListener('load', preload);
     };
   }, []);
+  // Coaching has ended (or the invite was withdrawn): the app gives way to the farewell, whatever
+  // the address. The database already refuses anything new; this is what the client sees.
+  if (coachingClosed(coaching)) {
+    return (
+      <Suspense fallback={<Loading />}>
+        <CoachingEnded state={coaching === 'ended' ? 'ended' : 'withdrawn'} />
+      </Suspense>
+    );
+  }
   // A client who hasn't onboarded goes there first; can't tell (offline): the app opens anyway.
   if (!settled && onboarding !== 'done' && onboarding !== 'unknown' && onboarding !== 'loading') {
     return <Navigate to="/welcome" replace />;

@@ -266,7 +266,7 @@ function MeLoaded({ data, calendar }: { data: MeData; calendar: boolean }) {
   );
 }
 
-function YourData({ headingId, timeZone }: { headingId: string; timeZone: string }) {
+export function YourData({ headingId, timeZone }: { headingId: string; timeZone: string }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ExportResult | null>(null);
@@ -385,7 +385,7 @@ function ConsentRow({ kind, consent }: { kind: ConsentKind; consent: Consent | n
   );
 }
 
-function SignOut() {
+export function SignOut() {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   return (
@@ -415,7 +415,7 @@ const DELETE_MESSAGE = {
   unknown: 'me.deleteUnknown',
 } as const;
 
-function DeleteAccount() {
+export function DeleteAccount() {
   const { t } = useTranslation();
   const [step, setStep] = useState<'idle' | 'explain' | 'final'>('idle');
   const [busy, setBusy] = useState(false);

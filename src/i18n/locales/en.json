@@ -451,5 +451,15 @@
       "open": "Not ticked",
       "ahead": "Still to come"
     }
+  },
+  "ended": {
+    "ended": {
+      "title": "Your coaching has ended",
+      "body": "Thank you for all the practice you put in. The app is closed now, but your history is still yours: you can download it, or delete your account, below."
+    },
+    "withdrawn": {
+      "title": "This invitation is no longer open",
+      "body": "If that’s a surprise, let Grant know. You can still download your data, or delete your account, below."
+    }
   }
 }

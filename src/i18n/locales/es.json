@@ -451,5 +451,15 @@
       "open": "Sin marcar",
       "ahead": "Por llegar"
     }
+  },
+  "ended": {
+    "ended": {
+      "title": "Tu coaching ha terminado",
+      "body": "Gracias por todo lo que has practicado. La app ya está cerrada, pero tu historial sigue siendo tuyo: puedes descargarlo o eliminar tu cuenta aquí abajo."
+    },
+    "withdrawn": {
+      "title": "Esta invitación ya no está abierta",
+      "body": "Si no te lo esperabas, avísale a Grant. Aún puedes descargar tus datos o eliminar tu cuenta aquí abajo."
+    }
   }
 }
