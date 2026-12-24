@@ -688,10 +688,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] Watch: `join-auth.spec.ts:285` (WebKit) and `programme.spec.ts:753` (Pixel 7), each failed once
       on the release run
 - [x] `today.spec.ts` (undo held under the pointer): failed once locally and once on WebKit in CI (PR
-      #128). The test moved the fake clock before React committed the pause; it now waits for the
-      stored hold first (225 of 225 runs of the undo tests on three projects)
-- [ ] Release 1.0.2 (staging, then production on the coach's approval); then the first production
-      backup, and the coach opening it on their PC
+      #128). The pause's hold is stored in IndexedDB a moment late, and the test moved the fake clock
+      90 s at once, past holds not yet renewed; it now moves 30 s at a time, each once the renewal
+      is stored
 - [x] `pushsubscriptionchange`: the service worker replaces a dropped subscription with the same key
       and tells open windows, which save it at once (with none open, the next open saves it);
       `src/shared/push.ts` `renewPushSubscription`, e2e "renewed while the app is open"

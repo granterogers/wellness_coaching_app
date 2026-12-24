@@ -384,11 +384,16 @@ test.describe('Today @core', () => {
     await box.click();
     const offer = page.getByRole('status').filter({ hasText: 'Marked as not done' });
     await offer.hover();
-    // The pointer resting on the offer pauses it in React's next commit, which also stores the
-    // untick held for a minute. Wait for that before moving the fake clock: jumping it first could
-    // let the 5 s offer end before the pause landed, which no real pointer is quick enough to do.
+    // The pause stores the untick held for a minute, renewed every 30 s; each store lands in
+    // IndexedDB a moment after the fake clock asks for it. Moving the clock past a hold before its
+    // renewal is stored lets the queue judge the old hold against a clock already beyond it, which
+    // real time never does. So the clock moves 30 s at a time, each step once the renewal is stored:
+    // longer than one stored hold in all, so it is renewed.
     await expect.poll(() => heldFor(page)).toBeGreaterThan(30_000);
-    await page.clock.runFor(90_000); // longer than one stored hold: it is renewed
+    for (let step = 0; step < 3; step++) {
+      await page.clock.runFor(30_000);
+      await expect.poll(() => heldFor(page)).toBeGreaterThan(30_000);
+    }
 
     expect(seen.requests.some((r) => r.method === 'DELETE')).toBe(false);
     await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
@@ -544,7 +549,14 @@ async function heldFor(page: Page): Promise<number> {
         };
         open.onsuccess = () => {
           const db = open.result;
-          const all = db.transaction('keyval', 'readonly').objectStore('keyval').getAll();
+          let all: IDBRequest<unknown[]>;
+          try {
+            all = db.transaction('keyval', 'readonly').objectStore('keyval').getAll();
+          } catch (error) {
+            db.close();
+            reject(error instanceof Error ? error : new Error('read failed'));
+            return;
+          }
           all.onsuccess = () => {
             db.close();
             const until = (all.result as ({ writes?: { holdUntil?: string }[] } | undefined)[])
