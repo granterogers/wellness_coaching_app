@@ -298,6 +298,7 @@
   /* At most a third of a short phone's height, so the sign-in form is in view without a scroll. */
   --hero-orbit: min(280px, 36svh);
   --ended-hero: min(200px, 26svh); /* the logo in its light, at the top of the farewell */
+  --ended-mark: calc(var(--ended-hero) * 0.51); /* the logo in it, as at sign-in */
   --hero-mark: calc(var(--hero-orbit) * 0.51); /* the logo at the centre of the sign-in and onboarding hero */
   --glow-orbit-size: 150%;
   --glow-orbit-max: 1.6; /* times the ring */

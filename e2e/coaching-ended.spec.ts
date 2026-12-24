@@ -76,6 +76,28 @@ test.describe('coaching that has ended @core', () => {
     expect(await page.evaluate(() => (window as unknown as { seen?: string[] }).seen ?? [])).toEqual([]);
   });
 
+  test('an onboarded client with a slow answer never sees the app, nor starts its reads', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const seen = new Set<string>();
+      new MutationObserver(() => {
+        if (document.querySelector('nav.tabbar')) seen.add('tabs');
+        (window as unknown as { seen: string[] }).seen = [...seen];
+      }).observe(document, { childList: true, subtree: true });
+    });
+    const asked: string[] = [];
+    page.on('request', (r) => {
+      if (/\/rest\/v1\/(rpc\/todays_items|rpc\/supplement_days|programmes)/.test(r.url()))
+        asked.push(r.url());
+    });
+    await asClient(page, { links: { after: 800, statuses: ['ended'] } });
+    await page.goto('/today');
+    await expect(farewell(page)).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as { seen?: string[] }).seen ?? [])).toEqual([]);
+    expect(asked).toEqual([]);
+  });
+
   test('a withdrawn invite says so', async ({ page }) => {
     await asClient(page, { links: ['withdrawn'] });
     await page.goto('/today');

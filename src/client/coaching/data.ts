@@ -1,8 +1,11 @@
-import { useQuery } from '@tanstack/react-query';
+import { useIsRestoring, useQuery } from '@tanstack/react-query';
 import { localUserId } from '@/adapters/auth';
 import { supabase } from '@/adapters/supabase';
 import { clientKey } from '@/app/queryClient';
-import { coachingState, type CoachingState } from '@/shared/coaching';
+import { coachingRead, coachingState, type CoachingState } from '@/shared/coaching';
+
+/** How long the links read may take before it counts as failed. */
+const READ_TIMEOUT_MS = 2000;
 
 class LoadFailed extends Error {
   constructor(what: string) {
@@ -14,7 +17,13 @@ class LoadFailed extends Error {
 /** The client's own links to a coach (RLS: their own rows), read as one state. */
 async function loadCoaching(userId: string): Promise<CoachingState> {
   const sb = await supabase();
-  const { data, error } = await sb.from('coach_clients').select('status').eq('client_id', userId);
+  // Bounded: the client library retries a failed request for seconds, and the app waits for this
+  // answer only briefly.
+  const { data, error } = await sb
+    .from('coach_clients')
+    .select('status')
+    .eq('client_id', userId)
+    .abortSignal(AbortSignal.timeout(READ_TIMEOUT_MS));
   if (error) throw new LoadFailed('links');
   const rows = (Array.isArray(data) ? data : []) as { status?: unknown }[];
   return coachingState(rows.flatMap((r) => (typeof r.status === 'string' ? [r.status] : [])));
@@ -30,6 +39,7 @@ export type CoachingRead = CoachingState | 'loading';
 
 export function useCoaching(): CoachingRead {
   const userId = localUserId();
+  const restoring = useIsRestoring();
   const query = useQuery({
     queryKey: clientKey('coaching'),
     queryFn: () => {
@@ -37,8 +47,14 @@ export function useCoaching(): CoachingRead {
       return loadCoaching(userId);
     },
     enabled: userId !== null,
+    // A failed read is tried again on focus or reconnect, not straight away: the app has moved on.
+    retry: false,
   });
-  if (query.data) return query.data;
-  // Offline (paused) or failed: can't tell, so nothing is held back.
-  return query.isPending && query.fetchStatus === 'fetching' ? 'loading' : 'unknown';
+  return coachingRead({
+    data: query.data,
+    pending: query.isPending,
+    fetching: query.fetchStatus === 'fetching',
+    failures: query.failureCount,
+    restoring,
+  });
 }

@@ -1920,10 +1920,12 @@ shows a farewell instead of Today, Week, Sessions and Me, whatever address is op
 **Sign out**. Coaching that is still open with another coach keeps the app. The state is read from
 the client's own `coach_clients` rows (`src/shared/coaching.ts`) and cached with the rest of the
 client's data, so the farewell shows offline too, and coaching that opens again (a re-sent invite)
-shows the app at the next refetch. While the first answer is on its way (online), the shell and
-onboarding wait for it, at most 2 seconds as for onboarding, so the app or the welcome steps never
-flash up first. With no link, an error, or offline with nothing saved, the app is shown as before:
-the database already refuses anything new. The farewell opens on the logo in its light, Download my
-data is its one primary button, and it says the history is kept 12 months after coaching ends, with
-an email before it goes. Nothing changes in the database: RLS still lets the client
+shows the app at the next refetch. While the saved answer is read back from the device, or the
+first request is out, the shell and onboarding wait for it, at most 2 seconds (the request itself is
+cut off at 2 seconds and not retried at once), so for an answer within that time the app or the
+welcome steps don't show first. With no link, an error, a slow answer or offline with nothing saved,
+the app is shown as before (a slow answer that says ended then swaps it for the farewell): the
+database already refuses anything new. The farewell opens on the logo in its light, Download my data
+is its one primary button, and it says the history is kept 12 months after coaching ends, with an
+email before it goes. Nothing changes in the database: RLS still lets the client
 read their own rows, which the export needs.

@@ -3429,6 +3429,9 @@
   .coaching-ended > .hero {
     inline-size: var(--ended-hero);
   }
+  .coaching-ended .hero-mark {
+    inline-size: var(--ended-mark);
+  }
   .me-sign-out-quiet {
     justify-self: start;
   }
