@@ -25,7 +25,10 @@ async function loadCoaching(userId: string): Promise<CoachingState> {
  * coaching ended sees the farewell straight away next time, even offline; refetched as usual (focus,
  * reconnect), so coaching that opens again shows the app again.
  */
-export function useCoaching(): CoachingState {
+/** Still asking the server for the first time (online): the app waits briefly before showing anything. */
+export type CoachingRead = CoachingState | 'loading';
+
+export function useCoaching(): CoachingRead {
   const userId = localUserId();
   const query = useQuery({
     queryKey: clientKey('coaching'),
@@ -35,5 +38,7 @@ export function useCoaching(): CoachingState {
     },
     enabled: userId !== null,
   });
-  return query.data ?? 'unknown';
+  if (query.data) return query.data;
+  // Offline (paused) or failed: can't tell, so nothing is held back.
+  return query.isPending && query.fetchStatus === 'fetching' ? 'loading' : 'unknown';
 }

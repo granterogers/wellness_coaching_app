@@ -3424,6 +3424,14 @@
     margin-inline: auto;
     padding: var(--space-8) var(--gutter-mobile);
   }
+  /* The farewell once coaching has ended: Grant's logo in its light, smaller than at sign-in, then
+     the words and what stays the client's. Sign out is quiet, off a card. */
+  .coaching-ended > .hero {
+    inline-size: var(--ended-hero);
+  }
+  .me-sign-out-quiet {
+    justify-self: start;
+  }
   .tabbar {
     position: fixed;
     inset-inline: 0;

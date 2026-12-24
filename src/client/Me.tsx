@@ -266,7 +266,16 @@ function MeLoaded({ data, calendar }: { data: MeData; calendar: boolean }) {
   );
 }
 
-export function YourData({ headingId, timeZone }: { headingId: string; timeZone: string }) {
+export function YourData({
+  headingId,
+  timeZone,
+  primary = false,
+}: {
+  headingId: string;
+  timeZone: string;
+  /** The screen's one primary action (the farewell), else a secondary one (Me). */
+  primary?: boolean;
+}) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ExportResult | null>(null);
@@ -278,7 +287,7 @@ export function YourData({ headingId, timeZone }: { headingId: string; timeZone:
       <p className="sheet-body">{t('me.dataBody')}</p>
       <div className="me-consent-action">
         <Button
-          variant="secondary"
+          variant={primary ? 'primary' : 'secondary'}
           loading={busy}
           onClick={() => {
             setBusy(true);
@@ -385,13 +394,13 @@ function ConsentRow({ kind, consent }: { kind: ConsentKind; consent: Consent | n
   );
 }
 
-export function SignOut() {
+export function SignOut({ quiet = false }: { quiet?: boolean }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   return (
-    <div className="me-section">
+    <div className={quiet ? 'me-sign-out-quiet' : 'me-section'}>
       <Button
-        variant="secondary"
+        variant={quiet ? 'quiet' : 'secondary'}
         loading={busy}
         onClick={() => {
           setBusy(true);
@@ -501,7 +510,7 @@ export function DeleteAccount() {
           </div>
         )}
       </div>
-      <p ref={message} className="field-hint" role="status" tabIndex={-1}>
+      <p ref={message} className="field-hint status-quiet" role="status" tabIndex={-1}>
         {result && result !== 'deleted' && t(DELETE_MESSAGE[result])}
       </p>
     </section>

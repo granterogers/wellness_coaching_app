@@ -17,4 +17,5 @@ export function coachingState(statuses: readonly string[]): CoachingState {
 }
 
 /** Whether the client app gives way to the farewell screen. */
-export const coachingClosed = (state: CoachingState): boolean => state === 'ended' || state === 'withdrawn';
+export const coachingClosed = (state: CoachingState | 'loading'): boolean =>
+  state === 'ended' || state === 'withdrawn';
