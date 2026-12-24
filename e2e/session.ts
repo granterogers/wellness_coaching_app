@@ -70,7 +70,8 @@ export async function blockBackend(page: Page): Promise<string[]> {
 /**
  * Answers what Today reads on load (the profile, the live programmes, what's due, the supplements and
  * the points' history) with an empty day, and the client shell's settings reads (language, theme, consents), for tests about
- * something else that land on Today.
+ * something else that land on Today. The links read (is coaching open?) answers no link, so the app
+ * shows as before; a test about the links routes them after this.
  */
 export async function routeTodayReads(page: Page): Promise<void> {
   const answer = (body: unknown) => (route: Route) =>
@@ -80,6 +81,7 @@ export async function routeTodayReads(page: Page): Promise<void> {
     answer({ full_name: 'Ana López', timezone: 'Europe/London' }),
   );
   await page.route(`${BACKEND}/rest/v1/programmes*`, answer([]));
+  await page.route(`${BACKEND}/rest/v1/coach_clients*`, answer([]));
   await page.route(`${BACKEND}/rest/v1/rpc/todays_items`, answer([]));
   // Today's supplements (DECISIONS 2026-12-23): none.
   await page.route(`${BACKEND}/rest/v1/rpc/supplement_days`, answer([]));
