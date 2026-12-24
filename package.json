@@ -1,7 +1,7 @@
 {
   "name": "grant-rogers-wellness-app",
   "private": true,
-  "version": "1.0.3",
+  "version": "1.0.4",
   "type": "module",
   "packageManager": "pnpm@10.28.0",
   "engines": {
