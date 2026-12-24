@@ -677,8 +677,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       sliding). Chromium runs in two shards on releases; a tap waits for the tab's code (loaded once,
       rendered from its module) and data, then navigates in its own transition (1 failure in 180 runs
       under load, from about 1 in 5); the last screen stays while a tab's code loads
-- [ ] Watch: `today.spec.ts:379` (undo held under the pointer) failed once in a local full Chromium run
-      at 4 workers (a DELETE sent during the hover hold); 30 of 30 alone. Not seen in CI yet
+- [x] `today.spec.ts` (undo held under the pointer): failed once locally and once on WebKit in CI (PR
+      #128). The test moved the fake clock before React committed the pause; it now waits for the
+      stored hold first (225 of 225 runs of the undo tests on three projects)
 - [ ] Release 1.0.2 (staging, then production on the coach's approval); then the first production
       backup, and the coach opening it on their PC
 - [x] `pushsubscriptionchange`: the service worker replaces a dropped subscription with the same key

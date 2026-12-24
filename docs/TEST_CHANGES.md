@@ -398,3 +398,8 @@ false })` gives a client who hasn't been through it. No test or assertion change
   placeholder. Same assertion, same expected class for every step; nothing removed. (The failure in
   release 1.0.1's Chromium run, 51478925194, was a real fault this test caught, fixed in the app:
   DECISIONS 2026-12-24.)
+- 2026-12-24 · `e2e/today.spec.ts` "an undo offer held under the pointer keeps “not done yet”
+  unsent": after hovering the offer, the test now waits until the app has stored the untick's
+  minute-long hold before moving the fake clock 90 s. Moving it first could fire the 5 s offer's
+  timer before React committed the pause (failed once locally and once on WebKit in CI). Nothing
+  removed; same assertions.

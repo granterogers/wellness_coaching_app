@@ -384,6 +384,10 @@ test.describe('Today @core', () => {
     await box.click();
     const offer = page.getByRole('status').filter({ hasText: 'Marked as not done' });
     await offer.hover();
+    // The pointer resting on the offer pauses it in React's next commit, which also stores the
+    // untick held for a minute. Wait for that before moving the fake clock: jumping it first could
+    // let the 5 s offer end before the pause landed, which no real pointer is quick enough to do.
+    await expect.poll(() => heldFor(page)).toBeGreaterThan(30_000);
     await page.clock.runFor(90_000); // longer than one stored hold: it is renewed
 
     expect(seen.requests.some((r) => r.method === 'DELETE')).toBe(false);
@@ -527,3 +531,32 @@ test.describe('Today @core', () => {
     await expect(page.getByText('No practices today. Rest is practice too.')).toBeVisible();
   });
 });
+
+/** How long from now the stored untick is held, in ms (0 if nothing is held). */
+async function heldFor(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      new Promise<number>((resolve, reject) => {
+        const open = indexedDB.open('keyval-store');
+        open.onupgradeneeded = () => open.result.createObjectStore('keyval');
+        open.onerror = () => {
+          reject(open.error ?? new Error('open failed'));
+        };
+        open.onsuccess = () => {
+          const db = open.result;
+          const all = db.transaction('keyval', 'readonly').objectStore('keyval').getAll();
+          all.onsuccess = () => {
+            db.close();
+            const until = (all.result as ({ writes?: { holdUntil?: string }[] } | undefined)[])
+              .flatMap((stored) => stored?.writes ?? [])
+              .map((w) => (w.holdUntil ? Date.parse(w.holdUntil) - Date.now() : 0));
+            resolve(Math.max(0, ...until));
+          };
+          all.onerror = () => {
+            db.close();
+            reject(all.error ?? new Error('read failed'));
+          };
+        };
+      }),
+  );
+}
