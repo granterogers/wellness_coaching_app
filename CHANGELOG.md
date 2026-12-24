@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/granterogers/wellness_coaching_app/compare/v1.0.0...v1.0.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **release:** pass secrets to the staging and production deploys ([#124](https://github.com/granterogers/wellness_coaching_app/issues/124)) ([73d0da5](https://github.com/granterogers/wellness_coaching_app/commit/73d0da50426bbe741f263c288cd33b3d7a9b734b))
+
 ## 1.0.0 (2026-12-23)
 
 
