@@ -6,7 +6,7 @@
 -- the client reads it on their own link. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(28);
+select plan(32);
 
 -- Coach C, coach D. Clients: A active with C, P paused with C, E ended with C, I invited by C,
 -- W withdrawn by C.
@@ -17,7 +17,8 @@ insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-0000000058a2', 'p@members.example.test'),
   ('00000000-0000-4000-8000-0000000058a3', 'e@members.example.test'),
   ('00000000-0000-4000-8000-0000000058a4', 'i@members.example.test'),
-  ('00000000-0000-4000-8000-0000000058a5', 'w@members.example.test');
+  ('00000000-0000-4000-8000-0000000058a5', 'w@members.example.test'),
+  ('00000000-0000-4000-8000-0000000058a6', 'g@members.example.test');
 insert into public.profiles (id, role, full_name, timezone) values
   ('00000000-0000-4000-8000-0000000058c0', 'coach', 'C', 'Europe/London'),
   ('00000000-0000-4000-8000-0000000058c1', 'coach', 'D', 'Europe/London'),
@@ -25,13 +26,17 @@ insert into public.profiles (id, role, full_name, timezone) values
   ('00000000-0000-4000-8000-0000000058a2', 'client', 'P', 'Europe/London'),
   ('00000000-0000-4000-8000-0000000058a3', 'client', 'E', 'Europe/London'),
   ('00000000-0000-4000-8000-0000000058a4', 'client', 'I', 'Europe/London'),
-  ('00000000-0000-4000-8000-0000000058a5', 'client', 'W', 'Europe/London');
+  ('00000000-0000-4000-8000-0000000058a5', 'client', 'W', 'Europe/London'),
+  ('00000000-0000-4000-8000-0000000058a6', 'client', 'G', 'Pacific/Pago_Pago');
 insert into public.coach_clients (coach_id, client_id, status, started_on, ends_on) values
   ('00000000-0000-4000-8000-0000000058c0', '00000000-0000-4000-8000-0000000058a1', 'active', current_date - 30, null),
   ('00000000-0000-4000-8000-0000000058c0', '00000000-0000-4000-8000-0000000058a2', 'paused', current_date - 30, null),
   ('00000000-0000-4000-8000-0000000058c0', '00000000-0000-4000-8000-0000000058a3', 'ended', current_date - 120, current_date - 5),
   ('00000000-0000-4000-8000-0000000058c0', '00000000-0000-4000-8000-0000000058a4', 'invited', null, null),
-  ('00000000-0000-4000-8000-0000000058c0', '00000000-0000-4000-8000-0000000058a5', 'withdrawn', null, null);
+  ('00000000-0000-4000-8000-0000000058c0', '00000000-0000-4000-8000-0000000058a5', 'withdrawn', null, null),
+  -- G started on Kiritimati's date (a day ahead of Pago Pago's, after moving west).
+  ('00000000-0000-4000-8000-0000000058c0', '00000000-0000-4000-8000-0000000058a6', 'active',
+   (now() at time zone 'Pacific/Kiritimati')::date, null);
 
 create function pg_temp.as_(uid uuid, aal text) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated', 'aal', aal)::text, true),
@@ -82,9 +87,26 @@ select throws_ok($$ select public.set_app_member('00000000-0000-4000-8000-000000
 select throws_ok($$ select public.set_app_member('00000000-0000-4000-8000-0000000058a9', true) $$, '42501', null,
   'nobody the coach has');
 
+-- The coach's roster pulses once for a change, and not for saying it again.
+create function pg_temp.pulses() returns int language sql stable security definer as $$
+  select count(*)::int from realtime.messages where topic = 'roster:00000000-0000-4000-8000-0000000058c0'
+$$;
+grant execute on function pg_temp.pulses() to public;
+reset role;
+create temp table p0 as select pg_temp.pulses() as n;
+grant select on p0 to public;
+select pg_temp.as_('00000000-0000-4000-8000-0000000058c0', 'aal2');
+
 -- The coach of an open link.
 select lives_ok($$ select public.set_app_member('00000000-0000-4000-8000-0000000058a1', true) $$,
   'the coach makes an active client a member');
+select is(pg_temp.pulses() - (select n from p0), 1, 'a change pulses the coach''s roster once');
+select public.set_app_member('00000000-0000-4000-8000-0000000058a1', true);
+select is(pg_temp.pulses() - (select n from p0), 1, 'saying it again sends nothing');
+select public.set_app_member('00000000-0000-4000-8000-0000000058a6', true);
+select is(pg_temp.since('00000000-0000-4000-8000-0000000058a6'), (now() at time zone 'Pacific/Kiritimati')::date,
+  'never before the start date');
+select is(pg_temp.pulses() - (select n from p0), 2, 'another client''s change pulses once more');
 select is(pg_temp.since('00000000-0000-4000-8000-0000000058a1'), (now() at time zone 'Pacific/Kiritimati')::date,
   'from the client''s own today');
 select is((select s.member_since from public.coach_client_summary s where s.client_id = '00000000-0000-4000-8000-0000000058a1'),

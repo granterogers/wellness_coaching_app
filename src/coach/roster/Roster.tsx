@@ -125,7 +125,9 @@ function Row({ entry: e, next }: { entry: RosterEntry; next: ReactNode }) {
   const status = e.summary.status;
   const coached = status === 'active' || status === 'paused' || status === 'ended';
   // The status shows unless it is the usual one, or a flag already says it.
-  const showStatus = status !== 'active' && !(status === 'invited' && e.flags.includes('invite'));
+  // A member's table already says what they are (a paused member is still a member).
+  const showStatus =
+    e.summary.member !== true && status !== 'active' && !(status === 'invited' && e.flags.includes('invite'));
   const totals = sparkTotals(e.spark);
   const dayName = (d: SparkDay) =>
     new Intl.DateTimeFormat(locale, {

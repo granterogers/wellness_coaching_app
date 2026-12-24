@@ -1697,7 +1697,7 @@ test.describe('client detail', () => {
 });
 
 test.describe('client detail: pause, resume, end, withdraw', () => {
-  /** Answers the status RPC, and the summary with the status it set. */
+  /** Answers the status and membership RPCs, and the summary with the status and membership they set. */
   async function routeStatus(
     page: Page,
     client: string,
@@ -1705,7 +1705,7 @@ test.describe('client detail: pause, resume, end, withdraw', () => {
     /** ok; lost: it landed, the answer didn't come; dropped: nothing landed, no answer. */
     answers: ('ok' | 'lost' | 'dropped' | { code: string; moveTo?: string })[] = [],
   ) {
-    const state = { status: start, sent: [] as unknown[] };
+    const state = { status: start, since: null as string | null, sent: [] as unknown[] };
     await page.route(`${BACKEND}/rest/v1/coach_client_summary*`, async (route) => {
       const id = new URL(route.request().url()).searchParams.get('client_id')?.replace('eq.', '');
       // An ended link carries when it ended (the database stamps the moment), its programme ended.
@@ -1714,17 +1714,40 @@ test.describe('client detail: pause, resume, end, withdraw', () => {
           ? {
               ...r,
               status: state.status,
+              member_since: state.since,
               ...(state.status === 'ended' && { ended_at: `${TODAY}T09:00:00Z`, programme_id: null }),
             }
           : r,
       );
       await json(200, id ? rows.filter((r) => r.client_id === id) : rows)(route);
     });
+    // The link read back after a failure: its status and membership (`status,member_since`).
     await page.route(`${BACKEND}/rest/v1/coach_clients*`, async (route) => {
       const url = new URL(route.request().url());
-      if (url.searchParams.get('client_id') === `eq.${client}` && url.searchParams.get('select') === 'status')
-        await json(200, { status: state.status })(route);
+      if (
+        url.searchParams.get('client_id') === `eq.${client}` &&
+        url.searchParams.get('select')?.startsWith('status')
+      )
+        await json(200, { status: state.status, member_since: state.since })(route);
       else await route.fallback();
+    });
+    // Membership takes the same answers from the same list.
+    await page.route(`${BACKEND}/rest/v1/rpc/set_app_member`, async (route) => {
+      const body = route.request().postDataJSON() as { client: string; member: boolean };
+      state.sent.push(body);
+      const a = answers.shift() ?? 'ok';
+      if (typeof a === 'object') {
+        if (a.moveTo) state.status = a.moveTo;
+        await json(400, { code: a.code, message: 'only coaching that is open can change' })(route);
+        return;
+      }
+      if (a === 'dropped') {
+        await route.abort('failed');
+        return;
+      }
+      state.since = body.member ? (state.since ?? TODAY) : null;
+      if (a === 'lost') await route.abort('failed');
+      else await route.fulfill({ status: 204 });
     });
     await page.route(`${BACKEND}/rest/v1/rpc/set_client_status`, async (route) => {
       const body = route.request().postDataJSON() as { client: string; new_status: string };
@@ -1893,60 +1916,64 @@ test.describe('client detail: pause, resume, end, withdraw', () => {
   }) => {
     await openDetail(page, `/coach/clients/${ANA}`);
     const state = await routeStatus(page, ANA, 'active');
-    let since: string | null = null;
-    const sent: unknown[] = [];
-    // The summary as the database would read it: the status set, and membership while it is open.
-    await page.route(`${BACKEND}/rest/v1/coach_client_summary*`, async (route) => {
-      const id = new URL(route.request().url()).searchParams.get('client_id')?.replace('eq.', '');
-      const rows = SUMMARY.map((r) =>
-        r.client_id === ANA
-          ? {
-              ...r,
-              status: state.status,
-              member_since: since,
-              ...(state.status === 'ended' && { ended_at: `${TODAY}T09:00:00Z`, programme_id: null }),
-            }
-          : r,
-      );
-      await json(200, id ? rows.filter((r) => r.client_id === id) : rows)(route);
-    });
-    await page.route(`${BACKEND}/rest/v1/rpc/set_app_member`, async (route) => {
-      const body = route.request().postDataJSON() as { client: string; member: boolean };
-      sent.push(body);
-      since = body.member ? (since ?? TODAY) : null;
-      await route.fulfill({ status: 204 });
-    });
     const manage = page.getByRole('region', { name: 'Coaching' });
     await manage.getByRole('button', { name: 'Make app member' }).click();
     await expect(
       manage.getByText(
-        'Make Ana Ruiz an app member? They keep the app and their programme, and move to App members on your list, out of Needs attention. Payment is between you and them for now.',
+        'Make Ana Ruiz an app member? They keep the app and their programme, and move to App members on your list. Only a voice note will ask for you there. Payment is between you and them for now.',
       ),
     ).toBeVisible();
     await expect(manage.getByRole('button', { name: 'Keep as it is' })).toBeFocused();
-    await manage.getByRole('button', { name: 'Make member' }).click();
+    await manage.getByRole('button', { name: 'Make app member' }).click();
     await expect(manage.getByRole('status')).toHaveText('Ana Ruiz is now an app member.');
     await expect(page.locator('.client-facts .client-dl')).toContainText('App member');
     // A member isn't paused: only back to coaching, or an end.
     await expect(manage.getByRole('button', { name: 'Pause coaching' })).toHaveCount(0);
     await manage.getByRole('button', { name: 'Back to coaching' }).click();
-    await manage.getByRole('button', { name: 'Bring back' }).click();
+    await manage.getByRole('button', { name: 'Bring back to coaching' }).click();
     await expect(manage.getByRole('status')).toHaveText('Ana Ruiz is back in coaching.');
     await expect(page.locator('.client-facts .client-dl')).toContainText('Active');
     await manage.getByRole('button', { name: 'Make app member' }).click();
-    await manage.getByRole('button', { name: 'Make member' }).click();
+    await manage.getByRole('button', { name: 'Make app member' }).click();
     await expect(manage.getByRole('status')).toHaveText('Ana Ruiz is now an app member.');
     await noSeriousAxeViolations(page);
     await manage.getByRole('button', { name: 'End coaching' }).click();
     await manage.getByRole('button', { name: 'End coaching' }).click();
     await expect(manage.getByRole('status')).toHaveText('Coaching with Ana Ruiz has ended.');
     await expect(manage.getByRole('button')).toHaveCount(0);
-    expect(sent).toEqual([
+    expect(state.sent).toEqual([
       { client: ANA, member: true },
       { client: ANA, member: false },
       { client: ANA, member: true },
+      { client: ANA, new_status: 'ended' },
     ]);
-    expect(state.sent).toEqual([{ client: ANA, new_status: 'ended' }]);
+  });
+
+  test('membership: a lost answer is checked, and a membership that landed counts as done', async ({
+    page,
+  }) => {
+    await openDetail(page, `/coach/clients/${ANA}`);
+    const state = await routeStatus(page, ANA, 'active', ['lost']);
+    const manage = page.getByRole('region', { name: 'Coaching' });
+    await manage.getByRole('button', { name: 'Make app member' }).click();
+    await manage.getByRole('button', { name: 'Make app member' }).click();
+    await expect(manage.getByRole('status')).toHaveText('Ana Ruiz is now an app member.');
+    await expect(manage.getByRole('alert')).toHaveText('');
+    expect(state.sent).toEqual([{ client: ANA, member: true }]);
+  });
+
+  test('membership: refused because coaching ended meanwhile, it says so and offers nothing', async ({
+    page,
+  }) => {
+    await openDetail(page, `/coach/clients/${ANA}`);
+    await routeStatus(page, ANA, 'active', [{ code: '22023', moveTo: 'ended' }]);
+    const manage = page.getByRole('region', { name: 'Coaching' });
+    await manage.getByRole('button', { name: 'Make app member' }).click();
+    await manage.getByRole('button', { name: 'Make app member' }).click();
+    await expect(manage.getByRole('alert')).toHaveText(
+      'Their status had already changed to “Ended”, so nothing was done.',
+    );
+    await expect(manage.getByRole('button', { name: 'Make app member' })).toHaveCount(0);
   });
 
   test('membership in Spanish', async ({ page }) => {
@@ -1959,7 +1986,7 @@ test.describe('client detail: pause, resume, end, withdraw', () => {
     await manage.getByRole('button', { name: 'Hacer miembro de la app' }).click();
     await expect(
       manage.getByText(
-        '¿Hacer a Ana Ruiz miembro de la app? Conserva la app y su programa, y pasa a Miembros de la app en tu lista, fuera de Necesita atención. Por ahora, el pago queda entre tú y esa persona.',
+        '¿Hacer a Ana Ruiz miembro de la app? Conserva la app y su programa, y pasa a Miembros de la app en tu lista. Allí solo te avisará una nota de voz. Por ahora, el pago queda entre tú y esa persona.',
       ),
     ).toBeVisible();
   });

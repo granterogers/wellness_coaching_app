@@ -215,6 +215,11 @@ select 'voice-notes', v.storage_path, v.client_id::text from public.voice_notes 
 -- Lucía's coaching is paused.
 update public.coach_clients set status = 'paused'
  where coach_id = '11111111-1111-4111-8111-000000000001' and client_id = '11111111-1111-4111-8111-000000000102';
+-- App members (DECISIONS 2026-12-24): Priya (active, consent withdrawn) and paused Lucía. Membership
+-- changes no rule, so every oracle below holds for them unchanged.
+update public.coach_clients set member_since = current_date - 3
+ where coach_id = '11111111-1111-4111-8111-000000000001'
+   and client_id in ('11111111-1111-4111-8111-000000000104', '11111111-1111-4111-8111-000000000102');
 
 -- ------------------------------------------------------------------------------- what is tried
 -- Each relation: its client (owner), the coach whose programme it belongs to (coach), its key.
@@ -609,6 +614,7 @@ begin
       when 'end item' then perform public.end_programme_item(to_edit.id);
       when 'start' then perform public.start_programme(draft);
       when 'member' then perform public.set_app_member(other, true);
+      when 'unmember' then perform public.set_app_member(other, false);
     end case;
     raise exception using errcode = 'FZ004';
   exception
@@ -630,6 +636,7 @@ create function pg_temp.rpc_may(a fuzz_actor, aal text, what text, other uuid) r
     when 'rest' then a.kind = 'coach' and aal = 'aal2' and pg_temp.link(a.id, other) in ('active', 'paused')
     when 'games' then a.kind = 'coach' and aal = 'aal2' and pg_temp.link(a.id, other) in ('active', 'paused')
     when 'member' then a.kind = 'coach' and aal = 'aal2' and pg_temp.link(a.id, other) in ('active', 'paused')
+    when 'unmember' then a.kind = 'coach' and aal = 'aal2' and pg_temp.link(a.id, other) in ('active', 'paused')
     when 'seen' then a.kind = 'coach' and coalesce(pg_temp.may_see(row(a.id, a.role, a.kind, aal)::fuzz_actor,
                                                                    pg_temp.latest('public.screenings', other)), false)
     when 'heard' then a.kind = 'coach' and coalesce(pg_temp.may_see(row(a.id, a.role, a.kind, aal)::fuzz_actor,
@@ -912,7 +919,7 @@ insert into fuzz_rpc
          pg_temp.rpc_may(a, l.aal, w.what, p.id)
     from fuzz_actor a cross join lateral (select coalesce(a.aal, 'aal2') as aal) l(aal)
     cross join (values ('status'), ('rest'), ('games'), ('seen'), ('heard'), ('play'), ('tick'),
-                       ('revise'), ('end item'), ('start'), ('member')) w(what)
+                       ('revise'), ('end item'), ('start'), ('member'), ('unmember')) w(what)
     join public.profiles p on p.role = 'client';
 
 -- 5. The roster's figures, as each actor reads them, against the rows the oracle lets that actor

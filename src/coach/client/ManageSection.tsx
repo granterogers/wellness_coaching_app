@@ -1,4 +1,4 @@
-import { useEffect, useId, useReducer, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { Button } from '@/ui/Button';
@@ -120,7 +120,7 @@ export function ManageSection({
             </Button>
             <Button
               ref={confirm}
-              variant={ask === 'active' ? 'primary' : 'quiet'}
+              variant={ask === 'active' || ask === 'coaching' ? 'primary' : 'quiet'}
               loading={set.isPending}
               onClick={() => {
                 const to = ask;
@@ -156,21 +156,26 @@ export function ManageSection({
         changes.length > 0 && (
           <div className="client-manage-actions">
             {changes.map((change) => (
-              <Button
-                key={change}
-                ref={(el) => {
-                  if (el) buttons.current.set(change, el);
-                  else buttons.current.delete(change);
-                }}
-                variant="secondary"
-                onClick={() => {
-                  set.reset();
-                  setSaid('');
-                  setAsking(change);
-                }}
-              >
-                {t(`coach.manage.${change}`)}
-              </Button>
+              <Fragment key={change}>
+                {/* With three changes, ending (the one that can't be undone) starts its own row. */}
+                {change === 'ended' && changes.length > 2 && (
+                  <span className="client-manage-break" aria-hidden="true" />
+                )}
+                <Button
+                  ref={(el) => {
+                    if (el) buttons.current.set(change, el);
+                    else buttons.current.delete(change);
+                  }}
+                  variant="secondary"
+                  onClick={() => {
+                    set.reset();
+                    setSaid('');
+                    setAsking(change);
+                  }}
+                >
+                  {t(`coach.manage.${change}`)}
+                </Button>
+              </Fragment>
             ))}
           </div>
         )

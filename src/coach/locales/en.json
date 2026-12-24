@@ -462,7 +462,7 @@
       "active": "Resume coaching with {{name}}?",
       "ended": "End coaching with {{name}}? Their programme stops now and they won’t be able to log anything more. You can still read their history, but not change it. This can’t be undone.",
       "withdrawn": "Withdraw the invite to {{name}}? They won’t be able to join from it.",
-      "member": "Make {{name}} an app member? They keep the app and their programme, and move to App members on your list, out of Needs attention. Payment is between you and them for now.",
+      "member": "Make {{name}} an app member? They keep the app and their programme, and move to App members on your list. Only a voice note will ask for you there. Payment is between you and them for now.",
       "coaching": "Bring {{name}} back to coaching? They move back to your coaching list."
     },
     "yes": {
@@ -470,8 +470,8 @@
       "active": "Resume it",
       "ended": "End coaching",
       "withdrawn": "Withdraw it",
-      "member": "Make member",
-      "coaching": "Bring back"
+      "member": "Make app member",
+      "coaching": "Bring back to coaching"
     },
     "keep": "Keep as it is",
     "said": {

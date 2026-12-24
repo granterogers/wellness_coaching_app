@@ -462,7 +462,7 @@
       "active": "¿Reanudar el coaching de {{name}}?",
       "ended": "¿Terminar el coaching de {{name}}? Su programa se detiene ahora y ya no podrá registrar nada más. Podrás seguir leyendo su historial, pero no cambiarlo. No se puede deshacer.",
       "withdrawn": "¿Retirar la invitación a {{name}}? Ya no podrá unirse con ella.",
-      "member": "¿Hacer a {{name}} miembro de la app? Conserva la app y su programa, y pasa a Miembros de la app en tu lista, fuera de Necesita atención. Por ahora, el pago queda entre tú y esa persona.",
+      "member": "¿Hacer a {{name}} miembro de la app? Conserva la app y su programa, y pasa a Miembros de la app en tu lista. Allí solo te avisará una nota de voz. Por ahora, el pago queda entre tú y esa persona.",
       "coaching": "¿Volver al coaching con {{name}}? Pasa de nuevo a tu lista de coaching."
     },
     "yes": {
@@ -470,7 +470,7 @@
       "active": "Reanudarlo",
       "ended": "Terminar el coaching",
       "withdrawn": "Retirarla",
-      "member": "Hacer miembro",
+      "member": "Hacer miembro de la app",
       "coaching": "Volver al coaching"
     },
     "keep": "Dejarlo como está",
