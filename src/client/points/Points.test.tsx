@@ -14,8 +14,9 @@ beforeEach(async () => {
   await i18n.changeLanguage('en');
 });
 afterEach(() => {
-  vi.useRealTimers();
+  // Mocks first: the clearTimeout spy wraps the fake clock's, which useRealTimers then replaces.
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe('PointsLine', () => {
@@ -36,7 +37,8 @@ describe('PointsLine', () => {
 
   it('an earlier "+N" going never takes a newer one with it', () => {
     // The earlier timer can fire after the newer "+N" is set and before the render that clears it
-    // (a tick just as the last "+N" goes, on a busy page): here it is never cleared, so it fires.
+    // (a tick just as the last "+N" goes, on a busy page). jsdom can't open that gap, so here the
+    // timer simply outlives its cleanup (never cleared) and fires after "+20" has rendered.
     vi.spyOn(globalThis, 'clearTimeout').mockImplementation(() => undefined);
     const { container, rerender } = render(<PointsLine progress={at(390)} />);
     rerender(<PointsLine progress={at(400)} />);
