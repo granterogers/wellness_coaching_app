@@ -401,3 +401,8 @@ false })` gives a client who hasn't been through it. No test or assertion change
 - 2026-12-24 · `scripts/configure-auth.test.ts`: the two import lines at the top now also import
   `readFileSync` and `dirname`, for the new tests on the repository's email templates. No test or
   assertion changed.
+- 2026-12-24 · `e2e/today.spec.ts` "an undo offer held under the pointer keeps “not done yet”
+  unsent": the fake clock now moves 30 s at a time (90 s in all, as before), each step once the
+  untick's renewed minute-long hold is stored in IndexedDB. Moving it 90 s at once could let the
+  queue judge an older stored hold (7 s, or the last renewal) against a clock already past it, and
+  send the untick (failed once locally and once on WebKit in CI). Nothing removed; same assertions.

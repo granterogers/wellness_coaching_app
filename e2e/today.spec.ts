@@ -384,7 +384,16 @@ test.describe('Today @core', () => {
     await box.click();
     const offer = page.getByRole('status').filter({ hasText: 'Marked as not done' });
     await offer.hover();
-    await page.clock.runFor(90_000); // longer than one stored hold: it is renewed
+    // The pause stores the untick held for a minute, renewed every 30 s; each store lands in
+    // IndexedDB a moment after the fake clock asks for it. Moving the clock past a hold before its
+    // renewal is stored lets the queue judge the old hold against a clock already beyond it, which
+    // real time never does. So the clock moves 30 s at a time, each step once the renewal is stored:
+    // longer than one stored hold in all, so it is renewed.
+    await expect.poll(() => heldFor(page)).toBeGreaterThan(30_000);
+    for (let step = 0; step < 3; step++) {
+      await page.clock.runFor(30_000);
+      await expect.poll(() => heldFor(page)).toBeGreaterThan(30_000);
+    }
 
     expect(seen.requests.some((r) => r.method === 'DELETE')).toBe(false);
     await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
@@ -527,3 +536,39 @@ test.describe('Today @core', () => {
     await expect(page.getByText('No practices today. Rest is practice too.')).toBeVisible();
   });
 });
+
+/** How long from now the stored untick is held, in ms (0 if nothing is held). */
+async function heldFor(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      new Promise<number>((resolve, reject) => {
+        const open = indexedDB.open('keyval-store');
+        open.onupgradeneeded = () => open.result.createObjectStore('keyval');
+        open.onerror = () => {
+          reject(open.error ?? new Error('open failed'));
+        };
+        open.onsuccess = () => {
+          const db = open.result;
+          let all: IDBRequest<unknown[]>;
+          try {
+            all = db.transaction('keyval', 'readonly').objectStore('keyval').getAll();
+          } catch (error) {
+            db.close();
+            reject(error instanceof Error ? error : new Error('read failed'));
+            return;
+          }
+          all.onsuccess = () => {
+            db.close();
+            const until = (all.result as ({ writes?: { holdUntil?: string }[] } | undefined)[])
+              .flatMap((stored) => stored?.writes ?? [])
+              .map((w) => (w.holdUntil ? Date.parse(w.holdUntil) - Date.now() : 0));
+            resolve(Math.max(0, ...until));
+          };
+          all.onerror = () => {
+            db.close();
+            reject(all.error ?? new Error('read failed'));
+          };
+        };
+      }),
+  );
+}
