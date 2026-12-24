@@ -679,8 +679,16 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       under load, from about 1 in 5); the last screen stays while a tab's code loads
 - [ ] Watch: `today.spec.ts:379` (undo held under the pointer) failed once in a local full Chromium run
       at 4 workers (a DELETE sent during the hover hold); 30 of 30 alone. Not seen in CI yet
-- [ ] Release 1.0.2 (staging, then production on the coach's approval); then the first production
-      backup, and the coach opening it on their PC
+- [x] Release 1.0.2 (run 51495546891): production live at app.grantrogerswellness.com, 27 of 27 smoke
+      checks. First production backup (run 51549229840, 54 tables, post-quantum key) opened on the
+      coach's PC. Coach account set up in grw-prod with TOTP. Flakes on the way (re-run green):
+      `join-auth.spec.ts:285` on WebKit (status still "New code sent." when cleared), `programme.spec.ts:753`
+      on Pixel 7 (old title in the saved message), k6's container port
+- [x] Sign-in emails: `supabase/templates/` was never committed, so the deploy applied none and
+      Supabase sent its default link. Templates added (code, English then Spanish), used locally too;
+      a deploy now refuses to run without them (checked against local Supabase's mail)
+- [ ] Watch: `join-auth.spec.ts:285` (WebKit) and `programme.spec.ts:753` (Pixel 7), each failed once
+      on the release run
 - [x] `pushsubscriptionchange`: the service worker replaces a dropped subscription with the same key
       and tells open windows, which save it at once (with none open, the next open saves it);
       `src/shared/push.ts` `renewPushSubscription`, e2e "renewed while the app is open"
