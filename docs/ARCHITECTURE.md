@@ -115,4 +115,7 @@ src/
 - Withdrawn health-data consent hides the client's data from coach views and pauses logging.
 - Clients write health data (consent grants, screenings, and every later client-written health
   table and storage policy) only while coaching is open: `app.i_am_linked()` (invited, active or
-  paused). Ended clients are read-only.
+  paused). Ended clients are read-only. In the app, a client with no open link and an ended link
+  (or only a withdrawn invite) sees a farewell in place of the tabs, keeping Download my data, Delete
+  my account and Sign out (`src/shared/coaching.ts`, `src/client/CoachingEnded.tsx`; DECISIONS
+  2026-12-24). Their data stays readable to them through RLS, for the export.

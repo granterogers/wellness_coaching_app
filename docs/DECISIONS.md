@@ -1911,6 +1911,25 @@ row, 5 s apart (`waitForShell`, about 10 s more per deploy), and its failure say
 was never served or never settled. If it happens again, raise the count rather than retry the checks:
 each check runs once.
 
+## 2026-12-24: A client whose coaching has ended no longer uses the app
+
+The coach's decision: a client who stops loses access. Once none of a client's links is open
+(invited, active or paused) and one has ended, or the only one is a withdrawn invite, the client app
+shows a farewell instead of Today, Week, Sessions and Me, whatever address is opened. It keeps
+**Download my data** and **Delete my account** (UK GDPR: access and erasure stay self-serve) and
+**Sign out**. Coaching that is still open with another coach keeps the app. The state is read from
+the client's own `coach_clients` rows (`src/shared/coaching.ts`) and cached with the rest of the
+client's data, so the farewell shows offline too, and coaching that opens again (a re-sent invite)
+shows the app at the next refetch. While the saved answer is read back from the device, or the
+first request is out, the shell and onboarding wait for it, at most 2 seconds (the request itself is
+cut off at 2 seconds and not retried at once), so for an answer within that time the app or the
+welcome steps don't show first. With no link, an error, a slow answer or offline with nothing saved,
+the app is shown as before (a slow answer that says ended then swaps it for the farewell): the
+database already refuses anything new. The farewell opens on the logo in its light, Download my data
+is its one primary button, and it says the history is kept 12 months after coaching ends, with an
+email before it goes. Nothing changes in the database: RLS still lets the client
+read their own rows, which the export needs.
+
 ## 2026-12-24: App members keep the app after coaching
 
 The coach's idea: a client who finds the app useful can keep it after coaching, paying a monthly fee.

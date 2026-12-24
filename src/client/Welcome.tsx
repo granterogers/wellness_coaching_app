@@ -18,6 +18,8 @@ import { turnOnPush } from '@/adapters/push';
 import { usePreferences } from './ClientShell';
 import { saveMe, setConsent, useMe, type MeData, type SaveResult } from './me/data';
 import { onboardLater, saveScreening, screeningSaved, useOnboarding } from './onboarding/data';
+import { useCoaching } from './coaching/data';
+import { coachingClosed } from '@/shared/coaching';
 import { detectPlatform, isStandalone } from './platform';
 
 /** A save that didn't land: offline (or no answer), or refused. */
@@ -33,9 +35,23 @@ function canAskNotifications(): boolean {
  * the first sign-in; a client who closes the app part-way through starts again where it matters
  * (from the beginning before the consent, at the screening after it).
  */
+/** How long onboarding waits to learn whether coaching is open. */
+const COACHING_WAIT_MS = 2000;
+
 export default function Welcome() {
   usePreferences();
   const start = useOnboarding();
+  const coaching = useCoaching();
+  // A slow answer holds onboarding only briefly, as the client shell does.
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setWaited(true);
+    }, COACHING_WAIT_MS);
+    return () => {
+      clearTimeout(id);
+    };
+  }, []);
   const me = useMe();
   const navigate = useNavigate();
   const [step, setStep] = useState<OnboardingStep | null>(null);
@@ -64,7 +80,11 @@ export default function Welcome() {
     else setStep(to);
   };
 
+  // Coaching has ended or the invite was withdrawn: the farewell (in the client shell), never
+  // onboarding, whose writes the database would refuse.
+  if (coachingClosed(coaching)) return <Navigate to="/today" replace />;
   if (step === null) {
+    if (coaching === 'loading' && !waited) return <Loading />;
     if (start === 'done') return <Navigate to="/today" replace />;
     if (start === 'unknown') {
       return (

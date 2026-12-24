@@ -1,4 +1,12 @@
-import { addTransitionType, startTransition, Suspense, useEffect, useState, ViewTransition } from 'react';
+import {
+  addTransitionType,
+  lazy,
+  startTransition,
+  Suspense,
+  useEffect,
+  useState,
+  ViewTransition,
+} from 'react';
 import { localUserId } from '@/adapters/auth';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +18,11 @@ import { loadCalendarFeed } from './calendar/load';
 import { useOnboarding } from './onboarding/data';
 import { prefetchTab, preloadTabs, tabCodeReady, tabDataReady } from './tabs';
 import { webHaptics } from '@/adapters/haptics';
+import { coachingClosed } from '@/shared/coaching';
+import { useCoaching } from './coaching/data';
+
+// Only a client whose coaching has ended needs it, so it stays out of the first load.
+const CoachingEnded = lazy(() => import('./CoachingEnded').then((m) => ({ default: m.CoachingEnded })));
 
 const TABS: { path: string; key: 'today' | 'week' | 'sessions' | 'me'; glyph: UiGlyphName }[] = [
   { path: '/today', key: 'today', glyph: 'today' },
@@ -29,16 +42,20 @@ export function ClientShell() {
   const { t } = useTranslation();
   usePreferences();
   const onboarding = useOnboarding();
+  const coaching = useCoaching();
   const refreshing = useMe().isFetching;
   const { pathname } = useLocation();
   const current = TABS.findIndex((tab) => pathname.startsWith(tab.path));
   const navigate = useNavigate();
   // Once the screens are showing, a later reload (a retry while offline) never hides them again.
+  // The screens wait (briefly, as for onboarding) until it's known that coaching is open: a client
+  // whose coaching has ended never sees the app flash up, nor starts its reads.
   const [open, setOpen] = useState(false);
-  if (!open && (onboarding === 'done' || onboarding === 'unknown')) setOpen(true);
+  if (!open && coaching !== 'loading' && (onboarding === 'done' || onboarding === 'unknown')) setOpen(true);
+  const closed = coachingClosed(coaching);
   useEffect(() => {
-    if (open) preloadTabs();
-  }, [open]);
+    if (open && !closed) preloadTabs();
+  }, [open, closed]);
   // Once known to be done this session, a later change (consent given in Me) waits for next time.
   // A saved answer counts only once the server's has replaced it (consent given on another device).
   const [settled, setSettled] = useState(false);
@@ -57,6 +74,7 @@ export function ClientShell() {
   // With reminders allowed here, the browser's subscription is saved again (renewed, or another
   // account saved it in between).
   useEffect(() => {
+    if (closed) return;
     // Loaded after the first screen: push code isn't needed to show it.
     void import('@/adapters/push').then((push) => push.syncPush(localUserId())).catch(() => undefined);
     // The browser renewed the subscription while the app is open: save the new one now.
@@ -70,10 +88,11 @@ export function ClientShell() {
     return () => {
       sw?.removeEventListener('message', onMessage);
     };
-  }, []);
+  }, [closed]);
   // Me's calendar section, so Me finds it ready: after the page has loaded, so the first screen
   // doesn't wait for it.
   useEffect(() => {
+    if (closed) return;
     const preload = () => void loadCalendarFeed();
     if (document.readyState === 'complete') {
       preload();
@@ -83,9 +102,24 @@ export function ClientShell() {
     return () => {
       window.removeEventListener('load', preload);
     };
-  }, []);
+  }, [closed]);
+  // Coaching has ended (or the invite was withdrawn): the app gives way to the farewell, whatever
+  // the address. The database already refuses anything new; this is what the client sees.
+  if (closed) {
+    return (
+      <Suspense fallback={<Loading />}>
+        <CoachingEnded state={coaching === 'ended' ? 'ended' : 'withdrawn'} />
+      </Suspense>
+    );
+  }
   // A client who hasn't onboarded goes there first; can't tell (offline): the app opens anyway.
-  if (!settled && onboarding !== 'done' && onboarding !== 'unknown' && onboarding !== 'loading') {
+  if (
+    !settled &&
+    coaching !== 'loading' &&
+    onboarding !== 'done' &&
+    onboarding !== 'unknown' &&
+    onboarding !== 'loading'
+  ) {
     return <Navigate to="/welcome" replace />;
   }
   if (!open) return <Loading />;

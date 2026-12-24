@@ -694,6 +694,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Release 1.0.4's staging deploy failed one smoke check ("the shell served is the one just
       built") though the wait before the checks had just seen it: Pages answered with either
       deployment for a moment. The wait now needs the new shell three times in a row, 5 s apart
+- [x] Coaching ended → the client app shows a farewell (Download my data, Delete my account, Sign
+      out) instead of the tabs (coach's decision 2026-12-24; `e2e/coaching-ended.spec.ts`)
 - [x] App members: the coach marks a client App member (keeps the app, listed apart, out of Needs
       attention); payment outside the app for now (DECISIONS 2026-12-24)
 - [ ] Watch: `join-auth.spec.ts:285` (WebKit) and `programme.spec.ts:753` (Pixel 7), each failed once
