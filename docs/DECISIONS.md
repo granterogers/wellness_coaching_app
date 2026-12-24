@@ -1960,6 +1960,6 @@ their detail line room. Coach: a client's page puts what the client sent under t
 two columns end near each other, with even gaps; the Coaching choices stack in a column; segmented
 controls keep their well on dark panels; a roster wider than a phone shows a soft shade at its right
 edge until scrolled to the end; figures use the table's face with even digits (Plex Mono stays for
-the 12 px labels); back links, roster names, library titles and the nav's links reach 44 px; the
-programme's status line sits beside its title on a wide screen and the library's empty notice leaves
-no gap; the roster's column reads "Last 14 days".
+the 12 px labels); back links, roster names and the nav's links reach 44 px; the
+programme's status line sits beside its title on a wide screen; the roster's practice column reads
+"Practice". The library keeps its reserved notice line, so a notice arriving moves nothing.

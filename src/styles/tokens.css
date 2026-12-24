@@ -50,6 +50,7 @@
   --color-surface-edge: #cdd2c2b3; /* the hairline round a flat surface (rule at 70%) */
   --color-glass-snackbar: #22302ae6; /* night at 90% */
   --color-sheen: #fdfdfb; /* highlight mixed into fills and card tops */
+  --color-scroll-shade: #1f2a2424; /* the shade at the edge of a table that scrolls sideways */
   /* The ambient light behind every screen: saffron and sage, faint enough that muted text and
      control outlines keep their contrast where both overlap at full strength. */
   --color-glow-1: #e3a63e1a;
@@ -387,6 +388,7 @@
     --color-surface-edge: #efe8d814;
     --color-glass-snackbar: #2e3732eb;
     --color-sheen: #efe8d8;
+    --color-scroll-shade: #0a0d0b99;
     --sheen-point: 6%;
     --color-glow-1: #e2b65c12;
     --color-glow-2: #5e9a7218;
@@ -446,6 +448,7 @@
   --color-surface-edge: #efe8d814;
   --color-glass-snackbar: #2e3732eb;
   --color-sheen: #efe8d8;
+  --color-scroll-shade: #0a0d0b99;
   --sheen-point: 6%;
   --color-glow-1: #e2b65c12;
   --color-glow-2: #5e9a7218;

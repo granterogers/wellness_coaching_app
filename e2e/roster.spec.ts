@@ -422,6 +422,31 @@ test.describe('roster', () => {
     await expect(page.locator('.roster-scroll[tabindex]')).toHaveCount(0);
   });
 
+  test('a roster wider than the phone is marked for its edge shade; one that fits is not', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openRoster(page);
+    await expect(page.getByRole('region', { name: CAPTION })).toHaveAttribute('data-overflows', 'true');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(page.locator('.roster-scroll[data-overflows]')).toHaveCount(0);
+  });
+
+  test('on a phone, client names and the coach’s links are a comfortable tap size', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openRoster(page);
+    await expect(clientNames(page)).toHaveCount(CURRENT.length);
+    const links = [
+      row(page, 'Ana Ruiz').getByRole('link', { name: 'Ana Ruiz' }),
+      ...(await page.getByRole('navigation').getByRole('link').all()),
+    ];
+    for (const link of links) {
+      const box = await link.boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+      expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
+    }
+  });
+
   test('no clients yet: a calm empty state', async ({ page }) => {
     await openRoster(page, () => []);
     await expect(page.getByText('No clients yet')).toBeVisible();

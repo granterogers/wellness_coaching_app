@@ -100,7 +100,7 @@
   }
   /* On a wide screen the client column is centred: its light sits on the column's corners, not
      the window's (a phone keeps the positions above). */
-  body:has(.client-shell) {
+  body:has(.client-shell, .coaching-ended) {
     background:
       radial-gradient(closest-side, var(--color-glow-1), transparent)
         max(calc(var(--glow-size) * -0.38), calc((100vw - var(--measure)) / 2 - var(--glow-size) * 0.5))
@@ -1004,10 +1004,6 @@
     font-size: var(--text-secondary);
     line-height: var(--leading-secondary);
   }
-  /* Nothing said: it stays (so what it says next is announced) but takes back its line and gap. */
-  .library-notice:empty {
-    margin-block-end: calc(-1 * (var(--leading-secondary) + var(--space-8)));
-  }
   .library-group,
   .library-archived {
     display: grid;
@@ -1593,8 +1589,7 @@
     font-weight: 600;
   }
   /* The rows' links reach a 44 tap height without moving their line. */
-  .roster-name,
-  .library-title {
+  .roster-name {
     padding-block: calc((var(--tap-min) - var(--leading-body)) / 2);
     margin-block: calc((var(--leading-body) - var(--tap-min)) / 2);
   }
@@ -4484,12 +4479,8 @@
     background:
       linear-gradient(to left, var(--color-surface) var(--space-8), transparent) right / var(--space-12) 100%
         no-repeat local,
-      radial-gradient(
-          farthest-side at 100% 50%,
-          color-mix(in oklab, var(--color-ink) 14%, transparent),
-          transparent
-        )
-        right / var(--space-4) 100% no-repeat scroll,
+      radial-gradient(farthest-side at 100% 50%, var(--color-scroll-shade), transparent) right /
+        var(--space-4) 100% no-repeat scroll,
       var(--color-surface);
   }
   /* On a phone the panels keep the page's full width (the twelve weeks, the invite form): no inset. */
