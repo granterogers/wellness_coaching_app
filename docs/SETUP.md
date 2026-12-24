@@ -17,7 +17,12 @@ _Status: steps are written out in full as each phase reaches them._
    `EMAIL_REPLY_TO` (where client replies go); Claude sets `APP_URL` and `EMAIL_FROM`.
    Then your coach account, in each project (Claude tells you when):
    - Supabase → Authentication → Users → Add user → Create new user: your coach email, with
-     **Auto Confirm User** ticked (no password needed).
+     **Auto Confirm User** ticked. The form needs a password: use a long random one from a password
+     generator and don't keep it (the app signs in only with emailed codes).
+   - Never use Supabase's own **Invite user** button: invite clients from the coach area, which sends
+     the app's own invitation. Someone invited from Supabase can't get a sign-in code.
+   - The sign-in emails (the 6-digit code, in English and Spanish) are in `supabase/templates/`, and
+     every deploy applies them to the project, so don't edit them in Supabase: a deploy puts them back.
    - Supabase → SQL Editor: paste `scripts/make-coach.sql`, put your email on the marked line, Run.
      It says "Coach set" when done. Do this the same day as the step above: the daily retention job
      deletes a sign-in account that still has no profile a week after it was made.

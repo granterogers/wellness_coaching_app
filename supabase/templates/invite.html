@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Your invitation to Grant Rogers Wellness · Tu invitación a Grant Rogers Wellness</title>
+  </head>
+  <!-- Applied to staging and production by scripts/configure-auth.ts on every deploy; the subject is the
+     title above. English first, then Spanish: the sign-in account doesn't know the client's language.
+     Colours are the light theme's (src/styles/tokens.css), copied because email clients can't read CSS. -->
+  <body style="margin: 0; padding: 0; background: #ecede4">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background: #ecede4">
+      <tr>
+        <td align="center" style="padding: 32px 16px">
+          <table
+            role="presentation"
+            width="100%"
+            cellpadding="0"
+            cellspacing="0"
+            style="max-width: 520px; background: #f4f2ea; border: 1px solid #cdd2c2; border-radius: 12px"
+          >
+            <tr>
+              <td style="padding: 32px 28px; font-family: 'Hanken Grotesk', Helvetica, Arial, sans-serif">
+                <p
+                  style="
+                    margin: 0 0 24px;
+                    font-family: Newsreader, Georgia, serif;
+                    font-size: 20px;
+                    line-height: 28px;
+                    color: #3f5f4a;
+                  "
+                >
+                  Grant Rogers Wellness
+                </p>
+                <div lang="en">
+                  <p style="margin: 0 0 16px; font-size: 16px; line-height: 24px; color: #1f2a24">
+                    <strong>Your invitation</strong>
+                  </p>
+                  <p style="margin: 0 0 16px; font-size: 16px; line-height: 24px; color: #1f2a24">
+                    Grant has invited you to the Grant Rogers Wellness app, where you'll find your daily
+                    practices and your sessions.
+                  </p>
+                  <p style="margin: 0 0 16px; font-size: 16px; line-height: 24px; color: #1f2a24">
+                    Grant sends your invitation from the app. If no code arrives when you sign in, let Grant
+                    know.
+                  </p>
+                  <table role="presentation" cellpadding="0" cellspacing="0" style="margin: 0 0 16px">
+                    <tr>
+                      <td style="border-radius: 8px; background: #3f5f4a">
+                        <a
+                          href="{{ .SiteURL }}/join"
+                          style="
+                            display: inline-block;
+                            padding: 12px 20px;
+                            font-size: 16px;
+                            line-height: 24px;
+                            font-weight: 600;
+                            color: #f4f2ea;
+                            text-decoration: none;
+                            border-radius: 8px;
+                          "
+                          >Open the app</a
+                        >
+                      </td>
+                    </tr>
+                  </table>
+                  <p style="margin: 0 0 16px; font-size: 16px; line-height: 24px; color: #56615a">
+                    Not expecting this? You can ignore this email; nothing happens unless you sign in.
+                  </p>
+                </div>
+                <hr style="border: 0; border-top: 1px solid #cdd2c2; margin: 8px 0 24px" />
+                <div lang="es">
+                  <p style="margin: 0 0 16px; font-size: 16px; line-height: 24px; color: #1f2a24">
+                    <strong>Tu invitación</strong>
+                  </p>
+                  <p style="margin: 0 0 16px; font-size: 16px; line-height: 24px; color: #1f2a24">
+                    Grant te ha invitado a la app de Grant Rogers Wellness. Ahí encontrarás tus prácticas
+                    diarias y tus sesiones.
+                  </p>
+                  <p style="margin: 0 0 16px; font-size: 16px; line-height: 24px; color: #1f2a24">
+                    Grant te envía la invitación desde la app. Si al entrar no te llega el código, avísale.
+                  </p>
+                  <table role="presentation" cellpadding="0" cellspacing="0" style="margin: 0 0 16px">
+                    <tr>
+                      <td style="border-radius: 8px; background: #3f5f4a">
+                        <a
+                          href="{{ .SiteURL }}/join"
+                          style="
+                            display: inline-block;
+                            padding: 12px 20px;
+                            font-size: 16px;
+                            line-height: 24px;
+                            font-weight: 600;
+                            color: #f4f2ea;
+                            text-decoration: none;
+                            border-radius: 8px;
+                          "
+                          >Abrir la app</a
+                        >
+                      </td>
+                    </tr>
+                  </table>
+                  <p style="margin: 0 0 16px; font-size: 16px; line-height: 24px; color: #56615a">
+                    ¿No esperabas este mensaje? Puedes ignorarlo; no pasa nada a menos que inicies sesión.
+                  </p>
+                </div>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

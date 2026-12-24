@@ -14,8 +14,9 @@
  *
  * Env: SUPABASE_ACCESS_TOKEN (required for --check/--apply), RESEND_API_KEY (SMTP password,
  * --apply only), SMTP_SENDER (default noreply@mail.grantrogerswellness.com).
- * Templates are read from supabase/templates/*.html (resolved from this file, not the cwd); the
- * magic-link template must contain {{ .Token }} so clients get the 6-digit code, not a link.
+ * Templates are read from supabase/templates/*.html (resolved from this file, not the cwd): a deploy
+ * needs all three (magic_link, confirmation, invite), and the two sign-in emails must carry
+ * {{ .Token }} and no link, so clients get the 6-digit code.
  * Neither secret is ever printed: dry runs omit the SMTP password and errors are scrubbed.
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -159,12 +160,14 @@ export function checkRedirects(list: string[], target: Target): string[] {
   return list;
 }
 
+const TEMPLATE_KINDS = ['magic_link', 'confirmation', 'invite'] as const;
+
 export const TEMPLATE_DIR =
   join(dirname(fileURLToPath(import.meta.url)), '..', 'supabase', 'templates') + sep;
 
 export function loadTemplates(dir: string): NonNullable<AuthOptions['templates']> {
   const out: NonNullable<AuthOptions['templates']> = {};
-  for (const kind of ['magic_link', 'confirmation', 'invite'] as const) {
+  for (const kind of TEMPLATE_KINDS) {
     const file = `${dir.replace(/\/$/, '')}/${kind}.html`;
     if (!existsSync(file)) continue;
     const content = readFileSync(file, 'utf8');
@@ -177,6 +180,28 @@ export function loadTemplates(dir: string): NonNullable<AuthOptions['templates']
     out[kind] = { subject, content };
   }
   return out;
+}
+
+/**
+ * The repository's own templates, all three required: without them Supabase sends its default
+ * emails, and its default sign-in email is a link, not the code the app asks for.
+ */
+export function loadRepoTemplates(dir: string = TEMPLATE_DIR): NonNullable<AuthOptions['templates']> {
+  const templates = loadTemplates(dir);
+  const missing = TEMPLATE_KINDS.filter((kind) => !templates[kind]);
+  if (missing.length) {
+    throw new Error(`supabase/templates is missing ${missing.map((kind) => `${kind}.html`).join(', ')}`);
+  }
+  for (const kind of ['magic_link', 'confirmation'] as const) {
+    const content = templates[kind]?.content ?? '';
+    if (!/\{\{\s*\.Token\s*\}\}/.test(content)) {
+      throw new Error(`supabase/templates/${kind}.html must contain {{ .Token }}`);
+    }
+    if (/\.(ConfirmationURL|TokenHash|RedirectTo)\b/.test(content)) {
+      throw new Error(`supabase/templates/${kind}.html must send the code, not a link`);
+    }
+  }
+  return templates;
 }
 
 export interface RunDeps {
@@ -219,7 +244,7 @@ export async function run(argv: string[], deps: RunDeps): Promise<number> {
       extraRedirects: checkRedirects((flagValue(argv, 'redirects') ?? '').split(',').filter(Boolean), target),
       smtpSender: env.SMTP_SENDER ?? 'noreply@mail.grantrogerswellness.com',
       ...(smtpPassword ? { smtpPassword } : {}),
-      templates: loadTemplates(deps.templateDir ?? TEMPLATE_DIR),
+      templates: deps.templateDir ? loadTemplates(deps.templateDir) : loadRepoTemplates(),
     });
     if (mode === 'dry-run') {
       log(JSON.stringify(redact(desired), null, 2));
