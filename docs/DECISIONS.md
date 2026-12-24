@@ -1870,14 +1870,19 @@ The test that failed (`touch.spec.ts`, tabs slide in from their side) had found 
 tab's first visit the screen sometimes came in without sliding (about one run in five under load
 here). The tap names the slide with a transition type, but the router's `lazy` route opened a first
 visit after an await, outside the tap's transition, so its change carried no type (and committed in
-a later step than the one the browser animated). Two changes, then 60 of 60 runs passed:
+a later step than the one the browser animated). Two changes:
 
-- **The tab screens use React's `lazy`** (`src/app/routes.tsx`) instead of the router's: the screen
-  suspends inside the tap's transition, so the last screen stays until the code is there (normally
-  fetched while idle) and the swap carries the slide. A direct visit to a tab's address waits on a
-  Suspense fallback (Loading) in the shell. A screen that fails to load still shows `RouteError`, whose
-  Try again reloads the page, so React caching the failure doesn't matter.
-- **The navigation after the wait for the tab's data is its own transition**, with the type named
-  again (`ClientShell.tsx`): after an await, React no longer counts updates as part of the action.
+- **Each tab screen is loaded once and rendered straight from its module** (`tabScreen` in
+  `src/client/tabs.ts`), and a tap waits for that code (`tabCodeReady`, at once after the idle
+  preload) along with the tab's data, so the new screen renders in the same commit as the tap's
+  transition. React's own `lazy` was tried first: it suspends at least once even with the code here,
+  and with the Suspense inside the keyed screen a tap before the code arrived showed "Just a moment…"
+  instead of keeping the last screen (the reviewer's catch). The Suspense now sits outside the keyed
+  `ViewTransition`, so it stays mounted: only opening a tab's address directly shows Loading. Code
+  that fails to load throws to `RouteError`, whose Try again reloads the page. New e2e:
+  `route-error.spec.ts`, a tab tapped before its code has arrived keeps the last screen until it has.
+- **The navigation after that wait is its own transition**, with the type named again
+  (`ClientShell.tsx`): after an await, React no longer counts updates as part of the action.
 
-The test also now waits for its recorder (TEST_CHANGES 2026-12-24).
+Under load here (four workers, both Chromium projects) the slide test then failed once in 180 runs
+(before: 8 to 10 in 40). The test also now waits for its recorder (TEST_CHANGES 2026-12-24).

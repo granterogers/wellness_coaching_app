@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react';
 import { createBrowserRouter, Navigate } from 'react-router';
 import { Today } from '@/client/Today';
 import { ClientShell } from '@/client/ClientShell';
-import { loadMe, loadSessions, loadWeek } from '@/client/tabs';
+import { MeScreen, SessionsScreen, WeekScreen } from '@/client/tabs';
 import { NotFound } from '@/app/NotFound';
 import { Loading } from '@/app/Loading';
 import { RouteError } from '@/app/RouteError';
@@ -15,13 +15,6 @@ const Styleguide = lazy(() => import('@/app/Styleguide'));
 const Welcome = lazy(() => import('@/client/Welcome'));
 // Today is the first screen, so it ships with the app; the other tabs and sign-in load when opened
 // (and are saved on the device by the service worker, so they open offline too).
-// React's lazy, not the router's: a router `lazy` route opens a first visit after an await, outside
-// the tap's transition, so the tab lost its slide (release 1.0.1's e2e). React's suspends inside the
-// transition instead, keeping the last screen until the code is there (usually already fetched while
-// idle). A screen that fails to load shows RouteError, whose Try again reloads the page.
-const Week = lazy(() => loadWeek().then((m) => ({ default: m.Week })));
-const Sessions = lazy(() => loadSessions().then((m) => ({ default: m.Sessions })));
-const Me = lazy(() => loadMe().then((m) => ({ default: m.Me })));
 const Join = {
   lazy: async () => {
     const { Join: Screen } = await import('@/client/Join');
@@ -50,9 +43,9 @@ export const router = createBrowserRouter([
         ),
         children: [
           { path: '/today', element: <Today /> },
-          { path: '/week', element: <Week /> },
-          { path: '/sessions', element: <Sessions /> },
-          { path: '/me', element: <Me /> },
+          { path: '/week', element: <WeekScreen /> },
+          { path: '/sessions', element: <SessionsScreen /> },
+          { path: '/me', element: <MeScreen /> },
         ],
       },
       {

@@ -27,6 +27,26 @@ test.describe('screens that load when opened @core', () => {
     await expect(page).toHaveURL(/\/week$/);
   });
 
+  test('a tab tapped before its code has arrived keeps the last screen until it has', async ({ page }) => {
+    let release = () => {};
+    const arrived = new Promise<void>((resolve) => (release = resolve));
+    await page.route(week, async (route) => {
+      await arrived;
+      await route.continue();
+    });
+    await page.goto('/today');
+    const today = page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening), Ana$/ });
+    await expect(today).toBeVisible();
+    await page.getByRole('navigation').getByRole('link', { name: 'Week' }).click();
+    // A second later Week's code is still on its way: Today stays, never a loading line in its place.
+    await page.waitForTimeout(1000);
+    await expect(today).toBeVisible();
+    await expect(page.getByText(/just a moment|un momento/i)).toHaveCount(0);
+    release();
+    await expect(page.getByRole('heading', { level: 1, name: 'Your week' })).toBeVisible();
+    await expect(today).toHaveCount(0);
+  });
+
   // Tagged @chromium-only: WebKit keeps a module that failed to load for the life of the page, even
   // across a reload (docs/TESTING.md).
   test('once the code arrives, Try again opens the screen @chromium-only', async ({ page }) => {
