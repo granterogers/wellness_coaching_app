@@ -1984,7 +1984,7 @@ twice the pixel density, and ffmpeg composes it. Each scene lasts as long as its
 recording in the coach's voice, dropped in `artifacts/video/voice/<film>-<lang>/<scene>.m4a`, replaces
 the computer voice with no editing.
 
-All free: the voice is Piper (MIT; the "Cori" voice, trained on a public-domain LibriVox reading),
+All free: the voice is Piper (piper-tts, GPL-3.0, used as a tool only: none of it ships in the app or the films; the "Cori" voice, trained on a public-domain LibriVox reading),
 run offline; the music is composed by `music.py` each time (numpy), so no licence is needed. Motion
 artifacts were considered and not used: they can't carry a narration track the coach can swap.
 The rendered films stay out of git (`artifacts/`); a release that changes a screen they show means

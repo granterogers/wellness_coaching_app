@@ -10,7 +10,7 @@ import { join } from 'node:path';
 
 export type Device = 'phone' | 'desktop';
 
-/** The app's size inside the frame, in CSS pixels: no scaling, so taps land where the finger shows. */
+/** The app's size inside the frame, in CSS pixels. The frame itself is scaled up a little (1.12–1.13×); the finger is placed from each element's box on the stage, so it still lands on the element. */
 export const APP_SIZE: Record<Device, { width: number; height: number }> = {
   phone: { width: 390, height: 844 },
   desktop: { width: 1280, height: 800 },

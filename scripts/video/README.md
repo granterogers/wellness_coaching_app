@@ -11,10 +11,11 @@ the real back end), so they stay true to the app as it changes: re-render after 
 
 ## Render
 
-Once per machine: Python 3 with numpy, ffmpeg, the free Piper voice, and the voice model:
+Once per machine: ffmpeg, Python 3 with numpy and the free Piper voice in a virtual environment,
+and the voice model:
 
 ```bash
-pip install numpy piper-tts
+python3 -m venv artifacts/video/venv && artifacts/video/venv/bin/pip install numpy piper-tts
 ```
 
 ```bash
@@ -28,11 +29,11 @@ pnpm build:e2e
 ```
 
 ```bash
-pnpm video client
+PYTHON=artifacts/video/venv/bin/python pnpm video client
 ```
 
 ```bash
-pnpm video coach
+PYTHON=artifacts/video/venv/bin/python pnpm video coach
 ```
 
 The films land in `artifacts/video/` as `client-en.mp4` and `coach-en.mp4` (1920 × 1080), each with
@@ -64,5 +65,6 @@ melody.
 
 ## Credits
 
-Voice: Piper (MIT), voice "Cori", trained on a public-domain LibriVox reading. Music: original,
+Voice: Piper (piper-tts, GPL-3.0; used as a tool, nothing of it is in the films or the app),
+voice "Cori", trained on a public-domain LibriVox reading. Music: original,
 made by `music.py`. Fonts: the app's own (SIL Open Font License).

@@ -9,7 +9,7 @@
  * any format ffmpeg reads with that name and a .wav, .m4a or .mp3 ending); otherwise a free offline
  * voice (Piper) reads the script. scripts/video/README.md says how to set either up.
  */
-import { chromium, type Page } from '@playwright/test';
+import { chromium, type Browser, type Page } from '@playwright/test';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -17,6 +17,8 @@ import { films, type Film, type Scene } from './films';
 import { Director } from './director';
 import { stageHtml } from './stage';
 
+/** The Python with numpy and piper-tts: the venv's the README sets up, or the system's. */
+const PYTHON = process.env.PYTHON ?? 'python3';
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const OUT = join(ROOT, 'artifacts', 'video');
 const PORT = 4177;
@@ -63,7 +65,7 @@ function narration(film: Film, lang: string, scene: Scene, dir: string): string 
   }
   const raw = join(dir, `${scene.id}.raw.wav`);
   execFileSync(
-    'python3',
+    PYTHON,
     ['-I', '-m', 'piper', '-m', model, '--length-scale', '1.1', '--sentence-silence', '0.5', '-f', raw],
     {
       input: scene.say,
@@ -94,6 +96,11 @@ async function serve(): Promise<ChildProcess> {
     stdio: 'ignore',
   });
   for (let i = 0; i < 60; i++) {
+    if (child.exitCode !== null) {
+      throw new Error(
+        `The preview server stopped: is port ${String(PORT)} in use? Stop what runs there and retry.`,
+      );
+    }
     try {
       const res = await fetch(ORIGIN);
       if (res.ok) return child;
@@ -174,7 +181,7 @@ function encodeVideo(frames: Frame[], start: number, end: number, file: string, 
 
 function encodeAudio(lines: { file: string; at: number }[], seconds: number, dir: string, out: string) {
   const music = join(dir, 'music.wav');
-  execFileSync('python3', [
+  execFileSync(PYTHON, [
     '-I',
     join(ROOT, 'scripts/video/music.py'),
     '--seconds',
@@ -194,13 +201,13 @@ function encodeAudio(lines: { file: string; at: number }[], seconds: number, dir
   const voices = lines.map((_, i) => `[v${String(i)}]`).join('');
   const graph = [
     ...parts,
-    `${voices}amix=inputs=${String(lines.length)}:normalize=0,apad=whole_dur=${seconds.toFixed(2)},loudnorm=I=-16:TP=-2:LRA=7[voice]`,
+    `${voices}amix=inputs=${String(lines.length)}:normalize=0,apad=whole_dur=${seconds.toFixed(2)},loudnorm=I=-16:TP=-2:LRA=7,aresample=48000[voice]`,
     '[voice]asplit=2[vkey][vmix]',
     // The music sits about 10 dB under the voice (it is made at about -9 LUFS) and dips further while
     // someone speaks.
-    '[0:a]volume=0.16[bed]',
+    '[0:a]aresample=48000,volume=0.16[bed]',
     '[bed][vkey]sidechaincompress=threshold=0.015:ratio=4:attack=120:release=1200:makeup=1[ducked]',
-    '[ducked][vmix]amix=inputs=2:normalize=0,alimiter=limit=0.9:level=disabled[out]',
+    '[ducked][vmix]amix=inputs=2:normalize=0,alimiter=limit=0.9:level=disabled,aresample=48000[out]',
   ];
   execFileSync('ffmpeg', [
     '-v',
@@ -235,6 +242,9 @@ function vtt(cues: { at: number; end: number; text: string }[]): string {
 async function main() {
   const name = process.argv[2] ?? 'client';
   const lang = arg('lang', 'en');
+  // The scenes find the app's English labels, and the voice is English: Spanish comes with its own
+  // scenes.
+  if (lang !== 'en') throw new Error('Only English films exist so far (--lang en).');
   const film = films[name];
   if (!film) throw new Error(`Unknown film "${name}". Films: ${Object.keys(films).join(', ')}`);
   const work = join(OUT, 'work', `${film.name}-${lang}`);
@@ -248,14 +258,15 @@ async function main() {
   });
 
   const server = await serve();
-  const browser = await chromium.launch();
+  let browser: Browser | undefined;
   try {
+    browser = await chromium.launch();
     const context = await browser.newContext({
       viewport: { width: 1920, height: 1080 },
       deviceScaleFactor: 2,
       hasTouch: film.device === 'phone',
       serviceWorkers: 'block',
-      locale: lang === 'es' ? 'es-ES' : 'en-GB',
+      locale: 'en-GB',
       timezoneId: 'Europe/London',
       colorScheme: 'light',
     });
@@ -263,6 +274,13 @@ async function main() {
     await page.route(`${ORIGIN}/__stage`, (r) =>
       r.fulfill({ contentType: 'text/html', body: stageHtml(ROOT, film.device) }),
     );
+    // Every back-end call the film makes must be answered by its demo data: an unanswered one shows
+    // an error or a skeleton on screen, so the render fails instead of recording it.
+    const unanswered = new Set<string>();
+    page.on('requestfailed', (request) => {
+      const url = new URL(request.url());
+      if (url.port === '54321') unanswered.add(`${request.method()} ${url.pathname}`);
+    });
     await film.setup(page, lang);
     await page.goto(`${ORIGIN}/__stage`);
     await page.evaluate(() => document.fonts.ready);
@@ -284,6 +302,9 @@ async function main() {
       }
     });
 
+    if (unanswered.size > 0) {
+      throw new Error(`The demo data left calls unanswered: ${[...unanswered].join(', ')}`);
+    }
     const seconds = end - start;
     const placed = lines.flatMap((l) => {
       const m = marks.find((x) => x.id === l.scene.id);
@@ -315,9 +336,10 @@ async function main() {
       join(OUT, `${film.name}-${lang}.vtt`),
       vtt(placed.map((p) => ({ at: p.at, end: p.at + p.seconds, text: p.text }))),
     );
+    rmSync(join(work, 'frames'), { recursive: true, force: true });
     console.log(`${file} (${seconds.toFixed(1)} s, ${String(frames.length)} frames)`);
   } finally {
-    await browser.close();
+    await browser?.close();
     server.kill();
   }
 }
