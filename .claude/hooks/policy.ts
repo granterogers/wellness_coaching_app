@@ -14,6 +14,8 @@ export const PROTECTED = [
   'e2e/__baselines__/',
   '.claude/hooks/',
   '.claude/settings.json',
+  'scripts/merge-when-green.sh',
+  '.github/workflows/baselines.yml',
 ];
 
 export const isEnvFile = (p: string): boolean => /(^|\/)\.env(\.|$)/.test(p) && !/\.env\.example$/.test(p);
@@ -54,9 +56,29 @@ export type Decision = { allow: true } | { allow: false; reason: string };
 
 export interface Env {
   root: string;
-  testChanges: string;
-  /** Test files under a repo-relative path (for `rm -r dir`). */
-  testFilesUnder(rel: string): string[];
+  /** docs/TEST_CHANGES.md as it stands in the checkout at `root`. */
+  testChangesOf(root: string): string;
+  /** Test files under a path relative to checkout `root` (for `rm -r dir`). */
+  testFilesUnder(rel: string, root: string): string[];
+  /**
+   * The root of the nearest checkout of this repository (a git worktree or clone with the same
+   * history) enclosing the absolute path `abs`, or null. Covers checkouts outside `root` and ones
+   * nested inside it (e.g. `.claude/worktrees/x`). Known gaps: copies without `.git`, and a checkout
+   * created in the same shell command (it doesn't exist yet when the hook runs).
+   */
+  otherRootOf(abs: string): string | null;
+}
+
+/** `p` relative to the nearest checkout of this repository that contains it, or null if none does. */
+export function checkoutPath(p: string, cwd: string, env: Env): { rel: string; root: string } | null {
+  const abs = posix.resolve(cwd, p);
+  const nearest = env.otherRootOf(abs);
+  if (nearest !== null) {
+    const rel = repoPath(abs, '/', nearest);
+    if (rel !== null) return { rel, root: nearest };
+  }
+  const main = repoPath(abs, '/', env.root);
+  return main === null ? null : { rel: main, root: env.root };
 }
 
 const WRITE_COMMANDS = new Set([
@@ -103,12 +125,18 @@ export function shellTargets(command: string, cwd: string): Target[] {
       continue;
     }
     if (cmd === 'git') {
+      // `git -C <dir> …` runs in <dir>.
+      let gitDir = dir;
+      while (words[1] === '-C' && words[2]) {
+        gitDir = posix.resolve(gitDir, words[2]);
+        words.splice(1, 2);
+      }
       const sub = words[1] ?? '';
       const rest = words.slice(2).filter((w) => !w.startsWith('-') && w !== '--');
       if (sub === 'rm' || sub === 'mv')
-        for (const a of rest) targets.push({ path: posix.resolve(dir, a), deleting: true });
+        for (const a of rest) targets.push({ path: posix.resolve(gitDir, a), deleting: true });
       if (['checkout', 'restore', 'apply', 'stash'].includes(sub)) {
-        for (const a of rest) targets.push({ path: posix.resolve(dir, a), deleting: false });
+        for (const a of rest) targets.push({ path: posix.resolve(gitDir, a), deleting: false });
       }
       continue;
     }
@@ -148,11 +176,11 @@ export function decide(input: HookInput, cwd: string, env: Env): Decision {
       };
   }
   if (file && ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(tool_name)) {
-    const rel = repoPath(file, cwd, env.root);
-    if (rel !== null && touchesProtected(rel)) {
+    const hit = checkoutPath(file, cwd, env);
+    if (hit !== null && touchesProtected(hit.rel)) {
       return {
         allow: false,
-        reason: `${rel} is protected (test integrity, thresholds, baselines or hooks). Ask the coach; see docs/TESTING.md.`,
+        reason: `${hit.rel} is protected (test integrity, thresholds, baselines or hooks). Ask the coach; see docs/TESTING.md.`,
       };
     }
   }
@@ -171,16 +199,18 @@ export function decide(input: HookInput, cwd: string, env: Env): Decision {
       };
     }
     for (const t of shellTargets(cmd, cwd)) {
-      const rel = repoPath(t.path, '/', env.root);
-      if (rel === null) continue;
+      const hit = checkoutPath(t.path, '/', env);
+      if (hit === null) continue;
+      const { rel, root } = hit;
       if (touchesProtected(rel))
         return {
           allow: false,
           reason: `${rel || '.'} is or contains a protected path.`,
         };
       if (t.deleting) {
-        const tests = isTestPath(rel) ? [rel] : env.testFilesUnder(rel);
-        const unexplained = tests.filter((f) => !env.testChanges.includes(f));
+        const tests = isTestPath(rel) ? [rel] : env.testFilesUnder(rel, root);
+        const testChanges = env.testChangesOf(root);
+        const unexplained = tests.filter((f) => !testChanges.includes(f));
         if (unexplained.length) {
           return {
             allow: false,

@@ -9,8 +9,23 @@
  *  4. thresholds never loosen and keys are never removed;
  *  5. test counts never drop, per layer;
  *  6. existing tests losing lines, deleted or renamed tests, test-runner config changes, and
- *     baseline changes need a docs/TEST_CHANGES.md entry naming the file (baselines also need the
- *     coach-applied `update-baselines` label);
+ *     baseline changes need a docs/TEST_CHANGES.md entry naming the file;
+ *  6b. any baseline change (added, changed or deleted) also needs the coach-applied
+ *     `integrity-change` label and the before/after report: the newest run of the protected
+ *     baselines workflow for the PR, dispatched from main, must have succeeded and its manifest
+ *     (read from the job log) must list exactly the PR's changed images by blob. Baselines are
+ *     regular files. The PR may change nothing else but docs, PROGRESS.md and brand-new e2e specs,
+ *     so nothing in it can explain away a regression. One exception (coach decision 2026-12-14): a
+ *     PR that adds `- REDESIGN: <screen>, …` to docs/TEST_CHANGES.md may also change app code and
+ *     assets (src/, public/, index.html), but only those screens' baselines. The run must be on
+ *     the default branch's history, and its commit job may run no PR code. Changing an existing
+ *     visual spec, playwright.config.ts's screenshot settings, or anything that decides how tests
+ *     are compiled or run (tsconfigs, .npmrc, pnpm-workspace.yaml, adding or deleting a Playwright
+ *     config, existing e2e helpers) also needs the label;
+ *  6c. no test step may swallow failures or write files: no `continue-on-error` (except the
+ *     baselines workflow's compare step) or `||` after a test runner, and every ci.yml job that
+ *     runs tests ends with the clean-tree guard, so no update flag, however spelled, can rewrite a
+ *     snapshot or baseline and pass;
  *  7. ci-gate keeps every job it needed before, including `integrity`;
  *  8. on a release, nothing may be quarantined.
  *
@@ -32,11 +47,144 @@ export const PROTECTED = [
   '.claude/hooks/',
   '.claude/settings.json',
   'scripts/merge-when-green.sh',
+  '.github/workflows/baselines.yml',
 ];
 export const TEST_CHANGES = 'docs/TEST_CHANGES.md';
 export const BASELINES = 'e2e/__baselines__/';
+const RUNNER_CONFIGS_LIST = ['vitest.config.ts', 'playwright.config.ts', 'supabase/functions/deno.json'];
+/**
+ * What a PR that changes baselines may also change: nothing that could alter a screenshot or how
+ * it is compared (code, styles, dependencies, configs, existing specs), only docs and new specs.
+ */
+export const mayAccompanyBaselines = (c: { status: string; path: string }): boolean =>
+  c.path.startsWith(BASELINES) ||
+  c.path.startsWith('docs/') ||
+  c.path === 'PROGRESS.md' ||
+  (c.status === 'A' && /^e2e\/[\w-]+\.spec\.ts$/.test(c.path));
+const NEW_SPEC = /^e2e\/[\w-]+\.spec\.ts$/;
+/**
+ * What a declared redesign (`- REDESIGN: today, week` added to docs/TEST_CHANGES.md) may change
+ * besides its screens' baselines: app code and assets, docs and new specs. An allow list, so nothing
+ * that takes or compares screenshots (e2e helpers or tsconfig, configs, .npmrc, dependencies,
+ * workflows, scripts, protected files) can ride along, and a regression on any other screen fails.
+ */
+export const mayAccompanyRedesign = (c: { status: string; path: string }): boolean =>
+  c.path.startsWith('src/') ||
+  c.path.startsWith('public/') ||
+  c.path === 'index.html' ||
+  c.path.startsWith('docs/') ||
+  c.path === 'PROGRESS.md' ||
+  (c.status === 'A' && NEW_SPEC.test(c.path));
+/**
+ * Screens the PR declares as redesigned: `- REDESIGN: a, b` lines it adds to TEST_CHANGES. A screen
+ * is a baseline file-name prefix (`today`), optionally qualified by its spec (`visual.spec.ts/today`).
+ */
+export function redesignedScreens(testChangesDiff: string): string[] {
+  const screen = String.raw`(?:[\w.-]+/)?[a-z0-9-]+`;
+  const out: string[] = [];
+  for (const m of testChangesDiff.matchAll(
+    new RegExp(`^\\+\\s*- REDESIGN: (${screen}(?:, *${screen})*)`, 'gm'),
+  )) {
+    out.push(...(m[1] ?? '').split(',').map((x) => x.trim()));
+  }
+  return out;
+}
+/**
+ * A baseline belongs to screen `s` when its file name starts with `s-` (every name ends in
+ * `-<project>.png`), or, for `spec/s`, when its path under the baselines folder starts with `spec/s-`.
+ */
+export const baselineOfScreen = (path: string, screen: string): boolean => {
+  if (!path.startsWith(BASELINES)) return false;
+  const rel = path.slice(BASELINES.length);
+  return screen.includes('/')
+    ? rel.startsWith(`${screen}-`)
+    : rel.slice(rel.lastIndexOf('/') + 1).startsWith(`${screen}-`);
+};
+/** The protected baselines workflow's run title for PR `n` (its `run-name`). */
+export const baselinesRunTitle = (pr: string): string => `Baselines for PR #${pr}`;
+/** The baselines workflow's job that verifies and commits the images and prints the manifest. */
+export const BASELINES_MANIFEST_JOB = 'Commit the reviewed images';
+export interface WorkflowRun {
+  id: number;
+  path: string;
+  event: string;
+  head_branch: string | null;
+  head_sha: string;
+  conclusion: string | null;
+  display_title: string;
+  created_at: string;
+}
+/**
+ * The run whose report counts: the newest run of the protected baselines workflow for this PR,
+ * dispatched from the default branch (so main's copy of the workflow and its actions ran, not the
+ * PR's). If that newest run did not succeed, no report counts.
+ */
+export function latestBaselineRun(
+  runs: WorkflowRun[],
+  pr: string,
+  defaultBranch: string,
+): WorkflowRun | undefined {
+  const latest = runs
+    .filter(
+      (r) =>
+        r.path === BASELINES_WORKFLOW &&
+        r.event === 'workflow_dispatch' &&
+        r.head_branch === defaultBranch &&
+        r.display_title === baselinesRunTitle(pr),
+    )
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
+    .at(-1);
+  return latest?.conclusion === 'success' ? latest : undefined;
+}
+/**
+ * A run counts only if its commit is in the default branch's history (GitHub's compare of
+ * `<run sha>...<branch tip sha>` is `ahead` or `identical`; the tip is looked up as
+ * `refs/heads/<default>`, never by bare name, which a tag could shadow) and it ran the same
+ * baselines workflow the default branch has now (so an older, since-fixed version can't be
+ * replayed). A tag or branch merely named like the default branch can't produce a report.
+ */
+export const onDefaultBranchHistory = (compareStatus: string): boolean =>
+  compareStatus === 'ahead' || compareStatus === 'identical';
+export function verifiedRunCounts(v: {
+  compareStatus: string;
+  workflowBlobAtRun: string;
+  workflowBlobAtTip: string;
+}): boolean {
+  return (
+    onDefaultBranchHistory(v.compareStatus) &&
+    /^[0-9a-f]{40}$/.test(v.workflowBlobAtTip) &&
+    v.workflowBlobAtRun === v.workflowBlobAtTip
+  );
+}
+/**
+ * The manifest the commit job prints, one `baseline-report: <path> <blob sha|deleted>` line per
+ * image, read from the job's log (which nobody can edit). Only output lines count: each log line is
+ * a timestamp, a space, then the output, so echoed commands never match.
+ */
+export function parseBaselineManifest(log: string): string[] {
+  return [...log.matchAll(/^\S+Z baseline-report: (\S+) ([0-9a-f]{40}|deleted)\r?$/gm)].map(
+    (m) => `${m[1] ?? ''} ${m[2] ?? ''}`,
+  );
+}
+/**
+ * Files that decide how every test is compiled or run (a new `e2e/tsconfig.json` can remap
+ * `@playwright/test`; `.npmrc` can preload code into every worker; an existing e2e helper can wrap
+ * the comparison). Any change to them needs the coach-applied label and an entry. playwright.config.ts
+ * itself is a runner config; only its screenshot settings, or adding or deleting a config, need the
+ * label.
+ */
+export const guardsHowTestsRun = (c: { status: string; path: string }): boolean =>
+  /(?:^|\/)(?:ts|js)config[\w.-]*\.json$/.test(c.path) ||
+  c.path === '.npmrc' ||
+  c.path === 'pnpm-workspace.yaml' ||
+  (/^playwright\.config\.[cm]?[jt]s$/.test(c.path) &&
+    !(c.path === 'playwright.config.ts' && c.status === 'M')) ||
+  (c.path.startsWith('e2e/') && !c.path.startsWith(BASELINES) && !isTestFile(c.path) && c.status !== 'A');
+/** Lines of playwright.config.ts that decide how screenshots are compared or where they live. */
+export const visualSettings = (config: string): string[] =>
+  config.split('\n').filter((l) => /snapshot|screenshot|maxDiffPixel|threshold|stylePath/i.test(l));
 /** Files that decide which tests run and how; any change needs an entry. */
-export const RUNNER_CONFIGS = ['vitest.config.ts', 'playwright.config.ts', 'supabase/functions/deno.json'];
+export const RUNNER_CONFIGS = RUNNER_CONFIGS_LIST;
 const CI_FILE = '.github/workflows/ci.yml';
 /** Workflows allowed to define the check names the merge gate trusts. */
 const GATE_WORKFLOWS = [
@@ -89,11 +237,96 @@ export function findMarkers(path: string, source: string): string[] {
 const FORBIDDEN_FLAGS =
   /--(?:retries|retry|repeat-each|pass-with-no-tests|passWithNoTests|last-failed|only-changed|changed|grep-invert|bail|ignore-snapshots|update-snapshots|allow-only)\b/;
 
+/** The visual-baselines workflow (protected): the only workflow allowed `continue-on-error`. */
+export const BASELINES_WORKFLOW = '.github/workflows/baselines.yml';
+/** A test runner invocation on a line of a workflow or package.json script. */
+const TEST_RUN =
+  /\b(?:playwright\s+test|vitest|(?:pnpm|npm|yarn)\s+(?:run\s+)?test(?::[\w:-]+)?|supabase\s+test|deno\s+test)\b/;
+/**
+ * Update flags: `-u` / `-uall` (Playwright) and `-u` / `--update` (Vitest) after a test runner, or
+ * next to Playwright's project/grep options (matrix values expanded into a test command later).
+ */
+const SHORT_UPDATE = /(?:^|[\s'"(=])-u\w*(?=$|[\s'"=;)|&])/;
+const LONG_UPDATE = /--update(?:Snapshots?)?(?=$|[\s'"=;)|&])/;
+const nearTestRun = (line: string) => TEST_RUN.test(line) || /--(?:project|grep)\b/.test(line);
+const forbidden = (line: string) =>
+  FORBIDDEN_FLAGS.test(line) || (nearTestRun(line) && (SHORT_UPDATE.test(line) || LONG_UPDATE.test(line)));
+
 export function findForbiddenFlags(path: string, source: string): string[] {
   return source
     .split('\n')
-    .filter((line) => FORBIDDEN_FLAGS.test(line) && !line.trimStart().startsWith('#'))
+    .filter((line) => forbidden(line) && !line.trimStart().startsWith('#'))
     .map((line) => `${path}: forbidden test flag in "${line.trim()}"`);
+}
+
+/** Steps that turn a failing test into a passing job. */
+export function findSwallowedFailures(path: string, source: string): string[] {
+  if (!path.startsWith('.github/')) return [];
+  return source.split('\n').flatMap((line) => {
+    if (line.trimStart().startsWith('#')) return [];
+    if (
+      /^\s*(?:-\s*)?continue-on-error\s*:(?!\s*false\s*(?:#.*)?$)/.test(line) &&
+      path !== BASELINES_WORKFLOW
+    )
+      return [`${path}: continue-on-error is only allowed in ${BASELINES_WORKFLOW} ("${line.trim()}")`];
+    if (TEST_RUN.test(line) && /\|\|/.test(line))
+      return [`${path}: a test command may not be followed by || ("${line.trim()}")`];
+    return [];
+  });
+}
+
+/** The step every ci.yml job that runs tests must end with (after its last test command). */
+export const CLEAN_TREE_GUARD = [
+  '      - name: Tests wrote no files (no snapshot or baseline updates)',
+  '        if: always()',
+  '        run: git diff --exit-code && test -z "$(git status --porcelain --untracked-files=all)"',
+].join('\n');
+
+/** ci.yml jobs whose tests could write files without ending in CLEAN_TREE_GUARD. */
+export function findUnguardedJobs(ciYaml: string): string[] {
+  const text = ciYaml.endsWith('\n') ? ciYaml : `${ciYaml}\n`;
+  const problems: string[] = [];
+  for (const m of text.matchAll(/^ {2}([\w-]+):\n((?: {4}.*\n|\s*\n)+)/gm)) {
+    const [, job = '', body = ''] = m;
+    const lines = body.split('\n');
+    const lastTest = lines.findLastIndex((l) => TEST_RUN.test(l) && !l.trimStart().startsWith('#'));
+    if (lastTest < 0) continue;
+    const guard = body.lastIndexOf(CLEAN_TREE_GUARD);
+    const lastTestOffset = lines.slice(0, lastTest + 1).join('\n').length;
+    if (guard < lastTestOffset)
+      problems.push(`${CI_FILE}: job ${job} runs tests but doesn't end with the clean-tree guard step`);
+  }
+  return problems;
+}
+
+/** The baselines workflow may only be started by hand (never reused as a CI job). */
+export function checkBaselinesWorkflow(source: string): string[] {
+  const src = source.endsWith('\n') ? source : `${source}\n`;
+  const problems: string[] = [];
+  const on = /^on:\s*\n((?: {2}.*\n|\s*\n)+)/m.exec(src);
+  const triggers = [...(on?.[1] ?? '').matchAll(/^ {2}([\w-]+):/gm)].map((t) => t[1]);
+  if (!(triggers.length === 1 && triggers[0] === 'workflow_dispatch'))
+    problems.push(`${BASELINES_WORKFLOW}: its only trigger must be workflow_dispatch`);
+  // The job whose log check.ts trusts runs no PR code and prints nothing the PR controls. A
+  // backstop: the workflow itself is protected and reviewed.
+  const jobs = [...src.matchAll(/^ {2}[\w-]+:\n((?: {4}.*\n|\s*\n)+)/gm)].filter((m) =>
+    new RegExp(`^ {4}name: ['"]?${BASELINES_MANIFEST_JOB}['"]?\\s*$`, 'm').test(m[1] ?? ''),
+  );
+  if (jobs.length !== 1) {
+    problems.push(`${BASELINES_WORKFLOW}: needs exactly one job named '${BASELINES_MANIFEST_JOB}'`);
+  }
+  const banned =
+    /\b(?:pnpm|npm|npx|yarn|node|deno|bun|python3?|make|cat|bash|sh|source)\b|\bplaywright\s|\bgit\s+(?:--no-pager\s+)?(?:log|show|cat-file)\b|uses:\s*\.\/|run:\s*\.\//;
+  for (const job of jobs) {
+    for (const line of (job[1] ?? '').split('\n')) {
+      if (/^\s*shell:\s*bash\s*$/.test(line)) continue;
+      if (banned.test(line.replace(/#.*$/, '')))
+        problems.push(
+          `${BASELINES_WORKFLOW}: '${BASELINES_MANIFEST_JOB}' may not run PR code or print PR text: ${line.trim()}`,
+        );
+    }
+  }
+  return problems;
 }
 
 export function countTests(path: string, source: string): { layer: string; count: number } {
@@ -221,12 +454,22 @@ export interface Input {
   testChangesDiff: string;
   labels: string[];
   isRelease: boolean;
+  /** Head blob sha of each changed baseline (absent for deleted ones). */
+  baselineBlobs?: Record<string, string>;
+  /** Changed baselines that are not regular files at head (symlinks, submodules, executables). */
+  irregularBaselines?: string[];
+  /** `<path> <blob|deleted>` manifest of the latest verified baselines run for this PR. */
+  reportedBaselines?: string[];
 }
 
 export function checkIntegrity(input: Input): string[] {
   const problems: string[] = [];
   const { changes, baseFiles, headFiles, testChangesDiff, labels } = input;
-  const mentioned = (p: string) => testChangesDiff.includes(p);
+  // A whole path, not a prefix of a longer one (`a.png` is not mentioned by `a.png.old`).
+  const mentioned = (p: string) =>
+    new RegExp(`(?:^|[^\\w./-])${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w./-])`, 'm').test(
+      testChangesDiff,
+    );
 
   for (const c of changes) {
     if (PROTECTED.some((p) => c.path.startsWith(p)) && c.status !== 'A') {
@@ -254,6 +497,7 @@ export function checkIntegrity(input: Input): string[] {
   for (const [path, src] of Object.entries(headFiles)) {
     if (path === 'package.json' || path.startsWith('.github/'))
       problems.push(...findForbiddenFlags(path, src));
+    problems.push(...findSwallowedFailures(path, src));
     problems.push(...findGateNameSpoofs(path, src));
   }
 
@@ -275,13 +519,74 @@ export function checkIntegrity(input: Input): string[] {
       problems.push(`${layer} test count dropped from ${n} to ${after[layer] ?? 0}`);
   }
 
+  const screens = redesignedScreens(testChangesDiff);
+  const others = changes
+    .filter((c) =>
+      screens.length ? !c.path.startsWith(BASELINES) && !mayAccompanyRedesign(c) : !mayAccompanyBaselines(c),
+    )
+    .map((c) => c.path);
+  const reported = new Set(input.reportedBaselines ?? []);
+  const changedBaselines = new Set(changes.filter((c) => c.path.startsWith(BASELINES)).map((c) => c.path));
+  const seen = new Set<string>();
+  for (const entry of reported) {
+    const path = entry.slice(0, entry.lastIndexOf(' '));
+    if (!changedBaselines.has(path)) {
+      problems.push(`${path}: the latest baselines report lists an image this PR doesn't change`);
+    }
+    if (seen.has(path)) problems.push(`${path}: the latest baselines report lists this image twice`);
+    seen.add(path);
+  }
+  for (const c of changes) {
+    if (guardsHowTestsRun(c) && !(labels.includes('integrity-change') && mentioned(c.path))) {
+      problems.push(
+        `${c.path}: changes how tests are compiled or run (needs the coach-applied integrity-change label and an entry)`,
+      );
+    }
+  }
+  const pwBase = baseFiles['playwright.config.ts'];
+  if (
+    pw !== undefined &&
+    pwBase !== undefined &&
+    JSON.stringify(visualSettings(pwBase)) !== JSON.stringify(visualSettings(pw)) &&
+    !(labels.includes('integrity-change') && mentioned('playwright.config.ts'))
+  ) {
+    problems.push(
+      'playwright.config.ts: screenshot settings changed (needs the coach-applied integrity-change label and an entry)',
+    );
+  }
   for (const c of changes) {
     if (c.path.startsWith(BASELINES)) {
-      if (c.status === 'A') continue;
-      if (!labels.includes('update-baselines')) {
-        problems.push(`${c.path}: baseline changed without the coach-applied update-baselines label`);
+      if ((input.irregularBaselines ?? []).includes(c.path)) {
+        problems.push(`${c.path}: baselines must be regular files`);
+      }
+      if (!labels.includes('integrity-change')) {
+        problems.push(`${c.path}: baseline changed without the coach-applied integrity-change label`);
       }
       if (!mentioned(c.path)) problems.push(`${c.path}: baseline changed without a ${TEST_CHANGES} entry`);
+      const blob = c.status === 'D' ? 'deleted' : (input.baselineBlobs?.[c.path] ?? '');
+      if (!blob || !reported.has(`${c.path} ${blob}`)) {
+        problems.push(`${c.path}: baseline changed without the latest baselines report covering this image`);
+      }
+      if (screens.length && !screens.some((s) => baselineOfScreen(c.path, s))) {
+        problems.push(
+          `${c.path}: a redesign PR may only change baselines of the screens it declares (${screens.join(', ')})`,
+        );
+      }
+      if (others.length) {
+        problems.push(
+          screens.length
+            ? `${c.path}: a redesign PR may not change how screenshots are taken or compared (${others.slice(0, 3).join(', ')})`
+            : `${c.path}: a PR that changes baselines may only also change docs and new e2e specs (${others.slice(0, 3).join(', ')})`,
+        );
+      }
+    } else if (
+      c.status !== 'A' &&
+      /\b(?:toHaveScreenshot|toMatchSnapshot|toMatchAriaSnapshot)\s*\(/.test(baseFiles[c.path] ?? '') &&
+      !(labels.includes('integrity-change') && mentioned(c.path))
+    ) {
+      problems.push(
+        `${c.path}: a visual spec changed (needs the coach-applied integrity-change label and an entry)`,
+      );
     } else if (isTestFile(c.path) && (c.status === 'D' || (c.status !== 'A' && c.deletions > 0))) {
       if (!mentioned(c.path))
         problems.push(`${c.path}: existing test changed without a ${TEST_CHANGES} entry`);
@@ -292,6 +597,9 @@ export function checkIntegrity(input: Input): string[] {
 
   const baseCi = baseFiles[CI_FILE];
   const headCi = headFiles[CI_FILE];
+  if (headCi !== undefined) problems.push(...findUnguardedJobs(headCi));
+  const bw = headFiles[BASELINES_WORKFLOW];
+  if (bw !== undefined) problems.push(...checkBaselinesWorkflow(bw));
   if (headCi !== undefined) {
     const headNeeds = ciGateNeeds(headCi);
     if (!headNeeds) problems.push(`${CI_FILE}: ci-gate job or its needs list is missing`);
@@ -359,13 +667,68 @@ async function resolveTrustedLabels(head: string): Promise<string[]> {
   }
 }
 
+async function prNumber(head: string): Promise<string> {
+  if (process.env.PR_NUMBER) return process.env.PR_NUMBER;
+  const pulls = await github<{ number: number; head: { sha: string }; merge_commit_sha: string | null }[]>(
+    `/commits/${head}/pulls`,
+  );
+  const pr = pulls.find((p) => p.head.sha === head || p.merge_commit_sha === head);
+  return pr ? String(pr.number) : '';
+}
+
+async function githubText(path: string): Promise<string> {
+  // The logs endpoint redirects to a signed URL; fetch drops the token on the cross-origin hop.
+  const res = await fetch(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY ?? ''}${path}`, {
+    headers: { Authorization: `Bearer ${process.env.GITHUB_TOKEN ?? ''}` },
+  });
+  if (!res.ok) throw new Error(`GitHub API ${path}: HTTP ${res.status}`);
+  return res.text();
+}
+
+/**
+ * The manifest of the latest verified baselines run for this PR (see latestBaselineRun), read from
+ * its commit job's log. Fails closed: any API error or missing run means no report counts.
+ */
+async function resolveReportedBaselines(head: string): Promise<string[]> {
+  try {
+    if (!process.env.GITHUB_TOKEN || !process.env.GITHUB_REPOSITORY) return [];
+    const pr = await prNumber(head);
+    if (!pr) return [];
+    const repo = await github<{ default_branch: string }>('');
+    const { workflow_runs: runs } = await github<{ workflow_runs: WorkflowRun[] }>(
+      `/actions/workflows/baselines.yml/runs?event=workflow_dispatch&branch=${encodeURIComponent(repo.default_branch)}&per_page=100`,
+    );
+    const run = latestBaselineRun(runs, pr, repo.default_branch);
+    if (!run) return [];
+    // The tip by its full ref, so a tag named like the branch can't stand in for it.
+    const tip = await github<{ object: { sha: string } }>(
+      `/git/ref/heads/${encodeURIComponent(repo.default_branch)}`,
+    );
+    const cmp = await github<{ status: string }>(`/compare/${run.head_sha}...${tip.object.sha}`);
+    const blobAt = async (ref: string) =>
+      (await github<{ sha: string }>(`/contents/${BASELINES_WORKFLOW}?ref=${ref}`)).sha;
+    const counts = verifiedRunCounts({
+      compareStatus: cmp.status,
+      workflowBlobAtRun: await blobAt(run.head_sha),
+      workflowBlobAtTip: await blobAt(tip.object.sha),
+    });
+    if (!counts) return [];
+    const { jobs } = await github<{ jobs: { id: number; name: string; conclusion: string | null }[] }>(
+      `/actions/runs/${run.id}/jobs?per_page=100`,
+    );
+    const named = jobs.filter((j) => j.name === BASELINES_MANIFEST_JOB);
+    const job = named.length === 1 && named[0]?.conclusion === 'success' ? named[0] : undefined;
+    if (!job) return [];
+    return parseBaselineManifest(await githubText(`/actions/jobs/${job.id}/logs`));
+  } catch (e) {
+    console.warn(`baseline reports ignored: ${(e as Error).message}`);
+    return [];
+  }
+}
+
 async function fetchTrustedLabels(head: string): Promise<string[]> {
   if (!process.env.GITHUB_TOKEN || !process.env.GITHUB_REPOSITORY) return [];
-  let pr = process.env.PR_NUMBER;
-  if (!pr) {
-    const pulls = await github<{ number: number }[]>(`/commits/${head}/pulls`);
-    pr = pulls[0] ? String(pulls[0].number) : '';
-  }
+  const pr = await prNumber(head);
   if (!pr) return [];
   const issue = await github<{ labels: { name: string }[] }>(`/issues/${pr}`);
   if (issue.labels.length === 0) return [];
@@ -418,6 +781,18 @@ async function main(): Promise<void> {
     .filter((l) => l.startsWith('+') && !l.startsWith('+++'))
     .join('\n');
   const labels = await resolveTrustedLabels(head);
+  const changedBaselines = changes.filter((c) => c.path.startsWith(BASELINES));
+  const baselineBlobs: Record<string, string> = {};
+  const irregularBaselines: string[] = [];
+  for (const c of changedBaselines) {
+    if (c.status === 'D') continue;
+    // `<mode> <type> <sha>\t<path>`; only plain files (100644) count, never symlinks or submodules.
+    const [meta = ''] = git('ls-tree', '-z', head, '--', c.path).split('\t');
+    const [mode, , sha = ''] = meta.split(' ');
+    baselineBlobs[c.path] = sha;
+    if (mode !== '100644') irregularBaselines.push(c.path);
+  }
+  const reportedBaselines = changedBaselines.length ? await resolveReportedBaselines(head) : [];
 
   const problems = checkIntegrity({
     changes,
@@ -426,6 +801,9 @@ async function main(): Promise<void> {
     testChangesDiff,
     labels,
     isRelease: process.env.IS_RELEASE === 'true',
+    baselineBlobs,
+    irregularBaselines,
+    reportedBaselines,
   });
 
   console.log(`merge-base ${base} · head ${head} · coach-applied labels: ${labels.join(', ') || 'none'}`);

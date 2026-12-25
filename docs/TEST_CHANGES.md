@@ -119,6 +119,71 @@ any such line exists.
   check that a new table gets none of those, nor MAINTAIN, and that a new identity sequence gives
   no API role `setval`. A self-test plants a TRUNCATE grant and expects the guard to catch it. The
   only existing line that changes is the plan count, 26 → 31; every earlier assertion is untouched.
+- 2026-12-14 · Protected batch for PR `claude/ci-baselines-workflow` (coach approval 2026-12-14:
+  "add the narrow --update-snapshots=changed exemption for the baselines workflow only ... baseline
+  images may only change through a PR that shows the before/after images ... and carries my
+  integrity-change label. Never update baselines in the same PR as a UI change ... Batch any other
+  protected-file changes into that PR"). Needs the coach-applied `integrity-change` label.
+  - `scripts/test-integrity/check.ts`:
+    - The `=changed` exemption turned out to be unnecessary and is **not** used: the baselines
+      workflow commits the "actual" images from Playwright's report instead of re-rendering, so
+      every update flag stays refused everywhere. Update flags are now also caught in their short
+      and long forms (`-u`, `-uall`, `"-u"`, `pnpm test:e2e -u`, Vitest's `--update`), next to a
+      test command or Playwright's `--project`/`--grep`.
+    - Every baseline change (added, changed or deleted; added ones were unlabelled before) needs
+      `integrity-change` instead of `update-baselines` and a TEST_CHANGES entry naming it. A PR that
+      changes baselines may otherwise only change docs, `PROGRESS.md` and new e2e specs.
+    - New: every `ci.yml` job that runs tests must end with the clean-tree guard step (so no update
+      flag, however spelled, can rewrite a snapshot and pass); `continue-on-error` is refused
+      outside `.github/workflows/baselines.yml` and `||` after a test command everywhere.
+    - `.github/workflows/baselines.yml` joins the protected files, and it may only be triggered
+      by `workflow_dispatch`.
+    - TEST_CHANGES entries must name a whole path (`a.png` is not covered by `a.png.old`).
+    - Every baseline change also needs the before/after report: the newest run of the protected
+      baselines workflow for the PR (dispatched from `main`, titled `Baselines for PR #<n>`) must
+      have succeeded, and the manifest its commit job prints in its log must list exactly the PR's
+      changed images by blob. Lookups fail closed. Baselines must be regular files.
+    - Declared redesigns (coach decision 2026-12-14, option A, "with all four conditions exactly as
+      you described"): a PR that adds `- REDESIGN: <screen>, …` may also change app code and assets
+      (`src/`, `public/`, `index.html`), docs and new specs (an allow list), but only those screens'
+      baselines; it still needs the label, the entry and the report.
+    - The run must also be in the default branch's history (checked against `refs/heads/<default>`,
+      so a tag named `main` doesn't count) and have run the same `baselines.yml` the default branch
+      has now; its manifest may list each image once; and the baselines workflow must have exactly
+      one `Commit the reviewed images` job, which runs no PR code.
+    - These now need the label as well as an entry (stricter): changing an existing spec that calls
+      `toHaveScreenshot`/`toMatchSnapshot`/`toMatchAriaSnapshot`, `playwright.config.ts`'s
+      screenshot settings, adding or deleting a Playwright config, any `tsconfig*.json` or
+      `jsconfig*.json`, `.npmrc`,
+      `pnpm-workspace.yaml`, and existing non-spec files under `e2e/`.
+    - The fallback PR lookup (when `PR_NUMBER` is unset) only accepts a PR whose head or merge
+      commit is the checked commit.
+  - `.github/workflows/test-integrity.yml`, `.github/workflows/integrity-gate.yml`: `actions: read`,
+    so the check can read the baselines workflow's runs and job logs.
+  - `scripts/test-integrity/check.test.ts`: these existing baseline tests now apply
+    `integrity-change` instead of `update-baselines` and supply a report through the shared
+    `labelled` / `reportFor` helpers: "requires the label, an entry and the report for baseline
+    changes" (which without them now expects three problems instead of two, the report being a new
+    requirement), "new baselines need the integrity-change label and an entry too", "deleted
+    baselines need the label and an entry", "the old update-baselines label no longer counts" and
+    "an entry must name the whole path, not a longer one". None of their assertions was loosened.
+    New tests cover the rules above: the verified run (workflow, event, branch, PR, newest-run
+    success), log parsing, exact-set matching, symlinks, every redesign condition and allow-list
+    case, and the visual-spec and config rules.
+  - `.claude/hooks/policy.ts`, `.claude/hooks/pre-tool-use.ts`, `.claude/hooks/policy.test.ts`: the
+    hook resolved paths only against `CLAUDE_PROJECT_DIR`, so a git worktree or clone elsewhere on
+    disk, or nested inside the project (e.g. `.claude/worktrees/x`), was unguarded. It now resolves
+    each path against the nearest enclosing checkout of this repository (`.git` plus the guard
+    files, and the same git directory or origin), reads that checkout's TEST_CHANGES for test
+    deletions, follows `git -C`, and protects `scripts/merge-when-green.sh` and the baselines
+    workflow like `check.ts` does. The coach's one-time exception for this batch was used exactly
+    through that gap: all these protected files, the hook included, were edited in a worktree outside
+    the project directory. This change closes it. Tests added; none removed.
+  - `.github/workflows/ci.yml` (not protected): the clean-tree guard step at the end of `static`,
+    `db`, `e2e-webkit` and `e2e-chromium`.
+  - `.github/workflows/baselines.yml` itself follows in its own PR once this is on `main` (the
+    trusted gate runs `main`'s `check.ts`). It is new there, so it lands without a second label;
+    every later change needs one.
 - 2026-12-15 · `supabase/functions/_shared/invite_test.ts` (PR `claude/p3-invite-form`, reviewer
   note on the invite form). The function's 200 reply now also carries `full_name` and `locale`, the
   details the email used (the saved ones for someone who has signed in before), so the coach's

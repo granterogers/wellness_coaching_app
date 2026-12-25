@@ -91,6 +91,9 @@ jobs:
           # A public key whose private half was thrown away: push can be turned on in tests only.
           VITE_VAPID_PUBLIC_KEY: BJcAdNKqtZL1HRPXH_LmMSVlIPrl5h0yHsMNTMWZR_7epw1GXgEOw5PzfcbdlcjIiWZR1ya8YEI1fA6M8-_Av9o
       - run: pnpm check:bundle | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Tests wrote no files (no snapshot or baseline updates)
+        if: always()
+        run: git diff --exit-code && test -z "$(git status --porcelain --untracked-files=all)"
       - name: Coverage summary
         if: always()
         run: |
@@ -128,6 +131,7 @@ jobs:
       contents: read
       pull-requests: read
       issues: read
+      actions: read # test-integrity reads the baselines workflow's runs
     uses: ./.github/workflows/test-integrity.yml
     with:
       is_release: ${{ inputs.release == true }}
@@ -193,6 +197,9 @@ jobs:
           bash scripts/backup/install-age.sh
           bash scripts/backup/encrypt-selftest.sh
           bash scripts/backup/drill.sh
+      - name: Tests wrote no files (no snapshot or baseline updates)
+        if: always()
+        run: git diff --exit-code && test -z "$(git status --porcelain --untracked-files=all)"
       - name: Function logs
         if: failure()
         run: cat "$RUNNER_TEMP/functions.log" || true
@@ -221,6 +228,9 @@ jobs:
         with:
           browsers: webkit
       - run: pnpm exec playwright test --project=iphone-15-webkit --shard=${{ matrix.shard }}
+      - name: Tests wrote no files (no snapshot or baseline updates)
+        if: always()
+        run: git diff --exit-code && test -z "$(git status --porcelain --untracked-files=all)"
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
@@ -259,6 +269,9 @@ jobs:
         with:
           browsers: chromium
       - run: pnpm exec playwright test --project=pixel-7-chromium --project=desktop-chromium --shard=${{ matrix.shard }}
+      - name: Tests wrote no files (no snapshot or baseline updates)
+        if: always()
+        run: git diff --exit-code && test -z "$(git status --porcelain --untracked-files=all)"
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
@@ -304,6 +317,9 @@ jobs:
       - run: pnpm exec playwright test --project=live-chromium --project=live-webkit --workers=1
         env:
           E2E_LIVE: '1'
+      - name: Tests wrote no files (no snapshot or baseline updates)
+        if: always()
+        run: git diff --exit-code && test -z "$(git status --porcelain --untracked-files=all)"
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

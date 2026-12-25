@@ -51,6 +51,7 @@ jobs:
       contents: read
       pull-requests: read
       issues: read
+      actions: read # test-integrity reads the baselines workflow's runs
     uses: ./.github/workflows/ci.yml
     with:
       release: true
