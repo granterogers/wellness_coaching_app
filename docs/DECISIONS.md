@@ -1972,3 +1972,20 @@ same points test twice on CI ("leaving Today before a card shows", the Week tab 
 paused clock) while it passed locally as a shard and 24 of 24 times repeated. Until that is
 understood the job stays whole, with a 20-minute limit; the full lane's wall clock is then about 15
 minutes rather than under it.
+
+## 2026-12-25: Guide films, rendered from the real app
+
+The coach asked for instructional films for clients and for themself, with a voice, soft music and
+animation, and a voice they can later replace with their own. `scripts/video/` renders them from
+the app built for tests (`pnpm build:e2e`): Playwright drives it on a 1920 × 1080 stage (a phone for
+the client, a browser window for the coach) with every back-end call answered by demo data
+(fictional people; nothing from staging or production), records it with Chromium's screencast at
+twice the pixel density, and ffmpeg composes it. Each scene lasts as long as its narration, so a
+recording in the coach's voice, dropped in `artifacts/video/voice/<film>-<lang>/<scene>.m4a`, replaces
+the computer voice with no editing.
+
+All free: the voice is Piper (MIT; the "Cori" voice, trained on a public-domain LibriVox reading),
+run offline; the music is composed by `music.py` each time (numpy), so no licence is needed. Motion
+artifacts were considered and not used: they can't carry a narration track the coach can swap.
+The rendered films stay out of git (`artifacts/`); a release that changes a screen they show means
+re-rendering them.

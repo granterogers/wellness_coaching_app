@@ -739,8 +739,12 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       language only (22023); consistency and the roster leave supplement ticks out through
       `app.is_supplement_item`, whatever the reader sees. pgTAP `057_supplement_amounts.sql` (41); one
       line of 056 now passes both amounts (`docs/TEST_CHANGES.md`).
-- [ ] Coach decisions on supplements: "every n days" (none in the cadence model: daily, weekdays or
-      chosen days for now); whether the daily reminder should name supplements (not yet: no health
+- [x] Coach decided (2026-12-24): supplements need no "every n days".
+- [x] Guide films (branch `claude/videos`, DECISIONS 2026-12-25): `pnpm video client|coach` records
+      the built app on a branded stage with demo data, a free Piper voice per scene (replaceable by
+      the coach's own recordings, `scripts/video/README.md`) and original music; 1920 × 1080 MP4s in
+      `artifacts/video/` (not in git), sent to the coach.
+- [ ] Coach decisions on supplements: whether the daily reminder should name supplements (not yet: no health
       details in a notification); the Spanish safety line's "embarazada".
 
 ## CI notes
