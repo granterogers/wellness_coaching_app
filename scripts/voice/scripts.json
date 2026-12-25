@@ -1,0 +1,187 @@
+{
+  "scripts": {
+    "client-guide": {
+      "title": "Client guide",
+      "style": "British woman in her thirties, warm, lively and full of energy, with a cheeky sense of humour. She is telling a friend something funny. Quick pace, natural and conversational, never like an advert.",
+      "lines": [
+        {
+          "id": "01-hello",
+          "text": "Hi! So, you’re working with Grant Rogers Wellness. Good move. This little app is where new habits actually stick, and I’m going to show you how.",
+          "note": "Bright, welcoming opener, a smile in the voice.",
+          "pause": "long"
+        },
+        {
+          "id": "02-sign-in",
+          "text": "Getting in is easy. Pop in your email, and you’ll get a six-digit code. No passwords to forget. Ever.",
+          "note": "Breezy, a little smug about the no-passwords bit."
+        },
+        {
+          "id": "03-welcome",
+          "text": "The first time, there are a few quick questions: what to call you, when you’d like a nudge, and anything that keeps your practice safe. Two minutes, tops.",
+          "note": "Reassuring and quick.",
+          "pause": "long"
+        },
+        {
+          "id": "04-today",
+          "text": "And this is Today. That ring is your day, and every dot on it is something you’ve planned to do. Your job? Light them up.",
+          "note": "Playful, like revealing a game."
+        },
+        {
+          "id": "05-practice",
+          "text": "Not sure how a practice goes? Tap the three little dots. Here’s box breathing: in for four, hold for four, out for four. Simple, and it really does settle you.",
+          "note": "Slower and softer on the breathing count, then back up to pace."
+        },
+        {
+          "id": "06-tick",
+          "text": "Done it? Tap it. The dot lights up, the ring fills, and honestly, it feels great.",
+          "note": "Satisfied, a little celebratory."
+        },
+        {
+          "id": "07-feel",
+          "text": "Then a quick check-in: how did that feel? Heavy, steady, radiant, whatever’s true. One tap, and your coach sees how you’re really doing, not just what you did.",
+          "note": "Warm and sincere: this one matters."
+        },
+        {
+          "id": "08-voice",
+          "text": "Want to say more? Add a note, or record a quick voice note. “My knees are not happy today” is genuinely useful to hear.",
+          "note": "Cheeky, mock-grumpy on the quote.",
+          "pause": "long"
+        },
+        {
+          "id": "09-supplements",
+          "text": "Taking supplements? They’re listed underneath, with how much and when. Tick them off too, so you never wonder: did I take that already?",
+          "note": "Conspiratorial, we’ve all been there."
+        },
+        {
+          "id": "10-streak",
+          "text": "Every tick earns points, and a run of good days becomes a streak. It’s not about being perfect. It’s about showing up, a little, most days.",
+          "note": "Encouraging and genuine."
+        },
+        {
+          "id": "11-rest",
+          "text": "Need a break? Take a rest day. No guilt. Rest is practice too.",
+          "note": "Kind, letting them off the hook."
+        },
+        {
+          "id": "12-reminders",
+          "text": "And when life gets busy, a gentle reminder arrives at the time you chose, only on days with something still to do.",
+          "note": "Light and helpful.",
+          "pause": "long"
+        },
+        {
+          "id": "13-week",
+          "text": "Week shows how your last seven days went, ring by ring. At the end of the week, jot down a few words on how it felt. Future you will love it.",
+          "note": "Fond, a wink on “future you”."
+        },
+        {
+          "id": "14-sessions",
+          "text": "Your coaching calls live in Sessions. Join with one tap when it’s time, add them to your calendar, or book a new one whenever it suits you.",
+          "note": "Efficient and upbeat."
+        },
+        {
+          "id": "15-me",
+          "text": "And Me is all yours: reminder time, language, light or dark mode, and your privacy. Download your data, or change your mind, any time.",
+          "note": "Relaxed and reassuring.",
+          "pause": "long"
+        },
+        {
+          "id": "16-close",
+          "text": "That’s it. Small steps, every day, and you’ll be amazed where they take you. Go on, light up your first dot.",
+          "note": "Warm, motivating send-off, a smile at the end."
+        }
+      ]
+    },
+    "coach-guide": {
+      "title": "Coach guide",
+      "style": "British woman in her thirties, warm, lively and full of energy, with a cheeky sense of humour. She is telling a friend something funny. Quick pace, natural and conversational, never like an advert.",
+      "lines": [
+        {
+          "id": "01-welcome",
+          "text": "Welcome to the coach’s side of Grant Rogers Wellness. Here’s how you’ll look after your clients, from a first invitation to their programme and sessions.",
+          "note": "Bright, welcoming opener.",
+          "pause": "long"
+        },
+        {
+          "id": "02-roster",
+          "text": "This is your client list. Whoever needs you most comes first, with the reason in plain words: a voice note to hear, a dip in mood, or a quiet week.",
+          "note": "Natural and clear, a friendly walk-through."
+        },
+        {
+          "id": "03-figures",
+          "text": "Each row shows where they are in their programme, their last two weeks of practice, how they’ve been feeling, when they were last active, and your next session together.",
+          "note": "Natural and clear, a friendly walk-through."
+        },
+        {
+          "id": "04-members",
+          "text": "Clients who keep using the app after your coaching ends are listed apart, as app members, with past clients below them.",
+          "note": "Natural and clear, a friendly walk-through."
+        },
+        {
+          "id": "05-invite",
+          "text": "To invite someone new, enter their name and email, choose their language, and tap Invite. They’ll receive an email, and sign in with a code.",
+          "note": "Natural and clear, a friendly walk-through."
+        },
+        {
+          "id": "06-client",
+          "text": "Open a client by tapping their name. At the top, you’ll see their status, their programme, and anything that needs your attention.",
+          "note": "Natural and clear, a friendly walk-through."
+        },
+        {
+          "id": "07-charts",
+          "text": "The practice grid shows twelve weeks at a glance. Beneath it, how they’ve been feeling over time, and how each practice is going.",
+          "note": "Natural and clear, a friendly walk-through."
+        },
+        {
+          "id": "08-shared",
+          "text": "Further down is everything they’ve shared: how each practice felt, their notes, weekly reflections and voice notes. Play a voice note, then mark it as heard.",
+          "note": "Natural and clear, a friendly walk-through."
+        },
+        {
+          "id": "09-notes",
+          "text": "On the right are their health answers, their sessions, and your private notes. Only you can ever see these.",
+          "note": "Natural and clear, a friendly walk-through."
+        },
+        {
+          "id": "10-sessions",
+          "text": "Calendly bookings appear here on their own. You can also add a session by hand, and keep a note from each one.",
+          "note": "Natural and clear, a friendly walk-through."
+        },
+        {
+          "id": "11-coaching",
+          "text": "Under Coaching, you can pause or end your work together, or make them an app member, so they keep using the app once your sessions finish.",
+          "note": "Natural and clear, a friendly walk-through."
+        },
+        {
+          "id": "12-programme",
+          "text": "Their programme lists each practice, how often, and at what time of day. Edit one, and the change starts tomorrow, so everything they’ve already done stays as it was.",
+          "note": "Natural and clear, a friendly walk-through."
+        },
+        {
+          "id": "13-add",
+          "text": "Add a practice from your library at any time, supplements included, each with your own words on how to do it.",
+          "note": "Natural and clear, a friendly walk-through."
+        },
+        {
+          "id": "14-library",
+          "text": "Your library holds every practice and supplement you use, written in English and Spanish, ready for any programme.",
+          "note": "Natural and clear, a friendly walk-through."
+        },
+        {
+          "id": "15-bookings",
+          "text": "Bookings connects your Calendly account. New bookings find their client on their own, and anything that doesn’t match waits here for you.",
+          "note": "Natural and clear, a friendly walk-through."
+        },
+        {
+          "id": "16-usage",
+          "text": "And Usage shows how much of each free plan the app is using, so you can see at a glance that everything stays free.",
+          "note": "Natural and clear, a friendly walk-through."
+        },
+        {
+          "id": "17-close",
+          "text": "That’s the coach’s side. Your clients practise, and you see just what you need, when you need it.",
+          "note": "Warm send-off, a smile at the end."
+        }
+      ]
+    }
+  }
+}

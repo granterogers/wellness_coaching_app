@@ -744,6 +744,12 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       the built app on a branded stage with demo data, a free Piper voice per scene (replaceable by
       the coach's own recordings, `scripts/video/README.md`) and original music; 1920 × 1080 MP4s in
       `artifacts/video/` (not in git), sent to the coach.
+- [x] AI voice-overs (branch `claude/gemini-voice`, DECISIONS 2026-12-25): `voice` workflow
+      (manual, GitHub-hosted) speaks a script from `scripts/voice/scripts.json` with Gemini TTS on
+      the free tier, labelled "Voice: AI"; 37 tests with a fake Google. Waiting on the coach's
+      `GEMINI_VOICE_KEY` secret.
+- [ ] Client film v2 (coach's feedback 2026-12-25): portrait, full-screen phone, subtitles, a glow
+      on each part as it's named, a practice's guide and voice notes; render once the AI voice is in.
 - [ ] Coach decisions on supplements: whether the daily reminder should name supplements (not yet: no health
       details in a notification); the Spanish safety line's "embarazada".
 

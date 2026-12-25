@@ -1989,3 +1989,43 @@ run offline; the music is composed by `music.py` each time (numpy), so no licenc
 artifacts were considered and not used: they can't carry a narration track the coach can swap.
 The rendered films stay out of git (`artifacts/`); a release that changes a screen they show means
 re-rendering them.
+
+## 2026-12-25: AI voice-overs from Gemini text-to-speech, on the free tier
+
+The coach chose Google's Gemini text-to-speech for the films' narration: `scripts/voice/`
+and the hand-started `voice` workflow (GitHub-hosted), which speaks one script from
+`scripts/voice/scripts.json` per run through the Interactions API
+(`v1beta/interactions`, `gemini-3.8-flash-tts`, voice Sulafat) and keeps the WAV as an artifact
+labelled "Voice: AI" (in a `VOICE-AI.txt` beside it and in the WAV's comment field).
+
+Checked on 2026-12-25 against Google's docs (now under aistudio.google.com/docs):
+
+- **Cost.** Both TTS models are "free of charge" on the free tier. The API is a paid service only
+  through a project with an active billing account, so the key comes from an AI Studio project with
+  none; the coach adds it as the `GEMINI_VOICE_KEY` secret. Keys carry their project's tier; limits
+  are per project.
+- **Limits.** The docs' table doesn't list the TTS models; the coach saw 10 requests a day, and
+  forum reports agree. Daily limits reset at midnight Pacific time. On a 429 the run waits a minute
+  (or the delay Google names) and retries at most twice; once the main model's daily limit is used
+  up it moves to `gemini-3.8-flash-lite-tts` (its own limit), then stops. Google's 429 bodies aren't
+  documented in detail, so "daily" is read from the quota id or message, and a rate limit that
+  outlasts its retries is treated as the day's limit.
+- **Terms.** 18 and over, professional use; Google claims no ownership of the output. On unpaid
+  services Google may use what is sent to improve its products, with human review, and asks for
+  nothing sensitive, confidential or personal (for users in the UK, its paid-service data terms
+  apply to unpaid quota too). So only public text is sent: scripts live in this public repository
+  and the parser refuses email addresses, web addresses and long numbers. The UK rule limiting the
+  EEA, Switzerland and the UK to paid services covers making API clients available to users; here
+  only the coach's workflow calls the API, never the app.
+- **Request.** A whole script in one request, `<short pause>` / `<long pause>` between lines (the
+  documented tags), the style in a `speech_metadata` annotation. Per-line notes go as one text item
+  per line with its own style; if Google refuses that, the run retries once with one text item and
+  the notes listed in its style. The reply's audio is a WAV (24 kHz, 16-bit, mono) in
+  `steps[].content[]`; the WAV is rebuilt with the label, so a header is never doubled, and raw PCM
+  is wrapped. The model has been reported adding speech of its own after the text, so a run warns
+  when the audio is much longer than its words need.
+
+The client guide's script was rewritten with the coach's feedback the same day: the client is the
+hero, the coach is named once at the start, and it speaks to what the app helps with (keeping the
+habit, checking in on feelings, accountability through ticks, streaks and reminders, sessions), and
+shows a practice's guide and voice notes. The coach guide keeps the lines of the current film.

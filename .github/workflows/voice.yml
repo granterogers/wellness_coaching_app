@@ -1,0 +1,110 @@
+# AI voice-overs from Google's Gemini text-to-speech, free tier (DECISIONS 2026-12-25).
+# Started by hand: Actions → voice → Run workflow. Speaks one script from scripts/voice/scripts.json
+# (public text only) and keeps the WAV as an artifact labelled "Voice: AI". The key is the
+# GEMINI_VOICE_KEY secret, from an AI Studio project with no billing account, so nothing can be
+# charged. About 10 requests a day on the main model; the Lite model takes over when that's used up.
+name: voice
+
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: Script (scripts/voice/scripts.json)
+        type: choice
+        default: client-guide
+        options:
+          - client-guide
+          - coach-guide
+      voice:
+        description: Voice
+        type: choice
+        default: Sulafat
+        options:
+          - Sulafat
+          - Zephyr
+          - Puck
+          - Charon
+          - Kore
+          - Fenrir
+          - Leda
+          - Orus
+          - Aoede
+          - Callirrhoe
+          - Autonoe
+          - Enceladus
+          - Iapetus
+          - Umbriel
+          - Algieba
+          - Despina
+          - Erinome
+          - Algenib
+          - Rasalgethi
+          - Laomedeia
+          - Achernar
+          - Alnilam
+          - Schedar
+          - Gacrux
+          - Pulcherrima
+          - Achird
+          - Zubenelgenubi
+          - Vindemiatrix
+          - Sadachbia
+          - Sadaltager
+      model:
+        description: Model (the Lite one has its own daily limit)
+        type: choice
+        default: gemini-3.8-flash-tts
+        options:
+          - gemini-3.8-flash-tts
+          - gemini-3.8-flash-lite-tts
+      layout:
+        description: How the lines are sent (auto tries a text item per line, then one item)
+        type: choice
+        default: auto
+        options:
+          - auto
+          - turns
+          - single
+
+permissions:
+  contents: read
+
+concurrency:
+  group: voice
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  speak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Speak the script
+        env:
+          GEMINI_VOICE_KEY: ${{ secrets.GEMINI_VOICE_KEY }}
+          SCRIPT: ${{ inputs.script }}
+          VOICE: ${{ inputs.voice }}
+          MODEL: ${{ inputs.model }}
+          LAYOUT: ${{ inputs.layout }}
+        run: |
+          if [ -z "$GEMINI_VOICE_KEY" ]; then
+            echo "::error::Add the GEMINI_VOICE_KEY secret first (scripts/voice/README.md)."
+            exit 1
+          fi
+          node scripts/voice/generate.ts --script "$SCRIPT" --voice "$VOICE" --model "$MODEL" --layout "$LAYOUT" --out voice-out
+      - name: Keep the audio, labelled Voice AI
+        uses: actions/upload-artifact@v7
+        with:
+          name: voice-ai-${{ inputs.script }}-${{ inputs.voice }}-${{ github.run_number }}
+          path: voice-out
+          if-no-files-found: error
+          retention-days: 30
