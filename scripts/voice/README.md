@@ -22,7 +22,7 @@ GitHub → **Actions** → **voice** → **Run workflow**, then choose:
 - **Script**: one of `scripts.json`'s scripts.
 - **Voice**: one of Gemini's 30 voices (Sulafat, "warm", by default).
 - **Model**: `gemini-3.8-flash-tts`, or `gemini-3.8-flash-lite-tts`, which has its own daily limit.
-- **Layout**: `auto` (as below) unless a run says otherwise.
+- **Layout**: `single` (as below) unless you want to try `turns`.
 
 When it finishes, the run's page has an artifact, `voice-ai-<script>-<voice>-<run>`, for 30 days:
 the WAV (24 kHz, 16-bit, mono), its transcript, and `VOICE-AI.txt` with the model, voice and length.
@@ -35,9 +35,11 @@ with its `text`, a short acting `note`, and an optional `pause` after it (`short
 `long`; or `none`). A whole script goes in one request, with a `<short pause>` or `<long pause>`
 between lines; exact silences are set later, when editing.
 
-The lines are sent as one text item each, each with its own style (the script's style, then the
-line's note). If Google refuses that, the run sends the script once more as one text item, with the
-notes listed in order in its style (`layout: single`).
+By default (`single`) the whole script goes as one text item, as in Google's example, with the
+style followed by the notes in order ("Line by line: 1. … 2. …"). `turns` sends one text item per
+line, each with its own style (the script's style, then the line's note); `auto` tries `turns` and
+falls back to `single` if Google refuses it. Google's docs don't show `turns`, so listen to a run
+before relying on it.
 
 Only text that will be public anyway goes in a script: the free tier lets Google use what is sent,
 and its reviewers may read it. The scripts are in this public repository, and the check refuses

@@ -746,7 +746,7 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       `artifacts/video/` (not in git), sent to the coach.
 - [x] AI voice-overs (branch `claude/gemini-voice`, DECISIONS 2026-12-25): `voice` workflow
       (manual, GitHub-hosted) speaks a script from `scripts/voice/scripts.json` with Gemini TTS on
-      the free tier, labelled "Voice: AI"; 37 tests with a fake Google. Waiting on the coach's
+      the free tier, labelled "Voice: AI"; 43 tests with a fake Google. Waiting on the coach's
       `GEMINI_VOICE_KEY` secret.
 - [ ] Client film v2 (coach's feedback 2026-12-25): portrait, full-screen phone, subtitles, a glow
       on each part as it's named, a practice's guide and voice notes; render once the AI voice is in.

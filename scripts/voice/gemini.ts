@@ -56,6 +56,8 @@ export const LABEL = 'Voice: AI';
 /** On a 429 that isn't the daily limit: wait at least this long, at most this many times. */
 export const RETRY_WAIT_MS = 60_000;
 export const MAX_RETRIES = 2;
+/** A wait Google names beyond this is taken as the day's limit, not something to sleep through. */
+export const MAX_WAIT_MS = 120_000;
 
 export type Pause = 'short' | 'long' | 'none';
 export type Line = { id: string; text: string; note: string; pause?: Pause };
@@ -89,6 +91,11 @@ export function parseScripts(data: unknown): Record<string, Script> {
     if (typeof s.title !== 'string' || s.title.trim() === '') fail(`${id}: needs a title.`);
     if (typeof s.style !== 'string' || s.style.trim() === '') fail(`${id}: needs a style.`);
     if (!Array.isArray(s.lines) || s.lines.length === 0) fail(`${id}: needs lines.`);
+    if (PRIVATE.some((p) => p.test(s.style ?? '') || p.test(s.title ?? ''))) {
+      fail(
+        `${id}: the style or title looks like an email, a web address or a number; only public text goes to Google.`,
+      );
+    }
     const seen = new Set<string>();
     const lines = s.lines.map((l: Partial<Line>, i) => {
       const where = `${id}, line ${String(i + 1)}`;
@@ -99,7 +106,8 @@ export function parseScripts(data: unknown): Record<string, Script> {
       if (typeof l.note !== 'string' || l.note.trim() === '') fail(`${where}: needs an acting note.`);
       const text = l.text;
       if (/[<>]/.test(text)) fail(`${where}: leave out < and >; pauses are added between lines.`);
-      if (PRIVATE.some((p) => p.test(text))) {
+      const note = l.note;
+      if (PRIVATE.some((p) => p.test(text) || p.test(note))) {
         fail(
           `${where}: looks like an email, a web address or a number; only text that will be public goes to Google.`,
         );
@@ -165,8 +173,12 @@ export function audioFrom(reply: unknown): Buffer {
   ];
   for (const step of ordered) {
     if (!Array.isArray(step.content)) continue;
-    for (const item of step.content as { type?: unknown; data?: unknown }[]) {
+    for (const item of step.content as { type?: unknown; data?: unknown; mime_type?: unknown }[]) {
       if (item.type === 'audio' && typeof item.data === 'string' && item.data.length > 0) {
+        const mime = typeof item.mime_type === 'string' ? item.mime_type.toLowerCase() : '';
+        if (mime !== '' && !/^audio\/(wav|wave|x-wav|l16|pcm)\b/.test(mime)) {
+          fail(`The reply's audio is ${mime}, not WAV or PCM.`);
+        }
         return Buffer.from(item.data, 'base64');
       }
     }
@@ -183,6 +195,10 @@ export function pcmOf(bytes: Buffer): Pcm {
     bytes.toString('ascii', 0, 4) !== 'RIFF' ||
     bytes.toString('ascii', 8, 12) !== 'WAVE'
   ) {
+    const head = bytes.toString('latin1', 0, 4);
+    if (head.startsWith('ID3') || head === 'OggS' || head === 'fLaC') {
+      fail('The audio is compressed (MP3, Ogg or FLAC), not WAV or PCM.');
+    }
     return { channels: 1, rate: SAMPLE_RATE, bits: 16, data: bytes };
   }
   let fmt: Omit<Pcm, 'data'> | undefined;
@@ -342,8 +358,9 @@ export async function synthesize(
   if (!(VOICES as readonly string[]).includes(options.voice)) fail(`Unknown voice "${options.voice}".`);
   const models: Model[] = options.model === PRIMARY_MODEL ? [PRIMARY_MODEL, BACKUP_MODEL] : [options.model];
   let requests = 0;
+  // A layout one model refused goes on to the backup as it was last sent.
+  let layout: Layout = options.layout ?? 'turns';
   for (const model of models) {
-    let layout: Layout = options.layout ?? 'turns';
     let retries = 0;
     for (;;) {
       requests += 1;
@@ -371,7 +388,7 @@ export async function synthesize(
         layout = 'single';
         continue;
       }
-      if (f.kind === 'rate' && retries < MAX_RETRIES) {
+      if (f.kind === 'rate' && (f.retryAfterMs ?? 0) <= MAX_WAIT_MS && retries < MAX_RETRIES) {
         retries += 1;
         const wait = Math.max(RETRY_WAIT_MS, f.retryAfterMs ?? 0);
         deps.log(

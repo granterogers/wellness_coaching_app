@@ -14,6 +14,7 @@ import {
   PRIMARY_MODEL,
   redact,
   requestBody,
+  MAX_WAIT_MS,
   RETRY_WAIT_MS,
   seconds,
   synthesize,
@@ -178,6 +179,7 @@ describe('parseScripts', () => {
     ['a phone number', { text: 'Call 07700 900123.' }, /public/],
     ['a tag in the text', { text: 'Hi <long pause> there.' }, /leave out/],
     ['a bad pause', { pause: 'medium' }, /pause is/],
+    ['an email in a note', { note: 'Like ana@example.com would.' }, /public/],
     ['a bad id', { id: 'Not OK' }, /needs an id/],
   ])('refuses %s', (_, line, message) => {
     expect(() => parseScripts(one(line))).toThrow(message);
@@ -198,6 +200,13 @@ describe('parseScripts', () => {
     };
     expect(() => parseScripts(twice)).toThrow(/used twice/);
     expect(() => parseScripts({})).toThrow(/scripts/);
+    expect(() =>
+      parseScripts({
+        scripts: {
+          s: { title: 'T', style: 'See www.example.com', lines: [{ id: 'a', text: 'A.', note: 'n' }] },
+        },
+      }),
+    ).toThrow(/style or title/);
     expect(() => parseScripts({ scripts: { s: { title: 'T', style: '', lines: [] } } })).toThrow(/style/);
   });
 });
@@ -296,6 +305,20 @@ describe('the reply', () => {
     expect(pcmOf(out).data).toEqual(pcm(24_000));
   });
 
+  it('refuses audio that isn’t WAV or PCM', () => {
+    const step = (item: object) => ({
+      steps: [{ type: 'model_output', content: [{ type: 'audio', data: 'AAAA', ...item }] }],
+    });
+    expect(() => audioFrom(step({ mime_type: 'audio/mpeg' }))).toThrow(/audio\/mpeg/);
+    expect(audioFrom(step({ mime_type: 'audio/wav' })).length).toBe(3);
+    expect(audioFrom(step({ mime_type: 'audio/L16;codec=pcm;rate=24000' })).length).toBe(3);
+    for (const head of ['ID3', 'OggS', 'fLaC']) {
+      expect(() => pcmOf(Buffer.concat([Buffer.from(head, 'latin1'), Buffer.alloc(20)]))).toThrow(
+        /compressed/,
+      );
+    }
+  });
+
   it('wraps raw PCM as 24 kHz 16-bit mono', () => {
     const out = labelledWav(pcm(12_000), { model: BACKUP_MODEL, voice: 'Kore', title: 'T' });
     const p = pcmOf(out);
@@ -384,6 +407,38 @@ describe('synthesize', () => {
     const result = await run(api);
     expect(result.model).toBe(BACKUP_MODEL);
     expect(api.sleep).toHaveBeenCalledTimes(2);
+  });
+
+  it('takes a long named wait as the day’s limit rather than sleeping through it', async () => {
+    const hour = [{ '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '3600s' }];
+    const api = fakeApi([{ status: 429, body: error429(hour) }, ok]);
+    const result = await run(api);
+    expect(result.model).toBe(BACKUP_MODEL);
+    expect(api.sleep).not.toHaveBeenCalled();
+    expect(MAX_WAIT_MS).toBeLessThan(15 * 60_000);
+  });
+
+  it('retries the backup model too, then stops', async () => {
+    const limited = { status: 429, body: error429([]) };
+    const api = fakeApi([{ status: 429, body: error429(DAILY) }, limited, limited, limited]);
+    await expect(run(api)).rejects.toThrow(/daily limits/);
+    expect(api.calls.map((c) => c.model)).toEqual([PRIMARY_MODEL, BACKUP_MODEL, BACKUP_MODEL, BACKUP_MODEL]);
+    expect(api.sleep).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends the backup model the layout that the main one accepted', async () => {
+    const refused = { status: 400, body: JSON.stringify({ error: { message: 'Invalid content' } }) };
+    const api = fakeApi([refused, { status: 429, body: error429(DAILY) }, ok]);
+    const result = await run(api);
+    expect(result).toMatchObject({ model: BACKUP_MODEL, layout: 'single' });
+    expect(api.calls.map((c) => c.layout)).toEqual(['turns', 'single', 'single']);
+  });
+
+  it('stops when one text item is refused too', async () => {
+    const refused = { status: 400, body: JSON.stringify({ error: { message: 'Invalid content' } }) };
+    const api = fakeApi([refused, refused]);
+    await expect(run(api)).rejects.toThrow('Google answered 400: Invalid content');
+    expect(api.calls).toHaveLength(2);
   });
 
   it('stops when both daily limits are used up', async () => {

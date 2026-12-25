@@ -2018,9 +2018,9 @@ Checked on 2026-12-25 against Google's docs (now under aistudio.google.com/docs)
   EEA, Switzerland and the UK to paid services covers making API clients available to users; here
   only the coach's workflow calls the API, never the app.
 - **Request.** A whole script in one request, `<short pause>` / `<long pause>` between lines (the
-  documented tags), the style in a `speech_metadata` annotation. Per-line notes go as one text item
-  per line with its own style; if Google refuses that, the run retries once with one text item and
-  the notes listed in its style. The reply's audio is a WAV (24 kHz, 16-bit, mono) in
+  documented tags), the style in a `speech_metadata` annotation. By default the whole script is one text item, as in Google's example, with the
+  notes listed in order after the style; one text item per line, each with its own style, is an
+  option (`turns`, or `auto` to fall back), not in Google's docs, so it is tried by ear first. The reply's audio is a WAV (24 kHz, 16-bit, mono) in
   `steps[].content[]`; the WAV is rebuilt with the label, so a header is never doubled, and raw PCM
   is wrapped. The model has been reported adding speech of its own after the text, so a run warns
   when the audio is much longer than its words need.

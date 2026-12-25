@@ -40,7 +40,7 @@ async function main(): Promise<void> {
   if (!(MODELS as readonly string[]).includes(model))
     throw new Error(`Model is one of ${MODELS.join(', ')}.`);
   const voice = arg('voice', DEFAULT_VOICE);
-  const layoutArg = arg('layout', 'auto');
+  const layoutArg = arg('layout', 'single');
   if (!['auto', 'turns', 'single'].includes(layoutArg)) throw new Error('Layout is auto, turns or single.');
   const layout = layoutArg === 'auto' ? undefined : (layoutArg as Layout);
   const out = resolve(arg('out', 'voice-out'));

@@ -58,13 +58,13 @@ on:
           - gemini-3.8-flash-tts
           - gemini-3.8-flash-lite-tts
       layout:
-        description: How the lines are sent (auto tries a text item per line, then one item)
+        description: How the lines are sent (single = one text item, the notes in its style; turns = a text item per line; auto = turns, then single if refused)
         type: choice
-        default: auto
+        default: single
         options:
-          - auto
-          - turns
           - single
+          - turns
+          - auto
 
 permissions:
   contents: read
