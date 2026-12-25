@@ -1,0 +1,347 @@
+/**
+ * Renders a guide film: the real app (built with `pnpm build:e2e`, its back end answered with demo
+ * data) recorded on the stage, with a narration per scene and original music under it.
+ *
+ *   pnpm video client          # artifacts/video/client-en.mp4 (+ .vtt captions)
+ *   pnpm video coach
+ *
+ * Narration: a recording of your own for a scene wins (artifacts/video/voice/<film>-<lang>/<scene>.wav,
+ * any format ffmpeg reads with that name and a .wav, .m4a or .mp3 ending); otherwise a free offline
+ * voice (Piper) reads the script. scripts/video/README.md says how to set either up.
+ */
+import { chromium, type Browser, type Page } from '@playwright/test';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { films, type Film, type Scene } from './films';
+import { Director } from './director';
+import { stageHtml } from './stage';
+
+/** The Python with numpy and piper-tts: the venv's the README sets up, or the system's. */
+const PYTHON = process.env.PYTHON ?? 'python3';
+const ROOT = resolve(import.meta.dirname, '..', '..');
+const OUT = join(ROOT, 'artifacts', 'video');
+const PORT = 4177;
+const ORIGIN = `http://localhost:${String(PORT)}`;
+/** Breath before and after each line, in seconds. */
+const LEAD = 0.5;
+const TAIL = 0.9;
+
+function arg(name: string, fallback: string): string {
+  const i = process.argv.indexOf(`--${name}`);
+  return i > -1 ? (process.argv[i + 1] ?? fallback) : fallback;
+}
+
+function duration(file: string): number {
+  const out = execFileSync('ffprobe', [
+    '-v',
+    'error',
+    '-show_entries',
+    'format=duration',
+    '-of',
+    'csv=p=0',
+    file,
+  ]);
+  return Number(out.toString().trim());
+}
+
+/** The scene's narration as a WAV: the coach's own recording if there is one, else Piper's. */
+function narration(film: Film, lang: string, scene: Scene, dir: string): string | null {
+  if (!scene.say) return null;
+  const own = join(OUT, 'voice', `${film.name}-${lang}`);
+  for (const ext of ['wav', 'm4a', 'mp3']) {
+    const file = join(own, `${scene.id}.${ext}`);
+    if (existsSync(file)) {
+      const wav = join(dir, `${scene.id}.wav`);
+      execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', file, '-ac', '1', '-ar', '44100', wav]);
+      return wav;
+    }
+  }
+  const model = process.env.PIPER_MODEL ?? join(OUT, 'voices', 'en_GB-cori-high.onnx');
+  if (!existsSync(model)) {
+    throw new Error(
+      `No recording for "${scene.id}" and no Piper voice at ${model} (see scripts/video/README.md).`,
+    );
+  }
+  const raw = join(dir, `${scene.id}.raw.wav`);
+  execFileSync(
+    PYTHON,
+    ['-I', '-m', 'piper', '-m', model, '--length-scale', '1.1', '--sentence-silence', '0.5', '-f', raw],
+    {
+      input: scene.say,
+    },
+  );
+  const wav = join(dir, `${scene.id}.wav`);
+  // A little warmth and air: a gentle low shelf, a soft high cut, a touch of room.
+  execFileSync('ffmpeg', [
+    '-v',
+    'error',
+    '-y',
+    '-i',
+    raw,
+    '-af',
+    'bass=g=2:f=180,lowpass=f=11000,aecho=0.8:0.5:40:0.12',
+    '-ac',
+    '1',
+    '-ar',
+    '44100',
+    wav,
+  ]);
+  return wav;
+}
+
+async function serve(): Promise<ChildProcess> {
+  const child = spawn('pnpm', ['exec', 'vite', 'preview', '--port', String(PORT), '--strictPort'], {
+    cwd: ROOT,
+    stdio: 'ignore',
+  });
+  for (let i = 0; i < 60; i++) {
+    if (child.exitCode !== null) {
+      throw new Error(
+        `The preview server stopped: is port ${String(PORT)} in use? Stop what runs there and retry.`,
+      );
+    }
+    try {
+      const res = await fetch(ORIGIN);
+      if (res.ok) return child;
+    } catch {
+      // not up yet
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  child.kill();
+  throw new Error('The preview server did not start (run pnpm build:e2e first).');
+}
+
+type Frame = { t: number; file: string };
+
+async function record(page: Page, dir: string, run: (mark: (id: string) => void) => Promise<void>) {
+  const cdp = await page.context().newCDPSession(page);
+  const frames: Frame[] = [];
+  const marks: { id: string; t: number }[] = [];
+  let n = 0;
+  let last = 0;
+  cdp.on('Page.screencastFrame', (e) => {
+    const file = join(dir, `${String(n++).padStart(6, '0')}.jpg`);
+    writeFileSync(file, Buffer.from(e.data, 'base64'));
+    last = e.metadata.timestamp ?? Date.now() / 1000;
+    frames.push({ t: last, file });
+    void cdp.send('Page.screencastFrameAck', { sessionId: e.sessionId });
+  });
+  await cdp.send('Page.startScreencast', {
+    format: 'jpeg',
+    quality: 92,
+    maxWidth: 1920,
+    maxHeight: 1080,
+    everyNthFrame: 1,
+  });
+  const start = Date.now() / 1000;
+  await run((id) => marks.push({ id, t: Date.now() / 1000 }));
+  const end = Date.now() / 1000;
+  await cdp.send('Page.stopScreencast');
+  return { frames, marks, start, end };
+}
+
+/** Frames arrive only when something changes: hold each until the next, as a 30 fps film. */
+function encodeVideo(frames: Frame[], start: number, end: number, file: string, dir: string) {
+  const list: string[] = [];
+  const first = frames[0];
+  if (!first) throw new Error('No frames were recorded.');
+  list.push(`file '${first.file}'`, `duration ${(first.t - start + 0.001).toFixed(4)}`);
+  frames.forEach((f, i) => {
+    const next = frames[i + 1]?.t ?? end;
+    list.push(`file '${f.file}'`, `duration ${Math.max(0.001, next - f.t).toFixed(4)}`);
+  });
+  list.push(`file '${frames.at(-1)?.file ?? first.file}'`);
+  const txt = join(dir, 'frames.txt');
+  writeFileSync(txt, list.join('\n'));
+  execFileSync('ffmpeg', [
+    '-v',
+    'error',
+    '-y',
+    '-f',
+    'concat',
+    '-safe',
+    '0',
+    '-i',
+    txt,
+    '-vf',
+    'fps=30,format=yuv420p',
+    '-c:v',
+    'libx264',
+    '-preset',
+    'slow',
+    '-crf',
+    '18',
+    '-movflags',
+    '+faststart',
+    file,
+  ]);
+}
+
+function encodeAudio(lines: { file: string; at: number }[], seconds: number, dir: string, out: string) {
+  const music = join(dir, 'music.wav');
+  execFileSync(PYTHON, [
+    '-I',
+    join(ROOT, 'scripts/video/music.py'),
+    '--seconds',
+    seconds.toFixed(2),
+    '--out',
+    music,
+  ]);
+  const inputs = ['-i', music];
+  const parts: string[] = [];
+  lines.forEach((l, i) => {
+    inputs.push('-i', l.file);
+    const ms = Math.round(l.at * 1000);
+    parts.push(
+      `[${String(i + 1)}:a]adelay=${String(ms)}|${String(ms)},aformat=channel_layouts=stereo[v${String(i)}]`,
+    );
+  });
+  const voices = lines.map((_, i) => `[v${String(i)}]`).join('');
+  const graph = [
+    ...parts,
+    `${voices}amix=inputs=${String(lines.length)}:normalize=0,apad=whole_dur=${seconds.toFixed(2)},loudnorm=I=-16:TP=-2:LRA=7,aresample=48000[voice]`,
+    '[voice]asplit=2[vkey][vmix]',
+    // The music sits about 10 dB under the voice (it is made at about -9 LUFS) and dips further while
+    // someone speaks.
+    '[0:a]aresample=48000,volume=0.16[bed]',
+    '[bed][vkey]sidechaincompress=threshold=0.015:ratio=4:attack=120:release=1200:makeup=1[ducked]',
+    '[ducked][vmix]amix=inputs=2:normalize=0,alimiter=limit=0.9:level=disabled,aresample=48000[out]',
+  ];
+  execFileSync('ffmpeg', [
+    '-v',
+    'error',
+    '-y',
+    ...inputs,
+    '-filter_complex',
+    graph.join(';'),
+    '-map',
+    '[out]',
+    '-t',
+    seconds.toFixed(2),
+    '-c:a',
+    'aac',
+    '-b:a',
+    '192k',
+    out,
+  ]);
+}
+
+function vtt(cues: { at: number; end: number; text: string }[]): string {
+  const ts = (s: number) => {
+    const ms = Math.round(s * 1000);
+    const h = Math.floor(ms / 3_600_000);
+    const m = Math.floor((ms % 3_600_000) / 60_000);
+    const sec = (ms % 60_000) / 1000;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${sec.toFixed(3).padStart(6, '0')}`;
+  };
+  return `WEBVTT\n\n${cues.map((c, i) => `${String(i + 1)}\n${ts(c.at)} --> ${ts(c.end)}\n${c.text}\n`).join('\n')}`;
+}
+
+async function main() {
+  const name = process.argv[2] ?? 'client';
+  const lang = arg('lang', 'en');
+  // The scenes find the app's English labels, and the voice is English: Spanish comes with its own
+  // scenes.
+  if (lang !== 'en') throw new Error('Only English films exist so far (--lang en).');
+  const film = films[name];
+  if (!film) throw new Error(`Unknown film "${name}". Films: ${Object.keys(films).join(', ')}`);
+  const work = join(OUT, 'work', `${film.name}-${lang}`);
+  rmSync(work, { recursive: true, force: true });
+  mkdirSync(join(work, 'frames'), { recursive: true });
+  mkdirSync(join(work, 'voice'), { recursive: true });
+
+  const lines = film.scenes.map((s) => {
+    const file = narration(film, lang, s, join(work, 'voice'));
+    return { scene: s, file, seconds: file ? duration(file) : 0 };
+  });
+
+  const server = await serve();
+  let browser: Browser | undefined;
+  try {
+    browser = await chromium.launch();
+    const context = await browser.newContext({
+      viewport: { width: 1920, height: 1080 },
+      deviceScaleFactor: 2,
+      hasTouch: film.device === 'phone',
+      serviceWorkers: 'block',
+      locale: 'en-GB',
+      timezoneId: 'Europe/London',
+      colorScheme: 'light',
+    });
+    const page = await context.newPage();
+    await page.route(`${ORIGIN}/__stage`, (r) =>
+      r.fulfill({ contentType: 'text/html', body: stageHtml(ROOT, film.device) }),
+    );
+    // Every back-end call the film makes must be answered by its demo data: an unanswered one shows
+    // an error or a skeleton on screen, so the render fails instead of recording it.
+    const unanswered = new Set<string>();
+    page.on('requestfailed', (request) => {
+      const url = new URL(request.url());
+      if (url.port === '54321') unanswered.add(`${request.method()} ${url.pathname}`);
+    });
+    await film.setup(page, lang);
+    await page.goto(`${ORIGIN}/__stage`);
+    await page.evaluate(() => document.fonts.ready);
+    const director = new Director(page, ORIGIN);
+
+    const { frames, marks, start, end } = await record(page, join(work, 'frames'), async (mark) => {
+      for (const { scene, seconds } of lines) {
+        const began = Date.now();
+        mark(scene.id);
+        const speaking = (LEAD + seconds + TAIL) * 1000;
+        try {
+          await scene.act(director, { seconds });
+        } catch (error) {
+          await page.screenshot({ path: join(work, `failed-${scene.id}.png`) });
+          throw error;
+        }
+        const left = speaking - (Date.now() - began);
+        if (left > 0) await page.waitForTimeout(left);
+      }
+    });
+
+    if (unanswered.size > 0) {
+      throw new Error(`The demo data left calls unanswered: ${[...unanswered].join(', ')}`);
+    }
+    const seconds = end - start;
+    const placed = lines.flatMap((l) => {
+      const m = marks.find((x) => x.id === l.scene.id);
+      return l.file && m
+        ? [{ file: l.file, at: m.t - start + LEAD, seconds: l.seconds, text: l.scene.say ?? '' }]
+        : [];
+    });
+    const video = join(work, 'video.mp4');
+    const audio = join(work, 'audio.m4a');
+    encodeVideo(frames, start, end, video, work);
+    encodeAudio(placed, seconds, work, audio);
+    const file = join(OUT, `${film.name}-${lang}.mp4`);
+    execFileSync('ffmpeg', [
+      '-v',
+      'error',
+      '-y',
+      '-i',
+      video,
+      '-i',
+      audio,
+      '-c',
+      'copy',
+      '-shortest',
+      '-movflags',
+      '+faststart',
+      file,
+    ]);
+    writeFileSync(
+      join(OUT, `${film.name}-${lang}.vtt`),
+      vtt(placed.map((p) => ({ at: p.at, end: p.at + p.seconds, text: p.text }))),
+    );
+    rmSync(join(work, 'frames'), { recursive: true, force: true });
+    console.log(`${file} (${seconds.toFixed(1)} s, ${String(frames.length)} frames)`);
+  } finally {
+    await browser?.close();
+    server.kill();
+  }
+}
+
+await main();
