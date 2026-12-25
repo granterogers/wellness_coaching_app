@@ -131,6 +131,7 @@ jobs:
       contents: read
       pull-requests: read
       issues: read
+      actions: read # test-integrity reads the baselines workflow's runs
     uses: ./.github/workflows/test-integrity.yml
     with:
       is_release: ${{ inputs.release == true }}
