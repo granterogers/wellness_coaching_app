@@ -46,17 +46,43 @@ function duration(file: string): number {
   return Number(out.toString().trim());
 }
 
-/** The scene's narration as a WAV: the coach's own recording if there is one, else Piper's. */
-function narration(film: Film, lang: string, scene: Scene, dir: string): string | null {
+/** The words of a script line, as the timings hold them. */
+function sameWords(words: Word[], say: string): boolean {
+  return words.map((w) => w.text).join(' ') === say.split(/\s+/).filter(Boolean).join(' ');
+}
+
+/**
+ * The scene's narration as a WAV, and the AI clip's word times if that's what it is: the coach's own
+ * recording if there is one; else the AI voice's clip from `pnpm video:narrate`, while its words
+ * are still the scene's; else Piper's.
+ */
+function narration(
+  film: Film,
+  lang: string,
+  scene: Scene,
+  dir: string,
+  ai: Record<string, Word[]>,
+): { file: string; words?: Word[] } | null {
   if (!scene.say) return null;
+  const wav = join(dir, `${scene.id}.wav`);
   const own = join(OUT, 'voice', `${film.name}-${lang}`);
   for (const ext of ['wav', 'm4a', 'mp3']) {
     const file = join(own, `${scene.id}.${ext}`);
     if (existsSync(file)) {
-      const wav = join(dir, `${scene.id}.wav`);
       execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', file, '-ac', '1', '-ar', '44100', wav]);
-      return wav;
+      return { file: wav };
     }
+  }
+  const clip = join(OUT, 'voice', `${film.name}-${lang}-ai`, `${scene.id}.wav`);
+  const words = ai[scene.id];
+  if (existsSync(clip) && words) {
+    if (sameWords(words, scene.say)) {
+      execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', clip, '-ac', '1', '-ar', '44100', wav]);
+      return { file: wav, words };
+    }
+    console.warn(
+      `"${scene.id}" has changed since the AI voice read it: using Piper (run the voice workflow and video:narrate again).`,
+    );
   }
   const model = process.env.PIPER_MODEL ?? join(OUT, 'voices', 'en_GB-cori-high.onnx');
   if (!existsSync(model)) {
@@ -72,7 +98,6 @@ function narration(film: Film, lang: string, scene: Scene, dir: string): string 
       input: scene.say,
     },
   );
-  const wav = join(dir, `${scene.id}.wav`);
   // A little warmth and air: a gentle low shelf, a soft high cut, a touch of room.
   execFileSync('ffmpeg', [
     '-v',
@@ -88,7 +113,7 @@ function narration(film: Film, lang: string, scene: Scene, dir: string): string 
     '44100',
     wav,
   ]);
-  return wav;
+  return { file: wav };
 }
 
 async function serve(): Promise<ChildProcess> {
@@ -271,17 +296,19 @@ async function main() {
   mkdirSync(join(work, 'frames'), { recursive: true });
   mkdirSync(join(work, 'voice'), { recursive: true });
 
-  // Word timings from `pnpm video:narrate`, when the narration came from a whole-script recording.
-  const timingsFile = join(OUT, 'voice', `${film.name}-${lang}`, 'timings.json');
+  // The AI voice's clips' word timings, from `pnpm video:narrate`.
+  const timingsFile = join(OUT, 'voice', `${film.name}-${lang}-ai`, 'timings.json');
   const timings = existsSync(timingsFile)
     ? (JSON.parse(readFileSync(timingsFile, 'utf8')) as Record<string, Word[]>)
     : {};
   const lines = film.scenes.map((s) => {
-    const file = narration(film, lang, s, join(work, 'voice'));
+    const voice = narration(film, lang, s, join(work, 'voice'), timings);
+    const file = voice?.file ?? null;
     const seconds = file ? duration(file) : 0;
-    const words = s.say ? (timings[s.id] ?? evenWords(s.say, seconds)) : [];
-    return { scene: s, file, seconds, words };
+    const words = s.say ? (voice?.words ?? evenWords(s.say, seconds)) : [];
+    return { scene: s, file, seconds, words, ai: voice?.words !== undefined };
   });
+  const aiVoice = lines.some((l) => l.ai);
   const size = STAGE_SIZE[film.device];
 
   const server = await serve();
@@ -317,6 +344,7 @@ async function main() {
     await page.goto(`${ORIGIN}/__stage`);
     await page.evaluate(() => document.fonts.ready);
     const director = new Director(page, ORIGIN);
+    director.aiVoice = aiVoice;
 
     const { frames, marks, start, end } = await record(page, join(work, 'frames'), size, async (mark) => {
       for (const { scene, seconds, words } of lines) {

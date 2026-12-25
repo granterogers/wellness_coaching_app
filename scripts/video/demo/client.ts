@@ -6,8 +6,7 @@
 import type { Page, Route } from '@playwright/test';
 import { AUTH_STORAGE_KEY, BACKEND, blockBackend, fakeSession, TEST_USER_ID } from '../../../e2e/session';
 
-/** A Thursday morning in London. */
-// A Friday, so Week's reflection is open (it opens on Fridays).
+/** A Friday morning in London: Week's reflection opens on Fridays. */
 export const NOW = new Date('2026-12-18T08:40:00Z');
 const TODAY = '2026-12-18';
 const MONDAY = '2026-12-14';

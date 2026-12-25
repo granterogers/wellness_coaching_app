@@ -122,6 +122,33 @@ describe('align', () => {
     expect(() => align(lines, [{ w: 'Something', start: 0, end: 1 }])).toThrow(/right recording/);
   });
 
+  /** The words of some text, said one after another from `at`, 0.3 s each. */
+  const say = (text: string, at: number): Heard[] =>
+    text.split(' ').map((w, i) => ({ w, start: at + i * 0.3, end: at + i * 0.3 + 0.25 }));
+  const story = [
+    { id: 'a', text: 'Every tick earns points, and a run of good days becomes a streak.' },
+    { id: 'b', text: 'Need a break?' },
+    { id: 'c', text: 'Week shows how your last seven days went, ring by ring, at a glance.' },
+  ];
+
+  it('refuses a recording that leaves a line out, naming it', () => {
+    const skipped = [...say(story[0]?.text ?? '', 0), ...say(story[2]?.text ?? '', 5)];
+    expect(() => align(story, skipped)).toThrow(/Line "b"/);
+  });
+
+  it('names speech added inside a line, which its clip keeps', () => {
+    const words = (story[0]?.text ?? '').split(' ');
+    const added = [
+      ...say(words.slice(0, 4).join(' '), 0),
+      ...say('Now you are all set.', 1.4),
+      ...say(words.slice(4).join(' '), 3),
+      ...say(story[1]?.text ?? '', 6),
+      ...say(story[2]?.text ?? '', 8),
+    ];
+    const r = align(story, added);
+    expect(r.extras).toEqual([{ from: 1.4, to: 2.85, text: 'Now you are all set.', line: 'a' }]);
+  });
+
   it('lines up every script in scripts.json against itself', () => {
     const file = JSON.parse(readFileSync(join(import.meta.dirname, '../voice/scripts.json'), 'utf8')) as {
       scripts: Record<string, { lines: { id: string; text: string }[] }>;
@@ -158,6 +185,17 @@ describe('cues', () => {
       'and there it is.',
     ]);
     expect(c.every((x) => x.words.map((w) => w.text).join(' ').length <= 30)).toBe(true);
+  });
+
+  it('keeps to the limit after breaking at punctuation', () => {
+    const long = ['x', 'y,', 'twentycharacterword!', 'tenletters'].map((text, i) => ({
+      text,
+      start: i,
+      end: i + 0.5,
+    }));
+    const c = cues(long, 30);
+    expect(c.every((x) => x.words.map((w) => w.text).join(' ').length <= 30)).toBe(true);
+    expect(c.flatMap((x) => x.words.map((w) => w.text))).toEqual(long.map((w) => w.text));
   });
 
   it('holds each cue until the next begins, and the last a little after its word', () => {

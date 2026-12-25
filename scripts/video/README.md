@@ -45,7 +45,9 @@ The films land in `artifacts/video/` as `client-en.mp4` (1080 × 1920) and `coac
 ## The AI voice (client film)
 
 The client film's words are the `client-guide` script in `scripts/voice/scripts.json`, the one the
-AI voice reads (`scripts/voice/README.md`): edit a line there and both stay in step. The voice
+AI voice reads (`scripts/voice/README.md`), so the film can't say something the script doesn't. A
+scene's glows wait for phrases of its line, so after editing a line check `films.ts` still finds
+them. The voice
 workflow returns one recording of the whole script; split it into the film's scenes with
 
 ```bash
@@ -58,11 +60,16 @@ PYTHON=artifacts/video/venv/bin/python pnpm video:narrate client-guide path/to/c
 
 It listens to the recording on this machine (Whisper `small.en`, downloaded once, about 500 MB),
 lines the words it hears up with the script, and writes one clip per line to
-`artifacts/video/voice/client-en/`, plus each word's time (`timings.json`), which the subtitles and
-the glows follow. Anything the voice said that isn't in the script (AI voices sometimes add a
-sentence) is left out, and named in the output so you can check it. It stops if the recording
-doesn't match the script. Then render as above. Without a recording, the film falls back to the
-Piper voice below, with subtitles timed evenly.
+`artifacts/video/voice/client-en-ai/`, plus each word's time (`timings.json`), which the subtitles
+and the glows follow. Anything the voice said that isn't in the script (AI voices sometimes add a
+sentence) is named in the output: left out when it falls between lines, kept (so listen to that
+clip) when it falls inside one. It stops if the recording doesn't match the script, or if a line is
+mostly missing from it. Then render as above.
+
+A recording of your own (below) always wins over the AI clip, and is never overwritten. An AI clip
+is used only while its line still reads the same in `scripts.json`: after editing a line, the film
+falls back to Piper for it (and says so) until the voice workflow and `video:narrate` run again.
+The closing card says "Voice: AI" only when an AI clip was used.
 
 ## Your own voice
 

@@ -2,8 +2,8 @@
  * Lines up a recorded narration with its script (scripts/voice/scripts.json): a speech recogniser's
  * word timings (scripts/video/transcribe.py) are matched to the script's words, so each line gets its
  * own clip and each word its moment, for the film's scenes and subtitles. Words the recogniser heard
- * that aren't in the script (text-to-speech has been known to add a sentence of its own) fall
- * between lines and are left out of every clip.
+ * that aren't in the script (text-to-speech has been known to add a sentence of its own) are left
+ * out when they fall between lines; inside a line's clip they stay, and are named.
  */
 
 export type Heard = { w: string; start: number; end: number };
@@ -16,7 +16,8 @@ export type LineTiming = {
   /** Each script word, in seconds from the clip's start. */
   words: Word[];
 };
-export type Extra = { from: number; to: number; text: string };
+/** Speech the script doesn't have; `line` names the clip it falls inside, which keeps it. */
+export type Extra = { from: number; to: number; text: string; line?: string };
 
 /** Lower case, letters and digits only, so "Today." matches "today" and "six-digit" splits like the recogniser's "six -digit". */
 export function norm(word: string): string[] {
@@ -73,10 +74,6 @@ export function lcs(a: string[], b: string[]): [number, number][] {
 }
 
 /**
- * Times every script word from the recogniser's words: matched words take the heard word's times;
- * the rest are spread evenly between their matched neighbours.
- */
-/**
  * A word said twice nearby (the script's "And" and an added sentence's "And") matches either copy;
  * the longest-match pass takes the first. Each match moves to the copy that sits closest to the
  * neighbouring words of its own line, within the order the other matches allow.
@@ -117,6 +114,12 @@ function settle(
   }
 }
 
+/**
+ * Times every script word from the recogniser's words: matched words take the heard word's times;
+ * the rest take unclaimed heard words beside them, or a short moment by a matched neighbour. Throws
+ * when the recording doesn't fit the script: too few of its words heard, or a line mostly missing
+ * (left out by the voice), so no clip carries another line's speech.
+ */
 export function align(
   lines: { id: string; text: string }[],
   heard: Heard[],
@@ -133,6 +136,21 @@ export function align(
       `Only ${String(pairs.length)} of ${String(tokens.length)} script words were heard: is this the right recording?`,
     );
   }
+  // A line mostly unheard was skipped (or garbled): its clip would hold its neighbours' speech.
+  const heardPerLine = new Array<number>(lines.length).fill(0);
+  const perLine = new Array<number>(lines.length).fill(0);
+  for (const t of tokens) perLine[t.line] = (perLine[t.line] as number) + 1;
+  for (const [ti] of pairs) {
+    const line = (tokens[ti] as Token).line;
+    heardPerLine[line] = (heardPerLine[line] as number) + 1;
+  }
+  lines.forEach((l, i) => {
+    if ((heardPerLine[i] as number) < (perLine[i] as number) * 0.5) {
+      throw new Error(
+        `Line "${l.id}": only ${String(heardPerLine[i])} of ${String(perLine[i])} words heard. Did the voice leave it out?`,
+      );
+    }
+  });
   // Each script word's times, from its matched tokens.
   const times = words.map((ws) => ws.map((): { start?: number; end?: number } => ({})));
   for (const [ti, hi] of pairs) {
@@ -252,10 +270,14 @@ export function align(
   let run: Heard[] = [];
   const flush = () => {
     if (run.length >= 3) {
+      const from = (run[0] as Heard).start;
+      const to = (run.at(-1) as Heard).end;
+      const inside = out.find((l) => from < l.to && to > l.from);
       extras.push({
-        from: (run[0] as Heard).start,
-        to: (run.at(-1) as Heard).end,
+        from: round(from),
+        to: round(to),
         text: run.map((h) => h.w).join(' '),
+        ...(inside ? { line: inside.id } : {}),
       });
     }
     run = [];
@@ -289,6 +311,11 @@ export function cues(words: Word[], max = 30): Cue[] {
       if (at >= 1) {
         out.push({ start: 0, end: 0, words: cur.slice(0, at + 1) });
         cur = cur.slice(at + 1);
+        // What's left can still be too long with the next word.
+        if (len([...cur, w]) > max) {
+          out.push({ start: 0, end: 0, words: cur });
+          cur = [];
+        }
       } else {
         out.push({ start: 0, end: 0, words: cur });
         cur = [];

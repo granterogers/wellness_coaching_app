@@ -316,7 +316,7 @@ const client: Film = {
       say: say('16-close'),
       act: async (d, { seconds }) => {
         await d.when('Small steps');
-        await d.card(BRAND, 'Light up your first dot.', 'See you in the app', 'Voice: AI');
+        await d.card(BRAND, 'Light up your first dot.', 'See you in the app', d.aiVoice ? 'Voice: AI' : '');
         await d.wait(seconds * 1000 + 2000);
       },
     },

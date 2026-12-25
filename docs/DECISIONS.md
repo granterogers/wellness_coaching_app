@@ -2046,10 +2046,17 @@ on each part as it's named; the coach named once, the client the hero. So:
 - **Splitting the voice.** Gemini returns the whole script as one recording, and once added a
   sentence of its own mid-script ("Now you're all set…", between the Week and Me lines). `pnpm
 video:narrate` listens to it on the machine with faster-whisper (`small.en`, MIT, nothing sent
-  anywhere), lines the heard words up with the script's by their longest common run of words, cuts
-  one clip per line, leaves out runs of three or more words not in the script (naming them), and
-  refuses a recording where under 60% of the script's words are heard. The word times it keeps
-  drive the subtitles and the glows (`d.when('<phrase>')`).
+  anywhere), matches the heard words to the script's (a longest common subsequence, then each
+  repeated word moved to the copy beside its own line), and cuts one clip per line. Speech between
+  lines is left out of every clip; speech inside a line stays in its clip. Runs of three or more
+  heard words not in the script are named either way ("left out" or "kept inside"). It refuses a
+  recording where under 60% of the script's words are heard, or any line under half. The word
+  times it keeps drive the subtitles and the glows (`d.when('<phrase>')`).
+- **Whose voice wins.** The AI clips go in `artifacts/video/voice/client-en-ai/`, apart from the
+  coach's own recordings (`voice/client-en/`), which always win and which `video:narrate` never
+  touches. An AI clip and its word times are used only while its words still match the line in
+  `scripts.json`; otherwise Piper reads the line and the render says so. The closing card says
+  "Voice: AI" only when an AI clip was used, as the coach asked for the AI voice.
 - **Subtitles** are drawn on the stage, a few words at a time on a night pill, the word being said
   in saffron; they move to the top while a glow is in the lower half. A WebVTT file is written too.
 - **Glow**: a warm ring and soft spotlight round the part being named, drawn over the app (the app
@@ -2059,4 +2066,8 @@ video:narrate` listens to it on the machine with faster-whisper (`small.en`, MIT
   (`--use-fake-device-for-media-stream`), so no stand-in code is injected into the app. The feel
   sheet closes itself after 5 s untouched; while the voice explains it, the film sends it a focus
   event every 2 s (no tap, nothing on screen).
-- The closing card says "Voice: AI", as the coach asked.
+- **Raw sizes on the stage.** The film's stage (`scripts/video/stage.ts`) sets pixel sizes for a
+  fixed 1080 × 1920 or 1920 × 1080 frame. That is outside the app, and outside `pnpm check:tokens`
+  (it scans `src/`), as the first films' stage already was. Its colours still come only from the
+  app's tokens (`var()`, `color-mix()`), so the film follows the design system. Rule 1's "tokens
+  only" is about the app.

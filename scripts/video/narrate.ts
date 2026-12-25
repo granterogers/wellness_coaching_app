@@ -4,8 +4,9 @@
  *
  *   PYTHON=artifacts/video/venv/bin/python pnpm video:narrate client-guide path/to/narration.wav
  *
- * Writes artifacts/video/voice/<film>-en/<line id>.wav and timings.json, which `pnpm video` then
- * uses. Speech the script doesn't have is left out, and named, so it can be checked.
+ * Writes artifacts/video/voice/<film>-en-ai/<line id>.wav and timings.json, which `pnpm video` then
+ * uses for every scene with no recording of the coach's own (in voice/<film>-en/, never touched
+ * here). Speech the script doesn't have is left out between lines, and named either way.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -33,9 +34,10 @@ function main(): void {
   const { lines, extras, matched } = align(script.lines, heard);
   console.log(`${String(Math.round(matched * 100))}% of the script's words heard.`);
   for (const e of extras) {
-    console.log(`Left out ${e.from.toFixed(1)}–${e.to.toFixed(1)} s, not in the script: “${e.text}”`);
+    const at = `${e.from.toFixed(1)}–${e.to.toFixed(1)} s, not in the script: “${e.text}”`;
+    console.log(e.line ? `Kept inside "${e.line}" (listen to it): ${at}` : `Left out ${at}`);
   }
-  const out = join(ROOT, 'artifacts', 'video', 'voice', `${film}-en`);
+  const out = join(ROOT, 'artifacts', 'video', 'voice', `${film}-en-ai`);
   mkdirSync(out, { recursive: true });
   for (const l of lines) {
     const length = l.to - l.from;

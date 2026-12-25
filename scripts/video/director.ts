@@ -36,6 +36,8 @@ export class Director {
   /** The scene's words and when its narration starts (ms, Date.now), for `when`. */
   private words: Word[] = [];
   private speechAt = 0;
+  /** Whether any scene is in the AI voice: the closing card says so. */
+  aiVoice = false;
 
   constructor(
     readonly page: Page,
