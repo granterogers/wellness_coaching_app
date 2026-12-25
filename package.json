@@ -28,7 +28,8 @@
     "test:load": "k6 run load/today.js",
     "db:start": "supabase start -x studio,imgproxy,vector,logflare",
     "db:reset": "supabase db reset",
-    "db:test": "supabase test db"
+    "db:test": "supabase test db",
+    "video:narrate": "node scripts/video/narrate.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.120.0",

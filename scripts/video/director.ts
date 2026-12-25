@@ -4,6 +4,7 @@
  * stage's own pixels, so the finger lands on the real element.
  */
 import type { FrameLocator, Locator, Page } from '@playwright/test';
+import { moment, type Cue, type Word } from './narration.ts';
 
 type Stage = {
   caption(chapter: string, headline: string, sub?: string): Promise<void>;
@@ -11,11 +12,17 @@ type Stage = {
   load(src: string): Promise<void>;
   unveil(): void;
   veil(): void;
-  fingerTo(x: number, y: number): void;
+  fingerTo(x: number, y: number, ms?: number): void;
   fingerDown(x: number, y: number): void;
   fingerUp(): void;
   fingerHide(): void;
-  card(brand: string, title: string, subtitle: string): Promise<void>;
+  card(brand: string, title: string, subtitle: string, credit?: string): Promise<void>;
+  glow(x: number, y: number, w: number, h: number, r: number): void;
+  unglow(): void;
+  subsTop(on: boolean): void;
+  subtitles(cues: Cue[], lead: number): void;
+  notify(title: string, body: string): void;
+  unnotify(): void;
   uncard(): Promise<void>;
 };
 declare global {
@@ -26,12 +33,96 @@ declare global {
 
 export class Director {
   readonly app: FrameLocator;
+  /** The scene's words and when its narration starts (ms, Date.now), for `when`. */
+  private words: Word[] = [];
+  private speechAt = 0;
 
   constructor(
     readonly page: Page,
     readonly origin: string,
   ) {
     this.app = page.frameLocator('#app');
+  }
+
+  /** Called as each scene begins: its words, and how long after now its narration starts. */
+  beginScene(words: Word[], leadSeconds: number): void {
+    this.words = words;
+    this.speechAt = Date.now() + leadSeconds * 1000;
+  }
+
+  /** Waits until the narration reaches a phrase of the scene's line (at once if it already has). */
+  async when(phrase: string, offset = 0): Promise<void> {
+    const at = this.speechAt + (moment(this.words, phrase) + offset) * 1000;
+    const left = at - Date.now();
+    if (left > 0) await this.wait(left);
+  }
+
+  /** Lights the target with a warm glow, dimming the rest of the screen. */
+  async glow(target: Locator, { pad = 6, radius }: { pad?: number; radius?: number } = {}): Promise<void> {
+    await this.inView(target);
+    await target.waitFor({ state: 'visible', timeout: 15_000 });
+    const box = await target.boundingBox();
+    if (!box) throw new Error('The target has no box.');
+    const scale = await this.page.evaluate(() => {
+      const el = document.querySelector('.device');
+      return el ? el.getBoundingClientRect().width / (el as HTMLElement).offsetWidth : 1;
+    });
+    const r =
+      radius ??
+      (await target.evaluate((el) => Number.parseFloat(getComputedStyle(el).borderTopLeftRadius) || 12)) *
+        scale +
+        pad * scale;
+    const p = pad * scale;
+    await this.page.evaluate(
+      ([x, y, w, h, rr]) => {
+        window.stage.glow(x, y, w, h, rr);
+      },
+      [box.x - p, box.y - p, box.width + 2 * p, box.height + 2 * p, r] as const,
+    );
+  }
+
+  /**
+   * Touches nobody sees, every 2 s, on an element in the app while it's there: for a sheet that
+   * closes itself when left alone (the feel sheet) while the narration takes longer than a person
+   * would. `false` stops them.
+   */
+  async keepOpen(selector: string | false): Promise<void> {
+    await this.app.locator('body').evaluate((_, sel) => {
+      const w = window as unknown as { __keepOpen?: number };
+      clearInterval(w.__keepOpen);
+      if (sel) {
+        w.__keepOpen = window.setInterval(() => {
+          document.querySelector(sel)?.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+        }, 2000);
+      }
+    }, selector);
+  }
+
+  async unglow(): Promise<void> {
+    await this.page.evaluate(() => {
+      window.stage.unglow();
+    });
+  }
+
+  async subsTop(on: boolean): Promise<void> {
+    await this.page.evaluate((v) => {
+      window.stage.subsTop(v);
+    }, on);
+  }
+
+  async notify(title: string, body: string): Promise<void> {
+    await this.page.evaluate(
+      ([t, b]) => {
+        window.stage.notify(t, b);
+      },
+      [title, body] as const,
+    );
+  }
+
+  async unnotify(): Promise<void> {
+    await this.page.evaluate(() => {
+      window.stage.unnotify();
+    });
   }
 
   wait(ms: number): Promise<void> {
@@ -46,8 +137,13 @@ export class Director {
     await this.page.evaluate(() => window.stage.hideCaption());
   }
 
-  async card(brand: string, title: string, subtitle: string): Promise<void> {
-    await this.page.evaluate(([b, t, s]) => window.stage.card(b, t, s), [brand, title, subtitle] as const);
+  async card(brand: string, title: string, subtitle: string, credit = ''): Promise<void> {
+    await this.page.evaluate(([b, t, s, c]) => window.stage.card(b, t, s, c), [
+      brand,
+      title,
+      subtitle,
+      credit,
+    ] as const);
   }
 
   async uncard(): Promise<void> {
@@ -83,24 +179,29 @@ export class Director {
   }
 
   /** Glides the finger to the target without pressing. */
-  async point(target: Locator, dwell = 500): Promise<void> {
+  async point(target: Locator, dwell = 500, glide = 700): Promise<void> {
     await this.inView(target);
     const { x, y } = await this.centre(target);
     await this.page.evaluate(
-      ([px, py]) => {
-        window.stage.fingerTo(px, py);
+      ([px, py, ms]) => {
+        window.stage.fingerTo(px, py, ms);
       },
-      [x, y] as const,
+      [x, y, glide - 60] as const,
     );
-    await this.wait(700 + dwell);
+    await this.wait(glide + dwell);
   }
 
   /** Glides to the target, presses it and lets go, as a tap. */
   async tap(
     target: Locator,
-    { dwell = 250, after = 700 }: { dwell?: number; after?: number } = {},
+    {
+      dwell = 250,
+      after = 700,
+      through = false,
+      glide = 700,
+    }: { dwell?: number; after?: number; through?: boolean; glide?: number } = {},
   ): Promise<void> {
-    await this.point(target, dwell);
+    await this.point(target, dwell, glide);
     const { x, y } = await this.centre(target);
     await this.page.evaluate(
       ([px, py]) => {
@@ -109,7 +210,8 @@ export class Director {
       [x, y] as const,
     );
     await this.wait(110);
-    await target.click({ timeout: 10_000 });
+    // `through`: a tap on the dimmed page over the target, as a person closes a sheet.
+    await target.click({ timeout: 10_000, force: through });
     await this.page.evaluate(() => {
       window.stage.fingerUp();
     });
@@ -134,6 +236,8 @@ export class Director {
   async inView(target: Locator): Promise<void> {
     await target.waitFor({ state: 'attached', timeout: 15_000 });
     const moved = await target.evaluate((el) => {
+      // A sheet stays put over the page: scrolling would only move what's behind it.
+      if (el.closest('[role="dialog"]')) return false;
       const r = el.getBoundingClientRect();
       const h = window.innerHeight;
       if (r.top >= 70 && r.bottom <= h - 110) return false;

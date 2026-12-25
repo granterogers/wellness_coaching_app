@@ -11,11 +11,12 @@
  */
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { films, type Film, type Scene } from './films';
 import { Director } from './director';
-import { stageHtml } from './stage';
+import { STAGE_SIZE, stageHtml } from './stage';
+import { cues, type Word } from './narration.ts';
 
 /** The Python with numpy and piper-tts: the venv's the README sets up, or the system's. */
 const PYTHON = process.env.PYTHON ?? 'python3';
@@ -113,9 +114,27 @@ async function serve(): Promise<ChildProcess> {
   throw new Error('The preview server did not start (run pnpm build:e2e first).');
 }
 
+/** A line's words spread evenly over its narration, for a voice with no word timings (Piper). */
+function evenWords(text: string, seconds: number): Word[] {
+  const ws = text.split(/\s+/).filter(Boolean);
+  const total = ws.reduce((n, w) => n + w.length + 1, 0);
+  let t = 0;
+  return ws.map((w) => {
+    const d = (seconds * (w.length + 1)) / total;
+    const word = { text: w, start: t, end: t + d * 0.9 };
+    t += d;
+    return word;
+  });
+}
+
 type Frame = { t: number; file: string };
 
-async function record(page: Page, dir: string, run: (mark: (id: string) => void) => Promise<void>) {
+async function record(
+  page: Page,
+  dir: string,
+  size: { width: number; height: number },
+  run: (mark: (id: string) => void) => Promise<void>,
+) {
   const cdp = await page.context().newCDPSession(page);
   const frames: Frame[] = [];
   const marks: { id: string; t: number }[] = [];
@@ -131,8 +150,8 @@ async function record(page: Page, dir: string, run: (mark: (id: string) => void)
   await cdp.send('Page.startScreencast', {
     format: 'jpeg',
     quality: 92,
-    maxWidth: 1920,
-    maxHeight: 1080,
+    maxWidth: size.width,
+    maxHeight: size.height,
     everyNthFrame: 1,
   });
   const start = Date.now() / 1000;
@@ -252,19 +271,32 @@ async function main() {
   mkdirSync(join(work, 'frames'), { recursive: true });
   mkdirSync(join(work, 'voice'), { recursive: true });
 
+  // Word timings from `pnpm video:narrate`, when the narration came from a whole-script recording.
+  const timingsFile = join(OUT, 'voice', `${film.name}-${lang}`, 'timings.json');
+  const timings = existsSync(timingsFile)
+    ? (JSON.parse(readFileSync(timingsFile, 'utf8')) as Record<string, Word[]>)
+    : {};
   const lines = film.scenes.map((s) => {
     const file = narration(film, lang, s, join(work, 'voice'));
-    return { scene: s, file, seconds: file ? duration(file) : 0 };
+    const seconds = file ? duration(file) : 0;
+    const words = s.say ? (timings[s.id] ?? evenWords(s.say, seconds)) : [];
+    return { scene: s, file, seconds, words };
   });
+  const size = STAGE_SIZE[film.device];
 
   const server = await serve();
   let browser: Browser | undefined;
   try {
-    browser = await chromium.launch();
+    // Chromium's own fake microphone, so a voice note records as on a phone (nothing is uploaded:
+    // the demo data answers).
+    browser = await chromium.launch({
+      args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+    });
     const context = await browser.newContext({
-      viewport: { width: 1920, height: 1080 },
-      deviceScaleFactor: 2,
-      hasTouch: film.device === 'phone',
+      viewport: size,
+      // The portrait frame is drawn at its own size; the landscape ones at twice, then scaled down.
+      deviceScaleFactor: film.device === 'portrait' ? 1 : 2,
+      hasTouch: film.device !== 'desktop',
       serviceWorkers: 'block',
       locale: 'en-GB',
       timezoneId: 'Europe/London',
@@ -286,10 +318,19 @@ async function main() {
     await page.evaluate(() => document.fonts.ready);
     const director = new Director(page, ORIGIN);
 
-    const { frames, marks, start, end } = await record(page, join(work, 'frames'), async (mark) => {
-      for (const { scene, seconds } of lines) {
+    const { frames, marks, start, end } = await record(page, join(work, 'frames'), size, async (mark) => {
+      for (const { scene, seconds, words } of lines) {
         const began = Date.now();
         mark(scene.id);
+        director.beginScene(words, LEAD);
+        if (film.subtitles && words.length > 0) {
+          await page.evaluate(
+            ([c, lead]) => {
+              window.stage.subtitles(c, lead);
+            },
+            [cues(words), LEAD] as const,
+          );
+        }
         const speaking = (LEAD + seconds + TAIL) * 1000;
         try {
           await scene.act(director, { seconds });
@@ -309,7 +350,7 @@ async function main() {
     const placed = lines.flatMap((l) => {
       const m = marks.find((x) => x.id === l.scene.id);
       return l.file && m
-        ? [{ file: l.file, at: m.t - start + LEAD, seconds: l.seconds, text: l.scene.say ?? '' }]
+        ? [{ file: l.file, at: m.t - start + LEAD, seconds: l.seconds, words: l.words }]
         : [];
     });
     const video = join(work, 'video.mp4');
@@ -334,7 +375,15 @@ async function main() {
     ]);
     writeFileSync(
       join(OUT, `${film.name}-${lang}.vtt`),
-      vtt(placed.map((p) => ({ at: p.at, end: p.at + p.seconds, text: p.text }))),
+      vtt(
+        placed.flatMap((p) =>
+          cues(p.words, 42).map((c) => ({
+            at: p.at + c.start,
+            end: p.at + c.end,
+            text: c.words.map((w) => w.text).join(' '),
+          })),
+        ),
+      ),
     );
     rmSync(join(work, 'frames'), { recursive: true, force: true });
     console.log(`${file} (${seconds.toFixed(1)} s, ${String(frames.length)} frames)`);
