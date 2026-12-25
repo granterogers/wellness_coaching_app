@@ -30,8 +30,14 @@ requests]. A sole trader; no DPO is needed (no large-scale processing of special
 | On the client's devices: the app's cache of their data, unsent ticks, unsent voice recordings, settings flags            | Clients                                                                             | Working offline                         | Contract                                                                             | The same health data, on the client's own device                                                                                                                 | The browser's storage (IndexedDB, localStorage)                                                                               | Until the client signs out on that device or clears the browser. A deletion clears the device it's made on; other devices keep their copy until then                                                                                                                                                              |
 | Encrypted backups: the database nightly, voice notes weekly (from go-live; `docs/RESTORE.md`)                            | Everyone in the database                                                            | Recovery                                | Legitimate interests                                                                 | The same data, encrypted with age to a key only the coach holds                                                                                                  | GitHub Actions artifacts (USA); plaintext only on GitHub's runner while it's encrypted, or during the monthly drill (minutes) | 14 days. A voice note withdrawn or an account deleted lives on in the backups until they expire. A restore would undo deletions and withdrawals made since the backup, so every health-data consent is withdrawn after one and clients are asked to repeat any deletion (`docs/RESTORE.md`)                       |
 
+**App members** (DECISIONS 2026-12-24). A client who keeps the app after coaching, paying the coach
+for it, has an open link: the same data, purposes and lawful bases as a coached client (the contract
+is now for the app rather than coaching), and the coach keeps seeing what they log for as long as
+the health-data consent stands, which they can withdraw in Me at any time. The membership's start date
+is recorded on the link. Retention runs from when the membership ends, as from the end of coaching.
+
 **Retention.** A client's data goes when they delete their account (straight away, from the app), or
-automatically about 12 months after coaching ends: the daily job emails an export reminder, and
+automatically about 12 months after coaching (or app membership) ends: the daily job emails an export reminder, and
 deletes the account no sooner than 30 days after that email was accepted. A withdrawn invite goes 12
 months after it was sent, a deleted invite after a week, and a sign-in account that never got a
 profile after a week. Coaching that is still open (invited, active or paused) never expires, so the
@@ -64,7 +70,8 @@ day: two of the EDPB's criteria, and good practice for health data at any scale.
 **Nature.** Collected from the client in the app (and voice recordings), from Calendly bookings, and
 written by the coach. Kept in Supabase London. Reached by the client, and by their coach as
 `docs/ARCHITECTURE.md` (RLS model) sets out: health data only while the health-data consent stands;
-an ended client's data read-only until retention; invited and withdrawn people's profile and status
+an ended client's data read-only until retention (an app member's link is still open, so the same as a
+coached client's, consent included); invited and withdrawn people's profile and status
 only; sessions, programmes and the coach's own notes whatever the consent. Enforced in the database
 (row-level security, tested exhaustively: `supabase/tests/030_rls_fuzz.sql`). The coach signs in with a one-time code and an
 authenticator app (two factors); clients with a one-time code.
@@ -162,7 +169,11 @@ GitHub stores encrypted backups for 14 days. Each is bound by a data processing 
 approved transfer safeguards. Your health information is never in emails or bookings, and backups
 are encrypted with a key only I hold.
 
-**How long.** While our coaching lasts, and for about 12 months after it ends; you'll get an email at
+**If you keep the app after coaching.** As an app member, the app works as before and I can still
+see what you log while your consent for health information stands; you can withdraw it in Me at any
+time.
+
+**How long.** While our coaching (or your app membership) lasts, and for about 12 months after it ends; you'll get an email at
 least a month before I delete your data, so you can download a copy. Voice notes are deleted within a day
 if you withdraw consent for them (encrypted backups expire within 14 days). If you delete your account, it goes from the app straight away.
 Copies elsewhere follow their own timetable: encrypted backups expire within 14 days, Resend keeps
@@ -209,7 +220,11 @@ copias de seguridad cifradas durante 14 días. Todos están sujetos a un acuerdo
 datos y a garantías de transferencia aprobadas. Tu información de salud nunca va en los correos ni
 en las reservas, y las copias se cifran con una clave que solo tengo yo.
 
-**Cuánto tiempo.** Mientras dure nuestro acompañamiento y unos 12 meses después de que termine; te
+**Si conservas la app después del acompañamiento.** Como miembro de la app, todo funciona igual y
+puedo seguir viendo lo que registras mientras mantengas tu consentimiento para la información de
+salud; puedes retirarlo en Yo cuando quieras.
+
+**Cuánto tiempo.** Mientras dure nuestro acompañamiento (o tu membresía de la app) y unos 12 meses después de que termine; te
 llegará un correo al menos un mes antes de borrar tus datos, para que puedas descargar una copia. Si
 retiras el consentimiento para las notas de voz, se borran en un día (las copias de seguridad
 cifradas caducan en 14 días). Si borras tu cuenta,

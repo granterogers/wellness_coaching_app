@@ -694,6 +694,13 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Release 1.0.4's staging deploy failed one smoke check ("the shell served is the one just
       built") though the wait before the checks had just seen it: Pages answered with either
       deployment for a moment. The wait now needs the new shell three times in a row, 5 s apart
+- [x] Coaching ended → the client app shows a farewell (Download my data, Delete my account, Sign
+      out) instead of the tabs (coach's decision 2026-12-24; `e2e/coaching-ended.spec.ts`)
+- [x] App members: the coach marks a client App member (keeps the app, listed apart, out of Needs
+      attention); payment outside the app for now (DECISIONS 2026-12-24)
+- [x] Polish round after 1.1.0 (DECISIONS 2026-12-24): client copy and spacing, coach client
+      page balance, dark segmented wells, roster scroll shade, 44 px links.
+- [x] Programme editor: a programme with one practice shows no Up/Down buttons.
 - [ ] Watch: `join-auth.spec.ts:285` (WebKit) and `programme.spec.ts:753` (Pixel 7), each failed once
       on release 1.0.2's run
 - [x] `points.spec.ts:195` (WebKit, no "+20" after the second tick; 1.0.3's run and PR #132): a real
@@ -732,8 +739,18 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       language only (22023); consistency and the roster leave supplement ticks out through
       `app.is_supplement_item`, whatever the reader sees. pgTAP `057_supplement_amounts.sql` (41); one
       line of 056 now passes both amounts (`docs/TEST_CHANGES.md`).
-- [ ] Coach decisions on supplements: "every n days" (none in the cadence model: daily, weekdays or
-      chosen days for now); whether the daily reminder should name supplements (not yet: no health
+- [x] Coach decided (2026-12-24): supplements need no "every n days".
+- [x] Guide films (branch `claude/videos`, DECISIONS 2026-12-25): `pnpm video client|coach` records
+      the built app on a branded stage with demo data, a free Piper voice per scene (replaceable by
+      the coach's own recordings, `scripts/video/README.md`) and original music; 1920 × 1080 MP4s in
+      `artifacts/video/` (not in git), sent to the coach.
+- [x] AI voice-overs (branch `claude/gemini-voice`, DECISIONS 2026-12-25): `voice` workflow
+      (manual, GitHub-hosted) speaks a script from `scripts/voice/scripts.json` with Gemini TTS on
+      the free tier, labelled "Voice: AI"; 43 tests with a fake Google. Waiting on the coach's
+      `GEMINI_VOICE_KEY` secret.
+- [ ] Client film v2 (coach's feedback 2026-12-25): portrait, full-screen phone, subtitles, a glow
+      on each part as it's named, a practice's guide and voice notes; render once the AI voice is in.
+- [ ] Coach decisions on supplements: whether the daily reminder should name supplements (not yet: no health
       details in a notification); the Spanish safety line's "embarazada".
 
 ## CI notes

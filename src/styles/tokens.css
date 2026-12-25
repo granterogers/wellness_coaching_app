@@ -50,6 +50,7 @@
   --color-surface-edge: #cdd2c2b3; /* the hairline round a flat surface (rule at 70%) */
   --color-glass-snackbar: #22302ae6; /* night at 90% */
   --color-sheen: #fdfdfb; /* highlight mixed into fills and card tops */
+  --color-scroll-shade: #1f2a2424; /* the shade at the edge of a table that scrolls sideways */
   /* The ambient light behind every screen: saffron and sage, faint enough that muted text and
      control outlines keep their contrast where both overlap at full strength. */
   --color-glow-1: #e3a63e1a;
@@ -185,6 +186,7 @@
   --orbit-point: 3px;
   --orbit-day: 184px;
   --orbit-week: 288px;
+  --week-col-narrow: 28px; /* the same, on phones under 416 px wide */
   --week-col: 32px; /* one day in the Week grid (7 fit beside a title on a 320 px phone) */
   --week-mark: 12px;
   --week-mark-inner: 6px;
@@ -297,6 +299,8 @@
   --tab-pill-h: 32px;
   /* At most a third of a short phone's height, so the sign-in form is in view without a scroll. */
   --hero-orbit: min(280px, 36svh);
+  --ended-hero: min(200px, 26svh); /* the logo in its light, at the top of the farewell */
+  --ended-mark: calc(var(--ended-hero) * 0.51); /* the logo in it, as at sign-in */
   --hero-mark: calc(var(--hero-orbit) * 0.51); /* the logo at the centre of the sign-in and onboarding hero */
   --glow-orbit-size: 150%;
   --glow-orbit-max: 1.6; /* times the ring */
@@ -384,6 +388,7 @@
     --color-surface-edge: #efe8d814;
     --color-glass-snackbar: #2e3732eb;
     --color-sheen: #efe8d8;
+    --color-scroll-shade: #0a0d0b99;
     --sheen-point: 6%;
     --color-glow-1: #e2b65c12;
     --color-glow-2: #5e9a7218;
@@ -443,6 +448,7 @@
   --color-surface-edge: #efe8d814;
   --color-glass-snackbar: #2e3732eb;
   --color-sheen: #efe8d8;
+  --color-scroll-shade: #0a0d0b99;
   --sheen-point: 6%;
   --color-glow-1: #e2b65c12;
   --color-glow-2: #5e9a7218;

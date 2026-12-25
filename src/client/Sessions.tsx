@@ -255,7 +255,7 @@ function SessionList({
             </time>
             <span className="sessions-item-time">
               {s.status === 'cancelled'
-                ? t('sessions.withStatus', { first: t('sessions.status.cancelled'), second: when.times(s) })
+                ? t('sessions.withStatus', { first: when.times(s), second: t('sessions.status.cancelled') })
                 : s.status === 'completed'
                   ? t('sessions.withStatus', { first: when.times(s), second: t('sessions.status.completed') })
                   : when.times(s)}

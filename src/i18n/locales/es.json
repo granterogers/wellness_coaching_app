@@ -16,7 +16,7 @@
       "afternoon": "Buenas tardes, {{name}}",
       "evening": "Buenas noches, {{name}}"
     },
-    "dayShort": "DÍA {{day}} · {{total}}",
+    "dayShort": "DÍA {{day}} DE {{total}}",
     "dayLong": "Día {{day}} de {{total}}",
     "timeOfDay": {
       "morning": "Mañana",
@@ -450,6 +450,16 @@
       "taken": "Tomado",
       "open": "Sin marcar",
       "ahead": "Por llegar"
+    }
+  },
+  "ended": {
+    "ended": {
+      "title": "Tu coaching ha terminado",
+      "body": "Gracias por todo lo que has practicado. Si algún día quieres retomarlo, a Grant le encantará saber de ti. Tu historial sigue siendo tuyo: descárgalo aquí abajo o elimina tu cuenta. Si no, lo guardamos 12 meses después de que termine tu coaching y te escribiremos antes de borrarlo."
+    },
+    "withdrawn": {
+      "title": "Esta invitación ya no está abierta",
+      "body": "Si no te lo esperabas, avísale a Grant. Aún puedes descargar tus datos o eliminar tu cuenta aquí abajo."
     }
   }
 }

@@ -87,6 +87,10 @@ src/
   link, so an ending can't slip past it); a deleted link's sessions leave that coach's sight for
   good (`link_deleted_at`). One private note per session (`session_notes`), coach only, like
   `coach_notes`, and gone with the link.
+- App members (DECISIONS 2026-12-24): an active or paused link can carry `member_since`, set or
+  cleared only by its coach at AAL2 through `set_app_member` (locks the link row first). The link
+  stays open, so every rule above holds as it is; the roster lists members apart, with no flag but
+  unheard voice notes. Ending the link ends membership (the date stays on the ended link).
 - Link lifecycle: invited → active (the client's first sign-in, `activate_my_membership`) ⇄ paused
   → ended; invited → withdrawn (coach). Dates follow the status (constraints): invites carry none,
   accepted links a local start date, only ended links an end date. `set_client_status` locks the
@@ -111,4 +115,7 @@ src/
 - Withdrawn health-data consent hides the client's data from coach views and pauses logging.
 - Clients write health data (consent grants, screenings, and every later client-written health
   table and storage policy) only while coaching is open: `app.i_am_linked()` (invited, active or
-  paused). Ended clients are read-only.
+  paused). Ended clients are read-only. In the app, a client with no open link and an ended link
+  (or only a withdrawn invite) sees a farewell in place of the tabs, keeping Download my data, Delete
+  my account and Sign out (`src/shared/coaching.ts`, `src/client/CoachingEnded.tsx`; DECISIONS
+  2026-12-24). Their data stays readable to them through RLS, for the export.

@@ -1912,3 +1912,122 @@ project's address answers with either deployment. The wait now needs the new she
 row, 5 s apart (`waitForShell`, about 10 s more per deploy), and its failure says whether the shell
 was never served or never settled. If it happens again, raise the count rather than retry the checks:
 each check runs once.
+
+## 2026-12-24: A client whose coaching has ended no longer uses the app
+
+The coach's decision: a client who stops loses access. Once none of a client's links is open
+(invited, active or paused) and one has ended, or the only one is a withdrawn invite, the client app
+shows a farewell instead of Today, Week, Sessions and Me, whatever address is opened. It keeps
+**Download my data** and **Delete my account** (UK GDPR: access and erasure stay self-serve) and
+**Sign out**. Coaching that is still open with another coach keeps the app. The state is read from
+the client's own `coach_clients` rows (`src/shared/coaching.ts`) and cached with the rest of the
+client's data, so the farewell shows offline too, and coaching that opens again (a re-sent invite)
+shows the app at the next refetch. While the saved answer is read back from the device, or the
+first request is out, the shell and onboarding wait for it, at most 2 seconds (the request itself is
+cut off at 2 seconds and not retried at once), so for an answer within that time the app or the
+welcome steps don't show first. With no link, an error, a slow answer or offline with nothing saved,
+the app is shown as before (a slow answer that says ended then swaps it for the farewell): the
+database already refuses anything new. The farewell opens on the logo in its light, Download my data
+is its one primary button, and it says the history is kept 12 months after coaching ends, with an
+email before it goes. Nothing changes in the database: RLS still lets the client
+read their own rows, which the export needs.
+
+## 2026-12-24: App members keep the app after coaching
+
+The coach's idea: a client who finds the app useful can keep it after coaching, paying a monthly fee.
+For now the coach marks them **App member** on the client's page (Coaching → Make app member) and
+takes payment outside the app; card payments in the app (Stripe: no monthly charge, a fee on each
+payment) wait for the coach to ask, as anything that handles money does.
+
+A member's link stays open (active or paused, `coach_clients.member_since` set), so nothing about
+what the client or the coach may read or write changes: the client keeps ticking, logging, points and
+reminders; the coach keeps the programme and reads with consent (the privacy notice says so, PRIVACY §1 and
+§5). Only the coach's view changes: the
+roster lists members under App members, out of Needs attention, with no flag but a voice note waiting
+to be heard. The client page offers it from active coaching (the coach resumes a paused link first; the RPC also
+accepts a paused one, which then shows as a member). Back to coaching clears it; ending the link ends membership (the client then sees the
+farewell, and retention runs from the end). A column rather than a new status, so every rule and
+test about open links holds as it is; `set_app_member` takes the link's lock first, as
+`set_client_status` does, and is fuzzed in 030 with the other write RPCs.
+
+## 2026-12-24: Polish round after 1.1.0
+
+A design-critic sweep of every screen (both themes, both languages, 320 to 1440 wide) found no ban
+broken; this round takes its most visible fixes. Client: Today's day line reads "DAY 3 OF 90"; an
+empty day shows its own ring only (no second drawing under it); a session's status follows its time;
+Sessions' headings match Me's; on a wide screen the ambient light sits on the centred column's
+corners; the farewell's heading shows no focus box and its Sign out lines up with the column; on the
+tightest phones the Week grid's day columns narrow (`--week-col-narrow`) and practice cards give
+their detail line room. Coach: a client's page puts what the client sent under their charts, so the
+two columns end near each other, with even gaps; the Coaching choices stack in a column; segmented
+controls keep their well on dark panels; a roster wider than a phone shows a soft shade at its right
+edge until scrolled to the end; figures use the table's face with even digits (Plex Mono stays for
+the 12 px labels); back links, roster names and the nav's links reach 44 px; the
+programme's status line sits beside its title on a wide screen; the roster's practice column reads
+"Practice". The library keeps its reserved notice line, so a notice arriving moves nothing.
+
+## 2026-12-24: The full lane's WebKit e2e job gets 20 minutes
+
+The WebKit e2e job ran all 419 tests in 14 of its 15 minutes and was cut off while finishing (all
+passed). Two shards were tried first: each half took 7 to 9 minutes, but the second half failed the
+same points test twice on CI ("leaving Today before a card shows", the Week tab not opening under a
+paused clock) while it passed locally as a shard and 24 of 24 times repeated. Until that is
+understood the job stays whole, with a 20-minute limit; the full lane's wall clock is then about 15
+minutes rather than under it.
+
+## 2026-12-25: Guide films, rendered from the real app
+
+The coach asked for instructional films for clients and for themself, with a voice, soft music and
+animation, and a voice they can later replace with their own. `scripts/video/` renders them from
+the app built for tests (`pnpm build:e2e`): Playwright drives it on a 1920 × 1080 stage (a phone for
+the client, a browser window for the coach) with every back-end call answered by demo data
+(fictional people; nothing from staging or production), records it with Chromium's screencast at
+twice the pixel density, and ffmpeg composes it. Each scene lasts as long as its narration, so a
+recording in the coach's voice, dropped in `artifacts/video/voice/<film>-<lang>/<scene>.m4a`, replaces
+the computer voice with no editing.
+
+All free: the voice is Piper (piper-tts, GPL-3.0, used as a tool only: none of it ships in the app or the films; the "Cori" voice, trained on a public-domain LibriVox reading),
+run offline; the music is composed by `music.py` each time (numpy), so no licence is needed. Motion
+artifacts were considered and not used: they can't carry a narration track the coach can swap.
+The rendered films stay out of git (`artifacts/`); a release that changes a screen they show means
+re-rendering them.
+
+## 2026-12-25: AI voice-overs from Gemini text-to-speech, on the free tier
+
+The coach chose Google's Gemini text-to-speech for the films' narration: `scripts/voice/`
+and the hand-started `voice` workflow (GitHub-hosted), which speaks one script from
+`scripts/voice/scripts.json` per run through the Interactions API
+(`v1beta/interactions`, `gemini-3.8-flash-tts`, voice Sulafat) and keeps the WAV as an artifact
+labelled "Voice: AI" (in a `VOICE-AI.txt` beside it and in the WAV's comment field).
+
+Checked on 2026-12-25 against Google's docs (now under aistudio.google.com/docs):
+
+- **Cost.** Both TTS models are "free of charge" on the free tier. The API is a paid service only
+  through a project with an active billing account, so the key comes from an AI Studio project with
+  none; the coach adds it as the `GEMINI_VOICE_KEY` secret. Keys carry their project's tier; limits
+  are per project.
+- **Limits.** The docs' table doesn't list the TTS models; the coach saw 10 requests a day, and
+  forum reports agree. Daily limits reset at midnight Pacific time. On a 429 the run waits a minute
+  (or the delay Google names) and retries at most twice; once the main model's daily limit is used
+  up it moves to `gemini-3.8-flash-lite-tts` (its own limit), then stops. Google's 429 bodies aren't
+  documented in detail, so "daily" is read from the quota id or message, and a rate limit that
+  outlasts its retries is treated as the day's limit.
+- **Terms.** 18 and over, professional use; Google claims no ownership of the output. On unpaid
+  services Google may use what is sent to improve its products, with human review, and asks for
+  nothing sensitive, confidential or personal (for users in the UK, its paid-service data terms
+  apply to unpaid quota too). So only public text is sent: scripts live in this public repository
+  and the parser refuses email addresses, web addresses and long numbers. The UK rule limiting the
+  EEA, Switzerland and the UK to paid services covers making API clients available to users; here
+  only the coach's workflow calls the API, never the app.
+- **Request.** A whole script in one request, `<short pause>` / `<long pause>` between lines (the
+  documented tags), the style in a `speech_metadata` annotation. By default the whole script is one text item, as in Google's example, with the
+  notes listed in order after the style; one text item per line, each with its own style, is an
+  option (`turns`, or `auto` to fall back), not in Google's docs, so it is tried by ear first. The reply's audio is a WAV (24 kHz, 16-bit, mono) in
+  `steps[].content[]`; the WAV is rebuilt with the label, so a header is never doubled, and raw PCM
+  is wrapped. The model has been reported adding speech of its own after the text, so a run warns
+  when the audio is much longer than its words need.
+
+The client guide's script was rewritten with the coach's feedback the same day: the client is the
+hero, the coach is named once at the start, and it speaks to what the app helps with (keeping the
+habit, checking in on feelings, accountability through ticks, streaks and reminders, sessions), and
+shows a practice's guide and voice notes. The coach guide keeps the lines of the current film.

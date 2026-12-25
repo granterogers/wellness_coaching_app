@@ -345,3 +345,52 @@ describe('roster properties', () => {
     );
   });
 });
+
+describe('app members (DECISIONS 2026-12-24)', () => {
+  it('lists members apart from the clients being coached, a voice note first, then by name', () => {
+    const roster = buildRoster(
+      [
+        row({ client_id: 'a', full_name: 'Ana' }),
+        row({ client_id: 'm1', full_name: 'Zoe', member_since: '2026-12-01' }),
+        row({ client_id: 'm2', full_name: 'Bea', member_since: '2026-12-10', status: 'paused' }),
+        row({ client_id: 'm3', full_name: 'Yan', member_since: '2026-12-10', unheard_voice_notes: 1 }),
+        row({ client_id: 'e', full_name: 'Eve', member_since: '2026-10-01', status: 'ended' }),
+      ],
+      NOW,
+    );
+    expect(roster.current.map((e) => e.id)).toEqual(['a']);
+    expect(roster.members.map((e) => e.id)).toEqual(['m3', 'm2', 'm1']);
+    expect(roster.past.map((e) => e.id)).toEqual(['e']);
+  });
+
+  it('puts every row in exactly one list, withdrawn invites in none (property)', () => {
+    const statuses: LinkStatus[] = ['invited', 'active', 'paused', 'ended', 'withdrawn'];
+    fc.assert(
+      fc.property(
+        fc.array(fc.record({ status: fc.constantFrom(...statuses), member: fc.boolean() }), {
+          maxLength: 12,
+        }),
+        (picks) => {
+          const rows = picks.map((p, i) =>
+            row({
+              client_id: `c${String(i)}`,
+              status: p.status,
+              member_since:
+                p.member && p.status !== 'invited' && p.status !== 'withdrawn' ? '2026-12-01' : null,
+            }),
+          );
+          const r = buildRoster(rows, NOW);
+          const ids = [...r.current, ...r.members, ...r.past].map((e) => e.id).sort();
+          expect(ids).toEqual(
+            rows
+              .filter((x) => x.status !== 'withdrawn')
+              .map((x) => x.client_id)
+              .sort(),
+          );
+          for (const e of r.members)
+            expect(e.summary.status === 'active' || e.summary.status === 'paused').toBe(true);
+        },
+      ),
+    );
+  });
+});

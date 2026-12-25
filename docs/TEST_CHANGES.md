@@ -474,3 +474,31 @@ false })` gives a client who hasn't been through it. No test or assertion change
 - 2026-12-24 · `src/coach/roster/roster.test.ts`: the import line now also imports
   `PULSE_MAX_WAIT_MS`, for the new test that a burst of pulses that never settles still refetches.
   No test or assertion changed.
+- 2026-12-24 · `supabase/tests/030_rls_fuzz.sql`: app membership (DECISIONS 2026-12-24) joins the
+  fuzzed write RPCs. `set_app_member` is added to the RPC list, to `rpc_write` and `rpc_may` (only
+  the coach of an active or paused link, at AAL2) and to the rounds, and the comment above `rpc_may`
+  names it. Nothing is removed or loosened; the edited lines only add the new RPC.
+- 2026-12-24 · `e2e/client-detail.spec.ts` (`routeStatus`): the link read back after a lost answer
+  now asks for `status,member_since`, so the helper answers any read-back whose `select` starts with
+  `status` (it matched `status` exactly, so the read-back fell through to an empty answer and the
+  lost-answer test passed only through the refetch), returns the membership with it, and answers
+  `set_app_member` from the same list of answers. Its summary carries `member_since`. No assertion is
+  removed or loosened; the lost-answer test now exercises the read-back again.
+- 2026-12-24 · `supabase/tests/030_rls_fuzz.sql`: Priya and paused Lucía are app members in the
+  fixtures (so every oracle runs over member links), and `set_app_member(..., false)` joins the write
+  rounds as `unmember`, with the same oracle.
+- 2026-12-24 · `e2e/today.spec.ts` ("DAY 3 · 90" → "DAY 3 OF 90") and `e2e/sessions.spec.ts`
+  ("Cancelled · 10:00–10:50" → "10:00–10:50 · Cancelled"): polish round. Today's day line now says
+  what the second number is, and a session's status always follows its time, as "Done" already did.
+  Same assertions on the new wording; nothing removed or loosened. The two day-line lookups in
+  today.spec.ts are now `exact` (case-sensitive), since the shown line and the spoken one differ only
+  in case and a loose lookup finds both.
+- 2026-12-24 · `e2e/invite.spec.ts`: three tests now wait for the coach home's first load (the
+  roster's "Invite your first client below.") before typing, as the first test already waits for its
+  heading. On a loaded WebKit (CI, and locally with 8 workers: 1 in 24 on main, 3 in 24 on the polish
+  branch) a name typed in the same instant the form first appeared was lost, so the invite went out
+  without a name and the expected message never came. Lines added only; no assertion removed or
+  loosened. With the wait: 48 of 48.
+- 2026-12-24 · `e2e/programme.spec.ts` ("shows the live programme…"): two lines added, checking that a
+  programme with one practice (the Spring draft) shows no Up or Down buttons but still its Edit.
+  Nothing removed or loosened.

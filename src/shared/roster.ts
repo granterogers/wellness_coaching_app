@@ -51,8 +51,10 @@ export interface RosterEntry {
 export type RosterRow = SummaryRow;
 
 export interface Roster {
-  /** Invited, active and paused clients, most urgent first. */
+  /** Invited, active and paused clients being coached, most urgent first. */
   current: RosterEntry[];
+  /** App members (open links, not coached), most urgent first (only a voice note flags them). */
+  members: RosterEntry[];
   /** Ended links, by name. Withdrawn invites are not clients and don't appear. */
   past: RosterEntry[];
 }
@@ -106,19 +108,19 @@ function entry(row: RosterRow, now: Date): RosterEntry {
 /**
  * The coach's roster from the view's rows: flags worked out, sorted (most urgent flag, then more
  * flags, then name in the UI's language, then id, so live refetches never shuffle equal rows),
- * past clients apart.
+ * app members and past clients apart.
  */
 export function buildRoster(rows: readonly RosterRow[], now: Date, locale = 'en'): Roster {
   const collator = new Intl.Collator(locale);
   const byName = (a: RosterEntry, b: RosterEntry) =>
     collator.compare(a.name ?? '', b.name ?? '') || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   const entries = rows.filter((r) => r.status !== 'withdrawn').map((r) => entry(r, now));
+  const urgent = (a: RosterEntry, b: RosterEntry) =>
+    compareByFlags({ flags: a.flags, name: '' }, { flags: b.flags, name: '' }) || byName(a, b);
+  const open = entries.filter((e) => e.summary.status !== 'ended');
   return {
-    current: entries
-      .filter((e) => e.summary.status !== 'ended')
-      .sort(
-        (a, b) => compareByFlags({ flags: a.flags, name: '' }, { flags: b.flags, name: '' }) || byName(a, b),
-      ),
+    current: open.filter((e) => e.summary.member !== true).sort(urgent),
+    members: open.filter((e) => e.summary.member === true).sort(urgent),
     past: entries.filter((e) => e.summary.status === 'ended').sort(byName),
   };
 }

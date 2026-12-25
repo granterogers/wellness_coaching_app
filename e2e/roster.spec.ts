@@ -247,6 +247,30 @@ test.describe('roster', () => {
     await noSeriousAxeViolations(page);
   });
 
+  test('app members are listed apart, out of Needs attention (DECISIONS 2026-12-24)', async ({ page }) => {
+    const quiet = days(() => ({ done: 0, mood_count: 0, mood_sum: 0 }));
+    await openRoster(page, () => [
+      ...ROWS,
+      {
+        ...base,
+        client_id: 'zoe',
+        full_name: 'Zoe Hart',
+        member_since: localDate(-20),
+        days: quiet,
+        last_active_at: null,
+      },
+      { ...base, client_id: 'yan', full_name: 'Yan Li', member_since: localDate(-5), unheard_voice_notes: 1 },
+    ]);
+    await expect(clientNames(page)).toHaveText(CURRENT);
+    await expect(page.getByRole('heading', { level: 2, name: 'App members' })).toBeVisible();
+    const members = page.getByRole('table', { name: 'Clients who keep the app without coaching' });
+    // A voice note waiting is the only thing that asks for the coach, so Yan comes first.
+    await expect(members.getByRole('rowheader')).toHaveText([/Yan Li/, /Zoe Hart/]);
+    await expect(row(page, 'Zoe Hart').locator('.roster-flag')).toHaveCount(0);
+    await expect(row(page, 'Yan Li').locator('td').last()).toHaveText('1');
+    await noSeriousAxeViolations(page);
+  });
+
   test('a pulse on the coach’s private channel refetches the roster @core', async ({ page }) => {
     let rows = ROWS;
     const { asked, realtime } = await openRoster(page, () => rows);
@@ -396,6 +420,31 @@ test.describe('roster', () => {
     await expect(clientNames(page)).toHaveCount(CURRENT.length);
     await expect(page.getByRole('region', { name: CAPTION })).toHaveCount(0);
     await expect(page.locator('.roster-scroll[tabindex]')).toHaveCount(0);
+  });
+
+  test('a roster wider than the phone is marked for its edge shade; one that fits is not', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openRoster(page);
+    await expect(page.getByRole('region', { name: CAPTION })).toHaveAttribute('data-overflows', 'true');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(page.locator('.roster-scroll[data-overflows]')).toHaveCount(0);
+  });
+
+  test('on a phone, client names and the coach’s links are a comfortable tap size', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openRoster(page);
+    await expect(clientNames(page)).toHaveCount(CURRENT.length);
+    const links = [
+      row(page, 'Ana Ruiz').getByRole('link', { name: 'Ana Ruiz' }),
+      ...(await page.getByRole('navigation').getByRole('link').all()),
+    ];
+    for (const link of links) {
+      const box = await link.boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+      expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
+    }
   });
 
   test('no clients yet: a calm empty state', async ({ page }) => {

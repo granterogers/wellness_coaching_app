@@ -10,6 +10,7 @@ import { FlagList, LastActive, Programme, formatMood } from '../roster/Roster';
 import { dayFormat } from './ClientDetail';
 import { HealthSection } from './HealthSection';
 import { ClientNotFound, useClientDetail, type ClientDetailData } from './data';
+import { manageState } from './manage';
 import { useCoachNotes } from './notes';
 
 /** The coach's own notes the brief carries, newest first. */
@@ -104,7 +105,7 @@ function Brief({ data, clientId }: { data: ClientDetailData; clientId: string })
         <dl className="client-dl">
           <div>
             <dt>{t('coach.client.status')}</dt>
-            <dd>{t(`coach.roster.status.${summary.status}`)}</dd>
+            <dd>{t(`coach.roster.status.${manageState(summary.status, summary.member === true)}`)}</dd>
           </div>
           <div>
             <dt>{t('coach.roster.colProgramme')}</dt>

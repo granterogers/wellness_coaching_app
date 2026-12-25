@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.1.1](https://github.com/granterogers/wellness_coaching_app/compare/v1.1.0...v1.1.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **coach:** a programme with one practice shows no Up or Down buttons ([#141](https://github.com/granterogers/wellness_coaching_app/issues/141)) ([a4fea6f](https://github.com/granterogers/wellness_coaching_app/commit/a4fea6f6d135220dab539a02ac68a43b6d0ec901))
+
+## [1.1.0](https://github.com/granterogers/wellness_coaching_app/compare/v1.0.4...v1.1.0) (2026-12-24)
+
+
+### Features
+
+* app members keep the app after coaching, listed apart from the coach’s clients ([#139](https://github.com/granterogers/wellness_coaching_app/issues/139)) ([ba13d23](https://github.com/granterogers/wellness_coaching_app/commit/ba13d236321330fc8a668cce7a5b69f2fbb41c05))
+* **client:** a client whose coaching has ended sees a farewell, not the app ([#138](https://github.com/granterogers/wellness_coaching_app/issues/138)) ([8207ca0](https://github.com/granterogers/wellness_coaching_app/commit/8207ca02b76d69535dd07383662ef25a82d55add))
+
+
+### Bug Fixes
+
+* **deploy:** wait for the new shell to settle before the smoke checks ([#136](https://github.com/granterogers/wellness_coaching_app/issues/136)) ([e9db43c](https://github.com/granterogers/wellness_coaching_app/commit/e9db43c213aa49f0b19f36c44501691ee1b1298e))
+
 ## [1.0.4](https://github.com/granterogers/wellness_coaching_app/compare/v1.0.3...v1.0.4) (2026-12-24)
 
 

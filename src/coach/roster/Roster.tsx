@@ -44,13 +44,19 @@ export function RosterPanel({ labelledBy }: { labelledBy: string }) {
         onRetry={() => void roster.refetch()}
       />
     );
-  else if (roster.data.current.length + roster.data.past.length === 0)
+  else if (roster.data.current.length + roster.data.members.length + roster.data.past.length === 0)
     body = <EmptyState title={t('coach.roster.emptyTitle')} body={t('coach.roster.emptyBody')} />;
   else
     body = (
       <>
         {offline && <OfflineBadge label={t('coach.roster.offlineTitle')} />}
         <RosterTable entries={roster.data.current} caption={t('coach.roster.caption')} />
+        {roster.data.members.length > 0 && (
+          <>
+            <h2 className="roster-subtitle">{t('coach.roster.members')}</h2>
+            <RosterTable entries={roster.data.members} caption={t('coach.roster.membersCaption')} />
+          </>
+        )}
         {roster.data.past.length > 0 && (
           <>
             <h2 className="roster-subtitle">{t('coach.roster.past')}</h2>
@@ -86,7 +92,7 @@ function RosterTable({ entries, caption }: { entries: readonly RosterEntry[]; ca
   // and then it is a named region; otherwise the table's own caption names it once.
   const scroller = overflows ? { role: 'region', 'aria-label': caption, tabIndex: 0 } : {};
   return (
-    <div ref={ref} className="roster-scroll" {...scroller}>
+    <div ref={ref} className="roster-scroll" data-overflows={overflows || undefined} {...scroller}>
       <table className="roster-table">
         <caption className="sr-only">{caption}</caption>
         <thead>
@@ -119,7 +125,9 @@ function Row({ entry: e, next }: { entry: RosterEntry; next: ReactNode }) {
   const status = e.summary.status;
   const coached = status === 'active' || status === 'paused' || status === 'ended';
   // The status shows unless it is the usual one, or a flag already says it.
-  const showStatus = status !== 'active' && !(status === 'invited' && e.flags.includes('invite'));
+  // A member's table already says what they are (a paused member is still a member).
+  const showStatus =
+    e.summary.member !== true && status !== 'active' && !(status === 'invited' && e.flags.includes('invite'));
   const totals = sparkTotals(e.spark);
   const dayName = (d: SparkDay) =>
     new Intl.DateTimeFormat(locale, {

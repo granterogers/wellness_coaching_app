@@ -16,7 +16,7 @@
       "afternoon": "Good afternoon, {{name}}",
       "evening": "Good evening, {{name}}"
     },
-    "dayShort": "DAY {{day}} · {{total}}",
+    "dayShort": "DAY {{day}} OF {{total}}",
     "dayLong": "Day {{day}} of {{total}}",
     "timeOfDay": {
       "morning": "Morning",
@@ -450,6 +450,16 @@
       "taken": "Taken",
       "open": "Not ticked",
       "ahead": "Still to come"
+    }
+  },
+  "ended": {
+    "ended": {
+      "title": "Your coaching has ended",
+      "body": "Thank you for all the practice you put in. If you’d ever like to pick it up again, Grant would love to hear from you. Your history is still yours: download it below, or delete your account. Otherwise it’s kept for 12 months after your coaching ends, and we’ll email you before it goes."
+    },
+    "withdrawn": {
+      "title": "This invitation is no longer open",
+      "body": "If that’s a surprise, let Grant know. You can still download your data, or delete your account, below."
     }
   }
 }

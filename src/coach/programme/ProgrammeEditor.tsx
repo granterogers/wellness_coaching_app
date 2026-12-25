@@ -84,7 +84,9 @@ export function ProgrammeEditor() {
   useEffect(() => {
     targets.flush();
   });
-  const entry = roster.data && [...roster.data.current, ...roster.data.past].find((e) => e.id === clientId);
+  const entry =
+    roster.data &&
+    [...roster.data.current, ...roster.data.members, ...roster.data.past].find((e) => e.id === clientId);
   const queries = [roster, programmes, practices];
   const pending = queries.some((q) => q.isPending);
   // Only a first load that failed: a refresh that fails keeps what is on the page (an open form
@@ -659,28 +661,33 @@ function ItemRowView({
         </span>
         {ctx.editable && mode === 'view' && (
           <span className="programme-item-actions">
-            <Button
-              ref={ref(`${item.id}:up`)}
-              variant="quiet"
-              disabled={index === 0}
-              aria-label={t('coach.programme.moveUp', { title })}
-              onClick={() => {
-                onMove(index - 1, `${item.id}:up`);
-              }}
-            >
-              {t('coach.programme.up')}
-            </Button>
-            <Button
-              ref={ref(`${item.id}:down`)}
-              variant="quiet"
-              disabled={index === count - 1}
-              aria-label={t('coach.programme.moveDown', { title })}
-              onClick={() => {
-                onMove(index + 1, `${item.id}:down`);
-              }}
-            >
-              {t('coach.programme.down')}
-            </Button>
+            {/* With one practice there is nothing to reorder: no buttons that can never be used. */}
+            {count > 1 && (
+              <>
+                <Button
+                  ref={ref(`${item.id}:up`)}
+                  variant="quiet"
+                  disabled={index === 0}
+                  aria-label={t('coach.programme.moveUp', { title })}
+                  onClick={() => {
+                    onMove(index - 1, `${item.id}:up`);
+                  }}
+                >
+                  {t('coach.programme.up')}
+                </Button>
+                <Button
+                  ref={ref(`${item.id}:down`)}
+                  variant="quiet"
+                  disabled={index === count - 1}
+                  aria-label={t('coach.programme.moveDown', { title })}
+                  onClick={() => {
+                    onMove(index + 1, `${item.id}:down`);
+                  }}
+                >
+                  {t('coach.programme.down')}
+                </Button>
+              </>
+            )}
             <Button
               ref={(el) => {
                 editButton.current = el;

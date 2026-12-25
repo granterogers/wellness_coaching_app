@@ -1,7 +1,7 @@
 {
   "name": "grant-rogers-wellness-app",
   "private": true,
-  "version": "1.0.4",
+  "version": "1.1.1",
   "type": "module",
   "packageManager": "pnpm@10.28.0",
   "engines": {
@@ -21,6 +21,7 @@
     "check:i18n": "tsx scripts/checks/i18n-parity.ts",
     "check:tokens": "tsx scripts/checks/no-raw-tokens.ts",
     "check:bundle": "tsx scripts/checks/bundle-budget.ts",
+    "video": "tsx scripts/video/render.ts",
     "test:fast": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm check:i18n && pnpm check:tokens && pnpm test:coverage",
     "test:e2e": "playwright test",
     "test:mutation": "stryker run",

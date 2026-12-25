@@ -17,10 +17,21 @@ export function Skeleton({ lines = 2, label }: { lines?: number; label: string }
 }
 
 /** Real copy plus a line illustration (an empty orbit), never a blank screen. */
-export function EmptyState({ title, body, action }: { title: string; body?: string; action?: ReactNode }) {
+/** `illustration={false}` where the screen already shows an orbit (Today's empty day), so two rings don't stack. */
+export function EmptyState({
+  title,
+  body,
+  action,
+  illustration = true,
+}: {
+  title: string;
+  body?: string;
+  action?: ReactNode;
+  illustration?: boolean;
+}) {
   return (
     <div className="state">
-      <OrbitDay day={{ practices: [] }} label="" size="mini" />
+      {illustration && <OrbitDay day={{ practices: [] }} label="" size="mini" />}
       <p className="state-title">{title}</p>
       {body && <p className="state-body">{body}</p>}
       {action}
