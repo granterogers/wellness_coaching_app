@@ -219,19 +219,19 @@ test.describe('Voice notes @core', () => {
     const { sent } = await routeVoice(page);
     const sheet = await openSheet(page);
     await sheet.getByRole('button', { name: 'Record a voice note' }).click();
-    await expect(sheet.getByText('Only Grant hears this.', { exact: false })).toBeVisible();
+    await expect(sheet.getByText('Only your coach hears this.', { exact: false })).toBeVisible();
     // Deciding holds the sheet open (it closes itself after 5 s untouched otherwise).
     await page.clock.runFor(8000);
     await sheet.getByRole('button', { name: 'Use the microphone' }).click();
 
     const recorder = sheet.getByRole('group', { name: 'Recording a voice note' });
-    await expect(recorder.getByRole('button', { name: 'Send to Grant' })).toBeEnabled();
+    await expect(recorder.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
     expect(await micOpen(page)).toBe(1);
     await page.clock.runFor(4200);
     await expect(recorder.getByText('0:04')).toBeVisible();
-    await recorder.getByRole('button', { name: 'Send to Grant' }).click();
+    await recorder.getByRole('button', { name: 'Send', exact: true }).click();
 
-    await expect(sheet.getByRole('status')).toHaveText('Voice note saved. Grant will hear it soon.');
+    await expect(sheet.getByRole('status')).toHaveText('Voice note saved.');
     expect(await micOpen(page)).toBe(0);
     await expect.poll(() => sent.uploads.length).toBe(1);
     expect(sent.rows).toHaveLength(1);
@@ -258,7 +258,7 @@ test.describe('Voice notes @core', () => {
     const sheet = await openSheet(page);
     await sheet.getByRole('button', { name: 'Record a voice note' }).click();
     await page.clock.runFor(2500);
-    await sheet.getByRole('button', { name: 'Send to Grant' }).click();
+    await sheet.getByRole('button', { name: 'Send', exact: true }).click();
     await expect.poll(() => sent.uploads.length).toBe(1);
     expect(sent.rows[0]).toMatchObject({ mime_type: 'audio/webm;codecs=opus', duration_sec: 3 });
     expect(sent.rows[0]?.storage_path).toMatch(/\.webm$/);
@@ -273,9 +273,9 @@ test.describe('Voice notes @core', () => {
     });
     const sheet = await openSheet(page);
     await sheet.getByRole('button', { name: 'Record a voice note' }).click();
-    await expect(sheet.getByRole('button', { name: 'Send to Grant' })).toBeEnabled();
+    await expect(sheet.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
     await page.clock.runFor(121_000);
-    await expect(sheet.getByRole('status')).toHaveText('Voice note saved. Grant will hear it soon.');
+    await expect(sheet.getByRole('status')).toHaveText('Voice note saved.');
     await expect.poll(() => sent.uploads.length).toBe(1);
     expect(sent.rows[0]).toMatchObject({ duration_sec: 120 });
     expect(await micOpen(page)).toBe(0);
@@ -297,7 +297,7 @@ test.describe('Voice notes @core', () => {
     await expect(sheet.getByRole('button', { name: 'Record a voice note' })).toBeVisible();
 
     await sheet.getByRole('button', { name: 'Record a voice note' }).click();
-    await sheet.getByRole('button', { name: 'Send to Grant' }).click();
+    await sheet.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(sheet.getByRole('status')).toHaveText(
       'That was a little short to send. Try again when you’re ready.',
     );
@@ -336,8 +336,8 @@ test.describe('Voice notes @core', () => {
     const sheet = await openSheet(page);
     await sheet.getByRole('button', { name: 'Record a voice note' }).click();
     await page.clock.runFor(5000);
-    await sheet.getByRole('button', { name: 'Send to Grant' }).click();
-    await expect(sheet.getByRole('status')).toHaveText('Voice note saved. Grant will hear it soon.');
+    await sheet.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(sheet.getByRole('status')).toHaveText('Voice note saved.');
     await expect.poll(() => sent.rows.length).toBe(1);
     expect(sent.uploads).toEqual([]);
 
@@ -357,7 +357,7 @@ test.describe('Voice notes @core', () => {
     });
     const sheet = await openSheet(page);
     await sheet.getByRole('button', { name: 'Record a voice note' }).click();
-    await expect(sheet.getByRole('button', { name: 'Send to Grant' })).toBeEnabled();
+    await expect(sheet.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
     await page.clock.runFor(6200);
     await page.evaluate(() => {
       (window as unknown as { __interrupt: () => void }).__interrupt();
@@ -368,8 +368,8 @@ test.describe('Voice notes @core', () => {
     expect(await micOpen(page)).toBe(0);
     await page.clock.runFor(10_000); // the clock stays where the recording stopped
     await expect(sheet.getByText('0:06')).toBeVisible();
-    await sheet.getByRole('button', { name: 'Send to Grant' }).click();
-    await expect(sheet.getByRole('status')).toHaveText('Voice note saved. Grant will hear it soon.');
+    await sheet.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(sheet.getByRole('status')).toHaveText('Voice note saved.');
     await expect.poll(() => sent.uploads.length).toBe(1);
     expect(sent.rows[0]).toMatchObject({ duration_sec: 6 });
   });
@@ -384,12 +384,12 @@ test.describe('Voice notes @core', () => {
     });
     const sheet = await openSheet(page);
     await sheet.getByRole('button', { name: 'Record a voice note' }).click();
-    await expect(sheet.getByRole('button', { name: 'Send to Grant' })).toBeEnabled();
+    await expect(sheet.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
     await page.keyboard.press('Escape');
     await page.mouse.click(10, 10);
     await page.clock.runFor(1000);
     await expect(sheet).toBeVisible();
-    await expect(sheet.getByRole('button', { name: 'Send to Grant' })).toBeEnabled();
+    await expect(sheet.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
     expect(await micOpen(page)).toBe(1);
 
     await sheet.getByRole('button', { name: 'Cancel' }).click();
@@ -417,7 +417,7 @@ test.describe('Voice notes @core', () => {
     const sheet = await openSheet(page);
     await sheet.getByRole('button', { name: 'Record a voice note' }).click();
     await page.clock.runFor(3000);
-    await sheet.getByRole('button', { name: 'Send to Grant' }).click();
+    await sheet.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(sheet.getByRole('status')).toHaveText('Nothing was recorded. Try again in a moment.');
     expect(await micOpen(page)).toBe(0);
     expect(sent.rows).toEqual([]);
@@ -432,7 +432,7 @@ test.describe('Voice notes @core', () => {
     const sheet = await openSheet(page);
     await sheet.getByRole('button', { name: 'Record a voice note' }).click();
     await page.clock.runFor(3000);
-    await sheet.getByRole('button', { name: 'Send to Grant' }).click();
+    await sheet.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(sheet.getByRole('status')).toHaveText('That note is too big to send. Try a shorter one.');
     expect(sent.rows).toEqual([]);
   });
@@ -447,7 +447,7 @@ test.describe('Voice notes @core', () => {
     });
     const sheet = await openSheet(page);
     await sheet.getByRole('button', { name: 'Record a voice note' }).click();
-    await expect(sheet.getByRole('button', { name: 'Send to Grant' })).toBeEnabled();
+    await expect(sheet.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
     await page.clock.runFor(2000);
     const steady = sheet.getByRole('button', { name: 'Steady' });
     await steady.click();
@@ -457,8 +457,8 @@ test.describe('Voice notes @core', () => {
     expect(await micOpen(page)).toBe(1);
     expect(sent.feedback).toEqual([]);
 
-    await sheet.getByRole('button', { name: 'Send to Grant' }).click();
-    await expect(sheet.getByRole('status')).toHaveText('Voice note saved. Grant will hear it soon.');
+    await sheet.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(sheet.getByRole('status')).toHaveText('Voice note saved.');
     await expect.poll(() => sent.uploads.length).toBe(1);
     // Closing now saves the mood picked.
     await page.keyboard.press('Escape');

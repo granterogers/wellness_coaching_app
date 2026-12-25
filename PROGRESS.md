@@ -748,6 +748,12 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       (manual, GitHub-hosted) speaks a script from `scripts/voice/scripts.json` with Gemini TTS on
       the free tier, labelled "Voice: AI"; 43 tests with a fake Google. Waiting on the coach's
       `GEMINI_VOICE_KEY` secret.
+- [x] No coach's name in the client app (coach's feedback 2026-12-25, DECISIONS 2026-12-25): copy
+      says "your coach" where it must, nothing where it needn't; invite email too.
+- [ ] Coach's feedback on film v2 (2026-12-25), still to do: clearer practice-card buttons (offer
+      options), practices that contain the exercise (illustrations, timers, audio such as Yoga Nidra,
+      benefits with research links), a library of the coach's techniques, and film v3 (plain,
+      instructional script, faster voice, subtitles clear of what they describe).
 - [x] Client film v2 (coach's feedback 2026-12-25; DECISIONS 2026-12-25): portrait 1080 × 1920,
       the Sulafat AI voice split into scenes by `pnpm video:narrate` (faster-whisper, local), subtitles
       and a glow on each part as it's named, 16 scenes from scripts.json's `client-guide` including a

@@ -26,7 +26,7 @@ const COPY = {
     subject: 'Your invitation from Grant Rogers Wellness',
     greeting: (name: string) => `Hi ${name},`,
     intro:
-      "Grant has invited you to the Grant Rogers Wellness app. It's where you'll find your daily practices and your sessions.",
+      "You've been invited to the Grant Rogers Wellness app. It's where you'll find your daily practices and your sessions.",
     button: 'Open your invitation',
     iphone: 'On an iPhone, first open the link in Safari and add the app to your Home Screen.',
     signIn: "Sign in with this email address and we'll send you a 6-digit code.",
@@ -37,7 +37,7 @@ const COPY = {
     subject: 'Tu invitación de Grant Rogers Wellness',
     greeting: (name: string) => `Hola, ${name}:`,
     intro:
-      'Grant te ha invitado a la app de Grant Rogers Wellness. Ahí encontrarás tus prácticas diarias y tus sesiones.',
+      'Te han invitado a la app de Grant Rogers Wellness. Ahí encontrarás tus prácticas diarias y tus sesiones.',
     button: 'Abrir tu invitación',
     iphone: 'En un iPhone, abre primero el enlace en Safari y añade la app a tu pantalla de inicio.',
     signIn: 'Inicia sesión con este correo y te enviaremos un código de 6 dígitos.',

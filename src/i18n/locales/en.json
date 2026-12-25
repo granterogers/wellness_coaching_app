@@ -47,7 +47,7 @@
     "feelTitle": "How do you feel?",
     "feelBody": "Your practice is saved. Pick what fits, or close this.",
     "addNote": "Add a note",
-    "noteLabel": "Note for Grant",
+    "noteLabel": "Note for your coach",
     "saveNote": "Save note",
     "noteSaved": "Note saved",
     "pickMood": "Pick how you feel to save your note.",
@@ -67,7 +67,7 @@
     "emailHint": "We’ll email you a 6-digit code.",
     "emailInvalid": "That email address looks incomplete.",
     "send": "Send me a code",
-    "sent": "Not arrived after a few minutes? Check your spam, or contact Grant.",
+    "sent": "Not arrived after a few minutes? Check your spam folder, or ask your coach.",
     "codeTitle": "Enter your code",
     "codeLabel": "6-digit code",
     "verify": "Sign in",
@@ -228,7 +228,7 @@
       "rest": "Rest day"
     },
     "reflectTitle": "How was your week?",
-    "reflectBody": "A few words for Grant, if you like. Only Grant reads them.",
+    "reflectBody": "A few words on your week, if you like. Only your coach reads them.",
     "reflectMood": "How the week felt",
     "reflectLabel": "Your reflection",
     "reflectSave": "Save reflection",
@@ -291,16 +291,16 @@
     "consent": {
       "health_data": {
         "title": "Your practice and how it felt",
-        "body": "Grant sees the practices you log, how they felt and your notes, to coach you.",
-        "withdrawEffect": "Grant will no longer see what you log, and logging pauses until you give consent again."
+        "body": "Your coach sees the practices you log, how they felt and your notes, to guide you.",
+        "withdrawEffect": "Your coach will no longer see what you log, and logging pauses until you give consent again."
       },
       "voice_notes": {
         "title": "Voice notes",
-        "body": "You can send Grant voice notes. Only Grant hears them.",
+        "body": "You can send voice notes. Only your coach hears them.",
         "withdrawEffect": "Voice notes you’ve already sent will be deleted within a day, and you won’t be able to send new ones until you give consent again."
       }
     },
-    "refused": "That didn’t save. Try again later, and let Grant know if it keeps happening.",
+    "refused": "That didn’t save. Try again later, and tell your coach if it keeps happening.",
     "data": "Your data",
     "dataBody": "A copy of everything you’ve shared here, with your voice notes, in one ZIP file.",
     "download": "Download my data",
@@ -308,7 +308,7 @@
     "downloadFailed": "We couldn’t put your download together. Check your connection and try again.",
     "deleteTitle": "Deleting your account",
     "deleteStart": "Delete my account",
-    "deleteExplain": "This deletes your account and everything in it: your practice history, how it felt, your notes, voice notes and settings. Grant won’t see any of it any more. If you’d like a copy, download your data first.",
+    "deleteExplain": "This deletes your account and everything in it: your practice history, how it felt, your notes, voice notes and settings. Your coach won’t see any of it any more. If you’d like a copy, download your data first.",
     "deleteContinue": "Continue",
     "deleteKeep": "Keep my account",
     "deleteFinal": "This can’t be undone. Delete your account and everything in it now?",
@@ -334,32 +334,32 @@
   },
   "welcome": {
     "title": "Welcome, {{name}}",
-    "photo": "Grant",
-    "intro": "I’m Grant, and I’m glad you’re here. A few questions, about two minutes, and your first practice will be ready.",
+    "photo": "Your coach",
+    "intro": "A few questions, about two minutes, and your first practice will be ready.",
     "start": "Let’s begin",
     "loadFailed": "We couldn’t get your welcome ready",
     "youTitle": "A little about you",
     "name": "Your name",
-    "nameHint": "What you’d like Grant to call you.",
+    "nameHint": "What you’d like to be called.",
     "nameMissing": "Add your name to carry on.",
     "reminderHint": "A gentle nudge at this time on days with practices left. You can change it any time in Me.",
     "continue": "Continue",
     "saveFailed": "That didn’t save. Check your connection and try again.",
     "saveRefused": "That couldn’t be saved. Try again in a moment.",
     "consentTitle": "Your health information",
-    "consentBody": "To coach you, Grant sees what you share here: your practices, how you feel and your notes. It’s kept in the UK, only Grant sees it, and you can withdraw your consent at any time in Me.",
-    "consentHealth": "I agree to Grant using my health information to coach me.",
-    "consentVoice": "I’d also like to send voice notes (optional). Only Grant hears them.",
+    "consentBody": "To guide you, your coach sees what you share here: your practices, how you feel and your notes. It’s kept in the UK, only your coach sees it, and you can withdraw your consent at any time in Me.",
+    "consentHealth": "I agree to my coach using my health information to guide me.",
+    "consentVoice": "I’d also like to send voice notes (optional). Only my coach hears them.",
     "consentLater": "You can change your mind at any time in Me.",
     "consentWithout": "Without this you can look around, but you can’t log practices yet. You can agree later in Me.",
     "screeningTitle": "Before you start",
-    "screeningBody": "So Grant can keep your practices safe for you.",
+    "screeningBody": "So your practices can be kept safe for you.",
     "injury": "Do you have an injury, or pain that limits how you move?",
-    "condition": "Do you have a health condition Grant should know about?",
+    "condition": "Do you have a health condition we should know about?",
     "pregnant": "Are you pregnant?",
     "yes": "Yes",
     "no": "No",
-    "details": "Anything else Grant should know? (optional)",
+    "details": "Anything else we should know? (optional)",
     "answerAll": "Answer each question to carry on.",
     "disclaimer": "This is coaching, not medical treatment. If you’re not sure a practice is right for you, check with your doctor first.",
     "understood": "I understand",
@@ -375,7 +375,7 @@
   },
   "voice": {
     "record": "Record a voice note",
-    "why": "Only Grant hears this. Your browser will ask to use the microphone.",
+    "why": "Only your coach hears this. Your browser will ask to use the microphone.",
     "allow": "Use the microphone",
     "cancel": "Cancel",
     "close": "Close",
@@ -384,11 +384,11 @@
     "recording": "Recording a voice note",
     "elapsed": "{{time}} recorded",
     "cap": "Up to 2 minutes.",
-    "send": "Send to Grant",
+    "send": "Send",
     "short": "That was a little short to send. Try again when you’re ready.",
     "failed": "The recording didn’t start. Try again in a moment.",
     "saveFailed": "That couldn’t be kept on this device. Try again in a moment.",
-    "sent": "Voice note saved. Grant will hear it soon.",
+    "sent": "Voice note saved.",
     "interrupted": "The recording stopped. You can send what there is, or cancel.",
     "empty": "Nothing was recorded. Try again in a moment.",
     "tooLarge": "That note is too big to send. Try a shorter one."
@@ -440,7 +440,7 @@
       "anytime": "Any time"
     },
     "more": "About {{title}}",
-    "note": "From Grant",
+    "note": "From your coach",
     "markTaken": "Mark as taken",
     "markNotTaken": "Mark as not taken",
     "weekCaption": "Your supplements this week, day by day",
@@ -455,11 +455,11 @@
   "ended": {
     "ended": {
       "title": "Your coaching has ended",
-      "body": "Thank you for all the practice you put in. If you’d ever like to pick it up again, Grant would love to hear from you. Your history is still yours: download it below, or delete your account. Otherwise it’s kept for 12 months after your coaching ends, and we’ll email you before it goes."
+      "body": "Thank you for all the practice you put in. If you’d ever like to pick it up again, just get in touch. Your history is still yours: download it below, or delete your account. Otherwise it’s kept for 12 months after your coaching ends, and we’ll email you before it goes."
     },
     "withdrawn": {
       "title": "This invitation is no longer open",
-      "body": "If that’s a surprise, let Grant know. You can still download your data, or delete your account, below."
+      "body": "If that’s a surprise, get in touch with your coach. You can still download your data, or delete your account, below."
     }
   }
 }

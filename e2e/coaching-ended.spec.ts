@@ -102,7 +102,9 @@ test.describe('coaching that has ended @core', () => {
     await asClient(page, { links: ['withdrawn'] });
     await page.goto('/today');
     await expect(farewell(page, 'This invitation is no longer open')).toBeVisible();
-    await expect(page.getByText('If that’s a surprise, let Grant know.', { exact: false })).toBeVisible();
+    await expect(
+      page.getByText('If that’s a surprise, get in touch with your coach.', { exact: false }),
+    ).toBeVisible();
   });
 
   test('the farewell speaks the client’s language', async ({ page }) => {

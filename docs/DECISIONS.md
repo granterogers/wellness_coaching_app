@@ -2071,3 +2071,12 @@ video:narrate` listens to it on the machine with faster-whisper (`small.en`, MIT
   (it scans `src/`), as the first films' stage already was. Its colours still come only from the
   app's tokens (`var()`, `color-mix()`), so the film follows the design system. Rule 1's "tokens
   only" is about the app.
+
+## 2026-12-25: The app doesn't name the coach
+
+The coach: "I don't need my name plastered everywhere… it's not about me, it's about them." The
+client app and the invite email no longer say "Grant" in their copy: a button says "Send", not
+"Send to Grant"; questions ask what "we" should know. Where the client must know who sees their data
+(consent, privacy, who hears a voice note, what deleting the account removes), the copy says "your
+coach" / "tu coach", which the privacy notice names. The business name, Grant Rogers Wellness, stays
+as the brand (logo, title, emails' sender and sign-off). The coach's own screens are unchanged.
