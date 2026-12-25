@@ -11,11 +11,12 @@
  */
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { films, type Film, type Scene } from './films';
 import { Director } from './director';
-import { stageHtml } from './stage';
+import { STAGE_SIZE, stageHtml } from './stage';
+import { cues, type Word } from './narration.ts';
 
 /** The Python with numpy and piper-tts: the venv's the README sets up, or the system's. */
 const PYTHON = process.env.PYTHON ?? 'python3';
@@ -45,17 +46,43 @@ function duration(file: string): number {
   return Number(out.toString().trim());
 }
 
-/** The scene's narration as a WAV: the coach's own recording if there is one, else Piper's. */
-function narration(film: Film, lang: string, scene: Scene, dir: string): string | null {
+/** The words of a script line, as the timings hold them. */
+function sameWords(words: Word[], say: string): boolean {
+  return words.map((w) => w.text).join(' ') === say.split(/\s+/).filter(Boolean).join(' ');
+}
+
+/**
+ * The scene's narration as a WAV, and the AI clip's word times if that's what it is: the coach's own
+ * recording if there is one; else the AI voice's clip from `pnpm video:narrate`, while its words
+ * are still the scene's; else Piper's.
+ */
+function narration(
+  film: Film,
+  lang: string,
+  scene: Scene,
+  dir: string,
+  ai: Record<string, Word[]>,
+): { file: string; words?: Word[] } | null {
   if (!scene.say) return null;
+  const wav = join(dir, `${scene.id}.wav`);
   const own = join(OUT, 'voice', `${film.name}-${lang}`);
   for (const ext of ['wav', 'm4a', 'mp3']) {
     const file = join(own, `${scene.id}.${ext}`);
     if (existsSync(file)) {
-      const wav = join(dir, `${scene.id}.wav`);
       execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', file, '-ac', '1', '-ar', '44100', wav]);
-      return wav;
+      return { file: wav };
     }
+  }
+  const clip = join(OUT, 'voice', `${film.name}-${lang}-ai`, `${scene.id}.wav`);
+  const words = ai[scene.id];
+  if (existsSync(clip) && words) {
+    if (sameWords(words, scene.say)) {
+      execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', clip, '-ac', '1', '-ar', '44100', wav]);
+      return { file: wav, words };
+    }
+    console.warn(
+      `"${scene.id}" has changed since the AI voice read it: using Piper (run the voice workflow and video:narrate again).`,
+    );
   }
   const model = process.env.PIPER_MODEL ?? join(OUT, 'voices', 'en_GB-cori-high.onnx');
   if (!existsSync(model)) {
@@ -71,7 +98,6 @@ function narration(film: Film, lang: string, scene: Scene, dir: string): string 
       input: scene.say,
     },
   );
-  const wav = join(dir, `${scene.id}.wav`);
   // A little warmth and air: a gentle low shelf, a soft high cut, a touch of room.
   execFileSync('ffmpeg', [
     '-v',
@@ -87,7 +113,7 @@ function narration(film: Film, lang: string, scene: Scene, dir: string): string 
     '44100',
     wav,
   ]);
-  return wav;
+  return { file: wav };
 }
 
 async function serve(): Promise<ChildProcess> {
@@ -113,9 +139,27 @@ async function serve(): Promise<ChildProcess> {
   throw new Error('The preview server did not start (run pnpm build:e2e first).');
 }
 
+/** A line's words spread evenly over its narration, for a voice with no word timings (Piper). */
+function evenWords(text: string, seconds: number): Word[] {
+  const ws = text.split(/\s+/).filter(Boolean);
+  const total = ws.reduce((n, w) => n + w.length + 1, 0);
+  let t = 0;
+  return ws.map((w) => {
+    const d = (seconds * (w.length + 1)) / total;
+    const word = { text: w, start: t, end: t + d * 0.9 };
+    t += d;
+    return word;
+  });
+}
+
 type Frame = { t: number; file: string };
 
-async function record(page: Page, dir: string, run: (mark: (id: string) => void) => Promise<void>) {
+async function record(
+  page: Page,
+  dir: string,
+  size: { width: number; height: number },
+  run: (mark: (id: string) => void) => Promise<void>,
+) {
   const cdp = await page.context().newCDPSession(page);
   const frames: Frame[] = [];
   const marks: { id: string; t: number }[] = [];
@@ -131,8 +175,8 @@ async function record(page: Page, dir: string, run: (mark: (id: string) => void)
   await cdp.send('Page.startScreencast', {
     format: 'jpeg',
     quality: 92,
-    maxWidth: 1920,
-    maxHeight: 1080,
+    maxWidth: size.width,
+    maxHeight: size.height,
     everyNthFrame: 1,
   });
   const start = Date.now() / 1000;
@@ -252,19 +296,34 @@ async function main() {
   mkdirSync(join(work, 'frames'), { recursive: true });
   mkdirSync(join(work, 'voice'), { recursive: true });
 
+  // The AI voice's clips' word timings, from `pnpm video:narrate`.
+  const timingsFile = join(OUT, 'voice', `${film.name}-${lang}-ai`, 'timings.json');
+  const timings = existsSync(timingsFile)
+    ? (JSON.parse(readFileSync(timingsFile, 'utf8')) as Record<string, Word[]>)
+    : {};
   const lines = film.scenes.map((s) => {
-    const file = narration(film, lang, s, join(work, 'voice'));
-    return { scene: s, file, seconds: file ? duration(file) : 0 };
+    const voice = narration(film, lang, s, join(work, 'voice'), timings);
+    const file = voice?.file ?? null;
+    const seconds = file ? duration(file) : 0;
+    const words = s.say ? (voice?.words ?? evenWords(s.say, seconds)) : [];
+    return { scene: s, file, seconds, words, ai: voice?.words !== undefined };
   });
+  const aiVoice = lines.some((l) => l.ai);
+  const size = STAGE_SIZE[film.device];
 
   const server = await serve();
   let browser: Browser | undefined;
   try {
-    browser = await chromium.launch();
+    // Chromium's own fake microphone, so a voice note records as on a phone (nothing is uploaded:
+    // the demo data answers).
+    browser = await chromium.launch({
+      args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+    });
     const context = await browser.newContext({
-      viewport: { width: 1920, height: 1080 },
-      deviceScaleFactor: 2,
-      hasTouch: film.device === 'phone',
+      viewport: size,
+      // The portrait frame is drawn at its own size; the landscape ones at twice, then scaled down.
+      deviceScaleFactor: film.device === 'portrait' ? 1 : 2,
+      hasTouch: film.device !== 'desktop',
       serviceWorkers: 'block',
       locale: 'en-GB',
       timezoneId: 'Europe/London',
@@ -285,11 +344,21 @@ async function main() {
     await page.goto(`${ORIGIN}/__stage`);
     await page.evaluate(() => document.fonts.ready);
     const director = new Director(page, ORIGIN);
+    director.aiVoice = aiVoice;
 
-    const { frames, marks, start, end } = await record(page, join(work, 'frames'), async (mark) => {
-      for (const { scene, seconds } of lines) {
+    const { frames, marks, start, end } = await record(page, join(work, 'frames'), size, async (mark) => {
+      for (const { scene, seconds, words } of lines) {
         const began = Date.now();
         mark(scene.id);
+        director.beginScene(words, LEAD);
+        if (film.subtitles && words.length > 0) {
+          await page.evaluate(
+            ([c, lead]) => {
+              window.stage.subtitles(c, lead);
+            },
+            [cues(words), LEAD] as const,
+          );
+        }
         const speaking = (LEAD + seconds + TAIL) * 1000;
         try {
           await scene.act(director, { seconds });
@@ -309,7 +378,7 @@ async function main() {
     const placed = lines.flatMap((l) => {
       const m = marks.find((x) => x.id === l.scene.id);
       return l.file && m
-        ? [{ file: l.file, at: m.t - start + LEAD, seconds: l.seconds, text: l.scene.say ?? '' }]
+        ? [{ file: l.file, at: m.t - start + LEAD, seconds: l.seconds, words: l.words }]
         : [];
     });
     const video = join(work, 'video.mp4');
@@ -334,7 +403,15 @@ async function main() {
     ]);
     writeFileSync(
       join(OUT, `${film.name}-${lang}.vtt`),
-      vtt(placed.map((p) => ({ at: p.at, end: p.at + p.seconds, text: p.text }))),
+      vtt(
+        placed.flatMap((p) =>
+          cues(p.words, 42).map((c) => ({
+            at: p.at + c.start,
+            end: p.at + c.end,
+            text: c.words.map((w) => w.text).join(' '),
+          })),
+        ),
+      ),
     );
     rmSync(join(work, 'frames'), { recursive: true, force: true });
     console.log(`${file} (${seconds.toFixed(1)} s, ${String(frames.length)} frames)`);

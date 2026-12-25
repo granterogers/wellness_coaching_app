@@ -2,7 +2,10 @@
 
 Two short films that show the app in use, with narration and soft music:
 
-- **client**: signing in, getting started, Today, supplements, Week, Sessions and Me (phone).
+- **client**: signing in, getting started, Today (a practice's how-to, a tick, how it felt and a
+  voice note, supplements, points and streak, a rest day), the reminder, Week and its reflection,
+  Sessions and Me. Portrait and full screen (1080 × 1920), as the client sees it on their own phone,
+  with subtitles and a warm glow on each part of the screen as the voice names it.
 - **coach**: the roster, inviting a client, a client's page, their programme, the library, bookings
   and usage (desktop).
 
@@ -36,26 +39,55 @@ PYTHON=artifacts/video/venv/bin/python pnpm video client
 PYTHON=artifacts/video/venv/bin/python pnpm video coach
 ```
 
-The films land in `artifacts/video/` as `client-en.mp4` and `coach-en.mp4` (1920 × 1080), each with
-captions beside it (`.vtt`). `artifacts/` is never committed.
+The films land in `artifacts/video/` as `client-en.mp4` (1080 × 1920) and `coach-en.mp4`
+(1920 × 1080), each with captions beside it (`.vtt`). `artifacts/` is never committed.
+
+## The AI voice (client film)
+
+The client film's words are the `client-guide` script in `scripts/voice/scripts.json`, the one the
+AI voice reads (`scripts/voice/README.md`), so the film can't say something the script doesn't. A
+scene's glows wait for phrases of its line, so after editing a line check `films.ts` still finds
+them. The voice
+workflow returns one recording of the whole script; split it into the film's scenes with
+
+```bash
+artifacts/video/venv/bin/pip install faster-whisper
+```
+
+```bash
+PYTHON=artifacts/video/venv/bin/python pnpm video:narrate client-guide path/to/client-guide.wav
+```
+
+It listens to the recording on this machine (Whisper `small.en`, downloaded once, about 500 MB),
+lines the words it hears up with the script, and writes one clip per line to
+`artifacts/video/voice/client-en-ai/`, plus each word's time (`timings.json`), which the subtitles
+and the glows follow. Anything the voice said that isn't in the script (AI voices sometimes add a
+sentence) is named in the output: left out when it falls between lines, kept (so listen to that
+clip) when it falls inside one. It stops if the recording doesn't match the script, or if a line is
+mostly missing from it. Then render as above.
+
+A recording of your own (below) always wins over the AI clip, and is never overwritten. An AI clip
+is used only while its line still reads the same in `scripts.json`: after editing a line, the film
+falls back to Piper for it (and says so) until the voice workflow and `video:narrate` run again.
+The closing card says "Voice: AI" only when an AI clip was used.
 
 ## Your own voice
 
-Every scene has an id and a line, in `scripts/video/films.ts` (client) and
-`scripts/video/coach-film.ts` (coach). To narrate a scene yourself, record its line and save it as
+Every scene has an id and a line: in `scripts/voice/scripts.json` for the client film (its scene
+ids are the line ids), in `scripts/video/coach-film.ts` for the coach's. To narrate a scene yourself, record its line and save it as
 
 ```
 artifacts/video/voice/client-en/<scene id>.m4a     (or .wav or .mp3)
 artifacts/video/voice/coach-en/<scene id>.m4a
 ```
 
-for example `artifacts/video/voice/client-en/08-tick.m4a`, then render again. A recording always wins
+for example `artifacts/video/voice/client-en/06-tick.wav`, then render again. A recording always wins
 over the computer voice, so you can replace one scene, a few, or all of them. Each scene lasts as
 long as its narration, so speak at your own pace: the film waits for you. A phone's voice memo in a
 quiet room is enough; leave a second of silence at each end.
 
-To change what is said, edit the scene's `say` line and render again (re-record that scene if you
-had).
+To change what is said, edit the line and render again (re-record that scene if you had). A
+recording of your own has no word timings, so its subtitles are timed evenly over it.
 
 ## Music
 
@@ -65,6 +97,9 @@ melody.
 
 ## Credits
 
-Voice: Piper (piper-tts, GPL-3.0; used as a tool, nothing of it is in the films or the app),
+Client film voice: Google Gemini text-to-speech, voice "Sulafat", labelled "Voice: AI" on the
+closing card (`scripts/voice/README.md`). Subtitle timing: faster-whisper (MIT) with OpenAI's
+Whisper `small.en` model (MIT), run on this machine; nothing is sent anywhere.
+Coach film voice: Piper (piper-tts, GPL-3.0; used as a tool, nothing of it is in the films or the app),
 voice "Cori", trained on a public-domain LibriVox reading. Music: original,
 made by `music.py`. Fonts: the app's own (SIL Open Font License).

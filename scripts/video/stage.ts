@@ -8,18 +8,30 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-export type Device = 'phone' | 'desktop';
+/** phone: beside the words, landscape; desktop: a browser window, landscape; portrait: the phone's own screen, full frame, for watching on a phone. */
+export type Device = 'phone' | 'desktop' | 'portrait';
+
+/** The stage's size: the film's frame. */
+export const STAGE_SIZE: Record<Device, { width: number; height: number }> = {
+  phone: { width: 1920, height: 1080 },
+  desktop: { width: 1920, height: 1080 },
+  portrait: { width: 1080, height: 1920 },
+};
+/** Portrait shows a 390-wide phone screen scaled to fill the 1080 × 1920 frame. */
+const PORTRAIT_SCALE = 1080 / 390;
 
 /** The app's size inside the frame, in CSS pixels. The frame itself is scaled up a little (1.12–1.13×); the finger is placed from each element's box on the stage, so it still lands on the element. */
 export const APP_SIZE: Record<Device, { width: number; height: number }> = {
   phone: { width: 390, height: 844 },
   desktop: { width: 1280, height: 800 },
+  portrait: { width: 390, height: Math.round(1920 / PORTRAIT_SCALE) },
 };
 
 export function stageHtml(root: string, device: Device): string {
   const tokens = readFileSync(join(root, 'src/styles/tokens.css'), 'utf8');
   const fonts = readFileSync(join(root, 'src/styles/fonts.css'), 'utf8');
   const { width, height } = APP_SIZE[device];
+  const stage = STAGE_SIZE[device];
   return `<!doctype html>
 <html lang="en" data-theme="light">
 <head>
@@ -29,14 +41,14 @@ export function stageHtml(root: string, device: Device): string {
 ${fonts}
 ${tokens}
 * { box-sizing: border-box; }
-html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; }
+html, body { margin: 0; width: ${stage.width}px; height: ${stage.height}px; overflow: hidden; }
 body {
   background:
     radial-gradient(closest-side, color-mix(in oklab, var(--color-warm) 34%, transparent), transparent) -260px -320px / 1300px 1300px no-repeat,
     radial-gradient(closest-side, color-mix(in oklab, var(--tint-6) 90%, transparent), transparent) right -320px bottom -420px / 1400px 1400px no-repeat,
     var(--color-bg);
   color: var(--color-ink);
-  font-family: var(--font-body);
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
 /* Faint orbits behind everything: the logo's motif, drawn large. */
@@ -81,7 +93,7 @@ body[data-device='desktop'] .bar {
   background: var(--color-bg-alt); border-bottom: 1px solid var(--color-rule);
 }
 .bar i { width: 12px; height: 12px; border-radius: 50%; background: var(--color-rule-strong); opacity: 0.55; }
-.bar b { margin-left: 18px; flex: 1; max-width: 520px; height: 24px; border-radius: 8px; background: var(--color-surface); font: 500 13px/24px var(--font-body); color: var(--color-muted); padding: 0 12px; }
+.bar b { margin-left: 18px; flex: 1; max-width: 520px; height: 24px; border-radius: 8px; background: var(--color-surface); font: 500 13px/24px var(--font-sans); color: var(--color-muted); padding: 0 12px; }
 .screen { position: relative; width: ${width}px; height: ${height}px; overflow: hidden; background: var(--color-bg); }
 .screen iframe { display: block; width: ${width}px; height: ${height}px; border: 0; }
 .screen .veil { position: absolute; inset: 0; background: var(--color-bg); opacity: 0; transition: opacity 380ms ease; pointer-events: none; }
@@ -93,7 +105,7 @@ body[data-device='desktop'] .bar {
   background: color-mix(in oklab, var(--color-ink) 22%, transparent);
   box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-sheen) 75%, transparent), 0 8px 24px -6px color-mix(in oklab, var(--color-ink) 45%, transparent);
   opacity: 0; transform: translate(var(--x, 960px), var(--y, 540px)) scale(1);
-  transition: transform 640ms cubic-bezier(0.3, 0.7, 0.2, 1), opacity 260ms ease;
+  transition: transform var(--glide, 640ms) cubic-bezier(0.3, 0.7, 0.2, 1), opacity 260ms ease;
   pointer-events: none; z-index: 10;
 }
 .finger.on { opacity: 1; }
@@ -130,6 +142,65 @@ body[data-device='desktop'] .finger { width: 30px; height: 30px; margin: -15px 0
 .card.gone { opacity: 0; transition: opacity 700ms ease; }
 .backdrop { position: absolute; inset: 0; background: var(--color-bg); z-index: 15; opacity: 0; transition: opacity 800ms ease; pointer-events: none; }
 .backdrop.on { opacity: 1; }
+
+/* Portrait: the app is the whole frame. */
+body[data-device='portrait'] .orbits, body[data-device='portrait'] .copy { display: none; }
+body[data-device='portrait'] .device { left: 0; top: 0; transform: scale(${PORTRAIT_SCALE}); transform-origin: 0 0; }
+body[data-device='portrait'] .finger { width: 84px; height: 84px; margin: -42px 0 0 -42px; }
+body[data-device='portrait'] .ripple { width: 84px; height: 84px; margin: -42px 0 0 -42px; border-width: 4px; }
+body[data-device='portrait'] .card .glow { width: 1100px; height: 1100px; left: calc(50% - 550px); top: calc(50% - 760px); }
+body[data-device='portrait'] .card .mark { width: 330px; height: 330px; }
+body[data-device='portrait'] .card .mark svg { inset: -66px; width: 462px; height: 462px; }
+body[data-device='portrait'] .card .title { font-size: 104px; max-width: 9ch; }
+body[data-device='portrait'] .card .subtitle { font-size: 40px; }
+body[data-device='portrait'] .card .brand { font-size: 26px; }
+.credit { position: absolute; left: 0; right: 0; bottom: 120px; text-align: center; font: 500 28px/1 var(--font-sans); letter-spacing: 0.08em; color: var(--color-muted); opacity: 0; transition: opacity 900ms ease 1400ms; }
+.card.shown .credit:not(:empty) { opacity: 1; }
+
+/* The glow: a warm light round what the voice is talking about, the rest of the screen dimmed. */
+.glow-box {
+  position: absolute; left: 0; top: 0; width: 0; height: 0; border-radius: 24px; z-index: 8; pointer-events: none;
+  box-shadow:
+    0 0 0 3px color-mix(in oklab, var(--color-warm) 95%, transparent),
+    0 0 28px 6px color-mix(in oklab, var(--color-warm) 70%, transparent),
+    0 0 90px 24px color-mix(in oklab, var(--color-warm) 40%, transparent),
+    0 0 0 4000px color-mix(in oklab, var(--color-ink) 26%, transparent);
+  opacity: 0; transform: scale(1.08);
+  transition: opacity 360ms ease, transform 520ms cubic-bezier(0.2, 0.8, 0.2, 1), left 520ms cubic-bezier(0.3, 0.7, 0.2, 1), top 520ms cubic-bezier(0.3, 0.7, 0.2, 1), width 520ms cubic-bezier(0.3, 0.7, 0.2, 1), height 520ms cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+.glow-box.on { opacity: 1; transform: scale(1); }
+
+/* Subtitles: a few words at a time on a dark pill, the word being said lit in the warm colour. */
+.subs { position: absolute; left: 64px; right: 64px; z-index: 12; display: flex; justify-content: center; pointer-events: none; transition: top 420ms cubic-bezier(0.3, 0.7, 0.2, 1); top: 1330px; }
+.subs.top { top: 250px; }
+.subs .cue {
+  max-width: 100%; padding: 22px 34px 26px; border-radius: 30px; text-align: center;
+  background: color-mix(in oklab, var(--color-night) 86%, transparent);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  box-shadow: 0 18px 50px -18px color-mix(in oklab, var(--color-ink) 70%, transparent), inset 0 1px 0 color-mix(in oklab, var(--color-sheen) 25%, transparent);
+  font: 700 60px/1.18 var(--font-sans); letter-spacing: -0.01em; color: var(--color-night-ink);
+  animation: cue-in 220ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+.subs .cue span { transition: color 120ms ease; }
+.subs .cue span.said { color: var(--color-night-ink); }
+.subs .cue span.now { color: var(--color-warm); }
+.subs .cue span.later { color: color-mix(in oklab, var(--color-night-ink) 62%, transparent); }
+@keyframes cue-in { from { transform: translateY(16px) scale(0.96); } to { transform: none; } }
+
+/* A reminder arriving, as the phone shows a notification. */
+.notice {
+  position: absolute; left: 40px; right: 40px; top: 48px; z-index: 11; display: grid; grid-template-columns: 112px 1fr auto; gap: 8px 30px; align-items: center;
+  padding: 30px 34px; border-radius: 52px; pointer-events: none;
+  background: color-mix(in oklab, var(--color-surface) 82%, transparent); -webkit-backdrop-filter: blur(30px) saturate(170%); backdrop-filter: blur(30px) saturate(170%);
+  box-shadow: 0 30px 70px -20px color-mix(in oklab, var(--color-ink) 50%, transparent), inset 0 1px 0 var(--color-glass-edge);
+  transform: translateY(-140%); transition: transform 700ms cubic-bezier(0.2, 0.9, 0.25, 1.05);
+}
+.notice.on { transform: none; }
+.notice .icon { grid-row: span 2; width: 112px; height: 112px; border-radius: 26px; background: var(--color-bg); position: relative; box-shadow: inset 0 0 0 1px var(--color-rule); }
+.notice .icon::after { content: ''; position: absolute; inset: 14px; background: var(--color-logo); -webkit-mask: url('/brand/logo.svg') center / contain no-repeat; mask: url('/brand/logo.svg') center / contain no-repeat; }
+.notice b { font: 700 40px/1.2 var(--font-sans); }
+.notice small { font: 500 32px/1 var(--font-sans); color: var(--color-muted); }
+.notice p { grid-column: 2 / span 2; margin: 0; font: 400 38px/1.3 var(--font-sans); }
 </style>
 </head>
 <body data-device="${device}">
@@ -147,7 +218,10 @@ body[data-device='desktop'] .finger { width: 30px; height: 30px; margin: -15px 0
   <div class="bar"><i></i><i></i><i></i><b>app.grantrogerswellness.com</b></div>
   <div class="screen veiled" id="screen"><iframe id="app" title="The app"></iframe><div class="veil"></div></div>
 </div>
+<div class="glow-box" id="glow"></div>
 <div class="finger" id="finger"></div>
+<div class="subs" id="subs"></div>
+<div class="notice" id="notice"><div class="icon"></div><b id="notice-title"></b><small>now</small><p id="notice-body"></p></div>
 <div class="backdrop" id="backdrop"></div>
 <div class="card" id="card" hidden>
   <div class="glow"></div>
@@ -155,6 +229,7 @@ body[data-device='desktop'] .finger { width: 30px; height: 30px; margin: -15px 0
   <div class="line"><span class="brand" id="card-brand">Grant Rogers Wellness</span></div>
   <div class="line"><h1 class="title"><span id="card-title"></span></h1></div>
   <div class="line"><span class="subtitle" id="card-subtitle"></span></div>
+  <div class="credit" id="card-credit"></div>
 </div>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -174,16 +249,53 @@ window.stage = {
   },
   unveil() { $('screen').classList.remove('veiled'); },
   veil() { $('screen').classList.add('veiled'); },
-  fingerTo(x, y) { const f = $('finger'); f.style.setProperty('--x', x + 'px'); f.style.setProperty('--y', y + 'px'); f.classList.add('on'); },
+  fingerTo(x, y, ms = 640) { const f = $('finger'); f.style.setProperty('--glide', ms + 'ms'); f.style.setProperty('--x', x + 'px'); f.style.setProperty('--y', y + 'px'); f.classList.add('on'); },
   fingerDown(x, y) { $('finger').classList.add('down'); const r = document.createElement('div'); r.className = 'ripple'; r.style.left = x + 'px'; r.style.top = y + 'px'; document.body.append(r); setTimeout(() => r.remove(), 800); },
   fingerUp() { $('finger').classList.remove('down'); },
   fingerHide() { $('finger').classList.remove('on'); },
-  async card(brand, title, subtitle) {
+  async card(brand, title, subtitle, credit) {
     const card = $('card');
-    $('card-brand').textContent = brand; $('card-title').textContent = title; $('card-subtitle').textContent = subtitle;
+    $('card-brand').textContent = brand; $('card-title').textContent = title; $('card-subtitle').textContent = subtitle; $('card-credit').textContent = credit || '';
     card.hidden = false; card.classList.remove('gone', 'shown'); $('backdrop').classList.add('on');
     void card.offsetWidth; card.classList.add('shown');
   },
+  glow(x, y, w, h, r) {
+    const g = $('glow');
+    Object.assign(g.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px', borderRadius: r + 'px' });
+    g.classList.add('on');
+    // Subtitles move out of the way of what is lit.
+    $('subs').classList.toggle('top', y + h / 2 > ${stage.height} * 0.52);
+  },
+  unglow() { $('glow').classList.remove('on'); $('subs').classList.remove('top'); },
+  subsTop(on) { $('subs').classList.toggle('top', on); },
+  /** Shows a line's cues in time: each cue is { start, end, words: [{ text, start, end }] }, in seconds from now + lead. */
+  subtitles(cues, lead) {
+    const subs = $('subs');
+    const t0 = performance.now() + lead * 1000;
+    const token = Symbol(); subs.token = token;
+    let shown = -1; let el = null;
+    const tick = () => {
+      if (subs.token !== token) return;
+      const t = (performance.now() - t0) / 1000;
+      const i = cues.findIndex((c) => t >= c.start && t < c.end);
+      if (i !== shown) {
+        subs.replaceChildren(); el = null; shown = i;
+        if (i >= 0) {
+          el = document.createElement('div'); el.className = 'cue';
+          cues[i].words.forEach((w, k) => { const s = document.createElement('span'); s.textContent = w.text; el.append(s); if (k < cues[i].words.length - 1) el.append(' '); });
+          subs.append(el);
+        }
+      }
+      if (el && i >= 0) {
+        const spans = el.querySelectorAll('span');
+        cues[i].words.forEach((w, k) => { spans[k].className = t >= w.end ? 'said' : t >= w.start ? 'now' : 'later'; });
+      }
+      if (t < (cues.at(-1)?.end ?? 0) + 0.1) requestAnimationFrame(tick); else subs.replaceChildren();
+    };
+    requestAnimationFrame(tick);
+  },
+  notify(title, body) { $('notice-title').textContent = title; $('notice-body').textContent = body; $('notice').classList.add('on'); },
+  unnotify() { $('notice').classList.remove('on'); },
   async uncard() { const card = $('card'); card.classList.add('gone'); $('backdrop').classList.remove('on'); await wait(750); card.hidden = true; card.classList.remove('shown'); },
 };
 </script>

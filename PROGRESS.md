@@ -748,8 +748,12 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       (manual, GitHub-hosted) speaks a script from `scripts/voice/scripts.json` with Gemini TTS on
       the free tier, labelled "Voice: AI"; 43 tests with a fake Google. Waiting on the coach's
       `GEMINI_VOICE_KEY` secret.
-- [ ] Client film v2 (coach's feedback 2026-12-25): portrait, full-screen phone, subtitles, a glow
-      on each part as it's named, a practice's guide and voice notes; render once the AI voice is in.
+- [x] Client film v2 (coach's feedback 2026-12-25; DECISIONS 2026-12-25): portrait 1080 × 1920,
+      the Sulafat AI voice split into scenes by `pnpm video:narrate` (faster-whisper, local), subtitles
+      and a glow on each part as it's named, 16 scenes from scripts.json's `client-guide` including a
+      practice's guide, the feel check-in, a voice note, supplements, the streak, a rest day, the
+      reminder, Week's reflection, Sessions and Me. 2 min 41 s; sent to the coach for review.
+      `scripts/video/narration.test.ts` (11 tests).
 - [ ] Coach decisions on supplements: whether the daily reminder should name supplements (not yet: no health
       details in a notification); the Spanish safety line's "embarazada".
 

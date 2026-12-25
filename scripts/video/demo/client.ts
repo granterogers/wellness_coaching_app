@@ -6,9 +6,9 @@
 import type { Page, Route } from '@playwright/test';
 import { AUTH_STORAGE_KEY, BACKEND, blockBackend, fakeSession, TEST_USER_ID } from '../../../e2e/session';
 
-/** A Thursday morning in London. */
-export const NOW = new Date('2026-12-17T08:40:00Z');
-const TODAY = '2026-12-17';
+/** A Friday morning in London: Week's reflection opens on Fridays. */
+export const NOW = new Date('2026-12-18T08:40:00Z');
+const TODAY = '2026-12-18';
 const MONDAY = '2026-12-14';
 
 const plus = (day: string, n: number) => {
@@ -154,6 +154,8 @@ export async function setupClient(page: Page, lang: string): Promise<void> {
     withdrawn_at: string | null;
   }[] = [];
   let screened = false;
+  let resting = false;
+  const voiceNotes: string[] = [];
 
   await blockBackend(page);
   await page.clock.install({ time: NOW });
@@ -226,7 +228,7 @@ export async function setupClient(page: Page, lang: string): Promise<void> {
       sort_order: i + 1,
       cadence: 'daily',
       status: done.get(p.id) ?? null,
-      rest_day: false,
+      rest_day: resting,
     }));
   await page.route(`${BACKEND}/rest/v1/rpc/todays_items`, (route) => json(today())(route));
   await page.route(`${BACKEND}/rest/v1/rpc/record_completion`, (route) => {
@@ -246,8 +248,25 @@ export async function setupClient(page: Page, lang: string): Promise<void> {
     return json([{ scheduled_for: plus(TODAY, -1) }])(route);
   });
   await page.route(`${BACKEND}/rest/v1/feedback*`, (route) => route.fulfill({ status: 201 }));
-  await page.route(`${BACKEND}/rest/v1/rest_days*`, (route) =>
-    route.request().method() === 'GET' ? json([])(route) : route.fulfill({ status: 201 }),
+  await page.route(`${BACKEND}/rest/v1/rest_days*`, (route) => {
+    const method = route.request().method();
+    if (method === 'GET') return json(resting ? [{ local_date: TODAY }] : [])(route);
+    resting = method === 'POST';
+    return route.fulfill({ status: method === 'POST' ? 201 : 204 });
+  });
+  // A voice note: the row, then the file (the stand-in microphone records a short silence).
+  await page.route(`${BACKEND}/rest/v1/voice_notes*`, (route) => {
+    const req = route.request();
+    if (req.method() === 'GET') {
+      const id = new URL(req.url()).searchParams.get('client_generated_id')?.replace('eq.', '') ?? '';
+      return json(voiceNotes.includes(id) ? { created_at: NOW.toISOString() } : null)(route);
+    }
+    const row = req.postDataJSON() as { client_generated_id: string };
+    voiceNotes.push(row.client_generated_id);
+    return route.fulfill({ status: 201 });
+  });
+  await page.route(`${BACKEND}/storage/v1/object/voice-notes/**`, (route) =>
+    json({ Key: 'voice-notes/x', Id: 'x' })(route),
   );
   await page.route(`${BACKEND}/rest/v1/reflections*`, (route) =>
     route.request().method() === 'GET' ? json([])(route) : json([{ id: 1 }])(route),
