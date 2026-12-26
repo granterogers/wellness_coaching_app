@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { localUserId } from '@/adapters/auth';
 import {
   BENEFITS_MAX,
@@ -33,6 +33,8 @@ import {
   type NewRecording,
 } from './data';
 import { GuideFields } from './GuideFields';
+import { starterByKey, starterDraft } from './starter';
+import { useGrow } from './grow';
 import type { LibraryNotice } from './Library';
 
 const BACK = '/coach/library';
@@ -52,6 +54,9 @@ const SAVE_FAILED = {
  */
 export function PracticeEditor() {
   const { practiceId } = useParams();
+  const [search] = useSearchParams();
+  // A technique from the starter set, opened to be checked and saved as the coach's own.
+  const starter = practiceId === undefined ? starterByKey(search.get('starter')) : undefined;
   const { t } = useTranslation();
   const practices = usePractices();
   const isNew = practiceId === undefined;
@@ -87,7 +92,16 @@ export function PracticeEditor() {
     } else {
       const templates = practices.data.filter((p) => p.isTemplate && p.archivedAt === null);
       // Keyed by practice, so moving between practices starts a fresh form.
-      body = <PracticeForm key={practiceId ?? 'new'} practice={practice} templates={templates} />;
+      body = (
+        <>
+          <PracticeForm
+            key={practiceId ?? `new-${starter?.key ?? ''}`}
+            practice={practice}
+            templates={templates}
+            start={starter ? starterDraft(starter) : null}
+          />
+        </>
+      );
     }
   }
 
@@ -104,12 +118,23 @@ export function PracticeEditor() {
   );
 }
 
-function PracticeForm({ practice, templates }: { practice: Practice | null; templates: Practice[] }) {
+function PracticeForm({
+  practice,
+  templates,
+  start = null,
+}: {
+  practice: Practice | null;
+  templates: Practice[];
+  /** Where a new practice starts (a starter technique), instead of blank. */
+  start?: PracticeDraft | null;
+}) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const save = useSavePractice();
   // What the form started from: the practice, a blank draft, or the template last chosen.
-  const [base, setBase] = useState<PracticeDraft>(() => (practice ? draftOf(practice) : emptyDraft()));
+  const [base, setBase] = useState<PracticeDraft>(() =>
+    practice ? draftOf(practice) : (start ?? emptyDraft()),
+  );
   const [typed, setDraft] = useState<PracticeDraft>(base);
   // A new practice's id, made here and kept while the form is open (see useSavePractice).
   const [newId] = useState(() => crypto.randomUUID());
@@ -227,6 +252,10 @@ function PracticeForm({ practice, templates }: { practice: Practice | null; temp
           );
         }}
       >
+        {/* Until a template replaces the starter draft. */}
+        {start && template === '' && (
+          <p className="client-sub library-wide library-starter-note">{t('coach.library.starter.note')}</p>
+        )}
         {practice === null && templates.length > 0 && (
           <div className="field library-wide">
             <label htmlFor={templateId} className="field-label">
@@ -454,6 +483,8 @@ function Language({
   const { t } = useTranslation();
   const textId = useId();
   const benefitsId = useId();
+  const instructionsBox = useGrow(instructions);
+  const benefitsBox = useGrow(benefits);
   // Only the language's own name and text carry its `lang`: labels and messages are the coach's.
   return (
     <fieldset className="library-language">
@@ -477,6 +508,7 @@ function Language({
         <textarea
           id={textId}
           lang={lang}
+          ref={instructionsBox}
           className="field-input library-instructions"
           rows={4}
           value={instructions}
@@ -497,6 +529,7 @@ function Language({
         <textarea
           id={benefitsId}
           lang={lang}
+          ref={benefitsBox}
           className="field-input library-instructions"
           rows={3}
           value={benefits}

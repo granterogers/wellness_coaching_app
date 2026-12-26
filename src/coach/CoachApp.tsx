@@ -12,6 +12,7 @@ import { ClientDetail } from './client/ClientDetail';
 import { Bookings } from './bookings/Bookings';
 import { Library } from './library/Library';
 import { PracticeEditor } from './library/PracticeEditor';
+import { StarterTechniques } from './library/StarterTechniques';
 import { SupplementLibrary } from './supplements/SupplementLibrary';
 import { ProgrammeEditor } from './programme/ProgrammeEditor';
 import { useRosterLive } from './roster/data';
@@ -64,6 +65,7 @@ function CoachShell() {
         <Route path="clients/:clientId/programme" element={<ProgrammeEditor />} />
         <Route path="library" element={<Library />} />
         <Route path="library/new" element={<PracticeEditor />} />
+        <Route path="library/starter" element={<StarterTechniques />} />
         <Route path="library/supplements" element={<SupplementLibrary />} />
         <Route path="library/:practiceId" element={<PracticeEditor />} />
         <Route path="bookings" element={<Bookings />} />

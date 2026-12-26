@@ -99,6 +99,9 @@ export function Library() {
           {t('coach.library.title')}
         </h1>
         <span className="library-head-actions">
+          <Link to="/coach/library/starter" className="btn btn-secondary library-new">
+            <span>{t('coach.library.starter.button')}</span>
+          </Link>
           <Link to="/coach/library/supplements" className="btn btn-secondary library-new">
             <span>{t('coach.supplements.libraryButton')}</span>
           </Link>

@@ -762,6 +762,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       time of day, timer and breathing counts, why it helps in each language, studies, and a recording
       (uploaded on save; the old file removed once the save is kept, the new one on a refusal; a lost
       answer reads the practice first; deleting a practice removes its recording).
+- [x] Starter techniques (DECISIONS 2026-12-26): 14 techniques across the seven types, with draft
+      benefits and studies (every link checked against PubMed), at `/coach/library/starter`. Nothing
+      reaches clients until the coach reviews one and saves it into the library.
 - [ ] Video notes (the coach, 2026-12-26): a client sends a short video, like a voice note.
 - [ ] Coach's feedback on film v2 (2026-12-25), still to do: clearer practice-card buttons (offer
       options), practices that contain the exercise (illustrations, timers, audio such as Yoga Nidra,
