@@ -2095,7 +2095,13 @@ can now carry:
 - **Why it helps**, in English and Spanish, and up to eight **studies** (title and https link).
   The coach chose (2026-12-26) that I draft these from real, checked sources and they approve each
   before a client sees it.
-- **A recording**, such as a guided Yoga Nidra, in the private `practice-audio` bucket.
+- **A recording**, such as a guided Yoga Nidra, in the private `practice-audio` bucket. A client
+  plays it through a URL `practice-audio-url` signs for at most 600 s, after `practice_audio_to_play`
+  says, with their own JWT, that they may read the practice; the app downloads the file within that
+  time and plays it from the device. A client has no direct read: Storage signs for any lifetime with
+  the caller's own session, so a link could outlive their access, and a direct read would let the
+  Storage API's copy turn a recording into a voice note (rls-auditor, 2026-12-26). The voice-note
+  upload rule now also checks the size and type a copy carries (at most 2 MiB, audio/mp4 or webm).
 - **Day or night** (the coach, 2026-12-26): a practice suits the daytime (energising) or the
   night-time (calming), or any time. The client's card shows it with a sun or moon and the word.
 

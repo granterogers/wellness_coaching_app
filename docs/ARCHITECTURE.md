@@ -43,7 +43,8 @@ src/
   export reminders through `claim_retention` and each is confirmed once Resend accepted it; the
   service key removes a departing account's voice-note files, then `retention_delete` deletes the
   account under a lock; 12 months after coaching ends, the account goes 30 days after a confirmed
-  reminder), `voice-note-url` (Postgres names the file via
+  reminder), `practice-audio-url` (the same for a practice's recording, by `practice_audio_to_play`: the
+  practice's coach, or a client who may read the practice), `voice-note-url` (Postgres names the file via
   `voice_note_to_play` with the coach's JWT; service key only to sign it, ≤ 600 s, and to count usage). The coach has
   no direct read on voice-note files. Every function counts its calls (and its emails:
   invite-client, session-reminders, retention) through `note_usage` for the coach's usage panel (`usage_summary`, coach at AAL2).
@@ -61,8 +62,9 @@ src/
   opens a same-origin page on a tap.
 - Storage: private `voice-notes` bucket, `{client_id}/{uuid}.{ext}`; signed URLs ≤10 min. Private
   `practice-audio` bucket (DECISIONS 2026-12-26), `{coach_id}/{uuid}.{ext}`, 50 MiB a file: the coach
-  (AAL2) uploads, reads and removes their own; a client reads a file only through a practice they may
-  read (a subquery under their own RLS); nobody rewrites a file.
+  (AAL2) uploads, reads and removes their own; nobody rewrites a file. A client reads no file directly:
+  `practice-audio-url` asks `practice_audio_to_play` with their JWT (a practice they may read) and
+  signs the file for ≤10 min with the service key, as `voice-note-url` does.
 
 ## Hosting and delivery
 

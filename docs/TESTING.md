@@ -112,9 +112,11 @@ open and with consent.
 
 Practice recordings (DECISIONS 2026-12-26) are files in the `practice-audio` bucket, in each
 coach's folder: the fuzz adds one on a practice each coach's programmes use and one no practice
-names, and the oracle lets a coach (AAL2) read, add and remove their own (never rewrite) and a client
-read one only through a practice they may read. `059_practice_guides.sql` covers the guided-practice
-columns' shapes and the bucket's rules one by one.
+names, and the oracle lets a coach (AAL2) read, add and remove their own (never rewrite) and nobody
+else read one; `practice_audio_to_play` is tried by every actor on every practice with a recording and
+names the file exactly to those the oracle lets read the practice. `059_practice_guides.sql` covers
+the guided-practice columns' shapes, the bucket's rules and `practice_audio_to_play` one by one, and
+that a copied file can't become a voice note.
 
 Supplements (DECISIONS 2026-12-23) are rows of the tables above, so the fuzz covers them as it
 does practices; its fixtures add a supplement in an ended link's programme with a tick, the read RPCs

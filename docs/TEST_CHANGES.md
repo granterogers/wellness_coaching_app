@@ -514,9 +514,13 @@ false })` gives a client who hasn't been through it. No test or assertion change
 - 2026-12-26 · `supabase/tests/019_logging.sql` (storage has exactly these policies) and
   `supabase/tests/057_supplement_amounts.sql` (authenticated inserts and updates exactly these practices
   columns): the pinned lists gain the practice-recording policies and the guided-practice columns
-  (DECISIONS 2026-12-26), which `059_practice_guides.sql` tests. Names added only; none removed.
+  (DECISIONS 2026-12-26), which `059_practice_guides.sql` tests. Names added only; none removed (019's
+  description now says files are played through signed URLs, which is true of both buckets).
 - 2026-12-26 · `supabase/tests/030_rls_fuzz.sql`: the fuzz covers the new `practice-audio` bucket.
-  Its files join the fuzzed rows, the oracle says who may read and write them, the bucket list names
-  it, and a new control checks the fixture (plan 30 → 31). Nothing removed or loosened. Planted: a
+  Its files join the fuzzed rows and the coaches' every-write pass, the oracle says who may read and
+  write them, the bucket list names it, `practice_audio_to_play` is tried by every actor on every
+  practice with a recording, and two new controls check the fixture (plan 30 → 33). Nothing removed or loosened. Planted: a
   client rule open to every file, and a coach delete rule without the folder test; the fuzz failed on
   both.
+- 2026-12-26 · `scripts/deploy/smoke.test.ts` ("checks the app's preflight for exactly the functions
+  the app calls"): the list gains `practice-audio-url`, which the app now calls. Nothing removed.

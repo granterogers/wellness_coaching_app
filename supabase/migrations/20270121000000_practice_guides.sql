@@ -9,6 +9,7 @@
 --   benefits_en/es  a short "why it helps", in both languages
 --   research        up to eight studies behind it: [{"title": "...", "url": "https://..."}]
 --   audio_path      a recording in the practice-audio bucket, such as a guided Yoga Nidra
+--                   (played through practice-audio-url, below)
 --   daypart         'day' (energising: best in the daytime) or 'night' (calming: best in the
 --                   evening); null for any time. The client sees it on the card (the coach,
 --                   2026-12-26: "when they are categorized, that should be obvious")
@@ -79,11 +80,15 @@ grant insert (illustration, timer, daypart, breath_pattern, benefits_en, benefit
 
 -- ---------------------------------------------------------------------------------------------
 -- practice-audio: the coach's recordings. 50 MiB a file (the Free plan's upload limit; 30 minutes
--- of speech at 128 kbps is under 30 MiB). Private: a client gets a signed URL with their own
--- session, so these policies decide who can.
+-- of speech at 128 kbps is under 30 MiB). Private.
 --
 --   coach (AAL2)  uploads and removes files in their own folder; reads their own
---   client        reads a file that a practice they can read names (the practices' RLS decides)
+--   client        reads no file directly: the practice-audio-url Edge Function asks
+--                 practice_audio_to_play, with the client's own JWT, which file a practice they may
+--                 read has, and signs it for at most 600 s (as voice-note-url does). Storage would
+--                 sign for any lifetime with the caller's own session, and such a link would outlive
+--                 the client's access (rls-auditor, 2026-12-26); a direct read would also let the
+--                 Storage API copy a recording into another bucket.
 --   nobody        updates a file: a new recording is a new file, and the old one is removed
 -- ---------------------------------------------------------------------------------------------
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -92,15 +97,64 @@ values ('practice-audio', 'practice-audio', false, 52428800,
 
 create policy practice_audio_objects_insert_coach on storage.objects for insert to authenticated
   with check (bucket_id = 'practice-audio' and (select app.is_coach())
-              and (storage.foldername(name))[1] = (select auth.uid())::text
-              and name ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(mp3|m4a|ogg|webm)$');
+              and (storage.foldername(objects.name))[1] = (select auth.uid())::text
+              and objects.name ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(mp3|m4a|ogg|webm)$');
 create policy practice_audio_objects_select_coach on storage.objects for select to authenticated
   using (bucket_id = 'practice-audio' and (select app.is_coach())
-         and (storage.foldername(name))[1] = (select auth.uid())::text);
+         and (storage.foldername(objects.name))[1] = (select auth.uid())::text);
 create policy practice_audio_objects_delete_coach on storage.objects for delete to authenticated
   using (bucket_id = 'practice-audio' and (select app.is_coach())
-         and (storage.foldername(name))[1] = (select auth.uid())::text);
--- Under the caller's own RLS on practices: only a practice they may read can open its file.
-create policy practice_audio_objects_select_client on storage.objects for select to authenticated
-  using (bucket_id = 'practice-audio'
-         and exists (select 1 from public.practices p where p.audio_path = name));
+         and (storage.foldername(objects.name))[1] = (select auth.uid())::text);
+
+-- The file a practice's recording is in, for a caller who may read the practice (its coach at
+-- AAL2; a client with it in a programme they may read: app.client_practices, the practices
+-- policy's own set); null while there is none, or its upload hasn't landed. Anyone else, and a
+-- practice that doesn't exist, get the same refusal.
+create function public.practice_audio_to_play(practice uuid) returns text
+language plpgsql stable security definer
+set search_path = ''
+as $$
+declare
+  path text;
+begin
+  select p.audio_path into path from public.practices p
+   where p.id = practice
+     and ((p.coach_id = (select auth.uid()) and app.is_coach()) or p.id in (select app.client_practices()));
+  if not found then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  if path is null
+     or not exists (select 1 from storage.objects o where o.bucket_id = 'practice-audio' and o.name = path) then
+    return null;
+  end if;
+  return path;
+end
+$$;
+comment on function public.practice_audio_to_play(uuid) is
+  'rpc: the storage path of a practice''s recording, for a caller who may read the practice (null if none); practice-audio-url signs it';
+revoke all on function public.practice_audio_to_play(uuid) from public, anon;
+grant execute on function public.practice_audio_to_play(uuid) to authenticated;
+
+-- A voice note is a short recording made in the app (rls-auditor, 2026-12-26): the Storage API's
+-- copy runs only this insert policy, not the bucket's size and type limits, so it also checks the
+-- metadata a copy carries (an upload's check carries none, and the upload itself is limited by the
+-- bucket).
+alter policy voice_notes_objects_insert_self on storage.objects
+  with check (bucket_id = 'voice-notes' and app.voice_note_owner(objects.name) = (select auth.uid())
+              and (select app.i_can_send_voice_notes())
+              and coalesce(case when objects.metadata ->> 'size' ~ '^[0-9]{1,18}$'
+                                then (objects.metadata ->> 'size')::bigint end, 0) <= 2097152
+              and coalesce(objects.metadata ->> 'mimetype', 'audio/mp4') ~ '^audio/(mp4|webm)'
+              and exists (select 1 from public.voice_notes v
+                           where v.storage_path = objects.name and v.client_id = (select auth.uid())
+                             and v.heard_by_coach_at is null and v.created_at > now() - interval '1 hour'
+                             and app.my_voice_note_kept(v.created_at)));
+
+-- practice-audio-url counts its calls for the coach's usage panel, as every function does.
+alter table app.usage_counts drop constraint usage_counts_known,
+  add constraint usage_counts_known check ((kind, name) in (
+    ('function', 'invite-client'), ('function', 'delete-account'), ('function', 'voice-note-url'),
+    ('function', 'purge-voice-notes'), ('function', 'send-reminders'), ('function', 'calendly-webhook'),
+    ('function', 'sync-calendly'), ('function', 'ics'), ('function', 'session-reminders'),
+    ('function', 'retention'), ('function', 'practice-audio-url'),
+    ('email', 'invite'), ('email', 'session'), ('email', 'retention')));
