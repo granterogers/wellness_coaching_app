@@ -5,7 +5,7 @@
 -- a file; nobody else sees any. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(47);
+select plan(50);
 set local storage.allow_delete_query = 'true';
 
 -- Coach C, coach D. A active with C (a published programme), B active with C (a draft only), X
@@ -97,6 +97,8 @@ select throws_ok(pg_temp.p(', timer, breath_pattern', ', ''breath'', ''{4,21,4,4
 select throws_ok(pg_temp.p(', timer, breath_pattern', ', ''breath'', ''{4,null,4,4}'''), '23514', null, 'no missing count');
 select throws_ok(pg_temp.p(', timer, breath_pattern', ', ''breath'', ''{{4,4},{4,4}}'''), '23514', null, 'a list, not a grid');
 select throws_ok(pg_temp.p(', timer', ', ''stopwatch'''), '23514', null, 'only the two timers');
+select throws_ok(pg_temp.p(', daypart', ', ''morning'''), '23514', null, 'a practice suits the day or the night, or any time');
+select lives_ok(pg_temp.p(', daypart', ', ''night'''), 'a night-time practice');
 select lives_ok(pg_temp.p(', timer, breath_pattern', ', ''breath'', ''{4,7,8,0}'''), 'holds may be none (4-7-8)');
 select lives_ok(pg_temp.p(', timer', ', ''countdown'''), 'a countdown');
 select throws_ok(pg_temp.p(', illustration', ', ''Box breathing'''), '23514', null, 'an illustration is a name, not words');
@@ -142,6 +144,11 @@ reset role;
 select pg_temp.as_('00000000-0000-4000-8000-0000000059a1', 'aal2');
 select is(pg_temp.n($$ update public.practices set benefits_en = 'x' where id = '00000000-0000-4000-8000-0000000059f1' $$),
   0::bigint, 'a client doesn''t edit a practice they follow');
+reset role;
+update public.practices set daypart = 'day' where id = '00000000-0000-4000-8000-0000000059f1';
+select pg_temp.as_('00000000-0000-4000-8000-0000000059a1', 'aal2');
+select is((select daypart from public.practices where id = '00000000-0000-4000-8000-0000000059f1'), 'day',
+  'the client reads when a practice suits best');
 select is((select benefits_en || ' ' || timer || ' ' || illustration from public.practices
             where id = '00000000-0000-4000-8000-0000000059f1'), 'Calms you. countdown seated',
   'the client reads the guide of a practice in their programme');

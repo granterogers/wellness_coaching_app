@@ -9,6 +9,9 @@
 --   benefits_en/es  a short "why it helps", in both languages
 --   research        up to eight studies behind it: [{"title": "...", "url": "https://..."}]
 --   audio_path      a recording in the practice-audio bucket, such as a guided Yoga Nidra
+--   daypart         'day' (energising: best in the daytime) or 'night' (calming: best in the
+--                   evening); null for any time. The client sees it on the card (the coach,
+--                   2026-12-26: "when they are categorized, that should be obvious")
 --
 -- They are columns of public.practices, so the practices' RLS decides who reads them (the coach
 -- their own library; a client the practices in their published programmes), the export and the
@@ -39,6 +42,7 @@ alter table public.practices
   add column illustration text
     check (illustration is null or (char_length(illustration) <= 40 and illustration ~ '^[a-z0-9]+(-[a-z0-9]+)*$')),
   add column timer text check (timer in ('countdown', 'breath')),
+  add column daypart text check (daypart in ('day', 'night')),
   add column breath_pattern smallint[],
   add column benefits_en text not null default '' check (char_length(benefits_en) <= 1500),
   add column benefits_es text not null default '' check (char_length(benefits_es) <= 1500),
@@ -61,6 +65,7 @@ alter table public.practices
   add constraint practices_supplement_guide check (type <> 'supplement' or (timer is null and audio_path is null));
 
 comment on column public.practices.illustration is 'One of the app''s own line drawings, by name; null for none.';
+comment on column public.practices.daypart is 'day or night: when the practice suits best; null for any time.';
 comment on column public.practices.timer is 'countdown (the practice''s minutes) or breath (a pacer); null for none.';
 comment on column public.practices.breath_pattern is 'The pacer''s seconds: in, hold, out, hold. Only with timer = breath.';
 comment on column public.practices.benefits_en is 'Why it helps, in English (the coach''s words).';
@@ -68,8 +73,8 @@ comment on column public.practices.benefits_es is 'Why it helps, in Spanish (the
 comment on column public.practices.research is 'Studies behind it: at most eight {title, url}, each url https.';
 comment on column public.practices.audio_path is 'A recording in the practice-audio bucket, in the coach''s own folder.';
 
-grant insert (illustration, timer, breath_pattern, benefits_en, benefits_es, research, audio_path),
-  update (illustration, timer, breath_pattern, benefits_en, benefits_es, research, audio_path)
+grant insert (illustration, timer, daypart, breath_pattern, benefits_en, benefits_es, research, audio_path),
+  update (illustration, timer, daypart, breath_pattern, benefits_en, benefits_es, research, audio_path)
   on public.practices to authenticated;
 
 -- ---------------------------------------------------------------------------------------------

@@ -167,7 +167,7 @@ select set_eq($$ select column_name::text from information_schema.column_privile
   array['id', 'coach_id', 'type', 'title_en', 'title_es', 'instructions_en', 'instructions_es', 'duration_min', 'media_url',
         'is_template', 'amount_en', 'amount_es',
         -- guided practices (059)
-        'illustration', 'timer', 'breath_pattern', 'benefits_en', 'benefits_es', 'research', 'audio_path'],
+        'illustration', 'timer', 'daypart', 'breath_pattern', 'benefits_en', 'benefits_es', 'research', 'audio_path'],
   'authenticated inserts exactly these practices columns');
 select set_eq($$ select column_name::text from information_schema.column_privileges
                   where table_schema = 'public' and table_name = 'practices' and grantee = 'authenticated'
@@ -175,7 +175,7 @@ select set_eq($$ select column_name::text from information_schema.column_privile
   array['type', 'title_en', 'title_es', 'instructions_en', 'instructions_es', 'duration_min', 'media_url', 'is_template',
         'archived_at', 'amount_en', 'amount_es',
         -- guided practices (059)
-        'illustration', 'timer', 'breath_pattern', 'benefits_en', 'benefits_es', 'research', 'audio_path'],
+        'illustration', 'timer', 'daypart', 'breath_pattern', 'benefits_en', 'benefits_es', 'research', 'audio_path'],
   'authenticated updates exactly these practices columns');
 select set_eq($$ select column_name::text from information_schema.column_privileges
                   where table_schema = 'public' and table_name = 'programme_items' and grantee = 'authenticated'

@@ -2096,6 +2096,8 @@ can now carry:
   The coach chose (2026-12-26) that I draft these from real, checked sources and they approve each
   before a client sees it.
 - **A recording**, such as a guided Yoga Nidra, in the private `practice-audio` bucket.
+- **Day or night** (the coach, 2026-12-26): a practice suits the daytime (energising) or the
+  night-time (calming), or any time. The client's card shows it with a sun or moon and the word.
 
 They are columns of `practices`, so the practices' rules decide who reads them, and the export and
 the RLS fuzz carry them. Free plan: storage is 1 GB and egress 5 GB a month in all; a 25-minute
