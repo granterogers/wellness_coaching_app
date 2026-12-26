@@ -1126,7 +1126,7 @@
     resize: vertical;
     field-sizing: content;
     min-block-size: calc(3lh + 2 * var(--space-3));
-    max-block-size: calc(14lh + 2 * var(--space-3));
+    max-block-size: calc(16lh + 2 * var(--space-3));
   }
   .library-actions {
     display: flex;
@@ -1316,12 +1316,13 @@
   /* The starter set: each technique a row of its drawing on its type's tint, then its words. */
   .starter-list {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     margin: 0;
     padding: 0;
     list-style: none;
   }
   .library-group + .library-group {
-    margin-block-start: var(--space-8);
+    margin-block-start: var(--space-6);
   }
   /* The type over its techniques: Newsreader at the body size, as the editor's Guide heading. */
   .starter-type {
@@ -1352,6 +1353,7 @@
   @media (min-width: 64rem) {
     .starter-item {
       grid-template-columns: auto minmax(0, var(--measure)) auto;
+      justify-content: start;
       column-gap: var(--space-6);
     }
     .starter-review {
@@ -1398,7 +1400,7 @@
     white-space: nowrap;
   }
   .starter-facts > span + span::before {
-    content: ' · ';
+    content: '· ' / '';
   }
   .starter-facts > span:first-child {
     white-space: normal;

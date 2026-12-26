@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react';
+import { Fragment, useEffect, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { PRACTICE_TINT, PRACTICE_TYPES, type PracticeType } from '@/shared/practice';
@@ -101,7 +101,10 @@ function Technique({ s, inLibrary }: { s: StarterTechnique; inLibrary: boolean }
         <p className="client-sub starter-facts">
           <span lang={es ? 'en' : 'es'}>{es ? s.titleEn : s.titleEs}</span>
           {facts.map((f) => (
-            <span key={f}>{f}</span>
+            <Fragment key={f}>
+              {' '}
+              <span>{f}</span>
+            </Fragment>
           ))}
         </p>
         {inLibrary && <p className="client-sub">{t('coach.library.starter.inLibrary')}</p>}

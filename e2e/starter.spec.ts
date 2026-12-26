@@ -61,7 +61,7 @@ test.describe('starter techniques', () => {
       .getByRole('link', { name: 'Review and add' })
       .click();
     await expect(page).toHaveURL(/\/coach\/library\/new\?starter=box-breathing$/);
-    await expect(page.getByText('From the starter set: check every part')).toBeVisible();
+    await expect(page.getByText('From the starter techniques: check every part')).toBeVisible();
     await expect(page.getByRole('group', { name: 'English' }).getByLabel('Title')).toHaveValue(
       'Box breathing',
     );
@@ -112,7 +112,7 @@ test.describe('starter techniques', () => {
   test('an unknown technique opens a blank new practice', async ({ page }) => {
     await open(page, '/coach/library/new?starter=nothing');
     await expect(page.getByRole('heading', { level: 1, name: 'New practice' })).toBeVisible();
-    await expect(page.getByText('From the starter set')).toHaveCount(0);
+    await expect(page.getByText('From the starter techniques')).toHaveCount(0);
     await expect(page.getByRole('group', { name: 'English' }).getByLabel('Title')).toHaveValue('');
   });
 
@@ -124,5 +124,18 @@ test.describe('starter techniques', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Técnicas para empezar' })).toBeVisible();
     await expect(page.getByRole('heading', { level: 3, name: 'Respiración cuadrada' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Revisar y añadir' }).first()).toBeVisible();
+  });
+
+  test('fits a phone without scrolling sideways, in both languages', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const locale of ['en', 'es']) {
+      await page.addInitScript((l) => {
+        localStorage.setItem('grw-prefs', JSON.stringify({ locale: l }));
+      }, locale);
+      await open(page, '/coach/library/starter');
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      const width = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(width).toBeLessThanOrEqual(390);
+    }
   });
 });

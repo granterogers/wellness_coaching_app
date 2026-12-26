@@ -34,7 +34,7 @@ import {
 } from './data';
 import { GuideFields } from './GuideFields';
 import { starterByKey, starterDraft } from './starter';
-import { grow } from './grow';
+import { useGrow } from './grow';
 import type { LibraryNotice } from './Library';
 
 const BACK = '/coach/library';
@@ -483,6 +483,8 @@ function Language({
   const { t } = useTranslation();
   const textId = useId();
   const benefitsId = useId();
+  const instructionsBox = useGrow(instructions);
+  const benefitsBox = useGrow(benefits);
   // Only the language's own name and text carry its `lang`: labels and messages are the coach's.
   return (
     <fieldset className="library-language">
@@ -506,7 +508,7 @@ function Language({
         <textarea
           id={textId}
           lang={lang}
-          ref={grow}
+          ref={instructionsBox}
           className="field-input library-instructions"
           rows={4}
           value={instructions}
@@ -527,7 +529,7 @@ function Language({
         <textarea
           id={benefitsId}
           lang={lang}
-          ref={grow}
+          ref={benefitsBox}
           className="field-input library-instructions"
           rows={3}
           value={benefits}
