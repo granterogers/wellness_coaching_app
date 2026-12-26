@@ -2081,6 +2081,7 @@ client app and the invite email no longer say "Grant" in their copy: a button sa
 "tu coach"; the health-data consent itself names Grant Rogers Wellness, the controller, as UK GDPR
 expects of explicit consent. A unit test fails on any "Grant" in the client copy outside the brand. The business name, Grant Rogers Wellness, stays
 as the brand (logo, title, emails' sender and sign-off). The coach's own screens are unchanged.
+
 ## 2026-12-26: Guided practices: the exercise itself, not only its description
 
 The coach (2026-12-25): "the whole point of the app is to actually contain the exercise themselves.
