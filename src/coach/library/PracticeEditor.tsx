@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
+import { localUserId } from '@/adapters/auth';
 import {
+  BENEFITS_MAX,
   checkDraft,
   draftOf,
   emptyDraft,
@@ -9,6 +11,7 @@ import {
   MEDIA_URL_MAX,
   rowOf,
   sameDraft,
+  STUDY_TITLE_MAX,
   TITLE_MAX,
   titleIn,
   type DraftError,
@@ -21,7 +24,15 @@ import { Button } from '@/ui/Button';
 import { UiGlyph } from '@/ui/Glyph';
 import { EmptyState, ErrorState, Skeleton } from '@/ui/States';
 import { TextField } from '@/ui/TextField';
-import { LibraryFailed, useArchivePractice, useDeletePractice, usePractices, useSavePractice } from './data';
+import {
+  LibraryFailed,
+  useArchivePractice,
+  useDeletePractice,
+  usePractices,
+  useSavePractice,
+  type NewRecording,
+} from './data';
+import { GuideFields } from './GuideFields';
 import type { LibraryNotice } from './Library';
 
 const BACK = '/coach/library';
@@ -31,6 +42,7 @@ const SAVE_FAILED = {
   inUse: 'coach.library.saveInUse',
   network: 'coach.library.saveFailed',
   used: 'coach.library.saveRefused',
+  upload: 'coach.library.saveUpload',
 } as const;
 
 /**
@@ -105,6 +117,13 @@ function PracticeForm({ practice, templates }: { practice: Practice | null; temp
   const [tried, setTried] = useState(false);
   const [template, setTemplate] = useState('');
   const [replacing, setReplacing] = useState<string | null>(null);
+  // A recording chosen here, sent with the next save (its path made once, so a retry lands on it).
+  const [recording, setRecording] = useState<NewRecording | null>(null);
+  // The recording the form opened with: removed once a save that no longer names it is kept, even
+  // if a lost answer meanwhile changed what the library reads.
+  const [opened] = useState(() => practice?.audioPath ?? null);
+  // New files a save whose answer was lost may have named: removed by the next kept save that doesn't.
+  const [maybe, setMaybe] = useState<string[]>([]);
   const typeId = useId();
   const templateId = useId();
   const replaceId = useId();
@@ -117,7 +136,7 @@ function PracticeForm({ practice, templates }: { practice: Practice | null; temp
   const fixed = (d: PracticeDraft): PracticeDraft =>
     locked && practice ? { ...d, type: practice.type, duration: String(practice.durationMin) } : d;
   const draft = fixed(typed);
-  const changed = !sameDraft(draft, fixed(base));
+  const changed = !sameDraft(draft, fixed(base)) || recording !== null;
   const errors = tried ? checkDraft(draft) : {};
 
   useEffect(() => {
@@ -136,18 +155,30 @@ function PracticeForm({ practice, templates }: { practice: Practice | null; temp
     setDraft(next);
     setTried(false);
     setReplacing(null);
+    setRecording(null);
     save.reset();
   };
   const message = (field: DraftField) => {
     const e: DraftError | undefined = errors[field];
     if (e === undefined) return undefined;
-    const key = e === 'required' ? (field === 'duration' ? 'durationRequired' : 'titleRequired') : e;
+    const key =
+      e === 'required'
+        ? field === 'duration'
+          ? 'durationRequired'
+          : field.startsWith('research')
+            ? 'studyTitleRequired'
+            : 'titleRequired'
+        : e;
     return t(`coach.library.error.${key}`, {
       max: field.startsWith('title')
         ? TITLE_MAX
         : field.startsWith('instructions')
           ? INSTRUCTIONS_MAX
-          : MEDIA_URL_MAX,
+          : field.startsWith('benefits')
+            ? BENEFITS_MAX
+            : field.startsWith('research')
+              ? STUDY_TITLE_MAX
+              : MEDIA_URL_MAX,
     });
   };
   const back = (notice: LibraryNotice) => void navigate(BACK, { state: notice });
@@ -172,8 +203,20 @@ function PracticeForm({ practice, templates }: { practice: Practice | null; temp
           const changesFixed =
             practice !== null && (row.type !== practice.type || row.duration_min !== practice.durationMin);
           save.mutate(
-            { id: practice?.id ?? newId, isNew: practice === null, row, changesFixed },
             {
+              id: practice?.id ?? newId,
+              isNew: practice === null,
+              row,
+              changesFixed,
+              recording,
+              storedAudio: [opened, practice?.audioPath ?? null, ...maybe],
+            },
+            {
+              onError: (e) => {
+                const path = recording?.path;
+                if (path && e instanceof LibraryFailed && e.reason === 'network')
+                  setMaybe((m) => (m.includes(path) ? m : [...m, path]));
+              },
               onSuccess: () => {
                 back({
                   notice: 'saved',
@@ -294,8 +337,13 @@ function PracticeForm({ practice, templates }: { practice: Practice | null; temp
           heading="English"
           title={draft.titleEn}
           instructions={draft.instructionsEn}
+          benefits={draft.benefitsEn}
           titleError={message('titleEn')}
           instructionsError={message('instructionsEn')}
+          benefitsError={message('benefitsEn')}
+          onBenefits={(v) => {
+            set('benefitsEn', v);
+          }}
           onTitle={(v) => {
             set('titleEn', v);
           }}
@@ -308,8 +356,13 @@ function PracticeForm({ practice, templates }: { practice: Practice | null; temp
           heading="Español"
           title={draft.titleEs}
           instructions={draft.instructionsEs}
+          benefits={draft.benefitsEs}
           titleError={message('titleEs')}
           instructionsError={message('instructionsEs')}
+          benefitsError={message('benefitsEs')}
+          onBenefits={(v) => {
+            set('benefitsEs', v);
+          }}
           onTitle={(v) => {
             set('titleEs', v);
           }}
@@ -331,6 +384,19 @@ function PracticeForm({ practice, templates }: { practice: Practice | null; temp
             }}
           />
         </div>
+        <h2 className="library-wide library-section">{t('coach.library.guide.title')}</h2>
+        <GuideFields
+          draft={draft}
+          set={set}
+          errors={errors}
+          message={message}
+          coachId={localUserId()}
+          recording={recording}
+          onRecording={(r) => {
+            setRecording(r);
+            save.reset();
+          }}
+        />
         <label className="me-switch library-wide">
           <input
             type="checkbox"
@@ -365,22 +431,29 @@ function Language({
   heading,
   title,
   instructions,
+  benefits,
   titleError,
   instructionsError,
+  benefitsError,
   onTitle,
   onInstructions,
+  onBenefits,
 }: {
   lang: 'en' | 'es';
   heading: string;
   title: string;
   instructions: string;
+  benefits: string;
   titleError: string | undefined;
   instructionsError: string | undefined;
+  benefitsError: string | undefined;
   onTitle: (v: string) => void;
   onInstructions: (v: string) => void;
+  onBenefits: (v: string) => void;
 }) {
   const { t } = useTranslation();
   const textId = useId();
+  const benefitsId = useId();
   // Only the language's own name and text carry its `lang`: labels and messages are the coach's.
   return (
     <fieldset className="library-language">
@@ -415,6 +488,29 @@ function Language({
         />
         <p id={`${textId}-error`} className="field-error" role="alert">
           {instructionsError}
+        </p>
+      </div>
+      <div className="field">
+        <label htmlFor={benefitsId} className="field-label">
+          {t('coach.library.guide.benefits')}
+        </label>
+        <textarea
+          id={benefitsId}
+          lang={lang}
+          className="field-input library-instructions"
+          rows={3}
+          value={benefits}
+          aria-invalid={benefitsError ? true : undefined}
+          aria-describedby={`${benefitsId}-hint ${benefitsId}-error`}
+          onChange={(e) => {
+            onBenefits(e.target.value);
+          }}
+        />
+        <p id={`${benefitsId}-hint`} className="field-hint">
+          {t('coach.library.guide.benefitsHint')}
+        </p>
+        <p id={`${benefitsId}-error`} className="field-error" role="alert">
+          {benefitsError}
         </p>
       </div>
     </fieldset>
@@ -524,18 +620,21 @@ function Lifecycle({
               loading={remove.isPending}
               disabled={changed}
               onClick={() => {
-                remove.mutate(practice.id, {
-                  onSuccess: () => {
-                    onDone({ notice: 'deleted', title: name });
+                remove.mutate(
+                  { id: practice.id, audioPath: practice.audioPath },
+                  {
+                    onSuccess: () => {
+                      onDone({ notice: 'deleted', title: name });
+                    },
+                    // A programme took it up: the question goes (focus moves to Archive, below).
+                    onError: (e) => {
+                      if (e instanceof LibraryFailed && e.reason === 'used') {
+                        swapped.current = false;
+                        setConfirming(false);
+                      }
+                    },
                   },
-                  // A programme took it up: the question goes (focus moves to Archive, below).
-                  onError: (e) => {
-                    if (e instanceof LibraryFailed && e.reason === 'used') {
-                      swapped.current = false;
-                      setConfirming(false);
-                    }
-                  },
-                });
+                );
               }}
             >
               {t('coach.library.deleteYes')}

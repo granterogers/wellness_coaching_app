@@ -1,13 +1,21 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
+  BENEFITS_MAX,
+  BREATH_START,
+  breathOf,
   charLength,
   checkDraft,
   draftOf,
   emptyDraft,
   groupLibrary,
+  guideOf,
+  recordingFile,
+  RECORDING_MAX_BYTES,
   rowOf,
   sameDraft,
+  STUDIES_MAX,
+  STUDY_TITLE_MAX,
   titleIn,
   type Practice,
   type PracticeDraft,
@@ -33,6 +41,14 @@ function practice(id: string, over: Partial<Practice> = {}): Practice {
     mediaUrl: null,
     isTemplate: false,
     archivedAt: null,
+    illustration: null,
+    daypart: null,
+    timer: null,
+    breath: null,
+    benefitsEn: '',
+    benefitsEs: '',
+    research: [],
+    audioPath: null,
     inUse: false,
     used: false,
     ...over,
@@ -91,6 +107,14 @@ describe('rowOf', () => {
       duration_min: 10,
       media_url: null,
       is_template: false,
+      illustration: null,
+      daypart: null,
+      timer: null,
+      breath_pattern: null,
+      benefits_en: '',
+      benefits_es: '',
+      research: [],
+      audio_path: null,
     });
   });
 
@@ -123,7 +147,8 @@ describe('rowOf', () => {
           ),
           isTemplate: fc.boolean(),
         }),
-        (d) => {
+        (typed) => {
+          const d: PracticeDraft = { ...emptyDraft(), ...typed };
           const row = rowOf(d);
           expect(row === null).toBe(Object.keys(checkDraft(d)).length > 0);
           if (row === null) return;
@@ -248,6 +273,199 @@ describe('sameDraft', () => {
         const b = { ...a, titleEs: ` ${a.titleEs} ` };
         expect(sameDraft(a, b)).toBe(JSON.stringify(rowOf(a)) === JSON.stringify(rowOf(b)));
       }),
+    );
+  });
+});
+
+describe('the guide', () => {
+  const guided: PracticeDraft = {
+    ...valid,
+    illustration: 'box-breathing',
+    daypart: 'night',
+    timer: 'breath',
+    breath: [' 4', '7', '8 ', '0'],
+    benefitsEn: ' Slows the breath. ',
+    benefitsEs: 'Calma la respiración.',
+    research: [
+      { title: ' A trial ', url: ' https://pubmed.ncbi.nlm.nih.gov/1/ ' },
+      { title: ' ', url: '' },
+    ],
+    audioPath: 'c/a.mp3',
+  };
+
+  it('writes what the guide holds, trimmed, without the studies left blank', () => {
+    expect(rowOf(guided)).toMatchObject({
+      illustration: 'box-breathing',
+      daypart: 'night',
+      timer: 'breath',
+      breath_pattern: [4, 7, 8, 0],
+      benefits_en: 'Slows the breath.',
+      benefits_es: 'Calma la respiración.',
+      research: [{ title: 'A trial', url: 'https://pubmed.ncbi.nlm.nih.gov/1/' }],
+      audio_path: 'c/a.mp3',
+    });
+  });
+
+  it('sends the counts only with the pacer, and keeps them typed meanwhile', () => {
+    const countdown = { ...guided, timer: 'countdown' as const, breath: ['x', '', '', ''] as const };
+    expect(checkDraft(countdown)).toEqual({});
+    expect(rowOf(countdown)).toMatchObject({ timer: 'countdown', breath_pattern: null });
+    expect(sameDraft(countdown, { ...countdown, breath: BREATH_START })).toBe(true);
+    expect(sameDraft(guided, { ...guided, breath: ['4', '7', '8', '1'] })).toBe(false);
+    expect(rowOf({ ...guided, timer: '' })).toMatchObject({ timer: null, breath_pattern: null });
+  });
+
+  it('holds the pacer to the table’s counts: in and out at least 1, holds 0, none over 20', () => {
+    expect(breathOf(['1', '0', '1', '0'])).toEqual([1, 0, 1, 0]);
+    expect(breathOf(['20', '20', '20', '20'])).toEqual([20, 20, 20, 20]);
+    for (const bad of [
+      ['0', '0', '1', '0'],
+      ['1', '0', '0', '0'],
+      ['21', '0', '1', '0'],
+      ['1', '-1', '1', '0'],
+      ['1.5', '0', '1', '0'],
+      ['', '0', '1', '0'],
+      ['1', '0', '1'],
+    ])
+      expect(breathOf(bad), bad.join(',')).toBeNull();
+    expect(checkDraft({ ...guided, breath: ['4', '4', '0', '4'] })).toEqual({ breath: 'breath' });
+  });
+
+  it('asks each study for a title and an https link, by its place in the form', () => {
+    const research = [
+      { title: '', url: 'https://doi.org/1' },
+      { title: 'Ok', url: 'http://doi.org/2' },
+      { title: 'a'.repeat(301), url: 'https://doi.org/3 x' },
+    ];
+    expect(checkDraft({ ...guided, research })).toEqual({
+      'research.0.title': 'required',
+      'research.1.url': 'https',
+      'research.2.title': 'tooLong',
+      'research.2.url': 'https',
+    });
+  });
+
+  it('keeps why it helps to 1,500 characters in each language', () => {
+    expect(checkDraft({ ...guided, benefitsEs: 'a'.repeat(1500) })).toEqual({});
+    expect(checkDraft({ ...guided, benefitsEs: 'a'.repeat(1501) })).toEqual({ benefitsEs: 'tooLong' });
+  });
+
+  it('a copy from a template leaves its recording behind', () => {
+    const p = practice('t', {
+      timer: 'breath',
+      breath: [4, 4, 4, 4],
+      audioPath: 'c/t.mp3',
+      isTemplate: true,
+    });
+    expect(draftOf(p).audioPath).toBe('c/t.mp3');
+    expect(draftOf(p, { copy: true })).toMatchObject({
+      audioPath: null,
+      timer: 'breath',
+      breath: ['4', '4', '4', '4'],
+    });
+  });
+
+  it('reads a stored guide as Today does, dropping what it can’t use', () => {
+    expect(
+      guideOf({
+        illustration: 'Bad Name',
+        daypart: 'dusk',
+        timer: 'breath',
+        breath_pattern: [4, 4],
+        benefits_en: 'Why',
+        research: [
+          { title: 'T', url: 'http://x' },
+          { title: 'U', url: 'https://x' },
+        ],
+        audio_path: 'nope',
+      }),
+    ).toEqual({
+      illustration: null,
+      daypart: null,
+      timer: null,
+      breath: null,
+      benefitsEn: 'Why',
+      benefitsEs: '',
+      research: [{ title: 'U', url: 'https://x' }],
+      audioPath: null,
+    });
+  });
+});
+
+describe('recordingFile', () => {
+  it('takes MP3 and M4A up to the bucket’s 50 MiB, by type or else by name', () => {
+    expect(recordingFile('Nidra.MP3', 'audio/mpeg', 10)).toEqual({ ext: 'mp3', contentType: 'audio/mpeg' });
+    expect(recordingFile('a.m4a', 'audio/x-m4a', 10)).toEqual({ ext: 'm4a', contentType: 'audio/mp4' });
+    expect(recordingFile('a.m4a', '', 10)).toEqual({ ext: 'm4a', contentType: 'audio/mp4' });
+    expect(recordingFile('a', 'audio/mp4', RECORDING_MAX_BYTES)).toEqual({
+      ext: 'm4a',
+      contentType: 'audio/mp4',
+    });
+    expect(recordingFile('a.mp3', 'audio/mpeg', RECORDING_MAX_BYTES + 1)).toBe('size');
+    expect(recordingFile('a.mp3', 'audio/mpeg', 0)).toBe('size');
+    expect(recordingFile('a.wav', 'audio/wav', 10)).toBe('type');
+    expect(recordingFile('a.ogg', '', 10)).toBe('type');
+    expect(recordingFile('a.mp3', 'video/mp4', 10)).toBe('type');
+  });
+});
+
+describe('the guide, against the table’s checks', () => {
+  const count = fc.oneof(fc.integer({ min: -2, max: 23 }).map(String), fc.string({ maxLength: 3 }));
+  const text = (max: number) =>
+    fc.oneof(
+      fc.string({ maxLength: 40, unit: 'binary' }),
+      fc.string({ minLength: max - 5, maxLength: max + 5, unit: 'binary' }),
+    );
+  const study = fc.record({
+    title: fc.oneof(fc.constant(''), fc.constant(' '), text(STUDY_TITLE_MAX)),
+    url: fc.oneof(
+      fc.constant(''),
+      fc.webUrl(),
+      fc.string({ maxLength: 20, unit: 'binary' }),
+      fc.string({ maxLength: 510, unit: 'binary' }).map((rest) => `https://${rest}`),
+    ),
+  });
+  it('writes a guide only when it would pass the table, and always within its limits', () => {
+    fc.assert(
+      fc.property(
+        fc.record({
+          timer: fc.constantFrom('', 'countdown', 'breath'),
+          breath: fc.tuple(count, count, count, count),
+          benefitsEn: text(BENEFITS_MAX),
+          benefitsEs: text(BENEFITS_MAX),
+          research: fc.array(study, { maxLength: STUDIES_MAX }),
+        }),
+        (guide) => {
+          const d: PracticeDraft = { ...valid, ...guide };
+          const row = rowOf(d);
+          expect(row === null).toBe(Object.keys(checkDraft(d)).length > 0);
+          if (row === null) return;
+          expect(row.breath_pattern !== null).toBe(row.timer === 'breath');
+          if (row.breath_pattern) {
+            const [a, b, c, e] = row.breath_pattern;
+            for (const [v, least] of [
+              [a, 1],
+              [b, 0],
+              [c, 1],
+              [e, 0],
+            ] as const) {
+              expect(Number.isInteger(v)).toBe(true);
+              expect(v).toBeGreaterThanOrEqual(least);
+              expect(v).toBeLessThanOrEqual(20);
+            }
+          }
+          expect(row.research.length).toBeLessThanOrEqual(STUDIES_MAX);
+          for (const r of row.research) {
+            expect(charLength(r.title)).toBeGreaterThanOrEqual(1);
+            expect(charLength(r.title)).toBeLessThanOrEqual(STUDY_TITLE_MAX);
+            expect(charLength(r.url)).toBeLessThanOrEqual(500);
+            // The table's own pattern: https, then no white space (Postgres's \s).
+            expect(r.url).toMatch(/^https:\/\/[^\s\u0085]+$/);
+          }
+          expect(charLength(row.benefits_en)).toBeLessThanOrEqual(BENEFITS_MAX);
+          expect(charLength(row.benefits_es)).toBeLessThanOrEqual(BENEFITS_MAX);
+        },
+      ),
     );
   });
 });

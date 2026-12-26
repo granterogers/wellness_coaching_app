@@ -2161,3 +2161,26 @@ again, lets go of the screen and of the kept copy. iOS lets an element play only
 touched it, and the recording arrives seconds after the tap (the link, then the download), so the
 card's Start and the sheet's Listen load that element within the tap: the standard WebKit unlock,
 but Playwright's WebKit doesn't enforce the gesture rule, so it is to be confirmed on an iPhone.
+
+## 2026-12-26: The coach sets the guide in the practice editor
+
+The editor gains a Guide section under the two languages, and "Why it helps" beside each language's
+instructions. Every drawing is shown as a tile in one radio group (with None); the best time of day
+and the timer are segmented choices; the breathing guide asks for its four counts (starting from box
+breathing, 4-4-4-4, kept while another timer is tried); studies are rows of a title and an https
+link, at most eight, a row left blank dropped. The draft is checked as the table checks it
+(`src/shared/library.ts`), so a save that passes here never fails a check there.
+
+The recording: MP3 or M4A up to 50 MiB (the bucket's limits). It goes up when the practice is saved,
+to a path made once in the form (`{coach}/{uuid}.ext`), so a retry lands on the same file; then the
+practice names it; only once that is kept is the old file removed (replaced or taken away: the one
+the form opened with, and the one the library reads now). A refused save removes the new file; after
+a save whose answer never came the file is kept (the write may have committed, or still be on its
+way), and the form hands it to the next save, which removes it unless that save names it (a retry
+lands on it). Deleting a practice removes its recording. So the bucket holds what practices name and nothing a
+save left behind (removal is best effort: a file left over costs storage, never access, as only a
+practice's own path is ever signed). A copy from a template starts without the template's recording,
+so two practices never share a file that removing one would take from the other. The hint asks for
+48 kbps mono (as the budget above), so a 25-minute recording is about 9 MB to download once per client device. The coach
+hears a stored recording by a 10-minute link signed with their own session (the bucket lets them read
+their own folder), a new one from the device.
