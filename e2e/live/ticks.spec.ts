@@ -2,7 +2,6 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { BACKEND } from '../session';
 import {
   applyFixture,
-  cards,
   clearTicks,
   counts,
   settled,
@@ -11,6 +10,13 @@ import {
   watchTicks,
   withKey,
 } from './backend';
+
+/**
+ * The practices' ticks on Today: since the card opens the practice and a round tick logs it (option
+ * B, DECISIONS 2026-12-26), the tick is what these tests tap. (backend.ts's `cards` names the card's
+ * own buttons, which open the sheet.)
+ */
+const cards = (page: Page) => page.locator('.practice-tick');
 
 // Brief §19.5 against the real back end (local Supabase): a double tap, two devices, offline ticks
 // then reconnecting, and a flaky network each end with exactly one completion per practice. The

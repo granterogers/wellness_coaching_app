@@ -536,7 +536,7 @@ false })` gives a client who hasn't been through it. No test or assertion change
   Same assertions, new locators: `e2e/today.spec.ts`, `e2e/touch.spec.ts` (the press test presses the
   tick; the next-practice mark is read on the card), `e2e/depth.spec.ts`, `e2e/voice.spec.ts`,
   `e2e/points.spec.ts`, `e2e/headers.spec.ts`, `e2e/refused-writes.spec.ts`, `e2e/supplements.spec.ts`,
-  `e2e/live/backend.ts`, `src/ui/PracticeCard.test.tsx` and `src/ui/controls.test.tsx` (each card now
+  `e2e/live/ticks.spec.ts` (its own tick locator, `e2e/live/backend.ts` unchanged), `src/ui/PracticeCard.test.tsx` and `src/ui/controls.test.tsx` (each card now
   takes the tick's name, `tickLabel`). Text on a card is read on the card, not the tick. In
   `controls.test.tsx` the two name tests now check both buttons: the tick keeps "Done: Yoga" ticked and
   queued, and the card's own button keeps "Yoga, 20 minutes" with the queued note as its description,
