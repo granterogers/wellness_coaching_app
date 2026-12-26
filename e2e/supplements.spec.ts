@@ -193,7 +193,7 @@ test.describe('Supplements on Today', () => {
     await group(page).getByRole('button', { name: 'About Magnesium glycinate' }).click();
     const sheet = page.getByRole('dialog', { name: 'Magnesium glycinate' });
     await expect(sheet).toContainText('200 mg · Before bed');
-    await expect(sheet).toContainText('From Grant');
+    await expect(sheet).toContainText('From your coach');
     await expect(sheet).toContainText('About an hour before bed, with water.');
     await expect(sheet).toContainText('check with your GP or pharmacist first');
     await sheet.getByRole('button', { name: 'Mark as taken' }).click();

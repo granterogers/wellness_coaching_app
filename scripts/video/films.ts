@@ -182,13 +182,13 @@ const client: Film = {
           () => false,
         );
         if (asked) await d.tap(allow, { dwell: 120, after: 300 });
-        await d.app.getByRole('button', { name: 'Send to Grant' }).waitFor({ timeout: 5000 });
+        await d.app.getByRole('button', { name: 'Send', exact: true }).waitFor({ timeout: 5000 });
         await d.keepOpen(false);
         await d.fingerAway();
         await d.when('not happy today');
         await d.tap(sheet.getByRole('button', { name: 'Steady' }), { dwell: 120, after: 300 });
         await d.when('genuinely useful', -0.4);
-        await d.tap(d.app.getByRole('button', { name: 'Send to Grant' }), { dwell: 120, after: 500 });
+        await d.tap(d.app.getByRole('button', { name: 'Send', exact: true }), { dwell: 120, after: 500 });
         // Done: a tap on the dimmed page above closes the sheet, saving the feeling with the note.
         await d.tap(d.app.locator('.today-orbit'), { dwell: 80, after: 600, through: true });
         await d.fingerAway();

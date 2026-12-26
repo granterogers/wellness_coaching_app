@@ -346,7 +346,7 @@ test.describe('Me @core', () => {
     await page.goto('/me');
     await page.getByRole('group', { name: 'Appearance' }).getByText('Dark').click();
     await expect(
-      page.getByText('That didn’t save. Try again later, and let Grant know if it keeps happening.').first(),
+      page.getByText('That didn’t save. Try again later, and tell your coach if it keeps happening.').first(),
     ).toBeVisible();
     await expect(page.getByRole('group', { name: 'Appearance' }).getByLabel('Device')).toBeChecked();
     await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.+/);

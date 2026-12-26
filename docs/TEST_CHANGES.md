@@ -502,3 +502,12 @@ false })` gives a client who hasn't been through it. No test or assertion change
 - 2026-12-24 · `e2e/programme.spec.ts` ("shows the live programme…"): two lines added, checking that a
   programme with one practice (the Spring draft) shows no Up or Down buttons but still its Edit.
   Nothing removed or loosened.
+- 2026-12-25 · `e2e/voice.spec.ts`, `e2e/today.spec.ts`, `e2e/supplements.spec.ts`,
+  `e2e/coaching-ended.spec.ts`, `e2e/me.spec.ts`: the copy they look for no longer names the coach
+  (the coach's request: "Send to Grant" is now "Send", "Note for Grant" is "Note for your coach", and
+  so on). The same assertions, with the new words; the Send button is matched exactly, so it can't
+  match another button. Nothing removed or loosened.
+- 2026-12-25 · `e2e/welcome.spec.ts`, `e2e/coach-gate.spec.ts`, `e2e/coach-routing.spec.ts`: the same
+  change. The coach's photo slot is labelled "Your coach", and the heading a client sees in the coach
+  area reads "This area is for your coach". The same assertions, with the new words. Nothing removed
+  or loosened.

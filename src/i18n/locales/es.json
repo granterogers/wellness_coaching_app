@@ -47,7 +47,7 @@
     "feelTitle": "¿Cómo te sientes?",
     "feelBody": "Tu práctica está guardada. Elige lo que encaje, o cierra esto.",
     "addNote": "Añadir una nota",
-    "noteLabel": "Nota para Grant",
+    "noteLabel": "Nota para tu coach",
     "saveNote": "Guardar nota",
     "noteSaved": "Nota guardada",
     "pickMood": "Elige cómo te sientes para guardar tu nota.",
@@ -67,7 +67,7 @@
     "emailHint": "Te enviaremos un código de 6 dígitos.",
     "emailInvalid": "Parece que falta algo en el correo.",
     "send": "Envíame un código",
-    "sent": "¿No ha llegado en unos minutos? Mira en la carpeta de spam o escribe a Grant.",
+    "sent": "¿No ha llegado en unos minutos? Mira en la carpeta de spam o pregunta a tu coach.",
     "codeTitle": "Escribe tu código",
     "codeLabel": "Código de 6 dígitos",
     "verify": "Entrar",
@@ -228,7 +228,7 @@
       "rest": "Día de descanso"
     },
     "reflectTitle": "¿Qué tal tu semana?",
-    "reflectBody": "Unas palabras para Grant, si quieres. Solo Grant las lee.",
+    "reflectBody": "Unas palabras sobre tu semana, si quieres. Solo tu coach las lee.",
     "reflectMood": "Cómo se sintió la semana",
     "reflectLabel": "Tu reflexión",
     "reflectSave": "Guardar reflexión",
@@ -291,16 +291,16 @@
     "consent": {
       "health_data": {
         "title": "Tu práctica y cómo te sentiste",
-        "body": "Grant ve las prácticas que registras, cómo te sentiste y tus notas, para acompañarte.",
-        "withdrawEffect": "Grant dejará de ver lo que registras y el registro se pausará hasta que vuelvas a dar tu consentimiento."
+        "body": "Tu coach ve las prácticas que registras, cómo te sentiste y tus notas, para acompañarte.",
+        "withdrawEffect": "Tu coach dejará de ver lo que registras y el registro se pausará hasta que vuelvas a dar tu consentimiento."
       },
       "voice_notes": {
         "title": "Notas de voz",
-        "body": "Puedes enviar notas de voz a Grant. Solo Grant las escucha.",
+        "body": "Puedes enviar notas de voz. Solo tu coach las escucha.",
         "withdrawEffect": "Las notas de voz que ya enviaste se borrarán en menos de un día, y no podrás enviar nuevas hasta que vuelvas a dar tu consentimiento."
       }
     },
-    "refused": "No se ha guardado. Inténtalo más tarde y avisa a Grant si sigue pasando.",
+    "refused": "No se ha guardado. Inténtalo más tarde y avisa a tu coach si sigue pasando.",
     "data": "Tus datos",
     "dataBody": "Una copia de todo lo que has compartido aquí, con tus notas de voz, en un archivo ZIP.",
     "download": "Descargar mis datos",
@@ -308,7 +308,7 @@
     "downloadFailed": "No pudimos preparar tu descarga. Revisa tu conexión e inténtalo de nuevo.",
     "deleteTitle": "Eliminar tu cuenta",
     "deleteStart": "Eliminar mi cuenta",
-    "deleteExplain": "Esto elimina tu cuenta y todo su contenido: tu historial de práctica, cómo te sentiste, tus notas, notas de voz y ajustes. Grant ya no verá nada de esto. Si quieres una copia, descarga tus datos antes.",
+    "deleteExplain": "Esto elimina tu cuenta y todo su contenido: tu historial de práctica, cómo te sentiste, tus notas, notas de voz y ajustes. Tu coach ya no verá nada de esto. Si quieres una copia, descarga tus datos antes.",
     "deleteContinue": "Continuar",
     "deleteKeep": "Mantener mi cuenta",
     "deleteFinal": "Esto no se puede deshacer. ¿Eliminar ahora tu cuenta y todo su contenido?",
@@ -333,33 +333,33 @@
     }
   },
   "welcome": {
-    "title": "Te doy la bienvenida, {{name}}",
-    "photo": "Grant",
-    "intro": "Soy Grant y me alegra que estés aquí. Unas pocas preguntas, unos dos minutos, y tu primera práctica estará lista.",
+    "title": "Te damos la bienvenida, {{name}}",
+    "photo": "Tu coach",
+    "intro": "Unas pocas preguntas, unos dos minutos, y tu primera práctica estará lista.",
     "start": "Empecemos",
     "loadFailed": "No hemos podido preparar tu bienvenida",
     "youTitle": "Un poco sobre ti",
     "name": "Tu nombre",
-    "nameHint": "Cómo quieres que te llame Grant.",
+    "nameHint": "Cómo quieres que te llamemos.",
     "nameMissing": "Escribe tu nombre para continuar.",
     "reminderHint": "Un aviso suave a esta hora los días con prácticas pendientes. Puedes cambiarlo cuando quieras en Yo.",
     "continue": "Continuar",
     "saveFailed": "No se ha guardado. Revisa tu conexión e inténtalo de nuevo.",
     "saveRefused": "No se ha podido guardar. Inténtalo de nuevo en un momento.",
     "consentTitle": "Tu información de salud",
-    "consentBody": "Para acompañarte, Grant ve lo que compartes aquí: tus prácticas, cómo te sientes y tus notas. Se guarda en el Reino Unido, solo la ve Grant y puedes retirar tu consentimiento cuando quieras en Yo.",
-    "consentHealth": "Acepto que Grant use mi información de salud para acompañarme.",
-    "consentVoice": "También quiero enviar notas de voz (opcional). Solo Grant las escucha.",
+    "consentBody": "Para acompañarte, tu coach de Grant Rogers Wellness ve lo que compartes aquí: tus prácticas, cómo te sientes y tus notas. Se guarda en el Reino Unido, solo la ve tu coach y puedes retirar tu consentimiento cuando quieras en Yo.",
+    "consentHealth": "Acepto que Grant Rogers Wellness use mi información de salud para acompañarme.",
+    "consentVoice": "También quiero enviar notas de voz (opcional). Solo mi coach las escucha.",
     "consentLater": "Puedes cambiar de opinión cuando quieras en Yo.",
     "consentWithout": "Sin esto puedes echar un vistazo, pero aún no puedes registrar prácticas. Puedes aceptarlo más adelante en Yo.",
     "screeningTitle": "Antes de empezar",
-    "screeningBody": "Para que Grant pueda adaptar tus prácticas con seguridad.",
+    "screeningBody": "Para adaptar tus prácticas con seguridad.",
     "injury": "¿Tienes alguna lesión o dolor que limite tu movimiento?",
-    "condition": "¿Tienes algún problema de salud que Grant deba conocer?",
+    "condition": "¿Tienes algún problema de salud que debamos conocer?",
     "pregnant": "¿Estás en periodo de embarazo?",
     "yes": "Sí",
     "no": "No",
-    "details": "¿Algo más que Grant deba saber? (opcional)",
+    "details": "¿Algo más que debamos saber? (opcional)",
     "answerAll": "Responde a cada pregunta para continuar.",
     "disclaimer": "Esto es coaching, no un tratamiento médico. Si no tienes claro que una práctica sea adecuada para ti, consulta antes con tu médico.",
     "understood": "Entendido",
@@ -375,7 +375,7 @@
   },
   "voice": {
     "record": "Grabar una nota de voz",
-    "why": "Solo Grant la escucha. Tu navegador te pedirá usar el micrófono.",
+    "why": "Solo tu coach la escucha. Tu navegador te pedirá usar el micrófono.",
     "allow": "Usar el micrófono",
     "cancel": "Cancelar",
     "close": "Cerrar",
@@ -384,11 +384,11 @@
     "recording": "Grabando una nota de voz",
     "elapsed": "{{time}} grabado",
     "cap": "Hasta 2 minutos.",
-    "send": "Enviar a Grant",
+    "send": "Enviar",
     "short": "Ha sido un poco corta para enviarla. Vuelve a intentarlo cuando quieras.",
     "failed": "La grabación no ha empezado. Inténtalo de nuevo en un momento.",
     "saveFailed": "No se ha podido guardar en este dispositivo. Inténtalo de nuevo en un momento.",
-    "sent": "Nota de voz guardada. Grant la escuchará pronto.",
+    "sent": "Nota de voz guardada. Tu coach la escuchará pronto.",
     "interrupted": "La grabación se ha detenido. Puedes enviar lo que hay o cancelar.",
     "empty": "No se ha grabado nada. Inténtalo de nuevo en un momento.",
     "tooLarge": "Esa nota es demasiado grande para enviarla. Prueba con una más corta."
@@ -440,7 +440,7 @@
       "anytime": "Cuando quieras"
     },
     "more": "Sobre {{title}}",
-    "note": "De Grant",
+    "note": "De tu coach",
     "markTaken": "Marcar como tomado",
     "markNotTaken": "Marcar como no tomado",
     "weekCaption": "Tus suplementos de esta semana, día a día",
@@ -455,11 +455,11 @@
   "ended": {
     "ended": {
       "title": "Tu coaching ha terminado",
-      "body": "Gracias por todo lo que has practicado. Si algún día quieres retomarlo, a Grant le encantará saber de ti. Tu historial sigue siendo tuyo: descárgalo aquí abajo o elimina tu cuenta. Si no, lo guardamos 12 meses después de que termine tu coaching y te escribiremos antes de borrarlo."
+      "body": "Gracias por todo lo que has practicado. Si algún día quieres retomarlo, escríbenos. Tu historial sigue siendo tuyo: descárgalo aquí abajo o elimina tu cuenta. Si no, lo guardamos 12 meses después de que termine tu coaching y te escribiremos antes de borrarlo."
     },
     "withdrawn": {
       "title": "Esta invitación ya no está abierta",
-      "body": "Si no te lo esperabas, avísale a Grant. Aún puedes descargar tus datos o eliminar tu cuenta aquí abajo."
+      "body": "Si no te lo esperabas, avisa a tu coach. Aún puedes descargar tus datos o eliminar tu cuenta aquí abajo."
     }
   }
 }

@@ -191,7 +191,7 @@ test.describe('Today @core', () => {
     await sheet.getByRole('button', { name: 'Add a note' }).click();
     const save = sheet.getByRole('button', { name: 'Save note' });
     await expect(save).toBeDisabled();
-    await sheet.getByRole('textbox', { name: 'Note for Grant' }).fill('Calmer than yesterday.');
+    await sheet.getByRole('textbox', { name: 'Note for your coach' }).fill('Calmer than yesterday.');
     await sheet.getByRole('button', { name: 'Light' }).click();
     await expect(sheet.getByRole('button', { name: 'Light' })).toHaveAttribute('aria-pressed', 'true');
     await save.click();
@@ -458,7 +458,7 @@ test.describe('Today @core', () => {
     await page.clock.runFor(40_000); // midnight passes while the note is open
     await expect(sheet).toBeVisible();
     expect(seen.days).not.toContain(plusDays(before, 1)); // the new day waits for the sheet
-    await sheet.getByRole('textbox', { name: 'Note for Grant' }).fill('Late one.');
+    await sheet.getByRole('textbox', { name: 'Note for your coach' }).fill('Late one.');
     await sheet.getByRole('button', { name: 'Steady' }).click();
     await sheet.getByRole('button', { name: 'Save note' }).click();
     await expect.poll(() => lookups).toEqual([`eq.${before}`]);
@@ -488,7 +488,7 @@ test.describe('Today @core', () => {
     await card(page, 'Box breathing').click();
     const sheet = page.getByRole('dialog', { name: 'How do you feel?' });
     await sheet.getByRole('button', { name: 'Add a note' }).click();
-    const note = sheet.getByRole('textbox', { name: 'Note for Grant' });
+    const note = sheet.getByRole('textbox', { name: 'Note for your coach' });
     await expect(note).toBeFocused();
     await note.fill('Slept badly.');
     await sheet.getByRole('button', { name: 'Flat' }).click();

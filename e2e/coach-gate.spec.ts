@@ -141,7 +141,7 @@ test.describe('coach gate', () => {
       await route.abort();
     });
     await openSignedIn(page, coachSession('aal1'));
-    await expect(page.getByRole('heading', { level: 1, name: 'This area is for Grant' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'This area is for your coach' })).toBeVisible();
     await page.getByRole('link', { name: 'Go to Today' }).click();
     await expect(page).toHaveURL(/\/today$/);
     expect(factorCalls).toEqual([]);

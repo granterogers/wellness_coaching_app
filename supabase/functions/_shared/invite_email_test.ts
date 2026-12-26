@@ -57,3 +57,11 @@ Deno.test('copy never guilts, and both languages have the same parts', () => {
     assert(!/!/.test(m.text), `${locale}: no exclamation marks`);
   }
 });
+
+Deno.test('neither language names the coach outside the brand (DECISIONS 2026-12-25)', () => {
+  for (const locale of ['en', 'es'] as const) {
+    const m = buildInviteEmail({ locale, fullName: 'Ana Hughes', email: 'ana@example.com', appUrl: APP });
+    for (const part of [m.subject, m.text, m.html])
+      assert(!/\bGrant\b(?! Rogers)/.test(part), `${locale}: ${part}`);
+  }
+});
