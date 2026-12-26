@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.2.0](https://github.com/granterogers/wellness_coaching_app/compare/v1.1.1...v1.2.0) (2026-12-26)
+
+
+### Features
+
+* **coach:** set a practice's guide in the library editor ([#152](https://github.com/granterogers/wellness_coaching_app/issues/152)) ([81a284b](https://github.com/granterogers/wellness_coaching_app/commit/81a284bce0a433cfd39488a5f2876cd098f9d037))
+* **db:** guided practices: illustrations, timers, day or night, benefits, research, recordings ([#150](https://github.com/granterogers/wellness_coaching_app/issues/150)) ([2858daf](https://github.com/granterogers/wellness_coaching_app/commit/2858daf5c7d7547552a0c5684b0204594e61b626))
+* **today:** guided practices: the card opens it, a round tick logs it ([#151](https://github.com/granterogers/wellness_coaching_app/issues/151)) ([77e0539](https://github.com/granterogers/wellness_coaching_app/commit/77e0539c9736ffac6288085e822a32d4ae71fc2f))
+* **video:** portrait client guide in the AI voice, with subtitles and glows ([#148](https://github.com/granterogers/wellness_coaching_app/issues/148)) ([abc00ec](https://github.com/granterogers/wellness_coaching_app/commit/abc00ec36fbf8a3e840d93953ffd3cb862684015))
+
+
+### Bug Fixes
+
+* **copy:** the client app no longer names the coach ([#149](https://github.com/granterogers/wellness_coaching_app/issues/149)) ([7b46b03](https://github.com/granterogers/wellness_coaching_app/commit/7b46b03348b8ce5c5e571c1d441c1c32d4365752))
+* **voice:** let runs started together all go ahead ([#146](https://github.com/granterogers/wellness_coaching_app/issues/146)) ([080a7b7](https://github.com/granterogers/wellness_coaching_app/commit/080a7b7c64336dec7e3084bab0e0628781c4721b))
+
 ## [1.1.1](https://github.com/granterogers/wellness_coaching_app/compare/v1.1.0...v1.1.1) (2026-12-24)
 
 
