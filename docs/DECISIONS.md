@@ -2114,9 +2114,11 @@ Free plan (the £0 rule): storage is 1 GB and egress 5 GB a month in all. A 25-m
 at 48 kbps (what we recommend) is about 9 MB, so a hundred recordings fit, and the usage panel already
 counts every bucket's size. Egress is the tighter limit: every play downloads the whole file, so 15
 clients each playing a nightly 9 MB track would use about 4 GB a month, with the backups on top. So
-the app keeps each recording on the device once downloaded (at most three, under its storage path,
-which never changes since a file is never rewritten): each client downloads each recording once, and
-plays it again for nothing. A new recording is a new file. When the coach replaces or removes one,
+the app keeps each recording on the device once downloaded (up to 80 MB, about ten such tracks, under
+its storage path, which never changes since a file is never rewritten; the oldest kept go first, and a
+play never rewrites one): a client downloads a recording again only after more than that has been
+kept since, after signing out (which clears the device), or in a browser with no Cache Storage (some
+private windows keep them only until the app closes). A new recording is a new file. When the coach replaces or removes one,
 the editor deletes the old file, so nothing unreferenced stays in storage. The practice-audio files are the coach's own content, kept by the coach, so the
 weekly voice-note backup doesn't copy them.
 
@@ -2133,8 +2135,10 @@ The coach's feedback on film v2: the "…" button beside each card wasn't clear.
 - **Start** shows under a guided practice's title (a recording, a breath pacer, or a countdown with a
   length) and opens the sheet with it already running. A recording is preferred to a timer when a
   practice has both.
-- **Day or night** shows on the card as a sun or a moon beside the word ("Daytime", "Night-time"),
-  never as colour alone.
+- **Day or night** leads the card's detail line, a sun or a moon beside the word ("☾ Night-time · 20
+  minutes"), never as colour alone. The time the coach planned it for is left out when it only says the
+  same again (a night practice in the evening, a day practice in the morning or afternoon, or
+  anytime), and kept when it differs.
 - **Supplements follow suit**: the card opens the coach's note, and the square beside it marks it
   taken ("Taken: Magnesium").
 
@@ -2142,4 +2146,15 @@ Guides load beside Today, never in its way: the list shows at once, and the draw
 buttons fill in when the guides arrive (or stay words alone if they can't be read). Timers keep the
 screen awake while they run (Screen Wake Lock, where offered), end with a soft two-tone chime made with
 Web Audio (no file) and a haptic, and never log the practice by themselves. Under reduced motion the
-pacer's circle stays still; the phase word and the count carry the breath.
+pacer's circle stays still; the phase word and the count carry the breath. A breath pacer is the
+practice's picture, so its sheet shows no drawing above it (the ways to log it stay in view on a
+phone). The countdown's clock is what's seen; a screen reader hears the time a minute at a time.
+
+**The recording plays under the app's own controls** (design review): Listen / Pause / Carry on, a
+track to move through it, and the time in the mono label style, on one audio element never in the page
+(`src/adapters/player.ts`), not the browser's player, which drew a grey system slab in dark. iOS lets
+an element play only once a tap has touched it, and the recording arrives seconds after the tap (the
+link, then the download), so the card's Start and the sheet's Listen load that element within the tap;
+checked in Playwright's WebKit, to be confirmed on an iPhone. The button never leaves while the
+recording loads, fails or plays, so focus stays put, and what is happening is said in a status line
+that is always there.

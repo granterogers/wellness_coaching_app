@@ -15,6 +15,7 @@ import { Illustration } from '@/ui/Illustration';
 import { webHaptics } from '@/adapters/haptics';
 import { holdScreen } from '@/adapters/wakeLock';
 import { chime, prepareChime } from '@/adapters/chime';
+import { player, stopPlayer, unlockPlayer } from '@/adapters/player';
 import { loadRecording, type Recording } from './recording';
 
 /** Breaths when the practice gives no length. */
@@ -68,13 +69,15 @@ function useStopwatch(autostart: boolean, onTick: (elapsedMs: number) => boolean
       }
       setRun('running');
     },
-    pause: () => {
-      setRun('paused');
-    },
-    reset: () => {
+    /** From the top, running. */
+    restart: () => {
+      prepareChime();
       banked.current = 0;
       setElapsed(0);
-      setRun('idle');
+      setRun('running');
+    },
+    pause: () => {
+      setRun('paused');
     },
   };
 }
@@ -88,13 +91,13 @@ function Controls({
   run,
   start,
   pause,
-  reset,
+  restart,
   label,
 }: {
   run: Run;
   start: () => void;
   pause: () => void;
-  reset: () => void;
+  restart: () => void;
   label: string;
 }) {
   const { t } = useTranslation();
@@ -117,7 +120,15 @@ function Controls({
         </Button>
       )}
       {run === 'paused' && (
-        <Button variant="quiet" onClick={reset}>
+        <Button
+          variant="quiet"
+          onClick={(e) => {
+            // Back to the start and running at once; focus to the main button, as this one goes.
+            const main = e.currentTarget.parentElement?.querySelector<HTMLButtonElement>('.btn');
+            restart();
+            main?.focus();
+          }}
+        >
           {t('guide.again')}
         </Button>
       )}
@@ -152,7 +163,7 @@ export function BreathPacer({
     .filter((p) => seconds[p] > 0)
     .map((p) => `${t(`guide.breath.${p}`)} ${seconds[p]}`);
   return (
-    <section className="guide-timer" aria-label={t('guide.breath.in')}>
+    <section className="guide-timer" data-run={watch.run} aria-label={t('guide.pacer')}>
       <div
         className="pacer"
         data-phase={phase ?? undefined}
@@ -171,11 +182,11 @@ export function BreathPacer({
             ? t(`guide.breath.${phase}`)
             : parts.join(' · ')}
       </p>
-      <p className="guide-sub">
-        {watch.run === 'idle' || watch.run === 'done'
-          ? null
-          : t('guide.breathCount', { count: Math.min(moment.breaths + 1, total), total })}
-      </p>
+      {(watch.run === 'running' || watch.run === 'paused') && (
+        <p className="guide-sub">
+          {t('guide.breathCount', { count: Math.min(moment.breaths + 1, total), total })}
+        </p>
+      )}
       <Controls {...watch} label={t('today.startNamed', { title })} />
     </section>
   );
@@ -202,11 +213,13 @@ export function Countdown({
   // Announced once a minute (and at the end), never every second.
   const minuteLeft = Math.ceil(left / 60);
   return (
-    <section className="guide-timer" aria-label={t('guide.left', { time: clock(totalSec) })}>
+    <section className="guide-timer" data-run={watch.run} aria-label={t('guide.timer')}>
       <p className="countdown" data-run={watch.run} aria-hidden="true">
         {clock(left)}
       </p>
-      <p className="guide-status" aria-live="polite">
+      {/* The clock above is what's seen; a screen reader hears the time a minute at a time (said as
+          each minute begins), and everyone sees the end. */}
+      <p className={watch.run === 'done' ? 'guide-status' : 'sr-only'} aria-live="polite">
         {watch.run === 'done'
           ? t('guide.finished')
           : t('guide.left', { time: clock(watch.run === 'running' ? minuteLeft * 60 : left) })}
@@ -216,7 +229,14 @@ export function Countdown({
   );
 }
 
-/** The coach's recording: fetched (or taken from this device) when asked for, then played. */
+type Load = Recording | { kind: 'idle' } | { kind: 'loading' };
+
+/**
+ * The coach's recording: fetched (or taken from this device) when asked for, then played on the one
+ * audio element (`src/adapters/player.ts`) under the app's own controls: Listen / Pause / Carry on,
+ * a track to move through it, and the time. The button stays where it is whatever happens, so focus
+ * never drops; what is happening is said in a status line that is always there.
+ */
 export function RecordingPlayer({
   practiceId,
   audioPath,
@@ -229,12 +249,12 @@ export function RecordingPlayer({
   autostart?: boolean;
 }) {
   const { t } = useTranslation();
-  const [state, setState] = useState<Recording | { kind: 'idle' } | { kind: 'loading' }>(
-    autostart ? { kind: 'loading' } : { kind: 'idle' },
-  );
-  const audio = useRef<HTMLAudioElement>(null);
+  const [state, setState] = useState<Load>(autostart ? { kind: 'loading' } : { kind: 'idle' });
+  const [playing, setPlaying] = useState(false);
+  const [at, setAt] = useState(0);
+  const [length, setLength] = useState(0);
   const statusId = useId();
-  const play = useRef(autostart);
+  const wanted = useRef(autostart);
 
   useEffect(() => {
     if (state.kind !== 'loading') return;
@@ -250,38 +270,50 @@ export function RecordingPlayer({
 
   const url = state.kind === 'ready' ? state.url : null;
   useEffect(() => {
-    if (!url) return;
-    // iOS may want a tap on play.
-    if (play.current) {
-      // Older browsers (and jsdom) return nothing at all.
-      const started: unknown = audio.current?.play();
-      if (started instanceof Promise) started.catch(() => undefined);
-    }
-    return () => {
-      URL.revokeObjectURL(url);
-    };
-  }, [url]);
-
-  // The screen stays on while it plays.
-  useEffect(() => {
-    const el = audio.current;
-    if (!el) return;
+    const el = player();
+    if (!url || !el) return;
     let release: (() => void) | null = null;
     const on = () => {
-      release ??= holdScreen();
+      setPlaying(true);
+      release ??= holdScreen(); // the screen stays on while it plays
     };
     const off = () => {
+      setPlaying(false);
       release?.();
       release = null;
     };
+    const time = () => {
+      setAt(el.currentTime);
+    };
+    const meta = () => {
+      setLength(Number.isFinite(el.duration) ? el.duration : 0);
+    };
+    const ended = () => {
+      off();
+      setAt(0);
+    };
     el.addEventListener('play', on);
     el.addEventListener('pause', off);
-    el.addEventListener('ended', off);
+    el.addEventListener('ended', ended);
+    el.addEventListener('timeupdate', time);
+    el.addEventListener('loadedmetadata', meta);
+    el.addEventListener('durationchange', meta);
+    el.src = url;
+    if (wanted.current) {
+      // Older browsers (and jsdom) return nothing at all; a refusal just leaves it paused.
+      const started: unknown = el.play();
+      if (started instanceof Promise) started.catch(() => undefined);
+    }
     return () => {
       el.removeEventListener('play', on);
       el.removeEventListener('pause', off);
-      el.removeEventListener('ended', off);
+      el.removeEventListener('ended', ended);
+      el.removeEventListener('timeupdate', time);
+      el.removeEventListener('loadedmetadata', meta);
+      el.removeEventListener('durationchange', meta);
       off();
+      stopPlayer();
+      URL.revokeObjectURL(url);
     };
   }, [url]);
 
@@ -292,43 +324,71 @@ export function RecordingPlayer({
         ? t('guide.offline')
         : state.kind === 'failed'
           ? t('guide.failed')
-          : null;
+          : '';
   if (state.kind === 'none') return null;
+  const retry = state.kind === 'offline' || state.kind === 'failed';
+  const label = retry
+    ? t('guide.tryAgain')
+    : playing
+      ? t('guide.pause')
+      : at > 0
+        ? t('guide.resume')
+        : t('guide.listen');
   return (
     <section className="guide-recording" aria-label={t('guide.recording')}>
-      {url ? (
-        // A recording of speech: its words are the coach's, written in the practice's instructions.
-        // eslint-disable-next-line jsx-a11y/media-has-caption
-        <audio ref={audio} className="guide-audio" src={url} controls preload="auto" />
-      ) : state.kind === 'idle' ? (
-        <Button
-          variant="secondary"
-          aria-label={`${t('guide.listen')}: ${title}`}
-          onClick={() => {
-            play.current = true;
-            setState({ kind: 'loading' });
-          }}
-        >
-          <UiGlyph name="play" />
-          <span>{t('guide.listen')}</span>
-        </Button>
-      ) : null}
-      {message && (
-        <p id={statusId} className="guide-status" role="status">
-          {message}
-        </p>
+      <Button
+        variant="secondary"
+        aria-label={playing || retry ? undefined : `${label}: ${title}`}
+        aria-busy={state.kind === 'loading' || undefined}
+        aria-describedby={message ? statusId : undefined}
+        onClick={() => {
+          const el = player();
+          if (state.kind === 'loading') return;
+          if (url && el) {
+            if (playing) {
+              el.pause();
+              return;
+            }
+            const started: unknown = el.play();
+            if (started instanceof Promise) started.catch(() => undefined);
+            return;
+          }
+          // Within the tap, so iOS lets it play once the download arrives.
+          unlockPlayer();
+          wanted.current = true;
+          setState({ kind: 'loading' });
+        }}
+      >
+        <UiGlyph name={playing ? 'pause' : 'play'} />
+        <span>{label}</span>
+      </Button>
+      {url && (
+        <div className="guide-track">
+          <input
+            type="range"
+            className="guide-seek"
+            min={0}
+            max={Math.max(1, Math.round(length))}
+            step={1}
+            value={Math.round(at)}
+            aria-label={t('guide.position')}
+            aria-valuetext={t('guide.playedOf', { at: clock(at), total: clock(length) })}
+            data-vaul-no-drag=""
+            onChange={(e) => {
+              const el = player();
+              if (el) el.currentTime = Number(e.currentTarget.value);
+              setAt(Number(e.currentTarget.value));
+            }}
+          />
+          <p className="guide-time" aria-hidden="true">
+            <span>{clock(at)}</span>
+            <span>{clock(length)}</span>
+          </p>
+        </div>
       )}
-      {(state.kind === 'offline' || state.kind === 'failed') && (
-        <Button
-          variant="quiet"
-          aria-describedby={statusId}
-          onClick={() => {
-            setState({ kind: 'loading' });
-          }}
-        >
-          {t('guide.tryAgain')}
-        </Button>
-      )}
+      <p id={statusId} className="guide-status" role="status">
+        {message}
+      </p>
     </section>
   );
 }
@@ -336,11 +396,14 @@ export function RecordingPlayer({
 /** Why it helps, and the studies behind it, in the reader's language (English when there is no Spanish). */
 export function Benefits({ guide, language }: { guide: GuideData; language: string }) {
   const { t } = useTranslation();
+  const headingId = useId();
   const text = (language.startsWith('es') ? guide.benefits_es : '') || guide.benefits_en;
   if (!text.trim() && guide.research.length === 0) return null;
   return (
-    <section className="sheet-section guide-why" aria-label={t('guide.why')}>
-      <h3 className="guide-heading">{t('guide.why')}</h3>
+    <section className="sheet-section guide-why" aria-labelledby={headingId}>
+      <h3 id={headingId} className="guide-heading">
+        {t('guide.why')}
+      </h3>
       {text.trim() && <p className="sheet-body">{text}</p>}
       {guide.research.length > 0 && (
         <>
@@ -375,9 +438,12 @@ export function GuideTop({
   autostart: boolean;
 }) {
   const audioFirst = guide.audio_path !== null;
+  const pacer = guide.timer === 'breath' && guide.breath !== null;
   return (
     <>
-      <Illustration name={guide.illustration} className="guide-illustration" />
+      {/* A breath pacer is the picture itself: a drawing above it would push the ways to log the
+          practice out of view. */}
+      {!pacer && <Illustration name={guide.illustration} className="guide-illustration" />}
       {guide.audio_path && (
         <RecordingPlayer
           practiceId={practiceId}

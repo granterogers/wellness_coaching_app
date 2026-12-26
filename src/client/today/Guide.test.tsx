@@ -19,6 +19,33 @@ vi.mock('./recording', () => ({
   loadRecording: (...a: unknown[]): unknown => loadRecording(...a),
 }));
 
+/** The one audio element, as far as the player uses it. */
+class FakeAudio extends EventTarget {
+  src = '';
+  currentTime = 0;
+  duration = Number.NaN;
+  play = vi.fn(() => {
+    this.dispatchEvent(new Event('play'));
+    return Promise.resolve();
+  });
+  pause = vi.fn(() => {
+    this.dispatchEvent(new Event('pause'));
+  });
+}
+let audio = new FakeAudio();
+const unlockPlayer = vi.fn();
+const revoke = vi.fn<(url: string) => void>();
+const stopPlayer = vi.fn();
+vi.mock('@/adapters/player', () => ({
+  player: () => audio,
+  unlockPlayer: () => {
+    unlockPlayer();
+  },
+  stopPlayer: () => {
+    stopPlayer();
+  },
+}));
+
 const { BreathPacer, Countdown, RecordingPlayer, Benefits } = await import('./Guide');
 
 beforeEach(async () => {
@@ -27,6 +54,11 @@ beforeEach(async () => {
   holdScreen.mockClear();
   released.mockClear();
   loadRecording.mockReset();
+  audio = new FakeAudio();
+  unlockPlayer.mockClear();
+  stopPlayer.mockClear();
+  URL.revokeObjectURL = revoke;
+  revoke.mockClear();
   await i18n.changeLanguage('en');
 });
 afterEach(() => {
@@ -50,6 +82,13 @@ describe('BreathPacer', () => {
     wait(4000);
     expect(screen.getByText('Breathe out')).toBeInTheDocument();
     expect(holdScreen).toHaveBeenCalledOnce();
+    expect(screen.getByRole('region', { name: 'Breathing guide' })).toBeInTheDocument();
+  });
+
+  it('says one breath in the singular', () => {
+    render(<BreathPacer pattern={[30, 0, 30, 0]} minutes={1} title="Slow" autostart />);
+    wait(60_000);
+    expect(screen.getByText('1 breath. Well done.')).toBeInTheDocument();
   });
 
   it('pauses without losing its place, and ends with a chime after its breaths', () => {
@@ -75,7 +114,10 @@ describe('Countdown', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Start Plank' }));
     wait(30_000);
     expect(screen.getByText('1:30')).toBeInTheDocument();
-    expect(screen.getByText('2:00 left')).toBeInTheDocument(); // announced by the minute
+    // Heard a minute at a time (said as each minute began), never seen beside the clock.
+    expect(screen.getByText('2:00 left')).toHaveClass('sr-only');
+    wait(30_000);
+    expect(screen.getByText('1:00 left')).toHaveClass('sr-only');
     wait(90_000);
     expect(screen.getByText('That’s your time. Well done.')).toBeInTheDocument();
     expect(chime).toHaveBeenCalledOnce();
@@ -87,37 +129,75 @@ describe('Countdown', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
     expect(screen.getByText('0:40 left')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
+    // From the top and running at once, focus on the main button (now Pause).
     expect(screen.getByText('1:00 left')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pause' })).toHaveFocus();
+    wait(30_000);
+    expect(screen.getByText('0:30')).toBeInTheDocument();
+  });
+
+  it('names its region as a timer, not by a time', () => {
+    render(<Countdown minutes={1} title="Plank" />);
+    expect(screen.getByRole('region', { name: 'Timer' })).toBeInTheDocument();
   });
 });
 
 describe('RecordingPlayer', () => {
-  it('fetches the recording only when asked, then plays it from the device', async () => {
-    loadRecording.mockResolvedValue({ kind: 'ready', url: 'blob:x' });
-    URL.revokeObjectURL = vi.fn();
-    const { container } = render(<RecordingPlayer practiceId="p1" audioPath="c/a.mp3" title="Nidra" />);
-    expect(loadRecording).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Listen: Nidra' }));
-    expect(screen.getByText('Getting the recording…')).toBeInTheDocument();
+  const settle = async () => {
     await act(async () => {
       await Promise.resolve();
     });
+  };
+
+  it('fetches the recording only when asked, then plays it under its own controls', async () => {
+    loadRecording.mockResolvedValue({ kind: 'ready', url: 'blob:x' });
+    render(<RecordingPlayer practiceId="p1" audioPath="c/a.mp3" title="Nidra" />);
+    expect(loadRecording).not.toHaveBeenCalled();
+    const button = screen.getByRole('button', { name: 'Listen: Nidra' });
+    button.focus();
+    fireEvent.click(button);
+    // Within the tap, so iOS lets it play once the download arrives.
+    expect(unlockPlayer).toHaveBeenCalledOnce();
+    expect(screen.getByRole('status')).toHaveTextContent('Getting the recording…');
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    await settle();
     expect(loadRecording).toHaveBeenCalledWith('p1', 'c/a.mp3');
-    expect(container.querySelector('audio')?.getAttribute('src')).toBe('blob:x');
+    expect(audio.src).toBe('blob:x');
+    expect(audio.play).toHaveBeenCalledOnce();
+    // The same button, now Pause: focus never drops.
+    expect(button).toHaveAccessibleName('Pause');
+    expect(button).toHaveFocus();
+    expect(holdScreen).toHaveBeenCalledOnce();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+
+    act(() => {
+      audio.duration = 1200;
+      audio.dispatchEvent(new Event('loadedmetadata'));
+      audio.currentTime = 65;
+      audio.dispatchEvent(new Event('timeupdate'));
+    });
+    const track = screen.getByRole('slider', { name: 'Where you are in the recording' });
+    expect(track).toHaveAttribute('aria-valuetext', '1:05 of 20:00');
+    fireEvent.change(track, { target: { value: '600' } });
+    expect(audio.currentTime).toBe(600);
+
+    fireEvent.click(button);
+    expect(audio.pause).toHaveBeenCalledOnce();
+    expect(released).toHaveBeenCalledOnce();
+    expect(button).toHaveAccessibleName('Carry on: Nidra');
   });
 
-  it('says why when it can’t, and tries again', async () => {
+  it('says why when it can’t, and tries again from the same button', async () => {
     loadRecording.mockResolvedValueOnce({ kind: 'offline' }).mockResolvedValueOnce({ kind: 'failed' });
     render(<RecordingPlayer practiceId="p1" audioPath="c/a.mp3" title="Nidra" autostart />);
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(screen.getByText('The recording needs a connection to load.')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(screen.getByText('The recording didn’t load. Try again in a moment.')).toBeInTheDocument();
+    await settle();
+    expect(screen.getByRole('status')).toHaveTextContent('The recording needs a connection to load.');
+    const again = screen.getByRole('button', { name: 'Try again' });
+    expect(again).toHaveAccessibleDescription('The recording needs a connection to load.');
+    fireEvent.click(again);
+    await settle();
+    expect(screen.getByRole('status')).toHaveTextContent('The recording didn’t load. Try again in a moment.');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBe(again);
   });
 
   it('shows nothing when there is no recording to hear', async () => {
@@ -125,10 +205,20 @@ describe('RecordingPlayer', () => {
     const { container } = render(
       <RecordingPlayer practiceId="p1" audioPath="c/a.mp3" title="Nidra" autostart />,
     );
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await settle();
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('stops and lets go of the file when the sheet closes', async () => {
+    loadRecording.mockResolvedValue({ kind: 'ready', url: 'blob:y' });
+    const { unmount } = render(
+      <RecordingPlayer practiceId="p1" audioPath="c/a.mp3" title="Nidra" autostart />,
+    );
+    await settle();
+    unmount();
+    expect(stopPlayer).toHaveBeenCalledOnce();
+    expect(revoke).toHaveBeenCalledWith('blob:y');
+    expect(released).toHaveBeenCalledOnce();
   });
 });
 

@@ -16,19 +16,19 @@ export const ILLUSTRATIONS = {
   ],
   // Lying on the back, arms by the sides, the breath rising (Yoga Nidra, body scan).
   'lying-rest': [
-    [18, 64, 6],
-    'M25 65h40l18 1',
-    'M30 68l20 3',
-    'M34 54c4-4 8-4 12 0M52 54c4-4 8-4 12 0',
-    'M8 74h80',
+    [18, 50, 6],
+    'M25 51h40l18 1',
+    'M30 54l20 3',
+    'M34 40c4-4 8-4 12 0M52 40c4-4 8-4 12 0',
+    'M8 60h80',
   ],
   // Lying down, a hand on the belly, the breath as waves above it.
   'belly-breath': [
-    [18, 64, 6],
-    'M25 65h40l18 1',
-    'M29 66l9-6 8 3',
-    'M40 50c3-3 6-3 9 0s6 3 9 0M40 42c3-3 6-3 9 0s6 3 9 0',
-    'M8 74h80',
+    [18, 50, 6],
+    'M25 51h40l18 1',
+    'M29 52l9-6 8 3',
+    'M40 36c3-3 6-3 9 0s6 3 9 0M40 28c3-3 6-3 9 0s6 3 9 0',
+    'M8 60h80',
   ],
   // The box: in, hold, out, hold, clockwise.
   'box-breathing': [

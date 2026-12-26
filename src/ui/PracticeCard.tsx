@@ -134,14 +134,20 @@ export function PracticeCard({
       >
         <PracticeGlyph type={type} />
         <span className="practice-text">
+          {/* The comma is read, not shown: the grid lays title and detail on lines of their own, and a
+              screen reader would otherwise run them together ("Yoga20 minutes"). */}
           <span className="practice-title">{title}</span>
-          {daypart && (
-            <span className="practice-daypart" data-daypart={daypart.kind}>
-              <UiGlyph name={daypart.kind === 'day' ? 'sun' : 'moon'} />
-              {daypart.label}
-            </span>
-          )}
+          <span className="sr-only">,</span>{' '}
           <span className="practice-detail">
+            {daypart && (
+              <>
+                <span className="practice-daypart" data-daypart={daypart.kind}>
+                  <UiGlyph name={daypart.kind === 'day' ? 'sun' : 'moon'} />
+                  {daypart.label}
+                </span>
+                {detail ? ' · ' : null}
+              </>
+            )}
             {detail}
             {showQueued ? (
               <span className="practice-queued" aria-hidden="true">
@@ -160,9 +166,7 @@ export function PracticeCard({
           disabled={disabled}
           onClick={start.onStart}
         >
-          <svg className="practice-start-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d="M8 5.5v13l10.5-6.5z" />
-          </svg>
+          <UiGlyph name="play" />
           {start.label}
         </button>
       )}

@@ -24,7 +24,7 @@ export function Button({
       className={`btn btn-${variant} ${className ?? ''}`.trim()}
       // Loading always disables, even if the caller passes disabled={false} (no double submits).
       disabled={Boolean(disabled) || loading}
-      aria-busy={loading || undefined}
+      aria-busy={loading || rest['aria-busy'] || undefined}
       data-force={force}
     >
       {loading && <span className="btn-spinner" aria-hidden="true" />}

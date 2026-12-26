@@ -190,7 +190,7 @@ describe('PracticeCard opening (option B)', () => {
         daypart={{ kind: 'night', label: 'Night-time' }}
       />,
     );
-    expect(screen.getByRole('button', { name: /^Rest\s*Night-time\s*20 minutes$/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Rest, Night-time · 20 minutes' })).toBeInTheDocument();
     expect(container.querySelector('[data-daypart="night"] svg')).not.toBeNull();
     rerender(
       <PracticeCard type="meditation" tickLabel="Done: Rest" title="Rest" detail="20 minutes" done={false} />,

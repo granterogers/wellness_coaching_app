@@ -52,7 +52,7 @@
     "pickMood": "Elige cómo te sientes para guardar tu nota.",
     "newDayTitle": "Un nuevo día",
     "newDayBody": "Las prácticas de hoy se cargarán cuando vuelvas a tener conexión.",
-    "tick": "Hecho: {{title}}",
+    "tick": "Hecha: {{title}}",
     "start": "Empezar",
     "startNamed": "Empezar {{title}}",
     "daypart": {
@@ -476,7 +476,7 @@
     "resume": "Seguir",
     "again": "Empezar de nuevo",
     "left": "Quedan {{time}}",
-    "finished": "Se acabó el tiempo. Bien hecho.",
+    "finished": "Ya está. Bien hecho.",
     "breath": {
       "in": "Inhala",
       "holdIn": "Retén",
@@ -484,12 +484,17 @@
       "holdOut": "Retén"
     },
     "breathCount": "Respiración {{count}} de {{total}}",
-    "breathsDone": "{{count}} respiraciones. Bien hecho.",
+    "breathsDone_one": "{{count}} respiración. Bien hecho.",
+    "breathsDone_other": "{{count}} respiraciones. Bien hecho.",
     "recording": "Grabación",
     "listen": "Escuchar",
     "loading": "Preparando la grabación…",
     "offline": "La grabación necesita conexión para cargarse.",
     "failed": "La grabación no se ha cargado. Prueba de nuevo en un momento.",
-    "tryAgain": "Reintentar"
+    "tryAgain": "Reintentar",
+    "pacer": "Guía de respiración",
+    "timer": "Temporizador",
+    "position": "Dónde vas en la grabación",
+    "playedOf": "{{at}} de {{total}}"
   }
 }

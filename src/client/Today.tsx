@@ -20,6 +20,7 @@ import { OrbitDay } from '@/ui/Orbit';
 import { PracticeCard } from '@/ui/PracticeCard';
 import { isGuided } from '@/shared/guide';
 import { prepareChime } from '@/adapters/chime';
+import { unlockPlayer } from '@/adapters/player';
 import { BrandMark } from '@/ui/Brand';
 import { QuietBoundary } from '@/ui/QuietBoundary';
 import { Snackbar } from '@/ui/Snackbar';
@@ -518,11 +519,19 @@ function TodayLoaded({
               const minutes = card.item.duration_min
                 ? t('ui.minutes', { count: card.item.duration_min })
                 : null;
-              const when = t(`today.timeOfDay.${card.item.time_of_day}`);
+              const guide = guides[card.item.practice_id];
+              // Day or night (the practice's own) leads the line; the time it's planned for is left
+              // out when it only says the same again (a night practice in the evening).
+              const daypart = guide?.daypart ?? null;
+              const slot = card.item.time_of_day;
+              const same =
+                slot === 'anytime' ||
+                (daypart === 'day' && (slot === 'morning' || slot === 'afternoon')) ||
+                (daypart === 'night' && slot === 'evening');
+              const when = daypart && same ? null : t(`today.timeOfDay.${slot}`);
               const detail = [minutes, when, card.status === 'partial' ? t('today.partly') : null]
                 .filter(Boolean)
                 .join(' · ');
-              const guide = guides[card.item.practice_id];
               return (
                 <li key={card.item.item_id} className="today-item" data-item={card.item.item_id}>
                   <PracticeCard
@@ -536,18 +545,17 @@ function TodayLoaded({
                     next={!closed && i === view.cards.findIndex((c) => c.status === null)}
                     describedBy={closed ? closedId : undefined}
                     tickLabel={t('today.tick', { title: card.title })}
-                    daypart={
-                      guide?.daypart
-                        ? { kind: guide.daypart, label: t(`today.daypart.${guide.daypart}`) }
-                        : undefined
-                    }
+                    daypart={daypart ? { kind: daypart, label: t(`today.daypart.${daypart}`) } : undefined}
                     start={
                       isGuided(guide, card.item.duration_min)
                         ? {
                             label: t('today.start'),
                             name: t('today.startNamed', { title: card.title }),
                             onStart: () => {
-                              prepareChime(); // the tap that starts it lets the chime sound later
+                              // The tap that starts it lets its sound play later (iOS): the
+                              // recording when there is one, otherwise the timer's chime.
+                              if (guide?.audio_path) unlockPlayer();
+                              else prepareChime();
                               setAutostart(true);
                               setDetails(card.item.item_id);
                             },

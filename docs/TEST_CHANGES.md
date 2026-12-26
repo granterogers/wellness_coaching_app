@@ -537,6 +537,10 @@ false })` gives a client who hasn't been through it. No test or assertion change
   tick; the next-practice mark is read on the card), `e2e/depth.spec.ts`, `e2e/voice.spec.ts`,
   `e2e/points.spec.ts`, `e2e/headers.spec.ts`, `e2e/refused-writes.spec.ts`, `e2e/supplements.spec.ts`,
   `e2e/live/backend.ts`, `src/ui/PracticeCard.test.tsx` and `src/ui/controls.test.tsx` (each card now
-  takes the tick's name, `tickLabel`). Text on a card is read on the card, not the tick. Nothing
-  removed or loosened; new tests in `e2e/guides.spec.ts`, `src/client/today/Guide.test.tsx` and
+  takes the tick's name, `tickLabel`). Text on a card is read on the card, not the tick. In
+  `controls.test.tsx` the two name tests now check both buttons: the tick keeps "Done: Yoga" ticked and
+  queued, and the card's own button keeps "Yoga, 20 minutes" with the queued note as its description,
+  not its name. Nothing removed or loosened; new tests in `e2e/guides.spec.ts` (and a guided practice
+  under the deployed headers in `e2e/headers.spec.ts`), `src/client/today/Guide.test.tsx`,
+  `src/client/today/recording.test.ts`, `src/adapters/{wakeLock,chime,player}.test.ts` and
   `PracticeCard.test.tsx`.

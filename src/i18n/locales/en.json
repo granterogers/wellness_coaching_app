@@ -484,12 +484,17 @@
       "holdOut": "Hold"
     },
     "breathCount": "Breath {{count}} of {{total}}",
-    "breathsDone": "{{count}} breaths. Well done.",
+    "breathsDone_one": "{{count}} breath. Well done.",
+    "breathsDone_other": "{{count}} breaths. Well done.",
     "recording": "Recording",
     "listen": "Listen",
     "loading": "Getting the recording…",
     "offline": "The recording needs a connection to load.",
     "failed": "The recording didn’t load. Try again in a moment.",
-    "tryAgain": "Try again"
+    "tryAgain": "Try again",
+    "pacer": "Breathing guide",
+    "timer": "Timer",
+    "position": "Where you are in the recording",
+    "playedOf": "{{at}} of {{total}}"
   }
 }

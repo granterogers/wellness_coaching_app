@@ -165,11 +165,14 @@ describe('PracticeCard', () => {
       <PracticeCard type="yoga" tickLabel="Done: Yoga" title="Yoga" detail="20 minutes" done={false} />,
     );
     const card = screen.getByRole('button', { name: 'Done: Yoga' });
-    const name = card.textContent;
+    const open = screen.getByRole('button', { name: /^Yoga/ });
+    const openName = open.textContent;
     expect(card).toHaveAttribute('aria-pressed', 'false');
     rerender(<PracticeCard type="yoga" tickLabel="Done: Yoga" title="Yoga" detail="20 minutes" done />);
     expect(card).toHaveAttribute('aria-pressed', 'true');
-    expect(card.textContent).toBe(name);
+    // The tick keeps its name, and the card's own button keeps what it shows.
+    expect(card).toHaveAccessibleName('Done: Yoga');
+    expect(open.textContent).toBe(openName);
   });
 
   it('toggles on tap, and not when disabled', () => {
@@ -236,5 +239,9 @@ describe('PracticeCard', () => {
     );
     expect(card).toHaveAccessibleName(exactName);
     expect(card).toHaveAccessibleDescription('Saved on this device');
+    // The note sits inside the card's own button: it stays out of that button's name too.
+    const open = screen.getByRole('button', { name: /^Yoga/ });
+    expect(open).toHaveAccessibleName('Yoga, 20 minutes');
+    expect(open).toHaveAccessibleDescription('Saved on this device');
   });
 });
