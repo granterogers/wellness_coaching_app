@@ -6,7 +6,7 @@
 -- And a voice note can't be a copied 50 MiB file (rls-auditor, 2026-12-26). Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(77);
+select plan(80);
 set local storage.allow_delete_query = 'true';
 
 -- Coach C, coach D. A active with C (a published programme), B active with C (a draft only), X
@@ -62,7 +62,7 @@ insert into storage.objects (bucket_id, name) values
   ('practice-audio', '00000000-0000-4000-8000-0000000059c0/00000000-0000-4000-8000-0000000059b1.mp3'),
   ('practice-audio', '00000000-0000-4000-8000-0000000059c0/00000000-0000-4000-8000-0000000059b2.m4a'),
   ('practice-audio', '00000000-0000-4000-8000-0000000059d0/00000000-0000-4000-8000-0000000059b3.mp3'),
-  ('practice-audio', '00000000-0000-4000-8000-0000000059c0/00000000-0000-4000-8000-0000000059b4.ogg');
+  ('practice-audio', '00000000-0000-4000-8000-0000000059c0/00000000-0000-4000-8000-0000000059b4.m4a');
 
 create function pg_temp.as_(uid uuid, aal text) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated', 'aal', aal)::text, true),
@@ -112,6 +112,8 @@ select throws_ok(pg_temp.p(', timer, breath_pattern', ', ''breath'', ''{4,4,4,4,
 select throws_ok(pg_temp.p(', timer, breath_pattern', ', ''breath'', ''{0,4,4,4}'''), '23514', null, 'breathing in takes a second at least');
 select throws_ok(pg_temp.p(', timer, breath_pattern', ', ''breath'', ''{4,4,0,4}'''), '23514', null, 'breathing out takes a second at least');
 select throws_ok(pg_temp.p(', timer, breath_pattern', ', ''breath'', ''{4,21,4,4}'''), '23514', null, 'no count over 20 seconds');
+select throws_ok(pg_temp.p(', timer, breath_pattern', ', ''breath'', ''[0:3]={0,4,4,4}'''), '23514', null,
+  'counted from one, so no count escapes the checks');
 select throws_ok(pg_temp.p(', timer, breath_pattern', ', ''breath'', ''{4,null,4,4}'''), '23514', null, 'no missing count');
 select throws_ok(pg_temp.p(', timer, breath_pattern', ', ''breath'', ''{{4,4},{4,4}}'''), '23514', null, 'a list, not a grid');
 select throws_ok(pg_temp.p(', timer', ', ''stopwatch'''), '23514', null, 'only the two timers');
@@ -201,7 +203,7 @@ reset role;
 select is((select public from storage.buckets where id = 'practice-audio'), false, 'the bucket is private');
 select is((select file_size_limit from storage.buckets where id = 'practice-audio'), 52428800::bigint, '50 MiB a file');
 select is((select allowed_mime_types from storage.buckets where id = 'practice-audio'),
-  array['audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/ogg', 'audio/webm'], 'audio only');
+  array['audio/mpeg', 'audio/mp4', 'audio/x-m4a'], 'MP3 or M4A only');
 select pg_temp.as_('00000000-0000-4000-8000-0000000059a1', 'aal1');
 select is(pg_temp.files(), '', 'a client reads no recording directly, even of a practice they follow');
 reset role;
@@ -209,7 +211,7 @@ select pg_temp.as_('00000000-0000-4000-8000-0000000059a1', 'aal2');
 select is(pg_temp.files(), '', '…at either AAL');
 reset role;
 select pg_temp.as_('00000000-0000-4000-8000-0000000059c0', 'aal2');
-select is(pg_temp.files(), '9b1.mp3 9b2.m4a 9b4.ogg', 'the coach (AAL2) sees their own folder');
+select is(pg_temp.files(), '9b1.mp3 9b2.m4a 9b4.m4a', 'the coach (AAL2) sees their own folder');
 reset role;
 select pg_temp.as_('00000000-0000-4000-8000-0000000059d0', 'aal2');
 select is(pg_temp.files(), '9b3.mp3', 'another coach sees only their own');
@@ -275,7 +277,7 @@ select throws_ok($$ insert into storage.objects (bucket_id, name)
                     on conflict (bucket_id, name) where archived_at is null do update set metadata = '{}' $$,
   '42501', null, 'nor overwrites one by upsert');
 select is(pg_temp.n($$ delete from storage.objects where bucket_id = 'practice-audio'
-                       and name like '%59b4.ogg' $$), 1::bigint, 'the coach removes a file of their own');
+                       and name like '%59b4.m4a' $$), 1::bigint, 'the coach removes a file of their own');
 reset role;
 select pg_temp.as_('00000000-0000-4000-8000-0000000059c0', 'aal1');
 select throws_ok($$ insert into storage.objects (bucket_id, name)
@@ -301,7 +303,11 @@ insert into public.consents (user_id, kind, granted, policy_version) values
   ('00000000-0000-4000-8000-0000000059a1', 'voice_notes', true, '2026-12');
 insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type, client_generated_id) values
   ('00000000-0000-4000-8000-0000000059a1',
-   '00000000-0000-4000-8000-0000000059a1/00000000-0000-4000-8000-0000000059cc.m4a', 5, 'audio/mp4', gen_random_uuid());
+   '00000000-0000-4000-8000-0000000059a1/00000000-0000-4000-8000-0000000059cc.m4a', 5, 'audio/mp4', gen_random_uuid()),
+  ('00000000-0000-4000-8000-0000000059a1',
+   '00000000-0000-4000-8000-0000000059a1/00000000-0000-4000-8000-0000000059cd.m4a', 5, 'audio/mp4', gen_random_uuid()),
+  ('00000000-0000-4000-8000-0000000059a1',
+   '00000000-0000-4000-8000-0000000059a1/00000000-0000-4000-8000-0000000059ce.m4a', 5, 'audio/mp4', gen_random_uuid());
 select pg_temp.as_('00000000-0000-4000-8000-0000000059a1', 'aal1');
 select throws_ok($$ insert into storage.objects (bucket_id, name, metadata)
                     values ('voice-notes', '00000000-0000-4000-8000-0000000059a1/00000000-0000-4000-8000-0000000059cc.m4a',
@@ -319,6 +325,14 @@ select lives_ok($$ insert into storage.objects (bucket_id, name, metadata)
                    values ('voice-notes', '00000000-0000-4000-8000-0000000059a1/00000000-0000-4000-8000-0000000059cc.m4a',
                            '{"mimetype": "audio/webm;codecs=opus", "contentLength": 123456}') $$,
   'an upload''s own check (its type and declared length) still lands');
+select lives_ok($$ insert into storage.objects (bucket_id, name, metadata)
+                   values ('voice-notes', '00000000-0000-4000-8000-0000000059a1/00000000-0000-4000-8000-0000000059cd.m4a',
+                           '{"size": 150000, "mimetype": "audio/mp4"}') $$,
+  'and so does its completion (its stored size and type)');
+select throws_ok($$ insert into storage.objects (bucket_id, name, metadata)
+                    values ('voice-notes', '00000000-0000-4000-8000-0000000059a1/00000000-0000-4000-8000-0000000059ce.m4a',
+                            '{"size": 1000, "mimetype": "audio/mp4x"}') $$,
+  '42501', null, 'a type that only starts like audio/mp4 is refused');
 reset role;
 
 select * from finish();

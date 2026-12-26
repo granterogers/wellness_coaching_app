@@ -221,7 +221,7 @@ update public.practices pr set audio_path = pr.coach_id || '/' || gen_random_uui
 insert into storage.objects (bucket_id, name, owner_id)
 select 'practice-audio', pr.audio_path, pr.coach_id::text from public.practices pr where pr.audio_path is not null
 union all
-select 'practice-audio', c.id || '/' || gen_random_uuid() || '.ogg', c.id::text
+select 'practice-audio', c.id || '/' || gen_random_uuid() || '.m4a', c.id::text
   from public.profiles c where c.role = 'coach';
 -- Lucía's coaching is paused.
 update public.coach_clients set status = 'paused'

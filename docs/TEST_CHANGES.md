@@ -523,4 +523,5 @@ false })` gives a client who hasn't been through it. No test or assertion change
   client rule open to every file, and a coach delete rule without the folder test; the fuzz failed on
   both.
 - 2026-12-26 · `scripts/deploy/smoke.test.ts` ("checks the app's preflight for exactly the functions
-  the app calls"): the list gains `practice-audio-url`, which the app now calls. Nothing removed.
+  the app calls"): the list gains `practice-audio-url`, which the app calls from the next PR (the
+  practice sheet's recording player). Nothing removed.

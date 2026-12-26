@@ -116,7 +116,7 @@ describe('the deploy smoke test', () => {
 
   it("checks the app's preflight for exactly the functions the app calls", async () => {
     const names = (await run(healthy())).map((c) => c.name);
-    const app = ['invite-client', 'delete-account', 'voice-note-url', 'practice-audio-url']; // src: functions.invoke(…)
+    const app = ['invite-client', 'delete-account', 'voice-note-url', 'practice-audio-url']; // src: functions.invoke(…), the last from the practice sheet
     for (const f of FUNCTIONS)
       expect(names.includes(`function ${f.name}: the app's preflight is allowed`)).toBe(app.includes(f.name));
     const all = "function invite-client: the app's preflight is allowed";

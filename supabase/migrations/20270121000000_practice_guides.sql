@@ -51,14 +51,15 @@ alter table public.practices
   -- {coach_id}/{uuid}.{ext}: always in the coach's own folder of the bucket.
   add column audio_path text check (
     audio_path is null
-    or (audio_path ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(mp3|m4a|ogg|webm)$'
+    or (audio_path ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(mp3|m4a)$'
         and split_part(audio_path, '/', 1) = coach_id::text)),
   -- The pacer needs its four counts, and only the pacer has them: in and out at least a second,
   -- holds may be none, nothing over 20 seconds.
   add constraint practices_breath_shape check (
     (timer is not distinct from 'breath') = (breath_pattern is not null)
     and (breath_pattern is null or (
-      array_ndims(breath_pattern) = 1 and cardinality(breath_pattern) = 4
+      array_ndims(breath_pattern) = 1 and array_lower(breath_pattern, 1) = 1
+      and cardinality(breath_pattern) = 4
       and array_position(breath_pattern, null) is null
       and breath_pattern[1] between 1 and 20 and breath_pattern[2] between 0 and 20
       and breath_pattern[3] between 1 and 20 and breath_pattern[4] between 0 and 20))),
@@ -79,7 +80,8 @@ grant insert (illustration, timer, daypart, breath_pattern, benefits_en, benefit
   on public.practices to authenticated;
 
 -- ---------------------------------------------------------------------------------------------
--- practice-audio: the coach's recordings. 50 MiB a file (the Free plan's upload limit; 30 minutes
+-- practice-audio: the coach's recordings, MP3 or M4A (both play in every browser the app supports,
+-- older iPhones included; Ogg and WebM don't). 50 MiB a file (the Free plan's upload limit; 30 minutes
 -- of speech at 128 kbps is under 30 MiB). Private.
 --
 --   coach (AAL2)  uploads and removes files in their own folder; reads their own
@@ -93,12 +95,12 @@ grant insert (illustration, timer, daypart, breath_pattern, benefits_en, benefit
 -- ---------------------------------------------------------------------------------------------
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('practice-audio', 'practice-audio', false, 52428800,
-        array['audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/ogg', 'audio/webm']);
+        array['audio/mpeg', 'audio/mp4', 'audio/x-m4a']);
 
 create policy practice_audio_objects_insert_coach on storage.objects for insert to authenticated
   with check (bucket_id = 'practice-audio' and (select app.is_coach())
               and (storage.foldername(objects.name))[1] = (select auth.uid())::text
-              and objects.name ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(mp3|m4a|ogg|webm)$');
+              and objects.name ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(mp3|m4a)$');
 create policy practice_audio_objects_select_coach on storage.objects for select to authenticated
   using (bucket_id = 'practice-audio' and (select app.is_coach())
          and (storage.foldername(objects.name))[1] = (select auth.uid())::text);
@@ -144,7 +146,7 @@ alter policy voice_notes_objects_insert_self on storage.objects
               and (select app.i_can_send_voice_notes())
               and coalesce(case when objects.metadata ->> 'size' ~ '^[0-9]{1,18}$'
                                 then (objects.metadata ->> 'size')::bigint end, 0) <= 2097152
-              and coalesce(objects.metadata ->> 'mimetype', 'audio/mp4') ~ '^audio/(mp4|webm)'
+              and coalesce(objects.metadata ->> 'mimetype', 'audio/mp4') ~ '^audio/(mp4|webm)(;|$)'
               and coalesce(case when objects.metadata ->> 'contentLength' ~ '^[0-9]{1,18}$'
                                 then (objects.metadata ->> 'contentLength')::bigint end, 0) <= 2097152
               and exists (select 1 from public.voice_notes v

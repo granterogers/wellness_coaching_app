@@ -2107,7 +2107,15 @@ can now carry:
   night-time (calming), or any time. The client's card shows it with a sun or moon and the word.
 
 They are columns of `practices`, so the practices' rules decide who reads them, and the export and
-the RLS fuzz carry them. Free plan: storage is 1 GB and egress 5 GB a month in all; a 25-minute
-recording at 64 kbps is about 12 MB, so a few dozen recordings fit, and the usage panel already counts
-every bucket's size. The practice-audio files are the coach's own content, kept by the coach, so the
+the RLS fuzz carry them. Recordings are MP3 or M4A only: both play in every browser the app supports,
+older iPhones included, where Ogg and WebM may not (reviewer, 2026-12-26).
+
+Free plan (the £0 rule): storage is 1 GB and egress 5 GB a month in all. A 25-minute recording in mono
+at 48 kbps (what we recommend) is about 9 MB, so a hundred recordings fit, and the usage panel already
+counts every bucket's size. Egress is the tighter limit: every play downloads the whole file, so 15
+clients each playing a nightly 9 MB track would use about 4 GB a month, with the backups on top. So
+the app keeps each recording on the device once downloaded (at most three, under its storage path,
+which never changes since a file is never rewritten): each client downloads each recording once, and
+plays it again for nothing. A new recording is a new file. When the coach replaces or removes one,
+the editor deletes the old file, so nothing unreferenced stays in storage. The practice-audio files are the coach's own content, kept by the coach, so the
 weekly voice-note backup doesn't copy them.

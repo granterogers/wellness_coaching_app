@@ -750,6 +750,10 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       `GEMINI_VOICE_KEY` secret.
 - [x] No coach's name in the client app (coach's feedback 2026-12-25, DECISIONS 2026-12-25): copy
       says "your coach" where it must, nothing where it needn't; invite email too.
+- [x] Guided practices, back end (PR #150, DECISIONS 2026-12-26): practices carry an illustration,
+      a countdown or breath pacer, day or night, why it helps with research links, and a recording
+      in the private `practice-audio` bucket, played through `practice-audio-url` (≤ 10 min links).
+      rls-auditor (two medium gaps fixed) and reviewer findings addressed.
 - [ ] Coach's feedback on film v2 (2026-12-25), still to do: clearer practice-card buttons (offer
       options), practices that contain the exercise (illustrations, timers, audio such as Yoga Nidra,
       benefits with research links), a library of the coach's techniques, and film v3 (plain,

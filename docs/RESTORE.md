@@ -100,6 +100,12 @@ recognized`, use age's full path instead of `age`, for example `"C:\Tools\age\ag
    SUPABASE_URL=<project url> SUPABASE_SERVICE_ROLE_KEY=<secret key> pnpm tsx scripts/backup/voice-notes.ts restore vn
    ```
 
+   Practice recordings (`practice-audio`) are not backed up: they are the coach's own files, kept
+   by the coach. The database restore brings back their Storage rows without the bytes, so ask the
+   coach to upload each recording again in the library (a new file each time, which replaces the old
+   name on the practice); until then those practices play no recording. The orphaned rows can be
+   removed in the Supabase dashboard's Storage page.
+
 4. Then, before the app reopens, withdraw every client's health-data consent (the backup can't know
    about a withdrawal made since):
 
