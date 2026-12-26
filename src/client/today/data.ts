@@ -8,6 +8,7 @@ import { clientKey, queryClient } from '@/app/queryClient';
 import type { QueuedWrite } from '@/shared/queue';
 import { localDateIn, type LocalDate } from '@/shared/time';
 import { applySupplementSent, type SupplementDay } from '@/shared/supplements';
+import { GUIDE_COLUMNS, toGuide, type Guide } from '@/shared/guide';
 import { applySent, type ProgrammeDates, type TodayItem } from '@/shared/today';
 
 export interface TodayData {
@@ -69,6 +70,37 @@ async function loadToday(userId: string): Promise<TodayData> {
       : ((supplements.data ?? []) as SupplementDay[]),
   };
 }
+
+/**
+ * Each practice's guide (DECISIONS 2026-12-26: illustration, timer, recording, day or night, why it
+ * helps), by practice id, read through the practices' RLS. Loaded beside Today, never in its way:
+ * until it arrives (or if it can't be read) the cards and sheet show the words alone, and the copy
+ * saved on this device serves offline.
+ */
+async function loadGuides(ids: readonly string[]): Promise<Record<string, Guide>> {
+  if (ids.length === 0) return {};
+  const sb = await supabase();
+  const res = await sb
+    .from('practices')
+    .select(GUIDE_COLUMNS)
+    .in('id', [...ids])
+    .overrideTypes<Record<string, unknown>[], { merge: false }>();
+  if (res.error) throw new LoadFailed('guides');
+  return Object.fromEntries(res.data.map((row) => [String(row.id), toGuide(row)]));
+}
+
+/** The guides of these practices; an empty set while loading or when they can't be read. */
+export function useGuides(practiceIds: readonly string[]): Record<string, Guide> {
+  const ids = [...new Set(practiceIds)].sort();
+  const query = useQuery({
+    queryKey: clientKey('guides', ids.join(',')),
+    queryFn: () => loadGuides(ids),
+    enabled: ids.length > 0,
+    retry: false,
+  });
+  return query.data ?? EMPTY;
+}
+const EMPTY: Record<string, Guide> = {};
 
 /** The supplements saved on this device for `day`, if any. */
 function savedSupplements(userId: string, day: LocalDate): SupplementDay[] | undefined {

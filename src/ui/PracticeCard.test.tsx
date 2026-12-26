@@ -15,6 +15,7 @@ function setup() {
   const view = render(
     <PracticeCard
       type="yoga"
+      tickLabel="Done: Yoga"
       title="Yoga"
       detail="20 minutes"
       done={false}
@@ -22,7 +23,7 @@ function setup() {
       onLongPress={onLongPress}
     />,
   );
-  return { card: screen.getByRole('button', { name: /Yoga/ }), onToggle, onLongPress, ...view };
+  return { card: screen.getByRole('button', { name: 'Done: Yoga' }), onToggle, onLongPress, ...view };
 }
 
 describe('PracticeCard long press', () => {
@@ -107,15 +108,93 @@ describe('PracticeCard double tap', () => {
   it('lets a quick tap after taking a tick back put it back', () => {
     const onToggle = vi.fn();
     const { rerender } = render(
-      <PracticeCard type="yoga" title="Yoga" detail="20 minutes" done onToggle={onToggle} />,
+      <PracticeCard
+        type="yoga"
+        tickLabel="Done: Yoga"
+        title="Yoga"
+        detail="20 minutes"
+        done
+        onToggle={onToggle}
+      />,
     );
-    const card = screen.getByRole('button', { name: /Yoga/ });
+    const card = screen.getByRole('button', { name: 'Done: Yoga' });
     fireEvent.click(card); // not done
-    rerender(<PracticeCard type="yoga" title="Yoga" detail="20 minutes" done={false} onToggle={onToggle} />);
+    rerender(
+      <PracticeCard
+        type="yoga"
+        tickLabel="Done: Yoga"
+        title="Yoga"
+        detail="20 minutes"
+        done={false}
+        onToggle={onToggle}
+      />,
+    );
     act(() => {
       vi.advanceTimersByTime(50);
     });
     fireEvent.click(card); // back
     expect(onToggle).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('PracticeCard opening (option B)', () => {
+  it('opens on a tap on the card, without ticking', () => {
+    const onOpen = vi.fn();
+    const onToggle = vi.fn();
+    render(
+      <PracticeCard
+        type="yoga"
+        tickLabel="Done: Yoga"
+        title="Yoga"
+        detail="20 minutes"
+        done={false}
+        onOpen={onOpen}
+        onToggle={onToggle}
+      />,
+    );
+    const open = screen.getByRole('button', { name: /^Yoga/ });
+    expect(open).toHaveAttribute('aria-haspopup', 'dialog');
+    fireEvent.click(open);
+    expect(onOpen).toHaveBeenCalledOnce();
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+
+  it('shows Start only for a guided practice, under its own name', () => {
+    const onStart = vi.fn();
+    const { rerender } = render(
+      <PracticeCard type="breathwork" tickLabel="Done: Box" title="Box" detail="5 minutes" done={false} />,
+    );
+    expect(screen.queryByRole('button', { name: 'Start Box' })).toBeNull();
+    rerender(
+      <PracticeCard
+        type="breathwork"
+        tickLabel="Done: Box"
+        title="Box"
+        detail="5 minutes"
+        done={false}
+        start={{ label: 'Start', name: 'Start Box', onStart }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Start Box' }));
+    expect(onStart).toHaveBeenCalledOnce();
+  });
+
+  it('says when it suits best in words, beside a sun or a moon', () => {
+    const { container, rerender } = render(
+      <PracticeCard
+        type="meditation"
+        tickLabel="Done: Rest"
+        title="Rest"
+        detail="20 minutes"
+        done={false}
+        daypart={{ kind: 'night', label: 'Night-time' }}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /^Rest\s*Night-time\s*20 minutes$/ })).toBeInTheDocument();
+    expect(container.querySelector('[data-daypart="night"] svg')).not.toBeNull();
+    rerender(
+      <PracticeCard type="meditation" tickLabel="Done: Rest" title="Rest" detail="20 minutes" done={false} />,
+    );
+    expect(container.querySelector('.practice-daypart')).toBeNull();
   });
 });

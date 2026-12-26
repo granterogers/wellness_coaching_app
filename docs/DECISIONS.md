@@ -2119,3 +2119,27 @@ which never changes since a file is never rewritten): each client downloads each
 plays it again for nothing. A new recording is a new file. When the coach replaces or removes one,
 the editor deletes the old file, so nothing unreferenced stays in storage. The practice-audio files are the coach's own content, kept by the coach, so the
 weekly voice-note backup doesn't copy them.
+
+## 2026-12-26: The practice card opens the practice; a round tick logs it
+
+The coach's feedback on film v2: the "…" button beside each card wasn't clear. From the options shown
+(artifact "Practice card options"), the coach chose **B: tap to open**.
+
+- **The card opens the practice** (its sheet): drawing, recording or timer, how to do it, why it helps
+  and the research, and the ways to log it (done, partly done, not done yet).
+- **A round tick on the card's right logs it** without opening, under a name that never changes
+  ("Done: Box breathing", `aria-pressed` for the state). A long press on it still marks partly done; a
+  double tap still ticks once. The "…" button is gone.
+- **Start** shows under a guided practice's title (a recording, a breath pacer, or a countdown with a
+  length) and opens the sheet with it already running. A recording is preferred to a timer when a
+  practice has both.
+- **Day or night** shows on the card as a sun or a moon beside the word ("Daytime", "Night-time"),
+  never as colour alone.
+- **Supplements follow suit**: the card opens the coach's note, and the square beside it marks it
+  taken ("Taken: Magnesium").
+
+Guides load beside Today, never in its way: the list shows at once, and the drawings, timers and Start
+buttons fill in when the guides arrive (or stay words alone if they can't be read). Timers keep the
+screen awake while they run (Screen Wake Lock, where offered), end with a soft two-tone chime made with
+Web Audio (no file) and a haptic, and never log the practice by themselves. Under reduced motion the
+pacer's circle stays still; the phase word and the count carry the breath.

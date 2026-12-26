@@ -197,6 +197,19 @@ const UI = {
       <circle cx="18" cy="12" r="1.25" />
     </>
   ),
+  // Daytime: a sun, a disc with short rays.
+  sun: (
+    <>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" />
+    </>
+  ),
+  // Night-time: a crescent moon.
+  moon: <path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5Z" />,
+  // Play: a triangle, for a recording.
+  play: <path d="M8.5 5.5v13l10-6.5z" />,
+  // Pause: two bars.
+  pause: <path d="M9 6v12M15 6v12" />,
 } satisfies Record<string, ReactNode>;
 
 export type UiGlyphName = keyof typeof UI;

@@ -125,7 +125,7 @@ async function routeToday(
 }
 
 const card = (page: Page, name: RegExp | string) =>
-  page.getByRole('button', { name, exact: false }).filter({ has: page.locator('.practice-title') });
+  page.locator('.practice', { hasText: name }).getByRole('button', { name: /^Done: / });
 
 test.describe('Today @core', () => {
   test.beforeEach(async ({ page }) => {
@@ -141,8 +141,12 @@ test.describe('Today @core', () => {
     await expect(page.getByText('Day 3 of 90', { exact: true })).toBeAttached();
     await expect(page.getByText('DAY 3 OF 90', { exact: true })).toBeVisible();
     await expect(page.getByRole('img', { name: '0 of 2 practices done today' })).toBeVisible();
-    await expect(card(page, 'Box breathing')).toContainText('5 minutes · Morning');
-    await expect(card(page, 'Sun salutation')).toContainText('20 minutes · Evening');
+    await expect(page.locator('.practice', { hasText: 'Box breathing' })).toContainText(
+      '5 minutes · Morning',
+    );
+    await expect(page.locator('.practice', { hasText: 'Sun salutation' })).toContainText(
+      '20 minutes · Evening',
+    );
     const results = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
       .analyze();
@@ -244,14 +248,14 @@ test.describe('Today @core', () => {
   test('partly done from the practice’s details, which show its instructions', async ({ page }) => {
     const { seen } = await routeToday(page);
     await page.goto('/today');
-    await page.getByRole('button', { name: 'About Box breathing' }).click();
+    await page.locator('.practice-open', { hasText: 'Box breathing' }).click();
     const details = page.getByRole('dialog', { name: 'Box breathing' });
     await expect(details).toContainText('Breathe in for four, hold for four.');
     await details.getByRole('button', { name: 'Mark as partly done' }).click();
     const feel = page.getByRole('dialog', { name: 'How do you feel?' });
     await expect(feel).toBeVisible(); // partly done is a tick too
     await feel.press('Escape');
-    await expect(card(page, 'Box breathing')).toContainText('Partly done');
+    await expect(page.locator('.practice', { hasText: 'Box breathing' })).toContainText('Partly done');
     await expect
       .poll(() => seen.requests.find((r) => r.path === '/rest/v1/rpc/record_completion')?.body)
       .toMatchObject({ status: 'partial' });
@@ -338,7 +342,7 @@ test.describe('Today @core', () => {
     await page.goto('/today');
     const box = card(page, 'Box breathing');
     await expect(box).toHaveAttribute('aria-pressed', 'true');
-    await page.getByRole('button', { name: 'About Box breathing' }).click();
+    await page.locator('.practice-open', { hasText: 'Box breathing' }).click();
     const details = page.getByRole('dialog', { name: 'Box breathing' });
     await details.getByRole('button', { name: 'Not done yet' }).click();
     await expect(details).toBeHidden();
@@ -425,12 +429,12 @@ test.describe('Today @core', () => {
     const { seen } = await routeToday(page, { items: [item('a', { status: 'partial' })] });
     await page.goto('/today');
     const box = card(page, 'Box breathing');
-    await expect(box).toContainText('Partly done');
+    await expect(page.locator('.practice', { hasText: 'Box breathing' })).toContainText('Partly done');
     await box.click(); // not done…
     await expect(box).toHaveAttribute('aria-pressed', 'false');
     await box.click(); // …done, in fact
     await expect(box).toHaveAttribute('aria-pressed', 'true');
-    await expect(box).not.toContainText('Partly done');
+    await expect(page.locator('.practice', { hasText: 'Box breathing' })).not.toContainText('Partly done');
     await expect
       .poll(() => seen.requests.find((r) => r.path === '/rest/v1/rpc/record_completion')?.body)
       .toMatchObject({ item: 'a', status: 'done' });

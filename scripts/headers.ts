@@ -51,7 +51,9 @@ export function contentSecurityPolicy({ supabaseUrl }: HeaderOptions): string {
     "style-src-attr 'none'",
     "font-src 'self'",
     "img-src 'self' data:",
-    `media-src 'self' ${http}`,
+    // blob: a practice's recording, downloaded through a signed link and kept on the device, plays
+    // from a Blob URL (DECISIONS 2026-12-26).
+    `media-src 'self' blob: ${http}`,
     `connect-src 'self' ${http} ${ws}`,
     "worker-src 'self'",
     "manifest-src 'self'",

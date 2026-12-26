@@ -13,9 +13,10 @@ describe('the Pages headers', () => {
   it("names the build's own Supabase project, never a wildcard", () => {
     const csp = contentSecurityPolicy({ supabaseUrl: `${PROD}/` });
     expect(csp).toContain(`connect-src 'self' ${PROD} wss://abcdefghijklmnop.supabase.co;`);
-    expect(csp).toContain(`media-src 'self' ${PROD};`);
+    expect(csp).toContain(`media-src 'self' blob: ${PROD};`);
     expect(csp).toContain("img-src 'self' data:;");
-    expect(csp).not.toContain('blob:');
+    // blob: only for media (a practice's recording kept on the device, DECISIONS 2026-12-26).
+    expect(csp.split('; ').filter((d) => d.includes('blob:'))).toEqual([`media-src 'self' blob: ${PROD}`]);
     expect(csp).not.toContain('*');
     expect(csp).toContain('upgrade-insecure-requests');
   });

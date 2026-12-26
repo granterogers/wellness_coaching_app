@@ -158,6 +158,16 @@
   --mood-point: 5px; /* the client detail feeling line */
   --practice-min: 80px;
   --point: 14px;
+  /* The practice card's tick (DECISIONS 2026-12-26): a round target, checked when done. */
+  --tick-point: 30px;
+  --tick-stroke: 1.75px;
+  --check-stroke: 2.5px;
+  --start-icon: 14px;
+  --daypart-glyph: 16px; /* the sun or moon beside "Daytime" / "Night-time" on a card */
+  --illustration: 128px; /* a practice's line drawing in its sheet */
+  --illustration-stroke: 1.75; /* in the drawing's 96-unit grid: about 2.3 px at 128 */
+  --pacer: 184px; /* the breath pacer's ring */
+  --pacer-rest: 0.56; /* the disc between breaths, as a share of the ring */
   --sheet-handle-w: 36px;
   --sheet-handle-h: 4px;
   --sheet-max: 88dvh;

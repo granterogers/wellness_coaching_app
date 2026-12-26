@@ -124,7 +124,10 @@ const client: Film = {
       say: say('05-practice'),
       act: async (d) => {
         await d.when('Tap the three', -0.3);
-        await d.tap(d.app.getByRole('button', { name: 'About Box breathing' }), { dwell: 300, after: 600 });
+        await d.tap(d.app.locator('.practice-open', { hasText: 'Box breathing' }), {
+          dwell: 300,
+          after: 600,
+        });
         await d.when('box breathing');
         await d.glow(d.app.getByRole('dialog').getByText(/Breathe in for four/), { pad: 6 });
         await d.when('Simple');
@@ -140,7 +143,10 @@ const client: Film = {
       say: say('06-tick'),
       act: async (d) => {
         await d.when('Tap it', -0.5);
-        await d.tap(d.app.locator('.practice', { hasText: 'Box breathing' }), { dwell: 200, after: 200 });
+        await d.tap(d.app.locator('.practice', { hasText: 'Box breathing' }).locator('.practice-tick'), {
+          dwell: 200,
+          after: 200,
+        });
         await d.keepOpen('.sheet-inner');
         await d.fingerAway();
         await d.when('The dot lights up');
@@ -202,7 +208,7 @@ const client: Film = {
         await d.glow(d.app.locator('.supplements'), { pad: 4 });
         await d.when('Tick them off', -0.2);
         await d.unglow();
-        await d.tap(d.app.locator('button.supplement', { hasText: 'Vitamin D3' }), {
+        await d.tap(d.app.locator('.supplement', { hasText: 'Vitamin D3' }).locator('.supplement-tick'), {
           dwell: 150,
           after: 500,
         });

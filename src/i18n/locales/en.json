@@ -25,7 +25,6 @@
       "anytime": "Anytime"
     },
     "partly": "Partly done",
-    "more": "About {{title}}",
     "howTo": "How to practise",
     "media": "Open the guide",
     "markDone": "Mark as done",
@@ -52,7 +51,14 @@
     "noteSaved": "Note saved",
     "pickMood": "Pick how you feel to save your note.",
     "newDayTitle": "A new day",
-    "newDayBody": "Today’s practices will load when you’re back online."
+    "newDayBody": "Today’s practices will load when you’re back online.",
+    "tick": "Done: {{title}}",
+    "start": "Start",
+    "startNamed": "Start {{title}}",
+    "daypart": {
+      "day": "Daytime",
+      "night": "Night-time"
+    }
   },
   "join": {
     "title": "Welcome",
@@ -439,7 +445,6 @@
       "before_bed": "Before bed",
       "anytime": "Any time"
     },
-    "more": "About {{title}}",
     "note": "From your coach",
     "markTaken": "Mark as taken",
     "markNotTaken": "Mark as not taken",
@@ -450,7 +455,8 @@
       "taken": "Taken",
       "open": "Not ticked",
       "ahead": "Still to come"
-    }
+    },
+    "tick": "Taken: {{title}}"
   },
   "ended": {
     "ended": {
@@ -461,5 +467,29 @@
       "title": "This invitation is no longer open",
       "body": "If that’s a surprise, get in touch with your coach. You can still download your data, or delete your account, below."
     }
+  },
+  "guide": {
+    "why": "Why it helps",
+    "studies": "The research",
+    "newTab": "(opens in a new tab)",
+    "pause": "Pause",
+    "resume": "Carry on",
+    "again": "Start again",
+    "left": "{{time}} left",
+    "finished": "That’s your time. Well done.",
+    "breath": {
+      "in": "Breathe in",
+      "holdIn": "Hold",
+      "out": "Breathe out",
+      "holdOut": "Hold"
+    },
+    "breathCount": "Breath {{count}} of {{total}}",
+    "breathsDone": "{{count}} breaths. Well done.",
+    "recording": "Recording",
+    "listen": "Listen",
+    "loading": "Getting the recording…",
+    "offline": "The recording needs a connection to load.",
+    "failed": "The recording didn’t load. Try again in a moment.",
+    "tryAgain": "Try again"
   }
 }

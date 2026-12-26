@@ -170,8 +170,7 @@ export function watchTicks(context: BrowserContext) {
 }
 
 /** The practices on Today. */
-export const cards = (page: Page) =>
-  page.getByRole('button').filter({ has: page.locator('.practice-title') });
+export const cards = (page: Page) => page.locator('.practice-tick');
 
 /** Nothing on Today is still waiting on this device. */
 export async function settled(page: Page): Promise<void> {

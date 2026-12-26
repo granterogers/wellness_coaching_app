@@ -130,10 +130,7 @@ test.describe('under the deployed headers', () => {
     await page.route(`${BACKEND}/rest/v1/completions*`, (r) => r.fulfill(ok({ id: 7 })));
     await page.route(`${BACKEND}/rest/v1/feedback*`, (r) => r.fulfill(ok({})));
     await page.goto('/today');
-    await page
-      .getByRole('button', { name: /Box breathing/ })
-      .filter({ has: page.locator('.practice-title') })
-      .click();
+    await page.getByRole('button', { name: 'Done: Box breathing' }).click();
     const sheet = page.getByRole('dialog', { name: 'How do you feel?' });
     await expect(sheet).toBeVisible();
     await sheet.getByRole('button', { name: 'Steady' }).click();
