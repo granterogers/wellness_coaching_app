@@ -402,6 +402,16 @@
       "walking": "Walking",
       "legs-up-wall": "Legs up the wall",
       "standing-reach": "Standing reach"
+    },
+    "starter": {
+      "button": "Starter techniques",
+      "title": "Starter techniques",
+      "intro": "Drafted from published research for you to check. Each opens as a new practice: change anything, and it joins your library only when you save it.",
+      "studies_one": "{{count}} study",
+      "studies_other": "{{count}} studies",
+      "review": "Review and add",
+      "inLibrary": "One with this name is in your library.",
+      "note": "From the starter techniques: check every part, change what you like, then save it to add it to your library."
     }
   },
   "programme": {
