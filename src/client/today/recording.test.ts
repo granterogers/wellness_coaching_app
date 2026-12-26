@@ -7,7 +7,7 @@ vi.mock('@/adapters/supabase', () => ({
   supabase: () => Promise.resolve({ functions: { invoke } }),
 }));
 
-const { CACHE, DOWNLOAD_TIMEOUT_MS, forgetInMemory, KEEP_BYTES, limits, loadRecording } =
+const { CACHE, DOWNLOAD_TIMEOUT_MS, forgetInMemory, forgetRecording, KEEP_BYTES, limits, loadRecording } =
   await import('./recording');
 
 const BASE = 'https://project.example.test';
@@ -21,10 +21,12 @@ const httpError = (status: number) => ({
 /** Cache Storage as far as the module uses it: keys in the order they were put. */
 class FakeCache {
   entries = new Map<string, { body: Blob; headers: Headers }>();
-  failPut = false;
+  /** The browser's own room, in bytes. */
+  quota = Number.POSITIVE_INFINITY;
   put = vi.fn(async (key: string, res: Response) => {
-    if (this.failPut) throw new DOMException('full', 'QuotaExceededError');
     const body = await res.blob();
+    const others = [...this.entries].filter(([k]) => k !== key).reduce((n, [, e]) => n + e.body.size, 0);
+    if (others + body.size > this.quota) throw new DOMException('full', 'QuotaExceededError');
     this.entries.delete(key);
     this.entries.set(key, { body, headers: res.headers });
   });
@@ -115,14 +117,48 @@ describe('loadRecording', () => {
     expect([...cache.entries.keys()].map((k) => k.slice(-5))).toEqual(['d.mp3']);
   });
 
-  it('keeps what it had when there is no room for a new one, and still plays the new one', async () => {
+  it('makes room when the browser is fuller than the budget: the oldest go, the newest is kept', async () => {
+    cache.quota = 25;
+    for (const name of ['a', 'b', 'c']) {
+      invoke.mockResolvedValueOnce(ok(`c/${name}.mp3`));
+      expect(await loadRecording(name, `c/${name}.mp3`)).toMatchObject({ kind: 'ready' });
+    }
+    expect([...cache.entries.keys()].map((k) => k.slice(-5))).toEqual(['b.mp3', 'c.mp3']);
+  });
+
+  it('still plays one too big to keep at all', async () => {
+    cache.quota = 5;
     invoke.mockResolvedValueOnce(ok('c/a.mp3'));
+    expect(await loadRecording('a', 'c/a.mp3')).toMatchObject({ kind: 'ready' });
+    expect(cache.entries.size).toBe(0);
+  });
+
+  it('downloads once when a sheet is closed and opened again mid-download', async () => {
+    invoke.mockResolvedValue(ok('c/a.mp3'));
+    const [first, second] = await Promise.all([loadRecording('a', 'c/a.mp3'), loadRecording('a', 'c/a.mp3')]);
+    expect(first).toMatchObject({ kind: 'ready' });
+    expect(second).toMatchObject({ kind: 'ready' });
+    expect(invoke).toHaveBeenCalledOnce();
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('needs no download when the file the link names is kept already', async () => {
+    invoke.mockResolvedValue(ok('c/new.mp3'));
+    await loadRecording('p1', 'c/new.mp3');
+    await loadRecording('p1', 'c/old.mp3'); // this device's guide is out of date
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('keeps only audio, and forgets a kept one that won’t play', async () => {
+    invoke.mockResolvedValue(ok('c/a.mp3'));
+    fetchMock.mockResolvedValueOnce(new Response('<html>', { headers: { 'content-type': 'text/html' } }));
+    expect(await loadRecording('a', 'c/a.mp3')).toEqual({ kind: 'failed' });
+    expect(cache.entries.size).toBe(0);
     await loadRecording('a', 'c/a.mp3');
-    cache.failPut = true;
-    invoke.mockResolvedValueOnce(ok('c/b.mp3'));
-    expect(await loadRecording('b', 'c/b.mp3')).toMatchObject({ kind: 'ready' });
-    expect(cache.delete).not.toHaveBeenCalled();
     expect(cache.entries.size).toBe(1);
+    await forgetRecording('c/a.mp3');
+    expect(cache.entries.size).toBe(0);
   });
 
   it('keeps recordings in memory where Cache Storage is missing', async () => {

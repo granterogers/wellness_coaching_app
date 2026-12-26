@@ -10,6 +10,7 @@ import {
   toGuide,
   toPattern,
   type BreathPattern,
+  plannedTimeShown,
 } from './guide';
 
 const AUDIO = '00000000-0000-4000-8000-000000000001/00000000-0000-4000-8000-000000000002.mp3';
@@ -209,5 +210,26 @@ describe('breathsIn, countdownAt, clock', () => {
     expect(clock(125)).toBe('2:05');
     expect(clock(3600)).toBe('60:00');
     expect(clock(-3)).toBe('0:00');
+  });
+});
+
+describe('plannedTimeShown', () => {
+  it('says the planned time once: left out when day or night already says it, kept when it differs', () => {
+    const table = {
+      none: { morning: true, afternoon: true, evening: true, anytime: true },
+      day: { morning: false, afternoon: false, evening: true, anytime: false },
+      night: { morning: true, afternoon: true, evening: false, anytime: false },
+    } as const;
+    for (const [daypart, slots] of Object.entries(table)) {
+      for (const [slot, shown] of Object.entries(slots)) {
+        expect(
+          plannedTimeShown(
+            daypart === 'none' ? null : (daypart as 'day' | 'night'),
+            slot as keyof typeof slots,
+          ),
+          `${daypart} · ${slot}`,
+        ).toBe(shown);
+      }
+    }
   });
 });

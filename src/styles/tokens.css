@@ -170,6 +170,9 @@
   --illustration-stroke: 1.75; /* in the drawing's 96-unit grid: about 2.3 px at 128 */
   --pacer: 184px; /* the breath pacer's ring */
   --pacer-rest: 0.56; /* the disc between breaths, as a share of the ring */
+  --seek-track: 4px; /* the recording's track */
+  --seek-thumb: 20px; /* and the point that moves along it */
+  --listen-min: 152px; /* Listen / Pause / Carry on keep one width, in either language */
   --sheet-handle-w: 36px;
   --sheet-handle-h: 4px;
   --sheet-max: 88dvh;

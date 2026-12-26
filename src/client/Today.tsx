@@ -18,7 +18,7 @@ import {
 import { Button } from '@/ui/Button';
 import { OrbitDay } from '@/ui/Orbit';
 import { PracticeCard } from '@/ui/PracticeCard';
-import { isGuided } from '@/shared/guide';
+import { isGuided, plannedTimeShown } from '@/shared/guide';
 import { prepareChime } from '@/adapters/chime';
 import { unlockPlayer } from '@/adapters/player';
 import { BrandMark } from '@/ui/Brand';
@@ -524,11 +524,7 @@ function TodayLoaded({
               // out when it only says the same again (a night practice in the evening).
               const daypart = guide?.daypart ?? null;
               const slot = card.item.time_of_day;
-              const same =
-                slot === 'anytime' ||
-                (daypart === 'day' && (slot === 'morning' || slot === 'afternoon')) ||
-                (daypart === 'night' && slot === 'evening');
-              const when = daypart && same ? null : t(`today.timeOfDay.${slot}`);
+              const when = plannedTimeShown(daypart, slot) ? t(`today.timeOfDay.${slot}`) : null;
               const detail = [minutes, when, card.status === 'partial' ? t('today.partly') : null]
                 .filter(Boolean)
                 .join(' · ');

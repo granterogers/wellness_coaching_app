@@ -2151,10 +2151,13 @@ practice's picture, so its sheet shows no drawing above it (the ways to log it s
 phone). The countdown's clock is what's seen; a screen reader hears the time a minute at a time.
 
 **The recording plays under the app's own controls** (design review): Listen / Pause / Carry on, a
-track to move through it, and the time in the mono label style, on one audio element never in the page
-(`src/adapters/player.ts`), not the browser's player, which drew a grey system slab in dark. iOS lets
-an element play only once a tap has touched it, and the recording arrives seconds after the tap (the
-link, then the download), so the card's Start and the sheet's Listen load that element within the tap;
-checked in Playwright's WebKit, to be confirmed on an iPhone. The button never leaves while the
-recording loads, fails or plays, so focus stays put, and what is happening is said in a status line
-that is always there.
+track in the palette (a hairline groove, the part played in the accent fill, a lit point) and the time
+in the mono label style, on one audio element never in the page (`src/adapters/player.ts`), not the
+browser's player, which drew a grey system slab in dark. Everything is there from the first frame
+(the track, disabled, shows the practice's length until the file says its own; the status line keeps
+its line), so nothing moves under a finger as the file arrives, and the button keeps one width in
+either language and never leaves, so focus stays put. A file that won't play says so, offers Try
+again, lets go of the screen and of the kept copy. iOS lets an element play only once a tap has
+touched it, and the recording arrives seconds after the tap (the link, then the download), so the
+card's Start and the sheet's Listen load that element within the tap: the standard WebKit unlock,
+but Playwright's WebKit doesn't enforce the gesture rule, so it is to be confirmed on an iPhone.

@@ -76,15 +76,33 @@ async function keep(path: string, blob: Blob): Promise<void> {
     }
     return;
   }
-  try {
-    const key = keyFor(path);
-    // Put first, so a put that fails for want of room never loses the copy already kept.
-    await cache.put(
+  const key = keyFor(path);
+  const put = () =>
+    cache.put(
       key,
       new Response(blob, {
         headers: { 'content-type': blob.type || 'audio/mpeg', [SIZE]: String(blob.size) },
       }),
     );
+  try {
+    // Put first, so a put that fails for want of room never loses the copy already kept.
+    try {
+      await put();
+    } catch {
+      // The browser's own room is smaller than our budget: let the oldest go, one at a time, and
+      // try again, so the newest is kept rather than downloaded again on every play.
+      let kept = false;
+      for (const old of await cache.keys()) {
+        if (old.url === key) continue;
+        await cache.delete(old);
+        kept = await put().then(
+          () => true,
+          () => false,
+        );
+        if (kept) break;
+      }
+      if (!kept) return;
+    }
     // Cache Storage lists keys in the order they were put: the oldest go first.
     const keys = await cache.keys();
     const sizes = await Promise.all(
@@ -100,6 +118,13 @@ async function keep(path: string, blob: Blob): Promise<void> {
   } catch {
     // Out of room: it still plays this time, from the download.
   }
+}
+
+/** Lets go of a kept recording that won't play, so the next try downloads it afresh. */
+export async function forgetRecording(path: string): Promise<void> {
+  memory.delete(path);
+  const cache = await openCache();
+  await cache?.delete(keyFor(path)).catch(() => false);
 }
 
 /** Ask the function for a signed path, or say why not. */
@@ -134,25 +159,48 @@ function timeout(ms: number): AbortSignal | null {
   return typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(ms) : null;
 }
 
+type Fetched = { kind: 'blob'; blob: Blob } | Exclude<Recording, { kind: 'ready' }>;
+
+/** Downloads under way, by path: a sheet closed and opened again joins the one already running. */
+const inFlight = new Map<string, Promise<Fetched>>();
+
+async function download(practiceId: string, audioPath: string): Promise<Fetched> {
+  if (!navigator.onLine) return { kind: 'offline' };
+  const signed = await sign(practiceId);
+  if (!('path' in signed)) return signed;
+  // The coach may have replaced the recording since this device last read the practice: the file
+  // the link names may be kept already.
+  const stored = storedPath(signed.path);
+  const already = stored === audioPath ? null : await kept(stored);
+  if (already) return { kind: 'blob', blob: already };
+  const base = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+  if (!base) return { kind: 'failed' };
+  const res = await fetch(`${base.replace(/\/+$/, '')}${signed.path}`, {
+    signal: timeout(DOWNLOAD_TIMEOUT_MS),
+  });
+  if (!res.ok) return { kind: 'failed' };
+  const blob = await res.blob();
+  // Only audio is kept: anything else would fail on every play.
+  if (!blob.type.startsWith('audio/')) return { kind: 'failed' };
+  // Kept under the file the link names, found as itself once the practice is read again.
+  await keep(stored, blob);
+  return { kind: 'blob', blob };
+}
+
 /** The recording at `audioPath` of practice `practiceId`, from this device or downloaded now. */
 export async function loadRecording(practiceId: string, audioPath: string): Promise<Recording> {
   try {
     const local = await kept(audioPath);
     if (local) return { kind: 'ready', url: URL.createObjectURL(local) };
-    if (!navigator.onLine) return { kind: 'offline' };
-    const signed = await sign(practiceId);
-    if (!('path' in signed)) return signed;
-    const base = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-    if (!base) return { kind: 'failed' };
-    const res = await fetch(`${base.replace(/\/+$/, '')}${signed.path}`, {
-      signal: timeout(DOWNLOAD_TIMEOUT_MS),
-    });
-    if (!res.ok) return { kind: 'failed' };
-    const blob = await res.blob();
-    // Kept under the file the link names: if the coach replaced the recording since this device last
-    // read the practice, the new file is kept as itself, and found once the practice is read again.
-    await keep(storedPath(signed.path), blob);
-    return { kind: 'ready', url: URL.createObjectURL(blob) };
+    let running = inFlight.get(audioPath);
+    if (!running) {
+      running = download(practiceId, audioPath).finally(() => {
+        inFlight.delete(audioPath);
+      });
+      inFlight.set(audioPath, running);
+    }
+    const got = await running;
+    return got.kind === 'blob' ? { kind: 'ready', url: URL.createObjectURL(got.blob) } : got;
   } catch {
     return !navigator.onLine ? { kind: 'offline' } : { kind: 'failed' };
   }

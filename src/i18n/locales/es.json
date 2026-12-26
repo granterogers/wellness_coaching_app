@@ -52,7 +52,7 @@
     "pickMood": "Elige cómo te sientes para guardar tu nota.",
     "newDayTitle": "Un nuevo día",
     "newDayBody": "Las prácticas de hoy se cargarán cuando vuelvas a tener conexión.",
-    "tick": "Hecha: {{title}}",
+    "tick": "Hecho: {{title}}",
     "start": "Empezar",
     "startNamed": "Empezar {{title}}",
     "daypart": {

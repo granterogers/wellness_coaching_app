@@ -144,3 +144,17 @@ export function clock(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
+
+/** When the coach planned a practice for, as Today stores it. */
+export type Slot = 'morning' | 'afternoon' | 'evening' | 'anytime';
+
+/**
+ * Whether Today's card says the time the coach planned a practice for, beside its day or night
+ * (DECISIONS 2026-12-26): not when it only says the same again (a night practice in the evening, a
+ * day practice in the morning or afternoon, or any time at all), so the card says it once.
+ */
+export function plannedTimeShown(daypart: Daypart | null, slot: Slot): boolean {
+  if (daypart === null) return true;
+  if (slot === 'anytime') return false;
+  return daypart === 'day' ? slot === 'evening' : slot !== 'evening';
+}

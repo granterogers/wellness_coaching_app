@@ -113,7 +113,7 @@ test.describe('guided practices @core', () => {
     await page.goto('/today?lang=es');
     await expect(practice(page, 'Respiración cuadrada')).toContainText('De día · 2 minutos');
     await expect(practice(page, 'Yoga Nidra')).toContainText('De noche · 20 minutos');
-    await expect(page.getByRole('button', { name: 'Hecha: Paseo tranquilo' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Hecho: Paseo tranquilo' })).toBeVisible();
     await page.getByRole('button', { name: /^Empezar Respiración cuadrada/ }).click();
     await expect(
       page

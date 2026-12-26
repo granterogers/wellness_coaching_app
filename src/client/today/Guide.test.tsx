@@ -15,13 +15,27 @@ const released = vi.fn();
 const holdScreen = vi.fn(() => released);
 vi.mock('@/adapters/wakeLock', () => ({ holdScreen: () => holdScreen() }));
 const loadRecording = vi.fn<(...a: unknown[]) => Promise<unknown>>();
+const forgetRecording = vi.fn<(path: string) => Promise<void>>(() => Promise.resolve());
 vi.mock('./recording', () => ({
   loadRecording: (...a: unknown[]): unknown => loadRecording(...a),
+  forgetRecording: (path: string) => forgetRecording(path),
 }));
 
 /** The one audio element, as far as the player uses it. */
 class FakeAudio extends EventTarget {
-  src = '';
+  attrs = new Map<string, string>();
+  get src() {
+    return this.attrs.get('src') ?? '';
+  }
+  set src(v: string) {
+    this.attrs.set('src', v);
+  }
+  getAttribute(name: string) {
+    return this.attrs.get(name) ?? null;
+  }
+  setAttribute(name: string, value: string) {
+    this.attrs.set(name, value);
+  }
   currentTime = 0;
   duration = Number.NaN;
   play = vi.fn(() => {
@@ -159,7 +173,10 @@ describe('RecordingPlayer', () => {
     // Within the tap, so iOS lets it play once the download arrives.
     expect(unlockPlayer).toHaveBeenCalledOnce();
     expect(screen.getByRole('status')).toHaveTextContent('Getting the recording…');
-    expect(button).toHaveAttribute('aria-busy', 'true');
+    // Busy is said on the player; the button keeps its word and its place.
+    expect(screen.getByRole('region', { name: 'Recording' })).toHaveAttribute('aria-busy', 'true');
+    expect(button).toHaveTextContent('Listen');
+    expect(screen.getByRole('slider', { name: 'Where you are in the recording' })).toBeDisabled();
     await settle();
     expect(loadRecording).toHaveBeenCalledWith('p1', 'c/a.mp3');
     expect(audio.src).toBe('blob:x');
@@ -198,6 +215,29 @@ describe('RecordingPlayer', () => {
     await settle();
     expect(screen.getByRole('status')).toHaveTextContent('The recording didn’t load. Try again in a moment.');
     expect(screen.getByRole('button', { name: 'Try again' })).toBe(again);
+  });
+
+  it('a file that won’t play says so, lets go of the screen and of the kept copy', async () => {
+    loadRecording.mockResolvedValue({ kind: 'ready', url: 'blob:z' });
+    render(<RecordingPlayer practiceId="p1" audioPath="c/a.mp3" title="Nidra" autostart />);
+    await settle();
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
+    act(() => {
+      audio.setAttribute('src', 'blob:z');
+      audio.dispatchEvent(new Event('error'));
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('The recording didn’t load. Try again in a moment.');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(released).toHaveBeenCalledOnce();
+    expect(forgetRecording).toHaveBeenCalledWith('c/a.mp3');
+  });
+
+  it('shows the practice’s length on the track until the file says its own', () => {
+    render(<RecordingPlayer practiceId="p1" audioPath="c/a.mp3" title="Nidra" minutes={20} />);
+    expect(screen.getByRole('slider', { name: 'Where you are in the recording' })).toHaveAttribute(
+      'aria-valuetext',
+      '0:00 of 20:00',
+    );
   });
 
   it('shows nothing when there is no recording to hear', async () => {

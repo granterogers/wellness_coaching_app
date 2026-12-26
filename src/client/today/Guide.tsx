@@ -16,7 +16,7 @@ import { webHaptics } from '@/adapters/haptics';
 import { holdScreen } from '@/adapters/wakeLock';
 import { chime, prepareChime } from '@/adapters/chime';
 import { player, stopPlayer, unlockPlayer } from '@/adapters/player';
-import { loadRecording, type Recording } from './recording';
+import { forgetRecording, loadRecording, type Recording } from './recording';
 
 /** Breaths when the practice gives no length. */
 const DEFAULT_BREATHS = 10;
@@ -241,11 +241,14 @@ export function RecordingPlayer({
   practiceId,
   audioPath,
   title,
+  minutes = null,
   autostart = false,
 }: {
   practiceId: string;
   audioPath: string;
   title: string;
+  /** The practice's length: the track's end until the file says its own. */
+  minutes?: number | null;
   autostart?: boolean;
 }) {
   const { t } = useTranslation();
@@ -292,12 +295,22 @@ export function RecordingPlayer({
       off();
       setAt(0);
     };
+    // A file that won't play: say so, offer Try again, and let go of the kept copy so the next try
+    // downloads it afresh (never the button saying Pause over silence, the screen held awake).
+    const failed = () => {
+      if (!el.getAttribute('src')) return;
+      off();
+      wanted.current = false;
+      void forgetRecording(audioPath);
+      setState({ kind: 'failed' });
+    };
     el.addEventListener('play', on);
     el.addEventListener('pause', off);
     el.addEventListener('ended', ended);
     el.addEventListener('timeupdate', time);
     el.addEventListener('loadedmetadata', meta);
     el.addEventListener('durationchange', meta);
+    el.addEventListener('error', failed);
     el.src = url;
     if (wanted.current) {
       // Older browsers (and jsdom) return nothing at all; a refusal just leaves it paused.
@@ -311,11 +324,12 @@ export function RecordingPlayer({
       el.removeEventListener('timeupdate', time);
       el.removeEventListener('loadedmetadata', meta);
       el.removeEventListener('durationchange', meta);
+      el.removeEventListener('error', failed);
       off();
       stopPlayer();
       URL.revokeObjectURL(url);
     };
-  }, [url]);
+  }, [url, audioPath]);
 
   const message =
     state.kind === 'loading'
@@ -334,12 +348,18 @@ export function RecordingPlayer({
       : at > 0
         ? t('guide.resume')
         : t('guide.listen');
+  // Everything is there from the first frame, so nothing moves under a finger as the file arrives.
+  const total = length || (minutes ?? 0) * 60;
+  const played = total > 0 ? Math.min(100, (at / total) * 100) : 0;
   return (
-    <section className="guide-recording" aria-label={t('guide.recording')}>
+    <section
+      className="guide-recording"
+      aria-label={t('guide.recording')}
+      aria-busy={state.kind === 'loading' || undefined}
+    >
       <Button
         variant="secondary"
         aria-label={playing || retry ? undefined : `${label}: ${title}`}
-        aria-busy={state.kind === 'loading' || undefined}
         aria-describedby={message ? statusId : undefined}
         onClick={() => {
           const el = player();
@@ -362,30 +382,32 @@ export function RecordingPlayer({
         <UiGlyph name={playing ? 'pause' : 'play'} />
         <span>{label}</span>
       </Button>
-      {url && (
-        <div className="guide-track">
-          <input
-            type="range"
-            className="guide-seek"
-            min={0}
-            max={Math.max(1, Math.round(length))}
-            step={1}
-            value={Math.round(at)}
-            aria-label={t('guide.position')}
-            aria-valuetext={t('guide.playedOf', { at: clock(at), total: clock(length) })}
-            data-vaul-no-drag=""
-            onChange={(e) => {
-              const el = player();
-              if (el) el.currentTime = Number(e.currentTarget.value);
-              setAt(Number(e.currentTarget.value));
-            }}
-          />
-          <p className="guide-time" aria-hidden="true">
-            <span>{clock(at)}</span>
-            <span>{clock(length)}</span>
-          </p>
-        </div>
-      )}
+      <div className="guide-track">
+        <input
+          type="range"
+          className="guide-seek"
+          min={0}
+          max={Math.max(1, Math.round(total))}
+          step={1}
+          value={Math.round(at)}
+          disabled={!url}
+          aria-label={t('guide.position')}
+          aria-valuetext={t('guide.playedOf', { at: clock(at), total: clock(total) })}
+          style={{ ['--played' as string]: `${String(played)}%` }}
+          data-vaul-no-drag=""
+          onChange={(e) => {
+            const el = player();
+            if (el) el.currentTime = Number(e.currentTarget.value);
+            setAt(Number(e.currentTarget.value));
+          }}
+        />
+        <p className="guide-time" aria-hidden="true">
+          <span>{clock(at)}</span>
+          <span>{clock(total)}</span>
+        </p>
+      </div>
+      {/* Always there, on a line of its own (so nothing moves when it fills), and always in the
+          accessibility tree, so a change is announced. */}
       <p id={statusId} className="guide-status" role="status">
         {message}
       </p>
@@ -449,6 +471,7 @@ export function GuideTop({
           practiceId={practiceId}
           audioPath={guide.audio_path}
           title={title}
+          minutes={minutes}
           autostart={autostart}
         />
       )}
