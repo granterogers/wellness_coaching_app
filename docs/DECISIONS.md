@@ -2081,3 +2081,41 @@ client app and the invite email no longer say "Grant" in their copy: a button sa
 "tu coach"; the health-data consent itself names Grant Rogers Wellness, the controller, as UK GDPR
 expects of explicit consent. A unit test fails on any "Grant" in the client copy outside the brand. The business name, Grant Rogers Wellness, stays
 as the brand (logo, title, emails' sender and sign-off). The coach's own screens are unchanged.
+
+## 2026-12-26: Guided practices: the exercise itself, not only its description
+
+The coach (2026-12-25): "the whole point of the app is to actually contain the exercise themselves.
+They're not just explained, there's audio, there's timers." Each practice in the coach's library
+can now carry:
+
+- **An illustration**: one of the app's own line drawings (in the glyph style), by name. Drawings
+  ship with the app, so they cost nothing to store, work offline and match the design; an unknown
+  name draws nothing, so an older app never breaks on a newer drawing.
+- **A timer**: a countdown over the practice's minutes, or a breath pacer with four counts (in,
+  hold, out, hold; box breathing is 4-4-4-4, 4-7-8 is 4-7-8-0), each up to 20 seconds.
+- **Why it helps**, in English and Spanish, and up to eight **studies** (title and https link).
+  The coach chose (2026-12-26) that I draft these from real, checked sources and they approve each
+  before a client sees it.
+- **A recording**, such as a guided Yoga Nidra, in the private `practice-audio` bucket. A client
+  plays it through a URL `practice-audio-url` signs for at most 600 s, after `practice_audio_to_play`
+  says, with their own JWT, that they may read the practice; the app downloads the file within that
+  time and plays it from the device. A client has no direct read: Storage signs for any lifetime with
+  the caller's own session, so a link could outlive their access, and a direct read would let the
+  Storage API's copy turn a recording into a voice note (rls-auditor, 2026-12-26). The voice-note
+  upload rule now also checks the size and type a copy carries (at most 2 MiB, audio/mp4 or webm).
+- **Day or night** (the coach, 2026-12-26): a practice suits the daytime (energising) or the
+  night-time (calming), or any time. The client's card shows it with a sun or moon and the word.
+
+They are columns of `practices`, so the practices' rules decide who reads them, and the export and
+the RLS fuzz carry them. Recordings are MP3 or M4A only: both play in every browser the app supports,
+older iPhones included, where Ogg and WebM may not (reviewer, 2026-12-26).
+
+Free plan (the £0 rule): storage is 1 GB and egress 5 GB a month in all. A 25-minute recording in mono
+at 48 kbps (what we recommend) is about 9 MB, so a hundred recordings fit, and the usage panel already
+counts every bucket's size. Egress is the tighter limit: every play downloads the whole file, so 15
+clients each playing a nightly 9 MB track would use about 4 GB a month, with the backups on top. So
+the app keeps each recording on the device once downloaded (at most three, under its storage path,
+which never changes since a file is never rewritten): each client downloads each recording once, and
+plays it again for nothing. A new recording is a new file. When the coach replaces or removes one,
+the editor deletes the old file, so nothing unreferenced stays in storage. The practice-audio files are the coach's own content, kept by the coach, so the
+weekly voice-note backup doesn't copy them.

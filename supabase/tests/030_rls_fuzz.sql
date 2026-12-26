@@ -4,7 +4,7 @@
 -- seeded coach at AAL1 and AAL2, a second coach (who had Ana before and withdrew an invite to Sam),
 -- a coach with no clients, and an anonymous caller. Relations: every table and view the API roles
 -- can touch, and the storage buckets (both lists are checked against the database, so a new one
--- can't be missed). What may be seen or written comes from an oracle written here from the rules
+-- can't be missed): clients' voice notes, and the coaches' practice recordings. What may be seen or written comes from an oracle written here from the rules
 -- in docs/ARCHITECTURE.md, independently of the policies.
 --
 --   1. Reads, exhaustively: each actor reads every relation; nothing forbidden comes back.
@@ -21,7 +21,7 @@
 -- refusal is the database saying no, not a broken query. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(30);
+select plan(33);
 
 select setseed(0.20261216);
 -- Storage blocks deletes from SQL unless the Storage API's flag is set: set it, so storage deletes
@@ -212,6 +212,17 @@ select c.client_id, c.client_id || '/' || gen_random_uuid() || '.m4a', 5, 'audio
 insert into storage.objects (bucket_id, name, owner_id)
 select 'voice-notes', v.storage_path, v.client_id::text from public.voice_notes v
  where not exists (select 1 from storage.objects o where o.bucket_id = 'voice-notes' and o.name = v.storage_path);
+-- Practice recordings (DECISIONS 2026-12-26): one on a practice of each coach's that some programme
+-- uses, and one file in each coach's folder that no practice names.
+update public.practices pr set audio_path = pr.coach_id || '/' || gen_random_uuid() || '.mp3'
+ where pr.type <> 'supplement' and pr.id in (
+   select distinct on (p.coach_id) i.practice_id from public.programme_items i join public.programmes p on p.id = i.programme_id
+    where p.status <> 'draft' order by p.coach_id, i.practice_id);
+insert into storage.objects (bucket_id, name, owner_id)
+select 'practice-audio', pr.audio_path, pr.coach_id::text from public.practices pr where pr.audio_path is not null
+union all
+select 'practice-audio', c.id || '/' || gen_random_uuid() || '.m4a', c.id::text
+  from public.profiles c where c.role = 'coach';
 -- Lucía's coaching is paused.
 update public.coach_clients set status = 'paused'
  where coach_id = '11111111-1111-4111-8111-000000000001' and client_id = '11111111-1111-4111-8111-000000000102';
@@ -262,8 +273,9 @@ begin
     execute format(
       'insert into fuzz_row select %L, o.owner, o.coach, (select jsonb_object_agg(k, to_jsonb(t) -> k) from unnest(%L::text[]) k), to_jsonb(t)
          from %s t cross join lateral (select %s as owner, %s as coach) o
-        where o.owner in (select id from public.profiles where role = ''client'') or %L = ''public.practices''',
-      r.rel, r.keys, r.rel, r.owner_sql, r.coach_sql, r.rel);
+        where o.owner in (select id from public.profiles where role = ''client'') or %L = ''public.practices''
+           or (%L = ''storage.objects'' and to_jsonb(t) ->> ''bucket_id'' = ''practice-audio'')',
+      r.rel, r.keys, r.rel, r.owner_sql, r.coach_sql, r.rel, r.rel);
   end loop;
 end $$;
 
@@ -312,6 +324,11 @@ create function pg_temp.may_see(a fuzz_actor, f fuzz_row) returns boolean langua
 declare st text;
 begin
   if a.kind = 'anon' then return false; end if;
+  -- A practice recording (its owner is the coach whose folder it is in): the coach's own. A client
+  -- reads none directly: practice-audio-url signs one (practice_audio_to_play, fuzzed with the RPCs).
+  if f.rel = 'storage.objects' and f.row_data ->> 'bucket_id' = 'practice-audio' then
+    return a.kind = 'coach' and a.aal = 'aal2' and f.owner = a.id;
+  end if;
   if a.kind in ('client', 'ghost') then
     if f.rel = 'public.practices' then
       -- Only practices in their own published programmes, from coaches they have or had.
@@ -405,6 +422,10 @@ create function pg_temp.may_write(a fuzz_actor, f fuzz_row, op text) returns boo
         op = 'delete' or (pg_temp.linked(a.id) and pg_temp.agreed(a.id, 'health_data')
                           and pg_temp.agreed(a.id, 'voice_notes'))
       else false end
+    -- A coach uploads and removes recordings in their own folder; a file is never rewritten.
+    when a.kind = 'coach' and a.aal = 'aal2'
+         and f.rel = 'storage.objects' and f.row_data ->> 'bucket_id' = 'practice-audio' then
+      f.owner = a.id and op <> 'update'
     when a.kind = 'coach' and a.aal = 'aal2' then
       f.coach = a.id and (f.rel = 'public.practices'
         or (f.rel in ('public.programmes', 'public.programme_items', 'public.coach_notes', 'public.sessions',
@@ -856,7 +877,8 @@ begin
   -- (their own included: the oracle says which may land).
   for a in select * from fuzz_actor where kind = 'coach' loop
     for f in select * from fuzz_row where rel in ('public.programmes', 'public.programme_items', 'public.practices',
-                                                  'public.sessions', 'public.session_notes') loop
+                                                  'public.sessions', 'public.session_notes')
+                                    or (rel = 'storage.objects' and row_data ->> 'bucket_id' = 'practice-audio') loop
       for c in select op from (values ('update'), ('delete'), ('insert')) o(op) loop
         res := pg_temp.try_as(a, c.op, f, a.aal);
         insert into fuzz_result values (a.kind, a.id, a.aal, c.op, f.rel, f.key, res.reached, res.refused,
@@ -1111,8 +1133,14 @@ select set_eq(
                      where has_table_privilege(r.role, c.oid, p.priv)) $$,
   $$ select rel from fuzz_rel where rel like 'public.%' $$,
   'every public relation the API roles can touch is fuzzed');
-select set_eq($$ select id from storage.buckets $$, array['voice-notes'],
+select set_eq($$ select id from storage.buckets $$, array['practice-audio', 'voice-notes'],
   'every storage bucket is fuzzed (a file''s owner is the first folder of its name)');
+
+select ok(
+  (select count(distinct s.actor) from fuzz_seen s join fuzz_row f on f.rel = s.rel and f.key = s.key
+    where s.rel = 'storage.objects' and f.row_data ->> 'bucket_id' = 'practice-audio'
+      and s.kind = 'coach' and s.allowed) >= 2,
+  'controls: coaches read their own practice recordings through the same queries');
 
 select ok((select count(*) from fuzz_result) >=
           3 * (select count(*) from fuzz_actor) * (select count(*) from fuzz_rel where writable) * 3 * 9 / 10,
@@ -1181,12 +1209,50 @@ select is(
           case when x.kind = 'coach' and pg_temp.may_see(x, f) then f.row_data ->> 'storage_path' else 'refused 42501' end),
   null, 'voice_note_to_play gives every note''s own file exactly to the coaches who may read it');
 
+-- practice_audio_to_play, by every actor on every practice with a recording: the file exactly when
+-- the actor may read the practice, a refusal otherwise (a practice under a withdrawn invite or a
+-- deleted link included).
+create function pg_temp.hear_as(a fuzz_actor, practice uuid, aal text) returns text language plpgsql as $$
+declare got text;
+begin
+  begin
+    perform pg_temp.act_as(a, aal);
+    got := coalesce(public.practice_audio_to_play(practice), 'null');
+    raise exception using errcode = 'FZ008', message = got;
+  exception
+    when sqlstate 'FZ008' then got := sqlerrm;
+    when others then got := 'refused ' || sqlstate;
+  end;
+  return got;
+end $$;
+select is(
+  (select array_agg(format('%s %s (%s) practice %s: %s', x.kind, x.id, l.aal, f.row_data ->> 'id', r.got)
+                    order by x.kind, x.id, l.aal, f.row_data ->> 'id')
+     from fuzz_actor x
+     cross join lateral unnest(case when x.aal is null then array['aal1', 'aal2'] else array[x.aal] end) l(aal)
+     join fuzz_row f on f.rel = 'public.practices' and f.row_data ->> 'audio_path' is not null
+     cross join lateral (select pg_temp.hear_as(x, (f.row_data ->> 'id')::uuid, l.aal) as got) r
+    where r.got is distinct from
+          case when pg_temp.may_see(row(x.id, x.role, x.kind, coalesce(x.aal, l.aal))::fuzz_actor, f)
+               then f.row_data ->> 'audio_path' else 'refused 42501' end),
+  null, 'practice_audio_to_play gives a recording exactly to those who may read its practice');
+select ok((select count(*) from fuzz_row f where f.rel = 'public.practices' and f.row_data ->> 'audio_path' is not null
+             and exists (select 1 from fuzz_actor x where x.kind = 'client' and pg_temp.may_see(x, f))) >= 1
+      and (select count(*) from fuzz_row f where f.rel = 'public.practices' and f.row_data ->> 'audio_path' is not null
+             and exists (select 1 from public.coach_clients c join public.programmes p on p.client_id = c.client_id
+                                and p.coach_id = c.coach_id
+                           join public.programme_items i on i.programme_id = p.id
+                          where i.practice_id = (f.row_data ->> 'id')::uuid and p.status <> 'draft'
+                            and c.status = 'withdrawn')) >= 1,
+  'controls: some client may hear a recording, and one is on a programme under a withdrawn invite');
+
 select set_eq(
   $$ select p.proname::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'public' and (has_function_privilege('authenticated', p.oid, 'execute')
                                       or has_function_privilege('anon', p.oid, 'execute')) $$,
   array['todays_items', 'week_items', 'consistency', 'progress_days', 'supplement_days', 'export_my_data', 'set_client_status',
         'set_rest_allowance', 'set_game_settings', 'mark_health_seen', 'mark_voice_note_heard', 'voice_note_to_play',
+        'practice_audio_to_play',
         'record_completion', 'revise_programme_item', 'end_programme_item', 'start_programme', 'set_app_member', -- fuzzed here
         'activate_my_membership', 'my_account', 'keepalive', 'invite_client', -- caller-only: 012, 022, 015
         'save_push_subscription', 'forget_push_subscription', -- caller's own browser only: 042

@@ -23,6 +23,7 @@ export const FUNCTIONS: readonly DeployedFunction[] = [
   { name: 'invite-client', verifyJwt: true, probe: { method: 'POST', status: 401 }, browser: true },
   { name: 'delete-account', verifyJwt: true, probe: { method: 'POST', status: 401 }, browser: true },
   { name: 'voice-note-url', verifyJwt: true, probe: { method: 'POST', status: 401 }, browser: true },
+  { name: 'practice-audio-url', verifyJwt: true, probe: { method: 'POST', status: 401 }, browser: true },
   { name: 'send-reminders', verifyJwt: false, probe: { method: 'POST', status: 401 } },
   { name: 'session-reminders', verifyJwt: false, probe: { method: 'POST', status: 401 } },
   { name: 'purge-voice-notes', verifyJwt: false, probe: { method: 'POST', status: 401 } },
