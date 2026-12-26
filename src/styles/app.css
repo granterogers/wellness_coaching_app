@@ -1309,6 +1309,79 @@
       outline-offset: calc(-1 * var(--focus-ring));
     }
   }
+  /* The starter set: each technique a row of its drawing on its type's tint, then its words. */
+  .starter-list {
+    display: grid;
+    gap: var(--space-6);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .starter-item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-4);
+    align-items: start;
+    padding-block-end: var(--space-6);
+    border-block-end: var(--hairline) solid var(--color-rule);
+  }
+  .starter-drawing {
+    display: grid;
+    place-items: center;
+    inline-size: var(--space-16);
+    block-size: var(--space-16);
+    border-radius: var(--radius-control);
+    color: var(--color-ink);
+  }
+  .starter-drawing .illustration {
+    inline-size: var(--space-12);
+    block-size: var(--space-12);
+    stroke-width: var(--illustration-stroke);
+  }
+  .starter-body {
+    display: grid;
+    gap: var(--space-2);
+    min-inline-size: 0;
+  }
+  .starter-title {
+    margin: 0;
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    font-weight: 600;
+  }
+  .starter-benefits {
+    margin: 0;
+  }
+  .starter-studies {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .starter-studies > summary {
+    cursor: pointer;
+    color: var(--color-accent);
+    min-block-size: var(--tap-min);
+    display: flex;
+    align-items: center;
+  }
+  .starter-studies ul {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding-inline-start: var(--space-4);
+  }
+  /* Each link a full tap target: a list of links is not a sentence. */
+  .starter-studies a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--tap-min);
+    color: var(--color-accent);
+    text-underline-offset: 0.2em;
+  }
+  .library-starter-note {
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-control);
+    background: var(--color-bg-alt);
+  }
   .library-lifecycle [role='group'] {
     flex-basis: 100%;
   }

@@ -2184,3 +2184,22 @@ so two practices never share a file that removing one would take from the other.
 48 kbps mono (as the budget above), so a 25-minute recording is about 9 MB to download once per client device. The coach
 hears a stored recording by a 10-minute link signed with their own session (the bucket lets them read
 their own folder), a new one from the device.
+
+## 2026-12-26: A starter set of techniques, for the coach to approve
+
+The coach chose "Draft a starter set" and "You draft, I approve" (2026-12-25). So the set lives in the
+coach's code (`src/coach/library/starter.ts`), not in the database: the Library's "Starter
+techniques" page lists 14 techniques by type, each with why it helps and its studies, and each opens
+as a new practice already filled in (drawing, time of day, timer and counts, both languages, studies).
+The coach checks and changes anything, and only saving adds it to their library; nothing reaches a
+client before that. A technique named like one already in the library says so, and is still offered.
+
+Every study is a PubMed record. Each was checked against PubMed's own summary (title) and abstract
+(that it supports the claim) on 2026-12-26, through NCBI's E-utilities; a unit test keeps every link a
+PubMed record and every technique a draft that saves as it stands. The claims are modest where the
+evidence is: box breathing's trials are few and mixed (a 2026 systematic review), so it claims
+short-term easing only; the body scan's words rest on the Yoga Nidra studies (a 2022 meta-analysis
+found a body scan alone had small effects); yoga for the back claims "a little", as the Cochrane review
+does, with a caution. Left out for want of trials: the 4-7-8 breath, legs up the wall, child's pose or
+cat-cow alone, and the glute bridge. A brisk walk is typed mobility, as no type fits it better; the
+coach may change that.
