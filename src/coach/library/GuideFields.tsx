@@ -122,6 +122,9 @@ export function GuideFields({
           set('audioPath', null);
           onRecording(null);
         }}
+        onKeep={() => {
+          onRecording(null);
+        }}
         onChoose={onRecording}
       />
     </>
@@ -137,7 +140,7 @@ function Drawing({ value, onChange }: { value: string; onChange: (v: string) => 
       <legend className="field-label">{t('coach.library.guide.drawing')}</legend>
       <div className="library-drawing-grid">
         {['', ...DRAWINGS].map((d) => (
-          <label key={d || 'none'} className="library-drawing">
+          <label key={d || 'none'} className="library-drawing press">
             <input
               type="radio"
               className="segment-input"
@@ -171,7 +174,7 @@ function Pattern({
   const { t } = useTranslation();
   const errorId = useId();
   return (
-    <fieldset className="library-pattern library-wide" aria-describedby={errorId}>
+    <fieldset className="library-pattern library-wide">
       <legend className="field-label">{t('coach.library.guide.pattern')}</legend>
       <div className="library-pattern-row">
         {PHASES.map((phase, i) => (
@@ -182,6 +185,7 @@ function Pattern({
             value={value[i] ?? ''}
             hint={t('coach.library.guide.seconds', { least: BREATH_LEAST[i], most: BREATH_MOST })}
             aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
             onChange={(e) => {
               const next = [...value] as [string, string, string, string];
               next[i] = e.target.value;
@@ -207,12 +211,16 @@ function Studies({
   onChange: (v: PracticeDraft['research']) => void;
 }) {
   const { t } = useTranslation();
-  const added = useRef(false);
+  // After adding, the new row's title; after removing, the row now in its place, or else Add.
+  const focusAfter = useRef<number | null>(null);
   const list = useRef<HTMLOListElement>(null);
+  const add = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (!added.current) return;
-    added.current = false;
-    list.current?.querySelector<HTMLInputElement>('li:last-child input')?.focus();
+    const at = focusAfter.current;
+    if (at === null) return;
+    focusAfter.current = null;
+    const row = list.current?.querySelectorAll('li')[at];
+    (row?.querySelector('input') ?? add.current)?.focus();
   }, [rows.length]);
   const put = (i: number, field: 'title' | 'url', v: string) => {
     onChange(rows.map((r, j) => (j === i ? { ...r, [field]: v } : r)));
@@ -249,6 +257,7 @@ function Studies({
               <Button
                 variant="quiet"
                 onClick={() => {
+                  focusAfter.current = Math.min(i, rows.length - 2);
                   onChange(rows.filter((_, j) => j !== i));
                 }}
               >
@@ -260,10 +269,11 @@ function Studies({
       )}
       {rows.length < STUDIES_MAX && (
         <Button
+          ref={add}
           variant="secondary"
           className="library-add-study"
           onClick={() => {
-            added.current = true;
+            focusAfter.current = rows.length;
             onChange([...rows, { title: '', url: '' }]);
           }}
         >
@@ -286,12 +296,15 @@ function Recording({
   coachId,
   onChoose,
   onRemove,
+  onKeep,
 }: {
   stored: string | null;
   recording: NewRecording | null;
   coachId: string | null;
   onChoose: (r: NewRecording | null) => void;
   onRemove: () => void;
+  /** Drop the new choice and keep the stored recording. */
+  onKeep: () => void;
 }) {
   const { t } = useTranslation();
   const input = useRef<HTMLInputElement>(null);
@@ -328,8 +341,15 @@ function Recording({
         {recording
           ? t('coach.library.guide.recordingNew', {
               name: recording.file.name,
-              size: (recording.file.size / MB).toFixed(1),
-            }) + (length !== null ? ` · ${clock(length)}` : '')
+              details: [
+                length !== null ? clock(length) : null,
+                recording.file.size < MB / 10
+                  ? t('coach.library.guide.underTenth')
+                  : t('coach.library.guide.megabytes', { size: (recording.file.size / MB).toFixed(1) }),
+              ]
+                .filter(Boolean)
+                .join(', '),
+            })
           : stored
             ? t('coach.library.guide.recordingKept')
             : t('coach.library.guide.recordingNone')}
@@ -371,6 +391,17 @@ function Recording({
         >
           {t(has ? 'coach.library.guide.replaceRecording' : 'coach.library.guide.addRecording')}
         </Button>
+        {recording && stored && (
+          <Button
+            variant="quiet"
+            onClick={() => {
+              setProblem(null);
+              onKeep();
+            }}
+          >
+            {t('coach.library.guide.keepRecording')}
+          </Button>
+        )}
         {has && (
           <Button
             variant="quiet"
@@ -402,6 +433,11 @@ function Listen({ file, stored }: { file: File | null; stored: string | null }) 
     },
     [],
   );
+  // A stored file's link lasts ten minutes: after a failure it is signed afresh.
+  const fail = () => {
+    if (!file) url.current = null;
+    setState('failed');
+  };
   const play = async () => {
     unlockPlayer();
     const el = player();
@@ -410,25 +446,18 @@ function Listen({ file, stored }: { file: File | null; stored: string | null }) 
       setState('loading');
       url.current = file ? URL.createObjectURL(file) : stored ? await recordingUrl(stored) : null;
       if (!url.current) {
-        setState('failed');
+        fail();
         return;
       }
     }
     el.onended = () => {
       setState('idle');
     };
-    el.onerror = () => {
-      setState('failed');
-    };
+    el.onerror = fail;
     if (el.src !== url.current) el.src = url.current;
-    await el.play().then(
-      () => {
-        setState('playing');
-      },
-      () => {
-        setState('failed');
-      },
-    );
+    await el.play().then(() => {
+      setState('playing');
+    }, fail);
   };
   return (
     <>
@@ -436,6 +465,7 @@ function Listen({ file, stored }: { file: File | null; stored: string | null }) 
         variant="secondary"
         className="library-listen"
         onClick={() => {
+          if (state === 'loading') return;
           if (state === 'playing') {
             player()?.pause();
             setState('idle');

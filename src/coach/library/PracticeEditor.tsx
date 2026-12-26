@@ -119,6 +119,9 @@ function PracticeForm({ practice, templates }: { practice: Practice | null; temp
   const [replacing, setReplacing] = useState<string | null>(null);
   // A recording chosen here, sent with the next save (its path made once, so a retry lands on it).
   const [recording, setRecording] = useState<NewRecording | null>(null);
+  // The recording the form opened with: removed once a save that no longer names it is kept, even
+  // if a lost answer meanwhile changed what the library reads.
+  const [opened] = useState(() => practice?.audioPath ?? null);
   const typeId = useId();
   const templateId = useId();
   const replaceId = useId();
@@ -204,7 +207,7 @@ function PracticeForm({ practice, templates }: { practice: Practice | null; temp
               row,
               changesFixed,
               recording,
-              storedAudio: practice?.audioPath ?? null,
+              storedAudio: [opened, practice?.audioPath ?? null],
             },
             {
               onSuccess: () => {
@@ -610,18 +613,21 @@ function Lifecycle({
               loading={remove.isPending}
               disabled={changed}
               onClick={() => {
-                remove.mutate(practice.id, {
-                  onSuccess: () => {
-                    onDone({ notice: 'deleted', title: name });
+                remove.mutate(
+                  { id: practice.id, audioPath: practice.audioPath },
+                  {
+                    onSuccess: () => {
+                      onDone({ notice: 'deleted', title: name });
+                    },
+                    // A programme took it up: the question goes (focus moves to Archive, below).
+                    onError: (e) => {
+                      if (e instanceof LibraryFailed && e.reason === 'used') {
+                        swapped.current = false;
+                        setConfirming(false);
+                      }
+                    },
                   },
-                  // A programme took it up: the question goes (focus moves to Archive, below).
-                  onError: (e) => {
-                    if (e instanceof LibraryFailed && e.reason === 'used') {
-                      swapped.current = false;
-                      setConfirming(false);
-                    }
-                  },
-                });
+                );
               }}
             >
               {t('coach.library.deleteYes')}

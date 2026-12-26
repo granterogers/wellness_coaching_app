@@ -52,13 +52,14 @@ const base = (id: string, over: Partial<Row> = {}): Row => ({
 });
 
 /**
- * Routes `practices` and the practice-audio bucket. `saves` answers each practice write in turn
- * (status), `uploads` each upload; every request is recorded in order, as `what`.
+ * Routes `practices` and the practice-audio bucket. `saves` answers each practice write in turn (a
+ * status, or `lost`: written, then the answer lost), `uploads` each upload (a status, or `duplicate`:
+ * Storage's answer when the file is there already); every request is recorded in order, as `what`.
  */
 async function open(
   page: Page,
   path: string,
-  { rows = [] as Row[], saves = [] as number[], uploads = [] as number[] } = {},
+  { rows = [] as Row[], saves = [] as (number | 'lost')[], uploads = [] as (number | 'duplicate')[] } = {},
 ) {
   const state = {
     rows: rows.map((r) => ({ ...r })),
@@ -70,25 +71,43 @@ async function open(
   await page.route(`${BACKEND}/rest/v1/practices*`, async (route) => {
     const req = route.request();
     const method = req.method();
+    const id = new URL(req.url()).searchParams.get('id')?.replace('eq.', '');
     if (method === 'GET') {
-      await json(200, state.rows)(route);
+      await json(200, id ? state.rows.filter((r) => r.id === id) : state.rows)(route);
       return;
     }
-    const body = req.postDataJSON() as Row;
-    state.log.push({ what: method, body });
+    const body = method === 'DELETE' ? null : (req.postDataJSON() as Row);
+    state.log.push(body ? { what: method, body } : { what: method });
     const status = state.saves.shift() ?? 200;
-    if (status !== 200) {
+    if (method === 'DELETE' || body === null) {
+      const before = state.rows.length;
+      state.rows = state.rows.filter((r) => r.id !== id);
+      await route.fulfill({
+        status: 204,
+        headers: {
+          'access-control-allow-origin': '*',
+          'access-control-expose-headers': 'content-range',
+          'content-range': `*/${String(before - state.rows.length)}`,
+        },
+      });
+      return;
+    }
+    if (status !== 200 && status !== 'lost') {
       await json(status, { code: '42501', message: 'refused' })(route);
       return;
     }
     if (method === 'POST') {
       state.rows.push(base(body.id, body));
-      await route.fulfill({ status: 201, body: '' });
+      if (status === 'lost') await route.abort('failed');
+      else await route.fulfill({ status: 201, body: '' });
       return;
     }
-    const id = new URL(req.url()).searchParams.get('id')?.replace('eq.', '');
     const target = state.rows.find((r) => r.id === id);
     if (target) Object.assign(target, body);
+    if (status === 'lost') {
+      await route.abort('failed');
+      return;
+    }
     await route.fulfill({
       status: 204,
       headers: {
@@ -111,6 +130,12 @@ async function open(
     );
     state.log.push({ what: 'upload', path: file });
     const status = state.uploads.shift() ?? 200;
+    if (status === 'duplicate') {
+      await json(400, { statusCode: '409', error: 'Duplicate', message: 'The resource already exists' })(
+        route,
+      );
+      return;
+    }
     await json(
       status,
       status === 200 ? { Key: `practice-audio/${file}`, Id: 'x' } : { message: 'failed' },
@@ -162,7 +187,7 @@ test.describe('a practice’s guide', () => {
     await page.getByRole('radio', { name: 'Breathing guide' }).check();
     const pattern = page.getByRole('group', { name: 'Breathing pattern' });
     await expect(pattern.getByLabel('Breathe in')).toHaveValue('4');
-    await pattern.getByLabel('Hold').first().fill('7');
+    await pattern.getByLabel('Hold after breathing in').fill('7');
     await pattern.getByLabel('Breathe out').fill('0');
 
     await page.getByRole('button', { name: 'Add a study' }).click();
@@ -172,7 +197,7 @@ test.describe('a practice’s guide', () => {
 
     await choose(page, SILENCE_PATH);
     await expect(recording(page).getByRole('status')).toContainText(
-      'New: silence.mp3, 0.0 MB. It uploads when you save.',
+      /^New: silence\.mp3 \((0:03, )?under 0\.1 MB\)\. It uploads when you save\.$/,
     );
 
     await page.getByRole('button', { name: 'Save practice' }).click();
@@ -254,6 +279,71 @@ test.describe('a practice’s guide', () => {
     expect(state.log[2]?.path).not.toBe(OLD);
   });
 
+  test('a save whose answer was lost keeps the new file the practice now names, and a retry finishes', async ({
+    page,
+  }) => {
+    const state = await open(page, '/coach/library/p-nidra', {
+      rows: [base('p-nidra', { audio_path: OLD })],
+      saves: ['lost'],
+      uploads: [200, 'duplicate'],
+    });
+    await choose(page, SILENCE_PATH);
+    await page.getByRole('button', { name: 'Save practice' }).click();
+    await expect(page.getByText('Not saved. Check the connection and try again.')).toBeVisible();
+    // Written, answer lost: the practice names the new file, so it stays, and so does the old one.
+    expect(state.log.map((l) => l.what)).toEqual(['upload', 'PATCH']);
+    const uploaded = state.log[0]?.path ?? '';
+    expect(state.rows[0]?.audio_path).toBe(uploaded);
+
+    // The retry sends the same file to the same path (Storage says it is there), saves, and only
+    // then lets the old file go.
+    await page.getByRole('button', { name: 'Save practice' }).click();
+    await expect(page).toHaveURL(/\/coach\/library$/);
+    expect(state.log.map((l) => l.what)).toEqual(['upload', 'PATCH', 'upload', 'PATCH', 'remove']);
+    expect(state.log[2]?.path).toBe(uploaded);
+    expect(state.log[3]?.body).toMatchObject({ audio_path: uploaded });
+    expect(state.log[4]?.path).toBe(OLD);
+  });
+
+  test('a new choice can be dropped to keep the current recording', async ({ page }) => {
+    const state = await open(page, '/coach/library/p-nidra', {
+      rows: [base('p-nidra', { audio_path: OLD })],
+    });
+    await choose(page, SILENCE_PATH);
+    await recording(page).getByRole('button', { name: 'Keep the current recording' }).click();
+    await expect(recording(page).getByRole('status')).toHaveText('A recording is attached.');
+    await expect(recording(page).getByRole('button', { name: 'Keep the current recording' })).toHaveCount(0);
+    expect(state.log).toEqual([]);
+  });
+
+  test('deleting a practice takes its recording with it', async ({ page }) => {
+    const state = await open(page, '/coach/library/p-nidra', {
+      rows: [base('p-nidra', { audio_path: OLD })],
+    });
+    await page.getByRole('button', { name: 'Delete practice' }).click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(page).toHaveURL(/\/coach\/library$/);
+    expect(state.log).toEqual([{ what: 'DELETE' }, { what: 'remove', path: OLD }]);
+  });
+
+  test('removing a study moves focus to the row in its place, or to Add a study', async ({ page }) => {
+    await open(page, '/coach/library/p-nidra', {
+      rows: [
+        base('p-nidra', {
+          research: [
+            { title: 'One', url: 'https://example.com/1' },
+            { title: 'Two', url: 'https://example.com/2' },
+          ],
+        }),
+      ],
+    });
+    await page.getByRole('button', { name: 'Remove study 1' }).click();
+    await expect(page.getByLabel('Study 1: title')).toBeFocused();
+    await expect(page.getByLabel('Study 1: title')).toHaveValue('Two');
+    await page.getByRole('button', { name: 'Remove study 1' }).click();
+    await expect(page.getByRole('button', { name: 'Add a study' })).toBeFocused();
+  });
+
   test('an upload that fails saves nothing and says why', async ({ page }) => {
     const state = await open(page, '/coach/library/p-nidra', { rows: [base('p-nidra')], uploads: [500] });
     await choose(page, SILENCE_PATH);
@@ -281,9 +371,9 @@ test.describe('a practice’s guide', () => {
     });
     await expect(page.getByRole('radio', { name: 'De noche' })).toBeChecked();
     await expect(page.getByRole('radio', { name: 'Guía de respiración' })).toBeChecked();
-    await expect(page.getByRole('group', { name: 'Ritmo de respiración' }).getByLabel('Inhala')).toHaveValue(
-      '4',
-    );
+    await expect(
+      page.getByRole('group', { name: 'Ritmo de respiración' }).getByLabel('Inhala', { exact: true }),
+    ).toHaveValue('4');
     await expect(page.getByRole('button', { name: 'Elegir una grabación' })).toBeVisible();
   });
 });

@@ -1,6 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
+  BENEFITS_MAX,
   BREATH_START,
   breathOf,
   charLength,
@@ -13,6 +14,8 @@ import {
   RECORDING_MAX_BYTES,
   rowOf,
   sameDraft,
+  STUDIES_MAX,
+  STUDY_TITLE_MAX,
   titleIn,
   type Practice,
   type PracticeDraft,
@@ -403,5 +406,66 @@ describe('recordingFile', () => {
     expect(recordingFile('a.wav', 'audio/wav', 10)).toBe('type');
     expect(recordingFile('a.ogg', '', 10)).toBe('type');
     expect(recordingFile('a.mp3', 'video/mp4', 10)).toBe('type');
+  });
+});
+
+describe('the guide, against the table’s checks', () => {
+  const count = fc.oneof(fc.integer({ min: -2, max: 23 }).map(String), fc.string({ maxLength: 3 }));
+  const text = (max: number) =>
+    fc.oneof(
+      fc.string({ maxLength: 40, unit: 'binary' }),
+      fc.string({ minLength: max - 5, maxLength: max + 5, unit: 'binary' }),
+    );
+  const study = fc.record({
+    title: fc.oneof(fc.constant(''), fc.constant(' '), text(STUDY_TITLE_MAX)),
+    url: fc.oneof(
+      fc.constant(''),
+      fc.webUrl(),
+      fc.string({ maxLength: 20, unit: 'binary' }),
+      fc.string({ maxLength: 510, unit: 'binary' }).map((rest) => `https://${rest}`),
+    ),
+  });
+  it('writes a guide only when it would pass the table, and always within its limits', () => {
+    fc.assert(
+      fc.property(
+        fc.record({
+          timer: fc.constantFrom('', 'countdown', 'breath'),
+          breath: fc.tuple(count, count, count, count),
+          benefitsEn: text(BENEFITS_MAX),
+          benefitsEs: text(BENEFITS_MAX),
+          research: fc.array(study, { maxLength: STUDIES_MAX }),
+        }),
+        (guide) => {
+          const d: PracticeDraft = { ...valid, ...guide };
+          const row = rowOf(d);
+          expect(row === null).toBe(Object.keys(checkDraft(d)).length > 0);
+          if (row === null) return;
+          expect(row.breath_pattern !== null).toBe(row.timer === 'breath');
+          if (row.breath_pattern) {
+            const [a, b, c, e] = row.breath_pattern;
+            for (const [v, least] of [
+              [a, 1],
+              [b, 0],
+              [c, 1],
+              [e, 0],
+            ] as const) {
+              expect(Number.isInteger(v)).toBe(true);
+              expect(v).toBeGreaterThanOrEqual(least);
+              expect(v).toBeLessThanOrEqual(20);
+            }
+          }
+          expect(row.research.length).toBeLessThanOrEqual(STUDIES_MAX);
+          for (const r of row.research) {
+            expect(charLength(r.title)).toBeGreaterThanOrEqual(1);
+            expect(charLength(r.title)).toBeLessThanOrEqual(STUDY_TITLE_MAX);
+            expect(charLength(r.url)).toBeLessThanOrEqual(500);
+            // The table's own pattern: https, then no white space (Postgres's \s).
+            expect(r.url).toMatch(/^https:\/\/[^\s\u0085]+$/);
+          }
+          expect(charLength(row.benefits_en)).toBeLessThanOrEqual(BENEFITS_MAX);
+          expect(charLength(row.benefits_es)).toBeLessThanOrEqual(BENEFITS_MAX);
+        },
+      ),
+    );
   });
 });

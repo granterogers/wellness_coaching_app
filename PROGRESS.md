@@ -758,6 +758,10 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       the practice, a round tick logs it, Start for a recording or timer, day or night in words, the
       breath pacer, countdown, recording player (kept on the device), why it helps and research.
       Supplements take the same layout.
+- [x] The coach sets the guide in the library editor (PR #152, DECISIONS 2026-12-26): drawing tiles, best
+      time of day, timer and breathing counts, why it helps in each language, studies, and a recording
+      (uploaded on save; the old file removed once the save is kept, the new one on a refusal; a lost
+      answer reads the practice first; deleting a practice removes its recording).
 - [ ] Video notes (the coach, 2026-12-26): a client sends a short video, like a voice note.
 - [ ] Coach's feedback on film v2 (2026-12-25), still to do: clearer practice-card buttons (offer
       options), practices that contain the exercise (illustrations, timers, audio such as Yoga Nidra,

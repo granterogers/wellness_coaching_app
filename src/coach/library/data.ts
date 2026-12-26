@@ -116,7 +116,7 @@ export function useSavePractice() {
       row,
       changesFixed,
       recording = null,
-      storedAudio = null,
+      storedAudio = [],
     }: {
       id: string;
       isNew: boolean;
@@ -124,8 +124,12 @@ export function useSavePractice() {
       changesFixed: boolean;
       /** A new file for this save, or null. */
       recording?: NewRecording | null;
-      /** The recording the practice has now, as the library last read it. */
-      storedAudio?: string | null;
+      /**
+       * The recordings this practice may still hold a file for: the one the form opened with, and
+       * the one the library reads now (a save whose answer was lost may have changed it). Each that
+       * the kept save no longer names is removed.
+       */
+      storedAudio?: readonly (string | null)[];
     }): Promise<void> => {
       const sb = await supabase();
       const bucket = sb.storage.from(AUDIO_BUCKET);
@@ -134,25 +138,50 @@ export function useSavePractice() {
           contentType: recording.contentType,
           upsert: false,
         });
-        // Already there: an earlier try of this same save sent it.
-        const status = (up.error as { statusCode?: unknown } | null)?.statusCode;
-        const there =
-          up.error !== null &&
-          (/exist|duplicate/i.test(up.error.message) || status === '409' || status === 409);
-        if (up.error && !there) throw new LibraryFailed('upload', 'upload');
+        if (up.error && !isDuplicate(up.error)) throw new LibraryFailed('upload', 'upload');
         row = { ...row, audio_path: recording.path };
       }
       try {
         await write(sb, { id, isNew, row, changesFixed });
       } catch (e) {
-        if (recording) await bucket.remove([recording.path]).catch(() => undefined);
+        if (recording && (await notNamed(sb, id, recording.path, e)))
+          await bucket.remove([recording.path]).catch(() => undefined);
         throw e;
       }
-      if (storedAudio && storedAudio !== row.audio_path)
-        await bucket.remove([storedAudio]).catch(() => undefined);
+      const gone = [...new Set(storedAudio)].filter((p): p is string => p !== null && p !== row.audio_path);
+      if (gone.length > 0) await bucket.remove(gone).catch(() => undefined);
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: LIBRARY_KEY }),
   });
+}
+
+/** Storage's answer to an upload whose file is there already (an earlier try of the same save). */
+function isDuplicate(error: { message: string }): boolean {
+  const e = error as { message: string; statusCode?: unknown; error?: unknown };
+  return (
+    e.statusCode === '409' ||
+    e.statusCode === 409 ||
+    e.error === 'Duplicate' ||
+    /already exists/i.test(e.message)
+  );
+}
+
+/**
+ * Whether a failed save's new file is named by no practice, so it can go. A refusal wrote nothing;
+ * an answer that never came may have followed a write that committed, so the practice is read
+ * first, and the file is kept unless it plainly names something else (a retry lands on it anyway).
+ */
+async function notNamed(
+  sb: Awaited<ReturnType<typeof supabase>>,
+  id: string,
+  path: string,
+  error: unknown,
+): Promise<boolean> {
+  if (!(error instanceof LibraryFailed) || error.reason !== 'network') return true;
+  const now = await sb.from('practices').select('audio_path').eq('id', id);
+  if (now.error) return false;
+  const named = (now.data as { audio_path: unknown }[])[0]?.audio_path;
+  return named !== path;
 }
 
 async function write(
@@ -208,14 +237,21 @@ export function useArchivePractice() {
 export function useDeletePractice() {
   return useMutation({
     networkMode: 'always',
-    mutationFn: async (id: string) => {
+    mutationFn: async ({ id, audioPath = null }: { id: string; audioPath?: string | null }) => {
       const sb = await supabase();
       const res = await sb.from('practices').delete({ count: 'exact' }).eq('id', id);
       if (res.error?.code === '23503') throw new LibraryFailed('delete', 'used');
-      if (!res.error && res.count === 1) return;
-      // Refused, lost on the way back, or nothing deleted: done if the practice is gone.
-      const left = await sb.from('practices').select('id').eq('id', id);
-      if (left.error || left.data.length > 0) throw new LibraryFailed('delete');
+      if (res.error || res.count !== 1) {
+        // Refused, lost on the way back, or nothing deleted: done if the practice is gone.
+        const left = await sb.from('practices').select('id').eq('id', id);
+        if (left.error || left.data.length > 0) throw new LibraryFailed('delete');
+      }
+      // Its recording goes with it (best effort, as on a save).
+      if (audioPath)
+        await sb.storage
+          .from(AUDIO_BUCKET)
+          .remove([audioPath])
+          .catch(() => undefined);
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: LIBRARY_KEY }),
   });
