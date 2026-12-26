@@ -59,9 +59,9 @@ test.describe('the coach on client screens', () => {
       localStorage.setItem(`grw-coach:${id}`, '1');
     }, COACH_ID);
     await openSignedIn(page, coachSession('aal1'), '/today');
-    await expect(page.getByRole('heading', { level: 1, name: 'This area is for Grant' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'This area is for your coach' })).toBeVisible();
     await page.getByRole('link', { name: /Today/ }).click();
     await expect(page).toHaveURL(/\/today$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'This area is for Grant' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1, name: 'This area is for your coach' })).toHaveCount(0);
   });
 });

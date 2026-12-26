@@ -333,7 +333,7 @@
     }
   },
   "welcome": {
-    "title": "Te doy la bienvenida, {{name}}",
+    "title": "Te damos la bienvenida, {{name}}",
     "photo": "Tu coach",
     "intro": "Unas pocas preguntas, unos dos minutos, y tu primera práctica estará lista.",
     "start": "Empecemos",
@@ -347,8 +347,8 @@
     "saveFailed": "No se ha guardado. Revisa tu conexión e inténtalo de nuevo.",
     "saveRefused": "No se ha podido guardar. Inténtalo de nuevo en un momento.",
     "consentTitle": "Tu información de salud",
-    "consentBody": "Para acompañarte, tu coach ve lo que compartes aquí: tus prácticas, cómo te sientes y tus notas. Se guarda en el Reino Unido, solo la ve tu coach y puedes retirar tu consentimiento cuando quieras en Yo.",
-    "consentHealth": "Acepto que mi coach use mi información de salud para acompañarme.",
+    "consentBody": "Para acompañarte, tu coach de Grant Rogers Wellness ve lo que compartes aquí: tus prácticas, cómo te sientes y tus notas. Se guarda en el Reino Unido, solo la ve tu coach y puedes retirar tu consentimiento cuando quieras en Yo.",
+    "consentHealth": "Acepto que Grant Rogers Wellness use mi información de salud para acompañarme.",
     "consentVoice": "También quiero enviar notas de voz (opcional). Solo mi coach las escucha.",
     "consentLater": "Puedes cambiar de opinión cuando quieras en Yo.",
     "consentWithout": "Sin esto puedes echar un vistazo, pero aún no puedes registrar prácticas. Puedes aceptarlo más adelante en Yo.",
@@ -388,7 +388,7 @@
     "short": "Ha sido un poco corta para enviarla. Vuelve a intentarlo cuando quieras.",
     "failed": "La grabación no ha empezado. Inténtalo de nuevo en un momento.",
     "saveFailed": "No se ha podido guardar en este dispositivo. Inténtalo de nuevo en un momento.",
-    "sent": "Nota de voz guardada.",
+    "sent": "Nota de voz guardada. Tu coach la escuchará pronto.",
     "interrupted": "La grabación se ha detenido. Puedes enviar lo que hay o cancelar.",
     "empty": "No se ha grabado nada. Inténtalo de nuevo en un momento.",
     "tooLarge": "Esa nota es demasiado grande para enviarla. Prueba con una más corta."

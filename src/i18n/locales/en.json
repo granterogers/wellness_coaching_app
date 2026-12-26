@@ -347,13 +347,13 @@
     "saveFailed": "That didn’t save. Check your connection and try again.",
     "saveRefused": "That couldn’t be saved. Try again in a moment.",
     "consentTitle": "Your health information",
-    "consentBody": "To guide you, your coach sees what you share here: your practices, how you feel and your notes. It’s kept in the UK, only your coach sees it, and you can withdraw your consent at any time in Me.",
-    "consentHealth": "I agree to my coach using my health information to guide me.",
+    "consentBody": "To guide you, your coach at Grant Rogers Wellness sees what you share here: your practices, how you feel and your notes. It’s kept in the UK, only your coach sees it, and you can withdraw your consent at any time in Me.",
+    "consentHealth": "I agree to Grant Rogers Wellness using my health information to guide me.",
     "consentVoice": "I’d also like to send voice notes (optional). Only my coach hears them.",
     "consentLater": "You can change your mind at any time in Me.",
     "consentWithout": "Without this you can look around, but you can’t log practices yet. You can agree later in Me.",
     "screeningTitle": "Before you start",
-    "screeningBody": "So your practices can be kept safe for you.",
+    "screeningBody": "So we can keep your practices safe for you.",
     "injury": "Do you have an injury, or pain that limits how you move?",
     "condition": "Do you have a health condition we should know about?",
     "pregnant": "Are you pregnant?",
@@ -388,7 +388,7 @@
     "short": "That was a little short to send. Try again when you’re ready.",
     "failed": "The recording didn’t start. Try again in a moment.",
     "saveFailed": "That couldn’t be kept on this device. Try again in a moment.",
-    "sent": "Voice note saved.",
+    "sent": "Voice note saved. Your coach will hear it soon.",
     "interrupted": "The recording stopped. You can send what there is, or cancel.",
     "empty": "Nothing was recorded. Try again in a moment.",
     "tooLarge": "That note is too big to send. Try a shorter one."
@@ -455,7 +455,7 @@
   "ended": {
     "ended": {
       "title": "Your coaching has ended",
-      "body": "Thank you for all the practice you put in. If you’d ever like to pick it up again, just get in touch. Your history is still yours: download it below, or delete your account. Otherwise it’s kept for 12 months after your coaching ends, and we’ll email you before it goes."
+      "body": "Thank you for all the practice you put in. If you’d ever like to pick it up again, just get in touch with your coach. Your history is still yours: download it below, or delete your account. Otherwise it’s kept for 12 months after your coaching ends, and we’ll email you before it goes."
     },
     "withdrawn": {
       "title": "This invitation is no longer open",

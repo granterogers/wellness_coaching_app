@@ -96,7 +96,7 @@ test.describe('Onboarding @core', () => {
     await expect(page).toHaveURL(/\/welcome$/);
     const hello = page.getByRole('heading', { level: 1, name: 'Welcome, Ana López' });
     await expect(hello).toBeFocused();
-    await expect(page.getByRole('img', { name: 'Grant' })).toBeVisible();
+    await expect(page.getByRole('img', { name: 'Your coach' })).toBeVisible();
     await page.getByRole('button', { name: 'Let’s begin' }).click();
 
     await expect(page.getByRole('heading', { level: 1, name: 'A little about you' })).toBeFocused();

@@ -507,3 +507,7 @@ false })` gives a client who hasn't been through it. No test or assertion change
   (the coach's request: "Send to Grant" is now "Send", "Note for Grant" is "Note for your coach", and
   so on). The same assertions, with the new words; the Send button is matched exactly, so it can't
   match another button. Nothing removed or loosened.
+- 2026-12-25 · `e2e/welcome.spec.ts`, `e2e/coach-gate.spec.ts`, `e2e/coach-routing.spec.ts`: the same
+  change. The coach's photo slot is labelled "Your coach", and the heading a client sees in the coach
+  area reads "This area is for your coach". The same assertions, with the new words. Nothing removed
+  or loosened.

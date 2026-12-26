@@ -2077,6 +2077,7 @@ video:narrate` listens to it on the machine with faster-whisper (`small.en`, MIT
 The coach: "I don't need my name plastered everywhere… it's not about me, it's about them." The
 client app and the invite email no longer say "Grant" in their copy: a button says "Send", not
 "Send to Grant"; questions ask what "we" should know. Where the client must know who sees their data
-(consent, privacy, who hears a voice note, what deleting the account removes), the copy says "your
-coach" / "tu coach", which the privacy notice names. The business name, Grant Rogers Wellness, stays
+(privacy, who hears a voice note, what deleting the account removes), the copy says "your coach" /
+"tu coach"; the health-data consent itself names Grant Rogers Wellness, the controller, as UK GDPR
+expects of explicit consent. A unit test fails on any "Grant" in the client copy outside the brand. The business name, Grant Rogers Wellness, stays
 as the brand (logo, title, emails' sender and sign-off). The coach's own screens are unchanged.

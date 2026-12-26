@@ -231,7 +231,7 @@ test.describe('Voice notes @core', () => {
     await expect(recorder.getByText('0:04')).toBeVisible();
     await recorder.getByRole('button', { name: 'Send', exact: true }).click();
 
-    await expect(sheet.getByRole('status')).toHaveText('Voice note saved.');
+    await expect(sheet.getByRole('status')).toHaveText('Voice note saved. Your coach will hear it soon.');
     expect(await micOpen(page)).toBe(0);
     await expect.poll(() => sent.uploads.length).toBe(1);
     expect(sent.rows).toHaveLength(1);
@@ -275,7 +275,7 @@ test.describe('Voice notes @core', () => {
     await sheet.getByRole('button', { name: 'Record a voice note' }).click();
     await expect(sheet.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
     await page.clock.runFor(121_000);
-    await expect(sheet.getByRole('status')).toHaveText('Voice note saved.');
+    await expect(sheet.getByRole('status')).toHaveText('Voice note saved. Your coach will hear it soon.');
     await expect.poll(() => sent.uploads.length).toBe(1);
     expect(sent.rows[0]).toMatchObject({ duration_sec: 120 });
     expect(await micOpen(page)).toBe(0);
@@ -337,7 +337,7 @@ test.describe('Voice notes @core', () => {
     await sheet.getByRole('button', { name: 'Record a voice note' }).click();
     await page.clock.runFor(5000);
     await sheet.getByRole('button', { name: 'Send', exact: true }).click();
-    await expect(sheet.getByRole('status')).toHaveText('Voice note saved.');
+    await expect(sheet.getByRole('status')).toHaveText('Voice note saved. Your coach will hear it soon.');
     await expect.poll(() => sent.rows.length).toBe(1);
     expect(sent.uploads).toEqual([]);
 
@@ -369,7 +369,7 @@ test.describe('Voice notes @core', () => {
     await page.clock.runFor(10_000); // the clock stays where the recording stopped
     await expect(sheet.getByText('0:06')).toBeVisible();
     await sheet.getByRole('button', { name: 'Send', exact: true }).click();
-    await expect(sheet.getByRole('status')).toHaveText('Voice note saved.');
+    await expect(sheet.getByRole('status')).toHaveText('Voice note saved. Your coach will hear it soon.');
     await expect.poll(() => sent.uploads.length).toBe(1);
     expect(sent.rows[0]).toMatchObject({ duration_sec: 6 });
   });
@@ -458,7 +458,7 @@ test.describe('Voice notes @core', () => {
     expect(sent.feedback).toEqual([]);
 
     await sheet.getByRole('button', { name: 'Send', exact: true }).click();
-    await expect(sheet.getByRole('status')).toHaveText('Voice note saved.');
+    await expect(sheet.getByRole('status')).toHaveText('Voice note saved. Your coach will hear it soon.');
     await expect.poll(() => sent.uploads.length).toBe(1);
     // Closing now saves the mood picked.
     await page.keyboard.press('Escape');
