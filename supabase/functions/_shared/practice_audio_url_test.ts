@@ -64,26 +64,30 @@ Deno.test('a token Postgres refuses is unauthorised', async () => {
 
 Deno.test('no bearer token, a bad body or another method: refused before asking', async () => {
   const { deps, calls } = fakes();
-  for (
-    const [req, status] of [
-      [post({ practice_id: ID }, {}), 401],
-      [post({ practice_id: ID }, { authorization: 'Basic x' }), 401],
-      [post('not json'), 400],
-      [post({}), 400],
-      [post({ practice_id: 71 }), 400],
-      [post({ practice_id: 'not-a-uuid' }), 400],
-      [post({ practice_id: ID.toUpperCase() }), 400],
-      [post({ practice_id: `${ID}/../x` }), 400],
-      [new Request('https://fn.example.test/practice-audio-url', { headers: { authorization: 'Bearer t' } }), 405],
-    ] as const
-  ) {
+  for (const [req, status] of [
+    [post({ practice_id: ID }, {}), 401],
+    [post({ practice_id: ID }, { authorization: 'Basic x' }), 401],
+    [post('not json'), 400],
+    [post({}), 400],
+    [post({ practice_id: 71 }), 400],
+    [post({ practice_id: 'not-a-uuid' }), 400],
+    [post({ practice_id: ID.toUpperCase() }), 400],
+    [post({ practice_id: `${ID}/../x` }), 400],
+    [
+      new Request('https://fn.example.test/practice-audio-url', { headers: { authorization: 'Bearer t' } }),
+      405,
+    ],
+  ] as const) {
     const res = await handlePracticeAudioUrl(req, deps);
     await res.body?.cancel();
     assertEquals(res.status, status);
   }
   assertEquals(calls.asked, []);
   const pre = await handlePracticeAudioUrl(
-    new Request('https://fn.example.test/practice-audio-url', { method: 'OPTIONS', headers: { origin: ORIGIN } }),
+    new Request('https://fn.example.test/practice-audio-url', {
+      method: 'OPTIONS',
+      headers: { origin: ORIGIN },
+    }),
     deps,
   );
   assertEquals(pre.status, 204);
@@ -91,15 +95,13 @@ Deno.test('no bearer token, a bad body or another method: refused before asking'
 });
 
 Deno.test('signs nothing but a recording, whatever comes back', async () => {
-  for (
-    const path of [
-      '../secrets.txt',
-      'other-bucket/x.m4a',
-      FILE.replace('.mp3', '.exe'),
-      `${FILE}/../../x.m4a`,
-      `${FILE}.exe`,
-    ]
-  ) {
+  for (const path of [
+    '../secrets.txt',
+    'other-bucket/x.m4a',
+    FILE.replace('.mp3', '.exe'),
+    `${FILE}/../../x.m4a`,
+    `${FILE}.exe`,
+  ]) {
     const { deps, calls } = fakes(path);
     await assertRejects(() => handlePracticeAudioUrl(post({ practice_id: ID }), deps));
     assertEquals(calls.signed, []);

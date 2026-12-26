@@ -137,14 +137,16 @@ grant execute on function public.practice_audio_to_play(uuid) to authenticated;
 
 -- A voice note is a short recording made in the app (rls-auditor, 2026-12-26): the Storage API's
 -- copy runs only this insert policy, not the bucket's size and type limits, so it also checks the
--- metadata a copy carries (an upload's check carries none, and the upload itself is limited by the
--- bucket).
+-- metadata the check carries: a copy's is its source's (size and type); an upload's is its type and
+-- declared length (contentLength), and the upload itself is limited by the bucket as well.
 alter policy voice_notes_objects_insert_self on storage.objects
   with check (bucket_id = 'voice-notes' and app.voice_note_owner(objects.name) = (select auth.uid())
               and (select app.i_can_send_voice_notes())
               and coalesce(case when objects.metadata ->> 'size' ~ '^[0-9]{1,18}$'
                                 then (objects.metadata ->> 'size')::bigint end, 0) <= 2097152
               and coalesce(objects.metadata ->> 'mimetype', 'audio/mp4') ~ '^audio/(mp4|webm)'
+              and coalesce(case when objects.metadata ->> 'contentLength' ~ '^[0-9]{1,18}$'
+                                then (objects.metadata ->> 'contentLength')::bigint end, 0) <= 2097152
               and exists (select 1 from public.voice_notes v
                            where v.storage_path = objects.name and v.client_id = (select auth.uid())
                              and v.heard_by_coach_at is null and v.created_at > now() - interval '1 hour'

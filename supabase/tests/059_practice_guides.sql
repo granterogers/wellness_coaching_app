@@ -6,7 +6,7 @@
 -- And a voice note can't be a copied 50 MiB file (rls-auditor, 2026-12-26). Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(76);
+select plan(77);
 set local storage.allow_delete_query = 'true';
 
 -- Coach C, coach D. A active with C (a published programme), B active with C (a draft only), X
@@ -311,9 +311,14 @@ select throws_ok($$ insert into storage.objects (bucket_id, name, metadata)
                     values ('voice-notes', '00000000-0000-4000-8000-0000000059a1/00000000-0000-4000-8000-0000000059cc.m4a',
                             '{"size": 1000, "mimetype": "audio/mpeg"}') $$,
   '42501', null, 'nor an MP3 copied from a recording');
-select lives_ok($$ insert into storage.objects (bucket_id, name)
-                   values ('voice-notes', '00000000-0000-4000-8000-0000000059a1/00000000-0000-4000-8000-0000000059cc.m4a') $$,
-  'an ordinary upload still lands');
+select throws_ok($$ insert into storage.objects (bucket_id, name, metadata)
+                    values ('voice-notes', '00000000-0000-4000-8000-0000000059a1/00000000-0000-4000-8000-0000000059cc.m4a',
+                            '{"mimetype": "audio/mp4", "contentLength": 2097153}') $$,
+  '42501', null, 'nor an upload declaring more than 2 MiB');
+select lives_ok($$ insert into storage.objects (bucket_id, name, metadata)
+                   values ('voice-notes', '00000000-0000-4000-8000-0000000059a1/00000000-0000-4000-8000-0000000059cc.m4a',
+                           '{"mimetype": "audio/webm;codecs=opus", "contentLength": 123456}') $$,
+  'an upload''s own check (its type and declared length) still lands');
 reset role;
 
 select * from finish();

@@ -90,7 +90,10 @@ Deno.test('a client plays a recording through a URL the function signs', async (
       const token = new URL(`${API}${r.json.path}`).searchParams.get('token') ?? '';
       const payload = token.split('.')[1] ?? '';
       const claims = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
-      assert(claims.exp - Math.floor(Date.now() / 1000) <= 600, `expires in ${claims.exp - Date.now() / 1000} s`);
+      assert(
+        claims.exp - Math.floor(Date.now() / 1000) <= 600,
+        `expires in ${claims.exp - Date.now() / 1000} s`,
+      );
       const file = await fetch(`${API}${r.json.path}`);
       assertEquals(file.status, 200);
       assertEquals((await file.arrayBuffer()).byteLength, 4096);
@@ -108,6 +111,9 @@ Deno.test('a client plays a recording through a URL the function signs', async (
     });
   } finally {
     await rest(coach, 'PATCH', `practices?id=eq.${practice}`, { audio_path: before });
-    await fetch(`${API}/storage/v1/object/practice-audio/${path}`, { method: 'DELETE', headers: headers(coach) });
+    await fetch(`${API}/storage/v1/object/practice-audio/${path}`, {
+      method: 'DELETE',
+      headers: headers(coach),
+    });
   }
 });
