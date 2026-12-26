@@ -59,7 +59,10 @@ src/
   another account saved hands it over; ten devices each); server code reads them as the service role.
   Signing out forgets the browser. The service worker shows a push (classic or declarative fields) and
   opens a same-origin page on a tap.
-- Storage: private `voice-notes` bucket, `{client_id}/{uuid}.{ext}`; signed URLs ≤10 min.
+- Storage: private `voice-notes` bucket, `{client_id}/{uuid}.{ext}`; signed URLs ≤10 min. Private
+  `practice-audio` bucket (DECISIONS 2026-12-26), `{coach_id}/{uuid}.{ext}`, 50 MiB a file: the coach
+  (AAL2) uploads, reads and removes their own; a client reads a file only through a practice they may
+  read (a subquery under their own RLS); nobody rewrites a file.
 
 ## Hosting and delivery
 

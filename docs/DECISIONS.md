@@ -2081,3 +2081,24 @@ client app and the invite email no longer say "Grant" in their copy: a button sa
 "tu coach"; the health-data consent itself names Grant Rogers Wellness, the controller, as UK GDPR
 expects of explicit consent. A unit test fails on any "Grant" in the client copy outside the brand. The business name, Grant Rogers Wellness, stays
 as the brand (logo, title, emails' sender and sign-off). The coach's own screens are unchanged.
+## 2026-12-26: Guided practices: the exercise itself, not only its description
+
+The coach (2026-12-25): "the whole point of the app is to actually contain the exercise themselves.
+They're not just explained, there's audio, there's timers." Each practice in the coach's library
+can now carry:
+
+- **An illustration**: one of the app's own line drawings (in the glyph style), by name. Drawings
+  ship with the app, so they cost nothing to store, work offline and match the design; an unknown
+  name draws nothing, so an older app never breaks on a newer drawing.
+- **A timer**: a countdown over the practice's minutes, or a breath pacer with four counts (in,
+  hold, out, hold; box breathing is 4-4-4-4, 4-7-8 is 4-7-8-0), each up to 20 seconds.
+- **Why it helps**, in English and Spanish, and up to eight **studies** (title and https link).
+  The coach chose (2026-12-26) that I draft these from real, checked sources and they approve each
+  before a client sees it.
+- **A recording**, such as a guided Yoga Nidra, in the private `practice-audio` bucket.
+
+They are columns of `practices`, so the practices' rules decide who reads them, and the export and
+the RLS fuzz carry them. Free plan: storage is 1 GB and egress 5 GB a month in all; a 25-minute
+recording at 64 kbps is about 12 MB, so a few dozen recordings fit, and the usage panel already counts
+every bucket's size. The practice-audio files are the coach's own content, kept by the coach, so the
+weekly voice-note backup doesn't copy them.

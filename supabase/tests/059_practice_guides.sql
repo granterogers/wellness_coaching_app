@@ -1,0 +1,212 @@
+-- Guided practices (DECISIONS 2026-12-26): a practice's illustration, timer and breath pattern,
+-- benefits, research and recording. Checks their shapes, that the practices' RLS decides who reads
+-- and writes them, and the practice-audio bucket: the coach (AAL2) uploads, reads and removes files
+-- in their own folder; a client reads a file only through a practice they may read; nobody updates
+-- a file; nobody else sees any. Rolls back.
+begin;
+create extension if not exists pgtap with schema extensions;
+select plan(47);
+set local storage.allow_delete_query = 'true';
+
+-- Coach C, coach D. A active with C (a published programme), B active with C (a draft only), X
+-- active with D.
+insert into auth.users (id, email) values
+  ('00000000-0000-4000-8000-0000000059c0', 'c@guide.example.test'),
+  ('00000000-0000-4000-8000-0000000059d0', 'd@guide.example.test'),
+  ('00000000-0000-4000-8000-0000000059a1', 'a@guide.example.test'),
+  ('00000000-0000-4000-8000-0000000059a2', 'b@guide.example.test'),
+  ('00000000-0000-4000-8000-0000000059a3', 'x@guide.example.test');
+insert into public.profiles (id, role, full_name) values
+  ('00000000-0000-4000-8000-0000000059c0', 'coach', 'C'),
+  ('00000000-0000-4000-8000-0000000059d0', 'coach', 'D'),
+  ('00000000-0000-4000-8000-0000000059a1', 'client', 'A'),
+  ('00000000-0000-4000-8000-0000000059a2', 'client', 'B'),
+  ('00000000-0000-4000-8000-0000000059a3', 'client', 'X');
+insert into public.coach_clients (coach_id, client_id, status, started_on) values
+  ('00000000-0000-4000-8000-0000000059c0', '00000000-0000-4000-8000-0000000059a1', 'active', current_date - 30),
+  ('00000000-0000-4000-8000-0000000059c0', '00000000-0000-4000-8000-0000000059a2', 'active', current_date - 30),
+  ('00000000-0000-4000-8000-0000000059d0', '00000000-0000-4000-8000-0000000059a3', 'active', current_date - 30);
+
+-- g1: C's box breathing, with everything; g2: C's Yoga Nidra, only in B's draft; g3: D's, in X's
+-- programme.
+insert into public.practices (id, coach_id, type, title_en, title_es, duration_min, illustration, timer,
+                              breath_pattern, benefits_en, benefits_es, research, audio_path) values
+  ('00000000-0000-4000-8000-0000000059f1', '00000000-0000-4000-8000-0000000059c0', 'breathwork', 'Box breathing',
+   'Respiración cuadrada', 5, 'box-breathing', 'breath', '{4,4,4,4}', 'Slows the breath.', 'Calma la respiración.',
+   '[{"title": "A study", "url": "https://pubmed.ncbi.nlm.nih.gov/1/"}]',
+   '00000000-0000-4000-8000-0000000059c0/00000000-0000-4000-8000-0000000059b1.mp3'),
+  ('00000000-0000-4000-8000-0000000059f2', '00000000-0000-4000-8000-0000000059c0', 'meditation', 'Yoga Nidra',
+   'Yoga Nidra', 25, 'lying-rest', null, null, '', '', '[]',
+   '00000000-0000-4000-8000-0000000059c0/00000000-0000-4000-8000-0000000059b2.m4a'),
+  ('00000000-0000-4000-8000-0000000059f3', '00000000-0000-4000-8000-0000000059d0', 'meditation', 'Rest', 'Descanso',
+   20, null, 'countdown', null, '', '', '[]',
+   '00000000-0000-4000-8000-0000000059d0/00000000-0000-4000-8000-0000000059b3.mp3');
+insert into public.programmes (id, coach_id, client_id, title, starts_on, ends_on, status) values
+  ('00000000-0000-4000-8000-0000000059e1', '00000000-0000-4000-8000-0000000059c0', '00000000-0000-4000-8000-0000000059a1', 'Calm', current_date - 10, current_date + 80, 'active'),
+  ('00000000-0000-4000-8000-0000000059e2', '00000000-0000-4000-8000-0000000059c0', '00000000-0000-4000-8000-0000000059a2', 'Soon', current_date + 10, current_date + 80, 'draft'),
+  ('00000000-0000-4000-8000-0000000059e3', '00000000-0000-4000-8000-0000000059d0', '00000000-0000-4000-8000-0000000059a3', 'Calm', current_date - 10, current_date + 80, 'active');
+insert into public.programme_items (programme_id, practice_id, cadence, time_of_day, sort_order, valid_from) values
+  ('00000000-0000-4000-8000-0000000059e1', '00000000-0000-4000-8000-0000000059f1', 'daily', 'morning', 1, current_date - 10),
+  ('00000000-0000-4000-8000-0000000059e2', '00000000-0000-4000-8000-0000000059f2', 'daily', 'evening', 1, current_date + 10),
+  ('00000000-0000-4000-8000-0000000059e3', '00000000-0000-4000-8000-0000000059f3', 'daily', 'evening', 1, current_date - 10);
+-- The files, and one of C's that no practice names (b4).
+insert into storage.objects (bucket_id, name) values
+  ('practice-audio', '00000000-0000-4000-8000-0000000059c0/00000000-0000-4000-8000-0000000059b1.mp3'),
+  ('practice-audio', '00000000-0000-4000-8000-0000000059c0/00000000-0000-4000-8000-0000000059b2.m4a'),
+  ('practice-audio', '00000000-0000-4000-8000-0000000059d0/00000000-0000-4000-8000-0000000059b3.mp3'),
+  ('practice-audio', '00000000-0000-4000-8000-0000000059c0/00000000-0000-4000-8000-0000000059b4.ogg');
+
+create function pg_temp.as_(uid uuid, aal text) returns void language sql as $$
+  select set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated', 'aal', aal)::text, true),
+         set_config('role', 'authenticated', true);
+$$;
+grant execute on function pg_temp.as_(uuid, text) to public;
+create function pg_temp.as_anon() returns void language sql as $$
+  select set_config('request.jwt.claims', '{"role": "anon"}', true), set_config('role', 'anon', true);
+$$;
+-- Rows a statement reached, run as the current role.
+create function pg_temp.n(stmt text) returns bigint language plpgsql as $$
+declare k bigint;
+begin
+  execute stmt;
+  get diagnostics k = row_count;
+  return k;
+end $$;
+grant execute on function pg_temp.n(text) to public;
+-- The practice-audio files the current role can see.
+create function pg_temp.files() returns text language sql stable as $$
+  select coalesce(string_agg(right(split_part(name, '/', 2), 7), ' ' order by name), '')
+    from storage.objects where bucket_id = 'practice-audio'
+$$;
+grant execute on function pg_temp.files() to public;
+
+-- ------------------------------------------------------------------------------------- shapes
+create function pg_temp.p(extra text, vals text) returns text language sql as $$
+  select format('insert into public.practices (coach_id, type, title_en, title_es, duration_min%s)
+                 values (''00000000-0000-4000-8000-0000000059c0'', ''breathwork'', ''T'', ''T'', 5%s)', extra, vals)
+$$;
+select throws_ok(pg_temp.p(', timer', ', ''breath'''), '23514', null, 'the pacer needs its pattern');
+select throws_ok(pg_temp.p(', breath_pattern', ', ''{4,4,4,4}'''), '23514', null, 'a pattern needs the pacer');
+select throws_ok(pg_temp.p(', timer, breath_pattern', ', ''countdown'', ''{4,4,4,4}'''), '23514', null,
+  'a countdown has no pattern');
+select throws_ok(pg_temp.p(', timer, breath_pattern', ', ''breath'', ''{4,4,4}'''), '23514', null, 'four counts, not three');
+select throws_ok(pg_temp.p(', timer, breath_pattern', ', ''breath'', ''{4,4,4,4,4}'''), '23514', null, 'four counts, not five');
+select throws_ok(pg_temp.p(', timer, breath_pattern', ', ''breath'', ''{0,4,4,4}'''), '23514', null, 'breathing in takes a second at least');
+select throws_ok(pg_temp.p(', timer, breath_pattern', ', ''breath'', ''{4,4,0,4}'''), '23514', null, 'breathing out takes a second at least');
+select throws_ok(pg_temp.p(', timer, breath_pattern', ', ''breath'', ''{4,21,4,4}'''), '23514', null, 'no count over 20 seconds');
+select throws_ok(pg_temp.p(', timer, breath_pattern', ', ''breath'', ''{4,null,4,4}'''), '23514', null, 'no missing count');
+select throws_ok(pg_temp.p(', timer, breath_pattern', ', ''breath'', ''{{4,4},{4,4}}'''), '23514', null, 'a list, not a grid');
+select throws_ok(pg_temp.p(', timer', ', ''stopwatch'''), '23514', null, 'only the two timers');
+select lives_ok(pg_temp.p(', timer, breath_pattern', ', ''breath'', ''{4,7,8,0}'''), 'holds may be none (4-7-8)');
+select lives_ok(pg_temp.p(', timer', ', ''countdown'''), 'a countdown');
+select throws_ok(pg_temp.p(', illustration', ', ''Box breathing'''), '23514', null, 'an illustration is a name, not words');
+select throws_ok(pg_temp.p(', benefits_en', format(', %L', repeat('a', 1501))), '23514', null, 'benefits are short');
+select throws_ok(pg_temp.p(', research', ', ''[{"title": "T", "url": "http://example.test/"}]'''), '23514', null,
+  'research links are https');
+select throws_ok(pg_temp.p(', research', ', ''[{"title": "", "url": "https://example.test/"}]'''), '23514', null,
+  'a study has a title');
+select throws_ok(pg_temp.p(', research', ', ''[{"title": "T", "url": "https://example.test/", "x": 1}]'''), '23514', null,
+  'a study is a title and a link, nothing else');
+select throws_ok(pg_temp.p(', research', ', ''{"title": "T", "url": "https://example.test/"}'''), '23514', null,
+  'research is a list');
+select throws_ok(pg_temp.p(', research', format(', %L',
+  (select jsonb_agg(jsonb_build_object('title', 'T', 'url', 'https://example.test/' || n)) from generate_series(1, 9) n))),
+  '23514', null, 'eight studies at most');
+select throws_ok(pg_temp.p(', audio_path', ', ''00000000-0000-4000-8000-0000000059d0/00000000-0000-4000-8000-0000000059b9.mp3'''),
+  '23514', null, 'a recording is in the coach''s own folder');
+select throws_ok(pg_temp.p(', audio_path', ', ''00000000-0000-4000-8000-0000000059c0/00000000-0000-4000-8000-0000000059b9.exe'''),
+  '23514', null, 'a recording is audio');
+select throws_ok($$ insert into public.practices (coach_id, type, title_en, title_es, amount_en, amount_es, timer)
+                    values ('00000000-0000-4000-8000-0000000059c0', 'supplement', 'M', 'M', '1', '1', 'countdown') $$,
+  '23514', null, 'a supplement has no timer');
+select lives_ok($$ insert into public.practices (coach_id, type, title_en, title_es, amount_en, amount_es, benefits_en, research)
+                   values ('00000000-0000-4000-8000-0000000059c0', 'supplement', 'M', 'M', '1', '1', 'Why.',
+                           '[{"title": "T", "url": "https://example.test/"}]') $$,
+  'a supplement can say why it helps, with its research');
+
+-- ------------------------------------------------------------------------------------- the rows
+select pg_temp.as_('00000000-0000-4000-8000-0000000059c0', 'aal2');
+select is(pg_temp.n($$ update public.practices set benefits_en = 'Calms you.', research = '[]', timer = 'countdown',
+                       breath_pattern = null, illustration = 'seated', audio_path = null
+                     where id = '00000000-0000-4000-8000-0000000059f1' $$), 1::bigint,
+  'the coach (AAL2) edits their practice''s guide');
+reset role;
+select pg_temp.as_('00000000-0000-4000-8000-0000000059c0', 'aal1');
+select is(pg_temp.n($$ update public.practices set benefits_en = 'x' where id = '00000000-0000-4000-8000-0000000059f2' $$),
+  0::bigint, 'not without 2FA');
+reset role;
+select pg_temp.as_('00000000-0000-4000-8000-0000000059d0', 'aal2');
+select is(pg_temp.n($$ update public.practices set benefits_en = 'x' where id = '00000000-0000-4000-8000-0000000059f2' $$),
+  0::bigint, 'another coach doesn''t edit it');
+reset role;
+select pg_temp.as_('00000000-0000-4000-8000-0000000059a1', 'aal2');
+select is(pg_temp.n($$ update public.practices set benefits_en = 'x' where id = '00000000-0000-4000-8000-0000000059f1' $$),
+  0::bigint, 'a client doesn''t edit a practice they follow');
+select is((select benefits_en || ' ' || timer || ' ' || illustration from public.practices
+            where id = '00000000-0000-4000-8000-0000000059f1'), 'Calms you. countdown seated',
+  'the client reads the guide of a practice in their programme');
+reset role;
+update public.practices set timer = 'breath', breath_pattern = '{4,4,4,4}',
+       audio_path = '00000000-0000-4000-8000-0000000059c0/00000000-0000-4000-8000-0000000059b1.mp3'
+ where id = '00000000-0000-4000-8000-0000000059f1';
+select pg_temp.as_('00000000-0000-4000-8000-0000000059a2', 'aal2');
+select is((select count(*) from public.practices where id = '00000000-0000-4000-8000-0000000059f2'), 0::bigint,
+  'nor a practice that is only in a draft');
+reset role;
+
+-- ------------------------------------------------------------------------------------- files
+select is((select public from storage.buckets where id = 'practice-audio'), false, 'the bucket is private');
+select is((select file_size_limit from storage.buckets where id = 'practice-audio'), 52428800::bigint, '50 MiB a file');
+select pg_temp.as_('00000000-0000-4000-8000-0000000059a1', 'aal2');
+select is(pg_temp.files(), '9b1.mp3', 'a client sees the recording of a practice they follow, and nothing else');
+reset role;
+select pg_temp.as_('00000000-0000-4000-8000-0000000059a2', 'aal2');
+select is(pg_temp.files(), '', 'nothing from a draft');
+reset role;
+select pg_temp.as_('00000000-0000-4000-8000-0000000059a3', 'aal2');
+select is(pg_temp.files(), '9b3.mp3', 'another coach''s client sees only their own practice''s');
+reset role;
+select pg_temp.as_('00000000-0000-4000-8000-0000000059c0', 'aal2');
+select is(pg_temp.files(), '9b1.mp3 9b2.m4a 9b4.ogg', 'the coach (AAL2) sees their own folder');
+reset role;
+select pg_temp.as_('00000000-0000-4000-8000-0000000059c0', 'aal1');
+select is(pg_temp.files(), '', 'not without 2FA');
+reset role;
+select pg_temp.as_anon();
+select is(pg_temp.files(), '', 'anon sees none');
+reset role;
+
+select pg_temp.as_('00000000-0000-4000-8000-0000000059c0', 'aal2');
+select lives_ok($$ insert into storage.objects (bucket_id, name)
+                   values ('practice-audio', '00000000-0000-4000-8000-0000000059c0/00000000-0000-4000-8000-0000000059b5.mp3') $$,
+  'the coach uploads to their own folder');
+select throws_ok($$ insert into storage.objects (bucket_id, name)
+                    values ('practice-audio', '00000000-0000-4000-8000-0000000059d0/00000000-0000-4000-8000-0000000059b6.mp3') $$,
+  '42501', null, 'not to another coach''s');
+select throws_ok($$ insert into storage.objects (bucket_id, name)
+                    values ('practice-audio', '00000000-0000-4000-8000-0000000059c0/notes.txt') $$,
+  '42501', null, 'only audio, named as the app names it');
+select is(pg_temp.n($$ update storage.objects set name = name where bucket_id = 'practice-audio' $$), 0::bigint,
+  'nobody rewrites a file, the coach included');
+select is(pg_temp.n($$ delete from storage.objects where bucket_id = 'practice-audio'
+                       and name like '%59b4.ogg' $$), 1::bigint, 'the coach removes a file of their own');
+reset role;
+select pg_temp.as_('00000000-0000-4000-8000-0000000059c0', 'aal1');
+select throws_ok($$ insert into storage.objects (bucket_id, name)
+                    values ('practice-audio', '00000000-0000-4000-8000-0000000059c0/00000000-0000-4000-8000-0000000059b7.mp3') $$,
+  '42501', null, 'no upload without 2FA');
+reset role;
+select pg_temp.as_('00000000-0000-4000-8000-0000000059a1', 'aal2');
+select throws_ok($$ insert into storage.objects (bucket_id, name)
+                    values ('practice-audio', '00000000-0000-4000-8000-0000000059a1/00000000-0000-4000-8000-0000000059b8.mp3') $$,
+  '42501', null, 'a client uploads nothing');
+select is(pg_temp.n($$ delete from storage.objects where bucket_id = 'practice-audio' $$), 0::bigint,
+  'a client removes nothing, not even a file they can play');
+reset role;
+select pg_temp.as_('00000000-0000-4000-8000-0000000059d0', 'aal2');
+select is(pg_temp.n($$ delete from storage.objects where bucket_id = 'practice-audio' and name like '00000000-0000-4000-8000-0000000059c0/%' $$),
+  0::bigint, 'another coach removes none of them');
+reset role;
+
+select * from finish();
+rollback;
