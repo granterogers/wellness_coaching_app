@@ -404,14 +404,14 @@
       "standing-reach": "Estiramiento de pie"
     },
     "starter": {
-      "button": "Técnicas de inicio",
-      "title": "Técnicas de inicio",
+      "button": "Técnicas para empezar",
+      "title": "Técnicas para empezar",
       "intro": "Redactadas a partir de investigación publicada para que las revises. Cada una se abre como una práctica nueva: cambia lo que quieras; solo entra en tu biblioteca cuando la guardas.",
       "studies_one": "{{count}} estudio",
       "studies_other": "{{count}} estudios",
       "review": "Revisar y añadir",
       "inLibrary": "Ya tienes una con este nombre en tu biblioteca.",
-      "note": "Del conjunto de inicio: revisa cada parte, cambia lo que quieras y guárdala para añadirla a tu biblioteca."
+      "note": "De las técnicas para empezar: revisa cada parte, cambia lo que quieras y guárdala para añadirla a tu biblioteca."
     }
   },
   "programme": {

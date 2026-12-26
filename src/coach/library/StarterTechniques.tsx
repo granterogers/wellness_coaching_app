@@ -62,7 +62,7 @@ function Group({
   const id = useId();
   return (
     <section className="library-group" aria-labelledby={id}>
-      <h2 id={id} className="client-label">
+      <h2 id={id} className="starter-type">
         {t(`practice.${type}`)}
       </h2>
       <ul className="starter-list">
@@ -84,7 +84,7 @@ function Technique({ s, inLibrary }: { s: StarterTechnique; inLibrary: boolean }
     s.timer === 'breath' && s.breathPattern
       ? `${t('coach.library.guide.breath')} ${s.breathPattern.join('-')}`
       : s.timer === 'countdown' && t('coach.library.guide.countdown'),
-  ].filter(Boolean);
+  ].filter((f): f is string => typeof f === 'string' && f !== '');
   return (
     <li className="starter-item" aria-labelledby={titleId}>
       <span
@@ -98,35 +98,35 @@ function Technique({ s, inLibrary }: { s: StarterTechnique; inLibrary: boolean }
         <h3 id={titleId} className="starter-title">
           {es ? s.titleEs : s.titleEn}
         </h3>
-        <p className="client-sub">
+        <p className="client-sub starter-facts">
           <span lang={es ? 'en' : 'es'}>{es ? s.titleEn : s.titleEs}</span>
-          {' · '}
-          {facts.join(' · ')}
+          {facts.map((f) => (
+            <span key={f}>{f}</span>
+          ))}
         </p>
+        {inLibrary && <p className="client-sub">{t('coach.library.starter.inLibrary')}</p>}
         <p className="starter-benefits">{es ? s.benefitsEs : s.benefitsEn}</p>
         <details className="starter-studies">
           <summary>{t('coach.library.starter.studies', { count: s.research.length })}</summary>
           <ul>
             {s.research.map((r) => (
               <li key={r.url}>
-                <a href={r.url} target="_blank" rel="noopener noreferrer">
+                <a href={r.url} target="_blank" rel="noopener noreferrer" lang="en">
                   {r.title}
+                  <span className="sr-only">{t('guide.newTab')}</span>
                 </a>
               </li>
             ))}
           </ul>
         </details>
-        <span className="library-actions">
-          <Link
-            to={`/coach/library/new?starter=${encodeURIComponent(s.key)}`}
-            className="btn btn-secondary library-new"
-            aria-describedby={titleId}
-          >
-            <span>{t('coach.library.starter.review')}</span>
-          </Link>
-          {inLibrary && <span className="client-sub">{t('coach.library.starter.inLibrary')}</span>}
-        </span>
       </div>
+      <Link
+        to={`/coach/library/new?starter=${encodeURIComponent(s.key)}`}
+        className="btn btn-secondary library-new starter-review"
+        aria-describedby={titleId}
+      >
+        <span>{t('coach.library.starter.review')}</span>
+      </Link>
     </li>
   );
 }

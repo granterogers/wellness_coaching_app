@@ -48,6 +48,7 @@ test.describe('starter techniques', () => {
     const study = box.getByRole('link', { name: /Brief structured respiration practices/ });
     await expect(study).toHaveAttribute('href', 'https://pubmed.ncbi.nlm.nih.gov/36630953/');
     await expect(study).toHaveAttribute('target', '_blank');
+    await expect(study).toHaveAttribute('rel', /noopener/);
     await noSeriousAxeViolations(page);
     expect(writes).toEqual([]);
   });
@@ -120,7 +121,7 @@ test.describe('starter techniques', () => {
       localStorage.setItem('grw-prefs', JSON.stringify({ locale: 'es' }));
     });
     await open(page, '/coach/library/starter');
-    await expect(page.getByRole('heading', { level: 1, name: 'Técnicas de inicio' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Técnicas para empezar' })).toBeVisible();
     await expect(page.getByRole('heading', { level: 3, name: 'Respiración cuadrada' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Revisar y añadir' }).first()).toBeVisible();
   });

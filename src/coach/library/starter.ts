@@ -73,7 +73,7 @@ export const STARTER: readonly StarterTechnique[] = [
       },
       {
         title:
-          'Simply breathing anxiety away? A pilot, just-in-time ecological momentary intervention study of one-minute cyclic sighing versus box breathing…',
+          'Simply breathing anxiety away? A pilot, just-in-time ecological momentary intervention study of one-minute cyclic sighing versus box breathing as tools for acute anxiety reduction and attention promotion in real life',
         url: 'https://pubmed.ncbi.nlm.nih.gov/42002307/',
       },
     ],
@@ -101,9 +101,9 @@ export const STARTER: readonly StarterTechnique[] = [
       '6. Si te mareas o sientes que te falta el aire, respira con normalidad un momento y vuelve cuando quieras.',
     ].join('\n'),
     benefitsEn:
-      'Slowing your breath to about six a minute can help your body settle. Studies show it raises heart rate variability, a sign of the body’s rest-and-recover system at work, and reviews link it with feeling calmer and more relaxed.',
+      'Slowing your breath to about six a minute can help your body settle. Studies show it raises heart rate variability, a sign of the body’s rest-and-recover system at work, and a review links it with feeling calmer and more relaxed.',
     benefitsEs:
-      'Bajar el ritmo a unas seis respiraciones por minuto puede ayudar a que tu cuerpo se calme. Los estudios muestran que aumenta la variabilidad de la frecuencia cardíaca, una señal de que el sistema de descanso y recuperación está activo, y las revisiones la relacionan con sentirse más tranquilo y relajado.',
+      'Bajar el ritmo a unas seis respiraciones por minuto puede ayudar a que tu cuerpo se calme. Los estudios muestran que aumenta la variabilidad de la frecuencia cardíaca, una señal de que el sistema de descanso y recuperación está activo, y una revisión la relaciona con sentir más calma y relajación.',
     illustration: 'breath-wave',
     daypart: null,
     timer: 'breath',
@@ -203,7 +203,7 @@ export const STARTER: readonly StarterTechnique[] = [
       },
       {
         title:
-          'Simply breathing anxiety away? A pilot, just-in-time ecological momentary intervention study of one-minute cyclic sighing versus box breathing…',
+          'Simply breathing anxiety away? A pilot, just-in-time ecological momentary intervention study of one-minute cyclic sighing versus box breathing as tools for acute anxiety reduction and attention promotion in real life',
         url: 'https://pubmed.ncbi.nlm.nih.gov/42002307/',
       },
     ],
@@ -231,7 +231,7 @@ export const STARTER: readonly StarterTechnique[] = [
       '3. Elige una intención sencilla, como «Estoy en calma», y repítela en silencio.',
       '4. Lleva la atención poco a poco por tu cuerpo: mano derecha, brazo, hombro, costado, pierna y pie; luego el lado izquierdo; después la espalda, la parte delantera del cuerpo y la cara.',
       '5. Solo observa cada zona. No hay nada que cambiar ni arreglar.',
-      '6. Descansa en la quietud unas cuantas respiraciones. Si te quedas dormido, no pasa nada.',
+      '6. Descansa en la quietud unas cuantas respiraciones. Si te duermes, no pasa nada.',
       '7. Para terminar, repite tu intención, mueve los dedos de las manos y los pies, y gira hacia un lado antes de incorporarte despacio.',
     ].join('\n'),
     benefitsEn:
@@ -317,14 +317,14 @@ export const STARTER: readonly StarterTechnique[] = [
       '1. Siéntate cómodamente y haz unas cuantas respiraciones tranquilas.',
       '2. Piensa en alguien a quien te resulte fácil querer. Imagínalo y, en silencio, ofrécele algunos buenos deseos: «Que estés bien. Que seas feliz. Que vivas en calma».',
       '3. Dirige esos mismos deseos hacia ti: «Que yo esté bien. Que yo sea feliz. Que yo viva en calma».',
-      '4. Amplía el círculo: alguien a quien apenas conoces, después alguien con quien te cuesta, si te sientes preparado, y por último todas las personas.',
+      '4. Amplía el círculo: alguien a quien apenas conoces, después alguien con quien te cuesta, si te parece bien, y por último todas las personas.',
       '5. Si al principio te cuesta ser amable contigo, es algo muy común. Quédate con la persona que te resulte más fácil y vuelve a ti más adelante.',
       '6. Para terminar, descansa unas cuantas respiraciones y nota si aparece algo de calidez.',
     ].join('\n'),
     benefitsEn:
       'Loving-kindness meditation gently grows warmth towards yourself and others. Reviews suggest it can increase positive emotions and self-compassion, and may ease low mood.',
     benefitsEs:
-      'La meditación de bondad amorosa cultiva con suavidad la calidez hacia ti y hacia los demás. Las revisiones sugieren que puede aumentar las emociones positivas y la autocompasión, y aliviar el ánimo bajo.',
+      'La meditación de bondad amorosa cultiva con suavidad la calidez hacia ti y hacia los demás. Las revisiones sugieren que puede aumentar las emociones positivas y la autocompasión, y que podría aliviar el ánimo bajo.',
     illustration: 'seated',
     daypart: null,
     timer: 'countdown',
@@ -366,9 +366,9 @@ export const STARTER: readonly StarterTechnique[] = [
       '6. Para terminar, suelta el mantra y quédate en silencio unas cuantas respiraciones antes de abrir los ojos.',
     ].join('\n'),
     benefitsEn:
-      'So Hum is a traditional Sanskrit mantra, often translated as ‘I am that’, that moves with the breath. Reviews suggest mantra-based meditation may bring small to moderate easing of stress, anxiety and low mood.',
+      'So Hum is a traditional Sanskrit mantra, often translated as ‘I am that’, that moves with the breath. A review suggests mantra-based meditation may bring small to moderate easing of stress, anxiety and low mood.',
     benefitsEs:
-      'So Hum es un mantra tradicional en sánscrito, que suele traducirse como «yo soy eso», y que acompaña a la respiración. Las revisiones sugieren que la meditación con mantras puede aliviar de forma leve a moderada el estrés, la ansiedad y el ánimo bajo.',
+      'So Hum es un mantra tradicional en sánscrito, que suele traducirse como «yo soy eso», y que acompaña a la respiración. Una revisión sugiere que la meditación con mantras puede aliviar de forma leve a moderada el estrés, la ansiedad y el ánimo bajo.',
     illustration: 'seated',
     daypart: null,
     timer: 'countdown',
@@ -398,7 +398,7 @@ export const STARTER: readonly StarterTechnique[] = [
     ].join('\n'),
     instructionsEs: [
       '1. Elige una palabra o frase corta que tenga sentido para ti, como «paz» o «So Hum».',
-      '2. Sostén el mala con una mano, apoyado sobre el dedo corazón. Empieza por la cuenta que está junto a la cuenta gurú, la más grande.',
+      '2. Sostén el mala con una mano, apoyado sobre el dedo medio. Empieza por la cuenta que está junto a la cuenta gurú, la más grande.',
       '3. Di tu mantra una vez, en voz alta, en un susurro o en silencio, y pasa a la siguiente cuenta con el pulgar.',
       '4. Sigue cuenta a cuenta alrededor del mala: 108 repeticiones en total.',
       '5. Al llegar a la cuenta gurú, haz una pausa. Si quieres otra vuelta, gira el mala y recórrelo en sentido contrario, sin pasar por encima de ella.',
@@ -406,9 +406,9 @@ export const STARTER: readonly StarterTechnique[] = [
       '7. ¿No tienes mala? Cuenta con los dedos o, simplemente, repite el mantra hasta que termine el temporizador.',
     ].join('\n'),
     benefitsEn:
-      'Moving through the beads gives your hands and your attention a gentle anchor. Reviews suggest mantra-based meditation may bring small to moderate easing of stress, anxiety and low mood.',
+      'Moving through the beads gives your hands and your attention a gentle anchor. A review suggests mantra-based meditation may bring small to moderate easing of stress, anxiety and low mood.',
     benefitsEs:
-      'Pasar las cuentas da a tus manos y a tu atención un ancla suave. Las revisiones sugieren que la meditación con mantras puede aliviar de forma leve a moderada el estrés, la ansiedad y el ánimo bajo.',
+      'Pasar las cuentas da a tus manos y a tu atención un ancla suave. Una revisión sugiere que la meditación con mantras puede aliviar de forma leve a moderada el estrés, la ansiedad y el ánimo bajo.',
     illustration: 'mala',
     daypart: null,
     timer: 'countdown',
@@ -448,9 +448,9 @@ export const STARTER: readonly StarterTechnique[] = [
       '7. Muévete con suavidad y para si algo te duele. Si tienes una lesión de espalda, rodilla o cadera, o estás embarazada, consulta antes con tu médico o con un profesor cualificado.',
     ].join('\n'),
     benefitsEn:
-      'Two gentle shapes that first move the spine and then let it rest. Reviews suggest a regular yoga practice may ease ongoing low back pain a little and slightly improve how you feel day to day.',
+      'Two gentle shapes that first move the spine and then let it rest. A large review suggests a regular yoga practice may ease ongoing low back pain a little and slightly improve how you feel day to day.',
     benefitsEs:
-      'Dos posturas suaves que primero movilizan la columna y luego la dejan descansar. Las revisiones sugieren que practicar yoga con regularidad puede aliviar un poco el dolor lumbar persistente y mejorar ligeramente cómo te sientes en el día a día.',
+      'Dos posturas suaves que primero movilizan la columna y luego la dejan descansar. Una revisión amplia sugiere que practicar yoga con regularidad puede aliviar un poco el dolor lumbar persistente y mejorar ligeramente cómo te sientes en el día a día.',
     illustration: 'cat-cow',
     daypart: null,
     timer: 'countdown',
@@ -489,9 +489,9 @@ export const STARTER: readonly StarterTechnique[] = [
       '7. Si notas dolor, hormigueo, entumecimiento o mareo, para. Si tienes una lesión de cuello, consulta antes con tu médico o fisioterapeuta.',
     ].join('\n'),
     benefitsEn:
-      'A few minutes of gentle stretches that fit easily into a working day. In one trial, office workers with ongoing neck pain who stretched like this twice a day for four weeks had less pain and found their necks worked better.',
+      'A few minutes of gentle stretches that fit easily into a working day. In one trial, office workers with ongoing neck pain who stretched like this twice a day, five days a week, for four weeks had less pain and found their necks worked better.',
     benefitsEs:
-      'Unos minutos de estiramientos suaves que caben fácilmente en tu jornada. En un ensayo, personas que trabajaban en oficina y tenían dolor de cuello persistente notaron menos dolor y mejor movilidad tras estirar así dos veces al día durante cuatro semanas.',
+      'Unos minutos de estiramientos suaves que caben fácilmente en tu jornada. En un ensayo, personas que trabajaban en oficina y tenían dolor de cuello persistente notaron menos dolor y mejor movilidad tras estirar así dos veces al día, cinco días a la semana, durante cuatro semanas.',
     illustration: 'neck-stretch',
     daypart: null,
     timer: 'countdown',
@@ -519,7 +519,7 @@ export const STARTER: readonly StarterTechnique[] = [
       '6. If you have a heart condition or are new to exercise, check with your doctor first.',
     ].join('\n'),
     instructionsEs: [
-      '1. Ponte un calzado cómodo y elige un recorrido en el que te sientas seguro.',
+      '1. Ponte un calzado cómodo y elige un recorrido que te dé seguridad.',
       '2. Empieza a un ritmo suave durante unos minutos para entrar en calor.',
       '3. Aumenta el ritmo hasta que respires un poco más rápido y notes calor, pero puedas seguir hablando con frases completas.',
       '4. Mantén ese ritmo de 10 a 15 minutos, dejando que los brazos se balanceen con naturalidad.',
@@ -572,9 +572,9 @@ export const STARTER: readonly StarterTechnique[] = [
       '6. Afloja si notas dolor en la rodilla o en la zona lumbar. Si tienes una lesión de cadera o rodilla, consulta antes con tu médico o fisioterapeuta.',
     ].join('\n'),
     benefitsEn:
-      'Long hours of sitting can leave the front of the hips feeling tight, and this stretch reaches right there. Reviews show that regular static stretching can gradually increase how far a joint can move.',
+      'Long hours of sitting can leave the front of the hips feeling tight, and this stretch reaches right there. A review found that regular static stretching can gradually increase how far a joint can move.',
     benefitsEs:
-      'Pasar muchas horas sentado puede dejar tensa la parte delantera de la cadera, y este estiramiento llega justo ahí. Las revisiones muestran que estirar de forma estática con regularidad puede aumentar poco a poco la amplitud de movimiento de una articulación.',
+      'Pasar muchas horas en una silla puede dejar tensa la parte delantera de la cadera, y este estiramiento llega justo ahí. Una revisión encontró que estirar de forma estática con regularidad puede aumentar poco a poco la amplitud de movimiento de una articulación.',
     illustration: 'low-lunge',
     daypart: null,
     timer: 'countdown',

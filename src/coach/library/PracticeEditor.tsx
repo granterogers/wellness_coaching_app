@@ -34,6 +34,7 @@ import {
 } from './data';
 import { GuideFields } from './GuideFields';
 import { starterByKey, starterDraft } from './starter';
+import { grow } from './grow';
 import type { LibraryNotice } from './Library';
 
 const BACK = '/coach/library';
@@ -93,7 +94,6 @@ export function PracticeEditor() {
       // Keyed by practice, so moving between practices starts a fresh form.
       body = (
         <>
-          {starter && <p className="client-sub library-starter-note">{t('coach.library.starter.note')}</p>}
           <PracticeForm
             key={practiceId ?? `new-${starter?.key ?? ''}`}
             practice={practice}
@@ -252,6 +252,10 @@ function PracticeForm({
           );
         }}
       >
+        {/* Until a template replaces the starter draft. */}
+        {start && template === '' && (
+          <p className="client-sub library-wide library-starter-note">{t('coach.library.starter.note')}</p>
+        )}
         {practice === null && templates.length > 0 && (
           <div className="field library-wide">
             <label htmlFor={templateId} className="field-label">
@@ -502,6 +506,7 @@ function Language({
         <textarea
           id={textId}
           lang={lang}
+          ref={grow}
           className="field-input library-instructions"
           rows={4}
           value={instructions}
@@ -522,6 +527,7 @@ function Language({
         <textarea
           id={benefitsId}
           lang={lang}
+          ref={grow}
           className="field-input library-instructions"
           rows={3}
           value={benefits}
