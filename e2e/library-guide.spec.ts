@@ -1,0 +1,289 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { expect, test, type Page } from '@playwright/test';
+import {
+  COACH_ID,
+  coachSession,
+  json,
+  noSeriousAxeViolations,
+  openSignedIn,
+  routeCoach,
+  type Factor,
+} from './coach';
+import { BACKEND } from './session';
+
+// The coach sets a practice's guide (DECISIONS 2026-12-26): a drawing, the best time of day, a
+// timer (the breathing guide with its four counts), why it helps in each language, the studies
+// behind it and a recording. The recording goes up before the practice names it; the old file goes
+// once the save is kept, and a new one goes again if the save fails. Who may write what is RLS's
+// and the bucket's business (pgTAP 058); here the page's side of it, over routed answers.
+
+test.use({ serviceWorkers: 'block' });
+
+const FACTORS: Factor[] = [{ id: 'f1', factor_type: 'totp', status: 'verified' }];
+const SILENCE_PATH = fileURLToPath(new URL('./fixtures/silence.mp3', import.meta.url));
+const SILENCE = readFileSync(SILENCE_PATH);
+const OLD = `${COACH_ID}/11111111-1111-4111-8111-111111111111.mp3`;
+const AUDIO_PATH = new RegExp(`^${COACH_ID}/[0-9a-f-]{36}\\.mp3$`);
+
+type Row = Record<string, unknown> & { id: string };
+
+const base = (id: string, over: Partial<Row> = {}): Row => ({
+  id,
+  type: 'meditation',
+  title_en: 'Yoga Nidra',
+  title_es: 'Yoga Nidra',
+  instructions_en: '',
+  instructions_es: '',
+  duration_min: 20,
+  media_url: null,
+  is_template: false,
+  archived_at: null,
+  illustration: null,
+  daypart: null,
+  timer: null,
+  breath_pattern: null,
+  benefits_en: '',
+  benefits_es: '',
+  research: [],
+  audio_path: null,
+  programme_items: [],
+  ...over,
+});
+
+/**
+ * Routes `practices` and the practice-audio bucket. `saves` answers each practice write in turn
+ * (status), `uploads` each upload; every request is recorded in order, as `what`.
+ */
+async function open(
+  page: Page,
+  path: string,
+  { rows = [] as Row[], saves = [] as number[], uploads = [] as number[] } = {},
+) {
+  const state = {
+    rows: rows.map((r) => ({ ...r })),
+    log: [] as { what: string; body?: unknown; path?: string }[],
+    saves: [...saves],
+    uploads: [...uploads],
+  };
+  await routeCoach(page, { factors: FACTORS });
+  await page.route(`${BACKEND}/rest/v1/practices*`, async (route) => {
+    const req = route.request();
+    const method = req.method();
+    if (method === 'GET') {
+      await json(200, state.rows)(route);
+      return;
+    }
+    const body = req.postDataJSON() as Row;
+    state.log.push({ what: method, body });
+    const status = state.saves.shift() ?? 200;
+    if (status !== 200) {
+      await json(status, { code: '42501', message: 'refused' })(route);
+      return;
+    }
+    if (method === 'POST') {
+      state.rows.push(base(body.id, body));
+      await route.fulfill({ status: 201, body: '' });
+      return;
+    }
+    const id = new URL(req.url()).searchParams.get('id')?.replace('eq.', '');
+    const target = state.rows.find((r) => r.id === id);
+    if (target) Object.assign(target, body);
+    await route.fulfill({
+      status: 204,
+      headers: {
+        'access-control-allow-origin': '*',
+        'access-control-expose-headers': 'content-range',
+        'content-range': `*/${target ? '1' : '0'}`,
+      },
+    });
+  });
+  await page.route(`${BACKEND}/storage/v1/object/practice-audio**`, async (route) => {
+    const req = route.request();
+    if (req.method() === 'DELETE') {
+      const { prefixes } = req.postDataJSON() as { prefixes: string[] };
+      for (const p of prefixes) state.log.push({ what: 'remove', path: p });
+      await json(200, [])(route);
+      return;
+    }
+    const file = decodeURIComponent(
+      new URL(req.url()).pathname.replace('/storage/v1/object/practice-audio/', ''),
+    );
+    state.log.push({ what: 'upload', path: file });
+    const status = state.uploads.shift() ?? 200;
+    await json(
+      status,
+      status === 200 ? { Key: `practice-audio/${file}`, Id: 'x' } : { message: 'failed' },
+    )(route);
+  });
+  await page.route(`${BACKEND}/storage/v1/object/sign/practice-audio/**`, async (route) => {
+    const req = route.request();
+    if (req.method() === 'POST') {
+      const file = new URL(req.url()).pathname.replace('/storage/v1/object/sign/practice-audio/', '');
+      state.log.push({ what: 'sign', path: decodeURIComponent(file) });
+      await json(200, { signedURL: `/object/sign/practice-audio/${file}?token=t` })(route);
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: 'audio/mpeg', body: SILENCE });
+  });
+  await openSignedIn(page, coachSession('aal2', FACTORS), path);
+  return state;
+}
+
+const recording = (page: Page) => page.getByRole('group', { name: 'Recording' });
+
+async function choose(page: Page, files: string | { name: string; mimeType: string; buffer: Buffer }) {
+  const chooser = page.waitForEvent('filechooser');
+  await recording(page)
+    .getByRole('button', { name: /Choose (a recording|another)/ })
+    .click();
+  await (await chooser).setFiles(files);
+}
+
+test.describe('a practice’s guide', () => {
+  test('@core sets every part of the guide on a new practice, the recording uploaded first', async ({
+    page,
+  }) => {
+    const state = await open(page, '/coach/library/new');
+    await page.getByLabel('Type').selectOption('breathwork');
+    await page.getByLabel('Length in minutes').fill('5');
+    await page.getByRole('group', { name: 'English' }).getByLabel('Title').fill('4-7-8 breath');
+    await page.getByRole('group', { name: 'Español' }).getByLabel('Title').fill('Respiración 4-7-8');
+    await page.getByRole('group', { name: 'English' }).getByLabel('Why it helps').fill(' Slows the breath. ');
+    await page
+      .getByRole('group', { name: 'Español' })
+      .getByLabel('Why it helps')
+      .fill('Calma la respiración.');
+
+    await page.getByRole('radio', { name: 'Box breathing' }).check();
+    await page.getByRole('radio', { name: 'Night-time' }).check();
+    // No pattern until the breathing guide is chosen.
+    await expect(page.getByRole('group', { name: 'Breathing pattern' })).toHaveCount(0);
+    await page.getByRole('radio', { name: 'Breathing guide' }).check();
+    const pattern = page.getByRole('group', { name: 'Breathing pattern' });
+    await expect(pattern.getByLabel('Breathe in')).toHaveValue('4');
+    await pattern.getByLabel('Hold').first().fill('7');
+    await pattern.getByLabel('Breathe out').fill('0');
+
+    await page.getByRole('button', { name: 'Add a study' }).click();
+    await expect(page.getByLabel('Study 1: title')).toBeFocused();
+    await page.getByLabel('Study 1: title').fill('A randomised trial');
+    await page.getByLabel('Study 1: link').fill('http://example.com/trial');
+
+    await choose(page, SILENCE_PATH);
+    await expect(recording(page).getByRole('status')).toContainText(
+      'New: silence.mp3, 0.0 MB. It uploads when you save.',
+    );
+
+    await page.getByRole('button', { name: 'Save practice' }).click();
+    await expect(
+      page.getByText(
+        'Each count a whole number of seconds: breathing in and out from 1 to 20, holds from 0 to 20.',
+      ),
+    ).toBeVisible();
+    await expect(page.getByText('A link starting with https://, with no spaces.')).toBeVisible();
+    await noSeriousAxeViolations(page);
+    expect(state.log).toEqual([]);
+
+    await pattern.getByLabel('Breathe out').fill('8');
+    await page.getByLabel('Study 1: link').fill('https://example.com/trial');
+    await page.getByRole('button', { name: 'Save practice' }).click();
+    await expect(page).toHaveURL(/\/coach\/library$/);
+    expect(state.log.map((l) => l.what)).toEqual(['upload', 'POST']);
+    const uploaded = state.log[0]?.path ?? '';
+    expect(uploaded).toMatch(AUDIO_PATH);
+    expect(state.log[1]?.body).toMatchObject({
+      coach_id: COACH_ID,
+      illustration: 'box-breathing',
+      daypart: 'night',
+      timer: 'breath',
+      breath_pattern: [4, 7, 8, 4],
+      benefits_en: 'Slows the breath.',
+      benefits_es: 'Calma la respiración.',
+      research: [{ title: 'A randomised trial', url: 'https://example.com/trial' }],
+      audio_path: uploaded,
+    });
+  });
+
+  test('a stored recording is heard, replaced (the old file goes after the save) or removed', async ({
+    page,
+  }) => {
+    const state = await open(page, '/coach/library/p-nidra', {
+      rows: [base('p-nidra', { audio_path: OLD })],
+    });
+    await expect(recording(page).getByRole('status')).toHaveText('A recording is attached.');
+    await recording(page).getByRole('button', { name: 'Listen' }).click();
+    await expect(recording(page).getByRole('button', { name: 'Pause' })).toBeVisible();
+    expect(state.log).toEqual([{ what: 'sign', path: OLD }]);
+    state.log.length = 0;
+
+    await choose(page, SILENCE_PATH);
+    await page.getByRole('button', { name: 'Save practice' }).click();
+    await expect(page).toHaveURL(/\/coach\/library$/);
+    expect(state.log.map((l) => l.what)).toEqual(['upload', 'PATCH', 'remove']);
+    const uploaded = state.log[0]?.path ?? '';
+    expect(state.log[1]?.body).toMatchObject({ audio_path: uploaded });
+    expect(state.log[2]?.path).toBe(OLD);
+
+    state.log.length = 0;
+    await page.goto('/coach/library/p-nidra');
+    await recording(page).getByRole('button', { name: 'Remove recording' }).click();
+    await expect(recording(page).getByRole('status')).toHaveText('No recording.');
+    await page.getByRole('button', { name: 'Save practice' }).click();
+    await expect(page).toHaveURL(/\/coach\/library$/);
+    expect(state.log).toEqual([
+      { what: 'PATCH', body: expect.objectContaining({ audio_path: null }) as unknown },
+      { what: 'remove', path: uploaded },
+    ]);
+  });
+
+  test('a save that fails after the upload takes the new file away again, and keeps the old one', async ({
+    page,
+  }) => {
+    const state = await open(page, '/coach/library/p-nidra', {
+      rows: [base('p-nidra', { audio_path: OLD })],
+      saves: [500],
+    });
+    await choose(page, SILENCE_PATH);
+    await page.getByRole('button', { name: 'Save practice' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Not saved' })).toHaveText(
+      'Not saved. Try again in a moment.',
+    );
+    expect(state.log.map((l) => l.what)).toEqual(['upload', 'PATCH', 'remove']);
+    expect(state.log[2]?.path).toBe(state.log[0]?.path);
+    expect(state.log[2]?.path).not.toBe(OLD);
+  });
+
+  test('an upload that fails saves nothing and says why', async ({ page }) => {
+    const state = await open(page, '/coach/library/p-nidra', { rows: [base('p-nidra')], uploads: [500] });
+    await choose(page, SILENCE_PATH);
+    await page.getByRole('button', { name: 'Save practice' }).click();
+    await expect(
+      page.getByText('Not saved: the recording didn’t upload. Check the connection and try again.'),
+    ).toBeVisible();
+    expect(state.log.map((l) => l.what)).toEqual(['upload']);
+  });
+
+  test('a file that isn’t MP3 or M4A is turned away before anything is sent', async ({ page }) => {
+    const state = await open(page, '/coach/library/p-nidra', { rows: [base('p-nidra')] });
+    await choose(page, { name: 'notes.wav', mimeType: 'audio/wav', buffer: Buffer.from('RIFF') });
+    await expect(recording(page).getByText('That file isn’t MP3 or M4A.')).toBeVisible();
+    await expect(recording(page).getByRole('status')).toHaveText('No recording.');
+    expect(state.log).toEqual([]);
+  });
+
+  test('in Spanish, the guide in the coach’s language', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('grw-prefs', JSON.stringify({ locale: 'es' }));
+    });
+    await open(page, '/coach/library/p-nidra', {
+      rows: [base('p-nidra', { timer: 'breath', breath_pattern: [4, 4, 4, 4], daypart: 'night' })],
+    });
+    await expect(page.getByRole('radio', { name: 'De noche' })).toBeChecked();
+    await expect(page.getByRole('radio', { name: 'Guía de respiración' })).toBeChecked();
+    await expect(page.getByRole('group', { name: 'Ritmo de respiración' }).getByLabel('Inhala')).toHaveValue(
+      '4',
+    );
+    await expect(page.getByRole('button', { name: 'Elegir una grabación' })).toBeVisible();
+  });
+});

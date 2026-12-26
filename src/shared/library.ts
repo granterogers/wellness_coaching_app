@@ -1,3 +1,4 @@
+import { toGuide, type Daypart, type Study, type TimerKind } from './guide';
 import { PRACTICE_TYPES, type PracticeType } from './practice';
 
 /**
@@ -10,6 +11,14 @@ export const INSTRUCTIONS_MAX = 4000;
 export const MEDIA_URL_MAX = 500;
 export const DURATION_MIN = 1;
 export const DURATION_MAX = 240;
+export const BENEFITS_MAX = 1500;
+export const STUDY_TITLE_MAX = 300;
+export const STUDIES_MAX = 8;
+/** The pacer's counts: in and out at least a second, holds may be none, nothing over 20 (the table's check). */
+export const BREATH_LEAST = [1, 0, 1, 0] as const;
+export const BREATH_MOST = 20;
+/** Box breathing: where a new pacer starts. */
+export const BREATH_START = ['4', '4', '4', '4'] as const;
 
 export type Practice = {
   id: string;
@@ -22,6 +31,16 @@ export type Practice = {
   mediaUrl: string | null;
   isTemplate: boolean;
   archivedAt: string | null;
+  /** The guide (DECISIONS 2026-12-26): a drawing, when it suits best, a timer, why it helps. */
+  illustration: string | null;
+  daypart: Daypart | null;
+  timer: TimerKind | null;
+  breath: readonly [number, number, number, number] | null;
+  benefitsEn: string;
+  benefitsEs: string;
+  research: Study[];
+  /** Its recording in the practice-audio bucket, or null. */
+  audioPath: string | null;
   /** In a programme the client can see (not a draft): its type and length are fixed. */
   inUse: boolean;
   /** In any programme, drafts included: it can be archived but not deleted. */
@@ -38,11 +57,33 @@ export type PracticeDraft = {
   duration: string;
   mediaUrl: string;
   isTemplate: boolean;
+  /** A drawing's name, or '' for none. */
+  illustration: string;
+  daypart: Daypart | '';
+  timer: TimerKind | '';
+  /** The pacer's four counts as typed (kept while another timer is chosen, used only for the pacer). */
+  breath: readonly [string, string, string, string];
+  benefitsEn: string;
+  benefitsEs: string;
+  /** Studies as typed; a row left blank is dropped. */
+  research: readonly Study[];
+  /** The recording kept, or null (none, or taken away). A new file is the form's, not the draft's. */
+  audioPath: string | null;
 };
 
 export type DraftField =
-  'titleEn' | 'titleEs' | 'instructionsEn' | 'instructionsEs' | 'duration' | 'mediaUrl';
-export type DraftError = 'required' | 'tooLong' | 'duration' | 'https';
+  | 'titleEn'
+  | 'titleEs'
+  | 'instructionsEn'
+  | 'instructionsEs'
+  | 'duration'
+  | 'mediaUrl'
+  | 'benefitsEn'
+  | 'benefitsEs'
+  | 'breath'
+  | `research.${number}.title`
+  | `research.${number}.url`;
+export type DraftError = 'required' | 'tooLong' | 'duration' | 'https' | 'breath';
 
 /** The columns a save writes, once the draft is valid. */
 export type PracticeRow = {
@@ -54,7 +95,35 @@ export type PracticeRow = {
   duration_min: number;
   media_url: string | null;
   is_template: boolean;
+  illustration: string | null;
+  daypart: Daypart | null;
+  timer: TimerKind | null;
+  breath_pattern: [number, number, number, number] | null;
+  benefits_en: string;
+  benefits_es: string;
+  research: Study[];
+  audio_path: string | null;
 };
+
+/** A practice as the library reads it: its guide checked as Today checks it (`toGuide`). */
+export function guideOf(
+  row: Record<string, unknown>,
+): Pick<
+  Practice,
+  'illustration' | 'daypart' | 'timer' | 'breath' | 'benefitsEn' | 'benefitsEs' | 'research' | 'audioPath'
+> {
+  const g = toGuide(row);
+  return {
+    illustration: g.illustration,
+    daypart: g.daypart,
+    timer: g.timer,
+    breath: g.breath,
+    benefitsEn: g.benefits_en,
+    benefitsEs: g.benefits_es,
+    research: g.research,
+    audioPath: g.audio_path,
+  };
+}
 
 export function emptyDraft(type: PracticeType = 'yoga'): PracticeDraft {
   return {
@@ -66,6 +135,14 @@ export function emptyDraft(type: PracticeType = 'yoga'): PracticeDraft {
     duration: '',
     mediaUrl: '',
     isTemplate: false,
+    illustration: '',
+    daypart: '',
+    timer: '',
+    breath: BREATH_START,
+    benefitsEn: '',
+    benefitsEs: '',
+    research: [],
+    audioPath: null,
   };
 }
 
@@ -81,6 +158,18 @@ export function draftOf(p: Practice, { copy = false } = {}): PracticeDraft {
     mediaUrl: p.mediaUrl ?? '',
     // A copy is the coach's own practice, not another template.
     isTemplate: copy ? false : p.isTemplate,
+    illustration: p.illustration ?? '',
+    daypart: p.daypart ?? '',
+    timer: p.timer ?? '',
+    breath: p.breath
+      ? [String(p.breath[0]), String(p.breath[1]), String(p.breath[2]), String(p.breath[3])]
+      : BREATH_START,
+    benefitsEn: p.benefitsEn,
+    benefitsEs: p.benefitsEs,
+    research: p.research.map((s) => ({ ...s })),
+    // A copy starts without the template's recording: a recording is one practice's file, removed
+    // with it, so two practices never share one.
+    audioPath: copy ? null : p.audioPath,
   };
 }
 
@@ -109,7 +198,33 @@ export function checkDraft(d: PracticeDraft): Partial<Record<DraftField, DraftEr
     errors.duration = 'duration';
   const url = d.mediaUrl.trim();
   if (url && (charLength(url) > MEDIA_URL_MAX || !HTTPS.test(url))) errors.mediaUrl = 'https';
+  for (const field of ['benefitsEn', 'benefitsEs'] as const) {
+    if (charLength(d[field].trim()) > BENEFITS_MAX) errors[field] = 'tooLong';
+  }
+  if (d.timer === 'breath' && breathOf(d.breath) === null) errors.breath = 'breath';
+  studiesOf(d.research).forEach(({ title, url: link, at }) => {
+    if (!title) errors[`research.${at}.title`] = 'required';
+    else if (charLength(title) > STUDY_TITLE_MAX) errors[`research.${at}.title`] = 'tooLong';
+    if (!link || charLength(link) > MEDIA_URL_MAX || !HTTPS.test(link))
+      errors[`research.${at}.url`] = 'https';
+  });
   return errors;
+}
+
+/** The pacer's counts, or null while one is missing or out of range. */
+export function breathOf(typed: readonly string[]): [number, number, number, number] | null {
+  const n = typed.map((v) => v.trim());
+  if (n.length !== 4 || n.some((v) => !/^\d{1,2}$/.test(v))) return null;
+  const counts = n.map(Number);
+  if (counts.some((c, i) => c < (BREATH_LEAST[i] ?? 0) || c > BREATH_MOST)) return null;
+  return [counts[0] ?? 0, counts[1] ?? 0, counts[2] ?? 0, counts[3] ?? 0];
+}
+
+/** The studies typed, trimmed, without the rows left blank, each with its place in the form. */
+function studiesOf(rows: readonly Study[]): { title: string; url: string; at: number }[] {
+  return rows
+    .map((s, at) => ({ title: s.title.trim(), url: s.url.trim(), at }))
+    .filter((s) => s.title || s.url);
 }
 
 /** The row to write, or null while the draft has a problem. */
@@ -125,6 +240,14 @@ export function rowOf(d: PracticeDraft): PracticeRow | null {
     duration_min: Number(d.duration.trim()),
     media_url: url || null,
     is_template: d.isTemplate,
+    illustration: d.illustration || null,
+    daypart: d.daypart || null,
+    timer: d.timer || null,
+    breath_pattern: d.timer === 'breath' ? breathOf(d.breath) : null,
+    benefits_en: d.benefitsEn.trim(),
+    benefits_es: d.benefitsEs.trim(),
+    research: studiesOf(d.research).map(({ title, url: link }) => ({ title, url: link })),
+    audio_path: d.audioPath,
   };
 }
 
@@ -168,6 +291,42 @@ export function sameDraft(a: PracticeDraft, b: PracticeDraft): boolean {
     a.instructionsEs.trim() === b.instructionsEs.trim() &&
     a.duration.trim() === b.duration.trim() &&
     a.mediaUrl.trim() === b.mediaUrl.trim() &&
-    a.isTemplate === b.isTemplate
+    a.isTemplate === b.isTemplate &&
+    a.illustration === b.illustration &&
+    a.daypart === b.daypart &&
+    a.timer === b.timer &&
+    // The counts matter only to a pacer.
+    (a.timer !== 'breath' || a.breath.every((v, i) => v.trim() === b.breath[i]?.trim())) &&
+    a.benefitsEn.trim() === b.benefitsEn.trim() &&
+    a.benefitsEs.trim() === b.benefitsEs.trim() &&
+    JSON.stringify(studiesOf(a.research).map(({ title, url }) => [title, url])) ===
+      JSON.stringify(studiesOf(b.research).map(({ title, url }) => [title, url])) &&
+    a.audioPath === b.audioPath
   );
+}
+
+/** The practice-audio bucket's limit (the Free plan's upload limit). */
+export const RECORDING_MAX_BYTES = 52_428_800;
+
+/**
+ * A recording the coach chose, as the bucket will take it: MP3 or M4A (both play in every browser
+ * the app supports), at most 50 MiB. Named by the type the browser gives, or else the extension.
+ */
+export function recordingFile(
+  name: string,
+  type: string,
+  size: number,
+): { ext: 'mp3' | 'm4a'; contentType: 'audio/mpeg' | 'audio/mp4' } | 'type' | 'size' {
+  const ext = name.toLowerCase().match(/\.(mp3|m4a)$/)?.[1];
+  const kind =
+    type === 'audio/mpeg' || type === 'audio/mp3' || (!type && ext === 'mp3')
+      ? 'mp3'
+      : type === 'audio/mp4' || type === 'audio/x-m4a' || type === 'audio/m4a' || (!type && ext === 'm4a')
+        ? 'm4a'
+        : null;
+  if (kind === null) return 'type';
+  if (size <= 0 || size > RECORDING_MAX_BYTES) return 'size';
+  return kind === 'mp3'
+    ? { ext: 'mp3', contentType: 'audio/mpeg' }
+    : { ext: 'm4a', contentType: 'audio/mp4' };
 }

@@ -1155,6 +1155,118 @@
     font-size: var(--text-secondary);
     line-height: var(--leading-secondary);
   }
+  /* The guide: a section of its own under the words, its parts on the page's rhythm. */
+  .library-section {
+    padding-block-start: var(--space-6);
+    border-block-start: var(--hairline) solid var(--color-rule);
+  }
+  .library-choice,
+  .library-drawings,
+  .library-pattern,
+  .library-studies,
+  .library-recording {
+    display: grid;
+    gap: var(--space-2);
+    min-inline-size: 0;
+  }
+  .library-drawings > legend,
+  .library-pattern > legend,
+  .library-studies > legend,
+  .library-recording > legend {
+    margin-block-end: var(--space-2);
+  }
+  /* Every drawing shown, as tiles; the chosen one marked as a chosen segment is. */
+  .library-drawing-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+    gap: var(--space-2);
+  }
+  .library-drawing {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    gap: var(--space-1);
+    padding: var(--space-2);
+    border-radius: var(--radius-control);
+    background: var(--color-bg-alt);
+    color: var(--color-muted);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    text-align: center;
+    cursor: pointer;
+  }
+  .library-drawing .illustration,
+  .library-drawing-none {
+    inline-size: var(--space-16);
+    block-size: var(--space-16);
+  }
+  .library-drawing .illustration {
+    stroke-width: var(--illustration-stroke);
+  }
+  .library-drawing:has(> .segment-input:checked) {
+    background: var(--color-surface);
+    color: var(--color-ink);
+    font-weight: 600;
+    box-shadow: inset 0 0 0 var(--focus-ring) var(--color-accent);
+  }
+  .library-drawing:has(> .segment-input:focus-visible) {
+    outline: var(--focus-ring) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+  .library-pattern-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4);
+  }
+  .library-pattern-row > .field {
+    flex: 0 1 10rem;
+  }
+  .library-study-list {
+    display: grid;
+    gap: var(--space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .library-study {
+    display: grid;
+    gap: var(--space-2);
+    align-items: end;
+    padding-block-end: var(--space-4);
+    border-block-end: var(--hairline) solid var(--color-rule);
+  }
+  .library-study > .btn {
+    justify-self: start;
+  }
+  .library-add-study {
+    justify-self: start;
+  }
+  .library-recording-now {
+    margin: 0;
+  }
+  .library-recording .btn > span,
+  .library-listen > span {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .library-recording .btn svg {
+    inline-size: var(--start-icon);
+    block-size: var(--start-icon);
+    flex: none;
+  }
+  @media (min-width: 64rem) {
+    .library-study {
+      grid-template-columns: 1fr 1fr auto;
+    }
+  }
+  @media (forced-colors: active) {
+    .library-drawing:has(> .segment-input:checked) {
+      outline: var(--focus-ring) solid Highlight;
+      outline-offset: calc(-1 * var(--focus-ring));
+    }
+  }
   .library-lifecycle [role='group'] {
     flex-basis: 100%;
   }

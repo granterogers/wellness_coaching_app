@@ -287,6 +287,15 @@ test.describe('practice library', () => {
       duration_min: 6,
       media_url: null,
       is_template: false,
+      // The guide, left empty (e2e/library-guide.spec.ts sets it).
+      illustration: null,
+      daypart: null,
+      timer: null,
+      breath_pattern: null,
+      benefits_en: '',
+      benefits_es: '',
+      research: [],
+      audio_path: null,
     });
     await expect(rowTitles(page)).toContainText(['Coherent breathing']);
     // The notice was taken out of history: a reload doesn't say it again.

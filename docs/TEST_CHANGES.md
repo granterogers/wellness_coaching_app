@@ -544,3 +544,10 @@ false })` gives a client who hasn't been through it. No test or assertion change
   under the deployed headers in `e2e/headers.spec.ts`), `src/client/today/Guide.test.tsx`,
   `src/client/today/recording.test.ts`, `src/adapters/{wakeLock,chime,player}.test.ts` and
   `PracticeCard.test.tsx`.
+- 2026-12-26 · The coach's practice editor now writes the guide too (DECISIONS 2026-12-26, "The coach
+  sets the guide"), so three existing tests that pin exactly what a practice holds gain its fields:
+  `src/shared/library.test.ts` (`rowOf`'s exact row gains the guide's empty columns; the `practice()`
+  helper gains the guide's empty fields; the property test spreads `emptyDraft()` under the fields it
+  generates, so each draft is whole) and `e2e/library.spec.ts` (the exact insert body gains the
+  guide's empty columns). Same assertions, nothing removed or loosened; new tests in
+  `src/shared/library.test.ts` ("the guide", `recordingFile`) and `e2e/library-guide.spec.ts`.
