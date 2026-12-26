@@ -2174,9 +2174,10 @@ link, at most eight, a row left blank dropped. The draft is checked as the table
 The recording: MP3 or M4A up to 50 MiB (the bucket's limits). It goes up when the practice is saved,
 to a path made once in the form (`{coach}/{uuid}.ext`), so a retry lands on the same file; then the
 practice names it; only once that is kept is the old file removed (replaced or taken away: the one
-the form opened with, and the one the library reads now). A refused save removes the new file; a save
-whose answer never came reads the practice first, and keeps the file unless the practice plainly names
-another (a retry lands on it). Deleting a practice removes its recording. So the bucket holds what practices name and nothing a
+the form opened with, and the one the library reads now). A refused save removes the new file; after
+a save whose answer never came the file is kept (the write may have committed, or still be on its
+way), and the form hands it to the next save, which removes it unless that save names it (a retry
+lands on it). Deleting a practice removes its recording. So the bucket holds what practices name and nothing a
 save left behind (removal is best effort: a file left over costs storage, never access, as only a
 practice's own path is ever signed). A copy from a template starts without the template's recording,
 so two practices never share a file that removing one would take from the other. The hint asks for

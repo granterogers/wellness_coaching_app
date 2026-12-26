@@ -122,6 +122,8 @@ function PracticeForm({ practice, templates }: { practice: Practice | null; temp
   // The recording the form opened with: removed once a save that no longer names it is kept, even
   // if a lost answer meanwhile changed what the library reads.
   const [opened] = useState(() => practice?.audioPath ?? null);
+  // New files a save whose answer was lost may have named: removed by the next kept save that doesn't.
+  const [maybe, setMaybe] = useState<string[]>([]);
   const typeId = useId();
   const templateId = useId();
   const replaceId = useId();
@@ -207,9 +209,14 @@ function PracticeForm({ practice, templates }: { practice: Practice | null; temp
               row,
               changesFixed,
               recording,
-              storedAudio: [opened, practice?.audioPath ?? null],
+              storedAudio: [opened, practice?.audioPath ?? null, ...maybe],
             },
             {
+              onError: (e) => {
+                const path = recording?.path;
+                if (path && e instanceof LibraryFailed && e.reason === 'network')
+                  setMaybe((m) => (m.includes(path) ? m : [...m, path]));
+              },
               onSuccess: () => {
                 back({
                   notice: 'saved',
@@ -377,7 +384,7 @@ function PracticeForm({ practice, templates }: { practice: Practice | null; temp
             }}
           />
         </div>
-        <h2 className="client-label library-wide library-section">{t('coach.library.guide.title')}</h2>
+        <h2 className="library-wide library-section">{t('coach.library.guide.title')}</h2>
         <GuideFields
           draft={draft}
           set={set}

@@ -211,7 +211,8 @@ function Studies({
   onChange: (v: PracticeDraft['research']) => void;
 }) {
   const { t } = useTranslation();
-  // After adding, the new row's title; after removing, the row now in its place, or else Add.
+  // After adding, the new row's title; after removing, the row now in its place (the one before it
+  // when the last went), or Add once none is left.
   const focusAfter = useRef<number | null>(null);
   const list = useRef<HTMLOListElement>(null);
   const add = useRef<HTMLButtonElement>(null);

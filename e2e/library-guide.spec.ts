@@ -59,13 +59,19 @@ const base = (id: string, over: Partial<Row> = {}): Row => ({
 async function open(
   page: Page,
   path: string,
-  { rows = [] as Row[], saves = [] as (number | 'lost')[], uploads = [] as (number | 'duplicate')[] } = {},
+  {
+    rows = [] as Row[],
+    saves = [] as (number | 'lost')[],
+    uploads = [] as (number | 'duplicate')[],
+    signs = [] as number[],
+  } = {},
 ) {
   const state = {
     rows: rows.map((r) => ({ ...r })),
     log: [] as { what: string; body?: unknown; path?: string }[],
     saves: [...saves],
     uploads: [...uploads],
+    signs: [...signs],
   };
   await routeCoach(page, { factors: FACTORS });
   await page.route(`${BACKEND}/rest/v1/practices*`, async (route) => {
@@ -146,6 +152,11 @@ async function open(
     if (req.method() === 'POST') {
       const file = new URL(req.url()).pathname.replace('/storage/v1/object/sign/practice-audio/', '');
       state.log.push({ what: 'sign', path: decodeURIComponent(file) });
+      const status = state.signs.shift() ?? 200;
+      if (status !== 200) {
+        await json(status, { statusCode: String(status), error: 'Error', message: 'failed' })(route);
+        return;
+      }
       await json(200, { signedURL: `/object/sign/practice-audio/${file}?token=t` })(route);
       return;
     }
@@ -303,6 +314,43 @@ test.describe('a practice’s guide', () => {
     expect(state.log[2]?.path).toBe(uploaded);
     expect(state.log[3]?.body).toMatchObject({ audio_path: uploaded });
     expect(state.log[4]?.path).toBe(OLD);
+  });
+
+  test('after a lost answer, removing the recording takes both files away once saved', async ({ page }) => {
+    const state = await open(page, '/coach/library/p-nidra', {
+      rows: [base('p-nidra', { audio_path: OLD })],
+      saves: ['lost'],
+    });
+    await choose(page, SILENCE_PATH);
+    await page.getByRole('button', { name: 'Save practice' }).click();
+    await expect(page.getByText('Not saved. Check the connection and try again.')).toBeVisible();
+    const uploaded = state.log[0]?.path ?? '';
+    await recording(page).getByRole('button', { name: 'Remove recording' }).click();
+    await page.getByRole('button', { name: 'Save practice' }).click();
+    await expect(page).toHaveURL(/\/coach\/library$/);
+    expect(state.log.map((l) => l.what)).toEqual(['upload', 'PATCH', 'PATCH', 'remove', 'remove']);
+    expect(state.log[2]?.body).toMatchObject({ audio_path: null });
+    expect(
+      state.log
+        .slice(3)
+        .map((l) => l.path)
+        .sort(),
+    ).toEqual([OLD, uploaded].sort());
+  });
+
+  test('Listen asks for a fresh link after one fails', async ({ page }) => {
+    const state = await open(page, '/coach/library/p-nidra', {
+      rows: [base('p-nidra', { audio_path: OLD })],
+      signs: [500],
+    });
+    await recording(page).getByRole('button', { name: 'Listen' }).click();
+    await expect(recording(page).getByText('It didn’t play. Try again in a moment.')).toBeVisible();
+    await recording(page).getByRole('button', { name: 'Listen' }).click();
+    await expect(recording(page).getByRole('button', { name: 'Pause' })).toBeVisible();
+    expect(state.log).toEqual([
+      { what: 'sign', path: OLD },
+      { what: 'sign', path: OLD },
+    ]);
   });
 
   test('a new choice can be dropped to keep the current recording', async ({ page }) => {

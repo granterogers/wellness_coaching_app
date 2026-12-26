@@ -125,9 +125,9 @@ export function useSavePractice() {
       /** A new file for this save, or null. */
       recording?: NewRecording | null;
       /**
-       * The recordings this practice may still hold a file for: the one the form opened with, and
-       * the one the library reads now (a save whose answer was lost may have changed it). Each that
-       * the kept save no longer names is removed.
+       * The recordings this practice may still hold a file for: the one the form opened with, the
+       * one the library reads now, and any a save whose answer was lost may have named. Each that the
+       * kept save no longer names is removed.
        */
       storedAudio?: readonly (string | null)[];
     }): Promise<void> => {
@@ -144,8 +144,11 @@ export function useSavePractice() {
       try {
         await write(sb, { id, isNew, row, changesFixed });
       } catch (e) {
-        if (recording && (await notNamed(sb, id, recording.path, e)))
-          await bucket.remove([recording.path]).catch(() => undefined);
+        // A refusal wrote nothing, so the new file goes. An answer that never came may have followed
+        // a write that committed (or one still on its way), so the file stays: the form passes it in
+        // `storedAudio` with the next save, which removes it unless that save names it.
+        const refused = !(e instanceof LibraryFailed) || e.reason !== 'network';
+        if (recording && refused) await bucket.remove([recording.path]).catch(() => undefined);
         throw e;
       }
       const gone = [...new Set(storedAudio)].filter((p): p is string => p !== null && p !== row.audio_path);
@@ -164,24 +167,6 @@ function isDuplicate(error: { message: string }): boolean {
     e.error === 'Duplicate' ||
     /already exists/i.test(e.message)
   );
-}
-
-/**
- * Whether a failed save's new file is named by no practice, so it can go. A refusal wrote nothing;
- * an answer that never came may have followed a write that committed, so the practice is read
- * first, and the file is kept unless it plainly names something else (a retry lands on it anyway).
- */
-async function notNamed(
-  sb: Awaited<ReturnType<typeof supabase>>,
-  id: string,
-  path: string,
-  error: unknown,
-): Promise<boolean> {
-  if (!(error instanceof LibraryFailed) || error.reason !== 'network') return true;
-  const now = await sb.from('practices').select('audio_path').eq('id', id);
-  if (now.error) return false;
-  const named = (now.data as { audio_path: unknown }[])[0]?.audio_path;
-  return named !== path;
 }
 
 async function write(
