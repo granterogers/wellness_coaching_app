@@ -119,7 +119,7 @@ async function routeToday(page: Page, { granted = true, rest = false } = {}) {
 }
 
 const group = (page: Page) => page.getByRole('region', { name: 'Supplements' });
-const take = (page: Page, name: string) => group(page).getByRole('button', { name, exact: false }).first();
+const take = (page: Page, name: string) => group(page).getByRole('button', { name: `Taken: ${name}` });
 
 test.describe('Supplements on Today', () => {
   test.beforeEach(async ({ page }) => {
@@ -190,7 +190,7 @@ test.describe('Supplements on Today', () => {
   test('the details show the coach’s note and can mark it taken', async ({ page }) => {
     const { sent } = await routeToday(page);
     await page.goto('/today');
-    await group(page).getByRole('button', { name: 'About Magnesium glycinate' }).click();
+    await group(page).locator('.supplement-open', { hasText: 'Magnesium glycinate' }).click();
     const sheet = page.getByRole('dialog', { name: 'Magnesium glycinate' });
     await expect(sheet).toContainText('200 mg · Before bed');
     await expect(sheet).toContainText('From your coach');
@@ -210,7 +210,7 @@ test.describe('Supplements on Today', () => {
     // Playwright won't press what says it is disabled; a tap still reaches it.
     await mag.dispatchEvent('click');
     await expect(mag).toHaveAttribute('aria-pressed', 'false');
-    await group(page).getByRole('button', { name: 'About Magnesium glycinate' }).click();
+    await group(page).locator('.supplement-open', { hasText: 'Magnesium glycinate' }).click();
     const sheet = page.getByRole('dialog', { name: 'Magnesium glycinate' });
     await expect(sheet.getByRole('button', { name: 'Mark as taken' })).toHaveCount(0);
     await page.waitForTimeout(300);
@@ -238,7 +238,7 @@ test.describe('Supplements on Today', () => {
     expect(await check.evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe('none');
     expect(await check.evaluate((el) => getComputedStyle(el).animationIterationCount)).toBe('1');
     await page.waitForTimeout(600);
-    await group(page).getByRole('button', { name: 'About Magnesium glycinate' }).click();
+    await group(page).locator('.supplement-open', { hasText: 'Magnesium glycinate' }).click();
     const sheet = page.getByRole('dialog', { name: 'Magnesium glycinate' });
     await sheet.getByRole('button', { name: 'Mark as not taken' }).click();
     await expect(sheet).toBeHidden();

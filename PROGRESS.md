@@ -754,6 +754,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       a countdown or breath pacer, day or night, why it helps with research links, and a recording
       in the private `practice-audio` bucket, played through `practice-audio-url` (≤ 10 min links).
       rls-auditor (two medium gaps fixed) and reviewer findings addressed.
+- [x] Practice card option B and guided practices on Today (DECISIONS 2026-12-26): the card opens
+      the practice, a round tick logs it, Start for a recording or timer, day or night in words, the
+      breath pacer, countdown, recording player (kept on the device), why it helps and research.
+      Supplements take the same layout.
+- [ ] Video notes (the coach, 2026-12-26): a client sends a short video, like a voice note.
 - [ ] Coach's feedback on film v2 (2026-12-25), still to do: clearer practice-card buttons (offer
       options), practices that contain the exercise (illustrations, timers, audio such as Yoga Nidra,
       benefits with research links), a library of the coach's techniques, and film v3 (plain,

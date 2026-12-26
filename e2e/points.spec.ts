@@ -148,7 +148,7 @@ async function routeAll(page: Page, o: Options = {}) {
 }
 
 const card = (page: Page, name: string) =>
-  page.getByRole('button', { name, exact: false }).filter({ has: page.locator('.practice-title') });
+  page.locator('.practice', { hasText: name }).getByRole('button', { name: /^Done: / });
 const pointsLine = (page: Page) => page.locator('.points-line');
 const NONE_TO_SHOW = { level: 99, weekly: 99, daily: 999 };
 const seenNow = (page: Page) =>

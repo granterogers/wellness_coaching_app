@@ -20,6 +20,8 @@
   --color-rule-strong: #79837a; /* control outlines: >= 3:1 on bg, alt and surface (website #7d877e) */
   --color-accent: #3f5f4a;
   --color-accent-fill: #3f5f4a;
+  --pacer-fill: 22%; /* the pacer's disc: accent fill mixed into the surface */
+  --pacer-glow: 0 0 0 transparent;
   --color-on-accent: #f4f2ea;
   --color-warm: #e3a63e; /* fills and marks only, never text on light */
   --color-on-warm: #1f2a24;
@@ -158,6 +160,19 @@
   --mood-point: 5px; /* the client detail feeling line */
   --practice-min: 80px;
   --point: 14px;
+  /* The practice card's tick (DECISIONS 2026-12-26): a round target, checked when done. */
+  --tick-point: 30px;
+  --tick-stroke: 1.75px;
+  --check-stroke: 2.5px;
+  --start-icon: 14px;
+  --daypart-glyph: 16px; /* the sun or moon beside "Daytime" / "Night-time" on a card */
+  --illustration: 128px; /* a practice's line drawing in its sheet */
+  --illustration-stroke: 1.75; /* in the drawing's 96-unit grid: about 2.3 px at 128 */
+  --pacer: 184px; /* the breath pacer's ring */
+  --pacer-rest: 0.56; /* the disc between breaths, as a share of the ring */
+  --seek-track: 4px; /* the recording's track */
+  --seek-thumb: 20px; /* and the point that moves along it */
+  --listen-min: 152px; /* Listen / Pause / Carry on keep one width, in either language */
   --sheet-handle-w: 36px;
   --sheet-handle-h: 4px;
   --sheet-max: 88dvh;
@@ -363,6 +378,8 @@
     --color-rule-strong: #76827a; /* website #6a766e lifted to >= 3:1 on raised surfaces */
     --color-accent: #e2b65c;
     --color-accent-fill: #e0b762; /* honey desaturated 5% for large fills */
+    --pacer-fill: 14%; /* less honey, so the disc doesn't muddy the moss */
+    --pacer-glow: var(--shadow-glow); /* and its light behind it */
     --color-on-accent: #1d2420;
     --color-warm: #e2b65c;
     --color-on-warm: #1d2420;
@@ -424,6 +441,8 @@
   --color-rule-strong: #76827a;
   --color-accent: #e2b65c;
   --color-accent-fill: #e0b762;
+  --pacer-fill: 14%; /* less honey, so the disc doesn't muddy the moss */
+  --pacer-glow: var(--shadow-glow); /* and its light behind it */
   --color-on-accent: #1d2420;
   --color-warm: #e2b65c;
   --color-on-warm: #1d2420;

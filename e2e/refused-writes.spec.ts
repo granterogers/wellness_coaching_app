@@ -118,7 +118,7 @@ async function routeToday(
 }
 
 const card = (page: Page, name: RegExp | string) =>
-  page.getByRole('button', { name, exact: false }).filter({ has: page.locator('.practice-title') });
+  page.locator('.practice', { hasText: name }).getByRole('button', { name: /^Done: / });
 
 const CLOSED_EN = 'You can’t add anything new right now.';
 const PAUSED_EN = 'Ticks are paused while health-data sharing is off. You can share it again in Me.';
@@ -306,7 +306,7 @@ test.describe('Refused writes on Today', () => {
     await expect(page.getByRole('button', { name: 'Take a rest day' })).toHaveCount(0);
 
     // The details still show how to do it, with the same line in place of the ways to log it.
-    await page.getByRole('button', { name: 'About Box breathing' }).click();
+    await page.locator('.practice-open', { hasText: 'Box breathing' }).click();
     const sheet = page.getByRole('dialog');
     await expect(sheet.getByText('Breathe in for four, hold for four.')).toBeVisible();
     await expect(sheet.getByText(PAUSED_EN)).toBeVisible();

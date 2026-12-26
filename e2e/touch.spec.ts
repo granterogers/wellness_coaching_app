@@ -138,7 +138,7 @@ async function recordViewTransitions(page: Page) {
 }
 
 const card = (page: Page, name: string) =>
-  page.getByRole('button', { name, exact: false }).filter({ has: page.locator('.practice-title') });
+  page.locator('.practice', { hasText: name }).getByRole('button', { name: /^Done: / });
 const scaleOf = (page: Page, selector: string) =>
   page
     .locator(selector)
@@ -153,8 +153,9 @@ test.describe('touch', () => {
 
   test('a press sinks what the finger is on at once, and the release lets go', async ({ page }) => {
     await page.goto('/today');
-    // By its class: once ticked, the feeling sheet hides the page from the accessibility tree.
-    const sit = page.locator('.practice', { hasText: 'Morning sit' });
+    // By its class: once ticked, the feeling sheet hides the page from the accessibility tree. The
+    // round tick is what logs a practice (option B, DECISIONS 2026-12-26).
+    const sit = page.locator('.practice', { hasText: 'Morning sit' }).locator('.practice-tick');
     await expect(sit).toBeVisible();
     const box = await sit.boundingBox();
     if (!box) throw new Error('no card');
@@ -162,7 +163,7 @@ test.describe('touch', () => {
     await page.mouse.down();
     await expect(sit).toHaveAttribute('data-pressed', '');
     // Sunk within the press (90 ms), by scale alone, and only once (:active and the mark agree).
-    await expect.poll(() => scaleOf(page, '.practice[data-pressed]')).toBe('0.97');
+    await expect.poll(() => scaleOf(page, '.practice-tick[data-pressed]')).toBe('0.97');
     await page.mouse.up();
     await expect(sit).not.toHaveAttribute('data-pressed');
     // Ticked (or, if the press outlasted a long press's 500 ms, ticked as partly done).
@@ -195,11 +196,14 @@ test.describe('touch', () => {
 
   test('the next practice to do is marked, and the mark moves on as it is done', async ({ page }) => {
     await page.goto('/today');
-    await expect(card(page, 'Morning sit')).toHaveAttribute('data-next', 'true');
+    await expect(page.locator('.practice', { hasText: 'Morning sit' })).toHaveAttribute('data-next', 'true');
     await expect(page.locator('.practice[data-next]')).toHaveCount(1);
     await card(page, 'Morning sit').click();
     await page.getByRole('dialog', { name: 'How do you feel?' }).press('Escape');
-    await expect(card(page, 'Box breathing')).toHaveAttribute('data-next', 'true');
+    await expect(page.locator('.practice', { hasText: 'Box breathing' })).toHaveAttribute(
+      'data-next',
+      'true',
+    );
     await expect(page.locator('.practice[data-next]')).toHaveCount(1);
   });
 
@@ -252,7 +256,7 @@ test.describe('touch', () => {
   }) => {
     await recordVibrations(page);
     await page.goto('/today');
-    await page.getByRole('button', { name: 'About Box breathing' }).click();
+    await page.locator('.practice-open', { hasText: 'Box breathing' }).click();
     const sheet = page.getByRole('dialog', { name: 'Box breathing' });
     await expect(sheet).toContainText('Slowly, with the breath.');
     // Past the sheet's rise (a drag that starts while it rises is a scroll).
@@ -290,7 +294,7 @@ test.describe('touch', () => {
     await expect(sheet).toBeHidden();
     expect(await vibrations(page)).toEqual([8]);
     // Focus goes back to the page, and the sheet opens again as before.
-    await page.getByRole('button', { name: 'About Box breathing' }).click();
+    await page.locator('.practice-open', { hasText: 'Box breathing' }).click();
     await expect(sheet).toBeVisible();
     await sheet.press('Escape');
     await expect(sheet).toBeHidden();

@@ -2460,43 +2460,71 @@
     opacity: var(--disabled-opacity);
   }
 
-  /* Practice card */
+  /* Practice card (option B, DECISIONS 2026-12-26): the card opens the practice; the round tick
+     logs it; Start (guided practices) opens it running. The open button's hit area covers the card
+     (its ::before), and Start and the tick sit above it. */
   .practice {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'open tick';
+    align-items: center;
+    column-gap: var(--space-2);
+    inline-size: 100%;
+    min-block-size: var(--practice-min);
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-6);
+    border-radius: var(--radius-card);
+    color: var(--color-ink);
+    transition: scale var(--press-dur) var(--press-ease);
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+  .practice[data-start] {
+    grid-template-areas: 'open tick' 'start tick';
+  }
+  .practice-open {
+    grid-area: open;
     display: flex;
     align-items: center;
     gap: var(--space-4);
-    inline-size: 100%;
-    min-block-size: var(--practice-min);
-    padding: var(--space-4) var(--space-4) var(--space-4) var(--space-6);
-    border-radius: var(--radius-card);
-    color: var(--color-ink);
+    min-inline-size: 0;
+    padding-block: var(--space-2);
+    color: inherit;
     text-align: start;
-    transition: scale var(--press-dur) var(--press-ease);
   }
-  .practice:active:not(:disabled, [aria-disabled='true']),
-  .practice[data-force='pressed'] {
-    scale: var(--press-scale);
+  .practice-open::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
   }
+  .practice-open:focus-visible {
+    outline: none;
+  }
+  .practice:has(> .practice-open:focus-visible),
   .practice[data-force='focus'] {
     outline: var(--focus-ring) solid var(--color-focus);
     outline-offset: var(--focus-offset);
   }
+  /* A press on the card sinks the whole card, not the button inside it. */
+  .practice-open[data-pressed] {
+    scale: none;
+  }
+  .practice:has(> .practice-open:is(:active, [data-pressed]):not(:disabled)),
+  .practice[data-force='pressed'] {
+    scale: var(--press-scale);
+  }
   @media (hover: hover) {
-    .practice:hover:not(:disabled, [aria-disabled='true']) {
+    .practice:has(> .practice-open:hover:not(:disabled)) {
       box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
     }
   }
   .practice[data-force='hover'] {
     box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
   }
-  .practice:disabled,
-  .practice[aria-disabled='true'] {
+  .practice:has(> .practice-open:disabled) {
     cursor: not-allowed;
     opacity: var(--disabled-opacity);
-  }
-  .practice {
-    -webkit-touch-callout: none;
-    user-select: none;
   }
   .practice-text {
     display: grid;
@@ -2510,19 +2538,89 @@
     font-size: var(--text-secondary);
     line-height: var(--leading-secondary);
   }
-  .practice-point {
+  /* When a practice suits best (DECISIONS 2026-12-26): the word, with a sun or a moon, in ink. */
+  .practice-daypart {
+    display: inline-flex;
+    /* On the line's own baseline, not the glyph's (both share the line height). */
+    vertical-align: top;
+    align-items: center;
+    gap: var(--space-1);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .practice-daypart svg {
+    inline-size: var(--daypart-glyph);
+    block-size: var(--daypart-glyph);
     flex: none;
-    inline-size: var(--point);
-    block-size: var(--point);
+  }
+  .practice-start {
+    grid-area: start;
+    justify-self: start;
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-block-size: var(--tap-min);
+    margin-inline-start: calc(var(--glyph) + var(--space-4));
+    margin-block-end: var(--space-2);
+    padding-inline: var(--space-3) var(--space-4);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
+    color: var(--color-ink);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    font-weight: 600;
+  }
+  .practice-start svg {
+    inline-size: var(--start-icon);
+    block-size: var(--start-icon);
+    flex: none;
+  }
+  .practice-tick {
+    grid-area: tick;
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    min-inline-size: var(--tap-min);
+    min-block-size: var(--tap-min);
     border-radius: var(--radius-pill);
-    box-shadow: inset 0 0 0 var(--orbit-stroke) var(--color-ink);
+  }
+  .practice-tick[aria-disabled='true'] {
+    cursor: not-allowed;
+    opacity: var(--disabled-opacity);
+  }
+  .practice-point {
+    display: grid;
+    place-items: center;
+    flex: none;
+    inline-size: var(--tick-point);
+    block-size: var(--tick-point);
+    border-radius: var(--radius-pill);
+    box-shadow: inset 0 0 0 var(--tick-stroke) var(--color-ink);
     transition: background-color var(--dur-quick) var(--ease-standard);
   }
   .practice-point[data-done='true'] {
     background: var(--color-accent-fill);
     box-shadow:
-      inset 0 0 0 var(--orbit-stroke) var(--color-accent),
+      inset 0 0 0 var(--tick-stroke) var(--color-accent),
       0 0 0 var(--halo) color-mix(in oklab, var(--color-warm) 35%, transparent);
+  }
+  .practice-check {
+    inline-size: 75%;
+    block-size: 75%;
+    fill: none;
+    stroke: var(--color-on-accent);
+    stroke-width: var(--check-stroke);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0;
+    transition: opacity var(--dur-quick) var(--ease-standard);
+  }
+  .practice-point[data-done='true'] .practice-check {
+    opacity: 1;
   }
 
   /* Segmented control */
@@ -2657,17 +2755,6 @@
     align-items: center;
     gap: var(--space-2);
   }
-  .today-more {
-    display: grid;
-    place-items: center;
-    min-inline-size: var(--tap-min);
-    min-block-size: var(--tap-min);
-    border-radius: var(--radius-pill);
-    color: var(--color-muted);
-  }
-  .today-more:active {
-    scale: var(--press-scale);
-  }
   .today-rest {
     display: grid;
     gap: var(--space-3);
@@ -2702,27 +2789,61 @@
     display: grid;
     gap: var(--space-3);
   }
+  /* As a practice card (option B, DECISIONS 2026-12-26): the card opens the details, the square
+     beside it marks it taken. The square's button is a practice tick's size, so the columns line up. */
   .supplement {
     position: relative;
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: var(--space-4);
+    column-gap: var(--space-2);
     inline-size: 100%;
-    /* The square's centre on the practice point's: point inset + half a point - half the square. */
-    padding-block: var(--space-4);
-    padding-inline: var(--space-6) calc(var(--space-4) + var(--point) / 2 - var(--space-6) / 2);
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-6);
     border-radius: var(--radius-card);
     background: var(--color-surface);
     box-shadow: var(--shadow-2);
     color: var(--color-ink);
-    text-align: start;
     transition: scale var(--press-dur) var(--press-ease);
     -webkit-touch-callout: none;
     user-select: none;
   }
-  /* A press sinks the whole card, as a practice card does. */
-  .supplement:active:not([aria-disabled='true']) {
+  .supplement-open {
+    display: flex;
+    min-inline-size: 0;
+    padding-block: var(--space-2);
+    /* No glyph, but its room: names line up with the practice titles above. */
+    padding-inline-start: calc(var(--glyph) + var(--space-4));
+    color: inherit;
+    text-align: start;
+  }
+  .supplement-open::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+  }
+  .supplement-open:focus-visible {
+    outline: none;
+  }
+  .supplement:has(> .supplement-open:focus-visible) {
+    outline: var(--focus-ring) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+  .supplement-open[data-pressed] {
+    scale: none;
+  }
+  /* A press on the card sinks the whole card, as a practice card does. */
+  .supplement:has(> .supplement-open:is(:active, [data-pressed])) {
     scale: var(--press-scale);
+  }
+  .supplement-tick {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    min-inline-size: var(--tap-min);
+    min-block-size: var(--tap-min);
+    border-radius: var(--radius-control);
   }
   @media (hover: hover) {
     .supplement {
@@ -2730,14 +2851,14 @@
         scale var(--press-dur) var(--press-ease),
         box-shadow var(--dur-standard) var(--ease-out);
     }
-    .supplement:hover:not([aria-disabled='true']) {
+    .supplement:has(> .supplement-open:hover) {
       box-shadow: var(--shadow-3);
     }
-    .supplement:hover:active:not([aria-disabled='true']) {
+    .supplement:has(> .supplement-open:hover:active) {
       box-shadow: var(--shadow-1);
     }
   }
-  .supplement[aria-disabled='true'] {
+  .supplement-tick[aria-disabled='true'] {
     cursor: not-allowed;
     opacity: var(--disabled-opacity);
   }
@@ -3319,6 +3440,11 @@
     z-index: var(--z-sheet);
     background: color-mix(in oklab, var(--color-night) var(--overlay-opacity), transparent);
   }
+  /* Vaul's ::after (surface below the sheet for an upward over-drag) sits inside the sheet's own
+     scroller, so a sheet long enough to scroll went on into two screens of blank. */
+  .sheet::after {
+    display: none;
+  }
   .sheet {
     position: fixed;
     inset-inline: 0;
@@ -3355,6 +3481,200 @@
   .sheet-section {
     display: grid;
     gap: var(--space-2);
+  }
+  /* A practice's guide (DECISIONS 2026-12-26): drawing, timer or recording, why it helps. */
+  .guide-illustration {
+    justify-self: center;
+    inline-size: var(--illustration);
+    block-size: var(--illustration);
+    color: var(--color-accent);
+    stroke-width: var(--illustration-stroke);
+  }
+  .guide-timer,
+  .guide-recording {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-3);
+    text-align: center;
+  }
+  /* The recording's own controls: Listen / Pause, a track to move through it, the time in mono. */
+  .guide-track {
+    display: grid;
+    gap: var(--space-1);
+    justify-self: stretch;
+  }
+  .guide-recording .btn {
+    justify-self: center;
+    min-inline-size: var(--listen-min);
+  }
+  .guide-recording .guide-status {
+    min-block-size: var(--leading-body);
+  }
+  /* The track in the palette, not the browser's grey: a hairline groove, the part played in the
+     accent fill (a hard stop at --played), and a point that catches the light. */
+  .guide-seek {
+    --played: 0%;
+    appearance: none;
+    inline-size: 100%;
+    min-block-size: var(--tap-min);
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+  .guide-seek:disabled {
+    cursor: default;
+  }
+  .guide-seek:focus-visible {
+    outline: var(--focus-ring) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+  .guide-seek::-webkit-slider-runnable-track {
+    block-size: var(--seek-track);
+    border-radius: var(--radius-pill);
+    background: linear-gradient(
+      to right,
+      var(--color-accent-fill) var(--played),
+      var(--color-bg-alt) var(--played)
+    );
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
+  }
+  .guide-seek::-moz-range-track {
+    block-size: var(--seek-track);
+    border-radius: var(--radius-pill);
+    background: linear-gradient(
+      to right,
+      var(--color-accent-fill) var(--played),
+      var(--color-bg-alt) var(--played)
+    );
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
+  }
+  .guide-seek::-webkit-slider-thumb {
+    appearance: none;
+    inline-size: var(--seek-thumb);
+    block-size: var(--seek-thumb);
+    margin-block-start: calc((var(--seek-track) - var(--seek-thumb)) / 2);
+    border: 0;
+    border-radius: 50%;
+    background: var(--color-accent-fill);
+    box-shadow:
+      var(--shadow-1),
+      inset 0 0 0 var(--hairline) var(--color-on-accent);
+  }
+  .guide-seek::-moz-range-thumb {
+    inline-size: var(--seek-thumb);
+    block-size: var(--seek-thumb);
+    border: 0;
+    border-radius: 50%;
+    background: var(--color-accent-fill);
+    box-shadow:
+      var(--shadow-1),
+      inset 0 0 0 var(--hairline) var(--color-on-accent);
+  }
+  .guide-seek:disabled::-webkit-slider-thumb {
+    visibility: hidden;
+  }
+  .guide-seek:disabled::-moz-range-thumb {
+    visibility: hidden;
+  }
+  .guide-time {
+    display: flex;
+    justify-content: space-between;
+    color: var(--color-muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-label);
+    line-height: var(--leading-label);
+    letter-spacing: 0.06em;
+    font-variant-numeric: tabular-nums;
+  }
+  .guide-sub {
+    color: var(--color-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .guide-controls {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-3);
+  }
+  /* The glyph beside its word, not above it (Button wraps its children in one span). */
+  :is(.guide-controls, .guide-recording) .btn > span {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  :is(.guide-controls, .guide-recording) .btn svg {
+    inline-size: var(--start-icon);
+    block-size: var(--start-icon);
+    flex: none;
+  }
+  .countdown {
+    font-family: var(--font-display);
+    font-size: var(--text-display);
+    line-height: var(--leading-display);
+    font-variant-numeric: tabular-nums;
+  }
+  .pacer {
+    position: relative;
+    display: grid;
+    place-items: center;
+    inline-size: var(--pacer);
+    block-size: var(--pacer);
+  }
+  .pacer-ring,
+  .pacer-disc {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+  }
+  .pacer-ring {
+    border: var(--hairline) solid var(--color-rule-strong);
+  }
+  /* The disc grows on the in-breath and settles on the out-breath, over each phase's own seconds. */
+  .pacer-disc {
+    background: color-mix(in oklab, var(--color-accent-fill) var(--pacer-fill), transparent);
+    box-shadow:
+      0 0 0 var(--hairline) var(--color-accent),
+      var(--pacer-glow);
+    scale: var(--pacer-rest);
+    transition: scale var(--phase-s) var(--ease-breath);
+  }
+  .pacer[data-phase='in'] .pacer-disc,
+  .pacer[data-phase='holdIn'] .pacer-disc {
+    scale: 1;
+  }
+  .pacer[data-run='paused'] .pacer-disc {
+    transition: none;
+  }
+  .pacer-count {
+    position: relative;
+    font-family: var(--font-display);
+    font-size: var(--text-display);
+    line-height: var(--leading-display);
+    font-variant-numeric: tabular-nums;
+  }
+  .guide-why {
+    gap: var(--space-2);
+  }
+  .guide-heading {
+    font-weight: 600;
+  }
+  .guide-studies {
+    display: grid;
+    gap: var(--space-2);
+    padding: 0;
+    list-style: none;
+  }
+  .guide-studies a {
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    /* Still: the words and the count carry the breath. */
+    .pacer-disc,
+    .pacer[data-phase] .pacer-disc {
+      scale: 1;
+    }
   }
   .sheet-actions,
   .sheet-note {
@@ -3794,22 +4114,22 @@
       transparent 60%
     );
   }
-  /* Done: a warm light around the point only, so every tint keeps its colour. A transition, so it
+  /* Done: a warm light around the tick only, so every tint keeps its colour. A transition, so it
      plays only when ticked. */
   .practice::after {
     background: radial-gradient(
-      circle var(--done-glow-r) at calc(100% - var(--space-4) - var(--point) / 2) 50%,
+      circle var(--done-glow-r) at calc(100% - var(--space-2) - var(--tap-min) / 2) 50%,
       var(--color-done-glow),
       transparent
     );
     opacity: 0;
     transition: opacity var(--dur-gentle) var(--ease-standard);
   }
-  .practice[aria-pressed='true']::after {
+  .practice[data-done='true']::after {
     opacity: 1;
   }
   /* A press sinks the card (scale only: its shadow is not redrawn under the finger). */
-  .practice:active:not(:disabled, [aria-disabled='true']),
+  .practice:has(> .practice-open:is(:active, [data-pressed]):not(:disabled)),
   .practice[data-force='pressed'] {
     transform: none;
     scale: var(--press-scale);
@@ -3821,10 +4141,10 @@
         scale var(--press-dur) var(--press-ease),
         box-shadow var(--dur-standard) var(--ease-out);
     }
-    .practice:hover:not(:disabled, [aria-disabled='true']) {
+    .practice:has(> .practice-open:hover:not(:disabled)) {
       box-shadow: var(--shadow-3);
     }
-    .practice:hover:active:not(:disabled, [aria-disabled='true']) {
+    .practice:has(> .practice-open:hover:active:not(:disabled)) {
       box-shadow: var(--shadow-1);
     }
   }
@@ -3834,7 +4154,7 @@
   /* The next practice to do: edged in the accent, still (nothing loops). */
   /* An outline, apart from the card's shadows, so hovering or pressing it keeps the edge, and the
      edge moves at once (the shadow's hover transition never touches it). A focus ring replaces it. */
-  .practice[data-next]:not(:focus-visible) {
+  .practice[data-next]:not(:has(:focus-visible)) {
     outline: var(--hairline) solid color-mix(in oklab, var(--color-accent) var(--next-edge), transparent);
     outline-offset: calc(-1 * var(--hairline));
   }
@@ -3844,7 +4164,7 @@
   }
   .practice-point[data-done='true'] {
     box-shadow:
-      inset 0 0 0 var(--orbit-stroke) var(--color-accent),
+      inset 0 0 0 var(--tick-stroke) var(--color-accent),
       0 0 0 var(--halo) color-mix(in oklab, var(--color-warm) var(--warm-halo-mix), transparent),
       var(--shadow-glow);
   }
@@ -3869,21 +4189,6 @@
   @keyframes bloom {
     from {
       scale: var(--bloom-from);
-    }
-  }
-  .today-more {
-    transition:
-      scale var(--press-dur) var(--press-ease),
-      background-color var(--dur-quick) var(--ease-standard);
-  }
-  .today-more:active {
-    transform: none;
-    scale: var(--press-scale);
-    background: color-mix(in oklab, var(--color-ink) 6%, transparent);
-  }
-  @media (hover: hover) {
-    .today-more:hover {
-      background: color-mix(in oklab, var(--color-ink) 6%, transparent);
     }
   }
 
@@ -4660,12 +4965,19 @@
   }
   @media (width < 22.5rem) {
     .practice {
-      gap: var(--space-3);
       padding-inline-start: var(--space-4);
     }
-    .supplement {
+    .practice-open {
       gap: var(--space-3);
+    }
+    .practice-start {
+      margin-inline-start: calc(var(--glyph) + var(--space-3));
+    }
+    .supplement {
       padding-inline-start: var(--space-4);
+    }
+    .supplement-open {
+      padding-inline-start: calc(var(--glyph) + var(--space-3));
     }
   }
 }

@@ -216,16 +216,29 @@ function Matrix() {
         <PracticeCard
           type="breathwork"
           title={t('practice.breathwork')}
+          start={{
+            label: t('today.start'),
+            name: t('today.startNamed', { title: t('practice.breathwork') }),
+            onStart: () => undefined,
+          }}
+          tickLabel={t('today.tick', { title: t('practice.breathwork') })}
           detail={t('ui.minutes', { count: 5 })}
           done={done}
           onToggle={() => {
             setDone((d) => !d);
           }}
         />
-        <PracticeCard type="yoga" title={t('practice.yoga')} detail={t('ui.minutes', { count: 20 })} done />
+        <PracticeCard
+          type="yoga"
+          title={t('practice.yoga')}
+          tickLabel={t('today.tick', { title: t('practice.yoga') })}
+          detail={t('ui.minutes', { count: 20 })}
+          done
+        />
         <PracticeCard
           type="mantra"
           title={t('practice.mantra')}
+          tickLabel={t('today.tick', { title: t('practice.mantra') })}
           detail={t('ui.minutes', { count: 10 })}
           done={false}
           force="hover"
@@ -233,6 +246,7 @@ function Matrix() {
         <PracticeCard
           type="mobility"
           title={t('practice.mobility')}
+          tickLabel={t('today.tick', { title: t('practice.mobility') })}
           detail={t('ui.minutes', { count: 8 })}
           done={false}
           force="pressed"
@@ -240,6 +254,8 @@ function Matrix() {
         <PracticeCard
           type="meditation"
           title={t('practice.meditation')}
+          daypart={{ kind: 'night', label: t('today.daypart.night') }}
+          tickLabel={t('today.tick', { title: t('practice.meditation') })}
           detail={t('ui.minutes', { count: 15 })}
           done={false}
           force="focus"
@@ -247,6 +263,7 @@ function Matrix() {
         <PracticeCard
           type="stretching"
           title={t('practice.stretching')}
+          tickLabel={t('today.tick', { title: t('practice.stretching') })}
           detail={t('ui.minutes', { count: 1 })}
           done
           queued
@@ -255,6 +272,7 @@ function Matrix() {
         <PracticeCard
           type="strength"
           title={t('practice.strength')}
+          tickLabel={t('today.tick', { title: t('practice.strength') })}
           detail={t('ui.minutes', { count: 30 })}
           done={false}
           disabled

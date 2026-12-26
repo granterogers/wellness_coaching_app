@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { coachSession, openSignedIn, routeCoach } from './coach';
+import { routeGuided } from './guided';
 import { BACKEND, routeTodayReads, signIn } from './session';
 import { parseHeadersFile } from '../scripts/headers.ts';
 
@@ -130,10 +131,7 @@ test.describe('under the deployed headers', () => {
     await page.route(`${BACKEND}/rest/v1/completions*`, (r) => r.fulfill(ok({ id: 7 })));
     await page.route(`${BACKEND}/rest/v1/feedback*`, (r) => r.fulfill(ok({})));
     await page.goto('/today');
-    await page
-      .getByRole('button', { name: /Box breathing/ })
-      .filter({ has: page.locator('.practice-title') })
-      .click();
+    await page.getByRole('button', { name: 'Done: Box breathing' }).click();
     const sheet = page.getByRole('dialog', { name: 'How do you feel?' });
     await expect(sheet).toBeVisible();
     await sheet.getByRole('button', { name: 'Steady' }).click();
@@ -143,6 +141,25 @@ test.describe('under the deployed headers', () => {
       await page.getByRole('link', { name: tab }).click();
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     }
+    expect(await violations()).toEqual([]);
+  });
+
+  test('a guided practice runs under the policy: its pacer, and a recording played from the device @core', async ({
+    page,
+  }) => {
+    const violations = await underPolicy(page);
+    await signIn(page);
+    await routeGuided(page);
+    await page.goto('/today');
+    await page.getByRole('button', { name: 'Start Box breathing' }).click();
+    const box = page.getByRole('dialog', { name: 'Box breathing' });
+    await expect(box.getByText('Breath 1 of 7')).toBeVisible();
+    await box.press('Escape');
+    await expect(box).toBeHidden();
+    // The recording plays from a blob: URL (media-src), downloaded from the back end (connect-src).
+    await page.getByRole('button', { name: 'Start Yoga Nidra' }).click();
+    const nidra = page.getByRole('dialog', { name: 'Yoga Nidra' });
+    await expect(nidra.getByRole('button', { name: 'Pause' })).toBeVisible();
     expect(await violations()).toEqual([]);
   });
 

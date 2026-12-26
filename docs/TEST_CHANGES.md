@@ -525,3 +525,22 @@ false })` gives a client who hasn't been through it. No test or assertion change
 - 2026-12-26 · `scripts/deploy/smoke.test.ts` ("checks the app's preflight for exactly the functions
   the app calls"): the list gains `practice-audio-url`, which the app calls from the next PR (the
   practice sheet's recording player). Nothing removed.
+- 2026-12-26 · `scripts/headers.test.ts` ("names the build's own Supabase project, never a wildcard"):
+  `media-src` now allows `blob:`, so a practice's recording, downloaded once and kept on the device,
+  plays from a Blob URL (DECISIONS 2026-12-26). The line that banned `blob:` anywhere now checks that
+  the only directive naming it is `media-src`, exactly as expected; scripts, workers, images and
+  connections still can't use it.
+- 2026-12-26 · The practice and supplement cards are now a card that opens and a round tick (or square)
+  that logs (option B, the coach's choice; DECISIONS 2026-12-26), so tests that found "the card" and
+  tapped it to tick now find the tick, and those that opened details through "About …" tap the card.
+  Same assertions, new locators: `e2e/today.spec.ts`, `e2e/touch.spec.ts` (the press test presses the
+  tick; the next-practice mark is read on the card), `e2e/depth.spec.ts`, `e2e/voice.spec.ts`,
+  `e2e/points.spec.ts`, `e2e/headers.spec.ts`, `e2e/refused-writes.spec.ts`, `e2e/supplements.spec.ts`,
+  `e2e/live/ticks.spec.ts` (its own tick locator, `e2e/live/backend.ts` unchanged), `src/ui/PracticeCard.test.tsx` and `src/ui/controls.test.tsx` (each card now
+  takes the tick's name, `tickLabel`). Text on a card is read on the card, not the tick. In
+  `controls.test.tsx` the two name tests now check both buttons: the tick keeps "Done: Yoga" ticked and
+  queued, and the card's own button keeps "Yoga, 20 minutes" with the queued note as its description,
+  not its name. Nothing removed or loosened; new tests in `e2e/guides.spec.ts` (and a guided practice
+  under the deployed headers in `e2e/headers.spec.ts`), `src/client/today/Guide.test.tsx`,
+  `src/client/today/recording.test.ts`, `src/adapters/{wakeLock,chime,player}.test.ts` and
+  `PracticeCard.test.tsx`.

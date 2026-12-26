@@ -161,26 +161,46 @@ describe('States', () => {
 
 describe('PracticeCard', () => {
   it('carries done in aria-pressed and keeps the same accessible name', () => {
-    const { rerender } = render(<PracticeCard type="yoga" title="Yoga" detail="20 minutes" done={false} />);
-    const card = screen.getByRole('button', { name: /Yoga/ });
-    const name = card.textContent;
+    const { rerender } = render(
+      <PracticeCard type="yoga" tickLabel="Done: Yoga" title="Yoga" detail="20 minutes" done={false} />,
+    );
+    const card = screen.getByRole('button', { name: 'Done: Yoga' });
+    const open = screen.getByRole('button', { name: /^Yoga/ });
+    const openName = open.textContent;
     expect(card).toHaveAttribute('aria-pressed', 'false');
-    rerender(<PracticeCard type="yoga" title="Yoga" detail="20 minutes" done />);
+    rerender(<PracticeCard type="yoga" tickLabel="Done: Yoga" title="Yoga" detail="20 minutes" done />);
     expect(card).toHaveAttribute('aria-pressed', 'true');
-    expect(card.textContent).toBe(name);
+    // The tick keeps its name, and the card's own button keeps what it shows.
+    expect(card).toHaveAccessibleName('Done: Yoga');
+    expect(open.textContent).toBe(openName);
   });
 
   it('toggles on tap, and not when disabled', () => {
     const onToggle = vi.fn();
     const { rerender } = render(
-      <PracticeCard type="yoga" title="Yoga" detail="20 minutes" done={false} onToggle={onToggle} />,
+      <PracticeCard
+        type="yoga"
+        tickLabel="Done: Yoga"
+        title="Yoga"
+        detail="20 minutes"
+        done={false}
+        onToggle={onToggle}
+      />,
     );
-    fireEvent.click(screen.getByRole('button', { name: /Yoga/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done: Yoga' }));
     expect(onToggle).toHaveBeenCalledOnce();
     rerender(
-      <PracticeCard type="yoga" title="Yoga" detail="20 minutes" done={false} onToggle={onToggle} disabled />,
+      <PracticeCard
+        type="yoga"
+        tickLabel="Done: Yoga"
+        title="Yoga"
+        detail="20 minutes"
+        done={false}
+        onToggle={onToggle}
+        disabled
+      />,
     );
-    fireEvent.click(screen.getByRole('button', { name: /Yoga/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done: Yoga' }));
     expect(onToggle).toHaveBeenCalledOnce();
   });
 
@@ -188,6 +208,7 @@ describe('PracticeCard', () => {
     render(
       <PracticeCard
         type="yoga"
+        tickLabel="Done: Yoga"
         title="Yoga"
         detail="20 minutes"
         done
@@ -199,13 +220,16 @@ describe('PracticeCard', () => {
   });
 
   it('ticking offline keeps the name; the queued note is the description', () => {
-    const { rerender } = render(<PracticeCard type="yoga" title="Yoga" detail="20 minutes" done={false} />);
-    const exactName = /^Yoga\s*20 minutes$/;
+    const { rerender } = render(
+      <PracticeCard type="yoga" tickLabel="Done: Yoga" title="Yoga" detail="20 minutes" done={false} />,
+    );
+    const exactName = 'Done: Yoga';
     const card = screen.getByRole('button', { name: exactName });
     expect(card).not.toHaveAttribute('aria-describedby');
     rerender(
       <PracticeCard
         type="yoga"
+        tickLabel="Done: Yoga"
         title="Yoga"
         detail="20 minutes"
         done
@@ -215,5 +239,9 @@ describe('PracticeCard', () => {
     );
     expect(card).toHaveAccessibleName(exactName);
     expect(card).toHaveAccessibleDescription('Saved on this device');
+    // The note sits inside the card's own button: it stays out of that button's name too.
+    const open = screen.getByRole('button', { name: /^Yoga/ });
+    expect(open).toHaveAccessibleName('Yoga, 20 minutes');
+    expect(open).toHaveAccessibleDescription('Saved on this device');
   });
 });

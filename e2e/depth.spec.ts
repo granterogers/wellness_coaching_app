@@ -156,7 +156,7 @@ test.describe('full motion: nothing loops once a screen has loaded', () => {
     await page.route(`${BACKEND}/rest/v1/completions*`, json({ id: 7 }));
     await page.route(`${BACKEND}/rest/v1/feedback*`, json({}));
     await page.goto('/today');
-    await page.locator('.practice', { hasText: 'Box breathing' }).click();
+    await page.getByRole('button', { name: 'Done: Box breathing' }).click();
     const sheet = page.getByRole('dialog', { name: 'How do you feel?' });
     await expect(sheet).toBeVisible();
     expect(await endless(page)).toEqual([]);

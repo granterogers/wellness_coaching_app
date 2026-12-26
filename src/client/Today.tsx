@@ -16,14 +16,16 @@ import {
   type TodayCard,
 } from '@/shared/today';
 import { Button } from '@/ui/Button';
-import { UiGlyph } from '@/ui/Glyph';
 import { OrbitDay } from '@/ui/Orbit';
 import { PracticeCard } from '@/ui/PracticeCard';
+import { isGuided, plannedTimeShown } from '@/shared/guide';
+import { prepareChime } from '@/adapters/chime';
+import { unlockPlayer } from '@/adapters/player';
 import { BrandMark } from '@/ui/Brand';
 import { QuietBoundary } from '@/ui/QuietBoundary';
 import { Snackbar } from '@/ui/Snackbar';
 import { EmptyState, ErrorState, Skeleton } from '@/ui/States';
-import { cancel, hold, save, useToday, useWaitingWrites, type TodayData } from './today/data';
+import { cancel, hold, save, useGuides, useToday, useWaitingWrites, type TodayData } from './today/data';
 import { Supplements } from './today/Supplements';
 import { savedGlow } from './points/glow';
 import { useNow } from './useNow';
@@ -142,10 +144,13 @@ function TodayLoaded({
   const { t, i18n } = useTranslation();
   const queue = useWaitingWrites();
   const view = todayView(data.items, queue, data.day, i18n.language);
+  const guides = useGuides(data.items.map((i) => i.practice_id));
   // The level, as the orbit's brightness: as last shown on this device until the points load.
   const [glow, setGlow] = useState(savedGlow);
   const [feelFor, setFeelFor] = useState<{ itemId: string; day: LocalDate } | null>(null);
   const [details, setDetails] = useState<string | null>(null);
+  /** The open practice was opened with Start: its recording or timer runs at once. */
+  const [autostart, setAutostart] = useState(false);
   /** The supplement whose details are open. */
   const [supplementFor, setSupplementFor] = useState<string | null>(null);
   const [undo, setUndo] = useState<Undo | null>(null);
@@ -436,7 +441,7 @@ function TodayLoaded({
     const itemId = u.itemId;
     requestAnimationFrame(() => {
       const card = itemId
-        ? document.querySelector<HTMLElement>(`[data-item="${CSS.escape(itemId)}"] .practice`)
+        ? document.querySelector<HTMLElement>(`[data-item="${CSS.escape(itemId)}"] .practice-tick`)
         : null;
       (card ?? heading.current)?.focus();
     });
@@ -514,7 +519,12 @@ function TodayLoaded({
               const minutes = card.item.duration_min
                 ? t('ui.minutes', { count: card.item.duration_min })
                 : null;
-              const when = t(`today.timeOfDay.${card.item.time_of_day}`);
+              const guide = guides[card.item.practice_id];
+              // Day or night (the practice's own) leads the line; the time it's planned for is left
+              // out when it only says the same again (a night practice in the evening).
+              const daypart = guide?.daypart ?? null;
+              const slot = card.item.time_of_day;
+              const when = plannedTimeShown(daypart, slot) ? t(`today.timeOfDay.${slot}`) : null;
               const detail = [minutes, when, card.status === 'partial' ? t('today.partly') : null]
                 .filter(Boolean)
                 .join(' · ');
@@ -530,6 +540,28 @@ function TodayLoaded({
                     unavailable={closed}
                     next={!closed && i === view.cards.findIndex((c) => c.status === null)}
                     describedBy={closed ? closedId : undefined}
+                    tickLabel={t('today.tick', { title: card.title })}
+                    daypart={daypart ? { kind: daypart, label: t(`today.daypart.${daypart}`) } : undefined}
+                    start={
+                      isGuided(guide, card.item.duration_min)
+                        ? {
+                            label: t('today.start'),
+                            name: t('today.startNamed', { title: card.title }),
+                            onStart: () => {
+                              // The tap that starts it lets its sound play later (iOS): the
+                              // recording when there is one, otherwise the timer's chime.
+                              if (guide?.audio_path) unlockPlayer();
+                              else prepareChime();
+                              setAutostart(true);
+                              setDetails(card.item.item_id);
+                            },
+                          }
+                        : undefined
+                    }
+                    onOpen={() => {
+                      setAutostart(false);
+                      setDetails(card.item.item_id);
+                    }}
                     onToggle={() => {
                       if (card.status === null) tick(card, 'done');
                       else untick(card);
@@ -540,19 +572,10 @@ function TodayLoaded({
                         return;
                       }
                       webHaptics.long();
+                      setAutostart(false);
                       setDetails(card.item.item_id);
                     }}
                   />
-                  <button
-                    type="button"
-                    className="today-more"
-                    aria-label={t('today.more', { title: card.title })}
-                    onClick={() => {
-                      setDetails(card.item.item_id);
-                    }}
-                  >
-                    <UiGlyph name="more" />
-                  </button>
                 </li>
               );
             })}
@@ -626,6 +649,8 @@ function TodayLoaded({
 
           <PracticeSheet
             card={detailsCard}
+            guide={detailsCard ? guides[detailsCard.item.practice_id] : undefined}
+            autostart={autostart}
             closedNote={closedNote()}
             onClose={() => {
               setDetails(null);

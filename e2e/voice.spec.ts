@@ -192,9 +192,7 @@ async function stillClock(page: Page) {
 
 async function openSheet(page: Page) {
   await page.goto('/today');
-  const practice = page
-    .getByRole('button', { name: /Box breathing/ })
-    .filter({ has: page.locator('.practice-title') });
+  const practice = page.getByRole('button', { name: 'Done: Box breathing' });
   await expect(practice).toBeVisible();
   // Still before the sheet opens, so its 5 s self-close never races a slow machine.
   await stillClock(page);
