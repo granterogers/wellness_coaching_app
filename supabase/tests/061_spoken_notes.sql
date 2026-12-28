@@ -4,7 +4,7 @@
 -- recording. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(40);
+select plan(42);
 
 -- Coach C coaches A and B (health data agreed; A also voice notes). Coach D coaches nobody here.
 insert into auth.users (id, email) values
@@ -146,6 +146,12 @@ select is((select mood::text || '/' || spoken::text from public.feedback where c
 select is(pg_temp.set_spoken((select id from public.feedback where completion_id = 610006), true), 1,
   'saying so afterwards reaches B''s feeling (nothing is refused)');
 select is((select spoken from public.feedback where completion_id = 610006), false, 'but leaves it as it was');
+-- The app's own path after a 23505: mood, note and spoken in one update, from a client without note
+-- consent. Mood and note land; spoken doesn't (still signed in as B).
+update public.feedback set mood = 5, note = 'hi', spoken = true where completion_id = 610006;
+reset role;
+select is((select mood || '/' || note || '/' || spoken from public.feedback where completion_id = 610006),
+  '5/hi/false', 'a combined update keeps mood and note and drops spoken');
 reset role;
 -- B agrees to video notes only: either kind of recording will do.
 insert into public.consents (user_id, kind, granted, policy_version) values
@@ -245,6 +251,12 @@ select is((select spoken from public.feedback where id = 610105), false, 'so it 
 
 select ok(not has_function_privilege('service_role', 'public.progress_days(uuid, date, date)', 'execute'),
   'service_role (which skips RLS) still can''t call progress_days');
+
+-- Server code is left alone.
+set local role service_role;
+update public.feedback set spoken = true where completion_id = 610006;
+reset role;
+select is((select spoken from public.feedback where completion_id = 610006), true, 'service_role is not coerced');
 
 select * from finish();
 rollback;

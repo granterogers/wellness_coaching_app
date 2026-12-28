@@ -9,8 +9,8 @@
 -- note survive (a refusal would make the device drop the whole feeling), a replay of a stored feeling
 -- still meets the unique index first (23505, and the device then updates), and a feeling written
 -- with logging closed is still refused by the insert policy as logging closed (42501). The point
--- stays unearned. A feeling already spoken keeps it whatever else changes, as the points it earned
--- stay (DECISIONS 2026-12-17). The calling role decides, as for the tick: server code (service_role,
+-- stays unearned. A feeling already spoken keeps it whatever else the app changes, as the points
+-- it earned stay (DECISIONS 2026-12-17). The calling role decides, as for the tick: server code (service_role,
 -- postgres) has no auth.uid() and is left alone. The rest of the guard is as in
 -- 20261218000000_logging.sql, its message now naming spoken among what may change.
 create or replace function app.feedback_guard() returns trigger
