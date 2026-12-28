@@ -362,6 +362,32 @@ $$;
 comment on function public.voice_notes_to_purge(integer) is
   'Notes recorded before their client''s latest withdrawal of their kind of consent, and video notes after 30 days (purge-voice-notes).';
 
+-- Files no note points at (rls-auditor 2026-12-28). Storage checks the insert policy when a signed
+-- upload URL is made, and the upload itself, up to two hours later, goes in past RLS: so a client
+-- could make the URL, delete the row (allowed while no file is there) and upload after, or upload
+-- into an account deleted meanwhile. Such a file counts against no cap and is purged by no rule
+-- that starts from rows, so the purge sweeps it: any file in either note bucket that no row of its
+-- kind names, three hours after it landed (a signed URL's two hours, and the row's hour, are over
+-- by then; every rightful file has its row first, and a row can't go while its file is there).
+create function public.note_files_orphaned(max_rows integer default 200)
+returns table (bucket text, path text)
+language sql stable
+set search_path = ''
+as $$
+  select o.bucket_id, o.name
+    from storage.objects o
+   where o.bucket_id in ('voice-notes', 'video-notes')
+     and o.created_at < now() - interval '3 hours'
+     and not exists (select 1 from public.voice_notes v
+                      where v.storage_path = o.name and app.note_bucket(v.mime_type) = o.bucket_id)
+   order by o.created_at, o.name
+   limit greatest(1, least(coalesce(max_rows, 200), 1000))
+$$;
+comment on function public.note_files_orphaned(integer) is
+  'Note files no row of their kind names, three hours after they landed (purge-voice-notes removes them).';
+revoke all on function public.note_files_orphaned(integer) from public, anon, authenticated;
+grant execute on function public.note_files_orphaned(integer) to service_role;
+
 -- ---------------------------------------------------------------------------------------------
 -- Realtime: a video note pulses the roster as a voice note does, by its own consent.
 -- ---------------------------------------------------------------------------------------------

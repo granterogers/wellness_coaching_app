@@ -4,6 +4,7 @@ import {
   BUDGET_MS,
   type DueNote,
   handlePurge,
+  type OrphanFile,
   purge,
   type PurgeDeps,
   secretMatches,
@@ -17,8 +18,12 @@ const note = (id: number): DueNote => ({
 });
 
 /** A store of due notes; files and rows go as asked, and every step is recorded. */
-function fakes(count: number, opts: { removeFails?: boolean; rowsStay?: boolean; clockStep?: number } = {}) {
+function fakes(
+  count: number,
+  opts: { removeFails?: boolean; rowsStay?: boolean; clockStep?: number; orphans?: OrphanFile[] } = {},
+) {
   let due = Array.from({ length: count }, (_, i) => note(i + 1));
+  let orphans = [...(opts.orphans ?? [])];
   const calls: string[] = [];
   let clock = 0;
   const deps: PurgeDeps = {
@@ -26,9 +31,15 @@ function fakes(count: number, opts: { removeFails?: boolean; rowsStay?: boolean;
       calls.push(`list ${max}`);
       return Promise.resolve(due.slice(0, max));
     },
-    removeFiles: (paths) => {
-      calls.push(`files ${paths.length}`);
-      return opts.removeFails ? Promise.reject(new Error('remove 503')) : Promise.resolve();
+    listOrphans: (max) => {
+      calls.push(`orphans ${max}`);
+      return Promise.resolve(orphans.slice(0, max));
+    },
+    removeFiles: (paths, bucket) => {
+      calls.push(`${bucket} ${paths.length}`);
+      if (opts.removeFails) return Promise.reject(new Error('remove 503'));
+      orphans = orphans.filter((o) => o.bucket !== bucket || !paths.includes(o.path));
+      return Promise.resolve();
     },
     deleteRows: (ids) => {
       calls.push(`rows ${ids.length}`);
@@ -49,40 +60,43 @@ const post = (secret: string | null, method = 'POST') =>
 
 Deno.test('removes each batch file first, then rows, until none are due', async () => {
   const f = fakes(BATCH + 5);
-  assertEquals(await purge(f.deps), { removed: BATCH + 5, more: false });
+  assertEquals(await purge(f.deps), { removed: BATCH + 5, orphans: 0, more: false });
   assertEquals(f.calls, [
     `list ${BATCH}`,
-    `files ${BATCH}`,
+    `voice-notes ${BATCH}`,
+    `video-notes ${BATCH}`,
     `rows ${BATCH}`,
     `list ${BATCH}`,
-    'files 5',
+    'voice-notes 5',
+    'video-notes 5',
     'rows 5',
+    `orphans ${BATCH}`,
   ]);
   assertEquals(f.left(), 0);
 });
 
 Deno.test('nothing due: one look, nothing removed', async () => {
   const f = fakes(0);
-  assertEquals(await purge(f.deps), { removed: 0, more: false });
-  assertEquals(f.calls, [`list ${BATCH}`]);
+  assertEquals(await purge(f.deps), { removed: 0, orphans: 0, more: false });
+  assertEquals(f.calls, [`list ${BATCH}`, `orphans ${BATCH}`]);
 });
 
 Deno.test('a Storage failure keeps every row for the next run', async () => {
   const f = fakes(3, { removeFails: true });
   await assertRejects(() => purge(f.deps), Error, 'remove 503');
-  assertEquals(f.calls, [`list ${BATCH}`, 'files 3']);
+  assertEquals(f.calls, [`list ${BATCH}`, 'voice-notes 3']);
   assertEquals(f.left(), 3);
 });
 
 Deno.test('rows that will not go stop the run instead of looping', async () => {
   const f = fakes(3, { rowsStay: true });
   await assertRejects(() => purge(f.deps), Error, 'rows not deleted');
-  assertEquals(f.calls.length, 3);
+  assertEquals(f.calls.length, 4);
 });
 
 Deno.test('stops starting batches once the time budget is spent, saying more are due', async () => {
   const f = fakes(BATCH * 3, { clockStep: BUDGET_MS });
-  assertEquals(await purge(f.deps), { removed: BATCH, more: true });
+  assertEquals(await purge(f.deps), { removed: BATCH, orphans: 0, more: true });
   assertEquals(f.left(), BATCH * 2);
 });
 
@@ -115,7 +129,7 @@ Deno.test('the handler purges with the secret and reports a failure without deta
   const ok = fakes(2);
   const res = await handlePurge(post(SECRET), { secret: SECRET, deps: ok.deps });
   assertEquals(res.status, 200);
-  assertEquals(await res.json(), { removed: 2, more: false });
+  assertEquals(await res.json(), { removed: 2, orphans: 0, more: false });
 
   const broken = fakes(2, { removeFails: true });
   const errors: string[] = [];
@@ -144,4 +158,43 @@ Deno.test('the handler purges with the secret and reports a failure without deta
     console.error = original;
   }
   assertEquals(errors, ['purge-voice-notes: TypeError']);
+});
+
+const orphan = (bucket: OrphanFile['bucket'], n: number): OrphanFile => ({
+  bucket,
+  path: `00000000-0000-4000-8000-0000000000c1/${String(n).padStart(8, '0')}-0000-4000-8000-000000000000.mp4`,
+});
+
+Deno.test('then files no note names go from their own bucket, batch by batch', async () => {
+  const f = fakes(2, {
+    orphans: [
+      orphan('video-notes', 1),
+      orphan('voice-notes', 2),
+      ...Array.from({ length: BATCH }, (_, i) => orphan('video-notes', i + 3)),
+    ],
+  });
+  assertEquals(await purge(f.deps), { removed: 2, orphans: BATCH + 2, more: false });
+  assertEquals(f.calls, [
+    `list ${BATCH}`,
+    'voice-notes 2',
+    'video-notes 2',
+    'rows 2',
+    `orphans ${BATCH}`,
+    'voice-notes 1',
+    `video-notes ${BATCH - 1}`,
+    `orphans ${BATCH}`,
+    'video-notes 2',
+  ]);
+});
+
+Deno.test('a Storage failure on an orphan stops the run; the due notes already went', async () => {
+  const f = fakes(0, { orphans: [orphan('video-notes', 1)], removeFails: true });
+  await assertRejects(() => purge(f.deps), Error, 'remove 503');
+  assertEquals(f.calls, [`list ${BATCH}`, `orphans ${BATCH}`, 'video-notes 1']);
+});
+
+Deno.test('no orphan sweep once the time budget is spent', async () => {
+  const f = fakes(BATCH, { clockStep: BUDGET_MS, orphans: [orphan('video-notes', 1)] });
+  assertEquals(await purge(f.deps), { removed: BATCH, orphans: 0, more: true });
+  assertEquals(f.calls.includes(`orphans ${BATCH}`), false);
 });

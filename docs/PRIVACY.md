@@ -90,7 +90,7 @@ says so.
 screen, and note what they said.]
 
 **Necessity and proportionality.** Minimal fields; free text optional; voice notes and video notes
-each separately optional (video notes at most 30 seconds, deleted after 30 days, their files never backed up); no analytics; export (ZIP with voice notes) and deletion in Me, tested end to end;
+each separately optional (video notes at most 30 seconds, deleted after 30 days, their files never backed up); no analytics; export (ZIP with voice and video notes) and deletion in Me, tested end to end;
 retention automatic once coaching ends (about 12 months, a reminder at least 30 days before); consent
 withdrawn as easily as given, from Me.
 

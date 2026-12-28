@@ -1369,7 +1369,7 @@ Brief §16. `.github/workflows/backup.yml`, scripts in `scripts/backup/`, runboo
   - The fix then is fewer voice-note copies (one week's retention) or storage elsewhere; Claude
     changes it when the usage panel's file storage nears 120 MB.
   - Egress: each nightly dump reads the database once (30 × its size a month) and each weekly backup
-    the bucket once, against the 5 GB monthly egress the usage panel shows.
+    the bucket once, against the 5 GB monthly egress (on the Supabase dashboard's usage page; the panel doesn't show it).
 - **A restore can't know what changed after the backup.** A consent withdrawn or an account deleted
   since then comes back. Nothing outside the database records them (that would be a copy of the
   same data), so `scripts/backup/after-restore.sql` withdraws every client's health-data consent before
@@ -2208,17 +2208,30 @@ coach may change that.
 
 The coach asked that a client can send a short video, to show a doubt or where something hurts, as
 they send a voice note. A video note is a row of `voice_notes` with a video type (`video/mp4` or
-`video/webm`, an `.mp4` or `.webm` file), so "heard", the roster's unheard count, Download my data
-and the coach's list of notes cover it as they stand. What differs is below.
+`video/webm`, an `.mp4` or `.webm` file), so "heard", the roster's unheard count and the coach's
+list of notes cover it as they stand. Download my data and the coach's player read the video's own
+bucket (the client UI change that follows this one). What differs is below.
 
 - **Its own bucket.** The file goes in a private `video-notes` bucket (3 MiB a file, `video/mp4` and
   `video/webm` only), in the client's own folder; `voice-notes` stays 2 MiB and audio only. Storage
-  enforces a bucket's size and type on every way in (a plain upload, a signed upload URL, resumable
-  uploads), where a policy can only check what the client says about the file; so neither kind can
-  pass for the other, or for something bigger. A video file goes only under the client's own video
+  enforces a bucket's size and declared type on every way in (a plain upload, a signed upload URL,
+  resumable uploads), where a policy can only check what the client says about the file; so neither
+  bucket takes more than its size, or a type it doesn't list. Storage checks the type the upload
+  declares, not the bytes: a client could label their own video as audio and send it as a voice note
+  (then kept and backed up as one), which harms nobody but themselves. A video file goes only under the client's own video
   row, unheard, within an hour of the row. voice-note-url asks `note_file_to_play` (bucket and file,
   under the same rules as `voice_note_to_play`, which stays for the deploy) and signs in that bucket.
   Deleting an account (the app and the retention job) empties both folders before the account goes.
+- **Files no note names are swept** (rls-auditor 2026-12-28). Storage checks the insert policy when a
+  signed upload URL is made; the upload, up to two hours later, goes in past RLS. So a client could
+  make the URL, delete the row (allowed while there is no file) and upload after, or upload into an
+  account deleted meanwhile, leaving a file that counts against no cap and that no rule starting
+  from rows would purge. This was already true of voice notes. The hourly purge now also removes
+  any file in either note bucket that no row of its kind names, three hours after it landed
+  (`note_files_orphaned`): by then the URL and the row's hour are over, and every rightful file has
+  its row first. A trigger on `storage.objects` would refuse such an upload outright, but Storage's
+  tables belong to Supabase, and a migration that adds one could fail on the hosted project. At
+  worst a client holds a few hours of unaccounted files.
 - **Its own consent** (`video_notes`, a new consent kind). A face, a room or a body is more than a
   voice, so agreeing to voice notes doesn't cover video, and withdrawing one leaves the other. The
   coach sees a video only with health-data and video-note consent, within the link's window, at
@@ -2245,4 +2258,10 @@ Ten clients each at the cap (ten videos in 30 days, 2.3 MB each) hold 230 MB and
 coach, cost 230 MB of egress a month; Download my data adds each client's own. That fits beside the
 voice notes and the practice recordings (DECISIONS 2026-12-26). If storage across the buckets nears
 800 MB, shorten the 30 days or lower the caps first; the 120 MB trigger of 2026-12-22 is about the
-voice-notes bucket and its backup. The usage panel already shows storage and egress.
+voice-notes bucket and its backup. The usage panel shows storage; egress isn't in it, only on the
+Supabase dashboard's usage page.
+
+**Deploy order.** A release applies migrations before it deploys functions. In the minutes between,
+the old purge would remove a withdrawn or expired video's row after looking for its file in
+voice-notes only; the orphan sweep removes that file at the next hourly run once the new function is
+live. The old delete-account refuses (the profile keeps its files) rather than lose one.

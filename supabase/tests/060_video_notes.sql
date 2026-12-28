@@ -3,7 +3,7 @@
 -- (and hidden) after 30 days. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(78);
+select plan(83);
 
 -- Coach C coaches A (health data, voice and video notes agreed), V and W (health data and video
 -- notes only); E's link with C ended a week ago. Coach D coaches nobody here.
@@ -265,7 +265,8 @@ select is((select array_agg(storage_path) from public.voice_notes where client_i
   array[pg_temp.path('a3', '70', 'mp4')], 'an ended link''s coach sees the video sent while coaching, not after');
 reset role;
 
--- Thirty days on, a video is hidden (whether or not the purge has run) and may no longer go up.
+-- Thirty days on, a video is hidden, whether or not the purge has run (its file went up within the
+-- row's first hour, so there is no upload left to refuse).
 insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type, client_generated_id, created_at) values
   ('00000000-0000-4000-8000-0000000060a2', pg_temp.path('a2', '50', 'mp4'), 10, 'video/mp4', gen_random_uuid(),
    now() - interval '30 days'),
@@ -371,6 +372,59 @@ select ok(to_regprocedure('app.coach_hears_voice_note(uuid, timestamptz)') is nu
       and to_regprocedure('app.my_voice_note_kept(timestamptz)') is null
       and to_regprocedure('app.voice_note_withdrawn(uuid, timestamptz)') is null,
   'no voice-only helper is left to answer for a video');
+
+-- ------------------------------------------- uploads by the row's kind, and files no note names
+-- X: a fresh client of C, every consent given, so no cap or earlier test is in the way.
+insert into auth.users (id, email) values ('00000000-0000-4000-8000-0000000060a5', 'x@video.example.test');
+insert into public.profiles (id, role, full_name) values ('00000000-0000-4000-8000-0000000060a5', 'client', 'Xan');
+insert into public.coach_clients (coach_id, client_id, status, started_on) values
+  ('00000000-0000-4000-8000-0000000060c0', '00000000-0000-4000-8000-0000000060a5', 'active', current_date - 60);
+insert into public.consents (user_id, kind, granted, policy_version, granted_at) values
+  ('00000000-0000-4000-8000-0000000060a5', 'health_data', true, '2026-12', now() - interval '2 days'),
+  ('00000000-0000-4000-8000-0000000060a5', 'voice_notes', true, '2026-12', now() - interval '2 days'),
+  ('00000000-0000-4000-8000-0000000060a5', 'video_notes', true, '2026-12', now() - interval '2 days');
+insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type, client_generated_id, created_at, heard_by_coach_at) values
+  ('00000000-0000-4000-8000-0000000060a5', pg_temp.path('a5', '91', 'mp4'), 10, 'video/mp4', gen_random_uuid(), now(), now()),
+  ('00000000-0000-4000-8000-0000000060a5', pg_temp.path('a5', '92', 'mp4'), 10, 'video/mp4', gen_random_uuid(),
+   now() - interval '61 minutes', null),
+  ('00000000-0000-4000-8000-0000000060a5', pg_temp.path('a5', '93', 'webm'), 10, 'video/webm', gen_random_uuid(), now(), null);
+select pg_temp.as_('00000000-0000-4000-8000-0000000060a5', 'aal1');
+select throws_ok($$ insert into storage.objects (bucket_id, name, metadata) values
+  ('video-notes', pg_temp.path('a5', '91', 'mp4'), '{"mimetype": "video/mp4", "contentLength": 1000}') $$,
+  '42501', null, 'no file for a video the coach has already seen');
+select throws_ok($$ insert into storage.objects (bucket_id, name, metadata) values
+  ('video-notes', pg_temp.path('a5', '92', 'mp4'), '{"mimetype": "video/mp4", "contentLength": 1000}') $$,
+  '42501', null, 'nor for one sent over an hour ago');
+select throws_ok($$ insert into storage.objects (bucket_id, name, metadata) values
+  ('voice-notes', pg_temp.path('a5', '93', 'webm'), '{"mimetype": "audio/webm", "contentLength": 1000}') $$,
+  '42501', null, 'a video note''s file never goes in voice-notes, whatever type it claims');
+reset role;
+
+-- A signed upload URL is checked when it is made and used up to two hours later, past RLS: a file
+-- can land after its row, or its account, went. The purge sweeps any file no row of its kind names,
+-- three hours after it landed.
+insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type, client_generated_id, created_at) values
+  ('00000000-0000-4000-8000-0000000060a5', pg_temp.path('a5', '94', 'mp4'), 10, 'video/mp4', gen_random_uuid(),
+   now() - interval '5 hours'),
+  ('00000000-0000-4000-8000-0000000060a5', pg_temp.path('a5', '95', 'webm'), 10, 'video/webm', gen_random_uuid(),
+   now() - interval '5 hours');
+insert into storage.objects (bucket_id, name, metadata, created_at) values
+  ('video-notes', pg_temp.path('a5', '80', 'mp4'), '{"mimetype": "video/mp4", "size": 1000}', now() - interval '4 hours'),
+  ('voice-notes', pg_temp.path('a5', '81', 'm4a'), '{"mimetype": "audio/mp4", "size": 1000}', now() - interval '4 hours'),
+  ('video-notes', pg_temp.path('a5', '82', 'mp4'), '{"mimetype": "video/mp4", "size": 1000}', now() - interval '2 hours'),
+  ('video-notes', pg_temp.path('a5', '94', 'mp4'), '{"mimetype": "video/mp4", "size": 1000}', now() - interval '4 hours'),
+  ('voice-notes', pg_temp.path('a5', '95', 'webm'), '{"mimetype": "audio/webm", "size": 1000}', now() - interval '4 hours'),
+  ('practice-audio', '00000000-0000-4000-8000-0000000060c0/00000000-0000-4000-8000-000000006083.m4a',
+   '{"mimetype": "audio/mp4", "size": 1000}', now() - interval '4 hours');
+select set_eq($$ select bucket || ' ' || path from public.note_files_orphaned(1000)
+                  where path like '%0060a5/%' or path like '%0060c0/%' $$,
+  array['video-notes ' || pg_temp.path('a5', '80', 'mp4'), 'voice-notes ' || pg_temp.path('a5', '81', 'm4a'),
+        'voice-notes ' || pg_temp.path('a5', '95', 'webm')],
+  'orphaned: a note file no row names, or a row of the other kind, three hours on; not a fresh one, a kept one or a practice recording');
+select ok(has_function_privilege('service_role', 'public.note_files_orphaned(integer)', 'execute')
+      and not has_function_privilege('authenticated', 'public.note_files_orphaned(integer)', 'execute')
+      and not has_function_privilege('anon', 'public.note_files_orphaned(integer)', 'execute'),
+  'only the purge (service role) lists orphaned files');
 
 select * from finish();
 rollback;

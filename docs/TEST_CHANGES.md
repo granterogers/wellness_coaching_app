@@ -561,7 +561,11 @@ false })` gives a client who hasn't been through it. No test or assertion change
   video consent rows, a forged video note, the oracle's consent by the note's type and the 30 days,
   `note_file_to_play` (exact bucket and file per actor) and the new bucket in its list.
   `supabase/functions/_shared/delete_account_test.ts`: the fake listing in the time-limit test passes
-  the bucket on. Nothing removed or loosened. New tests in `supabase/tests/060_video_notes.sql`,
+  the bucket on. `supabase/functions/_shared/purge_voice_notes_test.ts`: the purge now removes each
+  batch's files from both buckets and then sweeps files no note names, so the recorded steps gain a
+  line per bucket and the orphan look, the result gains `orphans: 0`, and the step count after rows
+  that won't go is one more; same checks. `supabase/functions/tests/voice_purge_test.ts`: the
+  function's answer gains `orphans: 0`. Nothing removed or loosened. New tests in `supabase/tests/060_video_notes.sql`,
   `supabase/functions/tests/video_notes_test.ts`, and new tests appended to
   `supabase/functions/_shared/voice_note_url_test.ts`, `supabase/functions/_shared/delete_account_test.ts`,
   `supabase/functions/_shared/retention_test.ts`, `supabase/functions/tests/voice_note_url_test.ts`

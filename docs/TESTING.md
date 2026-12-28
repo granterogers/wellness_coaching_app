@@ -120,7 +120,9 @@ consent) agree to video notes. The oracle lets the coach read a note by the cons
 exactly to the coaches who may read it. `060_video_notes.sql` covers their own rules: shapes, a video
 never tied to a feeling, consent per kind, the caps, the two buckets (each file only in its kind's
 bucket, at its size), the row kept while its file is, the coach's reads, heard and play, an ended
-link's window, expiry, withdrawal and agreeing again, the roster's pulse, and the purge;
+link's window, expiry, withdrawal and agreeing again, the roster's pulse, the purge, and
+`note_files_orphaned` (a file no row of its kind names, three hours on: a signed upload that landed
+after its row went);
 `supabase/functions/tests/video_notes_test.ts` and `voice_note_url_test.ts` check the bucket and the
 signed URL through the real Storage API, and `delete_account_test.ts` that the video files go with the
 account.

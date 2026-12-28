@@ -1,9 +1,13 @@
 // purge-voice-notes (brief §15): voice and video notes go within 24 hours of that kind of consent
-// being withdrawn, and video notes 30 days after they were sent (DECISIONS 2026-12-28). Called hourly by pg_cron with a shared secret (no user is involved, so no JWT).
-// Postgres names the notes (public.voice_notes_to_purge); each batch's files go first, through the
-// Storage API, then their rows. A failure in between leaves rows that are found again next hour
-// (hidden from the coach meanwhile, by the same rule in RLS); the other order could leave a file
-// with no row pointing at it, which nothing would find again. Logs counts only.
+// being withdrawn, and video notes 30 days after they were sent (DECISIONS 2026-12-28). Called
+// hourly by pg_cron with a shared secret (no user is involved, so no JWT). Postgres names the notes
+// (public.voice_notes_to_purge); each batch's files go first, through the Storage API, from both
+// note buckets (each path is one note's, so a file missing from one is fine), then their rows. A
+// failure in between leaves rows that are found again next hour (hidden from the coach meanwhile,
+// by the same rule in RLS). Then the files no note names (public.note_files_orphaned: a signed
+// upload that landed after its row, or its account, went) are removed from their buckets. Logs
+// counts only.
+import { NOTE_BUCKETS, type NoteBucket } from './note_buckets.ts';
 
 export interface DueNote {
   id: number;
@@ -11,10 +15,17 @@ export interface DueNote {
   storage_path: string;
 }
 
+export interface OrphanFile {
+  bucket: NoteBucket;
+  path: string;
+}
+
 export interface PurgeDeps {
   listDue(max: number): Promise<DueNote[]>;
-  /** Removes these files (missing ones are fine); throws when Storage fails. */
-  removeFiles(paths: string[]): Promise<void>;
+  /** Up to `max` files no note names, three hours after they landed. */
+  listOrphans(max: number): Promise<OrphanFile[]>;
+  /** Removes these files from this bucket (missing ones are fine); throws when Storage fails. */
+  removeFiles(paths: string[], bucket: NoteBucket): Promise<void>;
   /** Deletes these rows; resolves to how many went. */
   deleteRows(ids: number[]): Promise<number>;
   now(): number;
@@ -26,20 +37,37 @@ export const BUDGET_MS = 20_000;
 /** A shared secret shorter than this is treated as not set. */
 export const MIN_SECRET_LENGTH = 32;
 
-/** Removes due notes batch by batch until none are left or the time budget is spent. */
-export async function purge(deps: PurgeDeps): Promise<{ removed: number; more: boolean }> {
+/**
+ * Removes due notes batch by batch until none are left or the time budget is spent, then the
+ * files no note names, likewise.
+ */
+export async function purge(deps: PurgeDeps): Promise<{ removed: number; orphans: number; more: boolean }> {
   const started = deps.now();
   let removed = 0;
+  let orphans = 0;
+  const late = () => deps.now() - started >= BUDGET_MS;
   for (;;) {
     const due = await deps.listDue(BATCH);
-    if (due.length === 0) return { removed, more: false };
-    await deps.removeFiles(due.map((n) => n.storage_path));
+    if (due.length === 0) break;
+    const paths = due.map((n) => n.storage_path);
+    for (const bucket of NOTE_BUCKETS) await deps.removeFiles(paths, bucket);
     const gone = await deps.deleteRows(due.map((n) => n.id));
     // Rows that won't go would be listed again forever: stop and let the next run try.
     if (gone === 0) throw new Error('rows not deleted');
     removed += gone;
-    if (due.length < BATCH) return { removed, more: false };
-    if (deps.now() - started >= BUDGET_MS) return { removed, more: true };
+    if (due.length < BATCH) break;
+    if (late()) return { removed, orphans, more: true };
+  }
+  for (;;) {
+    if (late()) return { removed, orphans, more: true };
+    const found = await deps.listOrphans(BATCH);
+    if (found.length === 0) return { removed, orphans, more: false };
+    for (const bucket of NOTE_BUCKETS) {
+      const paths = found.filter((f) => f.bucket === bucket).map((f) => f.path);
+      if (paths.length > 0) await deps.removeFiles(paths, bucket);
+    }
+    orphans += found.length;
+    if (found.length < BATCH) return { removed, orphans, more: false };
   }
 }
 
@@ -69,6 +97,7 @@ export async function handlePurge(
   try {
     const result = await purge(deps);
     if (result.removed > 0) console.log(`purge-voice-notes: removed ${result.removed}`);
+    if (result.orphans > 0) console.log(`purge-voice-notes: removed ${result.orphans} files no note named`);
     return reply(200, result);
   } catch (e) {
     // Only this file's own messages (a step and a status); anything else by name, since a fetch

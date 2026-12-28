@@ -110,6 +110,7 @@ Deno.test('a video note through the Storage API', async (t) => {
         client_generated_id: crypto.randomUUID(),
       });
       assertEquals(r.status, 400, JSON.stringify(r.json));
+      assertEquals([r.json?.code, r.json?.message], ['23514', "that's enough videos for now"]);
     });
 
     await t.step("the coach can't download one straight from Storage (voice-note-url signs it)", async () => {
