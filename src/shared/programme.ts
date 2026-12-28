@@ -158,6 +158,20 @@ export function nextSortOrder(list: readonly { sortOrder: number }[]): number {
   return list.reduce((max, i) => Math.max(max, i.sortOrder + 1), 0);
 }
 
+/**
+ * Where a new programme starts unless the coach says otherwise: the day after the live one ends, so
+ * the next follows on without overlapping it; the client's today when there is no live one, or when
+ * that day has already passed (a programme is never backdated).
+ */
+export function nextProgrammeStart(
+  live: Pick<ScheduleProgramme, 'endsOn'> | null | undefined,
+  clientToday: LocalDate,
+): LocalDate {
+  if (!live) return clientToday;
+  const after = addDays(live.endsOn, 1);
+  return after > clientToday ? after : clientToday;
+}
+
 /** What the programme's details form edits. */
 export type ProgrammeDraft = { title: string; startsOn: string; endsOn: string };
 export type ProgrammeField = 'title' | 'startsOn' | 'endsOn';

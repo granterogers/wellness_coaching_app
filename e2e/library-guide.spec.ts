@@ -410,6 +410,23 @@ test.describe('a practice’s guide', () => {
     expect(state.log).toEqual([]);
   });
 
+  test('a file named .mp3 that isn’t audio is turned away before anything is sent', async ({ page }) => {
+    const state = await open(page, '/coach/library/p-nidra', { rows: [base('p-nidra')] });
+    await choose(page, { name: 'notes.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('not audio\n') });
+    await expect(
+      recording(page).getByText('That file can’t be played as audio. Choose an MP3 or M4A recording.'),
+    ).toBeVisible();
+    await expect(recording(page).getByRole('status')).toHaveText('No recording.');
+    expect(state.log).toEqual([]);
+
+    // A real recording afterwards is taken, with its length.
+    await choose(page, SILENCE_PATH);
+    await expect(recording(page).getByRole('status')).toHaveText(
+      'New: silence.mp3 (0:03, under 0.1 MB). It uploads when you save.',
+    );
+    await expect(recording(page).getByRole('alert')).toHaveText('');
+  });
+
   test('in Spanish, the guide in the coach’s language', async ({ page }) => {
     await page.addInitScript(() => {
       localStorage.setItem('grw-prefs', JSON.stringify({ locale: 'es' }));

@@ -305,6 +305,24 @@ export function sameDraft(a: PracticeDraft, b: PracticeDraft): boolean {
   );
 }
 
+/** Bytes `recordingLooksLike` reads from the start of a file. */
+export const RECORDING_HEAD_BYTES = 12;
+
+/**
+ * Whether a file's first bytes are the audio its name or type says: an MP3 starts with an ID3 tag or
+ * an MPEG frame sync, an M4A has its `ftyp` box at byte 4. Catches a renamed document or picture
+ * before it is uploaded, whatever codecs the coach's browser has.
+ */
+export function recordingLooksLike(head: Uint8Array, ext: 'mp3' | 'm4a'): boolean {
+  const at = (i: number) => head[i] ?? -1;
+  if (ext === 'mp3') {
+    const id3 = at(0) === 0x49 && at(1) === 0x44 && at(2) === 0x33;
+    const sync = at(0) === 0xff && (at(1) & 0xe0) === 0xe0;
+    return id3 || sync;
+  }
+  return at(4) === 0x66 && at(5) === 0x74 && at(6) === 0x79 && at(7) === 0x70;
+}
+
 /** The practice-audio bucket's limit (the Free plan's upload limit). */
 export const RECORDING_MAX_BYTES = 52_428_800;
 

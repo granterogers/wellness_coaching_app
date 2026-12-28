@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { RestSection } from './RestSection';
+import { CoachNotFound } from '../CoachNotFound';
 import { useTranslation } from 'react-i18next';
 import { formatLocale } from '@/i18n';
 import type { TFunction } from 'i18next';
 import { Link, useParams } from 'react-router';
-import { NotFound } from '@/app/NotFound';
 import { EmptyState, ErrorState, OfflineBadge, Skeleton } from '@/ui/States';
 import { MoodGlyph } from '@/ui/Glyph';
 import { PRACTICE_TINT, type Mood } from '@/shared/practice';
@@ -77,7 +78,7 @@ export function ClientDetail() {
   }, [clientId, detail.isPending]);
   // After the heading: an address naming a part of the page opens there instead.
   useJumpTo(isClientPart(part) ? CLIENT_PARTS[part] : undefined, detail.isSuccess);
-  if (part !== undefined && !isClientPart(part)) return <NotFound />;
+  if (part !== undefined && !isClientPart(part)) return <CoachNotFound />;
 
   let body;
   if (detail.isPending)
@@ -160,6 +161,15 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
       clientTimeZone={summary.timeZone}
     />
   );
+  // Above the link's changes: the client's rest days, while coaching is open.
+  const rest = (
+    <RestSection
+      key={`rest-${clientId}`}
+      clientId={clientId}
+      name={entry.name ?? t('coach.programme.theClient')}
+      open={status === 'active' || status === 'paused'}
+    />
+  );
   // Last in the side column: changing the link is rarer than anything above it.
   const manage = (
     <ManageSection
@@ -217,6 +227,7 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
             <div className="client-side">
               {sessions}
               {notes}
+              {rest}
               {manage}
             </div>
           </div>
@@ -246,6 +257,7 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
                   data.restDays.map((r) => r.day),
                   window.to,
                   locale,
+                  !ended,
                 )}
               />
               {/* Under what they did, the points they see and the streak the coach sets for them. */}
@@ -276,6 +288,7 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
               />
               {sessions}
               {notes}
+              {rest}
               {manage}
             </div>
           </div>

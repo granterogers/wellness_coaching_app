@@ -600,3 +600,17 @@ false })` gives a client who hasn't been through it. No test or assertion change
   inline script (the saved theme, set before the first paint), so the exact directive it expects
   carries that hash, and a new line checks the hash's shape. Inline scripts are still refused otherwise
   (`e2e/headers.spec.ts`, unchanged). Nothing removed.
+
+### 2026-12-28 · coach deep-test fixes (DECISIONS 2026-12-28, coach area)
+
+- `e2e/client-detail.spec.ts`: "Each practice, last 28 days" no longer counts a practice not done yet
+  today as missed (the day is still open), so the fixture's box breathing reads `1 of 6` where it read
+  `1 of 7`. Its `openDetail` helper also answers the rest-day reads and `set_rest_allowance` (the
+  `client_settings` route answers the streak settings as before), and returns `rest`, written over
+  several lines. The private-note flag now reads "Voice or video note to hear" (it counts video notes
+  too), in two assertions. New tests appended. Nothing removed or loosened.
+- `e2e/roster.spec.ts`: the same flag text, in two assertions; two new lines pin the next session's
+  one date shape. Nothing removed.
+- `e2e/supplements-coach.spec.ts`: its `open` helper takes `onlyTodayOpen` (a supplement new today,
+  not taken yet) for a new test; with it unset the routes answer as before. Nothing removed.
+- `e2e/bookings.spec.ts`, `e2e/library-guide.spec.ts`, `e2e/programme.spec.ts`: new tests only.

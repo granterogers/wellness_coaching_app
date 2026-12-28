@@ -1,4 +1,8 @@
 {
+  "notFound": {
+    "title": "Esta página se ha perdido.",
+    "home": "Volver a tus clientes"
+  },
   "signOut": "Cerrar sesión",
   "notCoachTitle": "Esta zona es para tu coach",
   "notCoachBody": "Has entrado con una cuenta que no es la del coach. Tus prácticas están en Hoy.",
@@ -62,7 +66,7 @@
     "flagsLabel": "Necesita atención",
     "flag": {
       "consent": "Sin consentimiento de datos de salud",
-      "voice": "Nota de voz por escuchar",
+      "voice": "Nota de voz o vídeo por escuchar",
       "inactive": "Sin actividad",
       "mood": "Ánimo a la baja",
       "week": "Semana baja",
@@ -203,6 +207,10 @@
     "private": "Solo tú puedes verlas.",
     "readOnly": "El coaching ha terminado, así que son de solo lectura. Solo tú puedes verlas.",
     "newLabel": "Nota nueva",
+    "left_one": "Queda {{count}} carácter",
+    "left_other": "Quedan {{count}} caracteres",
+    "over_one": "{{count}} carácter de más sobre el límite de 4000. Acórtala para guardarla.",
+    "over_other": "{{count}} caracteres de más sobre el límite de 4000. Acórtala para guardarla.",
     "save": "Guardar nota",
     "saveFailed": "No se ha podido guardar la nota. Revisa la conexión e inténtalo de nuevo.",
     "loading": "Cargando las notas",
@@ -382,7 +390,8 @@
       "removeRecording": "Quitar la grabación",
       "recordingProblem": {
         "type": "Ese archivo no es MP3 ni M4A.",
-        "size": "Ese archivo pasa de 50 MB. Prueba a 48 kbps en mono."
+        "size": "Ese archivo pasa de 50 MB. Prueba a 48 kbps en mono.",
+        "unreadable": "Ese archivo no se puede reproducir como audio. Elige una grabación MP3 o M4A."
       },
       "listen": "Escuchar",
       "stop": "Pausar",
@@ -541,6 +550,18 @@
       "changedFrom": "Práctica cambiada desde el {{day}}: {{title}}."
     }
   },
+  "rest": {
+    "title": "Días de descanso",
+    "help": "Cuántos días a la semana puede marcar {{name}} como descanso. Un día de descanso nunca cuenta como no hecho.",
+    "label": "Días de descanso a la semana",
+    "save": "Guardar días de descanso",
+    "saved_one": "Guardado. {{name}} puede descansar {{count}} día a la semana.",
+    "saved_other": "Guardado. {{name}} puede descansar {{count}} días a la semana.",
+    "refused": "Los días de descanso solo se pueden cambiar mientras el coaching esté activo o en pausa.",
+    "failed": "No se ha podido guardar. Revisa la conexión e inténtalo de nuevo.",
+    "loading": "Cargando los días de descanso",
+    "loadFailed": "Ahora mismo no se han podido cargar los días de descanso."
+  },
   "manage": {
     "title": "Coaching",
     "paused": "Pausar el coaching",
@@ -593,7 +614,7 @@
     "database": "Base de datos",
     "databaseNote": "Todo lo que guarda la app, salvo los archivos.",
     "storage": "Archivos",
-    "storageNote": "Notas de voz.",
+    "storageNote": "Notas de voz y de vídeo, y las grabaciones de tus prácticas.",
     "emails": "Correos de invitación hoy",
     "emailsNote": "Este mes: {{used}} de {{limit}}. El límite diario vuelve a empezar a medianoche UTC.",
     "calls": "Tareas del servidor este mes",
@@ -684,6 +705,7 @@
     "save": "Guardar enlace",
     "remove": "Quitar enlace",
     "invalid": "Ese no es un enlace de Calendly. Empieza por https://calendly.com/",
+    "empty": "Pega primero tu enlace de Calendly. Empieza por https://calendly.com/",
     "taken": "Otro coach usa ese enlace.",
     "offline": "No tienes conexión. Inténtalo de nuevo cuando vuelvas a tenerla.",
     "saveFailed": "No se pudo guardar el enlace. Inténtalo de nuevo.",
@@ -746,6 +768,7 @@
       "toLibrary": "Abrir la biblioteca",
       "taken": "Lo ha tomado {{taken}} de {{due}} días esta semana",
       "takenHidden": "Oculto mientras el permiso de datos de salud esté retirado",
+      "takenNoneYet": "Aún no hay nada que contar esta semana",
       "notDue": "Aún no toca esta semana",
       "loadingName": "Cargando"
     },

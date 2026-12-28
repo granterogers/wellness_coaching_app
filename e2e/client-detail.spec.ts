@@ -242,6 +242,10 @@ interface Options {
   sessionChange?: 'refused' | 'rule';
   /** Session notes: changing, adding and deleting one are refused (RLS: coaching closed meanwhile). */
   sessionNotesRefused?: boolean;
+  /** The answer to saving the client's rest days (0: no answer at all). */
+  restStatus?: number;
+  /** How many reads of the client's rest days fail before one answers. */
+  restLoadsDown?: number;
 }
 
 /**
@@ -384,9 +388,52 @@ async function openDetail(page: Page, path = '/coach', options: Options = {}) {
     historyDown: options.historyDown ?? false,
     status: options.gameStatus ?? 204,
   };
+  // The client's weekly rest days, in the same row as their streak settings.
+  const rest = {
+    days: 2,
+    saved: [] as unknown[],
+    status: options.restStatus ?? 204,
+    loadsDown: options.restLoadsDown ?? 0,
+  };
   await page.route(
     `${BACKEND}/rest/v1/client_settings*`,
-    record(async (route) => json(200, game.settings)(route)),
+    record(async (route) => {
+      if (new URL(route.request().url()).searchParams.get('select') === 'rest_days_per_week') {
+        if (rest.loadsDown > 0) {
+          rest.loadsDown -= 1;
+          await json(500, { message: 'down' })(route);
+          return;
+        }
+        await json(200, { rest_days_per_week: rest.days })(route);
+        return;
+      }
+      await json(200, game.settings)(route);
+    }),
+  );
+  await page.route(
+    `${BACKEND}/rest/v1/rpc/set_rest_allowance`,
+    record(async (route) => {
+      const body = route.request().postDataJSON() as { client: string; days: number };
+      rest.saved.push(body);
+      const status = rest.status;
+      if (status === 0) {
+        await route.abort('failed');
+        return;
+      }
+      if (status < 300) rest.days = body.days;
+      await route.fulfill({
+        status,
+        contentType: 'application/json',
+        body:
+          status < 300
+            ? ''
+            : JSON.stringify(
+                status === 403
+                  ? { code: '42501', message: 'not allowed' }
+                  : { code: 'XX000', message: 'down' },
+              ),
+      });
+    }),
   );
   await page.route(
     `${BACKEND}/rest/v1/rpc/progress_days`,
@@ -742,7 +789,21 @@ async function openDetail(page: Page, path = '/coach', options: Options = {}) {
   const realtime = fakeRealtime();
   await page.routeWebSocket(/\/realtime\/v1\/websocket/, realtime.handler);
   await openSignedIn(page, coachSession('aal2', FACTORS), path);
-  return { attempted, asked, weeks, heard, voice, summary, realtime, game, played, notes, health, sessions };
+  return {
+    attempted,
+    asked,
+    weeks,
+    heard,
+    voice,
+    summary,
+    realtime,
+    game,
+    rest,
+    played,
+    notes,
+    health,
+    sessions,
+  };
 }
 
 test.describe('client detail', () => {
@@ -753,7 +814,7 @@ test.describe('client detail', () => {
     await page.getByRole('link', { name: 'Ana Ruiz' }).click();
     await expect(page).toHaveURL(new RegExp(`/coach/clients/${ANA}$`));
     await expect(page.getByRole('heading', { level: 1, name: 'Ana Ruiz' })).toBeFocused();
-    await expect(page.getByText('Voice note to hear', { exact: true })).toBeVisible();
+    await expect(page.getByText('Voice or video note to hear', { exact: true })).toBeVisible();
 
     // Heatmap: twelve weeks, every day said in words for a screen reader.
     const heat = page.getByRole('table', {
@@ -778,7 +839,8 @@ test.describe('client detail', () => {
     await expect(rates).toHaveCount(2);
     await expect(rates.first()).toContainText('Sun salute');
     await expect(rates.nth(1)).toContainText('Box breathing');
-    await expect(rates.nth(1)).toContainText('1 of 7');
+    // Today is still open, so today's box breathing, not done yet, isn't counted as missed.
+    await expect(rates.nth(1)).toContainText('1 of 6');
 
     // The feed: newest first, the voice note with its feeling, the note in full.
     const feed = page.getByRole('region', { name: 'What they shared' });
@@ -979,6 +1041,99 @@ test.describe('client detail', () => {
     expect(frameOverflow).toBeLessThanOrEqual(0);
     await expect(page.getByRole('region', { name: /Practice on each day/ })).toHaveCount(0);
     await noSeriousAxeViolations(page);
+  });
+
+  test('@core rest days: the coach changes how many days a week the client can rest', async ({ page }) => {
+    const { rest } = await openDetail(page, `/coach/clients/${ANA}`);
+    const section = page.getByRole('region', { name: 'Rest days' });
+    await expect(
+      section.getByText(
+        'How many days a week Ana Ruiz can mark as a rest day. A rest day never counts as missed.',
+      ),
+    ).toBeVisible();
+    const days = section.getByRole('group', { name: 'Rest days a week' });
+    await expect(days.getByRole('radio')).toHaveCount(8);
+    await expect(days.getByRole('radio', { name: '2', exact: true })).toBeChecked();
+    const save = section.getByRole('button', { name: 'Save rest days' });
+    await expect(save).toBeDisabled();
+    await days.getByText('4', { exact: true }).click();
+    await expect(save).toBeEnabled();
+    await save.click();
+    await expect(section.getByRole('status')).toHaveText('Saved. Ana Ruiz can rest 4 days a week.');
+    expect(rest.saved).toEqual([{ client: ANA, days: 4 }]);
+    await expect(days.getByRole('radio', { name: '4', exact: true })).toBeChecked();
+    await expect(save).toBeDisabled();
+    // None is a choice too.
+    await days.getByText('0', { exact: true }).click();
+    await save.click();
+    await expect(section.getByRole('status')).toHaveText('Saved. Ana Ruiz can rest 0 days a week.');
+    expect(rest.saved).toEqual([
+      { client: ANA, days: 4 },
+      { client: ANA, days: 0 },
+    ]);
+    await noSeriousAxeViolations(page);
+  });
+
+  test('rest days: a refusal and a failed save say so kindly, and keep the choice to try again', async ({
+    page,
+  }) => {
+    const { rest } = await openDetail(page, `/coach/clients/${ANA}`, { restStatus: 500 });
+    const section = page.getByRole('region', { name: 'Rest days' });
+    const days = section.getByRole('group', { name: 'Rest days a week' });
+    const save = section.getByRole('button', { name: 'Save rest days' });
+    await days.getByText('3', { exact: true }).click();
+    await save.click();
+    await expect(section.getByRole('alert')).toHaveText(
+      'That didn’t save. Check the connection and try again.',
+    );
+    await expect(days.getByRole('radio', { name: '3', exact: true })).toBeChecked();
+    rest.status = 0;
+    await save.click();
+    await expect(section.getByRole('alert')).toHaveText(
+      'That didn’t save. Check the connection and try again.',
+    );
+    rest.status = 403;
+    await save.click();
+    await expect(section.getByRole('alert')).toHaveText(
+      'Rest days can only change while coaching is active or paused.',
+    );
+    rest.status = 204;
+    await save.click();
+    await expect(section.getByRole('status')).toHaveText('Saved. Ana Ruiz can rest 3 days a week.');
+    await expect(section.getByRole('alert')).toHaveText('');
+    expect(rest.saved).toHaveLength(4);
+  });
+
+  test('rest days: a failed load offers a retry; an invite or an ended link has no section', async ({
+    page,
+  }) => {
+    const { asked } = await openDetail(page, `/coach/clients/${ANA}`, { restLoadsDown: 2 });
+    const section = page.getByRole('region', { name: 'Rest days' });
+    await expect(section.getByText('Rest days couldn’t load just now.')).toBeVisible();
+    await section.getByRole('button', { name: 'Try again' }).click();
+    await expect(section.getByRole('heading', { name: 'Rest days' })).toBeFocused();
+    await expect(section.getByRole('radio', { name: '2', exact: true })).toBeChecked();
+    for (const who of [SAM, LEO]) {
+      await page.goto(`/coach/clients/${who}`);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Private notes' })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Rest days' })).toHaveCount(0);
+    }
+    expect(asked.filter((a) => a.includes('select=rest_days_per_week') && !a.includes(ANA))).toEqual([]);
+  });
+
+  test('rest days in Spanish', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('grw-prefs', JSON.stringify({ locale: 'es' }));
+    });
+    await openDetail(page, `/coach/clients/${ANA}`);
+    const section = page.getByRole('region', { name: 'Días de descanso' });
+    const days = section.getByRole('group', { name: 'Días de descanso a la semana' });
+    await days.getByText('1', { exact: true }).click();
+    await section.getByRole('button', { name: 'Guardar días de descanso' }).click();
+    await expect(section.getByRole('status')).toHaveText(
+      'Guardado. Ana Ruiz puede descansar 1 día a la semana.',
+    );
   });
 
   test('points and streak: what the client sees, and the coach changes the streak type', async ({ page }) => {
@@ -1389,6 +1544,59 @@ test.describe('client detail', () => {
     await noSeriousAxeViolations(page);
   });
 
+  test('private notes: near the limit the room left shows; past it nothing is cut and it can’t be saved', async ({
+    page,
+  }) => {
+    const { notes } = await openDetail(page, `/coach/clients/${ANA}`);
+    const section = page.getByRole('region', { name: 'Private notes' });
+    const input = section.getByLabel('New note');
+    const save = section.getByRole('button', { name: 'Save note' });
+    await input.fill('a'.repeat(3000));
+    await expect(section.getByText(/characters? left/)).toHaveCount(0);
+    await input.fill('a'.repeat(3700));
+    await expect(section.getByText('300 characters left')).toBeVisible();
+    await input.fill('a'.repeat(4003));
+    // Kept whole, so the coach sees what would be lost.
+    await expect(input).toHaveValue('a'.repeat(4003));
+    await expect(section.getByRole('alert')).toHaveText(
+      '3 characters over the 4,000 limit. Shorten it to save.',
+    );
+    await expect(input).toHaveAttribute('aria-invalid', 'true');
+    await expect(save).toBeDisabled();
+    await input.press('Backspace');
+    await input.press('Backspace');
+    await input.press('Backspace');
+    await expect(section.getByText('0 characters left')).toBeVisible();
+    await save.click();
+    await expect(section.getByRole('listitem')).toHaveCount(2);
+    expect(notes.added.map((n) => (n.body as string).length)).toEqual([4000]);
+    await noSeriousAxeViolations(page);
+  });
+
+  test('private notes: a note written in another tab shows here at once', async ({ page, context }) => {
+    const other = await context.newPage();
+    const here = await openDetail(page, `/coach/clients/${ANA}`);
+    const there = await openDetail(other, `/coach/clients/${ANA}`);
+    const list = page.getByRole('region', { name: 'Private notes' }).getByRole('listitem');
+    await expect(list).toHaveCount(1);
+    // Both tabs read one database: what the other tab writes is there for this one's next read.
+    here.notes.rows.push({
+      id: 120,
+      client_id: ANA,
+      client_generated_id: 'n-120',
+      body: 'Written in the other tab.',
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+    const section = other.getByRole('region', { name: 'Private notes' });
+    await section.getByLabel('New note').fill('Written in the other tab.');
+    await section.getByRole('button', { name: 'Save note' }).click();
+    await expect(section.getByRole('listitem')).toHaveCount(2);
+    expect(there.notes.added).toHaveLength(1);
+    await expect(list).toHaveCount(2);
+    await expect(list.first()).toContainText('Written in the other tab.');
+  });
+
   test('private notes: a save that fails says so, keeps the text, and trying again saves it once', async ({
     page,
   }) => {
@@ -1501,7 +1709,7 @@ test.describe('client detail', () => {
     const ask = page.getByRole('region', { name: 'Worth asking about' });
     await expect(ask).toContainText('Box breathing: 1 of 6 times in the last 28 days.');
     // The voice note to hear is said once, with what needs attention.
-    await expect(page.getByText('Voice note to hear')).toBeVisible();
+    await expect(page.getByText('Voice or video note to hear')).toBeVisible();
     await expect(
       page
         .getByRole('region', { name: /^Weekly reflection, week of / })
@@ -1522,6 +1730,8 @@ test.describe('client detail', () => {
     await expect(page.getByRole('button', { name: 'Print' })).toBeHidden();
     await expect(page.getByRole('button', { name: 'Sign out' })).toBeHidden();
     await expect(page.getByRole('link', { name: 'Back to their page' })).toBeHidden();
+    await expect(page.getByRole('navigation', { name: 'Coach', exact: true })).toBeHidden();
+    await expect(page.locator('.coach-bar .logo')).toBeVisible();
     await expect(fortnight).toBeVisible();
     expect(attempted).toEqual([]);
     // Dark on screen still prints as ink on paper.
@@ -2431,6 +2641,21 @@ test.describe('client detail: each part has its own address', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Ana Ruiz' })).toBeFocused();
     await page.goto(`/coach/clients/${ANA}/nowhere`);
     await expect(page.getByRole('heading', { level: 1, name: 'This page has wandered off.' })).toBeVisible();
+  });
+
+  test('an unknown address in the coach area leads back to the clients, focus on its heading', async ({
+    page,
+  }) => {
+    await openDetail(page, `/coach/clients/${ANA}`);
+    for (const path of [`/coach/clients/${ANA}/nowhere`, '/coach/nowhere']) {
+      await page.goto(path);
+      const heading = page.getByRole('heading', { level: 1, name: 'This page has wandered off.' });
+      await expect(heading, path).toBeFocused();
+      await expect(page.getByRole('link', { name: 'Back to today' }), path).toHaveCount(0);
+    }
+    await page.getByRole('link', { name: 'Back to your clients' }).click();
+    await expect(page).toHaveURL(/\/coach$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Clients' })).toBeFocused();
   });
 
   test('without health-data consent, an address for a hidden part opens the page as usual', async ({

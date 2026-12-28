@@ -114,12 +114,17 @@ export interface PracticeRate {
   percent: number | null;
 }
 
-/** Completion per practice over the last 28 days, most-due first, then by title. */
+/**
+ * Completion per practice over the last 28 days, most-due first, then by title. While the last day
+ * is still open (`open`: the client's today, not an ended link's last day), a practice not done yet
+ * isn't counted as due that day: it isn't missed until the day is over. Done or partly done, it counts.
+ */
 export function practiceRates(
   items: readonly WeekItem[],
   restDays: readonly LocalDate[],
   today: LocalDate,
   language: string,
+  open = true,
 ): PracticeRate[] {
   const es = language.startsWith('es');
   const from = addDays(today, -(RATE_DAYS - 1));
@@ -127,6 +132,7 @@ export function practiceRates(
   const rates = new Map<string, PracticeRate>();
   for (const item of items) {
     if (item.day < from || item.day > today || item.rest_day || rests.has(item.day)) continue;
+    if (open && item.day === today && item.status === null) continue;
     let r = rates.get(item.practice_id);
     if (!r) {
       r = {

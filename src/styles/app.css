@@ -2152,6 +2152,28 @@
   .client-points-alert:empty {
     position: absolute;
   }
+  /* The client's rest days: one choice and its save, set like the streak settings. */
+  .client-rest-form {
+    display: grid;
+    gap: var(--space-4);
+    margin-block-start: var(--space-2);
+    max-inline-size: var(--measure);
+  }
+  .client-rest-fields {
+    display: grid;
+    min-inline-size: 0;
+    border: 0;
+    padding: 0;
+    margin: 0;
+  }
+  /* Eight numbers: on a narrow screen they wrap rather than push the page sideways. */
+  .client-rest .segmented {
+    flex-wrap: wrap;
+  }
+  .client-rest .btn {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
   .client-points-error {
     display: flex;
     flex-wrap: wrap;
@@ -5501,7 +5523,9 @@
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
+  /* The brand stays at the top of the page; the app's own links and buttons don't go on paper. */
   .coach-bar .btn,
+  .coach-nav,
   .brief-actions,
   .client-brief-link {
     display: none;
@@ -5510,7 +5534,8 @@
     padding: 0 0 var(--space-4);
   }
   .roster-flag::before,
-  .client-health-changed dt::before {
+  .client-health-changed dt::before,
+  .coach-bar .logo {
     print-color-adjust: exact;
   }
   .client-health-answers > div {

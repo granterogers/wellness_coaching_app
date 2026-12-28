@@ -779,6 +779,15 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       (its own consent, preview with Switch camera, 30 s with the seconds left), the coach's inline
       player with "Kept until", and Download my data. `e2e/video.spec.ts`; rls-auditor, reviewer and
       design-critic run, findings fixed.
+- [x] Coach deep-test fixes (2026-12-28; DECISIONS 2026-12-28, coach area fixes):
+  - Library: a recording must be audio (first bytes and a readable length) before it is taken; saving waits while it is checked.
+  - Client page: "Each practice, last 28 days" no longer counts today as missed while the day is open.
+  - Client page: private notes refetch across tabs (BroadcastChannel), on focus and on pulses.
+  - Client page: a note shows the room left near 4,000 characters, and past it says so instead of cutting.
+  - Client page: a "Rest days" section sets the weekly allowance through `set_rest_allowance`.
+  - Programme: a new draft starts the day after the live programme ends.
+  - Brief: printing hides the coach's links. Coach not-found leads back to the clients, heading focused.
+  - Roster and sessions: one date shape. Copy for the voice-or-video flag, storage, "0 of 0", "Every day", an empty Calendly field.
 - [ ] Coach's feedback on film v2 (2026-12-25), still to do: clearer practice-card buttons (offer
       options), practices that contain the exercise (illustrations, timers, audio such as Yoga Nidra,
       benefits with research links), a library of the coach's techniques, and film v3 (done:

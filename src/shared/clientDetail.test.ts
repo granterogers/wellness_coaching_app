@@ -188,6 +188,36 @@ describe('practiceRates', () => {
     const rates = practiceRates([item(TODAY), item(addDays(TODAY, -1))], [TODAY], TODAY, 'en');
     expect(rates[0]?.due).toBe(1);
   });
+
+  it('today, still open, counts a practice only once it is done or partly done', () => {
+    const items = [
+      item(addDays(TODAY, -1), { status: 'done' }),
+      item(TODAY),
+      item(TODAY, { practice_id: 'p2', item_id: 'i2', title_en: 'Breath', status: 'done' }),
+      item(TODAY, { practice_id: 'p3', item_id: 'i3', title_en: 'Walk', status: 'partial' }),
+    ];
+    const rates = practiceRates(items, [], TODAY, 'en');
+    expect(rates.map((r) => [r.practiceId, r.done, r.partial, r.due, r.percent])).toEqual([
+      ['p2', 1, 0, 1, 100],
+      ['p1', 1, 0, 1, 100],
+      ['p3', 0, 1, 1, 100],
+    ]);
+  });
+
+  it('nothing due yet today but an open practice: no figure for it', () => {
+    expect(practiceRates([item(TODAY)], [], TODAY, 'en')).toEqual([]);
+  });
+
+  it("an ended link's last day is over, so a practice not done that day is due", () => {
+    const rates = practiceRates(
+      [item(TODAY), item(addDays(TODAY, -1), { status: 'done' })],
+      [],
+      TODAY,
+      'en',
+      false,
+    );
+    expect(rates[0]).toMatchObject({ due: 2, done: 1, percent: 50 });
+  });
 });
 
 describe('programmeMarks', () => {

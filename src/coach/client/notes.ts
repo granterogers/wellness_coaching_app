@@ -11,6 +11,11 @@ export interface CoachNote {
 }
 
 export const NOTE_MAX = 4000;
+/** From how many characters the note shows how many are left. */
+export const NOTE_COUNT_FROM = 3600;
+
+/** A note's length as the database counts it (characters, not UTF-16 units), once trimmed. */
+export const noteLength = (text: string) => Array.from(text.trim()).length;
 
 class NotesFailed extends Error {
   constructor(what: string) {
@@ -19,9 +24,24 @@ class NotesFailed extends Error {
   }
 }
 
-// Off the ['coach'] key: the roster's pulses refresh everything under it, and notes change only
-// when the coach writes one here.
-const notesKey = (clientId: string) => ['coach-notes', clientId] as const;
+// Under the ['coach'] key, so the roster's pulses refresh them with the rest of the client's page.
+const notesKey = (clientId: string) => ['coach', 'notes', clientId] as const;
+
+// The coach may have the client open in two tabs (or windows side by side): a note written or
+// deleted in one is fetched again in the others at once. Coming back to a tab fetches them too
+// (staleTime 0, so the focus refetch always runs).
+const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('grw-coach-notes');
+(channel as { unref?: () => void } | null)?.unref?.(); // Node (tests) only: don't hold the process
+if (channel)
+  channel.onmessage = (event: MessageEvent) => {
+    if (typeof event.data === 'string')
+      void queryClient.invalidateQueries({ queryKey: notesKey(event.data) });
+  };
+
+function changed(clientId: string) {
+  channel?.postMessage(clientId);
+  return queryClient.invalidateQueries({ queryKey: notesKey(clientId) });
+}
 
 export function useCoachNotes(clientId: string) {
   return useQuery({
@@ -47,6 +67,7 @@ export function useCoachNotes(clientId: string) {
       }));
     },
     networkMode: 'online',
+    staleTime: 0,
   });
 }
 
@@ -73,7 +94,7 @@ export function useAddNote(clientId: string) {
       });
       if (error && error.code !== '23505') throw new NotesFailed('save');
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: notesKey(clientId) }),
+    onSettled: () => changed(clientId),
   });
 }
 
@@ -86,6 +107,6 @@ export function useDeleteNote(clientId: string) {
       // RLS hides what can't be deleted (an ended link's), so nothing deleted is a refusal too.
       if (error || count === 0) throw new NotesFailed('delete');
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: notesKey(clientId) }),
+    onSettled: () => changed(clientId),
   });
 }

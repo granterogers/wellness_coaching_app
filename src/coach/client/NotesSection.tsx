@@ -4,7 +4,15 @@ import { formatLocale } from '@/i18n';
 import type { LinkStatus } from '@/shared/flags';
 import { Button } from '@/ui/Button';
 import { Skeleton } from '@/ui/States';
-import { NOTE_MAX, useAddNote, useCoachNotes, useDeleteNote, type CoachNote } from './notes';
+import {
+  NOTE_COUNT_FROM,
+  NOTE_MAX,
+  noteLength,
+  useAddNote,
+  useCoachNotes,
+  useDeleteNote,
+  type CoachNote,
+} from './notes';
 
 /**
  * The coach's private notes about a client (brief §10): only the coach sees them, never the client.
@@ -23,6 +31,7 @@ export function NotesSection({
   const { t } = useTranslation();
   const titleId = useId();
   const textId = useId();
+  const countId = useId();
   const open = status === 'invited' || status === 'active' || status === 'paused';
   const notes = useCoachNotes(clientId);
   const add = useAddNote(clientId);
@@ -32,6 +41,11 @@ export function NotesSection({
   const input = useRef<HTMLTextAreaElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const trimmed = text.trim();
+  // Nothing is cut: near the limit the note says how much room is left, and past it, by how much
+  // it is over, and it can't be saved until it is shorter.
+  const length = noteLength(text);
+  const over = length > NOTE_MAX;
+  const counting = length >= NOTE_COUNT_FROM;
   return (
     <section className="client-section client-notes" aria-labelledby={titleId}>
       <h2 id={titleId} ref={heading} tabIndex={-1} className="client-label">
@@ -43,7 +57,7 @@ export function NotesSection({
           className="client-notes-form"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!trimmed) return;
+            if (!trimmed || over) return;
             add.mutate(
               { body: trimmed, programmeId, writeId },
               {
@@ -67,8 +81,9 @@ export function NotesSection({
             ref={input}
             className="field-input client-notes-input"
             rows={3}
-            maxLength={NOTE_MAX}
             value={text}
+            aria-invalid={over ? true : undefined}
+            aria-describedby={counting ? countId : undefined}
             readOnly={add.isPending}
             onChange={(e) => {
               setText(e.target.value);
@@ -76,8 +91,18 @@ export function NotesSection({
               add.reset();
             }}
           />
+          {counting &&
+            (over ? (
+              <p id={countId} className="field-error" role="alert">
+                {t('coach.notes.over', { count: length - NOTE_MAX })}
+              </p>
+            ) : (
+              <p id={countId} className="field-hint">
+                {t('coach.notes.left', { count: NOTE_MAX - length })}
+              </p>
+            ))}
           <div className="client-notes-actions">
-            <Button type="submit" variant="secondary" loading={add.isPending} disabled={!trimmed}>
+            <Button type="submit" variant="secondary" loading={add.isPending} disabled={!trimmed || over}>
               {t('coach.notes.save')}
             </Button>
             {add.isError && (
