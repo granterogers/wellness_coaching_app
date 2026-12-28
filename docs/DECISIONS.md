@@ -2208,28 +2208,41 @@ coach may change that.
 
 The coach asked that a client can send a short video, to show a doubt or where something hurts, as
 they send a voice note. A video note is a row of `voice_notes` with a video type (`video/mp4` or
-`video/webm`, an `.mp4` or `.webm` file) in the same private `voice-notes` bucket and folder. So
-account deletion, Download my data, retention, the roster's unheard count, "heard" and the
-`voice-note-url` signer cover it as they stand; what differs is below.
+`video/webm`, an `.mp4` or `.webm` file), so "heard", the roster's unheard count, Download my data
+and the coach's list of notes cover it as they stand. What differs is below.
 
+- **Its own bucket.** The file goes in a private `video-notes` bucket (3 MiB a file, `video/mp4` and
+  `video/webm` only), in the client's own folder; `voice-notes` stays 2 MiB and audio only. Storage
+  enforces a bucket's size and type on every way in (a plain upload, a signed upload URL, resumable
+  uploads), where a policy can only check what the client says about the file; so neither kind can
+  pass for the other, or for something bigger. A video file goes only under the client's own video
+  row, unheard, within an hour of the row. voice-note-url asks `note_file_to_play` (bucket and file,
+  under the same rules as `voice_note_to_play`, which stays for the deploy) and signs in that bucket.
+  Deleting an account (the app and the retention job) empties both folders before the account goes.
 - **Its own consent** (`video_notes`, a new consent kind). A face, a room or a body is more than a
   voice, so agreeing to voice notes doesn't cover video, and withdrawing one leaves the other. The
-  coach hears a video only with health-data and video-note consent, within the link's window, at
+  coach sees a video only with health-data and video-note consent, within the link's window, at
   AAL2, and none recorded before the latest withdrawal of video consent; an ended link's coach reads
   the video-note consent events as they read the other two. The consent version stays 2026-12:
   nothing anyone agreed to changes, and video consent is asked for on its own before the first video.
-- **Short and small.** At most 30 seconds and 3 MiB a file (the recorder asks for about 600 kbps at
-  480p, so 30 seconds is about 2.3 MB); the bucket's limit rises from 2 MiB to 3 MiB, and the upload
-  policy still holds a voice note to 2 MiB and audio, a video to 3 MiB and video, by the row's type.
-- **Few.** Three a day and ten in any 30 days per client (voice notes keep 20 a day, counted apart).
+- **On its own.** A video is never tied to a feeling (a constraint), so its purge can't take a
+  feeling's note, or its points, with it.
+- **Short and few.** At most 30 seconds (the recorder asks for about 600 kbps at 480p, so 30 seconds
+  is about 2.3 MB). Three kept from a day and ten from any 30 days per client, counted on the rows
+  still there (a client who deletes one may send another); voice notes keep 20 a day, counted apart.
   With the purge below, the most one client can hold is about 30 MB.
-- **Kept 30 days.** The hourly purge (`voice_notes_to_purge`) removes a video 30 days after it was
-  sent: it is for a question now, not a record. The coach watches it, answers, and the answer lives
-  in the session or a note.
-- **Not backed up.** The weekly voice-note backup leaves videos out (it skips files Storage lists as
-  `video/*`): they are short-lived, and the backups' egress would be most of a month's free 5 GB.
+- **Kept 30 days.** 30 days after it was sent a video leaves the coach's sight and can't be played
+  (`app.note_expired`), and the hourly purge (`voice_notes_to_purge`) removes it: it is for a
+  question now, not a record. The coach watches it, answers, and the answer lives in the session or
+  a note.
+- **Not backed up.** The weekly backup copies the `voice-notes` bucket only, so videos stay out with
+  no change to it: they are short-lived, and copying them each week would cost about 230 to 300 MB of
+  egress a week (1 to 1.3 GB a month) with ten clients at the cap. After a restore their rows stay,
+  with no file, until the purge (RESTORE.md).
 
-**Free plan.** Supabase Free gives 1 GB of storage and 5 GB of egress a month. Ten clients each at the
-cap (ten videos in 30 days, 2.3 MB each) hold 230 MB and, watched once by the coach, cost 230 MB of
-egress a month; Download my data adds each client's own. That fits beside the practice recordings
-(DECISIONS 2026-12-26). The usage panel already shows storage and egress.
+**Free plan.** Supabase Free gives 1 GB of storage and 5 GB of egress a month, shared by every bucket.
+Ten clients each at the cap (ten videos in 30 days, 2.3 MB each) hold 230 MB and, watched once by the
+coach, cost 230 MB of egress a month; Download my data adds each client's own. That fits beside the
+voice notes and the practice recordings (DECISIONS 2026-12-26). If storage across the buckets nears
+800 MB, shorten the 30 days or lower the caps first; the 120 MB trigger of 2026-12-22 is about the
+voice-notes bucket and its backup. The usage panel already shows storage and egress.

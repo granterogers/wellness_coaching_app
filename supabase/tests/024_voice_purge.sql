@@ -46,10 +46,10 @@ select is((select min(id) from public.voice_notes_to_purge(1)),
   'oldest first');
 select is((select count(*) from public.voice_notes_to_purge(0)), 1::bigint, 'max_rows below 1 counts as 1');
 select is((select count(*) from public.voice_notes_to_purge(null)), 3::bigint, 'no max_rows: the default batch');
-select ok(app.voice_note_withdrawn('00000000-0000-4000-8000-0000000024a1', now())
-      and not app.voice_note_withdrawn('00000000-0000-4000-8000-0000000024a1', now() + interval '1 microsecond'),
+select ok(app.note_withdrawn('00000000-0000-4000-8000-0000000024a1', now(), 'voice_notes')
+      and not app.note_withdrawn('00000000-0000-4000-8000-0000000024a1', now() + interval '1 microsecond', 'voice_notes'),
   'a note recorded at the very moment of the withdrawal is due; one just after is not');
-select ok(not app.voice_note_withdrawn('00000000-0000-4000-8000-0000000024b2', now() - interval '1 year'),
+select ok(not app.note_withdrawn('00000000-0000-4000-8000-0000000024b2', now() - interval '1 year', 'voice_notes'),
   'nothing is due for a client who never withdrew');
 
 -- Who may ask.
@@ -58,15 +58,15 @@ select ok(has_function_privilege('service_role', 'public.voice_notes_to_purge(in
 select ok(not has_function_privilege('authenticated', 'public.voice_notes_to_purge(integer)', 'execute')
       and not has_function_privilege('anon', 'public.voice_notes_to_purge(integer)', 'execute'),
   'signed-in and anonymous callers may not');
-select ok(not has_function_privilege('anon', 'app.voice_note_withdrawn(uuid, timestamptz)', 'execute')
-      and not has_function_privilege('authenticated', 'app.voice_note_withdrawn(uuid, timestamptz)', 'execute'),
+select ok(not has_function_privilege('anon', 'app.note_withdrawn(uuid, timestamptz, text)', 'execute')
+      and not has_function_privilege('authenticated', 'app.note_withdrawn(uuid, timestamptz, text)', 'execute'),
   'callers may not use the withdrawal rule directly');
 set local role authenticated;
 select set_config('request.jwt.claims',
   json_build_object('sub', '00000000-0000-4000-8000-0000000024b2', 'role', 'authenticated')::text, true);
-select throws_ok($$ select app.voice_note_withdrawn('00000000-0000-4000-8000-0000000024a1', now()) $$,
+select throws_ok($$ select app.note_withdrawn('00000000-0000-4000-8000-0000000024a1', now(), 'voice_notes') $$,
   '42501', null, 'client B can''t probe when client A withdrew voice notes');
-select ok(not app.coach_hears_voice_note('00000000-0000-4000-8000-0000000024a1', now() + interval '1 minute'),
+select ok(not app.coach_hears_note('00000000-0000-4000-8000-0000000024a1', now() + interval '1 minute', 'audio/mp4'),
   'nor learn anything through the coach''s helper (B coaches nobody)');
 reset role;
 select ok(not (select prosecdef from pg_proc where oid = 'app.call_purge_voice_notes()'::regprocedure),

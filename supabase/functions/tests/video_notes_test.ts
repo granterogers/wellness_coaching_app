@@ -1,8 +1,9 @@
 // Integration: a video note through the real Storage API (DECISIONS 2026-12-28), against the local
 // stack (seeded). Needs `supabase start` and `supabase db reset`. Checks what only the real Storage
-// decides: that the bucket takes a video up to 3 MiB and no more, sent with the bare container
-// type as the app sends every recording (the row keeps the codecs the recorder reported), that the row's kind decides the file's, and that the coach still reads
-// no file straight from Storage.
+// decides: that the video-notes bucket takes a video up to 3 MiB and no more and voice-notes takes
+// none, sent with the bare container type as the app sends every recording (the row keeps the codecs
+// the recorder reported); that the row's kind decides the file's; and that the coach still reads no
+// file straight from Storage.
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 import { jwt } from './_auth.ts';
 
@@ -49,8 +50,8 @@ async function row(token: string, path: string, mime: string) {
   assertEquals(r.status, 201, JSON.stringify(r.json));
 }
 
-const upload = (token: string, path: string, type: string, size: number) =>
-  fetch(`${API}/storage/v1/object/voice-notes/${path}`, {
+const upload = (token: string, path: string, type: string, size: number, bucket = 'video-notes') =>
+  fetch(`${API}/storage/v1/object/${bucket}/${path}`, {
     method: 'POST',
     headers: headers(token, { 'content-type': type }),
     body: new Uint8Array(size).fill(7),
@@ -75,6 +76,12 @@ Deno.test('a video note through the Storage API', async (t) => {
     await t.step('a WebM video, as Chrome and Android record it, goes up', async () => {
       const res = await upload(client, webm, 'video/webm', 64 * 1024);
       assertEquals(res.status, 200, await res.text());
+    });
+
+    await t.step("a video can't go into the voice-notes bucket", async () => {
+      const res = await upload(client, mp4, 'video/mp4', 1024, 'voice-notes');
+      await res.body?.cancel();
+      assert(res.status >= 400 && res.status < 500, `status ${res.status}`);
     });
 
     await t.step('audio is refused under a video note', async () => {
@@ -106,7 +113,7 @@ Deno.test('a video note through the Storage API', async (t) => {
     });
 
     await t.step("the coach can't download one straight from Storage (voice-note-url signs it)", async () => {
-      const res = await fetch(`${API}/storage/v1/object/authenticated/voice-notes/${mp4}`, {
+      const res = await fetch(`${API}/storage/v1/object/authenticated/video-notes/${mp4}`, {
         headers: headers(coach),
       });
       await res.body?.cancel();
@@ -114,7 +121,7 @@ Deno.test('a video note through the Storage API', async (t) => {
     });
   } finally {
     for (const path of paths) {
-      const res = await fetch(`${API}/storage/v1/object/voice-notes/${path}`, {
+      const res = await fetch(`${API}/storage/v1/object/video-notes/${path}`, {
         method: 'DELETE',
         headers: headers(client),
       });

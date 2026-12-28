@@ -551,13 +551,19 @@ false })` gives a client who hasn't been through it. No test or assertion change
   generates, so each draft is whole) and `e2e/library.spec.ts` (the exact insert body gains the
   guide's empty columns). Same assertions, nothing removed or loosened; new tests in
   `src/shared/library.test.ts` ("the guide", `recordingFile`) and `e2e/library-guide.spec.ts`.
-- 2026-12-28 · Video notes (DECISIONS 2026-12-28) share the voice-notes bucket, so its limits change:
-  `supabase/tests/019_logging.sql` ("the voice-notes bucket is private, capped, …") now expects 3 MiB
-  and the two video types beside the two audio ones. The bucket is still private and unversioned, and
-  the upload policy still holds a voice note to 2 MiB and audio (checked in
-  `supabase/tests/060_video_notes.sql`). `supabase/tests/030_rls_fuzz.sql` gains a video note per
-  client with an open link, a forged one, and the oracle's consent by the note's type (voice or
-  video); nothing removed or loosened. New tests in `060_video_notes.sql`,
-  `supabase/functions/tests/video_notes_test.ts`, `supabase/functions/_shared/voice_note_url_test.ts`
-  (a new test; the file gains it) and
-  `scripts/backup/voice-notes.test.ts`.
+- 2026-12-28 · Video notes (DECISIONS 2026-12-28): `voice_notes` rows with a video type, their files in
+  their own `video-notes` bucket. `supabase/tests/019_logging.sql`: the storage policy list gains the
+  three video-note policies (the voice-notes bucket test is unchanged). `supabase/tests/024_voice_purge.sql`:
+  the voice-only helpers became helpers by kind, so its calls name the kind
+  (`app.note_withdrawn(…, 'voice_notes')`, `app.coach_hears_note(…, 'audio/mp4')`); same checks.
+  `supabase/tests/030_rls_fuzz.sql` gains a video note per client with an open link (inserted before
+  the voice notes, so the write RPCs still aim at a voice note), two more (Nuno's, Ana's expired one),
+  video consent rows, a forged video note, the oracle's consent by the note's type and the 30 days,
+  `note_file_to_play` (exact bucket and file per actor) and the new bucket in its list.
+  `supabase/functions/_shared/delete_account_test.ts`: the fake listing in the time-limit test passes
+  the bucket on. Nothing removed or loosened. New tests in `supabase/tests/060_video_notes.sql`,
+  `supabase/functions/tests/video_notes_test.ts`, and new tests appended to
+  `supabase/functions/_shared/voice_note_url_test.ts`, `supabase/functions/_shared/delete_account_test.ts`,
+  `supabase/functions/_shared/retention_test.ts`, `supabase/functions/tests/voice_note_url_test.ts`
+  and `supabase/functions/tests/delete_account_test.ts` (two steps: a video note, then its folder
+  emptied).

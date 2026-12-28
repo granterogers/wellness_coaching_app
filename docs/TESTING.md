@@ -110,14 +110,20 @@ open and with consent.
 - Lists are checked against the database (every `public` relation and RPC the API roles can reach,
   every storage bucket), so a new one fails the test until it is fuzzed or listed.
 
-Video notes (DECISIONS 2026-12-28) are `voice_notes` rows and files with a video type: the fuzz adds
-one (row and file) for each client with an open link, only one client agrees to video notes, and the
-oracle lets the coach read a note by the consent its type needs (voice or video), lets a client write
-one only with that consent, and lets an ended link's coach read the video-note consent events.
-`060_video_notes.sql` covers their own rules: shapes, consent per kind, the daily and 30-day caps, the
-upload's size and type by the row's kind, the coach's reads, heard and play, withdrawal, and the purge
-at 30 days; `supabase/functions/tests/video_notes_test.ts` checks the bucket's limits through the real
-Storage API.
+Video notes (DECISIONS 2026-12-28) are `voice_notes` rows with a video type, their files in the
+`video-notes` bucket: the fuzz adds one (row and file) for each client with an open link (before the
+voice notes, so the write RPCs still aim at a voice note), one from the day before Nuno's coaching
+ended and one from C2's time with Ana (long expired); Other, Ana, Nuno and Priya (no health-data
+consent) agree to video notes. The oracle lets the coach read a note by the consent its type needs
+(voice or video) and a video only for 30 days, and lets a client write one only with that consent;
+`note_file_to_play` is tried by every actor on every note and must name the note's bucket and file
+exactly to the coaches who may read it. `060_video_notes.sql` covers their own rules: shapes, a video
+never tied to a feeling, consent per kind, the caps, the two buckets (each file only in its kind's
+bucket, at its size), the row kept while its file is, the coach's reads, heard and play, an ended
+link's window, expiry, withdrawal and agreeing again, the roster's pulse, and the purge;
+`supabase/functions/tests/video_notes_test.ts` and `voice_note_url_test.ts` check the bucket and the
+signed URL through the real Storage API, and `delete_account_test.ts` that the video files go with the
+account.
 
 Practice recordings (DECISIONS 2026-12-26) are files in the `practice-audio` bucket, in each
 coach's folder: the fuzz adds one on a practice each coach's programmes use and one no practice

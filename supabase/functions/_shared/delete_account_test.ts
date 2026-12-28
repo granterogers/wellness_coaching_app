@@ -193,13 +193,47 @@ Deno.test('a sweep that runs out of time stops before the next step, so the app 
   let clock = 0;
   const { deps, calls } = fakes({ files: [`${ME}/a.webm`, `${ME}/b.webm`, `${ME}/c.webm`] });
   const list = deps.listFiles;
-  deps.listFiles = (id) => {
+  deps.listFiles = (id, bucket) => {
     clock += BUDGET_MS + 1; // the first listing takes longer than the whole budget
-    return list(id);
+    return list(id, bucket);
   };
   deps.now = () => clock;
   const res = await handleDeleteAccount(request(), deps);
   assertEquals([res.status, await res.json()], [500, { error: 'try_again' }]);
   assertEquals([calls.list, calls.removed.length, calls.deleted.length], [1, 0, 0]);
   assertEquals(calls.logs, ['delete-account: out of time']);
+});
+
+Deno.test('video-note files go too, from their own bucket, before the account', async () => {
+  const buckets = new Map<string, Set<string>>([
+    ['voice-notes', new Set([`${ME}/a.m4a`])],
+    ['video-notes', new Set([`${ME}/b.mp4`, `${ME}/c.webm`, `${ME}/d.mp4`])],
+  ]);
+  const removed: [string, string[]][] = [];
+  const { deps, calls } = fakes();
+  deps.listFiles = (id, bucket) =>
+    Promise.resolve([...(buckets.get(bucket) ?? [])].filter((p) => p.startsWith(`${id}/`)).slice(0, 2));
+  deps.removeFiles = (paths, bucket) => {
+    removed.push([bucket, paths]);
+    for (const p of paths) buckets.get(bucket)?.delete(p);
+    return Promise.resolve();
+  };
+  const res = await handleDeleteAccount(request(), deps);
+  assertEquals(res.status, 200);
+  assertEquals(removed, [
+    ['voice-notes', [`${ME}/a.m4a`]],
+    ['video-notes', [`${ME}/b.mp4`, `${ME}/c.webm`]],
+    ['video-notes', [`${ME}/d.mp4`]],
+  ]);
+  assertEquals(calls.deleted, [ME]);
+});
+
+Deno.test('a video bucket that fails keeps the account', async () => {
+  const { deps, calls } = fakes({ files: [`${ME}/a.m4a`] });
+  const list = deps.listFiles;
+  deps.listFiles = (id, bucket) =>
+    bucket === 'video-notes' ? Promise.reject(new TypeError('network')) : list(id, bucket);
+  const res = await handleDeleteAccount(request(), deps);
+  assertEquals([res.status, await res.json()], [500, { error: 'try_again' }]);
+  assertEquals(calls.deleted, []);
 });

@@ -5,12 +5,13 @@
 // is confirmed (public.retention_reminder_sent), and only a confirmed one starts the 30 days; one
 // that fails gives its claim back, and one never confirmed is claimed again the next day. For each
 // account, Postgres is asked again whether it may go (an invite since the claim keeps its files),
-// then the voice-note files go, through the Storage API, then Postgres deletes the account
-// (public.retention_delete), checking again under a lock. Logs counts only: never a name, address
-// or id.
+// then the voice- and video-note files go (two buckets), through the Storage API, then Postgres
+// deletes the account (public.retention_delete), checking again under a lock. Logs counts only:
+// never a name, address or id.
 import { COLOURS, escapeHtml, firstName } from './invite_email.ts';
 import type { OutgoingEmail } from './invite.ts';
 import { MIN_SECRET_LENGTH, secretMatches } from './purge_voice_notes.ts';
+import { NOTE_BUCKETS, type NoteBucket } from './note_buckets.ts';
 
 export type Locale = 'en' | 'es';
 
@@ -35,9 +36,9 @@ export interface RetentionDeps {
   reminderFailed(userId: string, dueOn: string): Promise<void>;
   /** Whether the account may still go (asked before its files are removed). */
   mayDelete(userId: string): Promise<boolean>;
-  /** The account's voice-note files (paths in the bucket), at most a page. */
-  listFiles(userId: string): Promise<string[]>;
-  removeFiles(paths: string[]): Promise<void>;
+  /** The account's files in this bucket (voice or video notes), at most a page. */
+  listFiles(userId: string, bucket: NoteBucket): Promise<string[]>;
+  removeFiles(paths: string[], bucket: NoteBucket): Promise<void>;
   /** Postgres deletes the account if it may still go; false otherwise. */
   deleteAccount(userId: string): Promise<boolean>;
   now(): number;
@@ -233,13 +234,15 @@ export async function runRetention(deps: RetentionDeps, appUrl: string): Promise
         result.kept++;
         continue;
       }
-      let pages = 0;
-      for (;;) {
-        const files = await deps.listFiles(id);
-        if (files.length === 0) break;
-        // Within the run's time too: what's left waits for tomorrow.
-        if (++pages > MAX_FILE_PAGES || late()) throw new Error('too many files');
-        await deps.removeFiles(files);
+      for (const bucket of NOTE_BUCKETS) {
+        let pages = 0;
+        for (;;) {
+          const files = await deps.listFiles(id, bucket);
+          if (files.length === 0) break;
+          // Within the run's time too: what's left waits for tomorrow.
+          if (++pages > MAX_FILE_PAGES || late()) throw new Error('too many files');
+          await deps.removeFiles(files, bucket);
+        }
       }
       if (await deps.deleteAccount(id)) result.deleted++;
       else result.kept++;

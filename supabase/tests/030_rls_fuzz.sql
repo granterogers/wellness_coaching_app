@@ -21,7 +21,7 @@
 -- refusal is the database saying no, not a broken query. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(33);
+select plan(34);
 
 select setseed(0.20261216);
 -- Storage blocks deletes from SQL unless the Storage API's flag is set: set it, so storage deletes
@@ -58,8 +58,12 @@ insert into public.consents (user_id, kind, granted, policy_version) values
   ('00000000-0000-4000-8000-0000000030b0', 'voice_notes', true, '2026-12'),
   ('00000000-0000-4000-8000-0000000030a2', 'health_data', true, '2026-12'),
   ('00000000-0000-4000-8000-0000000030a2', 'voice_notes', true, '2026-12'),
-  -- Video notes (060): only Other agrees to them, so every other client's video stays hidden.
+  -- Video notes (060): Other, Ana (with a video from C2's time, long expired), Nuno (one from before
+  -- his coaching ended) and Priya (no health-data consent) agree to them; no one else does.
   ('00000000-0000-4000-8000-0000000030a2', 'video_notes', true, '2026-12'),
+  ('11111111-1111-4111-8111-000000000101', 'video_notes', true, '2026-12'),
+  ('11111111-1111-4111-8111-000000000104', 'video_notes', true, '2026-12'),
+  ('11111111-1111-4111-8111-000000000105', 'video_notes', true, '2026-12'),
   -- Priya withdraws health-data consent: her health data leaves the coach's view.
   ('11111111-1111-4111-8111-000000000104', 'health_data', false, '2026-12');
 -- Consent comes before anything recorded: date these grants a year and a half back.
@@ -207,18 +211,25 @@ insert into public.coach_health_reviews (coach_id, client_id) values
   ('11111111-1111-4111-8111-000000000001', '11111111-1111-4111-8111-000000000101'),
   ('11111111-1111-4111-8111-000000000001', '11111111-1111-4111-8111-000000000102'),
   ('00000000-0000-4000-8000-0000000030c2', '00000000-0000-4000-8000-0000000030a2');
-insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type, client_generated_id)
-select c.client_id, c.client_id || '/' || gen_random_uuid() || '.m4a', 5, 'audio/mp4', gen_random_uuid()
-  from public.coach_clients c
- where c.status in ('active', 'paused') and c.client_id <> '00000000-0000-4000-8000-0000000030b0';
--- And a video note (row and file) for each of them too (DECISIONS 2026-12-28).
+-- A video note (row and file in video-notes; DECISIONS 2026-12-28) for each of them too, made first
+-- so each client's latest note, which the write RPCs aim at, stays a voice note. Plus Nuno's from the
+-- day before his coaching ended, and Ana's from C2's time (expired: nobody's to see).
 insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type, client_generated_id)
 select c.client_id, c.client_id || '/' || gen_random_uuid() || '.mp4', 8, 'video/mp4', gen_random_uuid()
   from public.coach_clients c
  where c.status in ('active', 'paused') and c.client_id <> '00000000-0000-4000-8000-0000000030b0';
+insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type, client_generated_id, created_at) values
+  ('11111111-1111-4111-8111-000000000105', '11111111-1111-4111-8111-000000000105/' || gen_random_uuid() || '.webm', 8,
+   'video/webm', gen_random_uuid(), now() - interval '1 day'),
+  ('11111111-1111-4111-8111-000000000101', '11111111-1111-4111-8111-000000000101/' || gen_random_uuid() || '.mp4', 8,
+   'video/mp4', gen_random_uuid(), '2025-03-03 08:00Z');
+insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type, client_generated_id)
+select c.client_id, c.client_id || '/' || gen_random_uuid() || '.m4a', 5, 'audio/mp4', gen_random_uuid()
+  from public.coach_clients c
+ where c.status in ('active', 'paused') and c.client_id <> '00000000-0000-4000-8000-0000000030b0';
 insert into storage.objects (bucket_id, name, owner_id)
-select 'voice-notes', v.storage_path, v.client_id::text from public.voice_notes v
- where not exists (select 1 from storage.objects o where o.bucket_id = 'voice-notes' and o.name = v.storage_path);
+select app.note_bucket(v.mime_type), v.storage_path, v.client_id::text from public.voice_notes v
+ where not exists (select 1 from storage.objects o where o.bucket_id = app.note_bucket(v.mime_type) and o.name = v.storage_path);
 -- Practice recordings (DECISIONS 2026-12-26): one on a practice of each coach's that some programme
 -- uses, and one file in each coach's folder that no practice names.
 update public.practices pr set audio_path = pr.coach_id || '/' || gen_random_uuid() || '.mp3'
@@ -405,9 +416,11 @@ begin
   if f.rel = 'public.voice_notes' then
     -- Voice notes also need voice-note consent (video notes video-note consent), and none recorded
     -- before the latest withdrawal of that consent.
+    -- A video note also goes from sight 30 days after it was sent.
     return pg_temp.agreed(f.owner, pg_temp.note_consent(f))
        and exists (select 1 from public.voice_notes v
                     where v.storage_path = coalesce(f.row_data ->> 'storage_path', f.row_data ->> 'name')
+                      and not (v.mime_type like 'video/%' and v.created_at <= now() - interval '30 days')
                       and v.created_at > coalesce((select max(c.withdrawn_at) from public.consents c
                                                     where c.user_id = v.client_id and c.kind = pg_temp.note_consent(f)
                                                       and not c.granted), '-infinity'));
@@ -1150,7 +1163,7 @@ select set_eq(
                      where has_table_privilege(r.role, c.oid, p.priv)) $$,
   $$ select rel from fuzz_rel where rel like 'public.%' $$,
   'every public relation the API roles can touch is fuzzed');
-select set_eq($$ select id from storage.buckets $$, array['practice-audio', 'voice-notes'],
+select set_eq($$ select id from storage.buckets $$, array['practice-audio', 'voice-notes', 'video-notes'],
   'every storage bucket is fuzzed (a file''s owner is the first folder of its name)');
 
 select ok(
@@ -1225,6 +1238,30 @@ select is(
     where r.got is distinct from
           case when x.kind = 'coach' and pg_temp.may_see(x, f) then f.row_data ->> 'storage_path' else 'refused 42501' end),
   null, 'voice_note_to_play gives every note''s own file exactly to the coaches who may read it');
+-- note_file_to_play (what voice-note-url signs), the same way: the note's bucket and file.
+create function pg_temp.file_as(a fuzz_actor, note bigint) returns text language plpgsql as $$
+declare got text;
+begin
+  begin
+    perform pg_temp.act_as(a, a.aal);
+    got := coalesce((select f.bucket || ' ' || f.path from public.note_file_to_play(note) f), 'none');
+    raise exception using errcode = 'FZ009', message = got;
+  exception
+    when sqlstate 'FZ009' then got := sqlerrm;
+    when others then got := 'refused ' || sqlstate;
+  end;
+  return got;
+end $$;
+select is(
+  (select array_agg(format('%s %s (%s) note %s: %s', x.kind, x.id, x.aal, f.row_data ->> 'id', r.got)
+                    order by x.kind, x.id, x.aal, f.row_data ->> 'id')
+     from fuzz_actor x join fuzz_row f on f.rel = 'public.voice_notes'
+     cross join lateral (select pg_temp.file_as(x, (f.row_data ->> 'id')::bigint) as got) r
+    where r.got is distinct from
+          case when x.kind = 'coach' and pg_temp.may_see(x, f)
+               then app.note_bucket(f.row_data ->> 'mime_type') || ' ' || (f.row_data ->> 'storage_path')
+               else 'refused 42501' end),
+  null, 'note_file_to_play gives every note''s bucket and file exactly to the coaches who may read it');
 
 -- practice_audio_to_play, by every actor on every practice with a recording: the file exactly when
 -- the actor may read the practice, a refusal otherwise (a practice under a withdrawn invite or a
@@ -1269,7 +1306,7 @@ select set_eq(
                                       or has_function_privilege('anon', p.oid, 'execute')) $$,
   array['todays_items', 'week_items', 'consistency', 'progress_days', 'supplement_days', 'export_my_data', 'set_client_status',
         'set_rest_allowance', 'set_game_settings', 'mark_health_seen', 'mark_voice_note_heard', 'voice_note_to_play',
-        'practice_audio_to_play',
+        'note_file_to_play', 'practice_audio_to_play',
         'record_completion', 'revise_programme_item', 'end_programme_item', 'start_programme', 'set_app_member', -- fuzzed here
         'activate_my_membership', 'my_account', 'keepalive', 'invite_client', -- caller-only: 012, 022, 015
         'save_push_subscription', 'forget_push_subscription', -- caller's own browser only: 042

@@ -1,8 +1,9 @@
 -- Video notes (DECISIONS 2026-12-28): rows of voice_notes with a video type, their own consent,
--- their own caps, their files in the voice-notes bucket, and gone after 30 days. Rolls back.
+-- their own caps, their files in their own video-notes bucket, never tied to a feeling, and gone
+-- (and hidden) after 30 days. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(45);
+select plan(78);
 
 -- Coach C coaches A (health data, voice and video notes agreed), V and W (health data and video
 -- notes only); E's link with C ended a week ago. Coach D coaches nobody here.
@@ -24,8 +25,9 @@ insert into public.coach_clients (coach_id, client_id, status, started_on) value
   ('00000000-0000-4000-8000-0000000060c0', '00000000-0000-4000-8000-0000000060a1', 'active', current_date - 60),
   ('00000000-0000-4000-8000-0000000060c0', '00000000-0000-4000-8000-0000000060a2', 'active', current_date - 60),
   ('00000000-0000-4000-8000-0000000060c0', '00000000-0000-4000-8000-0000000060a4', 'active', current_date - 60);
-insert into public.coach_clients (coach_id, client_id, status, started_on, ends_on) values
-  ('00000000-0000-4000-8000-0000000060c0', '00000000-0000-4000-8000-0000000060a3', 'ended', current_date - 60, current_date - 7);
+insert into public.coach_clients (coach_id, client_id, status, started_on, ends_on, ended_at) values
+  ('00000000-0000-4000-8000-0000000060c0', '00000000-0000-4000-8000-0000000060a3', 'ended', current_date - 60, current_date - 7,
+   now() - interval '7 days');
 insert into public.consents (user_id, kind, granted, policy_version) values
   ('00000000-0000-4000-8000-0000000060a1', 'health_data', true, '2026-12'),
   ('00000000-0000-4000-8000-0000000060a1', 'voice_notes', true, '2026-12'),
@@ -74,6 +76,17 @@ select throws_ok($$ insert into public.consents (user_id, kind, granted, policy_
   '23514', null, 'video_notes is a consent kind; others still aren''t');
 select is(app.note_consent('video/webm;codecs=vp9'), 'video_notes', 'a video needs video-note consent');
 select is(app.note_consent('audio/mp4'), 'voice_notes', 'audio, voice-note consent');
+select is(app.note_bucket('video/webm;codecs=vp9'), 'video-notes', 'a video''s file is in the video-notes bucket');
+select is(app.note_bucket('audio/webm'), 'voice-notes', 'a voice note''s in voice-notes');
+-- A video stands alone: never tied to a feeling (a feeling with a note earns points, and the purge
+-- would take them back).
+select throws_ok(format($$ insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type,
+                                                           client_generated_id, feedback_id)
+                           values (%L, %L, 10, 'video/mp4', gen_random_uuid(), %s) $$,
+                        f.client_id, f.client_id || '/00000000-0000-4000-8000-000000006099.mp4', f.id),
+  '23514', 'new row for relation "voice_notes" violates check constraint "voice_notes_video_alone_check"',
+  'a video note is never tied to a feeling')
+  from (select id, client_id from public.feedback order by id limit 1) f;
 delete from public.voice_notes where client_id = '00000000-0000-4000-8000-0000000060a1';
 
 -- ------------------------------------------------------------------------------------- sending
@@ -126,20 +139,27 @@ delete from public.voice_notes where client_id = '00000000-0000-4000-8000-000000
 -- ------------------------------------------------------------------------------------- the files
 select pg_temp.as_('00000000-0000-4000-8000-0000000060a2', 'aal1');
 select lives_ok($$ insert into storage.objects (bucket_id, name, metadata)
-                   values ('voice-notes', pg_temp.path('a2', '10', 'mp4'), '{"mimetype": "video/mp4", "contentLength": 3145728}') $$,
-  'a video note''s file: video, up to 3 MiB');
+                   values ('video-notes', pg_temp.path('a2', '10', 'mp4'), '{"mimetype": "video/mp4", "contentLength": 3145728}') $$,
+  'a video note''s file: in video-notes, video, up to 3 MiB');
 select throws_ok($$ insert into storage.objects (bucket_id, name, metadata)
-                    values ('voice-notes', pg_temp.path('a2', '15', 'mp4'), '{"mimetype": "video/mp4", "contentLength": 3145729}') $$,
+                    values ('video-notes', pg_temp.path('a2', '15', 'mp4'), '{"mimetype": "video/mp4", "contentLength": 3145729}') $$,
   '42501', null, 'not over 3 MiB');
 select throws_ok($$ insert into storage.objects (bucket_id, name, metadata)
-                    values ('voice-notes', pg_temp.path('a2', '15', 'mp4'), '{"mimetype": "audio/mp4"}') $$,
+                    values ('video-notes', pg_temp.path('a2', '15', 'mp4'), '{"mimetype": "audio/mp4"}') $$,
   '42501', null, 'nor audio under a video note');
 select throws_ok($$ insert into storage.objects (bucket_id, name, metadata)
-                    values ('voice-notes', pg_temp.path('a2', '15', 'mp4'), '{"size": 52428800, "mimetype": "video/mp4"}') $$,
+                    values ('video-notes', pg_temp.path('a2', '15', 'mp4'), '{"size": 52428800, "mimetype": "video/mp4"}') $$,
   '42501', null, 'nor a 50 MiB copy');
+select throws_ok($$ insert into storage.objects (bucket_id, name, metadata)
+                    values ('voice-notes', pg_temp.path('a2', '15', 'mp4'), '{"mimetype": "video/mp4", "contentLength": 1000}') $$,
+  '42501', null, 'nor a video note''s file in voice-notes');
 select lives_ok($$ insert into storage.objects (bucket_id, name, metadata)
-                   values ('voice-notes', pg_temp.path('a2', '16', 'webm'), '{"mimetype": "video/webm;codecs=vp8,opus"}') $$,
+                   values ('video-notes', pg_temp.path('a2', '16', 'webm'), '{"mimetype": "video/webm;codecs=vp8,opus", "contentLength": 1000}') $$,
   'a WebM video, with its codecs');
+select throws_ok($$ insert into storage.objects (bucket_id, name, metadata)
+                    values ('video-notes', '00000000-0000-4000-8000-0000000060a4/00000000-0000-4000-8000-000000006030.mp4',
+                            '{"mimetype": "video/mp4", "contentLength": 1000}') $$,
+  '42501', null, 'nor a file in another client''s folder');
 reset role;
 insert into public.consents (user_id, kind, granted, policy_version) values
   ('00000000-0000-4000-8000-0000000060a1', 'video_notes', true, '2026-12');
@@ -151,15 +171,49 @@ select throws_ok($$ insert into storage.objects (bucket_id, name, metadata)
 select throws_ok($$ insert into storage.objects (bucket_id, name, metadata)
                     values ('voice-notes', pg_temp.path('a1', '61', 'm4a'), '{"mimetype": "video/mp4"}') $$,
   '42501', null, 'and audio, not video');
+select throws_ok($$ insert into storage.objects (bucket_id, name, metadata)
+                    values ('video-notes', pg_temp.path('a1', '61', 'm4a'), '{"mimetype": "video/mp4", "contentLength": 1000}') $$,
+  '42501', null, 'and never in video-notes');
+select lives_ok($$ insert into storage.objects (bucket_id, name, metadata)
+                   values ('voice-notes', pg_temp.path('a1', '61', 'm4a'), '{"mimetype": "audio/mp4", "contentLength": 1000}') $$,
+  'a voice note''s file goes up as before');
 reset role;
-select is((select file_size_limit from storage.buckets where id = 'voice-notes'), 3145728::bigint,
-  'the bucket takes files of up to 3 MiB');
-select set_eq($$ select unnest(allowed_mime_types) from storage.buckets where id = 'voice-notes' $$,
-  array['audio/mp4', 'audio/webm', 'video/mp4', 'video/webm'], 'audio and video, MP4 or WebM');
+-- A bucket's limits hold on every way in, a signed upload URL included (whose policy check sees no
+-- size or type): so each bucket takes only its own kind, at its own size.
+select results_eq($$ select id::text, public, file_size_limit, allowed_mime_types from storage.buckets
+                      where id in ('voice-notes', 'video-notes') order by id $$,
+  $$ values ('video-notes', false, 3145728::bigint, array['video/mp4', 'video/webm']),
+            ('voice-notes', false, 2097152::bigint, array['audio/mp4', 'audio/webm']) $$,
+  'two private buckets: video notes up to 3 MiB of video, voice notes 2 MiB of audio as before');
+select set_eq($$ select policyname::text from pg_policies where schemaname = 'storage' and tablename = 'objects'
+                  and policyname like 'video_notes%' $$,
+  array['video_notes_objects_insert_self', 'video_notes_objects_select_self', 'video_notes_objects_delete_self'],
+  'the client adds, reads and removes their own video files; nobody rewrites one, the coach reads none directly');
+select pg_temp.as_('00000000-0000-4000-8000-0000000060a2', 'aal1');
+select is((select count(*) from storage.objects where bucket_id = 'video-notes'), 2::bigint, 'a client reads their own video files');
+reset role;
+select pg_temp.as_('00000000-0000-4000-8000-0000000060c0', 'aal2');
+select is((select count(*) from storage.objects where bucket_id = 'video-notes'), 0::bigint, 'the coach reads none straight from Storage');
+reset role;
+select pg_temp.as_('00000000-0000-4000-8000-0000000060a4', 'aal1');
+select is((select count(*) from storage.objects where bucket_id = 'video-notes'), 0::bigint, 'nor does another client');
+reset role;
+select throws_ok($$ delete from public.profiles where id = '00000000-0000-4000-8000-0000000060a2' $$, '42501', null,
+  'an account goes only after its video files');
+-- (The Storage API deletes through these same policies; SQL may, here, for the test.)
+set local storage.allow_delete_query = 'true';
+select pg_temp.as_('00000000-0000-4000-8000-0000000060a2', 'aal1');
+select is_empty($$ delete from public.voice_notes where storage_path = pg_temp.path('a2', '16', 'webm') returning id $$,
+  'a video note''s row stays while its file does');
+select lives_ok($$ delete from storage.objects where bucket_id = 'video-notes' and name = pg_temp.path('a2', '16', 'webm') $$,
+  'the client removes their own video file');
+select isnt_empty($$ delete from public.voice_notes where storage_path = pg_temp.path('a2', '16', 'webm') returning id $$,
+  'and then the row');
+reset role;
 
 -- ------------------------------------------------------------------------------------- the coach
 select pg_temp.as_('00000000-0000-4000-8000-0000000060c0', 'aal2');
-select is((select count(*) from public.voice_notes where client_id = '00000000-0000-4000-8000-0000000060a2'), 3::bigint,
+select is((select count(*) from public.voice_notes where client_id = '00000000-0000-4000-8000-0000000060a2'), 2::bigint,
   'the coach sees a client''s video notes with video-note consent');
 select is((select count(*) from public.voice_notes where client_id = '00000000-0000-4000-8000-0000000060a1'), 1::bigint,
   'and voice notes with voice-note consent');
@@ -170,16 +224,71 @@ select is(public.voice_note_to_play((select id from public.voice_notes where sto
   pg_temp.path('a2', '10', 'mp4'), 'and names its file to play');
 select is(public.voice_note_to_play((select id from public.voice_notes where storage_path = pg_temp.path('a2', '15', 'mp4'))),
   null, 'nothing until its file is up');
+select results_eq($$ select * from public.note_file_to_play((select id from public.voice_notes
+                                                             where storage_path = pg_temp.path('a2', '10', 'mp4'))) $$,
+  $$ values ('video-notes', pg_temp.path('a2', '10', 'mp4')) $$, 'voice-note-url signs a video in video-notes');
+select results_eq($$ select * from public.note_file_to_play((select id from public.voice_notes
+                                                             where storage_path = pg_temp.path('a1', '61', 'm4a'))) $$,
+  $$ values ('voice-notes', pg_temp.path('a1', '61', 'm4a')) $$, 'and a voice note in voice-notes');
+select is_empty($$ select * from public.note_file_to_play((select id from public.voice_notes
+                                                           where storage_path = pg_temp.path('a2', '15', 'mp4'))) $$,
+  'nothing before the upload lands');
 reset role;
 select pg_temp.as_('00000000-0000-4000-8000-0000000060c0', 'aal1');
 select is((select count(*) from public.voice_notes where client_id = '00000000-0000-4000-8000-0000000060a2'), 0::bigint,
   'not at AAL1');
+select throws_ok($$ select * from public.note_file_to_play((select max(id) from public.voice_notes)) $$, '42501', null,
+  'nor a file to play');
 reset role;
 select pg_temp.as_('00000000-0000-4000-8000-0000000060d0', 'aal2');
 select is((select count(*) from public.voice_notes where client_id = '00000000-0000-4000-8000-0000000060a2'), 0::bigint,
   'another coach sees none');
 select throws_ok($$ select public.voice_note_to_play((select max(id) from public.voice_notes)) $$, '42501', null,
   'nor plays one');
+select throws_ok($$ select * from public.note_file_to_play((select max(id) from public.voice_notes)) $$, '42501', null,
+  'by either door');
+reset role;
+select pg_temp.as_('00000000-0000-4000-8000-0000000060a2', 'aal1');
+select throws_ok($$ select * from public.note_file_to_play((select max(id) from public.voice_notes)) $$, '42501', null,
+  'nor does a client');
+reset role;
+select ok(not has_function_privilege('anon', 'public.note_file_to_play(bigint)', 'execute'), 'anon may not ask');
+
+-- An ended link: the coach sees a video from before it ended, none from after.
+insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type, client_generated_id, created_at) values
+  ('00000000-0000-4000-8000-0000000060a3', pg_temp.path('a3', '70', 'mp4'), 10, 'video/mp4', gen_random_uuid(),
+   now() - interval '10 days'),
+  ('00000000-0000-4000-8000-0000000060a3', pg_temp.path('a3', '71', 'mp4'), 10, 'video/mp4', gen_random_uuid(),
+   now() - interval '2 days');
+select pg_temp.as_('00000000-0000-4000-8000-0000000060c0', 'aal2');
+select is((select array_agg(storage_path) from public.voice_notes where client_id = '00000000-0000-4000-8000-0000000060a3'),
+  array[pg_temp.path('a3', '70', 'mp4')], 'an ended link''s coach sees the video sent while coaching, not after');
+reset role;
+
+-- Thirty days on, a video is hidden (whether or not the purge has run) and may no longer go up.
+insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type, client_generated_id, created_at) values
+  ('00000000-0000-4000-8000-0000000060a2', pg_temp.path('a2', '50', 'mp4'), 10, 'video/mp4', gen_random_uuid(),
+   now() - interval '30 days'),
+  ('00000000-0000-4000-8000-0000000060a2', pg_temp.path('a2', '51', 'mp4'), 10, 'video/mp4', gen_random_uuid(),
+   now() - interval '29 days 23 hours');
+select pg_temp.as_('00000000-0000-4000-8000-0000000060c0', 'aal2');
+select is((select count(*) from public.voice_notes where storage_path in (pg_temp.path('a2', '50', 'mp4'), pg_temp.path('a2', '51', 'mp4'))),
+  1::bigint, 'the coach sees a video until 30 days after it was sent');
+select throws_ok($$ select public.voice_note_to_play((select id from public.voice_notes v
+                                                      where v.storage_path = pg_temp.path('a2', '50', 'mp4'))) $$,
+  '42501', null, 'and plays none after');
+reset role;
+select ok(app.note_expired(now() - interval '30 days', 'video/webm') and not app.note_expired(now() - interval '29 days', 'video/webm')
+      and not app.note_expired(now() - interval '1 year', 'audio/mp4'), 'only videos expire, at 30 days');
+
+-- Withdrawing health-data consent hides a client's videos too.
+insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type, client_generated_id)
+values ('00000000-0000-4000-8000-0000000060a4', pg_temp.path('a4', '72', 'mp4'), 10, 'video/mp4', gen_random_uuid());
+insert into public.consents (user_id, kind, granted, policy_version) values
+  ('00000000-0000-4000-8000-0000000060a4', 'health_data', false, '2026-12');
+select pg_temp.as_('00000000-0000-4000-8000-0000000060c0', 'aal2');
+select is((select count(*) from public.voice_notes where client_id = '00000000-0000-4000-8000-0000000060a4'), 0::bigint,
+  'without health-data consent the coach sees no video');
 reset role;
 
 -- Withdrawing video-note consent: the coach sees none of the videos from before, voice notes stay.
@@ -198,16 +307,55 @@ select throws_ok($$ select public.mark_voice_note_heard((select id from public.v
 select is((select count(*) from public.consents where user_id = '00000000-0000-4000-8000-0000000060a3' and kind = 'video_notes'),
   1::bigint, 'an ended link''s coach reads the video-note consent events');
 reset role;
+-- Agreeing again covers new videos only, and the one from before may not go up.
+insert into public.consents (user_id, kind, granted, policy_version) values
+  ('00000000-0000-4000-8000-0000000060a1', 'video_notes', true, '2026-12');
+insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type, client_generated_id, created_at)
+values ('00000000-0000-4000-8000-0000000060a1', pg_temp.path('a1', '63', 'mp4'), 10, 'video/mp4', gen_random_uuid(),
+        now() + interval '1 second');
+select pg_temp.as_('00000000-0000-4000-8000-0000000060a1', 'aal1');
+select throws_ok($$ insert into storage.objects (bucket_id, name, metadata)
+                    values ('video-notes', pg_temp.path('a1', '62', 'mp4'), '{"mimetype": "video/mp4", "contentLength": 1000}') $$,
+  '42501', null, 'a video from before the withdrawal can''t go up after agreeing again');
+reset role;
+select pg_temp.as_('00000000-0000-4000-8000-0000000060c0', 'aal2');
+select set_eq($$ select storage_path from public.voice_notes where client_id = '00000000-0000-4000-8000-0000000060a1'
+                  and mime_type like 'video/%' $$,
+  array[pg_temp.path('a1', '63', 'mp4')], 'after agreeing again the coach sees the new video, not the earlier one');
+reset role;
+
+-- ------------------------------------------------------------------------------------- the roster's pulse
+create function pg_temp.sent() returns bigint language sql as $$
+  select count(*) from realtime.messages m where m.topic = 'roster:00000000-0000-4000-8000-0000000060c0'
+$$;
+create function pg_temp.pulses(stmt text) returns bigint language plpgsql as $$
+declare before bigint := pg_temp.sent();
+begin
+  execute stmt;
+  return pg_temp.sent() - before;
+end $$;
+select is(pg_temp.pulses($$ insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type, client_generated_id)
+                            values ('00000000-0000-4000-8000-0000000060a2', pg_temp.path('a2', '80', 'webm'), 9, 'video/webm',
+                                    gen_random_uuid()) $$),
+  1::bigint, 'a video note pulses its coach, with video-note consent');
+insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type, client_generated_id)
+values ('00000000-0000-4000-8000-0000000060a1', pg_temp.path('a1', '64', 'mp4'), 10, 'video/mp4', gen_random_uuid());
+insert into public.consents (user_id, kind, granted, policy_version) values
+  ('00000000-0000-4000-8000-0000000060a1', 'video_notes', false, '2026-12');
+select is(pg_temp.pulses($$ insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type, client_generated_id, created_at)
+                            values ('00000000-0000-4000-8000-0000000060a1', pg_temp.path('a1', '81', 'webm'), 9, 'video/webm',
+                                    gen_random_uuid(), now() + interval '2 seconds') $$),
+  0::bigint, 'but not without it (voice-note consent is not enough)');
+select is(pg_temp.pulses($$ delete from public.voice_notes where storage_path = pg_temp.path('a1', '62', 'mp4') $$),
+  0::bigint, 'nor the purge of a video recorded before the withdrawal');
+select is(pg_temp.pulses($$ insert into public.consents (user_id, kind, granted, policy_version)
+                            values ('00000000-0000-4000-8000-0000000060a3', 'video_notes', false, '2026-12') $$),
+  1::bigint, 'an ended link''s coach hears of a video-note consent change');
 
 -- ------------------------------------------------------------------------------------- the purge
 select set_eq($$ select storage_path from public.voice_notes_to_purge(1000)
                   where client_id = '00000000-0000-4000-8000-0000000060a1' $$,
-  array[pg_temp.path('a1', '62', 'mp4')], 'due: videos recorded before the video withdrawal, not voice notes');
-insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type, client_generated_id, created_at) values
-  ('00000000-0000-4000-8000-0000000060a2', pg_temp.path('a2', '50', 'mp4'), 10, 'video/mp4', gen_random_uuid(),
-   now() - interval '30 days'),
-  ('00000000-0000-4000-8000-0000000060a2', pg_temp.path('a2', '51', 'mp4'), 10, 'video/mp4', gen_random_uuid(),
-   now() - interval '29 days 23 hours');
+  array[pg_temp.path('a1', '64', 'mp4')], 'due: videos recorded before the latest video withdrawal, not voice notes');
 select set_eq($$ select storage_path from public.voice_notes_to_purge(1000)
                   where client_id = '00000000-0000-4000-8000-0000000060a2' $$,
   array[pg_temp.path('a2', '50', 'mp4')], 'due: a video note 30 days after it was sent, not before');
@@ -218,6 +366,11 @@ select ok((select bool_and(true) from public.voice_notes_to_purge(1000)
 select ok(not has_function_privilege('authenticated', 'app.note_withdrawn(uuid, timestamptz, text)', 'execute')
       and not has_function_privilege('anon', 'app.note_withdrawn(uuid, timestamptz, text)', 'execute'),
   'callers may not use the withdrawal rule directly');
+select ok(to_regprocedure('app.coach_hears_voice_note(uuid, timestamptz)') is null
+      and to_regprocedure('app.i_can_send_voice_notes()') is null
+      and to_regprocedure('app.my_voice_note_kept(timestamptz)') is null
+      and to_regprocedure('app.voice_note_withdrawn(uuid, timestamptz)') is null,
+  'no voice-only helper is left to answer for a video');
 
 select * from finish();
 rollback;

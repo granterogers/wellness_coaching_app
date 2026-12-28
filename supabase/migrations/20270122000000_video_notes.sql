@@ -1,18 +1,24 @@
 -- Video notes (the coach, 2026-12-26; DECISIONS 2026-12-28): a client sends a short video, to show a
 -- doubt or where something hurts, as they send a voice note. A video note is a row of voice_notes
--- (the client's own recording to their coach) with a video type, its file in the same private
--- bucket, so every rule voice notes have holds as it is: the coach reads it only at AAL2, with
--- health-data consent, within the link's window, plays it only through a URL voice-note-url signs
--- for at most 600 s, and marks it heard; the client can always remove their own; export, account
--- deletion and retention take it with the rest of the folder.
+-- (the client's own recording to their coach) with a video type, so every rule voice notes have
+-- holds as it is: the coach reads it only at AAL2, with health-data consent, within the link's
+-- window, plays it only through a URL voice-note-url signs for at most 600 s, and marks it heard;
+-- the client can always remove their own.
 --
 -- What differs:
+-- - Its file is in its own private bucket, `video-notes` (3 MiB, video only), in the client's folder
+--   as a voice note's is in `voice-notes` (2 MiB, audio only, as before). A bucket's limits hold on
+--   every way into Storage, a signed upload URL included, where the policies see no size or type
+--   (rls-auditor), so neither kind can pass for the other.
 -- - Its own consent, `video_notes` (a video of the body is not what agreeing to voice notes said):
 --   to send one, for the coach to see it, and a withdrawal removes every one recorded before it
 --   (the hourly purge), as with voice notes.
+-- - It stands alone: never tied to a feeling, so the purge never takes a point away (points count a
+--   feeling with a note).
 -- - Free plan (the £0 rule): at most 30 seconds and 3 MiB a file (the recorder asks for about
---   600 kbps), 3 a day and 10 in 30 days per client, and each goes 30 days after it was sent (the
---   hourly purge again). So a client holds at most ten, about 30 MiB at the very most.
+--   600 kbps), 3 kept from a day and 10 from 30 days per client, and each goes 30 days after it was
+--   sent (the hourly purge, and hidden from then on even if the purge is late). So a client holds at
+--   most ten, about 30 MiB at the very most.
 
 -- ---------------------------------------------------------------------------------------------
 -- The consent.
@@ -43,11 +49,13 @@ alter table public.voice_notes
   add constraint voice_notes_m4a_check check ((storage_path like '%.m4a') = (mime_type like 'audio/mp4%')),
   add constraint voice_notes_mp4_check check ((storage_path like '%.mp4') = (mime_type like 'video/mp4%')),
   add constraint voice_notes_path_check check (storage_path ~ ('^' || client_id::text
-    || '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(m4a|mp4|webm)$'));
+    || '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(m4a|mp4|webm)$')),
+  add constraint voice_notes_video_alone_check check (feedback_id is null or mime_type not like 'video/%');
 comment on table public.voice_notes is
   'Voice notes (2 minutes at most) and video notes (30 seconds) to the coach. Heard only via mark_voice_note_heard.';
 
--- The daily caps, each kind counted on its own (queued per client, as before).
+-- The caps, each kind counted on its own (queued per client, as before). They count the notes kept:
+-- one the client removed leaves room, as with voice notes, which keeps storage bounded.
 create or replace function app.voice_notes_guard() returns trigger
 language plpgsql
 set search_path = ''
@@ -90,8 +98,24 @@ end
 $$;
 
 -- ---------------------------------------------------------------------------------------------
--- Consent, by the note's kind.
+-- Consent, expiry and the bucket, by the note's kind.
 -- ---------------------------------------------------------------------------------------------
+-- A video note 30 days after it was sent: on its way out (the purge), and hidden meanwhile.
+create function app.note_expired(recorded timestamptz, mime text) returns boolean
+language sql stable
+set search_path = ''
+as $$ select mime like 'video/%' and recorded <= now() - interval '30 days' $$;
+comment on function app.note_expired(timestamptz, text) is 'A video note 30 days after it was sent (purge rule).';
+grant execute on function app.note_expired(timestamptz, text) to authenticated, service_role;
+
+-- The bucket a note's file is in.
+create function app.note_bucket(mime text) returns text
+language sql immutable
+set search_path = ''
+as $$ select case when mime like 'video/%' then 'video-notes' else 'voice-notes' end $$;
+comment on function app.note_bucket(text) is 'The bucket a note of this type keeps its file in.';
+grant execute on function app.note_bucket(text) to authenticated, service_role;
+
 -- Recorded at or before the client's latest withdrawal of this kind of consent: on its way out.
 create function app.note_withdrawn(client uuid, recorded timestamptz, kind text) returns boolean
 language sql stable security definer
@@ -123,6 +147,7 @@ set search_path = ''
 as $$
   select app.coach_reads_health(client, recorded) and app.has_consent(client, app.note_consent(mime))
      and not app.note_withdrawn(client, recorded, app.note_consent(mime))
+     and not app.note_expired(recorded, mime)
 $$;
 comment on function app.coach_hears_note(uuid, timestamptz, text) is
   'rpc: policy helper (coach may hear or see this note)';
@@ -131,7 +156,10 @@ comment on function app.coach_hears_note(uuid, timestamptz, text) is
 create function app.my_note_kept(recorded timestamptz, mime text) returns boolean
 language sql stable security definer
 set search_path = ''
-as $$ select auth.uid() is not null and not app.note_withdrawn(auth.uid(), recorded, app.note_consent(mime)) $$;
+as $$
+  select auth.uid() is not null and not app.note_withdrawn(auth.uid(), recorded, app.note_consent(mime))
+     and not app.note_expired(recorded, mime)
+$$;
 comment on function app.my_note_kept(timestamptz, text) is
   'rpc: policy helper (the caller''s note recorded then isn''t due for deletion)';
 
@@ -184,12 +212,32 @@ begin
   if owner is null or not app.coach_hears_note(owner, recorded, kind) then
     raise exception 'not allowed' using errcode = '42501';
   end if;
-  if not exists (select 1 from storage.objects o where o.bucket_id = 'voice-notes' and o.name = path) then
+  if not exists (select 1 from storage.objects o where o.bucket_id = app.note_bucket(kind) and o.name = path) then
     return null;
   end if;
   return path;
 end
 $$;
+
+-- What voice-note-url signs: the note's bucket and file, on voice_note_to_play's terms (which stays,
+-- answering as before, for the voice-note-url still deployed until the release's functions step).
+create function public.note_file_to_play(note_id bigint) returns table (bucket text, path text)
+language plpgsql stable security definer
+set search_path = ''
+as $$
+declare
+  file text := public.voice_note_to_play(note_id);
+begin
+  if file is not null then
+    return query select app.note_bucket(v.mime_type), v.storage_path
+                   from public.voice_notes v where v.id = note_id;
+  end if;
+end
+$$;
+comment on function public.note_file_to_play(bigint) is
+  'rpc: the bucket and file of a note the calling coach may hear or see (none before its upload lands); voice-note-url signs it';
+revoke all on function public.note_file_to_play(bigint) from public, anon;
+grant execute on function public.note_file_to_play(bigint) to authenticated;
 
 -- An ended link's coach reads the video-note consent events too: they decide what that coach may
 -- still see of their own time, as the voice-note ones do.
@@ -207,31 +255,93 @@ $$;
 -- ---------------------------------------------------------------------------------------------
 -- The files.
 -- ---------------------------------------------------------------------------------------------
-update storage.buckets
-   set file_size_limit = 3145728,
-       allowed_mime_types = array['audio/mp4', 'audio/webm', 'video/mp4', 'video/webm']
- where id = 'voice-notes';
-
--- A file goes up only for the caller's own row, as before, and is of that row's kind: a voice note
--- audio of at most 2 MiB, a video note video of at most 3 MiB (the bucket takes 3 MiB, so this
--- keeps voice notes where they were). The checks on the metadata a copy or upload carries stay (see
--- 20270121000000_practice_guides.sql).
+-- A voice note's file stays as it was (2 MiB, audio, by the bucket), now only for a voice note's row.
+-- The checks on the metadata a copy or upload carries stay (see 20270121000000_practice_guides.sql).
 alter policy voice_notes_objects_insert_self on storage.objects
   with check (bucket_id = 'voice-notes' and app.voice_note_owner(objects.name) = (select auth.uid())
-              and exists (
-                select 1 from public.voice_notes v
-                 where v.storage_path = objects.name and v.client_id = (select auth.uid())
-                   and v.heard_by_coach_at is null and v.created_at > now() - interval '1 hour'
-                   and app.i_can_send_note(v.mime_type) and app.my_note_kept(v.created_at, v.mime_type)
-                   and coalesce(case when objects.metadata ->> 'size' ~ '^[0-9]{1,18}$'
-                                     then (objects.metadata ->> 'size')::bigint end, 0)
-                       <= case when v.mime_type like 'video/%' then 3145728 else 2097152 end
-                   and coalesce(case when objects.metadata ->> 'contentLength' ~ '^[0-9]{1,18}$'
-                                     then (objects.metadata ->> 'contentLength')::bigint end, 0)
-                       <= case when v.mime_type like 'video/%' then 3145728 else 2097152 end
-                   and coalesce(objects.metadata ->> 'mimetype', v.mime_type)
-                       ~ case when v.mime_type like 'video/%' then '^video/(mp4|webm)(;|$)'
-                              else '^audio/(mp4|webm)(;|$)' end));
+              and coalesce(case when objects.metadata ->> 'size' ~ '^[0-9]{1,18}$'
+                                then (objects.metadata ->> 'size')::bigint end, 0) <= 2097152
+              and coalesce(objects.metadata ->> 'mimetype', 'audio/mp4') ~ '^audio/(mp4|webm)(;|$)'
+              and coalesce(case when objects.metadata ->> 'contentLength' ~ '^[0-9]{1,18}$'
+                                then (objects.metadata ->> 'contentLength')::bigint end, 0) <= 2097152
+              and exists (select 1 from public.voice_notes v
+                           where v.storage_path = objects.name and v.client_id = (select auth.uid())
+                             and v.mime_type not like 'video/%'
+                             and v.heard_by_coach_at is null and v.created_at > now() - interval '1 hour'
+                             and app.i_can_send_note(v.mime_type) and app.my_note_kept(v.created_at, v.mime_type)));
+
+-- A video note's file: its own private bucket, 3 MiB of video at most whatever way it goes up.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('video-notes', 'video-notes', false, 3145728, array['video/mp4', 'video/webm']);
+
+-- Only for the caller's own video row, sent within the hour, not yet seen, while they may send one
+-- (as a voice note's). The client reads and removes their own folder (Download my data, Delete);
+-- the coach reads no file directly (voice-note-url signs one); nobody rewrites a file.
+create policy video_notes_objects_insert_self on storage.objects for insert to authenticated
+  with check (bucket_id = 'video-notes' and app.voice_note_owner(objects.name) = (select auth.uid())
+              and coalesce(case when objects.metadata ->> 'size' ~ '^[0-9]{1,18}$'
+                                then (objects.metadata ->> 'size')::bigint end, 0) <= 3145728
+              and coalesce(objects.metadata ->> 'mimetype', 'video/mp4') ~ '^video/(mp4|webm)(;|$)'
+              and coalesce(case when objects.metadata ->> 'contentLength' ~ '^[0-9]{1,18}$'
+                                then (objects.metadata ->> 'contentLength')::bigint end, 0) <= 3145728
+              and exists (select 1 from public.voice_notes v
+                           where v.storage_path = objects.name and v.client_id = (select auth.uid())
+                             and v.mime_type like 'video/%'
+                             and v.heard_by_coach_at is null and v.created_at > now() - interval '1 hour'
+                             and app.i_can_send_note(v.mime_type) and app.my_note_kept(v.created_at, v.mime_type)));
+create policy video_notes_objects_select_self on storage.objects for select to authenticated
+  using (bucket_id = 'video-notes' and app.voice_note_owner(name) = (select auth.uid()));
+create policy video_notes_objects_delete_self on storage.objects for delete to authenticated
+  using (bucket_id = 'video-notes' and app.voice_note_owner(name) = (select auth.uid()));
+
+-- A note's row stays while its file does, in whichever bucket (the client removes the file, then
+-- the row; a row gone first would leave a file nothing finds again).
+create or replace function app.my_voice_note_file_exists(path text) returns boolean
+language sql stable security definer
+set search_path = ''
+as $$
+  select exists (select 1 from storage.objects o
+                  where o.bucket_id in ('voice-notes', 'video-notes') and o.name = my_voice_note_file_exists.path
+                    and app.voice_note_owner(o.name) = (select auth.uid()))
+$$;
+
+-- An account goes only after its files in both buckets (delete-account and retention remove them
+-- through the Storage API first).
+create or replace function app.profiles_keep_files() returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  if exists (select 1 from storage.objects o
+              where o.bucket_id in ('voice-notes', 'video-notes') and o.name like old.id::text || '/%') then
+    raise exception 'remove this person''s voice- and video-note files (Storage API) before the account'
+      using errcode = '42501';
+  end if;
+  return old;
+end
+$$;
+
+create or replace function app.retention_delete(target uuid, at_time timestamptz) returns boolean
+language plpgsql
+set search_path = ''
+as $$
+begin
+  perform 1 from auth.users u where u.id = target for update;
+  if not found then
+    return false;
+  end if;
+  perform 1 from public.profiles p where p.id = target for update;
+  if not app.retention_may_delete(target, at_time) then
+    return false;
+  end if;
+  if exists (select 1 from storage.objects o
+              where o.bucket_id in ('voice-notes', 'video-notes') and o.name like target::text || '/%') then
+    return false;
+  end if;
+  delete from auth.users u where u.id = target;
+  return true;
+end
+$$;
 
 -- ---------------------------------------------------------------------------------------------
 -- What the hourly purge removes: notes recorded before a withdrawal of their kind of consent, and
@@ -245,7 +355,7 @@ as $$
   select v.id, v.client_id, v.storage_path
     from public.voice_notes v
    where app.note_withdrawn(v.client_id, v.created_at, app.note_consent(v.mime_type))
-      or (v.mime_type like 'video/%' and v.created_at <= now() - interval '30 days')
+      or app.note_expired(v.created_at, v.mime_type)
    order by v.id
    limit greatest(1, least(coalesce(max_rows, 200), 1000))
 $$;
@@ -293,7 +403,7 @@ begin
       join public.coach_clients cc
         on cc.client_id = c.client
        and (cc.status in ('active', 'paused')
-            -- An ended link's coach reads the profile and the health-data and voice-note consents
+            -- An ended link's coach reads the profile and the health-data, voice- and video-note consents
             -- (a withdrawal hides the client's data from that roster), and an invite's coach the
             -- profile.
             or (tg_table_name = 'profiles' and cc.status = 'ended')
@@ -311,3 +421,11 @@ begin
   return null;
 end
 $$;
+
+-- ---------------------------------------------------------------------------------------------
+-- The voice-only helpers that the ones above replace answer on voice-note consent for any row, a
+-- video's too: dropped, so nothing new picks one up (as 20261223 did with coach_reads_voice_notes).
+drop function app.i_can_send_voice_notes();
+drop function app.coach_hears_voice_note(uuid, timestamptz);
+drop function app.my_voice_note_kept(timestamptz);
+drop function app.voice_note_withdrawn(uuid, timestamptz);

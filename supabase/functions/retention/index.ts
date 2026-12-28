@@ -7,6 +7,7 @@
 // (RESEND_API_KEY), each counted for the usage panel. No call sends a time: Postgres's clock decides
 // what is due. See ../_shared/retention.ts.
 import { makeResendSender } from '../_shared/resend.ts';
+import type { NoteBucket } from '../_shared/note_buckets.ts';
 import {
   handleRetention,
   retentionAppUrl,
@@ -76,8 +77,8 @@ async function reminderFailed(userId: string, dueOn: string): Promise<void> {
   if (!r.ok) throw new Error(`unclaim ${r.status}`);
 }
 
-async function listFiles(userId: string): Promise<string[]> {
-  const res = await fetch(`${SUPABASE_URL}/storage/v1/object/list/voice-notes`, {
+async function listFiles(userId: string, bucket: NoteBucket): Promise<string[]> {
+  const res = await fetch(`${SUPABASE_URL}/storage/v1/object/list/${bucket}`, {
     method: 'POST',
     headers,
     body: JSON.stringify({ prefix: `${userId}/`, limit: PAGE, offset: 0 }),
@@ -91,8 +92,8 @@ async function listFiles(userId: string): Promise<string[]> {
     .map((o) => `${userId}/${o.name as string}${o.id ? '' : '/'}`);
 }
 
-async function removeFiles(paths: string[]): Promise<void> {
-  const res = await fetch(`${SUPABASE_URL}/storage/v1/object/voice-notes`, {
+async function removeFiles(paths: string[], bucket: NoteBucket): Promise<void> {
+  const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${bucket}`, {
     method: 'DELETE',
     headers,
     body: JSON.stringify({ prefixes: paths }),

@@ -60,10 +60,13 @@ src/
   another account saved hands it over; ten devices each); server code reads them as the service role.
   Signing out forgets the browser. The service worker shows a push (classic or declarative fields) and
   opens a same-origin page on a tap.
-- Storage: private `voice-notes` bucket, `{client_id}/{uuid}.{ext}`; signed URLs ≤10 min. It holds video
-  notes too (DECISIONS 2026-12-28): a `voice_notes` row with a video type, `.mp4` or `.webm`, 30 s and
-  3 MiB at most (a voice note 2 MiB, audio only), its own consent (`video_notes`), three a day and ten
-  in 30 days, purged 30 days after it was sent and left out of the backups. Private
+- Storage: private `voice-notes` bucket, `{client_id}/{uuid}.{ext}`; signed URLs ≤10 min. Video notes
+  (DECISIONS 2026-12-28) are `voice_notes` rows with a video type whose files are in their own private
+  `video-notes` bucket (3 MiB, video only; voice-notes stays 2 MiB, audio only, so neither passes for
+  the other on any way into Storage), `.mp4` or `.webm`, 30 s at most, never tied to a feeling, with
+  their own consent (`video_notes`), three kept from a day and ten from 30 days, hidden and purged 30
+  days after they were sent, and left out of the backups. voice-note-url signs either through
+  `note_file_to_play` (bucket and file); delete-account and retention empty both folders. Private
   `practice-audio` bucket (DECISIONS 2026-12-26), `{coach_id}/{uuid}.{ext}`, 50 MiB a file: the coach
   (AAL2) uploads, reads and removes their own; nobody rewrites a file. A client reads no file directly:
   `practice-audio-url` asks `practice_audio_to_play` with their JWT (a practice they may read) and

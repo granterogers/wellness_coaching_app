@@ -1,5 +1,5 @@
-// purge-voice-notes (brief §15): voice notes go within 24 hours of voice-note consent being
-// withdrawn. Called hourly by pg_cron with a shared secret (no user is involved, so no JWT).
+// purge-voice-notes (brief §15): voice and video notes go within 24 hours of that kind of consent
+// being withdrawn, and video notes 30 days after they were sent (DECISIONS 2026-12-28). Called hourly by pg_cron with a shared secret (no user is involved, so no JWT).
 // Postgres names the notes (public.voice_notes_to_purge); each batch's files go first, through the
 // Storage API, then their rows. A failure in between leaves rows that are found again next hour
 // (hidden from the coach meanwhile, by the same rule in RLS); the other order could leave a file
