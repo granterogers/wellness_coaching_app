@@ -19,7 +19,7 @@ type Stage = {
   card(brand: string, title: string, subtitle: string, credit?: string): Promise<void>;
   glow(x: number, y: number, w: number, h: number, r: number): void;
   unglow(): void;
-  subsTop(on: boolean): void;
+  keep(band: [number, number] | null): void;
   subtitles(cues: Cue[], lead: number): void;
   notify(title: string, body: string): void;
   unnotify(): void;
@@ -100,16 +100,24 @@ export class Director {
     }, selector);
   }
 
+  /** Keeps the subtitles clear of the target without lighting it; null lets them go back. */
+  async keep(target: Locator | null): Promise<void> {
+    let band: [number, number] | null = null;
+    if (target) {
+      await target.waitFor({ state: 'visible', timeout: 15_000 });
+      const box = await target.boundingBox();
+      if (!box) throw new Error('The target has no box.');
+      band = [box.y, box.y + box.height];
+    }
+    await this.page.evaluate((b) => {
+      window.stage.keep(b);
+    }, band);
+  }
+
   async unglow(): Promise<void> {
     await this.page.evaluate(() => {
       window.stage.unglow();
     });
-  }
-
-  async subsTop(on: boolean): Promise<void> {
-    await this.page.evaluate((v) => {
-      window.stage.subsTop(v);
-    }, on);
   }
 
   async notify(title: string, body: string): Promise<void> {
@@ -160,6 +168,13 @@ export class Director {
         else localStorage.setItem(k, v);
       }
     }, entries);
+  }
+
+  /** As if the app's window were new (closed and opened again): its session storage starts empty. */
+  async newWindow(): Promise<void> {
+    await this.page.evaluate(() => {
+      sessionStorage.clear();
+    });
   }
 
   /** Opens a path in the app behind a soft veil, waits for it to settle, then shows it. */
@@ -240,13 +255,41 @@ export class Director {
     const moved = await target.evaluate((el) => {
       // A sheet stays put over the page: scrolling would only move what's behind it.
       if (el.closest('[role="dialog"]')) return false;
+      // So does anything fixed (the tab bar): scrolling would only move the page under it.
+      for (let a: Element | null = el; a; a = a.parentElement) {
+        if (['fixed', 'sticky'].includes(getComputedStyle(a).position)) return false;
+      }
       const r = el.getBoundingClientRect();
       const h = window.innerHeight;
       if (r.top >= 70 && r.bottom <= h - 110) return false;
       window.scrollBy({ top: r.top - h * 0.32, behavior: 'smooth' });
       return true;
     });
-    if (moved) await this.wait(900);
+    if (moved) await this.settle(target, 500);
+  }
+
+  /** Waits at least `ms`, then until the target has stopped moving (a smooth scroll ending). */
+  private async settle(target: Locator, ms: number): Promise<void> {
+    await this.wait(ms);
+    let last = Number.NaN;
+    for (let i = 0; i < 25; i++) {
+      const y = (await target.boundingBox())?.y ?? 0;
+      if (Math.abs(y - last) < 0.5) break;
+      last = y;
+      await this.wait(80);
+    }
+  }
+
+  /**
+   * Scrolls the target into the middle of whatever scrolls it (a sheet too), smoothly, and waits
+   * until it has stopped moving (at least `ms`), so a glow measured next lands on it.
+   */
+  async reveal(target: Locator, ms = 300): Promise<void> {
+    await target.waitFor({ state: 'visible', timeout: 15_000 });
+    await target.evaluate((el) => {
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    });
+    await this.settle(target, ms);
   }
 
   /** Scrolls the app's page by a distance, smoothly. */

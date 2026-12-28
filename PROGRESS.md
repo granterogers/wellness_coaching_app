@@ -781,14 +781,20 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       design-critic run, findings fixed.
 - [ ] Coach's feedback on film v2 (2026-12-25), still to do: clearer practice-card buttons (offer
       options), practices that contain the exercise (illustrations, timers, audio such as Yoga Nidra,
-      benefits with research links), a library of the coach's techniques, and film v3 (plain,
-      instructional script, faster voice, subtitles clear of what they describe).
+      benefits with research links), a library of the coach's techniques, and film v3 (done:
+      see below).
 - [x] Client film v2 (coach's feedback 2026-12-25; DECISIONS 2026-12-25): portrait 1080 × 1920,
       the Sulafat AI voice split into scenes by `pnpm video:narrate` (faster-whisper, local), subtitles
       and a glow on each part as it's named, 16 scenes from scripts.json's `client-guide` including a
       practice's guide, the feel check-in, a voice note, supplements, the streak, a rest day, the
       reminder, Week's reflection, Sessions and Me. 2 min 41 s; sent to the coach for review.
       `scripts/video/narration.test.ts` (11 tests).
+- [x] Client film v3 (coach's feedback on v2, 2026-12-25): a plain, instructional `client-guide` script
+      (19 lines: what to tap and what happens, no jokes), read by the Sulafat AI voice in a brisker
+      style (1 min 42 s of speech); the app as it is now (the fact of the day on
+      opening, the card that opens the practice, Start with the breath pacer, the round tick, voice and
+      video notes); subtitles kept clear of whatever is lit, tapped or arriving. 2 min 35 s (v2: 2 min 41 s).
+      `scripts/video/films.test.ts` checks every scene's phrases against its line.
 - [ ] Coach decisions on supplements: whether the daily reminder should name supplements (not yet: no health
       details in a notification); the Spanish safety line's "embarazada".
 
