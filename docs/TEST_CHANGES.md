@@ -589,3 +589,7 @@ false })` gives a client who hasn't been through it. No test or assertion change
 - `e2e/launch.spec.ts`: the line now stays 8 s (was 5.5 s), long enough to read a finding and its
   source, so "goes by itself" waits 7 s (still there), then 1.1 s more (gone), where it waited 5.6 s;
   it also checks the source beneath. New test appended to `src/app/launch.test.ts`. Nothing removed.
+- `src/app/launch.test.ts`: the status that is set once a quote is shown now sits on the finding and
+  its source together (`.launch-words`), so a screen reader hears the source too; the assertion names
+  that element where it named `.launch-quote`, and the shared fixture now has the same markup as
+  `index.html` (the finding and its source inside `.launch-words`). Same check, one element wider.

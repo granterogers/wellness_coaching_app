@@ -54,8 +54,9 @@ export function showQuote(text: string, source?: string): boolean {
   const cite = el.querySelector('.launch-source');
   if (cite && source) cite.textContent = source;
   if (drawnIn()) el.classList.add('launch-late');
-  // A status only once there is something to say: an empty one would be a second status on the page.
-  line.parentElement?.setAttribute('role', 'status');
+  // A status only once there is something to say (an empty one would be a second status on the
+  // page), holding the finding and its source, so both are read out.
+  el.querySelector('.launch-words')?.setAttribute('role', 'status');
   el.classList.add('launch-has-quote');
   el.addEventListener('pointerdown', onTap);
   addEventListener('keydown', onKey, true);

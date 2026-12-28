@@ -17,8 +17,12 @@ describe('quotes', () => {
         // One sentence, set whole: nothing that reads as a full stop before another sentence.
         expect(text).toMatch(/[.!?]$/);
         expect(text).not.toMatch(/[.!?]\s+\p{Lu}/u);
-        // A number keeps to what it counts: "5 minutes" never breaks between the two.
-        expect(text).not.toMatch(/\d (?=\p{L})/u);
+        // A number keeps to what it counts: "5 minutes" never breaks between the two (a year isn't
+        // a count), nor "5-minute" or "20–30" at the dash, nor "5 or more minutes" anywhere.
+        const loose = [...text.matchAll(/(\d(?:[\d.,]*\d)?%?) (?=\p{L})/gu)].map((m) => m[1]);
+        expect(loose.filter((n) => !/^(19|20)\d\d$/.test(n ?? ''))).toEqual([]);
+        expect(text).not.toMatch(/\d[-–](?!\u2060)/);
+        expect(text).not.toMatch(/\d\u00a0or(?!\u00a0more\u00a0\p{L})/u);
       }
       // Every finding names its paper, and the paper is a DOI that can be checked.
       // Authors and year, read by a client at a glance; the paper is the link.
@@ -63,7 +67,7 @@ describe('quotes', () => {
         const list = Array.from({ length: n }, (_, i) => ({
           en: `e${String(i)}`,
           es: `s${String(i)}`,
-          source: 'A, J, 2020',
+          source: 'Author et al., 2020',
           url: 'https://doi.org/10.1/x',
         }));
         expect(list).toContain(quoteFor(d, list));

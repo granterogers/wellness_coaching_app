@@ -10,7 +10,7 @@
 export interface Quote {
   en: string;
   es: string;
-  /** Shown under the line: authors, journal, year. */
+  /** Shown under the line: first author (et al.) and year. */
   source: string;
   /** The paper, for whoever checks the line (not shown). */
   url: string;
@@ -18,8 +18,8 @@ export interface Quote {
 
 export const QUOTES: readonly Quote[] = [
   {
-    en: 'In a 2023\u00a0trial, five minutes a day of long-exhale breathing lifted mood more than meditation did.',
-    es: 'En un ensayo de 2023,\u00a0cinco minutos diarios de respiración con exhalación larga mejoraron el ánimo más que la meditación.',
+    en: 'In a 2023 trial, five minutes a day of long-exhale breathing lifted mood more than meditation did.',
+    es: 'En un ensayo de 2023, cinco minutos al día de respirar con exhalación larga mejoraron el ánimo más que meditar.',
     source: 'Balban et al., 2023',
     url: 'https://doi.org/10.1016/j.xcrm.2022.100895',
   },
@@ -37,13 +37,13 @@ export const QUOTES: readonly Quote[] = [
   },
   {
     en: 'A review of 15\u00a0studies linked breathing under 10\u00a0times a minute with feeling calmer and more alert.',
-    es: 'Una revisión de 15\u00a0estudios asoció respirar menos de 10\u00a0veces por minuto con más calma y más atención.',
+    es: 'Una revisión de 15\u00a0estudios asoció respirar menos de 10\u00a0veces por minuto con más calma y más lucidez.',
     source: 'Zaccaro et al., 2018',
     url: 'https://doi.org/10.3389/fnhum.2018.00353',
   },
   {
-    en: 'In a 2001\u00a0study, reciting a mantra or a prayer slowed breathing to about six breaths a minute.',
-    es: 'En un estudio de 2001,\u00a0recitar un mantra o una oración ralentizó la respiración a unas seis por minuto.',
+    en: 'In a 2001 study, reciting a mantra or the rosary slowed breathing to about six breaths a minute.',
+    es: 'En un estudio de 2001, recitar un mantra o el rosario ralentizó la respiración a unas seis por minuto.',
     source: 'Bernardi et al., 2001',
     url: 'https://doi.org/10.1136/bmj.323.7327.1446',
   },
@@ -60,8 +60,8 @@ export const QUOTES: readonly Quote[] = [
     url: 'https://doi.org/10.1001/jamainternmed.2013.13018',
   },
   {
-    en: 'In a 2019\u00a0trial, 13\u00a0minutes’ meditation a day for 8\u00a0weeks improved mood and attention in beginners.',
-    es: 'En un ensayo de 2019,\u00a0meditar 13\u00a0minutos al día durante 8\u00a0semanas mejoró el ánimo y la atención de principiantes.',
+    en: 'In a 2019 trial, 13\u00a0minutes’ meditation a day for 8\u00a0weeks improved mood and attention in beginners.',
+    es: 'En un ensayo de 2019, meditar 13\u00a0minutos al día durante 8\u00a0semanas mejoró el ánimo y la atención de principiantes.',
     source: 'Basso et al., 2019',
     url: 'https://doi.org/10.1016/j.bbr.2018.08.023',
   },
@@ -79,7 +79,7 @@ export const QUOTES: readonly Quote[] = [
   },
   {
     en: 'Across 22\u00a0trials in over-60s, yoga improved balance, flexibility, leg strength and sleep quality.',
-    es: 'En 22\u00a0ensayos con mayores de 60\u00a0años, el yoga mejoró el equilibrio, la flexibilidad, la fuerza de piernas y el sueño.',
+    es: 'En 22\u00a0ensayos con mayores de 60\u00a0años, el yoga mejoró equilibrio, flexibilidad, fuerza de piernas y calidad del sueño.',
     source: 'Sivaramakrishnan et al., 2019',
     url: 'https://doi.org/10.1186/s12966-019-0789-2',
   },
@@ -91,13 +91,13 @@ export const QUOTES: readonly Quote[] = [
   },
   {
     en: 'Across 11\u00a0trials, strength training improved range of motion about as much as stretching did.',
-    es: 'En 11\u00a0ensayos, entrenar la fuerza mejoró la amplitud de movimiento casi tanto como estirar.',
+    es: 'En 11\u00a0ensayos, entrenar la fuerza mejoró la amplitud de movimiento tanto como estirar.',
     source: 'Afonso et al., 2021',
     url: 'https://doi.org/10.3390/healthcare9040427',
   },
   {
-    en: 'A 2018\u00a0review linked 5\u00a0or more minutes of stretching a week, on 5\u00a0or more days, with more flexibility.',
-    es: 'Una revisión de 2018\u00a0asoció 5\u00a0minutos o más de estiramiento a la semana, en 5\u00a0días o más, con más flexibilidad.',
+    en: 'A 2018 review linked 5\u00a0or\u00a0more\u00a0minutes of stretching a week, on 5\u00a0or\u00a0more\u00a0days, with more flexibility.',
+    es: 'Una revisión de 2018 asoció 5\u00a0minutos o más de estiramiento a la semana, en 5\u00a0días o más, con más flexibilidad.',
     source: 'Thomas et al., 2018',
     url: 'https://doi.org/10.1055/s-0044-101146',
   },
@@ -126,26 +126,26 @@ export const QUOTES: readonly Quote[] = [
     url: 'https://doi.org/10.3389/fpsyg.2016.02072',
   },
   {
-    en: 'In a 2014\u00a0Stanford study, walking raised creative-thinking scores for 81%\u00a0of people.',
-    es: 'En un estudio de Stanford de 2014,\u00a0caminar aumentó las puntuaciones de creatividad del 81%\u00a0de los participantes.',
+    en: 'In a 2014 Stanford study, walking raised scores on a creative-thinking test for 81%\u00a0of participants.',
+    es: 'En un estudio de Stanford de 2014, caminar mejoró el resultado en una prueba de creatividad del 81%\u00a0de las personas.',
     source: 'Oppezzo & Schwartz, 2014',
     url: 'https://doi.org/10.1037/a0036577',
   },
   {
     en: 'Across 1,039\u00a0trials, physical activity eased symptoms of depression and anxiety by a medium amount.',
-    es: 'En 1.039\u00a0ensayos, la actividad física alivió de forma moderada los síntomas de depresión y ansiedad.',
+    es: 'En 1039\u00a0ensayos, la actividad física alivió de forma moderada los síntomas de depresión y ansiedad.',
     source: 'Singh et al., 2023',
     url: 'https://doi.org/10.1136/bjsports-2022-106195',
   },
   {
-    en: 'A review for the US activity guidelines found bouts under 10\u00a0minutes still count towards health.',
-    es: 'Una revisión para las guías de actividad de Estados Unidos halló que los ratos de menos de 10\u00a0minutos también suman.',
+    en: 'A review for the US activity guidelines linked bouts of activity under 10\u00a0minutes with better health.',
+    es: 'Una revisión para las guías de Estados Unidos asoció los ratos de actividad de menos de 10\u00a0minutos con mejor salud.',
     source: 'Jakicic et al., 2019',
     url: 'https://doi.org/10.1249/MSS.0000000000001933',
   },
   {
-    en: 'After a short night, a 10-minute afternoon nap improved alertness at once, for up to 2.5\u00a0hours.',
-    es: 'Tras una noche corta, una siesta de 10\u00a0minutos por la tarde mejoró la atención al momento, hasta 2,5\u00a0horas.',
+    en: 'After a short night, a 10-\u2060minute afternoon nap improved alertness at once, for up to 2.5\u00a0hours.',
+    es: 'Tras una noche corta, una siesta de 10\u00a0minutos por la tarde mejoró el estado de alerta al momento, hasta 2,5\u00a0horas.',
     source: 'Brooks & Lack, 2006',
     url: 'https://doi.org/10.1093/sleep/29.6.831',
   },
@@ -156,8 +156,8 @@ export const QUOTES: readonly Quote[] = [
     url: 'https://doi.org/10.1007/s10865-015-9617-6',
   },
   {
-    en: 'In a 2018\u00a0study, a specific 5-minute to-do list at bedtime helped people fall asleep faster.',
-    es: 'En un estudio de 2018,\u00a0escribir 5\u00a0minutos una lista concreta de tareas al acostarse ayudó a dormirse antes.',
+    en: 'In a 2018 study, a 5-\u2060minute to-do list at bedtime led to faster sleep than listing tasks already done.',
+    es: 'En un estudio de 2018, anotar 5\u00a0minutos las tareas pendientes al acostarse llevó a dormirse antes que anotar las hechas.',
     source: 'Scullin et al., 2018',
     url: 'https://doi.org/10.1037/xge0000374',
   },
@@ -168,8 +168,8 @@ export const QUOTES: readonly Quote[] = [
     url: 'https://doi.org/10.1037/cou0000107',
   },
   {
-    en: 'In a 2007\u00a0brain-scan study, naming a feeling dampened the amygdala’s response to upsetting images.',
-    es: 'En un estudio de 2007\u00a0con resonancia, nombrar una emoción calmó la respuesta de la amígdala ante imágenes difíciles.',
+    en: 'In a 2007 brain-scan study, naming a feeling dampened the amygdala’s response to upsetting images.',
+    es: 'En un estudio de 2007 con resonancia magnética, nombrar una emoción calmó la amígdala ante imágenes desagradables.',
     source: 'Lieberman et al., 2007',
     url: 'https://doi.org/10.1111/j.1467-9280.2007.01916.x',
   },
@@ -180,14 +180,14 @@ export const QUOTES: readonly Quote[] = [
     url: 'https://doi.org/10.1038/s41598-019-44097-3',
   },
   {
-    en: 'In a 2019\u00a0study, time in nature lowered the stress hormone cortisol most efficiently at 20–30\u00a0minutes.',
-    es: 'En un estudio de 2019,\u00a0estar en la naturaleza bajó el cortisol, la hormona del estrés, con más eficacia a los 20-30\u00a0minutos.',
+    en: 'In a 2019 study, time in nature lowered the stress hormone cortisol most efficiently at 20–\u206030\u00a0minutes.',
+    es: 'En un estudio de 2019, estar en la naturaleza bajó el cortisol, hormona del estrés, con más eficacia a los 20-\u206030\u00a0minutos.',
     source: 'Hunter et al., 2019',
     url: 'https://doi.org/10.3389/fpsyg.2019.00722',
   },
   {
-    en: 'In a 2015\u00a0trial, a 90-minute walk in nature reduced rumination, while a city walk did not.',
-    es: 'En un ensayo de 2015,\u00a0un paseo de 90\u00a0minutos por la naturaleza redujo la rumiación; uno por la ciudad, no.',
+    en: 'In a 2015 trial, a 90-\u2060minute walk in nature reduced rumination, while a city walk did not.',
+    es: 'En un ensayo de 2015, un paseo de 90\u00a0minutos por la naturaleza redujo la rumiación; uno por la ciudad, no.',
     source: 'Bratman et al., 2015',
     url: 'https://doi.org/10.1073/pnas.1510459112',
   },

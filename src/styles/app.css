@@ -5120,8 +5120,8 @@
   /* --- Launch: the logo in its light while the app opens (index.html, src/app/launch.ts). --- */
   /* The sign-in hero's own rings and planets, the logo turning into place inside them, on the page's
      own light. Everything waits `--launch-wait` before drawing in, so a quick start shows only the
-     page colour. The hero holds the centre; on the installed app's first open of a day the quote
-     rises in beneath it. */
+     page colour. The hero sits a little above the middle; on the installed app's first open of a day
+     the fact of the day rises in beneath it, into room already kept for it. */
   .launch {
     position: fixed;
     inset: 0;

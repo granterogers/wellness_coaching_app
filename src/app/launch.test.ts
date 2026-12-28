@@ -15,7 +15,8 @@ function mount(drawn = true) {
   document.body.innerHTML =
     '<div id="launch" class="launch"><div class="launch-hero" aria-hidden="true">' +
     `<span class="logo launch-mark" style="opacity: ${drawn ? '1' : '0'}"></span></div>` +
-    '<p class="launch-quote"><span class="launch-quote-text"></span></p></div><div id="root"></div>';
+    '<div class="launch-words"><p class="launch-quote"><span class="launch-quote-text"></span></p>' +
+    '<p class="launch-cite"><span class="launch-source"></span></p></div></div><div id="root"></div>';
   return document.getElementById('launch') as HTMLElement;
 }
 const launch = () => document.getElementById('launch');
@@ -65,7 +66,7 @@ describe('launch screen', () => {
     // No empty status before there is a quote to say.
     expect(el.querySelector('[role="status"]')).toBeNull();
     showQuote('Slow down. You are not behind.');
-    expect(el.querySelector('.launch-quote')?.getAttribute('role')).toBe('status');
+    expect(el.querySelector('.launch-words')?.getAttribute('role')).toBe('status');
     // Without a source, the source line stays empty.
     expect(el.querySelector('.launch-source')?.textContent ?? '').toBe('');
     expect(el.querySelector('.launch-quote-text')?.textContent).toBe('Slow down. You are not behind.');

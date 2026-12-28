@@ -2365,9 +2365,12 @@ know that two minutes of breathing is shown to…"), nothing flowery.
   Each was checked against its paper, and the paper's DOI is kept with the line (`src/shared/quotes.ts`).
 - Encouraging findings only: what a practice was found to help. Findings about risk of death or about
   what goes wrong without a habit were left out (a daily line shouldn't weigh on anyone), as were
-  findings since contradicted, single small studies, supplements and medical treatments.
+  findings since contradicted, supplements and medical treatments. A single small study is in only
+  where its result is striking and well cited; the approval list says which lines rest on one, and how
+  large it was.
 - The source (first author and year) sits beneath the line at the caption size, rising once the finding
-  is nearly in place; the journal and the paper's link are in the code and the approval list. The line
+  is nearly in place, read out with it; the paper's DOI is in the code, and the journal is in the
+  approval list. The line
   moves to the prompt size, one sentence set whole, numbers kept with what they count, and stays 8 s
   rather than 5.5 s, so a finding and its source can be read unhurried; a tap or key still ends it.
 - The hero sits a little above the middle (rows of 2 : 3 around it), so the room beneath is already
