@@ -261,6 +261,40 @@ test.describe('Today @core', () => {
       .toMatchObject({ status: 'partial' });
   });
 
+  test('a sheet opened from the keyboard takes the focus, and Tab stays inside it', async ({ page }) => {
+    await routeToday(page);
+    await page.goto('/today');
+    const inside = (name: string) =>
+      page.evaluate((n) => {
+        const dialog = document.activeElement?.closest('[role="dialog"]');
+        return !!dialog && dialog.textContent.includes(n);
+      }, name);
+    // The feeling sheet, from the tick.
+    await card(page, 'Box breathing').focus();
+    await page.keyboard.press('Enter');
+    const feel = page.getByRole('dialog', { name: 'How do you feel?' });
+    await expect(feel).toBeVisible();
+    await expect.poll(() => inside('How do you feel?')).toBe(true);
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press('Tab');
+      expect(await inside('How do you feel?')).toBe(true);
+    }
+    await page.keyboard.press('Escape');
+    await expect(feel).toBeHidden();
+    // The practice's details, from its card.
+    await page.locator('.practice-open', { hasText: 'Sun salutation' }).focus();
+    await page.keyboard.press('Enter');
+    const details = page.getByRole('dialog', { name: 'Sun salutation' });
+    await expect(details).toBeVisible();
+    await expect.poll(() => inside('Sun salutation')).toBe(true);
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press('Shift+Tab');
+      expect(await inside('Sun salutation')).toBe(true);
+    }
+    // Only one sheet at a time.
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+  });
+
   test('a rest day covers the whole day, and can be taken back', async ({ page }) => {
     const { seen, today } = await routeToday(page);
     await page.goto('/today');

@@ -69,6 +69,9 @@ export function FeelSheet({
   };
   return (
     <Drawer.Root
+      // Focus moves into the sheet as it opens, so its focus trap holds (vaul leaves it outside).
+      // eslint-disable-next-line jsx-a11y/no-autofocus -- a modal dialog takes the focus (WAI-ARIA dialog pattern)
+      autoFocus
       open={open}
       dismissible={use !== 'live'}
       // Let go of a drag that closes the sheet: a small tick, as the sheet goes.

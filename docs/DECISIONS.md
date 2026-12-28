@@ -2404,3 +2404,12 @@ do and how it helps, as research shows, without it needing full curation today.
 - The rules stay: no more than the study found, "linked with" where it only observed, encouraging
   findings only, and the source (first author and year) beneath with the paper's DOI in the code.
 - The coach can change or drop any line later; it is one entry in `src/shared/quotes.ts`.
+
+## 2026-12-28: Today's sheets take the focus as they open
+
+The deep test found that the feeling, practice and supplement sheets opened with focus still on the
+card behind them: vaul (1.1) turns off the dialog's own autofocus unless `autoFocus` is passed, so the
+focus trap never started, Tab reached the page the sheet hides (`aria-modal`), and Enter there could
+open a second sheet. Each sheet now passes `autoFocus`, so focus moves to its first control (never a
+text field, so no keyboard rises) and stays inside until it closes; closing still returns focus to
+what opened it. `e2e/today.spec.ts` checks both sheets from the keyboard, forwards and backwards.
