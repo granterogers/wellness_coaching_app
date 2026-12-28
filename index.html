@@ -32,8 +32,28 @@
     <link rel="preload" href="/brand/logo.svg" as="image" type="image/svg+xml" crossorigin />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Grant Rogers Wellness</title>
+    <!-- The saved theme, before the first paint (the launch screen is drawn in it). -->
+    <script src="/theme.js"></script>
   </head>
   <body>
+    <!-- The launch screen (src/app/launch.ts): painted before any script, gone once the first screen
+         is up; on the installed app's first open of a day it holds the quote of the day. -->
+    <div id="launch" class="launch">
+      <div class="launch-hero" aria-hidden="true">
+        <svg class="hero-rings" viewBox="0 0 100 100" focusable="false">
+          <circle class="hero-track" cx="50" cy="50" r="47" />
+          <g class="hero-spin">
+            <circle class="hero-planet-halo" cx="50" cy="3" r="4.5" />
+            <circle class="hero-planet" cx="50" cy="3" r="2.2" />
+          </g>
+          <g class="hero-spin-alt">
+            <circle class="hero-planet-small" cx="50" cy="97" r="1.6" />
+          </g>
+        </svg>
+        <div class="hero-core"><span class="logo launch-mark"></span></div>
+      </div>
+      <p class="launch-quote" role="status"><span class="launch-quote-text"></span></p>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

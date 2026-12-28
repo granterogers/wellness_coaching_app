@@ -15,11 +15,38 @@ import { sendWrite } from '@/adapters/sync';
 import { persistOptions, queryClient } from '@/app/queryClient';
 import { restorePreferences } from '@/app/preferences';
 import { installPress } from '@/ui/press';
+import { appReady, expectQuote, localDay, QUOTE_DAY_KEY } from '@/app/launch';
+import { isStandalone } from '@/client/platform';
+import { onboardedHere } from '@/client/onboarding/data';
 
 // The language and theme this device last used, before the first paint.
 restorePreferences();
 // Every tappable thing answers the finger's first contact (src/ui/press.ts).
 installPress();
+
+// The quote of the day (src/app/launch.ts): in the installed app, for a client who is through
+// onboarding, opening on one of the tabs, once a day.
+function quoteDue(): boolean {
+  try {
+    return (
+      isStandalone() &&
+      onboardedHere() &&
+      /^\/(today|week|sessions|me)?\/?$/.test(location.pathname) &&
+      localStorage.getItem(QUOTE_DAY_KEY) !== localDay()
+    );
+  } catch {
+    return false;
+  }
+}
+if (quoteDue()) {
+  expectQuote();
+  void import('@/app/launchQuote').then(
+    (m) => {
+      m.showTodaysQuote();
+    },
+    () => undefined,
+  );
+}
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root');
@@ -32,6 +59,23 @@ createRoot(root).render(
     </PersistQueryClientProvider>
   </StrictMode>,
 );
+
+// The launch screen leaves once the first screen has been painted (and never stays past a few
+// seconds, whatever happens).
+function whenPainted() {
+  requestAnimationFrame(() => {
+    requestAnimationFrame(appReady);
+  });
+}
+if (router.state.initialized) whenPainted();
+else {
+  const stop = router.subscribe((state) => {
+    if (!state.initialized) return;
+    stop();
+    whenPainted();
+  });
+}
+setTimeout(appReady, 8000);
 
 registerServiceWorker((path) => void router.navigate(path));
 fullLoadWhenStale(router);

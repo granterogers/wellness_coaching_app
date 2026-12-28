@@ -2283,3 +2283,31 @@ Supabase dashboard's usage page.
 the old purge would remove a withdrawn or expired video's row after looking for its file in
 voice-notes only; the orphan sweep removes that file at the next hourly run once the new function is
 live. The old delete-account refuses (the profile keeps its files) rather than lose one.
+
+## 2026-12-28: A launch screen, and a quote of the day in the installed app
+
+The coach asked for an inspiring line when the app opens, beautifully animated, and a loading screen
+with the logo turning.
+
+- **The launch screen is in `index.html`**, so it shows with the first frame, before any script:
+  the sign-in hero's rings and planets, with the logo turning into place inside them. It never adds
+  a wait. It fades as soon as the first screen has painted (and after 8 s whatever happens).
+- **The quote of the day** is shown on the first open of each day, in the installed app only (Home
+  Screen or an installed PWA). It is shown to a client who is through onboarding, opening on one of
+  the tabs.
+  - The screen holds the line under the logo for one breath (5.5 s), or until a tap or a key. The
+    tap ends the quote and reaches nothing beneath it.
+  - In a browser tab the app opens straight onto the screen: a launch screen is part of opening an
+    app, and in a tab it would only stand between the client and the page. It is the same in the
+    e2e suite, where every test runs in a tab.
+- **The words** are 30 short lines in the coach's voice, in English and Spanish (`src/shared/quotes.ts`).
+  - Every line is ours, so none needs a source and none can be misattributed.
+  - A day's line is the same all day and different the next. Each line comes round once in 30 days.
+  - The coach approves the set before a release carries it.
+  - The words load only when a quote is due, so they cost the first load nothing. The launch code
+    itself is under 1 KB.
+- **Motion follows the rules:**
+  - The words rise out of a line beneath them (translate and a clip), never fading in.
+  - Under reduced motion nothing moves and the quote simply shows.
+  - The room for three lines is held from the start, so the logo never shifts.
+  - The screen is `aria-hidden` art plus a status line, so a screen reader hears the quote.
