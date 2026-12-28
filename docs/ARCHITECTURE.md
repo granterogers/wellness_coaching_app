@@ -39,14 +39,15 @@ src/
   `calendly_apply`), `sync-calendly` (cron secret; every 30 minutes, the coach's Calendly token, the next
   60 days, the webhook subscription kept alive, and the bookings the app cancelled, or a deleted account's still to come, cancelled in Calendly), `ics` (no JWT: the client's calendar feed by its token, of which Postgres keeps only the SHA-256;
   the service key only for `calendar_feed`), `purge-voice-notes` (cron
-  secret; voice notes after a withdrawn consent), `retention` (cron secret; daily, Postgres claims the
+  secret; hourly, voice and video notes after a withdrawn consent, video notes 30 days after they were
+  sent, and files no note names 15 minutes after they landed: `note_files_orphaned`), `retention` (cron secret; daily, Postgres claims the
   export reminders through `claim_retention` and each is confirmed once Resend accepted it; the
-  service key removes a departing account's voice-note files, then `retention_delete` deletes the
+  service key removes a departing account's voice- and video-note files, then `retention_delete` deletes the
   account under a lock; 12 months after coaching ends, the account goes 30 days after a confirmed
   reminder), `practice-audio-url` (the same for a practice's recording, by `practice_audio_to_play`: the
   practice's coach, or a client who may read the practice), `voice-note-url` (Postgres names the file via
-  `voice_note_to_play` with the coach's JWT; service key only to sign it, ≤ 600 s, and to count usage). The coach has
-  no direct read on voice-note files. Every function counts its calls (and its emails:
+  `note_file_to_play` (bucket and file) with the coach's JWT; service key only to sign it, ≤ 600 s, and to count usage). The coach has
+  no direct read on voice- or video-note files. Every function counts its calls (and its emails:
   invite-client, session-reminders, retention) through `note_usage` for the coach's usage panel (`usage_summary`, coach at AAL2).
 - pg_cron + pg_net drive scheduled functions; the shared secret lives in Vault.
 - Realtime: one private broadcast topic per coach, `roster:<coach id>`, carrying an empty pulse from
@@ -60,7 +61,13 @@ src/
   another account saved hands it over; ten devices each); server code reads them as the service role.
   Signing out forgets the browser. The service worker shows a push (classic or declarative fields) and
   opens a same-origin page on a tap.
-- Storage: private `voice-notes` bucket, `{client_id}/{uuid}.{ext}`; signed URLs ≤10 min. Private
+- Storage: private `voice-notes` bucket, `{client_id}/{uuid}.{ext}`; signed URLs ≤10 min. Video notes
+  (DECISIONS 2026-12-28) are `voice_notes` rows with a video type whose files are in their own private
+  `video-notes` bucket (3 MiB, video only; voice-notes stays 2 MiB, audio only, so neither passes for
+  the other on any way into Storage), `.mp4` or `.webm`, 30 s at most, never tied to a feeling, with
+  their own consent (`video_notes`), three kept from a day and ten from 30 days, hidden and purged 30
+  days after they were sent, and left out of the backups. voice-note-url signs either through
+  `note_file_to_play` (bucket and file); delete-account and retention empty both folders. Private
   `practice-audio` bucket (DECISIONS 2026-12-26), `{coach_id}/{uuid}.{ext}`, 50 MiB a file: the coach
   (AAL2) uploads, reads and removes their own; nobody rewrites a file. A client reads no file directly:
   `practice-audio-url` asks `practice_audio_to_play` with their JWT (a practice they may read) and
@@ -82,7 +89,7 @@ src/
   practices are the coach's: a client reads their published ones only from a coach they have or had
   (invited, active, paused or ended; not a withdrawn invite's, nor a deleted link's).
 - Coach: linked clients by status — invited or withdrawn (profile + status only; withdrawn only
-  while no other coach has the person), active, paused, ended (read-only until retention, and no health data recorded after the link ended (`ended_at`, fixed when it ends); of the client's consents and settings, only the health-data and voice-note consents (whenever made) and the game settings kept on the link as it ended; a client who deletes their account takes it all with them). Writes programmes, items, practices, sessions and private notes (`coach_notes`: read only by the coach who wrote them, written while the link is open).
+  while no other coach has the person), active, paused, ended (read-only until retention, and no health data recorded after the link ended (`ended_at`, fixed when it ends); of the client's consents and settings, only the health-data, voice-note and video-note consents (whenever made) and the game settings kept on the link as it ended; a client who deletes their account takes it all with them). Writes programmes, items, practices, sessions and private notes (`coach_notes`: read only by the coach who wrote them, written while the link is open).
 - Sessions (`sessions`): the coach's diary, not health data (consent doesn't hide them). The client
   reads their own; the coach reads theirs while they have the person (not a withdrawn invite), adds
   and changes manual ones while the link is open, and marks a Calendly booking completed (anything

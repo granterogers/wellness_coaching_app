@@ -96,3 +96,51 @@ Deno.test('signs nothing but a voice-note file, whatever comes back', async () =
   const { deps } = fakes(FILE, '/object/sign/other/x?token=abc');
   await assertRejects(() => handleVoiceNoteUrl(post({ note_id: 71 }), deps));
 });
+
+Deno.test('signs a video note in its own bucket (an .mp4 or WebM file)', async () => {
+  for (const ext of ['mp4', 'webm']) {
+    const video = FILE.replace('.m4a', `.${ext}`);
+    const signed: [string, number, string][] = [];
+    const deps: PlayDeps = {
+      pathFor: () => Promise.resolve({ bucket: 'video-notes', path: video }),
+      sign: (p, s, b) => {
+        signed.push([p, s, b]);
+        return Promise.resolve(`/object/sign/${b}/${p}?token=abc`);
+      },
+      allowedOrigins: [ORIGIN],
+    };
+    const res = await handleVoiceNoteUrl(post({ note_id: 72 }), deps);
+    assertEquals(res.status, 200);
+    assertEquals((await res.json()).path, `/storage/v1/object/sign/video-notes/${video}?token=abc`);
+    assertEquals(signed, [[video, 600, 'video-notes']]);
+  }
+});
+
+Deno.test('signs a file only in a bucket that takes its kind, and only that bucket answers', async () => {
+  const video = FILE.replace('.m4a', '.mp4');
+  for (const found of [
+    { bucket: 'voice-notes', path: video },
+    { bucket: 'video-notes', path: FILE },
+    { bucket: 'video-notes', path: FILE.replace('.m4a', '.mov') },
+    { bucket: 'practice-audio', path: FILE },
+    { bucket: 'constructor', path: video },
+  ]) {
+    let signed = 0;
+    const deps: PlayDeps = {
+      pathFor: () => Promise.resolve(found as never),
+      sign: () => {
+        signed++;
+        return Promise.resolve('/object/sign/video-notes/x?token=abc');
+      },
+      allowedOrigins: [ORIGIN],
+    };
+    await assertRejects(() => handleVoiceNoteUrl(post({ note_id: 72 }), deps));
+    assertEquals(signed, 0);
+  }
+  const deps: PlayDeps = {
+    pathFor: () => Promise.resolve({ bucket: 'video-notes', path: video }),
+    sign: (p) => Promise.resolve(`/object/sign/voice-notes/${p}?token=abc`),
+    allowedOrigins: [ORIGIN],
+  };
+  await assertRejects(() => handleVoiceNoteUrl(post({ note_id: 72 }), deps));
+});

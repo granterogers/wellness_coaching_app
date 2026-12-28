@@ -168,6 +168,32 @@ Deno.test('delete-account: export, then delete, then nothing is left', async (t)
     assertEquals((await file.arrayBuffer()).byteLength, 1024);
   });
 
+  await t.step('a video note too (its own consent, its file in video-notes)', async () => {
+    const c = await insert(token, 'consents', {
+      user_id: id,
+      client_generated_id: crypto.randomUUID(),
+      kind: 'video_notes',
+      granted: true,
+      policy_version: '2026-12',
+    });
+    assertEquals(c.status, 201, JSON.stringify(c.body));
+    const video = `${id}/${crypto.randomUUID()}.mp4`;
+    const row = await insert(token, 'voice_notes', {
+      client_id: id,
+      storage_path: video,
+      duration_sec: 9,
+      mime_type: 'video/mp4',
+      client_generated_id: crypto.randomUUID(),
+    });
+    assertEquals(row.status, 201, JSON.stringify(row.body));
+    const upload = await call(`${API}/storage/v1/object/video-notes/${video}`, {
+      method: 'POST',
+      headers: headers(token, { 'content-type': 'video/mp4' }),
+      body: new Uint8Array(2048).fill(4),
+    });
+    assertEquals(upload.status, 200, JSON.stringify(upload.body));
+  });
+
   await t.step('the coach cannot delete their own account here', async () => {
     const res = await remove(await jwt(COACH, 'aal2'));
     assertEquals(res.status, 403);
@@ -199,6 +225,15 @@ Deno.test('delete-account: export, then delete, then nothing is left', async (t)
 
   await t.step('their files are gone', async () => {
     const listed = await call(`${API}/storage/v1/object/list/voice-notes`, {
+      method: 'POST',
+      headers: service({ 'content-type': 'application/json' }),
+      body: JSON.stringify({ prefix: `${id}/`, limit: 100 }),
+    });
+    assertEquals(listed.body, []);
+  });
+
+  await t.step('their video files are gone too', async () => {
+    const listed = await call(`${API}/storage/v1/object/list/video-notes`, {
       method: 'POST',
       headers: service({ 'content-type': 'application/json' }),
       body: JSON.stringify({ prefix: `${id}/`, limit: 100 }),

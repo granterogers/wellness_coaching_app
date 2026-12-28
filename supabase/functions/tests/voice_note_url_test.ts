@@ -137,3 +137,53 @@ Deno.test('the coach plays a voice note through a URL the function signs', async
     await consent(client, false);
   }
 });
+
+Deno.test('the coach watches a video note through a URL the function signs in video-notes', async () => {
+  assert(ANON_KEY && Deno.env.get('SUPABASE_JWT_SECRET'), 'set SUPABASE_ANON_KEY, SUPABASE_JWT_SECRET');
+  const client = await jwt(CLIENT, 'aal1');
+  const coach = await jwt(COACH, 'aal2');
+  const path = `${CLIENT}/${crypto.randomUUID()}.mp4`;
+  const object = `${API}/storage/v1/object/video-notes/${path}`;
+  const video = new Uint8Array(4096).fill(5);
+  const videoConsent = async (granted: boolean) => {
+    const r = await rest(client, 'POST', 'consents', {
+      user_id: CLIENT,
+      client_generated_id: crypto.randomUUID(),
+      kind: 'video_notes',
+      granted,
+      policy_version: '2026-12',
+    });
+    assertEquals(r.status, 201, JSON.stringify(r.json));
+  };
+  await videoConsent(true);
+  const row = await rest(client, 'POST', 'voice_notes', {
+    client_id: CLIENT,
+    storage_path: path,
+    duration_sec: 12,
+    mime_type: 'video/mp4',
+    client_generated_id: crypto.randomUUID(),
+  });
+  assertEquals(row.status, 201, JSON.stringify(row.json));
+  const id = row.json[0].id as number;
+  try {
+    const up = await fetch(object, {
+      method: 'POST',
+      headers: headers(client, { 'content-type': 'video/mp4' }),
+      body: video,
+    });
+    assertEquals(up.status, 200, await up.text());
+    const r = await play(coach, id);
+    assertEquals(r.status, 200, JSON.stringify(r.json));
+    assert(String(r.json.path).startsWith(`/storage/v1/object/sign/video-notes/${path}?token=`), r.json.path);
+    const file = await fetch(`${API}${r.json.path}`);
+    assertEquals(file.status, 200);
+    assertEquals((await file.arrayBuffer()).byteLength, video.byteLength);
+    await videoConsent(false);
+    assertEquals(await play(coach, id), { status: 403, json: { error: 'not_allowed' } });
+  } finally {
+    const res = await fetch(object, { method: 'DELETE', headers: headers(client) });
+    await res.body?.cancel();
+    await rest(client, 'DELETE', `voice_notes?id=eq.${id}`);
+    await videoConsent(false);
+  }
+});

@@ -120,14 +120,14 @@ Deno.test('purge-voice-notes removes what was recorded before a withdrawal', asy
 
     await t.step('a second run has nothing left to do', async () => {
       const res = await call({ 'x-cron-secret': CRON_SECRET });
-      assertEquals(await res.json(), { removed: 0, more: false });
+      assertEquals(await res.json(), { removed: 0, orphans: 0, more: false });
     });
 
     await t.step('a note recorded after consent is given again stays', async () => {
       await consent(LEAVING, true);
       const later = await note(LEAVING);
       const res = await call({ 'x-cron-secret': CRON_SECRET });
-      assertEquals(await res.json(), { removed: 0, more: false });
+      assertEquals(await res.json(), { removed: 0, orphans: 0, more: false });
       assertEquals(await present(later), { row: true, file: true });
       // Tidy up as the client would: the file, then its row.
       const token = await jwt(LEAVING, 'aal1');
@@ -150,3 +150,56 @@ Deno.test('purge-voice-notes removes what was recorded before a withdrawal', asy
     await consent(LEAVING, false);
   }
 });
+
+Deno.test(
+  'purge-voice-notes removes a video note, from video-notes, once video consent is withdrawn',
+  async () => {
+    assert(ANON_KEY && SERVICE_KEY && Deno.env.get('SUPABASE_JWT_SECRET'), 'set the local stack keys');
+    const token = await jwt(LEAVING, 'aal1');
+    const videoConsent = async (granted: boolean) => {
+      const r = await rest(token, 'POST', 'consents', {
+        user_id: LEAVING,
+        client_generated_id: crypto.randomUUID(),
+        kind: 'video_notes',
+        granted,
+        policy_version: '2026-12',
+      });
+      assertEquals(r.status, 201, JSON.stringify(r.json));
+    };
+    const service = { authorization: `Bearer ${SERVICE_KEY}`, apikey: SERVICE_KEY };
+    const path = `${LEAVING}/${crypto.randomUUID()}.mp4`;
+    await videoConsent(true);
+    const row = await rest(token, 'POST', 'voice_notes', {
+      client_id: LEAVING,
+      storage_path: path,
+      duration_sec: 9,
+      mime_type: 'video/mp4',
+      client_generated_id: crypto.randomUUID(),
+    });
+    assertEquals(row.status, 201, JSON.stringify(row.json));
+    const up = await fetch(`${API}/storage/v1/object/video-notes/${path}`, {
+      method: 'POST',
+      headers: headers(token, { 'content-type': 'video/mp4' }),
+      body: new Uint8Array(2048).fill(6),
+    });
+    assertEquals(up.status, 200, await up.text());
+    await videoConsent(false);
+
+    const res = await call({ 'x-cron-secret': CRON_SECRET });
+    const body = await res.json();
+    assertEquals(res.status, 200, JSON.stringify(body));
+    assert(body.removed >= 1 && typeof body.orphans === 'number', JSON.stringify(body));
+    const rows = await fetch(
+      `${API}/rest/v1/voice_notes?select=id&storage_path=eq.${encodeURIComponent(path)}`,
+      {
+        headers: service,
+      },
+    );
+    assertEquals(await rows.json(), []);
+    const file = await fetch(`${API}/storage/v1/object/authenticated/video-notes/${path}`, {
+      headers: service,
+    });
+    await file.body?.cancel();
+    assert(file.status >= 400, `the video file is still there (${file.status})`);
+  },
+);

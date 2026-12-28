@@ -1369,7 +1369,7 @@ Brief §16. `.github/workflows/backup.yml`, scripts in `scripts/backup/`, runboo
   - The fix then is fewer voice-note copies (one week's retention) or storage elsewhere; Claude
     changes it when the usage panel's file storage nears 120 MB.
   - Egress: each nightly dump reads the database once (30 × its size a month) and each weekly backup
-    the bucket once, against the 5 GB monthly egress the usage panel shows.
+    the bucket once, against the 5 GB monthly egress (on the Supabase dashboard's usage page; the panel doesn't show it).
 - **A restore can't know what changed after the backup.** A consent withdrawn or an account deleted
   since then comes back. Nothing outside the database records them (that would be a copy of the
   same data), so `scripts/backup/after-restore.sql` withdraws every client's health-data consent before
@@ -2203,3 +2203,83 @@ found a body scan alone had small effects); yoga for the back claims "a little",
 does, with a caution. Left out for want of trials: the 4-7-8 breath, legs up the wall, child's pose or
 cat-cow alone, and the glute bridge. A brisk walk is typed mobility, as no type fits it better; the
 coach may change that.
+
+## 2026-12-28: Video notes: a voice note with pictures, kept 30 days
+
+The coach asked that a client can send a short video, to show a doubt or where something hurts, as
+they send a voice note. A video note is a row of `voice_notes` with a video type (`video/mp4` or
+`video/webm`, an `.mp4` or `.webm` file), so "heard", the roster's unheard count and the coach's
+list of notes cover it as they stand. Download my data and the coach's player read the video's own
+bucket (the client UI change that follows this one). What differs is below.
+
+- **Its own bucket.** The file goes in a private `video-notes` bucket (3 MiB a file, `video/mp4` and
+  `video/webm` only), in the client's own folder; `voice-notes` stays 2 MiB and audio only. Storage
+  enforces a bucket's size and declared type on every way in (a plain upload, a signed upload URL,
+  resumable uploads), where a policy can only check what the client says about the file; so neither
+  bucket takes more than its size, or a type it doesn't list. Storage checks the type the upload
+  declares, not the bytes: a client could label their own video as audio and send it as a voice note
+  (then kept and backed up as one), which harms nobody but themselves. A video file goes only under the client's own video
+  row, unheard, within an hour of the row. voice-note-url asks `note_file_to_play` (bucket and file,
+  under the same rules as `voice_note_to_play`, which stays for the deploy) and signs in that bucket.
+  Deleting an account (the app and the retention job) empties both folders before the account goes.
+- **Signed upload URLs are fenced in** (rls-auditor 2026-12-28; all of it was already true of voice
+  notes). Storage checks a policy when a signed upload URL is made; the upload, up to two hours
+  later, goes in as Storage's own superuser, past RLS.
+  - _Files no note names are swept._ A client could make the URL, delete the row (allowed while
+    there is no file) and upload after, or upload into an account deleted meanwhile, leaving a file
+    no cap counts and no rule starting from rows would purge. Every rightful file has its row first,
+    and a row can't go while its file is there, so the hourly purge removes any file in either note
+    bucket that no row of its kind names, once it is 15 minutes old (`note_files_orphaned`).
+  - _Few such URLs._ A client may delete at most 10 rows under three hours old (the longest a URL
+    made against one can live) in a day (`app.note_unsent`, who and when only, gone with the
+    account). The app deletes one only to renew a row too old for its file, or after a refusal, so
+    nobody meets the limit; past it the delete answers 429, and the app keeps the note and tries
+    again later (the limit clears within a day, the outbox gives up only after three). A loop of
+    row, URL, delete can't hand out more than ten extra files a day. The purge, retention and
+    account deletion go as other roles and never count. The ledger's foreign key share-locks the
+    profile from inside the client's delete, so that delete and the same person's account deletion
+    at the same instant can deadlock: one fails with 40P01 and a retry goes through.
+  - _Nobody rewrites a file._ A URL made with upsert before its file exists was checked against the
+    insert policy alone, then let its holder write the file again for two hours: after the coach
+    heard it, or a practice recording after clients cached it. A trigger on `storage.objects` now
+    refuses a new version of any object in the two note buckets and `practice-audio`, whoever writes
+    it; Storage's other updates (last read) keep the version and pass. It is the first trigger of
+    ours on Storage's table: locally `postgres` holds `TRIGGER` on it, as on the hosted image; if a
+    release's migration were refused there, it rolls back whole and the release stops before any
+    function or page changes.
+  - Object versioning is off for every bucket. Turned on, archived versions would show as orphans
+    and the name-based delete would miss them; the sweep, `profiles_keep_files` and
+    `retention_delete` would need to look at `is_delete_marker` / `archived_at` first.
+- **Its own consent** (`video_notes`, a new consent kind). A face, a room or a body is more than a
+  voice, so agreeing to voice notes doesn't cover video, and withdrawing one leaves the other. The
+  coach sees a video only with health-data and video-note consent, within the link's window, at
+  AAL2, and none recorded before the latest withdrawal of video consent; an ended link's coach reads
+  the video-note consent events as they read the other two. The consent version stays 2026-12:
+  nothing anyone agreed to changes, and video consent is asked for on its own before the first video.
+- **On its own.** A video is never tied to a feeling (a constraint), so its purge can't take a
+  feeling's note, or its points, with it.
+- **Short and few.** At most 30 seconds (the recorder asks for about 600 kbps at 480p, so 30 seconds
+  is about 2.3 MB). Three kept from a day and ten from any 30 days per client, counted on the rows
+  still there (a client who deletes one may send another); voice notes keep 20 a day, counted apart.
+  With the purge below, the most one client can hold is about 30 MB.
+- **Kept 30 days.** 30 days after it was sent a video leaves the coach's sight and can't be played
+  (`app.note_expired`), and the hourly purge (`voice_notes_to_purge`) removes it: it is for a
+  question now, not a record. The coach watches it, answers, and the answer lives in the session or
+  a note.
+- **Not backed up.** The weekly backup copies the `voice-notes` bucket only, so videos stay out with
+  no change to it: they are short-lived, and copying them each week would cost about 230 to 300 MB of
+  egress a week (1 to 1.3 GB a month) with ten clients at the cap. After a restore their rows stay,
+  with no file, until the purge (RESTORE.md).
+
+**Free plan.** Supabase Free gives 1 GB of storage and 5 GB of egress a month, shared by every bucket.
+Ten clients each at the cap (ten videos in 30 days, 2.3 MB each) hold 230 MB and, watched once by the
+coach, cost 230 MB of egress a month; Download my data adds each client's own. That fits beside the
+voice notes and the practice recordings (DECISIONS 2026-12-26). If storage across the buckets nears
+800 MB, shorten the 30 days or lower the caps first; the 120 MB trigger of 2026-12-22 is about the
+voice-notes bucket and its backup. The usage panel shows storage; egress isn't in it, only on the
+Supabase dashboard's usage page.
+
+**Deploy order.** A release applies migrations before it deploys functions. In the minutes between,
+the old purge would remove a withdrawn or expired video's row after looking for its file in
+voice-notes only; the orphan sweep removes that file at the next hourly run once the new function is
+live. The old delete-account refuses (the profile keeps its files) rather than lose one.

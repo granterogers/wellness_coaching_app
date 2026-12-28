@@ -1,11 +1,15 @@
 // delete-account (brief §8, §15): a client deletes their own account. Who is asking comes from
 // Postgres, reading the caller's own JWT (public.my_account), so this never acts on an id taken
 // from the request. Only a client may: the coach's account is offboarded by script (a trigger
-// refuses it anyway). Order: the voice-note files through the Storage API (SQL can't delete them,
+// refuses it anyway). Order: the voice- and video-note files (two buckets, DECISIONS 2026-12-28)
+// through the Storage API (SQL can't delete them,
 // and a trigger keeps the profile while any remain), then the auth user, whose deletion cascades
 // to every row (profile, links, programmes, ticks, notes). Kept free of Deno APIs so it can be
 // tested with fakes.
 import { corsHeaders, corsOrigin, json } from './invite.ts';
+import { NOTE_BUCKETS, type NoteBucket } from './note_buckets.ts';
+
+export type { NoteBucket };
 
 export interface Account {
   id: string;
@@ -21,12 +25,12 @@ export interface DeleteDeps {
    */
   authUserId(): Promise<string | null | 'unauthorised'>;
   /**
-   * Up to a page of paths under `{id}/` in the voice-notes bucket; a folder ends in `/`. Throws
-   * when it can't tell.
+   * Up to a page of paths under `{id}/` in this bucket; a folder ends in `/`. Throws when it can't
+   * tell.
    */
-  listFiles(id: string): Promise<string[]>;
-  /** Removes these paths. Throws on failure. */
-  removeFiles(paths: string[]): Promise<void>;
+  listFiles(id: string, bucket: NoteBucket): Promise<string[]>;
+  /** Removes these paths from this bucket. Throws on failure. */
+  removeFiles(paths: string[], bucket: NoteBucket): Promise<void>;
   /** Deletes the auth user (and, by cascade, every row). True when it's gone; false when refused. */
   deleteUser(id: string): Promise<boolean>;
   allowedOrigins: string[];
@@ -51,16 +55,29 @@ class OutOfTime extends Error {
 
 type Log = (message: string) => void;
 
-/** Removes every file under the person's folder, page by page, until the listing is empty. */
+/** Removes every file under the person's folder in each bucket, page by page, until it's empty. */
 async function removeAllFiles(id: string, deps: DeleteDeps, log: Log, inTime: () => void): Promise<boolean> {
+  for (const bucket of NOTE_BUCKETS) {
+    if (!(await removeBucketFiles(id, bucket, deps, log, inTime))) return false;
+  }
+  return true;
+}
+
+async function removeBucketFiles(
+  id: string,
+  bucket: NoteBucket,
+  deps: DeleteDeps,
+  log: Log,
+  inTime: () => void,
+): Promise<boolean> {
   let before = '';
   for (let page = 0; page < MAX_PAGES; page++) {
     inTime();
-    const paths = await deps.listFiles(id);
+    const paths = await deps.listFiles(id, bucket);
     if (paths.length === 0) return true;
     // The app never makes folders inside a person's folder; one made by hand needs removing by hand.
     if (paths.some((p) => p.endsWith('/'))) {
-      log('delete-account: a folder inside the voice-notes folder needs removing by hand');
+      log(`delete-account: a folder inside the ${bucket} folder needs removing by hand`);
       return false;
     }
     // Storage answers 200 even when nothing could be removed: the same listing twice means stuck.
@@ -70,7 +87,7 @@ async function removeAllFiles(id: string, deps: DeleteDeps, log: Log, inTime: ()
     // Never anything outside this person's own folder, whatever the listing says.
     if (!paths.every((p) => p.startsWith(`${id}/`) && !p.includes('..'))) return false;
     inTime();
-    await deps.removeFiles(paths);
+    await deps.removeFiles(paths, bucket);
   }
   return false;
 }

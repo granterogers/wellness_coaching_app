@@ -2,7 +2,7 @@
 // Postgres names the file with the caller's own JWT; the service-role key is used for one call
 // only: signing that file, for at most 600 s. Plain fetch: nothing to download at cold start.
 import { corsOrigin, json } from '../_shared/invite.ts';
-import { handleVoiceNoteUrl } from '../_shared/voice_note_url.ts';
+import { handleVoiceNoteUrl, type NoteBucket, type NoteFile } from '../_shared/voice_note_url.ts';
 import { counted, makeUsageCounter } from '../_shared/usage.ts';
 
 const env = Deno.env;
@@ -22,23 +22,30 @@ const ALLOWED_ORIGINS = [
 
 function pathFor(authorization: string) {
   return async (noteId: number) => {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/voice_note_to_play`, {
+    // The note's bucket and file (none until its upload lands), on voice_note_to_play's terms.
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/note_file_to_play`, {
       method: 'POST',
       headers: { apikey: ANON_KEY, authorization, 'content-type': 'application/json' },
       body: JSON.stringify({ note_id: noteId }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     const body = await res.json().catch(() => undefined);
-    if (res.ok) return typeof body === 'string' ? body : null;
+    if (res.ok) {
+      const row = Array.isArray(body) ? (body[0] as Partial<NoteFile> | undefined) : undefined;
+      if (!row) return null;
+      if (typeof row.bucket !== 'string' || typeof row.path !== 'string')
+        throw new Error('note_file_to_play shape');
+      return { bucket: row.bucket, path: row.path } as NoteFile;
+    }
     if (res.status === 401) return 'unauthorised' as const;
     // 42501 (not theirs to hear, or no such note) comes back as 403, or 401 without a role.
     if (res.status === 403 || body?.code === '42501') return 'refused' as const;
-    throw new Error(`voice_note_to_play ${res.status}`);
+    throw new Error(`note_file_to_play ${res.status}`);
   };
 }
 
-async function sign(path: string, expiresIn: number): Promise<string> {
-  const res = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/voice-notes/${path}`, {
+async function sign(path: string, expiresIn: number, bucket: NoteBucket): Promise<string> {
+  const res = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/${bucket}/${path}`, {
     method: 'POST',
     headers: {
       apikey: SERVICE_ROLE_KEY,

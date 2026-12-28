@@ -110,6 +110,24 @@ open and with consent.
 - Lists are checked against the database (every `public` relation and RPC the API roles can reach,
   every storage bucket), so a new one fails the test until it is fuzzed or listed.
 
+Video notes (DECISIONS 2026-12-28) are `voice_notes` rows with a video type, their files in the
+`video-notes` bucket: the fuzz adds one (row and file) for each client with an open link (before the
+voice notes, so the write RPCs still aim at a voice note), one from the day before Nuno's coaching
+ended and one from C2's time with Ana (long expired); Other, Ana, Nuno and Priya (no health-data
+consent) agree to video notes. The oracle lets the coach read a note by the consent its type needs
+(voice or video) and a video only for 30 days, and lets a client write one only with that consent;
+`note_file_to_play` is tried by every actor on every note and must name the note's bucket and file
+exactly to the coaches who may read it. `060_video_notes.sql` covers their own rules: shapes, a video
+never tied to a feeling, consent per kind, the caps, the two buckets (each file only in its kind's
+bucket, at its size), the row kept while its file is, the coach's reads, heard and play, an ended
+link's window, expiry, withdrawal and agreeing again, the roster's pulse, the purge, and
+`note_files_orphaned` (a file no row of its kind names, 15 minutes on: a signed upload that landed
+after its row went), no note file or practice recording rewritten (a signed upsert URL), and at most
+10 fresh fileless rows deleted a day;
+`supabase/functions/tests/video_notes_test.ts` and `voice_note_url_test.ts` check the bucket and the
+signed URL through the real Storage API, and `delete_account_test.ts` that the video files go with the
+account.
+
 Practice recordings (DECISIONS 2026-12-26) are files in the `practice-audio` bucket, in each
 coach's folder: the fuzz adds one on a practice each coach's programmes use and one no practice
 names, and the oracle lets a coach (AAL2) read, add and remove their own (never rewrite) and nobody

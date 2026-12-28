@@ -309,3 +309,26 @@ Deno.test('the app address: https, or local http only on a local stack', () => {
   assertEquals(retentionAppUrl('https://app.example.test/?x=1', false), null);
   assertEquals(retentionAppUrl('not a url', false), null);
 });
+
+Deno.test('an account goes only after its files in both buckets, voice notes and video notes', async () => {
+  const buckets = new Map<string, string[]>([
+    ['voice-notes', [`${A}/one.m4a`]],
+    ['video-notes', [`${A}/two.mp4`, `${A}/three.webm`]],
+  ]);
+  const removed: string[] = [];
+  const f = fakes([del(A)], {
+    listFiles: (id, bucket) =>
+      Promise.resolve((buckets.get(bucket) ?? []).filter((p) => p.startsWith(`${id}/`))),
+    removeFiles: (paths, bucket) => {
+      removed.push(`${bucket} ${paths.join(' ')}`);
+      buckets.set(
+        bucket,
+        (buckets.get(bucket) ?? []).filter((p) => !paths.includes(p)),
+      );
+      return Promise.resolve();
+    },
+  });
+  const r = await runRetention(f.deps, APP);
+  assertEquals(r.deleted, 1);
+  assertEquals(removed, [`voice-notes ${A}/one.m4a`, `video-notes ${A}/two.mp4 ${A}/three.webm`]);
+});
