@@ -600,3 +600,8 @@ false })` gives a client who hasn't been through it. No test or assertion change
   inline script (the saved theme, set before the first paint), so the exact directive it expects
   carries that hash, and a new line checks the hash's shape. Inline scripts are still refused otherwise
   (`e2e/headers.spec.ts`, unchanged). Nothing removed.
+
+### 2026-12-28 · the smoke wait asks as a visitor does (DECISIONS 2026-12-28, the app's domain)
+
+- `scripts/deploy/smoke.test.ts`: its import line also names `SHELL_REQUEST`, for the new test that
+  pins the wait and the check to the same request. No existing test changed or removed.

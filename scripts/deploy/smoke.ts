@@ -42,6 +42,13 @@ const trim = (u: string) => u.replace(/\/+$/, '');
 /** What supabase-js sends with `functions.invoke` (a JSON body, no region, no tracing). */
 export const PREFLIGHT_HEADERS = ['authorization', 'apikey', 'content-type', 'x-client-info'];
 const listed = (h: string | null) => (h ?? '').split(',').map((x) => x.trim().toLowerCase());
+/**
+ * The shell as a visitor's browser asks for it: no cache-busting headers. Asking with `no-store`
+ * sends `Cache-Control: no-cache`, which a proxy in front of Pages (the domain's own Cloudflare
+ * zone, since 2026-12-28) answers fresh while ordinary requests still get the old shell, so the wait
+ * and the check would see different deployments.
+ */
+export const SHELL_REQUEST: RequestInit = { redirect: 'manual' };
 const loopback = (u: string) => ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(u).hostname);
 
 export async function smoke(o: SmokeOptions): Promise<Check[]> {
@@ -61,7 +68,7 @@ export async function smoke(o: SmokeOptions): Promise<Check[]> {
   };
 
   await attempt('app: the new shell, under the policy', async () => {
-    const res = await get(`${app}/today`, { redirect: 'manual' });
+    const res = await get(`${app}/today`, SHELL_REQUEST);
     const csp = res.headers.get('content-security-policy') ?? '';
     check('app: /today answers 200', res.status === 200, `HTTP ${String(res.status)}`);
     check('app: the shell served is the one just built', (await res.text()) === o.shell);
@@ -175,7 +182,7 @@ export async function waitForShell(
   for (;;) {
     let fresh = false;
     try {
-      const res = await get(`${trim(o.appUrl)}/today`, { cache: 'no-store' });
+      const res = await get(`${trim(o.appUrl)}/today`, SHELL_REQUEST);
       fresh = res.status === 200 && (await res.text()) === o.shell;
     } catch {
       // not reachable yet
