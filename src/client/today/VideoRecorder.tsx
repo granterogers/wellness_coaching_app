@@ -10,17 +10,18 @@ import {
 } from '@/adapters/recording';
 import { saveVoiceNote } from '@/adapters/voiceOutbox';
 import { setConsent } from '@/client/me/data';
-import { videoSeconds, videoSecondsLeft } from '@/shared/videoNote';
+import { videoRoom, videoSeconds, videoSecondsLeft } from '@/shared/videoNote';
 import { Button } from '@/ui/Button';
 import { UiGlyph } from '@/ui/Glyph';
 import type { VoiceUse } from './VoiceRecorder';
+import { videoTimes } from './videoRoom';
 
 /** Remembered once the client has allowed the camera here, so the explanation shows once. */
 const ASKED_KEY = 'grw-camera-asked';
 
-type Message = 'sent' | 'short' | 'failed' | 'consentFailed' | 'saveFailed' | 'empty' | 'tooLarge';
+type Message = 'sent' | 'short' | 'failed' | 'consentFailed' | 'saveFailed' | 'empty' | 'tooLarge' | 'enough';
 type State =
-  | { kind: 'idle'; message?: Message }
+  | { kind: 'idle'; message?: Message; checking?: boolean }
   /** No video consent yet: what a video note is, and agreeing opens the camera. */
   | { kind: 'consent'; saving?: boolean }
   /** Consent given, the camera never asked for on this device: the browser's prompt comes next. */
@@ -51,7 +52,16 @@ async function countCameras(): Promise<number> {
  * send what there is or not. A sent video is saved on the device and goes up in the background.
  * `onUse` works as the voice recorder's: 'open' holds the sheet, 'live' leaves only Send or Cancel.
  */
-export function VideoRecorder({ consent, onUse }: { consent: boolean; onUse: (use: VoiceUse) => void }) {
+export function VideoRecorder({
+  consent,
+  active = true,
+  onUse,
+}: {
+  consent: boolean;
+  /** False once the sheet starts to close: nothing may open from then on, and the camera goes off. */
+  active?: boolean;
+  onUse: (use: VoiceUse) => void;
+}) {
   const { t } = useTranslation();
   const [state, setState] = useState<State>({ kind: 'idle' });
   const [elapsed, setElapsed] = useState(0);
@@ -93,6 +103,17 @@ export function VideoRecorder({ consent, onUse }: { consent: boolean; onUse: (us
     },
     [onUse],
   );
+
+  // The sheet closing (its body stays a moment for the slide): a consent or camera still answering
+  // opens nothing, and a camera already open goes off at once.
+  useEffect(() => {
+    if (active) return;
+    attempt.current++;
+    recorderRef.current?.cancel();
+    recorderRef.current = null;
+    cameraRef.current?.close();
+    cameraRef.current = null;
+  }, [active]);
 
   useEffect(() => {
     if (state.kind !== 'recording' || state.interrupted) return;
@@ -136,8 +157,11 @@ export function VideoRecorder({ consent, onUse }: { consent: boolean; onUse: (us
   };
 
   const agree = async () => {
+    // Closing the sheet or Not now while the consent saves bumps the attempt: then no camera opens.
+    const mine = attempt.current;
     setState({ kind: 'consent', saving: true });
     const saved = await setConsent('video_notes', true).catch(() => 'failed' as const);
+    if (mine !== attempt.current) return;
     if (saved === 'saved') void open(facing.current);
     else setState({ kind: 'idle', message: 'consentFailed' });
   };
@@ -190,6 +214,22 @@ export function VideoRecorder({ consent, onUse }: { consent: boolean; onUse: (us
     };
   });
 
+  // A video the server's caps would refuse is never recorded: the caps are checked first (an
+  // answer that doesn't come, offline say, lets it go ahead; the server still decides).
+  const begin = async () => {
+    const mine = ++attempt.current;
+    setState({ kind: 'idle', checking: true });
+    const times = await videoTimes();
+    if (mine !== attempt.current) return;
+    if (times && !videoRoom(times, Date.now())) {
+      setState({ kind: 'idle', message: 'enough' });
+      return;
+    }
+    if (!consent) setState({ kind: 'consent' });
+    else if (localStorage.getItem(ASKED_KEY)) void open(facing.current);
+    else setState({ kind: 'ask' });
+  };
+
   const cancel = () => {
     attempt.current++;
     recorderRef.current?.cancel();
@@ -207,11 +247,8 @@ export function VideoRecorder({ consent, onUse }: { consent: boolean; onUse: (us
             type="button"
             data-focus
             className="sheet-more"
-            onClick={() => {
-              if (!consent) setState({ kind: 'consent' });
-              else if (localStorage.getItem(ASKED_KEY)) void open(facing.current);
-              else setState({ kind: 'ask' });
-            }}
+            disabled={state.checking === true}
+            onClick={() => void begin()}
           >
             <UiGlyph name="video" />
             <span>{t('video.record')}</span>

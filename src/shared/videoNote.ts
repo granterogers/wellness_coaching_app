@@ -22,7 +22,7 @@ export const MAX_VIDEO_BYTES = 3 * 1024 * 1024;
  */
 export const VIDEO_STOP_BYTES = MAX_VIDEO_BYTES - 640 * 1024;
 /** About 600 kbps of picture at 480p and 48 kbps of sound: 30 seconds is about 2.4 MB. */
-export const VIDEO_BITS_PER_SECOND = 600_000;
+export const VIDEO_BITS_PER_SECOND = 500_000;
 export const VIDEO_AUDIO_BITS_PER_SECOND = 48_000;
 /** What the camera is asked for: enough to see a knee or a posture, small enough to send. */
 export const VIDEO_WIDTH = 640;
@@ -154,3 +154,19 @@ export function videoSecondsLeft(elapsedMs: number): number {
 
 /** A video note leaves the coach's sight, and the device's list of what was sent, after 30 days. */
 export const VIDEO_KEPT_DAYS = 30;
+
+/** The server's caps on video notes (free-tier storage): 3 in a day, 10 in 30 days. */
+export const VIDEOS_PER_DAY = 3;
+export const VIDEOS_PER_30_DAYS = 10;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Whether one more video fits under the caps, given when the client's videos were sent or recorded
+ * (milliseconds; those still on the device count too). Checked before the camera opens, so a video
+ * the server would refuse is never recorded.
+ */
+export function videoRoom(times: readonly number[], now: number): boolean {
+  const day = times.filter((t) => t > now - DAY_MS).length;
+  const month = times.filter((t) => t > now - VIDEO_KEPT_DAYS * DAY_MS).length;
+  return day < VIDEOS_PER_DAY && month < VIDEOS_PER_30_DAYS;
+}

@@ -431,7 +431,8 @@
     "sent": "Vídeo guardado. Tu coach lo verá pronto.",
     "interrupted": "La grabación se ha detenido. Puedes enviar lo que hay o cancelar.",
     "empty": "No se ha grabado nada. Inténtalo de nuevo en un momento.",
-    "tooLarge": "Ese vídeo es demasiado grande para enviarlo. Prueba con uno más corto."
+    "tooLarge": "Ese vídeo es demasiado grande para enviarlo. Prueba con uno más corto.",
+    "enough": "Por ahora no puedes enviar más vídeos: hasta 3 al día y 10 al mes. Una nota de voz o unas palabras sirven igual."
   },
   "points": {
     "line_one": "Nivel {{level}} · {{points}} punto",

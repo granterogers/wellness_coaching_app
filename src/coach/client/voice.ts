@@ -1,4 +1,5 @@
 import { supabase } from '@/adapters/supabase';
+import { VIDEO_KEPT_DAYS } from '@/shared/videoNote';
 
 /**
  * How long a signed URL lives (the function's cap), and how much of it must be left to start
@@ -77,8 +78,8 @@ export function canPlay(
 /** Whether a note is a video note (DECISIONS 2026-12-28), by its stored type. */
 export const isVideo = (mime: string) => mime.toLowerCase().startsWith('video/');
 
-/** The day a video note leaves the coach's sight: 30 days after it was sent. */
+/** The day a video note leaves the coach's sight: `VIDEO_KEPT_DAYS` after it was sent. */
 export function videoKeptUntil(sentAt: string): Date | null {
   const sent = Date.parse(sentAt);
-  return Number.isFinite(sent) ? new Date(sent + 30 * 24 * 60 * 60 * 1000) : null;
+  return Number.isFinite(sent) ? new Date(sent + VIDEO_KEPT_DAYS * 24 * 60 * 60 * 1000) : null;
 }

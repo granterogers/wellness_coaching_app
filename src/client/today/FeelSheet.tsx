@@ -84,6 +84,7 @@ export function FeelSheet({
         <Drawer.Content className="sheet">
           {/* The body unmounts once the sheet has closed, so each opening starts fresh. */}
           <FeelBody
+            open={open}
             picked={picked}
             onIdle={close}
             onSave={save}
@@ -102,6 +103,7 @@ export function FeelSheet({
 }
 
 function FeelBody({
+  open,
   picked: pickedRef,
   onIdle,
   onSave,
@@ -113,6 +115,8 @@ function FeelBody({
   onVoiceUse,
   onVideoUse,
 }: {
+  /** False from the moment the sheet starts to close (its body stays for the closing slide). */
+  open: boolean;
   picked: RefObject<Picked | null>;
   onIdle: () => void;
   onSave: (mood: Mood, note: string | null) => void;
@@ -254,7 +258,9 @@ function FeelBody({
         )
       )}
       {voice && videoUse === 'none' && <VoiceRecorder onUse={onVoiceUse} />}
-      {video && voiceRecorderUse === 'none' && <VideoRecorder consent={videoConsent} onUse={onVideoUse} />}
+      {video && voiceRecorderUse === 'none' && (
+        <VideoRecorder consent={videoConsent} active={open} onUse={onVideoUse} />
+      )}
     </div>
   );
 }

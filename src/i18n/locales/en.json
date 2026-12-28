@@ -431,7 +431,8 @@
     "sent": "Video saved. Your coach will see it soon.",
     "interrupted": "The recording stopped. You can send what there is, or cancel.",
     "empty": "Nothing was recorded. Try again in a moment.",
-    "tooLarge": "That video is too big to send. Try a shorter one."
+    "tooLarge": "That video is too big to send. Try a shorter one.",
+    "enough": "That’s all the videos for now: up to 3 a day and 10 a month. A voice note or a few words work just as well."
   },
   "points": {
     "line_one": "Level {{level}} · {{points}} point",

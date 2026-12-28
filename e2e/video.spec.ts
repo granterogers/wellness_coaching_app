@@ -52,6 +52,7 @@ async function standInCamera(
             if (permission === 'denied') return Promise.reject(new DOMException('no', 'NotAllowedError'));
             (w.__facing as string[]).push(asked.video.facingMode);
             w.__cameraOpen = (w.__cameraOpen as number) + 1;
+            w.__opened = ((w.__opened as number | undefined) ?? 0) + 1;
             let live = true;
             const track = () =>
               Object.assign(new EventTarget(), {
@@ -101,7 +102,20 @@ interface Sent {
 }
 
 /** Today with one practice, and the consent and note endpoints. */
-async function routeVideo(page: Page, { videoConsent = false } = {}): Promise<Sent> {
+async function routeVideo(
+  page: Page,
+  {
+    videoConsent = false,
+    videos,
+    consentHeld,
+  }: {
+    videoConsent?: boolean;
+    /** When the client's earlier videos were sent: answers the count asked for before the camera opens. */
+    videos?: string[];
+    /** The consent's answer waits for this. */
+    consentHeld?: Promise<void>;
+  } = {},
+): Promise<Sent> {
   const sent: Sent = { consents: [], rows: [], uploads: [] };
   await blockBackend(page);
   await page.route(
@@ -149,12 +163,19 @@ async function routeVideo(page: Page, { videoConsent = false } = {}): Promise<Se
     `${BACKEND}/rest/v1/current_consents*`,
     json(200, [consent('health_data'), ...(videoConsent ? [consent('video_notes')] : [])]),
   );
-  await page.route(`${BACKEND}/rest/v1/consents*`, (route) => {
+  await page.route(`${BACKEND}/rest/v1/consents*`, async (route) => {
     if (route.request().method() !== 'POST') return route.abort();
     sent.consents.push(route.request().postDataJSON() as Record<string, unknown>);
+    await consentHeld;
     return route.fulfill({ status: 201 });
   });
   await page.route(`${BACKEND}/rest/v1/voice_notes*`, async (route) => {
+    if (route.request().method() === 'GET' && videos) {
+      return json(
+        200,
+        videos.map((created_at, i) => ({ client_generated_id: `v${String(i)}`, created_at })),
+      )(route);
+    }
     if (route.request().method() !== 'POST') return route.abort();
     sent.rows.push(route.request().postDataJSON() as Record<string, unknown>);
     return route.fulfill({ status: 201 });
@@ -285,6 +306,56 @@ test.describe('Video notes @core', () => {
     expect(await cameraOpen(page)).toBe(0);
     await page.clock.runFor(2000);
     expect(sent.rows).toEqual([]);
+    expect(sent.uploads).toEqual([]);
+  });
+
+  test('closing the sheet while the consent saves opens no camera', async ({ page }) => {
+    await standInCamera(page);
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const sent = await routeVideo(page, { consentHeld: held });
+    const sheet = await openSheet(page);
+    await sheet.getByRole('button', { name: 'Record a video' }).click();
+    await sheet.getByRole('button', { name: 'I agree, open the camera' }).click();
+    await expect.poll(() => sent.consents.length).toBe(1);
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    answer();
+    await page.clock.runFor(2000);
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __opened?: number }).__opened ?? 0))
+      .toBe(0);
+    expect(await cameraOpen(page)).toBe(0);
+  });
+
+  test('closing the sheet with the camera open turns it off', async ({ page }) => {
+    await standInCamera(page);
+    await routeVideo(page, { videoConsent: true });
+    const sheet = await openSheet(page);
+    await sheet.getByRole('button', { name: 'Record a video' }).click();
+    await sheet.getByRole('button', { name: 'Open the camera' }).click();
+    await expect(sheet.getByRole('button', { name: 'Start recording' })).toBeVisible();
+    expect(await cameraOpen(page)).toBe(1);
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    expect(await cameraOpen(page)).toBe(0);
+  });
+
+  test('with the day’s videos sent it says so and never opens the camera', async ({ page }) => {
+    await standInCamera(page);
+    const now = await page.evaluate(() => Date.now());
+    const hoursAgo = (h: number) => new Date(now - h * 3_600_000).toISOString();
+    const sent = await routeVideo(page, {
+      videoConsent: true,
+      videos: [hoursAgo(1), hoursAgo(2), hoursAgo(5)],
+    });
+    const sheet = await openSheet(page);
+    await sheet.getByRole('button', { name: 'Record a video' }).click();
+    await expect(sheet.getByText('That’s all the videos for now', { exact: false })).toBeVisible();
+    await expect(sheet.getByRole('button', { name: 'Open the camera' })).toHaveCount(0);
+    expect(await cameraOpen(page)).toBe(0);
     expect(sent.uploads).toEqual([]);
   });
 

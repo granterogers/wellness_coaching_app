@@ -7,6 +7,9 @@ import {
   VIDEO_AUDIO_BITS_PER_SECOND,
   VIDEO_RECORDING_TYPES,
   VIDEO_STOP_BYTES,
+  VIDEOS_PER_30_DAYS,
+  VIDEOS_PER_DAY,
+  videoRoom,
   noteFileOf,
   noteKindOf,
   pickVideoType,
@@ -35,6 +38,8 @@ describe('video limits', () => {
   it('30 seconds at the asked bitrates fits under the stop with room to spare', () => {
     const bytes = ((VIDEO_BITS_PER_SECOND + VIDEO_AUDIO_BITS_PER_SECOND) / 8) * MAX_VIDEO_SECONDS;
     expect(bytes).toBeLessThan(VIDEO_STOP_BYTES);
+    // Variable-bitrate encoders run over what was asked: a fifth to spare before the size stop.
+    expect(bytes).toBeLessThanOrEqual(VIDEO_STOP_BYTES * 0.85);
   });
 });
 
@@ -167,5 +172,23 @@ describe('time', () => {
         expect(videoSecondsLeft(ms)).toBeGreaterThanOrEqual(0);
       }),
     );
+  });
+});
+
+describe('videoRoom', () => {
+  const now = Date.UTC(2026, 11, 28, 12);
+  const hours = (h: number) => now - h * 3_600_000;
+  it('allows a video until the day or the 30 days are full', () => {
+    expect(videoRoom([], now)).toBe(true);
+    expect(videoRoom([hours(1), hours(2)], now)).toBe(true);
+    expect(videoRoom([hours(1), hours(2), hours(3)], now)).toBe(false);
+    expect(VIDEOS_PER_DAY).toBe(3);
+  });
+  it('lets the day refill after 24 hours, while the 30 days still count them', () => {
+    expect(videoRoom([hours(25), hours(26), hours(27)], now)).toBe(true);
+    const month = Array.from({ length: VIDEOS_PER_30_DAYS }, (_, i) => hours(48 + i * 24));
+    expect(videoRoom(month, now)).toBe(false);
+    expect(videoRoom(month.slice(1), now)).toBe(true);
+    expect(videoRoom([...month.slice(1), hours(31 * 24)], now)).toBe(true);
   });
 });
