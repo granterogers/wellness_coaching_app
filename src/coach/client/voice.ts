@@ -21,7 +21,7 @@ interface FunctionsErrorLike {
 }
 
 /**
- * A short-lived URL for a voice note's audio, from the `voice-note-url` Edge Function with the
+ * A short-lived URL for a voice note's audio (or a video note's file), from the `voice-note-url` Edge Function with the
  * coach's own session: Postgres checks they may hear it, and the URL lasts at most 10 minutes.
  * `not-yet` while the client's upload hasn't landed.
  */
@@ -45,8 +45,9 @@ export async function voiceNoteUrl(noteId: number, now = Date.now()): Promise<Vo
     }
     const path = reply.data?.path;
     const base = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-    if (typeof path !== 'string' || !path.startsWith('/storage/v1/object/sign/voice-notes/') || !base)
-      return { kind: 'failed' };
+    // A voice note's file is in voice-notes, a video note's in video-notes (DECISIONS 2026-12-28).
+    const signed = /^\/storage\/v1\/object\/sign\/(voice|video)-notes\//;
+    if (typeof path !== 'string' || !signed.test(path) || !base) return { kind: 'failed' };
     const life =
       typeof reply.data?.expires_in === 'number'
         ? Math.min(reply.data.expires_in * 1000, URL_LIFE_MS)
@@ -67,7 +68,17 @@ export const downloadUrl = (url: string) => `${url}&download=`;
  */
 export function canPlay(
   mime: string,
-  probe: (type: string) => string = (type) => document.createElement('audio').canPlayType(type),
+  probe: (type: string) => string = (type) =>
+    document.createElement(type.startsWith('video/') ? 'video' : 'audio').canPlayType(type),
 ): boolean {
   return probe(mime) !== '';
+}
+
+/** Whether a note is a video note (DECISIONS 2026-12-28), by its stored type. */
+export const isVideo = (mime: string) => mime.toLowerCase().startsWith('video/');
+
+/** The day a video note leaves the coach's sight: 30 days after it was sent. */
+export function videoKeptUntil(sentAt: string): Date | null {
+  const sent = Date.parse(sentAt);
+  return Number.isFinite(sent) ? new Date(sent + 30 * 24 * 60 * 60 * 1000) : null;
 }

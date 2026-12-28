@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { webHaptics } from '@/adapters/haptics';
-import { canRecord } from '@/adapters/recording';
+import { canRecord, canRecordVideo } from '@/adapters/recordingSupport';
 import type { QueuedWrite, TickStatus } from '@/shared/queue';
 import { supplementsView, type SupplementRow } from '@/shared/supplements';
 import { localDateIn, type LocalDate } from '@/shared/time';
@@ -139,8 +139,11 @@ function TodayLoaded({
   onBusy: (busy: boolean) => void;
 }) {
   // The microphone shows only to a client who agreed to send voice notes, on a browser that records.
-  const voiceConsent = useMe().data?.consents.find((c) => c.kind === 'voice_notes')?.granted === true;
+  const consents = useMe().data?.consents;
+  const voiceConsent = consents?.find((c) => c.kind === 'voice_notes')?.granted === true;
+  const videoConsent = consents?.find((c) => c.kind === 'video_notes')?.granted === true;
   const [recordable] = useState(canRecord);
+  const [filmable] = useState(canRecordVideo);
   const { t, i18n } = useTranslation();
   const queue = useWaitingWrites();
   const view = todayView(data.items, queue, data.day, i18n.language);
@@ -637,6 +640,8 @@ function TodayLoaded({
               setFeelFor(null);
             }}
             voice={voiceConsent && recordable}
+            video={filmable && consents !== undefined}
+            videoConsent={videoConsent}
             onSave={(mood, note) => {
               // Feedback belongs to its tick's day, even if midnight has passed since.
               if (feelFor) save({ kind: 'feedback', id: id(), ...feelFor, mood, note });

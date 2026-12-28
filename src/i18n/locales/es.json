@@ -304,6 +304,11 @@
         "title": "Notas de voz",
         "body": "Puedes enviar notas de voz. Solo tu coach las escucha.",
         "withdrawEffect": "Las notas de voz que ya enviaste se borrarán en menos de un día, y no podrás enviar nuevas hasta que vuelvas a dar tu consentimiento."
+      },
+      "video_notes": {
+        "title": "Notas en vídeo",
+        "body": "Puedes enviar vídeos cortos. Solo tu coach los ve, y cada uno se borra a los 30 días.",
+        "withdrawEffect": "Los vídeos que ya enviaste se borrarán en menos de un día, y no podrás enviar nuevos hasta que vuelvas a dar tu consentimiento."
       }
     },
     "refused": "No se ha guardado. Inténtalo más tarde y avisa a tu coach si sigue pasando.",
@@ -398,6 +403,33 @@
     "interrupted": "La grabación se ha detenido. Puedes enviar lo que hay o cancelar.",
     "empty": "No se ha grabado nada. Inténtalo de nuevo en un momento.",
     "tooLarge": "Esa nota es demasiado grande para enviarla. Prueba con una más corta."
+  },
+  "video": {
+    "record": "Grabar un vídeo",
+    "why": "Enséñale a tu coach lo que quieres decir, o dónde te duele. Hasta 30 segundos. Solo tu coach lo ve, y se borra a los 30 días.",
+    "agree": "Acepto, abrir la cámara",
+    "camera": "Tu navegador te pedirá usar la cámara y el micrófono.",
+    "allow": "Abrir la cámara",
+    "notNow": "Ahora no",
+    "preview": "Cámara",
+    "flip": "Cambiar de cámara",
+    "start": "Empezar a grabar",
+    "recording": "Grabando un vídeo",
+    "left": "Quedan {{count}} segundos",
+    "cap": "Hasta 30 segundos.",
+    "send": "Enviar",
+    "cancel": "Cancelar",
+    "close": "Cerrar",
+    "denied": "La cámara está desactivada para esta app. Puedes activarla en los ajustes del navegador o del teléfono.",
+    "unsupported": "Este navegador no puede grabar vídeo. Una nota de voz o una nota escrita sirve igual.",
+    "failed": "La cámara no se ha encendido. Inténtalo de nuevo en un momento.",
+    "consentFailed": "No se ha guardado. Inténtalo de nuevo en un momento.",
+    "short": "Ha sido un poco corto para enviarlo. Vuelve a intentarlo cuando quieras.",
+    "saveFailed": "No se ha podido guardar en este dispositivo. Inténtalo de nuevo en un momento.",
+    "sent": "Vídeo guardado. Tu coach lo verá pronto.",
+    "interrupted": "La grabación se ha detenido. Puedes enviar lo que hay o cancelar.",
+    "empty": "No se ha grabado nada. Inténtalo de nuevo en un momento.",
+    "tooLarge": "Ese vídeo es demasiado grande para enviarlo. Prueba con uno más corto."
   },
   "points": {
     "line_one": "Nivel {{level}} · {{points}} punto",

@@ -34,6 +34,8 @@ import { manageState } from './manage';
 import { NotesSection } from './NotesSection';
 import { PointsSection } from './PointsSection';
 import { SessionsSection } from './SessionsSection';
+import { VideoPlayer } from './VideoPlayer';
+import { isVideo, videoKeptUntil } from './voice';
 import { VoicePlayer } from './VoicePlayer';
 
 /**
@@ -623,7 +625,7 @@ function Event({ event: e, timeZone, clientId }: { event: FeedEvent; timeZone: s
             </p>
             {f.note && <p className="feed-note">{f.note}</p>}
             {e.voice.map((v) => (
-              <Voice key={v.id} note={v} clientId={clientId} time={time} />
+              <Voice key={v.id} note={v} clientId={clientId} time={time} locale={locale} />
             ))}
           </div>
         </>
@@ -634,7 +636,7 @@ function Event({ event: e, timeZone, clientId }: { event: FeedEvent; timeZone: s
         <>
           {when}
           <div className="feed-body">
-            <Voice note={e.voice} clientId={clientId} time={time} />
+            <Voice note={e.voice} clientId={clientId} time={time} locale={locale} />
           </div>
         </>
       );
@@ -667,8 +669,21 @@ function Event({ event: e, timeZone, clientId }: { event: FeedEvent; timeZone: s
   }
 }
 
-function Voice({ note, clientId, time }: { note: VoiceNote; clientId: string; time: string }) {
+function Voice({
+  note,
+  clientId,
+  time,
+  locale,
+}: {
+  note: VoiceNote;
+  clientId: string;
+  time: string;
+  locale: string;
+}) {
   const { t } = useTranslation();
+  // A video note (DECISIONS 2026-12-28) is seen rather than heard, and goes after 30 days.
+  const video = isVideo(note.mimeType);
+  const keptUntil = video ? videoKeptUntil(note.createdAt) : null;
   const mark = useMarkHeard(clientId);
   // When the button the coach pressed turns into "Heard", focus moves to it (not to the page).
   const [pressed, setPressed] = useState(false);
@@ -678,11 +693,15 @@ function Voice({ note, clientId, time }: { note: VoiceNote; clientId: string; ti
   }, [pressed, note.heard]);
   return (
     <div className="feed-voice">
-      <span>{t('coach.client.voice')}</span>
-      <VoicePlayer noteId={note.id} durationSec={note.durationSec} mimeType={note.mimeType} time={time} />
+      <span>{t(video ? 'coach.client.video' : 'coach.client.voice')}</span>
+      {video ? (
+        <VideoPlayer noteId={note.id} durationSec={note.durationSec} mimeType={note.mimeType} time={time} />
+      ) : (
+        <VoicePlayer noteId={note.id} durationSec={note.durationSec} mimeType={note.mimeType} time={time} />
+      )}
       {note.heard ? (
         <span ref={heard} tabIndex={-1} className="roster-none feed-heard-done">
-          {t('coach.client.heard')}
+          {t(video ? 'coach.client.seen' : 'coach.client.heard')}
         </span>
       ) : (
         <button
@@ -694,8 +713,15 @@ function Voice({ note, clientId, time }: { note: VoiceNote; clientId: string; ti
             mark.mutate(note.id);
           }}
         >
-          {t('coach.client.markHeard')}
+          {t(video ? 'coach.client.markSeen' : 'coach.client.markHeard')}
         </button>
+      )}
+      {keptUntil && (
+        <span className="feed-keep">
+          {t('coach.client.videoKept', {
+            date: new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(keptUntil),
+          })}
+        </span>
       )}
       {mark.isError && (
         <span role="alert" className="feed-error">

@@ -1219,6 +1219,29 @@ test.describe('client detail', () => {
     expect(played.asked).toHaveLength(2);
   });
 
+  test('a video note is watched inline from a URL asked for on Watch, and says how long it is kept', async ({
+    page,
+  }) => {
+    const video: Voice = {
+      id: 72,
+      feedback_id: null,
+      duration_sec: 12,
+      mime_type: 'video/webm',
+      heard_by_coach_at: null,
+      created_at: `${TODAY}T09:30:00Z`,
+    };
+    const { played } = await openDetail(page, `/coach/clients/${ANA}`, { voice: [...VOICE, video] });
+    const feed = page.getByRole('region', { name: 'What they shared' });
+    const player = feed.getByRole('group', { name: /^Video note at \d\d:\d\d, 0:12 long$/ });
+    await expect(player).toBeVisible();
+    await expect(feed.getByText(/Kept until/)).toBeVisible();
+    expect(played.asked).toEqual([]);
+    await player.getByRole('button', { name: /^(Watch|Download)$/ }).click();
+    await expect.poll(() => played.asked).toEqual([{ note_id: 72 }]);
+    // Where the browser plays WebM the video opens in place; elsewhere it downloads.
+    await expect(player.getByRole('button', { name: /^(Hide video|Download)$/ })).toBeVisible();
+  });
+
   test('a URL with too little time left is asked for again on Play, and the note carries on', async ({
     page,
   }) => {

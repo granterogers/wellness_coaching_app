@@ -106,3 +106,41 @@ describe('canPlay', () => {
     spy.mockRestore();
   });
 });
+
+describe('video notes (DECISIONS 2026-12-28)', () => {
+  it('a URL signed in video-notes is taken as a voice note’s is', async () => {
+    const path = '/storage/v1/object/sign/video-notes/a1/72.mp4?token=t';
+    invoke.mockResolvedValue({ data: { path, expires_in: 600 }, error: null });
+    expect(await voiceNoteUrl(72, NOW)).toMatchObject({ kind: 'url', url: `${BASE}${path}` });
+  });
+
+  it('but no other bucket, nor a public or unsigned one', async () => {
+    for (const path of [
+      '/storage/v1/object/sign/practice-audio/a1/1.m4a?token=t',
+      '/storage/v1/object/public/video-notes/a1/72.mp4',
+      '/storage/v1/object/video-notes/a1/72.mp4',
+      '/storage/v1/object/sign/video-notesx/a1/72.mp4?token=t',
+    ]) {
+      invoke.mockResolvedValue({ data: { path }, error: null });
+      expect(await voiceNoteUrl(72, NOW)).toEqual({ kind: 'failed' });
+    }
+  });
+
+  it('a video is asked of a video element, a voice note of an audio one', async () => {
+    const { isVideo, videoKeptUntil } = await import('./voice');
+    const asked: string[] = [];
+    const spy = vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      asked.push(this.tagName.toLowerCase());
+      return 'maybe';
+    });
+    canPlay('video/mp4;codecs=avc1');
+    canPlay('audio/mp4');
+    spy.mockRestore();
+    expect(asked).toEqual(['video', 'audio']);
+    expect([isVideo('VIDEO/webm'), isVideo('audio/mp4')]).toEqual([true, false]);
+    expect(videoKeptUntil('2026-12-01T10:00:00Z')?.toISOString()).toBe('2026-12-31T10:00:00.000Z');
+    expect(videoKeptUntil('not a date')).toBeNull();
+  });
+});

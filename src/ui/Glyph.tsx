@@ -171,6 +171,20 @@ const UI = {
       <path d="M6 11.5a6 6 0 0 0 12 0M12 17.5v3" />
     </>
   ),
+  // A video note: a camera body with its lens, and the viewfinder's wedge.
+  video: (
+    <>
+      <rect x="3.5" y="6.5" width="12" height="11" rx="2.5" />
+      <path d="m15.5 10.5 5-3v9l-5-3" />
+    </>
+  ),
+  // Flip: two arrows chasing round, for switching the camera.
+  flip: (
+    <>
+      <path d="M5.5 10a7 7 0 0 1 12.2-3.2M18.5 14a7 7 0 0 1-12.2 3.2" />
+      <path d="M18 3.5v3.6h-3.6M6 20.5v-3.6h3.6" />
+    </>
+  ),
   // Grip: two columns of three points, for a row that can be dragged.
   grip: (
     <>

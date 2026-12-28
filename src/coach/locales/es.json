@@ -152,7 +152,15 @@
     "notYet": "Todavía está llegando. Vuelve a intentarlo en un minuto.",
     "playFailed": "No se ha podido reproducir. Inténtalo de nuevo.",
     "voiceAbout": "Nota de voz de las {{time}}, de {{length}}",
-    "voiceGone": "Esta nota ya no está disponible."
+    "voiceGone": "Esta nota ya no está disponible.",
+    "video": "Nota en vídeo",
+    "seen": "Visto",
+    "markSeen": "Marcar como visto",
+    "watch": "Ver",
+    "hideVideo": "Ocultar vídeo",
+    "videoAbout": "Nota en vídeo a las {{time}}, dura {{length}}",
+    "videoGone": "Este vídeo ya no está disponible.",
+    "videoKept": "Se guarda hasta el {{date}}"
   },
   "points": {
     "title": "Puntos y racha",

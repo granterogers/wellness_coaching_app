@@ -2700,6 +2700,15 @@
   .voice-player > [role='status']:empty {
     position: absolute;
   }
+  /* A client's video note (DECISIONS 2026-12-28), on its own line under its buttons */
+  .video-watch {
+    flex-basis: 100%;
+    inline-size: 100%;
+    max-inline-size: var(--video-watch-max);
+    max-block-size: var(--video-watch-max);
+    border-radius: var(--radius-control);
+    background: var(--color-night);
+  }
 
   /* 6-digit code: one transparent input over six drawn boxes */
   .code {
@@ -4015,6 +4024,38 @@
     border-color: var(--color-accent);
     color: var(--color-accent);
     animation: voice-breathe var(--dur-breath) var(--ease-breath) infinite;
+  }
+  /* Video notes (DECISIONS 2026-12-28): the camera's picture, portrait, on night until it arrives */
+  .video-live {
+    justify-items: stretch;
+  }
+  .video-frame {
+    position: relative;
+    inline-size: 100%;
+    max-inline-size: calc(var(--video-frame-max) * 3 / 4);
+    justify-self: center;
+    aspect-ratio: 3 / 4;
+    max-block-size: var(--video-frame-max);
+    overflow: hidden;
+    border-radius: var(--radius-card);
+    background: var(--color-night);
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-surface-edge);
+  }
+  /* Recording: an accent edge, still (nothing loops while the camera runs) */
+  .video-frame[data-live] {
+    box-shadow: inset 0 0 0 calc(2 * var(--hairline)) var(--color-accent);
+  }
+  .video-preview {
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+  /* The front camera shows the client as a mirror does; the recording itself isn't flipped */
+  .video-preview[data-mirrored] {
+    transform: scaleX(-1);
+  }
+  .video-left {
+    color: var(--color-ink);
   }
   .voice-clock {
     font-family: var(--font-mono);

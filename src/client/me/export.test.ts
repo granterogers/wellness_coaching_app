@@ -145,3 +145,53 @@ describe('downloadMyData', () => {
     }
   });
 });
+
+describe('video notes (DECISIONS 2026-12-28)', () => {
+  it('a video note’s file comes from video-notes and goes under video-notes/; a voice note’s as before', async () => {
+    const asked: [string, string][] = [];
+    vi.resetModules();
+    vi.doMock('@/adapters/supabase', () => ({
+      AUTH_STORAGE_KEY: 'grw-auth',
+      supabase: () =>
+        Promise.resolve({
+          rpc,
+          storage: {
+            from: (bucket: string) => ({
+              download: (path: string) => {
+                asked.push([bucket, path]);
+                return Promise.resolve({ data: new Blob([path]), error: null });
+              },
+            }),
+          },
+        }),
+    }));
+    const fresh = await import('./export');
+    rpc.mockResolvedValue({
+      data: {
+        voice_notes: [
+          { id: 1, storage_path: 'u1/a.m4a', mime_type: 'audio/mp4' },
+          { id: 2, storage_path: 'u1/b.mp4', mime_type: 'video/mp4;codecs=avc1' },
+          { id: 3, storage_path: 'u1/c.webm', mime_type: 'video/webm' },
+          { id: 4, storage_path: 'u1/d.webm', mime_type: 'audio/webm;codecs=opus' },
+        ],
+      },
+      error: null,
+    });
+    expect(await fresh.downloadMyData('Europe/London', new Date('2026-12-28T10:00:00Z'))).toBe('done');
+    expect(asked).toEqual([
+      ['voice-notes', 'u1/a.m4a'],
+      ['video-notes', 'u1/b.mp4'],
+      ['video-notes', 'u1/c.webm'],
+      ['voice-notes', 'u1/d.webm'],
+    ]);
+    const { zip } = await savedZip();
+    expect(Object.keys(zip).sort()).toEqual([
+      'my-data.json',
+      'video-notes/b.mp4',
+      'video-notes/c.webm',
+      'voice-notes/a.m4a',
+      'voice-notes/d.webm',
+    ]);
+    vi.doUnmock('@/adapters/supabase');
+  });
+});

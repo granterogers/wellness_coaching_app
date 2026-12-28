@@ -564,3 +564,67 @@ describe('storageStatus', () => {
     expect(storageStatus({ name: 'StorageUnknownError' })).toBe(0);
   });
 });
+
+describe('video notes (DECISIONS 2026-12-28)', () => {
+  /** fakeClient's answers, with the bucket each upload went to. */
+  const withBuckets = () => {
+    const client = fakeClient(() => ({ status: 201 }));
+    const buckets: string[] = [];
+    const storage = (client.sb as unknown as { storage: { from: (b: string) => unknown } }).storage;
+    const from = storage.from;
+    storage.from = (bucket: string) => {
+      buckets.push(bucket);
+      return from(bucket);
+    };
+    return { ...client, buckets };
+  };
+  const video = (over: Partial<VoiceNote> = {}) =>
+    note({ mimeType: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', durationSec: 12, ...over });
+
+  it('a video goes up to video-notes as an .mp4, with the bare container type; its row keeps the codecs', async () => {
+    const { sb, ops, uploads, buckets } = withBuckets();
+    expect(await send(video(), sb)).toEqual(SENT);
+    const path = `${USER}/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.mp4`;
+    expect(ops[0]?.body).toMatchObject({
+      storage_path: path,
+      mime_type: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+      duration_sec: 12,
+    });
+    expect(uploads).toEqual([{ path, contentType: 'video/mp4', size: 3 }]);
+    expect(buckets).toEqual(['video-notes']);
+  });
+
+  it('a WebM video keeps .webm; a voice note still goes to voice-notes', async () => {
+    const { sb, uploads, buckets } = withBuckets();
+    await send(video({ mimeType: 'video/webm;codecs=vp9,opus' }), sb);
+    await send(note(), sb);
+    expect(uploads.map((u) => [u.path.split('.').pop(), u.contentType])).toEqual([
+      ['webm', 'video/webm'],
+      ['m4a', 'audio/mp4'],
+    ]);
+    expect(buckets).toEqual(['video-notes', 'voice-notes']);
+  });
+
+  it("keeps a video up to the video bucket's 3 MiB, and no more", async () => {
+    const { MAX_VIDEO_BYTES } = await import('@/shared/videoNote');
+    const sendNow = vi.fn(() => Promise.resolve('done' as const));
+    const of = (size: number) => ({
+      blob: new Blob([new Uint8Array(size)], { type: 'video/mp4' }),
+      mimeType: 'video/mp4',
+      durationSec: 20,
+    });
+    expect(await saveVoiceNote(of(MAX_VIDEO_BYTES + 1), sendNow)).toBe('tooLarge');
+    expect(await saveVoiceNote(of(MAX_VOICE_BYTES + 1), sendNow)).toBe('saved');
+    expect(await saveVoiceNote(of(MAX_VIDEO_BYTES), sendNow)).toBe('saved');
+    expect((await waitingVoiceNotes()).map((n) => n.mimeType)).toEqual(['video/mp4', 'video/mp4']);
+  });
+
+  it('a type neither bucket takes is never kept', async () => {
+    const sendNow = vi.fn(() => Promise.resolve('done' as const));
+    const blob = new Blob([new Uint8Array(4)], { type: 'video/quicktime' });
+    expect(await saveVoiceNote({ blob, mimeType: 'video/quicktime', durationSec: 5 }, sendNow)).toBe(
+      'failed',
+    );
+    expect(sendNow).not.toHaveBeenCalled();
+  });
+});

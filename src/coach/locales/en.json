@@ -152,7 +152,15 @@
     "notYet": "Still on its way. Try again in a minute.",
     "playFailed": "Couldn’t play it. Try again.",
     "voiceAbout": "Voice note at {{time}}, {{length}} long",
-    "voiceGone": "This note isn’t available any more."
+    "voiceGone": "This note isn’t available any more.",
+    "video": "Video note",
+    "seen": "Seen",
+    "markSeen": "Mark seen",
+    "watch": "Watch",
+    "hideVideo": "Hide video",
+    "videoAbout": "Video note at {{time}}, {{length}} long",
+    "videoGone": "This video isn’t available any more.",
+    "videoKept": "Kept until {{date}}"
   },
   "points": {
     "title": "Points and streak",
