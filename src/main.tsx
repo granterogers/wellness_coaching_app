@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
-import './i18n';
+import { i18nReady } from './i18n';
 import './styles/app.css';
 import { router } from '@/app/routes';
 import { registerServiceWorker } from '@/app/sw-register';
@@ -53,14 +53,19 @@ if (due()) {
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root');
 
-createRoot(root).render(
-  <StrictMode>
-    <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
-      <RouterProvider router={router} />
-      <UpdatePrompt />
-    </PersistQueryClientProvider>
-  </StrictMode>,
-);
+// After the first language is ready: at once in English, after its small chunk in Spanish (the
+// launch screen covers the wait). If that chunk can't load, English renders instead.
+const render = () => {
+  createRoot(root).render(
+    <StrictMode>
+      <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
+        <RouterProvider router={router} />
+        <UpdatePrompt />
+      </PersistQueryClientProvider>
+    </StrictMode>,
+  );
+};
+void i18nReady.then(render, render);
 
 // The launch screen leaves once the first real screen has been painted: on the client's side,
 // something in #root that isn't the "Just a moment…" placeholder; on the coach's pages (no launch

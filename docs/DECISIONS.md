@@ -2439,3 +2439,22 @@ Release 1.2.0's production deploy found two effects, and Pages was rolled back b
   (which sends that header) and its check without, so the wait saw the new shell three times and the
   check the old one. Both now ask the same way, as a visitor's browser does (`SHELL_REQUEST` in
   `scripts/deploy/smoke.ts`), so the deploy waits until visitors get the new app.
+
+## 2026-12-28: The Spanish strings load only on a device that uses them
+
+The sign-in page's Lighthouse performance sat at the 0.9 gate (0.88–0.90), and each fix added a
+little to the first download. Both languages' strings were in it; each device needs one.
+
+- English ships with the app as before. Spanish is its own chunk (about 6 KB compressed), fetched
+  only when the device's language is Spanish or the client switches to it. The service worker
+  precaches it, so it is there offline.
+- The app renders once the first language is ready (`i18nReady`): at once in English, after the
+  chunk in Spanish, under the launch screen. If it can't load, English stands in (fallbackLng).
+- A switch in Me or the style guide waits for the chunk, then changes language in one step
+  (i18next changes only once the strings are in), so nothing shows half-translated.
+- The coach's and the calendar section's strings still load with their chunks, through
+  `addStrings`, which holds the Spanish ones until Spanish loads: i18next takes any bundle as the
+  whole language, so a few keys added first would stop Spanish from loading at all. Nothing else
+  calls `addResourceBundle`.
+
+Initial client JS: 168.8 → 163.0 KB gzipped.
