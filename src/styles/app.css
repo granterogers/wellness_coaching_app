@@ -5218,6 +5218,13 @@
       translate: 0 calc(100% + var(--space-2));
     }
   }
+  /* Reduced motion: the words are simply there, with no rise to begin (a rise of no length still starts
+     from below for a frame). */
+  @media (prefers-reduced-motion: reduce) {
+    .launch :is(.launch-quote-text, .launch-source) {
+      animation: none;
+    }
+  }
   /* Leaving: the words sink back through their frame first, then the screen fades. */
   .launch-out {
     pointer-events: none;

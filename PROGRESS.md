@@ -193,8 +193,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       on every screen and are kept on the device for the first paint; dates are British English
 - [ ] Me: a reminder time that didn't save is put back, so it has to be typed again (as every
       other setting is put back); keep what was typed if clients find that annoying
-- [ ] Me: a chosen dark theme on a light device shows one light frame before the app script runs
-      (the CSP allows no inline script); fix with a hashed inline script or accept it
+- [x] Me: a chosen dark theme on a light device showed one light frame before the app script ran:
+      fixed by the saved-theme script, now inline and allowed by its hash (DECISIONS 2026-12-28)
 - [x] Me: download my data: one ZIP built in the browser (fflate, loaded only when asked) with
       `export_my_data()` as JSON and each voice note's audio, fetched with the client's own session
 - [ ] Me: try Download my data on an iPhone from the Home Screen app (add it to the 10-minute

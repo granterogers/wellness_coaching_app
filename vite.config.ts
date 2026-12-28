@@ -4,7 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import type { Plugin } from 'vite';
 import { fileURLToPath, URL } from 'node:url';
-import { headersFile, headersHash } from './scripts/headers.ts';
+import { headersFile, headersHash, themeBoot } from './scripts/headers.ts';
 
 /** Writes dist/.vite/chunk-modules.json (chunk file → source modules) for the bundle check. */
 function chunkModules(): Plugin {
@@ -50,6 +50,16 @@ function pagesHeaders(): Plugin {
   };
 }
 
+/** Inlines the saved-theme script into <head>, so the first paint needn't wait for a request. */
+function themeBootInline(): Plugin {
+  return {
+    name: 'gr-theme-boot',
+    transformIndexHtml() {
+      return [{ tag: 'script', children: themeBoot, injectTo: 'head' }];
+    },
+  };
+}
+
 export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   build: { sourcemap: false, target: 'es2022', manifest: true },
@@ -57,6 +67,7 @@ export default defineConfig({
     react(),
     chunkModules(),
     pagesHeaders(),
+    themeBootInline(),
     tailwindcss(),
     VitePWA({
       strategies: 'injectManifest',

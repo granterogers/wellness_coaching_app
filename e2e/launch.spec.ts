@@ -162,6 +162,8 @@ test.describe('Launch screen under reduced motion', () => {
     const line = page.locator('#launch .launch-quote-text');
     await expect(line).toHaveText(quoteFor('2027-01-05').en);
     expect(await line.evaluate((el) => getComputedStyle(el).translate)).toBe('none');
+    // No rise at all, not even one of no length.
+    expect(await line.evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
     await page.mouse.click(40, 40);
     await expect(launch(page)).toHaveCount(0);
   });
