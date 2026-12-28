@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { contentSecurityPolicy } from '../headers';
 import { FUNCTIONS } from './functions';
-import { smoke, waitForShell, type SmokeOptions } from './smoke';
+import { SHELL_REQUEST, smoke, waitForShell, type SmokeOptions } from './smoke';
 
 const SB = 'https://abcdefghijklmnop.supabase.co';
 const APP = 'https://app.example.test';
@@ -265,6 +265,18 @@ describe('the deploy smoke test', () => {
       expect(await waitForShell({ appUrl: APP, shell: SHELL, fetch: f }, 1000, 1, 3)).toBe(true);
       expect(calls).toBe(6);
     }
+  });
+
+  it('waits on the same request as the check, with no cache-busting', async () => {
+    const asked: (RequestInit | undefined)[] = [];
+    const f: typeof fetch = (_url, init) => {
+      asked.push(init);
+      return Promise.resolve(new Response(SHELL));
+    };
+    expect(await waitForShell({ appUrl: APP, shell: SHELL, fetch: f }, 1000, 1, 2)).toBe(true);
+    expect(asked).toEqual([SHELL_REQUEST, SHELL_REQUEST]);
+    expect(SHELL_REQUEST.cache).toBeUndefined();
+    expect(new Headers(SHELL_REQUEST.headers).has('cache-control')).toBe(false);
   });
 
   it('asks for at least one sighting, whatever settle says', async () => {

@@ -2404,3 +2404,18 @@ do and how it helps, as research shows, without it needing full curation today.
 - The rules stay: no more than the study found, "linked with" where it only observed, encouraging
   findings only, and the source (first author and year) beneath with the paper's DOI in the code.
 - The coach can change or drop any line later; it is one entry in `src/shared/quotes.ts`.
+
+## 2026-12-28: The app's domain goes through the website's Cloudflare zone
+
+The website moved to Cloudflare Pages in its own account, and the domain's DNS with it, so
+`app.grantrogerswellness.com` is now proxied by that zone before it reaches the app's Pages project.
+Release 1.2.0's production deploy found two effects, and Pages was rolled back both times:
+
+- The zone's Browser Cache TTL (4 hours) replaced `/sw.js`'s `no-cache`, and every script's and
+  image's own rule. The coach set it to **Respect Existing Headers** (SETUP step 6 lists it with the
+  other zone settings the app needs).
+- Just after an upload, a plain request for `/today` could still get the previous shell while a
+  request with `Cache-Control: no-cache` got the new one. The smoke test's wait asked with `no-store`
+  (which sends that header) and its check without, so the wait saw the new shell three times and the
+  check the old one. Both now ask the same way, as a visitor's browser does (`SHELL_REQUEST` in
+  `scripts/deploy/smoke.ts`), so the deploy waits until visitors get the new app.

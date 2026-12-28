@@ -41,6 +41,14 @@ _Status: steps are written out in full as each phase reaches them._
 6. **CNAME at GoDaddy: `app` → `<project>.pages.dev`** (Phase 7, at release). Use the address
    Cloudflare shows for the project: when `<project>.pages.dev` is taken it adds a suffix (production
    is `grw-4f7.pages.dev`; the project name stays `grw`, which is what `PAGES_PROJECT` takes).
+   Since 2026-12-28 the domain's DNS is in its own Cloudflare account (the website moved there), so
+   the `app` record goes through that zone. Its settings reach the app, and must stay:
+   - Caching → Configuration → **Browser Cache TTL: Respect Existing Headers.** Any fixed value
+     overrides the app's own caching (`/sw.js` must be `no-cache`); the deploy's smoke test fails on it.
+   - Speed → **Rocket Loader off**, Scrape Shield → **Email Address Obfuscation off**: both rewrite the
+     page, which the CSP refuses and the smoke test catches (the served shell must be the one built).
+   - Don't delete the `app`, `send.mail`, `rsend.mail`, `resend._domainkey.mail` and `_dmarc` records:
+     the app's address and its sign-in emails (Resend) depend on them.
 7. **Keep-alive secrets** (Phase 3, with step 2): `STAGING_SUPABASE_URL`,
    `STAGING_SUPABASE_PUBLISHABLE_KEY`, `PROD_SUPABASE_URL`, `PROD_SUPABASE_PUBLISHABLE_KEY`. Only
    the public URL and the publishable (anon) key; never the secret or service-role key. Until they
