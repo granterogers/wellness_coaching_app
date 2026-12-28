@@ -624,3 +624,8 @@ false })` gives a client who hasn't been through it. No test or assertion change
   `e2e/today.spec.ts`, `e2e/voice.spec.ts` and `e2e/video.spec.ts`; new files
   `src/client/orbitLabel.test.ts` and `supabase/tests/061_spoken_notes.sql` (and
   `supabase/migrations/20270123150000_spoken_guard.sql` behind its new cases).
+
+### 2026-12-28 · the smoke wait asks as a visitor does (DECISIONS 2026-12-28, the app's domain)
+
+- `scripts/deploy/smoke.test.ts`: its import line also names `SHELL_REQUEST`, for the new test that
+  pins the wait and the check to the same request. No existing test changed or removed.

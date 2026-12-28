@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Drawer } from 'vaul';
+import { sheetFocus } from './sheetFocus';
 import type { TodayCard } from '@/shared/today';
 import type { Guide } from '@/shared/guide';
 import { Button } from '@/ui/Button';
@@ -15,6 +16,7 @@ import { Benefits, GuideTop } from './Guide';
  */
 export function PracticeSheet({
   card,
+  returnFocus,
   onClose,
   onDone,
   onPartly,
@@ -23,6 +25,8 @@ export function PracticeSheet({
   guide,
   autostart = false,
 }: {
+  /** What gets the focus back once the sheet has closed: what opened it. */
+  returnFocus: () => HTMLElement | null;
   card: TodayCard | null;
   /** The practice's guide, if it has one. */
   guide?: Guide | undefined;
@@ -53,7 +57,7 @@ export function PracticeSheet({
     >
       <Drawer.Portal>
         <Drawer.Overlay className="sheet-overlay" />
-        <Drawer.Content className="sheet" aria-describedby={undefined}>
+        <Drawer.Content className="sheet" {...sheetFocus(returnFocus)} aria-describedby={undefined}>
           <div className="sheet-handle" aria-hidden="true" />
           {shown && (
             <>
