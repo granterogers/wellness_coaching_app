@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import fc from 'fast-check';
+import { QUOTES, quoteFor, strideFor, type Quote } from './quotes';
+
+const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+const day = fc.integer({ min: Date.UTC(1990, 0, 1), max: Date.UTC(2100, 0, 1) }).map((ms) => isoDay(ms));
+
+describe('quotes', () => {
+  it('has a line in both languages for every quote, short enough for one screen', () => {
+    expect(QUOTES.length).toBeGreaterThanOrEqual(30);
+    for (const q of QUOTES) {
+      for (const text of [q.en, q.es]) {
+        expect(text.trim()).toBe(text);
+        expect(text.length).toBeGreaterThan(0);
+        expect(text.length).toBeLessThanOrEqual(70);
+      }
+    }
+    expect(new Set(QUOTES.map((q) => q.en)).size).toBe(QUOTES.length);
+    expect(new Set(QUOTES.map((q) => q.es)).size).toBe(QUOTES.length);
+  });
+
+  it('gives the same quote all day', () => {
+    fc.assert(
+      fc.property(day, (d) => {
+        expect(quoteFor(d)).toBe(quoteFor(d));
+      }),
+    );
+  });
+
+  it('gives a different quote the next day', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: Date.UTC(1990, 0, 1), max: Date.UTC(2100, 0, 1) }), (ms) => {
+        expect(quoteFor(isoDay(ms + 86_400_000))).not.toBe(quoteFor(isoDay(ms)));
+      }),
+    );
+  });
+
+  it('brings every quote round once in as many days as there are quotes', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: Date.UTC(1990, 0, 1), max: Date.UTC(2100, 0, 1) }), (start) => {
+        const seen = new Set<Quote>();
+        for (let i = 0; i < QUOTES.length; i += 1) seen.add(quoteFor(isoDay(start + i * 86_400_000)));
+        expect(seen.size).toBe(QUOTES.length);
+      }),
+      { numRuns: 20 },
+    );
+  });
+
+  it('works for any list, including one quote and lists sharing a factor with the stride', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 60 }), day, (n, d) => {
+        const list = Array.from({ length: n }, (_, i) => ({ en: `e${String(i)}`, es: `s${String(i)}` }));
+        expect(list).toContain(quoteFor(d, list));
+      }),
+    );
+    expect(strideFor(14)).toBe(9);
+    expect(strideFor(30)).toBe(7);
+  });
+
+  it('refuses something that is not a date, and an empty list', () => {
+    expect(() => quoteFor('28/12/2026')).toThrow(RangeError);
+    expect(() => quoteFor('2026-12-28', [])).toThrow(RangeError);
+  });
+});

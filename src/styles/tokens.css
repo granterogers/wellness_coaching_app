@@ -182,6 +182,7 @@
   --z-fade: 15; /* the fade under the floating tab bar: above the page, below the bar */
   --z-snackbar: 20;
   --z-sheet: 30;
+  --z-launch: 40; /* the launch screen, over everything until the first screen is up */
   --spinner: 16px;
   --skeleton-line: 14px;
   --skeleton-tall: 24px;
@@ -280,6 +281,8 @@
   --dur-settle: 1800ms; /* the sign-in mark's planets gliding into place */
   --settle-turn: -100deg;
   --settle-turn-alt: 70deg;
+  --launch-turn: -40deg; /* the logo turning into place on the launch screen */
+  --launch-wait: 450ms; /* the launch screen draws nothing before this: a quick start shows only the page */
   --glow-swell: 1.14; /* Today's light, as a practice lights */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   /* A spring with a little overshoot (stiffness 180, damping 12), for a point blooming. */

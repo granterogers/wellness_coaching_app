@@ -100,7 +100,8 @@
   }
   /* On a wide screen the client column is centred: its light sits on the column's corners, not
      the window's (a phone keeps the positions above). */
-  body:has(.client-shell, .coaching-ended) {
+  body:has(.client-shell, .coaching-ended),
+  .launch {
     background:
       radial-gradient(closest-side, var(--color-glow-1), transparent)
         max(calc(var(--glow-size) * -0.38), calc((100vw - var(--measure)) / 2 - var(--glow-size) * 0.5))
@@ -4996,7 +4997,8 @@
   }
 
   /* --- Sign-in and onboarding: the atom on its orbits, slowly turning. ------------------------ */
-  .hero {
+  .hero,
+  .launch-hero {
     position: relative;
     display: grid;
     place-items: center;
@@ -5010,7 +5012,8 @@
     margin-block-end: calc(-1 * var(--space-4));
   }
   /* The light it sits in. */
-  .hero::before {
+  .hero::before,
+  .launch-hero::before {
     content: '';
     position: absolute;
     inset: var(--hero-glow-inset);
@@ -5070,7 +5073,8 @@
   }
   /* The logo, large, at the centre (a mask: a drop shadow on it would be masked away, so the light
      around it is the hero's own glow). */
-  .hero-mark {
+  .hero-mark,
+  .launch-mark {
     inline-size: var(--hero-mark);
   }
   .join > .brand {
@@ -5110,6 +5114,110 @@
     .join-step,
     .welcome-step {
       padding: var(--space-8);
+    }
+  }
+
+  /* --- Launch: the logo in its light while the app opens (index.html, src/app/launch.ts). --- */
+  /* The sign-in hero's own rings and planets, the logo turning into place inside them, on the page's
+     own light. Everything waits `--launch-wait` before drawing in, so a quick start shows only the
+     page colour. The hero holds the centre; on the installed app's first open of a day the quote
+     rises in beneath it. */
+  .launch {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-launch);
+    display: grid;
+    grid-template-rows: 1fr auto 1fr;
+    justify-items: center;
+    row-gap: var(--space-8);
+    padding: max(var(--space-6), env(safe-area-inset-top)) var(--gutter-mobile)
+      max(var(--space-6), env(safe-area-inset-bottom));
+    touch-action: manipulation;
+    user-select: none;
+  }
+  .launch-hero {
+    grid-row: 2;
+  }
+  .launch-hero::before,
+  .launch .hero-track,
+  .launch .launch-mark {
+    animation-delay: var(--launch-wait);
+  }
+  .launch .hero-spin,
+  .launch .hero-core {
+    animation-delay: calc(var(--launch-wait) + var(--dur-standard));
+  }
+  .launch .hero-spin-alt {
+    animation-delay: calc(var(--launch-wait) + var(--dur-gentle));
+  }
+  .launch-mark {
+    animation: launch-turn var(--dur-settle) var(--ease-out) backwards;
+  }
+  @keyframes launch-turn {
+    from {
+      opacity: 0;
+      rotate: var(--launch-turn);
+      scale: var(--ring-in-scale);
+    }
+  }
+  /* A still frame the words rise up through (text never fades: where it shows, it is whole). */
+  .launch-quote {
+    grid-row: 3;
+    align-self: start;
+    max-inline-size: max(calc(var(--hero-orbit) + 2 * var(--space-6)), 17em);
+    margin: 0;
+    padding-block: var(--space-1);
+    overflow: clip;
+    font-family: var(--font-display);
+    font-size: var(--text-title);
+    line-height: var(--leading-title);
+    letter-spacing: var(--tracking-display);
+    color: var(--color-ink);
+    text-align: center;
+    text-wrap: balance;
+  }
+  .launch-quote-text {
+    display: block;
+    translate: 0 calc(100% + var(--space-2));
+  }
+  /* Each sentence keeps to itself when the lines are balanced. */
+  .launch-sentence {
+    display: inline-block;
+  }
+  .launch-has-quote .launch-quote-text {
+    translate: none;
+    animation: launch-rise var(--dur-draw) var(--ease-out) calc(var(--launch-wait) + var(--dur-standard))
+      backwards;
+  }
+  /* A slow start: the logo has long since drawn in, so the words don't wait for it. */
+  .launch-late .launch-quote-text {
+    animation-delay: var(--dur-standard);
+  }
+  @keyframes launch-rise {
+    from {
+      translate: 0 calc(100% + var(--space-2));
+    }
+  }
+  /* Leaving: the words sink back through their frame first, then the screen fades. */
+  .launch-out {
+    pointer-events: none;
+    animation: launch-out var(--dur-standard) var(--ease-standard) var(--dur-quick) forwards;
+  }
+  /* A quote's screen keeps catching taps while it goes, so a second tap reaches nothing either. */
+  .launch-has-quote.launch-out {
+    pointer-events: auto;
+  }
+  .launch-out .launch-quote-text {
+    animation: launch-sink var(--dur-quick) var(--ease-standard) forwards;
+  }
+  @keyframes launch-sink {
+    to {
+      translate: 0 calc(100% + var(--space-2));
+    }
+  }
+  @keyframes launch-out {
+    to {
+      opacity: 0;
     }
   }
 
