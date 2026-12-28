@@ -19,3 +19,4 @@ lighthouse-report
 # Mutation testing (heavy lane)
 /.stryker-tmp/
 /reports/
+dist-release

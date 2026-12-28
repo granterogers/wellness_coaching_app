@@ -2322,8 +2322,10 @@ with the logo turning.
   - The words and the quote's handling load only when a quote is due. To make room for the few
     hundred bytes of launch code in the first load, the voice-note outbox now loads just after it
     (nothing on the first screen needs it), which leaves about 1.2 KB under the 170 KB budget. The
-    release build is about 0.2 KB larger than CI's (the real project URL and key), so CI must keep
-    that much spare.
+    release build is about 0.2 KB larger than CI's tested one (the real project URL and key), so CI
+    also checks the budget on a build of the release's shape, with placeholders of the same length
+    (a made-up token for a made-up project, listed in `.gitleaks.toml`), and can't pass what a release
+    would refuse.
 - **Motion follows the rules:**
   - The words (Newsreader at the title size) rise up through a still frame (`overflow: clip`),
     never fading in. Leaving, they sink back through it before the screen fades.
