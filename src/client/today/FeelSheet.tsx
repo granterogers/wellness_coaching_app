@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Drawer } from 'vaul';
+import { sheetFocus } from './sheetFocus';
 import { MOODS, type Mood } from '@/shared/practice';
 import { MoodGlyph, UiGlyph } from '@/ui/Glyph';
 import { Button } from '@/ui/Button';
@@ -30,12 +31,15 @@ interface Picked {
  */
 export function FeelSheet({
   open,
+  returnFocus,
   onClose,
   onSave,
   voice = false,
   video = false,
   videoConsent = false,
 }: {
+  /** What gets the focus back once the sheet has closed: what opened it. */
+  returnFocus: () => HTMLElement | null;
   open: boolean;
   onClose: () => void;
   onSave: (mood: Mood, note: string | null) => void;
@@ -81,7 +85,7 @@ export function FeelSheet({
     >
       <Drawer.Portal>
         <Drawer.Overlay className="sheet-overlay" />
-        <Drawer.Content className="sheet">
+        <Drawer.Content className="sheet" {...sheetFocus(returnFocus)}>
           {/* The body unmounts once the sheet has closed, so each opening starts fresh. */}
           <FeelBody
             open={open}

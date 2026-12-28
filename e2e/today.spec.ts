@@ -261,6 +261,62 @@ test.describe('Today @core', () => {
       .toMatchObject({ status: 'partial' });
   });
 
+  test('a sheet opened from the keyboard takes the focus, keeps it, and gives it back', async ({ page }) => {
+    await routeToday(page);
+    await page.goto('/today');
+    const inside = (name: string) =>
+      page.evaluate((n) => {
+        const dialog = document.activeElement?.closest('[role="dialog"]');
+        return !!dialog && dialog.textContent.includes(n);
+      }, name);
+    // The feeling sheet, from the tick: the sheet itself takes the focus, so no stray Enter picks a feeling.
+    const tick = card(page, 'Box breathing');
+    await tick.focus();
+    await page.keyboard.press('Enter');
+    const feel = page.getByRole('dialog', { name: 'How do you feel?' });
+    await expect(feel).toBeVisible();
+    await expect(feel).toBeFocused();
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press('Tab');
+      expect(await inside('How do you feel?')).toBe(true);
+    }
+    await page.keyboard.press('Escape');
+    await expect(feel).toBeHidden();
+    await expect(tick).toBeFocused();
+
+    // The practice's details, from its card; a practice already done starts on the sheet, not on
+    // "Not done yet".
+    const open = page.locator('.practice-open', { hasText: 'Box breathing' });
+    await open.focus();
+    await page.keyboard.press('Enter');
+    const details = page.getByRole('dialog', { name: 'Box breathing' });
+    await expect(details).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(details).toBeVisible();
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press('Shift+Tab');
+      expect(await inside('Box breathing')).toBe(true);
+    }
+    await page.keyboard.press('Escape');
+    await expect(details).toBeHidden();
+    await expect(open).toBeFocused();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // The Enter on arrival changed nothing: still done, no second sheet came.
+    await expect(tick).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('the feeling sheet closing itself gives the focus back to the tick', async ({ page }) => {
+    await routeToday(page);
+    await page.goto('/today');
+    const tick = card(page, 'Box breathing');
+    await tick.focus();
+    await page.keyboard.press('Enter');
+    const feel = page.getByRole('dialog', { name: 'How do you feel?' });
+    await expect(feel).toBeFocused();
+    await expect(feel).toBeHidden({ timeout: 10_000 });
+    await expect(tick).toBeFocused();
+  });
+
   test('a rest day covers the whole day, and can be taken back', async ({ page }) => {
     const { seen, today } = await routeToday(page);
     await page.goto('/today');
