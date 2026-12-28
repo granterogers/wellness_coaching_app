@@ -11,6 +11,7 @@ import {
   groupLibrary,
   guideOf,
   recordingFile,
+  recordingLooksLike,
   RECORDING_MAX_BYTES,
   rowOf,
   sameDraft,
@@ -389,6 +390,32 @@ describe('the guide', () => {
       research: [{ title: 'U', url: 'https://x' }],
       audioPath: null,
     });
+  });
+});
+
+describe('recordingLooksLike', () => {
+  const bytes = (...b: number[]) => new Uint8Array(b);
+  const text = (s: string) => new TextEncoder().encode(s);
+
+  it('an MP3 starts with an ID3 tag or a frame sync', () => {
+    expect(recordingLooksLike(text('ID3\u0004\u0000\u0000'), 'mp3')).toBe(true);
+    expect(recordingLooksLike(bytes(0xff, 0xfb, 0x90, 0x64), 'mp3')).toBe(true);
+    expect(recordingLooksLike(bytes(0xff, 0xf3, 0x40), 'mp3')).toBe(true);
+  });
+
+  it('an M4A has its ftyp box at byte 4', () => {
+    expect(recordingLooksLike(bytes(0, 0, 0, 0x1c, ...text('ftypM4A ')), 'm4a')).toBe(true);
+  });
+
+  it('turns away text, pictures, an empty head and the other format', () => {
+    expect(recordingLooksLike(text('not audio\n'), 'mp3')).toBe(false);
+    expect(recordingLooksLike(bytes(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a), 'mp3')).toBe(false);
+    expect(recordingLooksLike(text('%PDF-1.7'), 'm4a')).toBe(false);
+    expect(recordingLooksLike(bytes(), 'mp3')).toBe(false);
+    expect(recordingLooksLike(bytes(), 'm4a')).toBe(false);
+    expect(recordingLooksLike(bytes(0xff, 0x1b), 'mp3')).toBe(false);
+    expect(recordingLooksLike(bytes(0, 0, 0, 0x1c, ...text('ftypM4A ')), 'mp3')).toBe(false);
+    expect(recordingLooksLike(text('ID3\u0004'), 'm4a')).toBe(false);
   });
 });
 

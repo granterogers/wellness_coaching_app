@@ -2432,6 +2432,38 @@ do and how it helps, as research shows, without it needing full curation today.
   section already did. Offline, Delete my account waits for a connection and says so, as the
   deletion can't reach the server.
 
+## 2026-12-28: Coach area fixes from the deep test
+
+- **A practice recording must be audio.** Besides its name or type (MP3 or M4A), a chosen file's
+  first bytes must be an MP3 (ID3 tag or frame sync) or an M4A (`ftyp` at byte 4), and the browser
+  must read its length; otherwise it is turned away before anything is uploaded. A browser that doesn't
+  answer within 8 s takes the file unread (its bytes already looked like audio), so a slow device isn't
+  blocked. Saving waits while a file is checked.
+- **Today isn't missed until it is over.** "Each practice, last 28 days" counts a practice due today
+  only once it is done or partly done, as the supplements' "taken" count does; an ended link's last day
+  is over, so it counts there.
+- **The next programme follows the live one.** A new draft starts the day after the live programme
+  ends (today with none, or when that day has passed), so it no longer overlaps it by default.
+- **Private notes stay current in every tab**: a note written or deleted in one tab is read again in
+  the others at once (a `BroadcastChannel`), coming back to a tab reads them again, and they sit under
+  the coach's key, so the roster's pulses refresh them too. A note over 4,000 characters is no longer
+  cut: from 3,600 the room left shows, and past the limit it says by how much and can't be saved.
+- **Rest days a week** (brief §10): the coach sets how many days a week a client may mark as rest, 0 to
+  7, through `set_rest_allowance` (the coach at AAL2, active or paused links; RLS and pgTAP as before),
+  in a "Rest days" section straight under "Points and streak" on the client's page (the eight numbers
+  in one row, or four by two where a row doesn't fit). "Each practice, last 28 days" rounds each
+  percent to the nearest (1 of 6 is 17%).
+- **One shape for a session's date**: "Wed 30 Dec 16:00", and "Sun 3 Jan 2027 16:00" when it isn't
+  this year (the year added after the same words, never Intl's own comma), on the roster and the
+  client's sessions.
+- Copy: the attention flag counts video notes too, and a video isn't heard, so it reads "Voice or
+  video note waiting" and its roster column "Waiting" ("Pendientes"); file storage covers
+  voice and video notes and practice recordings; a supplement with nothing to count yet says so, never
+  "0 of 0"; all seven days chosen read "Every day"; an empty Calendly field asks for the link. The
+  pre-session brief prints without the coach's links (the logo and name stay, as wide as the text, a
+  light rule and a gap under them), and an unknown address
+  in the coach area leads back to the clients, its heading focused.
+
 ## 2026-12-28: Today's sheets take the focus as they open, and give it back
 
 The deep test found that the feeling, practice and supplement sheets opened with focus still on the
