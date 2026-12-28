@@ -56,7 +56,9 @@ test.describe('the Spanish strings @core', () => {
     await page.goto('/join');
     await expect(page.getByRole('heading', { level: 1, name: ENGLISH })).toBeVisible();
     failing = false;
-    // The device still says it is online, so the app tries again in 30 s.
+    // The app tries again when the device comes back online, or in 30 s if it already says it is
+    // (a headless browser may say either), so give it both.
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await page.clock.runFor(31_000);
     await expect(page.getByRole('heading', { level: 1, name: SPANISH })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang', 'es');
