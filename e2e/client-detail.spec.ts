@@ -2397,3 +2397,101 @@ test.describe('client detail: sessions', () => {
     await noSeriousAxeViolations(page);
   });
 });
+
+test.describe('client detail: each part has its own address', () => {
+  // docs/COACH_ADDRESSES.md: /coach/clients/<id>/<part> opens the page at that part, its heading
+  // focused and in view, so a link can take the coach straight there.
+  const FIRST = 'practice';
+  const PARTS: [string, string][] = [
+    ['practice', 'section[aria-labelledby="heat-title"]'],
+    ['feelings', 'section[aria-labelledby="mood-title"]'],
+    ['completion', 'section[aria-labelledby="rates-title"]'],
+    ['points', '.client-points'],
+    ['sent', '.client-feed'],
+    ['health', '.client-health'],
+    ['sessions', '.client-sessions'],
+    ['notes', '.client-notes'],
+    ['manage', '.client-manage'],
+  ];
+
+  test('each part opens with its heading focused and in view', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 700 });
+    await openDetail(page, `/coach/clients/${ANA}/${FIRST}`);
+    for (const [part, selector] of PARTS) {
+      if (part !== FIRST) await page.goto(`/coach/clients/${ANA}/${part}`);
+      await expect(page.getByRole('heading', { level: 1, name: 'Ana Ruiz' })).toBeVisible();
+      const heading = page.locator(selector).getByRole('heading', { level: 2 }).first();
+      await expect(heading, part).toBeFocused();
+      await expect(heading, part).toBeInViewport();
+    }
+  });
+
+  test('the page itself still opens at the top, and an unknown part is a calm dead end', async ({ page }) => {
+    await openDetail(page, `/coach/clients/${ANA}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Ana Ruiz' })).toBeFocused();
+    await page.goto(`/coach/clients/${ANA}/nowhere`);
+    await expect(page.getByRole('heading', { level: 1, name: 'This page has wandered off.' })).toBeVisible();
+  });
+
+  test('without health-data consent, an address for a hidden part opens the page as usual', async ({
+    page,
+  }) => {
+    await openDetail(page, `/coach/clients/${MEI}/feelings`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+    await expect(page.locator('section[aria-labelledby="mood-title"]')).toHaveCount(0);
+    // Still so once the wait for the part is over: nothing moved, nothing took focus.
+    await page.waitForTimeout(4500);
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+  });
+
+  /** The heading is wholly in view and not under the coach bar (which wraps to two rows on a phone). */
+  async function clearOfBar(page: Page, selector: string) {
+    const heading = page.locator(selector).getByRole('heading', { level: 2 }).first();
+    await expect(heading).toBeFocused();
+    await expect(heading).toBeInViewport({ ratio: 1 });
+    const [top, bar] = await Promise.all([
+      heading.evaluate((el) => el.getBoundingClientRect().top),
+      page.locator('.coach-bar').evaluate((el) => el.getBoundingClientRect().bottom),
+    ]);
+    expect(top).toBeGreaterThanOrEqual(bar);
+  }
+
+  test('a part in the side column stays in view while the parts above it load late', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 700 });
+    await openDetail(page);
+    // Health and sessions (above the notes) arrive a second after the page has jumped.
+    for (const table of ['screenings', 'sessions', 'coach_notes']) {
+      await page.route(`${BACKEND}/rest/v1/${table}*`, async (route) => {
+        await new Promise((r) => setTimeout(r, 1200));
+        await route.fallback();
+      });
+    }
+    await page.goto(`/coach/clients/${ANA}/notes`);
+    await expect(page.locator('.client-notes h2')).toBeFocused();
+    await page.waitForTimeout(2000);
+    await clearOfBar(page, '.client-notes');
+  });
+
+  test('on a phone the part opens below the coach bar, not under it', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openDetail(page);
+    const parts: [string, string][] = [
+      ['sessions', '.client-sessions'],
+      ['points', '.client-points'],
+      ['completion', 'section[aria-labelledby="rates-title"]'],
+    ];
+    for (const [part, selector] of parts) {
+      await page.goto(`/coach/clients/${ANA}/${part}`);
+      await clearOfBar(page, selector);
+    }
+  });
+
+  test('an unknown part asks nothing about the client', async ({ page }) => {
+    const { asked } = await openDetail(page);
+    const before = asked.length;
+    await page.goto(`/coach/clients/${ANA}/nowhere`);
+    await expect(page.getByRole('heading', { level: 1, name: 'This page has wandered off.' })).toBeVisible();
+    expect(asked.slice(before).filter((url) => url.includes(ANA))).toEqual([]);
+  });
+});

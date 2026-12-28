@@ -53,13 +53,17 @@ export function RosterPanel({ labelledBy }: { labelledBy: string }) {
         <RosterTable entries={roster.data.current} caption={t('coach.roster.caption')} />
         {roster.data.members.length > 0 && (
           <>
-            <h2 className="roster-subtitle">{t('coach.roster.members')}</h2>
+            <h2 id="roster-members" className="roster-subtitle">
+              {t('coach.roster.members')}
+            </h2>
             <RosterTable entries={roster.data.members} caption={t('coach.roster.membersCaption')} />
           </>
         )}
         {roster.data.past.length > 0 && (
           <>
-            <h2 className="roster-subtitle">{t('coach.roster.past')}</h2>
+            <h2 id="roster-past" className="roster-subtitle">
+              {t('coach.roster.past')}
+            </h2>
             <RosterTable entries={roster.data.past} caption={t('coach.roster.pastCaption')} />
           </>
         )}

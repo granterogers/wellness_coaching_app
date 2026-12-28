@@ -765,6 +765,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Starter techniques (DECISIONS 2026-12-26): 14 techniques across the seven types, with draft
       benefits and studies (every link checked against PubMed), at `/coach/library/starter`. Nothing
       reaches clients until the coach reviews one and saves it into the library.
+- [x] An address for every part of the coach's area (the coach, 2026-12-28; DECISIONS 2026-12-28):
+      `/coach/clients/<client>/<part>`, `/coach/invite`, `/coach/members`, `/coach/past`, listed in
+      `docs/COACH_ADDRESSES.md`.
 - [x] Launch screen and quote of the day (the coach, 2026-12-28; DECISIONS 2026-12-28): the logo in
       its light while the app opens (`index.html`, never adds a wait); in the installed app the
       first open of each day holds the day's quote for one breath. `e2e/launch.spec.ts`.

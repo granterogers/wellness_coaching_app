@@ -472,3 +472,41 @@ test.describe('roster', () => {
     await expect(clientNames(page)).toHaveCount(CURRENT.length);
   });
 });
+
+test.describe('coach home: parts with their own address', () => {
+  test('/coach/members, /coach/past and /coach/invite open at that part', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await openRoster(page, () => [
+      ...ROWS,
+      { ...base, client_id: 'zoe', full_name: 'Zoe Hart', member_since: localDate(-20) },
+    ]);
+    const parts: [string, string][] = [
+      ['/coach/members', 'App members'],
+      ['/coach/past', 'Past clients'],
+      ['/coach/invite', 'Invite a client'],
+    ];
+    for (const [path, name] of parts) {
+      await page.goto(path);
+      const heading = page.getByRole('heading', { level: 2, name });
+      await expect(heading, path).toBeFocused();
+      await expect(heading, path).toBeInViewport();
+    }
+  });
+
+  test('a coach already typing when the list arrives keeps their place and every letter', async ({
+    page,
+  }) => {
+    await openRoster(page);
+    await page.route(`${BACKEND}/rest/v1/coach_client_summary*`, async (route) => {
+      await new Promise((r) => setTimeout(r, 2000));
+      await route.fallback();
+    });
+    await page.goto('/coach/past');
+    const email = page.getByRole('textbox', { name: /email/i });
+    await email.click();
+    await email.pressSequentially('ana@example.com', { delay: 120 });
+    await expect(page.getByRole('heading', { level: 2, name: 'Past clients' })).toBeVisible();
+    await expect(email).toBeFocused();
+    await expect(email).toHaveValue('ana@example.com');
+  });
+});
