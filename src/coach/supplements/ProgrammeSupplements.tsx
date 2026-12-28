@@ -85,9 +85,10 @@ export function ProgrammeSupplements({
     if (!live || !days.data) return null;
     const a = taken.get(practiceId);
     if (!a) return t('coach.supplements.programme.notDue');
-    return a.taken === null
-      ? t('coach.supplements.programme.takenHidden')
-      : t('coach.supplements.programme.taken', { taken: a.taken, due: a.due });
+    if (a.taken === null) return t('coach.supplements.programme.takenHidden');
+    // Only today so far, and not taken yet: nothing to count, never "0 of 0".
+    if (a.due === 0) return t('coach.supplements.programme.takenNoneYet');
+    return t('coach.supplements.programme.taken', { taken: a.taken, due: a.due });
   };
   if (items.length === 0 && !canAdd) return null;
 

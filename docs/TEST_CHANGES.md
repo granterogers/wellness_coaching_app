@@ -625,6 +625,30 @@ false })` gives a client who hasn't been through it. No test or assertion change
   `src/client/orbitLabel.test.ts` and `supabase/tests/061_spoken_notes.sql` (and
   `supabase/migrations/20270123150000_spoken_guard.sql` behind its new cases).
 
+### 2026-12-28 · client fixes after the deep test (DECISIONS 2026-12-28, "Client fixes after the deep test")
+
+- `e2e/sessions.spec.ts` ("keeps to the zone in their settings, says so, and speaks Spanish"): the
+  Spanish zone hint now reads "Zona horaria: …, según tus ajustes en Yo." (it read "Las horas son de
+  la hora de …", which doubled "hora"), so the expected pattern names the new wording. Same check: the
+  zone by its name for people and its city, never its id. Nothing removed; new tests appended.
+- `e2e/client-detail.spec.ts` ("in Spanish, with dark mode"): the coach's feed in Spanish now reads
+  "Saludo al sol · se sintió con soltura" (it read "· ánimo ligero"): the Spanish feelings no longer
+  depend on gender and the feed's line changed to fit them. Same check, the new words.
+
+### 2026-12-28 · coach deep-test fixes (DECISIONS 2026-12-28, coach area)
+
+- `e2e/client-detail.spec.ts`: "Each practice, last 28 days" no longer counts a practice not done yet
+  today as missed (the day is still open), so the fixture's box breathing reads `1 of 6` where it read
+  `1 of 7`. Its `openDetail` helper also answers the rest-day reads and `set_rest_allowance` (the
+  `client_settings` route answers the streak settings as before), and returns `rest`, written over
+  several lines. The attention flag now reads "Voice or video note waiting" (it counts video notes
+  too, and a video isn't heard), in two assertions. New tests appended. Nothing removed or loosened.
+- `e2e/roster.spec.ts`: the same flag text, in two assertions; new lines pin the next session's
+  one date shape. Nothing removed.
+- `e2e/supplements-coach.spec.ts`: its `open` helper takes `onlyTodayOpen` (a supplement new today,
+  not taken yet) for a new test; with it unset the routes answer as before. Nothing removed.
+- `e2e/bookings.spec.ts`, `e2e/library-guide.spec.ts`, `e2e/programme.spec.ts`: new tests only.
+
 ### 2026-12-28 · the smoke wait asks as a visitor does (DECISIONS 2026-12-28, the app's domain)
 
 - `scripts/deploy/smoke.test.ts`: its import line also names `SHELL_REQUEST`, for the new test that

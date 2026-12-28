@@ -134,6 +134,24 @@ describe('sessionBrief', () => {
     expect(b.slipping).toMatchObject({ practiceId: 'many', percent: 0 });
   });
 
+  it('an ended link: slipping counts its last day in full, missed or not', () => {
+    const last = asLocalDate('2026-10-17');
+    const items = [
+      item(last),
+      item(addDays(last, -1)),
+      item(addDays(last, -2)),
+      item(addDays(last, -3), { status: 'done' }),
+    ];
+    expect(brief({ today: last, underWay: false, items }).slipping).toMatchObject({
+      practiceId: 'p1',
+      due: 4,
+      done: 1,
+      percent: 25,
+    });
+    // While a day is under way, the same day not yet done isn't due: three is too few to say.
+    expect(brief({ today: last, items }).slipping).toBeNull();
+  });
+
   it('today still under way: a practice not yet done today isn’t counted as due; one done is', () => {
     const morning = brief({
       items: [item(TODAY), item(TODAY, { practice_id: 'p2', status: 'done' }), item(addDays(TODAY, -1))],

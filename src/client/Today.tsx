@@ -465,7 +465,7 @@ function TodayLoaded({
   };
 
   const name = firstName(data.name);
-  const part = greeting(localHour(now, tz));
+  const part = greeting(localHour(now, tz), i18n.language);
   const title = name ? t(`today.greetingNamed.${part}`, { name }) : t(`today.greeting.${part}`);
   const position = programmeDay(data.programmes, data.day);
   const detailsCard = view.cards.find((c) => c.item.item_id === details) ?? null;

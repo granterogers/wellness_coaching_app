@@ -103,6 +103,25 @@ describe('clearLocalData', () => {
     expect(await databaseNames()).not.toContain('tanstack-query');
   });
 
+  it('keeps this device’s language and theme, and nothing else about them', async () => {
+    localStorage.setItem('grw-auth', storedSession());
+    localStorage.setItem('grw-prefs', JSON.stringify({ locale: 'es', theme: 'dark', at: 1234, extra: 'x' }));
+    await clearLocalData();
+    expect(localStorage.length).toBe(1);
+    expect(JSON.parse(localStorage.getItem('grw-prefs') ?? '{}')).toEqual({ locale: 'es', theme: 'dark' });
+    await clearLocalData({ keepUnsent: true });
+    expect(JSON.parse(localStorage.getItem('grw-prefs') ?? '{}')).toEqual({ locale: 'es', theme: 'dark' });
+  });
+
+  it('drops preferences it cannot read', async () => {
+    localStorage.setItem('grw-prefs', JSON.stringify({ locale: 'fr', theme: 'neon' }));
+    await clearLocalData();
+    expect(localStorage.length).toBe(0);
+    localStorage.setItem('grw-prefs', 'not json');
+    await clearLocalData();
+    expect(localStorage.length).toBe(0);
+  });
+
   it('finishes even when an open connection blocks a delete', async () => {
     const held = await openDb('held');
     await expect(clearLocalData()).resolves.toBeUndefined();

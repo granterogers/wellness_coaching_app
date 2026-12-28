@@ -787,6 +787,16 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       orbit, Today's card and Week's grid, and the orbit's name says "and 1 partly done". Offline
       feelings still count once sent (dropped: double counting). `e2e/points.spec.ts`,
       `today.spec.ts`, `voice.spec.ts`, `video.spec.ts`.
+- [x] Coach deep-test fixes (2026-12-28; DECISIONS 2026-12-28, coach area fixes):
+  - Library: a recording must be audio (first bytes and a readable length) before it is taken; saving waits while it is checked.
+  - Client page: "Each practice, last 28 days" no longer counts today as missed while the day is open.
+  - Client page: private notes refetch across tabs (BroadcastChannel), on focus and on pulses.
+  - Client page: a note shows the room left near 4,000 characters, and past it says so instead of cutting.
+  - Client page: a "Rest days" section, under points and streak, sets the weekly allowance through `set_rest_allowance`.
+  - Review follow-ups: the brief's slipping practice counts an ended link's last day; notes announce going over once; Keep/Remove during a file check drops it; percents round to nearest; print spacing; M4A and 8 s e2e.
+  - Programme: a new draft starts the day after the live programme ends.
+  - Brief: printing hides the coach's links. Coach not-found leads back to the clients, heading focused.
+  - Roster and sessions: one date shape. Copy for the voice-or-video flag, storage, "0 of 0", "Every day", an empty Calendly field.
 - [ ] Coach's feedback on film v2 (2026-12-25), still to do: clearer practice-card buttons (offer
       options), practices that contain the exercise (illustrations, timers, audio such as Yoga Nidra,
       benefits with research links), a library of the coach's techniques, and film v3 (done:
@@ -805,6 +815,24 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       `scripts/video/films.test.ts` checks every scene's phrases against its line.
 - [ ] Coach decisions on supplements: whether the daily reminder should name supplements (not yet: no health
       details in a notification); the Spanish safety line's "embarazada".
+
+- [x] Deep-test client fixes (2026-12-28), branch `claude/client-deeptest-fixes`:
+  - Time zones compared by meaning, not spelling (`src/shared/zones.ts`): Chrome's Asia/Calcutta and
+    a profile's Asia/Kolkata no longer offer "Use this device's time zone" in Me or the hint in
+    Sessions; the zone list shows each zone once by today's name, and the device's is saved that way.
+  - Sessions, Week and Me never loaded on this device say calmly they'll show once back online
+    instead of a skeleton for ever; each placeholder names what is loading.
+  - Me: a reminder time that fails to save stays in the field (typing the server's own back, or
+    another while a save is in flight, behaves); a push refusal is said once, in the row; segments
+    fit on one line at 320 px in Spanish; the zone list is built once per zone; offline, Delete my
+    account waits for a connection.
+  - Onboarding: the missing-name message follows a switch of language; "Answer each question" goes
+    once all are answered. Sign-in: an empty email asks for one.
+  - Sign-out and deletion keep this device's language and theme (DECISIONS 2026-12-28).
+  - Copy: Your data names video notes; Spanish zone hint reworded; Spanish says "buenas tardes"
+    until 21:00 (DECISIONS 2026-12-28); Spanish feelings no longer depend on gender ("Con soltura",
+    not "Con ligereza"), and the coach's feed reads "se sintió con soltura" (open for the coach to
+    confirm). Week's feelings: five equal columns, glyphs level, 54 px each at 320 px.
 
 ## CI notes
 

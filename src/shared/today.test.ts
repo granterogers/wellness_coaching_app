@@ -41,6 +41,26 @@ describe('greeting', () => {
     expect(greeting(0)).toBe('evening');
   });
 
+  it('keeps English’s hours in English, and Spanish’s in Spanish', () => {
+    expect(greeting(18, 'en')).toBe('evening');
+    expect(greeting(18, 'en-GB')).toBe('evening');
+    // "Buenas tardes" until nine, "buenas noches" from then.
+    expect(greeting(11, 'es')).toBe('morning');
+    expect(greeting(12, 'es')).toBe('afternoon');
+    expect(greeting(18, 'es')).toBe('afternoon');
+    expect(greeting(20, 'es')).toBe('afternoon');
+    expect(greeting(21, 'es')).toBe('evening');
+    expect(greeting(21, 'es-MX')).toBe('evening');
+    expect(greeting(4, 'es')).toBe('evening');
+    expect(greeting(5, 'es')).toBe('morning');
+  });
+
+  it('gives every hour of the day a greeting in either language', () => {
+    for (const language of ['en', 'es'])
+      for (let hour = 0; hour < 24; hour++)
+        expect(['morning', 'afternoon', 'evening']).toContain(greeting(hour, language));
+  });
+
   it('reads the hour in the client’s time zone', () => {
     const instant = new Date('2026-07-01T23:30:00Z');
     expect(localHour(instant, 'Europe/London')).toBe(0);

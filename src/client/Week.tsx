@@ -22,6 +22,7 @@ import { Snackbar } from '@/ui/Snackbar';
 import { EmptyState, ErrorState, Skeleton } from '@/ui/States';
 import { save, useWaitingWrites } from './today/data';
 import { useNow } from './useNow';
+import { useOffline, waitingForConnection } from './useOffline';
 import { useWeek, type WeekData } from './week/data';
 import { QuietBoundary } from '@/ui/QuietBoundary';
 import { clientKey, queryClient } from '@/app/queryClient';
@@ -59,6 +60,7 @@ const at = (day: LocalDate) => new Date(`${day}T12:00:00Z`);
 export function Week() {
   const { t } = useTranslation();
   const query = useWeek();
+  const offline = useOffline();
   const [now] = useNow();
   // A reflection being written keeps its week on screen, past midnight and through any reload
   // (focus, a sync), until it's saved or its edits are undone.
@@ -82,8 +84,11 @@ export function Week() {
           retryLabel={t('ui.retry')}
           onRetry={() => void query.refetch()}
         />
+      ) : waitingForConnection(query, offline) ? (
+        // Never loaded on this device, and offline: the read waits for the connection. Say so.
+        <EmptyState title={t('ui.offlineTitle')} body={t('week.offlineBody')} />
       ) : (
-        <Skeleton lines={3} label={t('ui.loading')} />
+        <Skeleton lines={3} label={t('week.loading')} />
       )}
     </main>
   );

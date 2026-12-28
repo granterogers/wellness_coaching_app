@@ -271,6 +271,18 @@ test.describe('reminders on this device', () => {
     await expect(device(page).getByRole('button')).toHaveCount(0);
   });
 
+  test('a refusal is said once, in the row, which focus moves to', async ({ page }) => {
+    await fakePush(page, { answer: 'denied' });
+    await routeMe(page);
+    await signIn(page);
+    await page.goto('/me');
+    await device(page).getByRole('button', { name: 'Turn on' }).click();
+    await expect(device(page)).toContainText('Notifications are blocked for this app.');
+    await expect(page.getByText('Notifications are blocked for this app.')).toHaveCount(1);
+    await expect(device(page)).toBeFocused();
+    await expect(device(page)).toHaveAccessibleDescription(/Notifications are blocked for this app\./);
+  });
+
   test('a browser without web push says so, with nothing to press', async ({ page }) => {
     await fakePush(page, { noPush: true });
     await routeMe(page);

@@ -753,6 +753,30 @@ test.describe('programme editor', () => {
     await noSeriousAxeViolations(page);
   });
 
+  test('the next programme starts the day after the live one ends, not over it', async ({ page }) => {
+    await open(page, {
+      programmes: [
+        { id: 'prog-live', title: 'Calm start', starts_on: date(-20), ends_on: date(40), status: 'active' },
+      ],
+      items: [],
+    });
+    await page.getByRole('button', { name: 'Write the next programme' }).click();
+    const form = page.getByRole('region', { name: 'New programme' });
+    await expect(form.getByLabel('Starts')).toHaveValue(date(41));
+    await expect(form.getByLabel('Ends')).toHaveValue(date(41 + 55));
+  });
+
+  test('a live programme already past its end: the next one starts today', async ({ page }) => {
+    await open(page, {
+      programmes: [
+        { id: 'prog-live', title: 'Calm start', starts_on: date(-60), ends_on: date(-2), status: 'active' },
+      ],
+      items: [],
+    });
+    await page.getByRole('button', { name: 'Write the next programme' }).click();
+    await expect(page.getByRole('region', { name: 'New programme' }).getByLabel('Starts')).toHaveValue(TODAY);
+  });
+
   test('a started programme keeps its start; its title and end change', async ({ page }) => {
     const state = await open(page);
     const live = section(page, 'Calm start');

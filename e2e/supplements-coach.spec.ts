@@ -169,7 +169,7 @@ const DRAFT_ITEM: Item = {
   valid_from: date(7),
 };
 
-async function open(page: Page, path = PATH, { draft = false } = {}) {
+async function open(page: Page, path = PATH, { draft = false, onlyTodayOpen = false } = {}) {
   const state = {
     items: [...ITEMS, ...(draft ? [DRAFT_ITEM] : [])].map((i) => ({ ...i })),
     supplements: SUPPLEMENTS.map((s) => ({ ...s })),
@@ -269,7 +269,8 @@ async function open(page: Page, path = PATH, { draft = false } = {}) {
     const a = route.request().postDataJSON() as { client: string; from_date: string; to_date: string };
     state.writes.push({ path: 'supplement_days', body: a });
     const days: string[] = [];
-    for (let d = a.from_date; d <= a.to_date; d = addDays(d, 1)) days.push(d);
+    // onlyTodayOpen: a supplement new this morning, not taken yet.
+    for (let d = onlyTodayOpen ? a.to_date : a.from_date; d <= a.to_date; d = addDays(d, 1)) days.push(d);
     await json(
       200,
       days.map((day) => ({
@@ -283,7 +284,7 @@ async function open(page: Page, path = PATH, { draft = false } = {}) {
         amount_en: '200 mg',
         amount_es: '200 mg',
         time_of_day: 'before_bed',
-        taken: true,
+        taken: !onlyTodayOpen,
       })),
     )(route);
   });
@@ -314,6 +315,14 @@ test.describe('the coach’s supplements', () => {
       to_date: TODAY,
     });
     await noSeriousAxeViolations(page);
+  });
+
+  test('a supplement added today and not taken yet has nothing to count, never “0 of 0”', async ({
+    page,
+  }) => {
+    await open(page, PATH, { onlyTodayOpen: true });
+    const group = supplements(page);
+    await expect(group.locator('.programme-item-taken')).toHaveText('Nothing to count yet this week');
   });
 
   test('adds one from the library with its usual amount, in one choice', async ({ page }) => {

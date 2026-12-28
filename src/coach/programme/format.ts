@@ -32,6 +32,8 @@ export function cadenceText(
     case 'weekdays':
       return t('coach.programme.cadenceText.weekdays');
     case 'specific_days': {
+      // All seven days chosen one by one is still every day.
+      if (new Set(item.daysOfWeek ?? []).size === 7) return t('coach.programme.cadenceText.daily');
       const names = weekdayNames(locale);
       return [...(item.daysOfWeek ?? [])]
         .sort((a, b) => a - b)
