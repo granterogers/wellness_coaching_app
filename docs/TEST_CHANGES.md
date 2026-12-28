@@ -614,3 +614,8 @@ false })` gives a client who hasn't been through it. No test or assertion change
 - `e2e/supplements-coach.spec.ts`: its `open` helper takes `onlyTodayOpen` (a supplement new today,
   not taken yet) for a new test; with it unset the routes answer as before. Nothing removed.
 - `e2e/bookings.spec.ts`, `e2e/library-guide.spec.ts`, `e2e/programme.spec.ts`: new tests only.
+
+### 2026-12-28 · the smoke wait asks as a visitor does (DECISIONS 2026-12-28, the app's domain)
+
+- `scripts/deploy/smoke.test.ts`: its import line also names `SHELL_REQUEST`, for the new test that
+  pins the wait and the check to the same request. No existing test changed or removed.
