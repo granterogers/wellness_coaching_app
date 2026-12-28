@@ -1,10 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
-import { quoteFor } from '../src/shared/quotes';
+import { QUOTES, quoteFor, type Quote } from '../src/shared/quotes';
 import { blockBackend, signIn } from './session';
 
 // The launch screen and the quote of the day (DECISIONS 2026-12-28, launch): painted with the first
 // frame and gone once the first screen is up; in the installed app, the first open of each day holds
-// the day's quote under the logo for one breath, or until a tap or a key.
+// the day's fact under the logo for a few seconds, or until a tap or a key.
 
 test.use({ serviceWorkers: 'block' });
 
@@ -86,7 +86,12 @@ test.describe('Launch screen @core', () => {
     const line = quoteFor('2027-01-06').en;
     expect(line).not.toBe(quoteFor('2027-01-05').en);
     await expect(quote(page)).toHaveText(line);
-    await page.clock.runFor(5600);
+    // Beneath the finding, its source.
+    await expect(page.locator('#launch .launch-cite')).toHaveText(quoteFor('2027-01-06').source);
+    // Long enough to read a finding and its source unhurried (QUOTE_HOLD_MS), then it goes by itself.
+    await page.clock.runFor(7000);
+    await expect(launch(page)).toHaveCount(1);
+    await page.clock.runFor(1100);
     await expect(launch(page)).toHaveCount(0);
   });
 
@@ -204,4 +209,54 @@ test.describe('Launch screen before the app’s script', () => {
     release();
     await expect(today(page).or(page.getByRole('heading', { level: 1 }))).toBeVisible();
   });
+});
+
+test.describe('Launch screen: the longest findings fit the smallest phone', () => {
+  test.beforeEach(async ({ page }) => {
+    await blockBackend(page);
+  });
+
+  /** The day in January 2027 that brings this fact. */
+  const dayOf = (q: Quote) => {
+    for (let d = 1; d <= 31; d += 1) {
+      const day = `2027-01-${String(d).padStart(2, '0')}`;
+      if (quoteFor(day) === q) return day;
+    }
+    throw new Error('not in January');
+  };
+  const longest = (lang: 'en' | 'es') =>
+    [...QUOTES].sort((a, b) => b[lang].length - a[lang].length).slice(0, 3);
+
+  for (const lang of ['en', 'es'] as const) {
+    for (const [rank, q] of longest(lang).entries()) {
+      test(`in ${lang}, the ${String(rank + 1)}. longest finding and its source end on screen, under the hero`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width: 320, height: 568 });
+        await installed(page);
+        await signIn(page);
+        await page.addInitScript((locale) => {
+          localStorage.setItem('grw-prefs', JSON.stringify({ locale }));
+        }, lang);
+        await page.clock.install({ time: new Date(`${dayOf(q)}T08:30:00`) });
+        await page.goto('/today');
+        await expect(quote(page)).toHaveText(q[lang]);
+        await page.clock.runFor(2500);
+        const finding = page.locator('#launch .launch-quote');
+        const [hero, words, cite] = await Promise.all([
+          page.locator('#launch .launch-hero').evaluate((el) => el.getBoundingClientRect().bottom),
+          finding.evaluate((el) => ({
+            top: el.getBoundingClientRect().top,
+            lines: Math.round(
+              el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight),
+            ),
+          })),
+          page.locator('#launch .launch-cite').evaluate((el) => el.getBoundingClientRect().bottom),
+        ]);
+        expect(words.top).toBeGreaterThanOrEqual(hero);
+        expect(words.lines).toBeLessThanOrEqual(4);
+        expect(cite).toBeLessThanOrEqual(568);
+      });
+    }
+  }
 });

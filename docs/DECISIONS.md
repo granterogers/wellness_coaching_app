@@ -2354,3 +2354,26 @@ one long page.
 - A part the coach can't see opens the page from the top, and an unknown part is the not-found page,
   asking nothing about the client.
 - `docs/COACH_ADDRESSES.md` lists every address; messages to the coach link to the exact one.
+
+## 2026-12-28: The quote of the day becomes a fact of the day
+
+The coach read the 30 starter lines and asked for something grounded in research instead ("did you
+know that two minutes of breathing is shown to…"), nothing flowery.
+
+- Each line is one finding from a published study, review or meta-analysis, with the study's own
+  numbers and population. Observational findings say "linked with"; nothing claims to treat or cure.
+  Each was checked against its paper, and the paper's DOI is kept with the line (`src/shared/quotes.ts`).
+- Encouraging findings only: what a practice was found to help. Findings about risk of death or about
+  what goes wrong without a habit were left out (a daily line shouldn't weigh on anyone), as were
+  findings since contradicted, supplements and medical treatments. A single small study is in only
+  where its result is striking and well cited; the approval list says which lines rest on one, and how
+  large it was.
+- The source (first author and year) sits beneath the line at the caption size, rising once the finding
+  is nearly in place, read out with it; the paper's DOI is in the code, and the journal is in the
+  approval list. The line
+  moves to the prompt size, one sentence set whole, numbers kept with what they count, and stays 8 s
+  rather than 5.5 s, so a finding and its source can be read unhurried; a tap or key still ends it.
+- The hero sits a little above the middle (rows of 2 : 3 around it), so the room beneath is already
+  the words' own: a four-line finding that arrives late on a small phone doesn't move the hero. The
+  hero's light stops short of the words (`--launch-glow-inset`).
+- The coach approves the set before a release carries it, as before.

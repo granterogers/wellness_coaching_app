@@ -3,7 +3,7 @@
  * first frame, before any script: the logo in its light, its orbits drawing in. It never adds a wait:
  * it leaves as soon as the first screen is up. The one exception is the quote of the day, which the
  * installed app shows on its first open of each day (`./launchQuote`, loaded only then): the screen
- * stays for one breath, or until a tap or a key, with the quote risen in under the logo.
+ * stays for a few seconds (long enough to read it), or until a tap or a key, with the quote risen in under the logo.
  */
 export const QUOTE_DAY_KEY = 'grw-quote-day';
 /** Set for the life of a window (sessionStorage): reloads and in-app full loads aren't an open. */

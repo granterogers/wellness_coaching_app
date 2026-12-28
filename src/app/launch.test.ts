@@ -15,7 +15,8 @@ function mount(drawn = true) {
   document.body.innerHTML =
     '<div id="launch" class="launch"><div class="launch-hero" aria-hidden="true">' +
     `<span class="logo launch-mark" style="opacity: ${drawn ? '1' : '0'}"></span></div>` +
-    '<p class="launch-quote"><span class="launch-quote-text"></span></p></div><div id="root"></div>';
+    '<div class="launch-words"><p class="launch-quote"><span class="launch-quote-text"></span></p>' +
+    '<p class="launch-cite"><span class="launch-source"></span></p></div></div><div id="root"></div>';
   return document.getElementById('launch') as HTMLElement;
 }
 const launch = () => document.getElementById('launch');
@@ -65,7 +66,9 @@ describe('launch screen', () => {
     // No empty status before there is a quote to say.
     expect(el.querySelector('[role="status"]')).toBeNull();
     showQuote('Slow down. You are not behind.');
-    expect(el.querySelector('.launch-quote')?.getAttribute('role')).toBe('status');
+    expect(el.querySelector('.launch-words')?.getAttribute('role')).toBe('status');
+    // Without a source, the source line stays empty.
+    expect(el.querySelector('.launch-source')?.textContent ?? '').toBe('');
     expect(el.querySelector('.launch-quote-text')?.textContent).toBe('Slow down. You are not behind.');
     expect(el.classList.contains('launch-has-quote')).toBe(true);
     vi.advanceTimersByTime(QUOTE_HOLD_MS - 1);
@@ -166,5 +169,29 @@ describe('when the quote is due', () => {
     for (const path of ['/coach', '/coach/clients/x', '/join', '/welcome', '/sessions/abc', '/styleguide']) {
       expect(quoteDue({ ...open, path })).toBe(false);
     }
+  });
+});
+
+describe('a finding and its source', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    resetLaunch();
+    document.body.innerHTML =
+      '<div id="launch" class="launch"><div class="launch-hero" aria-hidden="true">' +
+      '<span class="logo launch-mark" style="opacity: 1"></span></div><div class="launch-words">' +
+      '<p class="launch-quote"><span class="launch-quote-text"></span></p>' +
+      '<p class="launch-cite"><span class="launch-source"></span></p></div></div><div id="root"></div>';
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('shows the finding whole, and its source beneath', () => {
+    expectQuote();
+    showQuote('A nap helped for up to 2.5 hours.', 'Brooks & Lack, 2006');
+    const line = document.querySelector('.launch-quote-text');
+    expect(line?.textContent).toBe('A nap helped for up to 2.5 hours.');
+    expect(line?.children).toHaveLength(0);
+    expect(document.querySelector('.launch-source')?.textContent).toBe('Brooks & Lack, 2006');
   });
 });

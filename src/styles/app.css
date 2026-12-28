@@ -5120,14 +5120,17 @@
   /* --- Launch: the logo in its light while the app opens (index.html, src/app/launch.ts). --- */
   /* The sign-in hero's own rings and planets, the logo turning into place inside them, on the page's
      own light. Everything waits `--launch-wait` before drawing in, so a quick start shows only the
-     page colour. The hero holds the centre; on the installed app's first open of a day the quote
-     rises in beneath it. */
+     page colour. The hero sits a little above the middle; on the installed app's first open of a day
+     the fact of the day rises in beneath it, into room already kept for it. */
   .launch {
     position: fixed;
     inset: 0;
     z-index: var(--z-launch);
+    --hero-glow-inset: var(--launch-glow-inset);
     display: grid;
-    grid-template-rows: 1fr auto 1fr;
+    /* The hero a little above the middle, the room beneath already the words' own: a finding that
+       arrives late (four lines and its source on a small phone) fills it without moving the hero. */
+    grid-template-rows: minmax(0, 2fr) auto minmax(0, 3fr);
     justify-items: center;
     row-gap: var(--space-8);
     padding: max(var(--space-6), env(safe-area-inset-top)) var(--gutter-mobile)
@@ -5160,38 +5163,55 @@
       scale: var(--ring-in-scale);
     }
   }
-  /* A still frame the words rise up through (text never fades: where it shows, it is whole). */
-  .launch-quote {
+  /* Beneath the hero: the finding, then its source. */
+  .launch-words {
     grid-row: 3;
     align-self: start;
     max-inline-size: max(calc(var(--hero-orbit) + 2 * var(--space-6)), 17em);
+  }
+  /* A still frame the words rise up through (text never fades: where it shows, it is whole). */
+  .launch-quote,
+  .launch-cite {
     margin: 0;
     padding-block: var(--space-1);
     overflow: clip;
     font-family: var(--font-display);
-    font-size: var(--text-title);
-    line-height: var(--leading-title);
+    font-size: var(--text-prompt);
+    line-height: var(--leading-prompt);
     letter-spacing: var(--tracking-display);
     color: var(--color-ink);
     text-align: center;
     text-wrap: balance;
   }
-  .launch-quote-text {
+  /* The finding's source, beneath it: it rises with the words, in the caption size. */
+  .launch-cite {
+    margin-block-start: var(--space-1);
+    font-family: var(--font-sans);
+    font-size: var(--text-caption);
+    line-height: var(--leading-caption);
+    letter-spacing: normal;
+    color: var(--color-muted);
+  }
+  .launch-quote-text,
+  .launch-source {
     display: block;
     translate: 0 calc(100% + var(--space-2));
   }
-  /* Each sentence keeps to itself when the lines are balanced. */
-  .launch-sentence {
-    display: inline-block;
-  }
-  .launch-has-quote .launch-quote-text {
+  .launch-has-quote :is(.launch-quote-text, .launch-source) {
     translate: none;
     animation: launch-rise var(--dur-draw) var(--ease-out) calc(var(--launch-wait) + var(--dur-standard))
       backwards;
   }
   /* A slow start: the logo has long since drawn in, so the words don't wait for it. */
-  .launch-late .launch-quote-text {
+  .launch-late :is(.launch-quote-text, .launch-source) {
     animation-delay: var(--dur-standard);
+  }
+  /* The source rises once its finding is nearly in place (the finding travels several lines). */
+  .launch-has-quote .launch-source {
+    animation-delay: calc(var(--launch-wait) + 2 * var(--dur-standard));
+  }
+  .launch-late .launch-source {
+    animation-delay: calc(2 * var(--dur-standard));
   }
   @keyframes launch-rise {
     from {
@@ -5207,7 +5227,7 @@
   .launch-has-quote.launch-out {
     pointer-events: auto;
   }
-  .launch-out .launch-quote-text {
+  .launch-out :is(.launch-quote-text, .launch-source) {
     animation: launch-sink var(--dur-quick) var(--ease-standard) forwards;
   }
   @keyframes launch-sink {

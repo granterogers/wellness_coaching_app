@@ -771,7 +771,7 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Launch screen and quote of the day (the coach, 2026-12-28; DECISIONS 2026-12-28): the logo in
       its light while the app opens (`index.html`, never adds a wait); in the installed app the
       first open of each day holds the day's quote for one breath. `e2e/launch.spec.ts`.
-- [ ] The coach approves the 30 starter quotes (`src/shared/quotes.ts`) before the next release
+- [ ] The coach approves the 30 facts of the day (`src/shared/quotes.ts`, each with its source) before the next release
 - [x] Video notes (the coach, 2026-12-26; DECISIONS 2026-12-28): a client sends a short video, like a
       voice note. Back end (PR #154): its own bucket, consent, caps, 30-day expiry and purge, the
       orphan sweep, signed upload URLs fenced in (no rewrites, ten fresh deletes a day), the signer and

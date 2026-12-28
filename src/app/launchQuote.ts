@@ -2,8 +2,8 @@ import i18n from '@/i18n';
 import { quoteFor } from '@/shared/quotes';
 import { claimLaunch, drawnIn, leaveLaunch, localDay, QUOTE_DAY_KEY } from './launch';
 
-/** How long the quote stays: one slow breath, in and out. */
-export const QUOTE_HOLD_MS = 5500;
+/** How long the line stays: long enough to read a finding and its source unhurried. */
+export const QUOTE_HOLD_MS = 8000;
 /** After a tap ends the quote, the click it makes is held back this long (Android sends it late). */
 const SWALLOW_MS = 700;
 
@@ -27,8 +27,8 @@ function swallowClick(): void {
 /** Only the keys that would press something: reload and other shortcuts go on as usual. */
 const KEYS = new Set(['Enter', ' ', 'Escape']);
 
-/** Shows a line under the logo, then leaves after one breath, a tap or a key. */
-export function showQuote(text: string): boolean {
+/** Shows a line (and its source) under the logo, then leaves after a while, a tap or a key. */
+export function showQuote(text: string, source?: string): boolean {
   const el = claimLaunch();
   const line = el?.querySelector('.launch-quote-text');
   if (!el || !line) return false;
@@ -48,18 +48,15 @@ export function showQuote(text: string): boolean {
     if (KEYS.has(e.key)) e.preventDefault();
     end();
   };
-  // A sentence to a span, so balanced lines break between sentences.
-  line.replaceChildren(
-    ...(text.match(/[^.!?]+[.!?]*\s*/g) ?? [text]).flatMap((part, i) => {
-      const span = document.createElement('span');
-      span.className = 'launch-sentence';
-      span.textContent = part.trim();
-      return i === 0 ? [span] : [' ', span];
-    }),
-  );
+  // One sentence each (quotes.test.ts), set whole: balanced wrapping does the rest.
+  line.textContent = text;
+  // The finding's source, on its own line beneath it.
+  const cite = el.querySelector('.launch-source');
+  if (cite && source) cite.textContent = source;
   if (drawnIn()) el.classList.add('launch-late');
-  // A status only once there is something to say: an empty one would be a second status on the page.
-  line.parentElement?.setAttribute('role', 'status');
+  // A status only once there is something to say (an empty one would be a second status on the
+  // page), holding the finding and its source, so both are read out.
+  el.querySelector('.launch-words')?.setAttribute('role', 'status');
   el.classList.add('launch-has-quote');
   el.addEventListener('pointerdown', onTap);
   addEventListener('keydown', onKey, true);
@@ -71,7 +68,7 @@ export function showQuote(text: string): boolean {
 export function showTodaysQuote(now = new Date()): void {
   const day = localDay(now);
   const quote = quoteFor(day);
-  if (!showQuote(i18n.language.startsWith('es') ? quote.es : quote.en)) return;
+  if (!showQuote(i18n.language.startsWith('es') ? quote.es : quote.en, quote.source)) return;
   try {
     localStorage.setItem(QUOTE_DAY_KEY, day);
   } catch {

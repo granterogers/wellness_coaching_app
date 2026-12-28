@@ -326,6 +326,8 @@
   --glow-orbit-max: 1.6; /* times the ring */
   --glow-orbit-stop: 72%; /* gone before the points line under the ring */
   --hero-glow-inset: -20%;
+  /* The launch screen's light stops short of the words beneath the hero. */
+  --launch-glow-inset: -10%;
   --hero-track-opacity: 0.6;
   --done-glow-r: calc(2 * var(--point)); /* the done light: the point's neighbourhood only */
   /* How much of a colour is mixed in, for the depth effects. */
