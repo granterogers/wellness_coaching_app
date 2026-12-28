@@ -208,6 +208,25 @@ describe('practiceRates', () => {
     expect(practiceRates([item(TODAY)], [], TODAY, 'en')).toEqual([]);
   });
 
+  it('the percent is rounded to the nearest whole number: 1 of 6 is 17%, 2 of 3 is 67%', () => {
+    const days = (n: number, done: number, id: string) =>
+      Array.from({ length: n }, (_, i) =>
+        item(addDays(TODAY, -(i + 1)), {
+          practice_id: id,
+          item_id: id,
+          title_en: id,
+          status: i < done ? 'done' : null,
+        }),
+      );
+    const rates = practiceRates(
+      [...days(6, 1, 'a'), ...days(3, 2, 'b'), ...days(8, 1, 'c')],
+      [],
+      TODAY,
+      'en',
+    );
+    expect(Object.fromEntries(rates.map((r) => [r.practiceId, r.percent]))).toEqual({ a: 17, b: 67, c: 13 });
+  });
+
   it("an ended link's last day is over, so a practice not done that day is due", () => {
     const rates = practiceRates(
       [item(TODAY), item(addDays(TODAY, -1), { status: 'done' })],

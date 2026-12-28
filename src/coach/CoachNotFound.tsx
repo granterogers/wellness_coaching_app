@@ -15,7 +15,7 @@ export function CoachNotFound() {
         {t('coach.notFound.title')}
       </h1>
       <p>
-        <Link to="/coach" className="text-accent underline">
+        <Link to="/coach" className="coach-not-found-link text-accent underline">
           {t('coach.notFound.home')}
         </Link>
       </p>

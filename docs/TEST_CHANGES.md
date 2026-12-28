@@ -607,9 +607,9 @@ false })` gives a client who hasn't been through it. No test or assertion change
   today as missed (the day is still open), so the fixture's box breathing reads `1 of 6` where it read
   `1 of 7`. Its `openDetail` helper also answers the rest-day reads and `set_rest_allowance` (the
   `client_settings` route answers the streak settings as before), and returns `rest`, written over
-  several lines. The private-note flag now reads "Voice or video note to hear" (it counts video notes
-  too), in two assertions. New tests appended. Nothing removed or loosened.
-- `e2e/roster.spec.ts`: the same flag text, in two assertions; two new lines pin the next session's
+  several lines. The attention flag now reads "Voice or video note waiting" (it counts video notes
+  too, and a video isn't heard), in two assertions. New tests appended. Nothing removed or loosened.
+- `e2e/roster.spec.ts`: the same flag text, in two assertions; new lines pin the next session's
   one date shape. Nothing removed.
 - `e2e/supplements-coach.spec.ts`: its `open` helper takes `onlyTodayOpen` (a supplement new today,
   not taken yet) for a new test; with it unset the routes answer as before. Nothing removed.

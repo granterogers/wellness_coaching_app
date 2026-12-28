@@ -161,7 +161,7 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
       clientTimeZone={summary.timeZone}
     />
   );
-  // Above the link's changes: the client's rest days, while coaching is open.
+  // Under the points and streak: the client's rest days, while coaching is open.
   const rest = (
     <RestSection
       key={`rest-${clientId}`}
@@ -223,11 +223,11 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
                 }
               />
               {points}
+              {rest}
             </div>
             <div className="client-side">
               {sessions}
               {notes}
-              {rest}
               {manage}
             </div>
           </div>
@@ -262,6 +262,7 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
               />
               {/* Under what they did, the points they see and the streak the coach sets for them. */}
               {points}
+              {rest}
               <FeedSection
                 days={feed(
                   {
@@ -288,7 +289,6 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
               />
               {sessions}
               {notes}
-              {rest}
               {manage}
             </div>
           </div>

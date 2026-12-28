@@ -814,7 +814,7 @@ test.describe('client detail', () => {
     await page.getByRole('link', { name: 'Ana Ruiz' }).click();
     await expect(page).toHaveURL(new RegExp(`/coach/clients/${ANA}$`));
     await expect(page.getByRole('heading', { level: 1, name: 'Ana Ruiz' })).toBeFocused();
-    await expect(page.getByText('Voice or video note to hear', { exact: true })).toBeVisible();
+    await expect(page.getByText('Voice or video note waiting', { exact: true })).toBeVisible();
 
     // Heatmap: twelve weeks, every day said in words for a screen reader.
     const heat = page.getByRole('table', {
@@ -1134,6 +1134,50 @@ test.describe('client detail', () => {
     await expect(section.getByRole('status')).toHaveText(
       'Guardado. Ana Ruiz puede descansar 1 día a la semana.',
     );
+  });
+
+  test('rest days sit under points and streak; on a phone the eight numbers are an even four by two', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openDetail(page, `/coach/clients/${ANA}`);
+    const points = page.getByRole('region', { name: 'Points and streak' });
+    const rest = page.getByRole('region', { name: 'Rest days' });
+    await expect(rest.getByRole('radio')).toHaveCount(8);
+    // Straight after points and streak, in the page's order as on screen.
+    const next = await points.evaluate((el) => el.nextElementSibling?.querySelector('h2')?.textContent);
+    expect(next).toBe('Rest days');
+    // No visible label repeats the heading; the group keeps its name.
+    await expect(rest.locator('span', { hasText: 'Rest days a week' })).toHaveCount(0);
+    const boxes = await rest.locator('.segment').evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { top: Math.round(r.top), left: Math.round(r.left), width: r.width, height: r.height };
+      }),
+    );
+    expect(boxes).toHaveLength(8);
+    const rows = [...new Set(boxes.map((b) => b.top))];
+    expect(rows).toHaveLength(2);
+    for (const top of rows) expect(boxes.filter((b) => b.top === top)).toHaveLength(4);
+    // The same columns in both rows, each a full tap target.
+    expect(boxes.slice(4).map((b) => b.left)).toEqual(boxes.slice(0, 4).map((b) => b.left));
+    for (const b of boxes) {
+      expect(b.width).toBeGreaterThanOrEqual(44);
+      expect(b.height).toBeGreaterThanOrEqual(44);
+    }
+
+    // On a wide screen, one row.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect
+      .poll(
+        async () =>
+          new Set(
+            await rest
+              .locator('.segment')
+              .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top))),
+          ).size,
+      )
+      .toBe(1);
   });
 
   test('points and streak: what the client sees, and the coach changes the streak type', async ({ page }) => {
@@ -1558,9 +1602,13 @@ test.describe('client detail', () => {
     await input.fill('a'.repeat(4003));
     // Kept whole, so the coach sees what would be lost.
     await expect(input).toHaveValue('a'.repeat(4003));
-    await expect(section.getByRole('alert')).toHaveText(
-      '3 characters over the 4,000 limit. Shorten it to save.',
-    );
+    // Said once as it goes over; the count that changes with each key is the field's description.
+    await expect(section.getByRole('alert')).toHaveText('This note is over the 4,000-character limit.');
+    await expect(input).toHaveAccessibleDescription('3 characters over the 4,000 limit. Shorten it to save.');
+    await input.press('a');
+    await expect(input).toHaveAccessibleDescription('4 characters over the 4,000 limit. Shorten it to save.');
+    await expect(section.getByRole('alert')).toHaveText('This note is over the 4,000-character limit.');
+    await input.press('Backspace');
     await expect(input).toHaveAttribute('aria-invalid', 'true');
     await expect(save).toBeDisabled();
     await input.press('Backspace');
@@ -1709,7 +1757,7 @@ test.describe('client detail', () => {
     const ask = page.getByRole('region', { name: 'Worth asking about' });
     await expect(ask).toContainText('Box breathing: 1 of 6 times in the last 28 days.');
     // The voice note to hear is said once, with what needs attention.
-    await expect(page.getByText('Voice or video note to hear')).toBeVisible();
+    await expect(page.getByText('Voice or video note waiting')).toBeVisible();
     await expect(
       page
         .getByRole('region', { name: /^Weekly reflection, week of / })

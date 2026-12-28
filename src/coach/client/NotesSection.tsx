@@ -93,9 +93,15 @@ export function NotesSection({
           />
           {counting &&
             (over ? (
-              <p id={countId} className="field-error" role="alert">
-                {t('coach.notes.over', { count: length - NOTE_MAX })}
-              </p>
+              <>
+                {/* Said once as the note goes over; the count changing with each key isn't re-announced. */}
+                <p className="sr-only" role="alert">
+                  {t('coach.notes.tooLong')}
+                </p>
+                <p id={countId} className="field-error">
+                  {t('coach.notes.over', { count: length - NOTE_MAX })}
+                </p>
+              </>
             ) : (
               <p id={countId} className="field-hint">
                 {t('coach.notes.left', { count: NOTE_MAX - length })}

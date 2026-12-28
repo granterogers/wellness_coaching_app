@@ -353,6 +353,12 @@ function Recording({
     if (seconds !== 'unknown') setTimed({ path, seconds });
     onChoose({ file, path, contentType: ok.contentType });
   }
+  /** Keep or Remove while a file is still being checked: that file mustn't land afterwards. */
+  const stopChecking = () => {
+    if (!checking.current) return;
+    checking.current = null;
+    onChecking(false);
+  };
 
   return (
     <fieldset className="library-recording library-wide" aria-describedby={statusId}>
@@ -413,6 +419,7 @@ function Recording({
           <Button
             variant="quiet"
             onClick={() => {
+              stopChecking();
               setProblem(null);
               onKeep();
             }}
@@ -424,6 +431,7 @@ function Recording({
           <Button
             variant="quiet"
             onClick={() => {
+              stopChecking();
               setProblem(null);
               onRemove();
             }}

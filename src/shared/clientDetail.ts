@@ -5,7 +5,7 @@
 // A partly done practice counts as practised: in the days practised and in each practice's figures.
 // The heatmap's shade alone counts it as half, so a day where everything was fully done stands out.
 import type { PracticeType } from './practice';
-import { percentOf, type WeekItem } from './week';
+import type { WeekItem } from './week';
 import { addDays, isoWeekStart, localDateIn, type LocalDate } from './time';
 
 /** Weeks the heatmap and feeling line cover, ending with the client's current week. */
@@ -110,7 +110,7 @@ export interface PracticeRate {
   due: number;
   done: number;
   partial: number;
-  /** Rounded down; null when nothing was due. */
+  /** Rounded to the nearest whole percent (1 of 6 is 17%); null when nothing was due. */
   percent: number | null;
 }
 
@@ -152,7 +152,7 @@ export function practiceRates(
   }
   const collator = new Intl.Collator(language);
   return [...rates.values()]
-    .map((r) => ({ ...r, percent: percentOf(r.done + r.partial, r.due) }))
+    .map((r) => ({ ...r, percent: r.due === 0 ? null : Math.round(((r.done + r.partial) / r.due) * 100) }))
     .sort(
       (a, b) => b.due - a.due || collator.compare(a.title, b.title) || (a.practiceId < b.practiceId ? -1 : 1),
     );

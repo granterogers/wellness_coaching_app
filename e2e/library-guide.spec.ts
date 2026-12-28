@@ -23,6 +23,8 @@ test.use({ serviceWorkers: 'block' });
 const FACTORS: Factor[] = [{ id: 'f1', factor_type: 'totp', status: 'verified' }];
 const SILENCE_PATH = fileURLToPath(new URL('./fixtures/silence.mp3', import.meta.url));
 const SILENCE = readFileSync(SILENCE_PATH);
+// Three seconds of silence as AAC in an MP4 box (made with ffmpeg; its first bytes say `ftypM4A `).
+const SILENCE_M4A_PATH = fileURLToPath(new URL('./fixtures/silence.m4a', import.meta.url));
 const OLD = `${COACH_ID}/11111111-1111-4111-8111-111111111111.mp3`;
 const AUDIO_PATH = new RegExp(`^${COACH_ID}/[0-9a-f-]{36}\\.mp3$`);
 
@@ -167,6 +169,24 @@ async function open(
 }
 
 const recording = (page: Page) => page.getByRole('group', { name: 'Recording' });
+
+/**
+ * The browser never answers when asked a chosen file's length (a slow or stalled device): the page
+ * waits for it, then takes the file unread. Stored recordings still play.
+ */
+async function stallLengthChecks(page: Page) {
+  await page.addInitScript(() => {
+    const src = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src');
+    if (!src) return;
+    Object.defineProperty(HTMLMediaElement.prototype, 'src', {
+      ...src,
+      set(this: HTMLMediaElement, value: string) {
+        if (value.startsWith('blob:')) return;
+        src.set?.call(this, value);
+      },
+    });
+  });
+}
 
 async function choose(page: Page, files: string | { name: string; mimeType: string; buffer: Buffer }) {
   const chooser = page.waitForEvent('filechooser');
@@ -425,6 +445,76 @@ test.describe('a practice’s guide', () => {
       'New: silence.mp3 (0:03, under 0.1 MB). It uploads when you save.',
     );
     await expect(recording(page).getByRole('alert')).toHaveText('');
+  });
+
+  test('an M4A recording is taken, timed and uploaded as .m4a', async ({ page }) => {
+    const state = await open(page, '/coach/library/p-nidra', { rows: [base('p-nidra')] });
+    await choose(page, SILENCE_M4A_PATH);
+    await expect(recording(page).getByRole('status')).toHaveText(
+      'New: silence.m4a (0:03, under 0.1 MB). It uploads when you save.',
+    );
+    await expect(recording(page).getByRole('alert')).toHaveText('');
+    expect(state.log).toEqual([]);
+
+    await page.getByRole('button', { name: 'Save practice' }).click();
+    await expect(page).toHaveURL(/\/coach\/library$/);
+    expect(state.log.map((l) => l.what)).toEqual(['upload', 'PATCH']);
+    const uploaded = state.log[0]?.path ?? '';
+    expect(uploaded).toMatch(new RegExp(`^${COACH_ID}/[0-9a-f-]{36}\\.m4a$`));
+    expect(state.log[1]?.body).toMatchObject({ audio_path: uploaded });
+  });
+
+  test('Remove while a new file is still being checked: that file never lands', async ({ page }) => {
+    await stallLengthChecks(page);
+    const state = await open(page, '/coach/library/p-nidra', {
+      rows: [base('p-nidra', { audio_path: OLD })],
+    });
+    await page.clock.install();
+    await choose(page, SILENCE_PATH);
+    // Still being checked: the save waits for it.
+    const save = page.getByRole('button', { name: 'Save practice' });
+    await expect(save).toBeDisabled();
+    await expect(recording(page).getByRole('status')).toHaveText('A recording is attached.');
+
+    await recording(page).getByRole('button', { name: 'Remove recording' }).click();
+    await expect(recording(page).getByRole('status')).toHaveText('No recording.');
+    await expect(save).toBeEnabled();
+    // The check's time runs out after the Remove: the file it was checking is dropped, not taken.
+    await page.clock.fastForward(8_000);
+    await expect(recording(page).getByRole('status')).toHaveText('No recording.');
+    await expect(recording(page).getByRole('button', { name: 'Remove recording' })).toHaveCount(0);
+
+    await save.click();
+    await expect(page).toHaveURL(/\/coach\/library$/);
+    expect(state.log).toEqual([
+      { what: 'PATCH', body: expect.objectContaining({ audio_path: null }) as unknown },
+      { what: 'remove', path: OLD },
+    ]);
+  });
+
+  test('a file whose length the browser never reads is taken after 8 seconds, unread', async ({ page }) => {
+    await stallLengthChecks(page);
+    const state = await open(page, '/coach/library/p-nidra', { rows: [base('p-nidra')] });
+    await page.clock.install();
+    await choose(page, SILENCE_PATH);
+    const save = page.getByRole('button', { name: 'Save practice' });
+    await expect(save).toBeDisabled();
+    await expect(recording(page).getByRole('status')).toHaveText('No recording.');
+
+    await page.clock.fastForward(7_000);
+    await expect(recording(page).getByRole('status')).toHaveText('No recording.');
+    await page.clock.fastForward(1_000);
+    // Its first bytes are audio, so a slow device doesn't turn it away; it's shown without a length.
+    await expect(recording(page).getByRole('status')).toHaveText(
+      'New: silence.mp3 (under 0.1 MB). It uploads when you save.',
+    );
+    await expect(recording(page).getByRole('alert')).toHaveText('');
+    await expect(save).toBeEnabled();
+
+    await save.click();
+    await expect(page).toHaveURL(/\/coach\/library$/);
+    expect(state.log.map((l) => l.what)).toEqual(['upload', 'PATCH']);
+    expect(state.log[0]?.path).toMatch(AUDIO_PATH);
   });
 
   test('in Spanish, the guide in the coach’s language', async ({ page }) => {

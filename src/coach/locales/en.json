@@ -47,7 +47,7 @@
     "colNext": "Next session",
     "nextFailed": "Couldn’t load",
     "nextUnderWay": "(under way)",
-    "colVoice": "To hear",
+    "colVoice": "Waiting",
     "unnamed": "No name yet",
     "status": {
       "invited": "Invited",
@@ -66,7 +66,7 @@
     "flagsLabel": "Needs attention",
     "flag": {
       "consent": "No health-data consent",
-      "voice": "Voice or video note to hear",
+      "voice": "Voice or video note waiting",
       "inactive": "No activity",
       "mood": "Mood dropping",
       "week": "Low week",
@@ -207,6 +207,7 @@
     "private": "Only you can see these.",
     "readOnly": "Coaching has ended, so these are read-only. Only you can see them.",
     "newLabel": "New note",
+    "tooLong": "This note is over the 4,000-character limit.",
     "left_one": "{{count}} character left",
     "left_other": "{{count}} characters left",
     "over_one": "{{count}} character over the 4,000 limit. Shorten it to save.",

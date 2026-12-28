@@ -192,7 +192,7 @@ test.describe('roster', () => {
     // Consent, then voice note, then no activity (more flags first), then the invite; Ana has none.
     await expect(clientNames(page)).toHaveText(CURRENT);
     await expect(row(page, 'Mei Chen').getByRole('listitem')).toHaveText(['No health-data consent']);
-    await expect(row(page, 'Lucía Marín').getByRole('listitem')).toHaveText(['Voice or video note to hear']);
+    await expect(row(page, 'Lucía Marín').getByRole('listitem')).toHaveText(['Voice or video note waiting']);
     await expect(row(page, 'Tomás Ortega').getByRole('listitem')).toHaveText([
       'No activity',
       'Mood dropping',
@@ -288,7 +288,7 @@ test.describe('roster', () => {
     realtime.pulse(join?.topic ?? '');
     realtime.pulse(join?.topic ?? '');
     realtime.pulse(join?.topic ?? '');
-    await expect(row(page, 'Ana Ruiz').getByRole('listitem')).toHaveText(['Voice or video note to hear']);
+    await expect(row(page, 'Ana Ruiz').getByRole('listitem')).toHaveText(['Voice or video note waiting']);
     await expect(clientNames(page)).toHaveText([
       'Mei Chen',
       'Ana Ruiz',

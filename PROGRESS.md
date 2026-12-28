@@ -784,7 +784,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
   - Client page: "Each practice, last 28 days" no longer counts today as missed while the day is open.
   - Client page: private notes refetch across tabs (BroadcastChannel), on focus and on pulses.
   - Client page: a note shows the room left near 4,000 characters, and past it says so instead of cutting.
-  - Client page: a "Rest days" section sets the weekly allowance through `set_rest_allowance`.
+  - Client page: a "Rest days" section, under points and streak, sets the weekly allowance through `set_rest_allowance`.
+  - Review follow-ups: the brief's slipping practice counts an ended link's last day; notes announce going over once; Keep/Remove during a file check drops it; percents round to nearest; print spacing; M4A and 8 s e2e.
   - Programme: a new draft starts the day after the live programme ends.
   - Brief: printing hides the coach's links. Coach not-found leads back to the clients, heading focused.
   - Roster and sessions: one date shape. Copy for the voice-or-video flag, storage, "0 of 0", "Every day", an empty Calendly field.

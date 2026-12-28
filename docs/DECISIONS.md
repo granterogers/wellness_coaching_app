@@ -2423,12 +2423,16 @@ do and how it helps, as research shows, without it needing full curation today.
   cut: from 3,600 the room left shows, and past the limit it says by how much and can't be saved.
 - **Rest days a week** (brief §10): the coach sets how many days a week a client may mark as rest, 0 to
   7, through `set_rest_allowance` (the coach at AAL2, active or paused links; RLS and pgTAP as before),
-  in a "Rest days" section above "Coaching" on the client's page.
+  in a "Rest days" section straight under "Points and streak" on the client's page (the eight numbers
+  in one row, or four by two where a row doesn't fit). "Each practice, last 28 days" rounds each
+  percent to the nearest (1 of 6 is 17%).
 - **One shape for a session's date**: "Wed 30 Dec 16:00", and "Sun 3 Jan 2027 16:00" when it isn't
   this year (the year added after the same words, never Intl's own comma), on the roster and the
   client's sessions.
-- Copy: the attention flag counts video notes too ("Voice or video note to hear"); file storage covers
+- Copy: the attention flag counts video notes too, and a video isn't heard, so it reads "Voice or
+  video note waiting" and its roster column "Waiting" ("Pendientes"); file storage covers
   voice and video notes and practice recordings; a supplement with nothing to count yet says so, never
   "0 of 0"; all seven days chosen read "Every day"; an empty Calendly field asks for the link. The
-  pre-session brief prints without the coach's links (the logo and name stay), and an unknown address
+  pre-session brief prints without the coach's links (the logo and name stay, as wide as the text, a
+  light rule and a gap under them), and an unknown address
   in the coach area leads back to the clients, its heading focused.

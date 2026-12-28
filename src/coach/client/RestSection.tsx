@@ -74,9 +74,6 @@ export function RestSection({ clientId, name, open }: { clientId: string; name: 
         >
           {/* Nothing changes while a save is on its way. */}
           <fieldset className="client-rest-fields" disabled={save.isPending} aria-describedby={helpId}>
-            <span className="field-label client-points-legend" aria-hidden="true">
-              {t('coach.rest.label')}
-            </span>
             <Segmented
               label={t('coach.rest.label')}
               options={DAYS.map((d) => ({ value: String(d), label: String(d) }))}
