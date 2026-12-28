@@ -1,4 +1,4 @@
-import i18n from '@/i18n';
+import { chosenLanguage } from '@/i18n';
 import { quoteFor } from '@/shared/quotes';
 import { claimLaunch, drawnIn, leaveLaunch, localDay, QUOTE_DAY_KEY } from './launch';
 
@@ -68,7 +68,7 @@ export function showQuote(text: string, source?: string): boolean {
 export function showTodaysQuote(now = new Date()): void {
   const day = localDay(now);
   const quote = quoteFor(day);
-  if (!showQuote(i18n.language.startsWith('es') ? quote.es : quote.en, quote.source)) return;
+  if (!showQuote(chosenLanguage() === 'es' ? quote.es : quote.en, quote.source)) return;
   try {
     localStorage.setItem(QUOTE_DAY_KEY, day);
   } catch {

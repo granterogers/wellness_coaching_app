@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
-import { i18nReady } from './i18n';
+import { readyWithin } from './i18n';
 import './styles/app.css';
 import { router } from '@/app/routes';
 import { registerServiceWorker } from '@/app/sw-register';
@@ -65,7 +65,9 @@ const render = () => {
     </StrictMode>,
   );
 };
-void i18nReady.then(render, render);
+// A stalled Spanish chunk mustn't hold the screen past the launch: after 3 s, render in English and
+// let Spanish replace it as it lands.
+void readyWithin(3000).then(render, render);
 
 // The launch screen leaves once the first real screen has been painted: on the client's side,
 // something in #root that isn't the "Just a moment…" placeholder; on the coach's pages (no launch

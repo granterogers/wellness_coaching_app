@@ -89,6 +89,14 @@ describe('preferences', () => {
     expect(rememberedAt()).toBe(3000);
   });
 
+  it('Español then English straight after, before Spanish lands, ends in English', async () => {
+    rememberPreferences({ locale: 'es' }, 6000);
+    syncPreferences({ locale: 'en', theme: 'system' }, 7000);
+    await i18n.loadLanguages('es');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(i18n.language).toBe('en');
+  });
+
   it('with a ?lang= link open, the account language does not replace it (the theme still applies)', async () => {
     await i18n.changeLanguage('es');
     history.replaceState(null, '', '/today?lang=es');

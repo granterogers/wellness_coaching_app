@@ -2506,14 +2506,23 @@ little to the first download. Both languages' strings were in it; each device ne
 
 - English ships with the app as before. Spanish is its own chunk (about 6 KB compressed), fetched
   only when the device's language is Spanish or the client switches to it. The service worker
-  precaches it, so it is there offline.
-- The app renders once the first language is ready (`i18nReady`): at once in English, after the
-  chunk in Spanish, under the launch screen. If it can't load, English stands in (fallbackLng).
-- A switch in Me or the style guide waits for the chunk, then changes language in one step
-  (i18next changes only once the strings are in), so nothing shows half-translated.
+  precaches it, so it is there offline. The bundle check fails if it slips into the first
+  download, and an e2e test checks an English device never fetches it.
+- i18next always starts in English, so react-i18next never holds the screen for a chunk. A Spanish
+  device then loads its strings and switches; the app renders once that is done (`readyWithin`), or
+  after 3 s at most, well under the launch screen's 8 s, in English for now, turning Spanish as the
+  strings land. `<html lang>` says Spanish from the first frame, and follows the screen from then on.
+- If the strings can't load (offline on a first visit), the app stays in English and says so, and
+  tries again when the device is back online, or in 30 s if it already says it is. A browser that
+  keeps a failed module for the life of the page (WebKit) gets Spanish on the next open.
+- A switch in Me or the style guide (`switchLanguage`) changes language only once its strings are
+  in, so nothing shows half translated, and only if it is still the one last chosen: Español then
+  English before Spanish lands ends in English.
 - The coach's and the calendar section's strings still load with their chunks, through
-  `addStrings`, which holds the Spanish ones until Spanish loads: i18next takes any bundle as the
-  whole language, so a few keys added first would stop Spanish from loading at all. Nothing else
-  calls `addResourceBundle`.
+  `addStrings`, which holds the Spanish ones until Spanish loads and then merges them deep:
+  i18next takes any bundle as the whole language, so a few keys added first would stop Spanish
+  from loading at all. Nothing else calls `addResourceBundle`.
+- The launch screen's fact of the day, shown before Spanish lands, follows the chosen language
+  (`chosenLanguage`).
 
-Initial client JS: 168.8 → 163.0 KB gzipped.
+Initial client JS: 168.8 → 163.4 KB gzipped.
