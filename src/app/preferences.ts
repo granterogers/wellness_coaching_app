@@ -1,4 +1,4 @@
-import i18n, { PREFS_KEY, pickLocale, type Locale } from '@/i18n';
+import { PREFS_KEY, pickLocale, switchLanguage, type Locale } from '@/i18n';
 
 export type Theme = 'system' | 'light' | 'dark';
 
@@ -30,7 +30,7 @@ export function applyTheme(theme: Theme): void {
 }
 
 export function applyLocale(locale: Locale): void {
-  if (i18n.language !== locale) void i18n.changeLanguage(locale);
+  switchLanguage(locale);
 }
 
 /**

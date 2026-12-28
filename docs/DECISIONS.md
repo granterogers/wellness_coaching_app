@@ -2498,3 +2498,34 @@ Release 1.2.0's production deploy found two effects, and Pages was rolled back b
   (which sends that header) and its check without, so the wait saw the new shell three times and the
   check the old one. Both now ask the same way, as a visitor's browser does (`SHELL_REQUEST` in
   `scripts/deploy/smoke.ts`), so the deploy waits until visitors get the new app.
+
+## 2026-12-28: The Spanish strings load only on a device that uses them
+
+The sign-in page's Lighthouse performance sat at the 0.9 gate (0.88–0.90), and each fix added a
+little to the first download. Both languages' strings were in it; each device needs one.
+
+- English ships with the app as before. Spanish is its own chunk (about 6 KB compressed), fetched
+  only when the device's language is Spanish or the client switches to it. The service worker
+  precaches it, so it is there offline. The bundle check fails if it slips into the first
+  download, and an e2e test checks an English device never fetches it.
+- i18next always starts in English, so react-i18next never holds the screen for a chunk. A Spanish
+  device then loads its strings and switches; the app renders once that is done (`readyWithin`), or
+  after 3 s at most, well under the launch screen's 8 s, in English for now, turning Spanish as the
+  strings land. `<html lang>` says Spanish from the first frame, and follows the screen from then on.
+- If the strings can't load (offline on a first visit), the app stays in English and says so, and
+  tries again when the device is back online, or in 30 s if it already says it is (one wait per
+  language). The app runs that load itself: i18next never reads a language twice. Whether that
+  works within the page depends on the browser: the local Chromium and WebKit fetched a failed
+  chunk again, CI's Chromium kept the failure for the life of the page (2026-12-28). The next
+  open always gets Spanish (e2e: fail once, reload); the retry itself is unit-tested.
+- A switch in Me or the style guide (`switchLanguage`) changes language only once its strings are
+  in, so nothing shows half translated, and only if it is still the one last chosen: Español then
+  English before Spanish lands ends in English.
+- The coach's and the calendar section's strings still load with their chunks, through
+  `addStrings`, which holds the Spanish ones until Spanish loads and then merges them deep:
+  i18next takes any bundle as the whole language, so a few keys added first would stop Spanish
+  from loading at all. Nothing else calls `addResourceBundle`.
+- The launch screen's fact of the day, shown before Spanish lands, follows the chosen language
+  (`chosenLanguage`) and carries its own `lang`, so a screen reader reads it in the right voice.
+
+Initial client JS: 168.8 → 163.4 KB gzipped.

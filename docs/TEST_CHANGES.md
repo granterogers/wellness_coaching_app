@@ -629,3 +629,11 @@ false })` gives a client who hasn't been through it. No test or assertion change
 
 - `scripts/deploy/smoke.test.ts`: its import line also names `SHELL_REQUEST`, for the new test that
   pins the wait and the check to the same request. No existing test changed or removed.
+
+### 2026-12-28 · Spanish loads as its own chunk (DECISIONS 2026-12-28, the Spanish strings)
+
+- `src/app/preferences.test.ts`: two tests read `i18n.language` straight after a switch to Spanish
+  (or back). Spanish now loads as a chunk first, so those three assertions wait for it
+  (`vi.waitFor`) and the tests became `async`. Same expectations, nothing removed.
+- `src/i18n/locale.test.ts`: "starts in the language chosen on this device" awaits `i18nReady`
+  before checking the language, and also checks a Spanish string. Nothing removed.

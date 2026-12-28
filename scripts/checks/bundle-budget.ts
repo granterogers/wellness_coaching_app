@@ -40,6 +40,9 @@ export function checkBundle(
     if (c.src?.startsWith('src/coach/')) problems.push(`coach code in initial bundle: ${c.src}`);
     for (const m of modulesOf(c.file)) {
       if (m.startsWith('src/coach/')) problems.push(`coach module ${m} merged into initial chunk ${c.file}`);
+      // Spanish is fetched only by a device that uses it (DECISIONS 2026-12-28).
+      if (m === 'src/i18n/locales/es.json')
+        problems.push(`Spanish strings merged into initial chunk ${c.file}`);
     }
   }
   const totalKb = chunks.filter((c) => c.file.endsWith('.js')).reduce((s, c) => s + sizeOf(c.file), 0) / 1024;

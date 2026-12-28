@@ -90,6 +90,15 @@ describe('bundle budget', () => {
     ).problems;
     expect(problems).toEqual(['coach module src/coach/roster.ts merged into initial chunk assets/vendor.js']);
   });
+  it('fails when the Spanish strings are merged into an initial chunk', () => {
+    const problems = checkBundle(
+      manifest,
+      () => 1,
+      170,
+      (f) => (f === 'assets/vendor.js' ? ['src/i18n/locales/es.json'] : []),
+    ).problems;
+    expect(problems).toEqual(['Spanish strings merged into initial chunk assets/vendor.js']);
+  });
   it('fails when coach code is imported eagerly', () => {
     const bad: Manifest = {
       ...manifest,
