@@ -226,6 +226,17 @@ describe('sendVoiceNote', () => {
     expect(uploads).toHaveLength(1);
   });
 
+  it('a renewal past the day’s ten fresh deletes (429) waits for later, the note kept', async () => {
+    const { sb, ops, uploads } = fakeClient((op) => {
+      if (op.action === 'insert') return { status: 409, error: { code: '23505' } };
+      if (op.action === 'delete') return { status: 429, error: { code: 'PT429' } };
+      return { status: 200, data: { created_at: minutesAgo(50) } };
+    });
+    expect(await send(note(), sb)).toEqual({ result: 'later', fault: true });
+    expect(ops.map((o) => o.action)).toEqual(['insert', 'select', 'delete']);
+    expect(uploads).toHaveLength(0);
+  });
+
   it('a renewal the server refuses (consent withdrawn meanwhile) is dropped', async () => {
     let inserts = 0;
     const { sb, uploads } = fakeClient(
