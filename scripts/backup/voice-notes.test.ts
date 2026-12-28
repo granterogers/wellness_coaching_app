@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { backup, listAll, mime, parseManifest, restore, safePath, type Store } from './voice-notes';
+import { backup, isVideo, listAll, mime, parseManifest, restore, safePath, type Store } from './voice-notes';
 
 /**
  * A fake Storage API over an in-memory bucket, listing one level at a time in pages of `page`.
@@ -14,6 +14,7 @@ function fakeStore(
   files: Map<string, Uint8Array>,
   page = 1000,
   rowsOnly = new Set<string>(),
+  videos = new Set<string>(),
 ): Store & { calls: string[] } {
   const calls: string[] = [];
   const fetch = (url: string, init?: RequestInit): Promise<Response> => {
@@ -37,7 +38,13 @@ function fakeStore(
       }
       const items = [...level.entries()]
         .sort(([a], [b]) => a.localeCompare(b))
-        .map(([name, folder]) => ({ name, id: folder ? null : `id-${name}` }));
+        .map(([name, folder]) => ({
+          name,
+          id: folder ? null : `id-${name}`,
+          metadata: folder
+            ? null
+            : { mimetype: videos.has(prefix ? `${prefix}/${name}` : name) ? 'video/webm' : 'audio/webm' },
+        }));
       const size = Math.min(page, limit);
       return Promise.resolve(Response.json(items.slice(offset, offset + size)));
     }
@@ -186,5 +193,23 @@ describe('voice-note backups', () => {
     };
     await expect(restore(busy, dir)).rejects.toThrow(/HTTP 503/);
     expect(store.calls.filter((c) => c.startsWith('POST /storage/v1/object/voice-notes/'))).toEqual([]);
+  });
+
+  it('leaves video notes out of the backup (they go after 30 days)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vn-'));
+    const files = new Map([
+      [`${A}/1.webm`, bytes('voice')],
+      [`${A}/2.webm`, bytes('video')],
+      [`${B}/3.mp4`, bytes('video too')],
+    ]);
+    const entries = await backup(
+      fakeStore(files, 1000, new Set(), new Set([`${A}/2.webm`, `${B}/3.mp4`])),
+      dir,
+    );
+    expect(entries.map((e) => e.path)).toEqual([`${A}/1.webm`]);
+    expect(readFileSync(join(dir, 'manifest.tsv'), 'utf8')).not.toContain('2.webm');
+    expect(isVideo({ name: 'x', id: 'i', metadata: { mimetype: 'video/mp4' } })).toBe(true);
+    expect(isVideo({ name: 'x', id: 'i', metadata: { mimetype: 'audio/mp4' } })).toBe(false);
+    expect(isVideo({ name: 'x', id: 'i', metadata: null })).toBe(false);
   });
 });

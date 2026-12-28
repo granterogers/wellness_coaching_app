@@ -121,7 +121,10 @@ recognized`, use age's full path instead of `age`, for example `"C:\Tools\age\ag
 
 - **Secrets.** Vault's `CRON_SECRET`, the Edge Functions' secrets (Resend, VAPID, Calendly) and the
   Calendly webhook: set them again as in the deploy (PROGRESS, "Deploy"), then redeploy the functions.
-- **Anything after the backup.** Up to a day of data (a week for voice notes) is lost.
+- **Anything after the backup.** Up to a day of data (a week for voice notes) is lost. Video notes are never
+  backed up (they are deleted 30 days after they are sent, DECISIONS 2026-12-28): after a restore,
+  their rows remain without files until the purge removes
+  them, 30 days after each was sent.
 - **Deletions and withdrawals after the backup come back.** Nothing outside the database records
   them. Step 2.4 withdraws every health-data consent, so nothing health-related is shown until each
   client confirms; the email asks anyone who left or withdrew to do it again. A deleted account the

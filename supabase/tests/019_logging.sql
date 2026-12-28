@@ -416,8 +416,8 @@ select policies_are('storage', 'objects', array['voice_notes_objects_insert_self
   'storage has only the voice-note and practice-recording policies (no update; files are played through signed URLs)');
 select results_eq($$ select public, file_size_limit, allowed_mime_types, versioning_status::text from storage.buckets
   where id = 'voice-notes' $$,
-  $$ values (false, 2097152::bigint, array['audio/mp4', 'audio/webm'], 'DISABLED') $$,
-  'the voice-notes bucket is private, capped, audio-only and unversioned');
+  $$ values (false, 3145728::bigint, array['audio/mp4', 'audio/webm', 'video/mp4', 'video/webm'], 'DISABLED') $$,
+  'the voice-notes bucket is private, capped (3 MiB: video notes, 060), audio or video, and unversioned');
 select ok((select rolbypassrls from pg_roles where rolname = 'postgres'),
   'the file guard''s owner sees every object (else profiles_keep_files would pass silently)');
 select ok(not has_function_privilege('anon', 'public.mark_voice_note_heard(bigint)', 'execute')

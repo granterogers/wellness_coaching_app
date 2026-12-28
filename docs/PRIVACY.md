@@ -16,6 +16,7 @@ requests]. A sole trader; no DPO is needed (no large-scale processing of special
 | Health screening (injury, condition, pregnancy, free text)                                                               | Clients                                                                             | Keep practices safe                     | Contract                                                                             | Explicit consent (9(2)(a)), versioned                                                                                                                            | Supabase (London)                                                                                                             | Each version kept (a new answer adds one); see "Retention"                                                                                                                                                                                                                                                        |
 | Practices logged, supplements ticked as taken, how they felt, notes, weekly reflections, rest days                       | Clients                                                                             | Coaching                                | Contract                                                                             | Explicit consent (health data)                                                                                                                                   | Supabase (London)                                                                                                             | Withdrawing consent hides them from the coach and pauses logging; see "Retention"                                                                                                                                                                                                                                 |
 | Voice notes (audio files)                                                                                                | Clients                                                                             | Coaching                                | Contract                                                                             | Explicit consent (voice notes, separate)                                                                                                                         | Supabase Storage (London)                                                                                                     | Deleted within 24 hours of withdrawing that consent; see "Retention"                                                                                                                                                                                                                                              |
+| Video notes (short video files, 30 s at most)                                                                            | Clients                                                                             | Coaching                                | Contract                                                                             | Explicit consent (video notes, separate from voice notes)                                                                                                        | Supabase Storage (London)                                                                                                     | Deleted 30 days after they are sent, and within 24 hours of withdrawing that consent; never in the backups                                                                                                                                                                                                        |
 | Programmes, practices and supplements (name, amount, when) the coach assigns, the coach's mark that a screening was read | Clients                                                                             | Coaching                                | Contract                                                                             | A programme can reveal health (its title, what it avoids): the health-data consent. They stay visible to the coach after a withdrawal (§4)                       | Supabase (London)                                                                                                             | See "Retention"                                                                                                                                                                                                                                                                                                   |
 | Settings (rest allowance, theme, streak and points settings)                                                             | Clients                                                                             | The app's features                      | Contract                                                                             | —                                                                                                                                                                | Supabase (London)                                                                                                             | See "Retention"                                                                                                                                                                                                                                                                                                   |
 | Consent records (kind, version, given, withdrawn)                                                                        | Clients                                                                             | Proof of consent (Art. 7(1))            | Legal obligation (6(1)(c))                                                           | —                                                                                                                                                                | Supabase (London)                                                                                                             | As the account                                                                                                                                                                                                                                                                                                    |
@@ -88,8 +89,8 @@ says so.
 **Consultation.** [The coach: ask two or three clients to read the privacy notice and the consent
 screen, and note what they said.]
 
-**Necessity and proportionality.** Minimal fields; free text optional; voice notes separately
-optional; no analytics; export (ZIP with voice notes) and deletion in Me, tested end to end;
+**Necessity and proportionality.** Minimal fields; free text optional; voice notes and video notes
+each separately optional (video notes at most 30 seconds, deleted after 30 days, never backed up); no analytics; export (ZIP with voice notes) and deletion in Me, tested end to end;
 retention automatic once coaching ends (about 12 months, a reminder at least 30 days before); consent
 withdrawn as easily as given, from Me.
 
@@ -100,7 +101,7 @@ withdrawn as easily as given, from Me.
 | One client sees another's data                                     | Remote / severe       | RLS on every table, deny by default; pgTAP and fuzz tests across every actor; reviewed on every database change                                                                              | Low      |
 | The coach's account is taken over                                  | Possible / severe     | Two factors required for every coach read (AAL2 in the database); 2FA on every provider account (checklist)                                                                                  | Low      |
 | A former coach keeps seeing a client                               | Remote / moderate     | Links end; an ended coach sees only what the rules allow, read-only, until retention                                                                                                         | Low      |
-| Data kept too long                                                 | Possible / moderate   | Daily retention job; voice notes purged within 24 hours of withdrawal; backups expire after 14 days; the coach ends coaching with clients who stop                                           | Low      |
+| Data kept too long                                                 | Possible / moderate   | Daily retention job; voice notes purged within 24 hours of withdrawal; video notes 30 days after they are sent; backups expire after 14 days; the coach ends coaching with clients who stop  | Low      |
 | Transfer to the USA (Resend, Calendly, GitHub)                     | Certain / low         | Emails and bookings hold no health data (the coach adds no health questions in Calendly); backups encrypted before upload; DPF and SCCs                                                      | Low      |
 | Leak through logs or error reports                                 | Remote / moderate     | No third-party analytics or error tracking; the app's logs carry no client data; backup errors print no client data                                                                          | Low      |
 | Loss of data                                                       | Remote / moderate     | Nightly encrypted backups from go-live; a restore drill on every full test run (test data), and monthly from production into a throwaway database on the runner                              | Low      |
@@ -153,15 +154,16 @@ Contact me at [privacy contact address].
 **What I collect, and why.** Your name and email address, to give you an account and send your
 sign-in codes. Your language, time zone and reminder time, so the app works for you. To coach you,
 with your explicit consent: your answers to the health questions before you start, the practices
-you log, the supplements you mark as taken, how they felt, your notes and reflections, and, if you choose, voice notes. When you book a
+you log, the supplements you mark as taken, how they felt, your notes and reflections, and, if you choose, voice notes and short video notes (to show me
+something, such as where it hurts). When you book a
 session, Calendly receives your name and email (the app fills them in) and an internal reference.
 My own notes about our coaching.
 
 **What I don't do.** No advertising, no analytics, no selling or sharing of your information. Only
 I see your health information, and I stop seeing what you log if you withdraw your consent.
 
-**Legal basis.** Coaching you under our agreement; your explicit consent for health information and
-voice notes; keeping a record of your consent because the law asks me to.
+**Legal basis.** Coaching you under our agreement; your explicit consent for health information,
+voice notes and video notes (each asked for separately); keeping a record of your consent because the law asks me to.
 
 **Where it's kept.** In the UK (Supabase, London). Cloudflare delivers the app itself. A few
 services I use are based in the USA: Resend sends the app's emails, Calendly handles bookings, and
@@ -175,7 +177,8 @@ time.
 
 **How long.** While our coaching (or your app membership) lasts, and for about 12 months after it ends; you'll get an email at
 least a month before I delete your data, so you can download a copy. Voice notes are deleted within a day
-if you withdraw consent for them (encrypted backups expire within 14 days). If you delete your account, it goes from the app straight away.
+if you withdraw consent for them (encrypted backups expire within 14 days). Video notes are deleted 30
+days after you send them, or within a day if you withdraw consent for them, and are never backed up. If you delete your account, it goes from the app straight away.
 Copies elsewhere follow their own timetable: encrypted backups expire within 14 days, Resend keeps
 its record of emails sent to you, and your bookings stay in my Calendly until I remove them. When you
 delete your account, the app cancels your sessions still to come there, and Calendly emails you about
@@ -204,7 +207,7 @@ tratamiento»). Puedes escribirme a [dirección de contacto para privacidad].
 acceso. Tu idioma, tu zona horaria y la hora de tus recordatorios, para que la app funcione para ti.
 Para acompañarte, con tu consentimiento explícito: tus respuestas a las preguntas de salud antes de
 empezar, las prácticas que registras, los suplementos que marcas como tomados, cómo te sentiste, tus notas y reflexiones y, si lo eliges,
-notas de voz. Cuando reservas una sesión, Calendly recibe tu nombre y tu correo (la app los
+notas de voz y notas de vídeo cortas (para enseñarme algo, como dónde te duele). Cuando reservas una sesión, Calendly recibe tu nombre y tu correo (la app los
 rellena) y una referencia interna. Mis propias notas sobre nuestro trabajo.
 
 **Lo que no hago.** Nada de publicidad ni estadísticas de uso, y no vendo ni comparto tu
@@ -212,7 +215,7 @@ información. Solo yo veo tu información de salud, y dejo de ver lo que registr
 consentimiento.
 
 **Base legal.** Acompañarte según lo que acordamos; tu consentimiento explícito para la información
-de salud y las notas de voz; guardar constancia de tu consentimiento porque la ley me lo pide.
+de salud, las notas de voz y las notas de vídeo (cada uno por separado); guardar constancia de tu consentimiento porque la ley me lo pide.
 
 **Dónde se guarda.** En el Reino Unido (Supabase, Londres). Cloudflare entrega la propia app.
 Algunos servicios que uso están en Estados Unidos: Resend envía los correos de la app, Calendly gestiona las reservas y GitHub guarda
@@ -227,7 +230,8 @@ salud; puedes retirarlo en Yo cuando quieras.
 **Cuánto tiempo.** Mientras dure nuestro acompañamiento (o tu membresía de la app) y unos 12 meses después de que termine; te
 llegará un correo al menos un mes antes de borrar tus datos, para que puedas descargar una copia. Si
 retiras el consentimiento para las notas de voz, se borran en un día (las copias de seguridad
-cifradas caducan en 14 días). Si borras tu cuenta,
+cifradas caducan en 14 días). Las notas de vídeo se borran 30 días después de enviarlas, o en un día
+si retiras el consentimiento para ellas, y nunca entran en las copias de seguridad. Si borras tu cuenta,
 desaparece de la app al momento. Las copias en otros sitios siguen sus propios plazos: las copias de
 seguridad cifradas caducan en 14 días, Resend conserva su registro de los correos que te envió y tus
 reservas siguen en mi Calendly hasta que las quite. Cuando borras tu cuenta, la app cancela allí tus

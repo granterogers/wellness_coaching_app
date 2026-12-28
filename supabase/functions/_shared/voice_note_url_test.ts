@@ -96,3 +96,18 @@ Deno.test('signs nothing but a voice-note file, whatever comes back', async () =
   const { deps } = fakes(FILE, '/object/sign/other/x?token=abc');
   await assertRejects(() => handleVoiceNoteUrl(post({ note_id: 71 }), deps));
 });
+
+Deno.test('signs a video note too (an .mp4 or WebM file in the same folder)', async () => {
+  for (const ext of ['mp4', 'webm']) {
+    const video = FILE.replace('.m4a', `.${ext}`);
+    const { deps, calls } = fakes(video);
+    const res = await handleVoiceNoteUrl(post({ note_id: 72 }), deps);
+    assertEquals(res.status, 200);
+    assertEquals(calls.signed, [[video, 600]]);
+  }
+  for (const path of [FILE.replace('.m4a', '.mov'), FILE.replace('.m4a', '.mp4.exe')]) {
+    const { deps, calls } = fakes(path);
+    await assertRejects(() => handleVoiceNoteUrl(post({ note_id: 72 }), deps));
+    assertEquals(calls.signed, []);
+  }
+});

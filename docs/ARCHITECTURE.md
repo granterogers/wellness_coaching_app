@@ -39,7 +39,7 @@ src/
   `calendly_apply`), `sync-calendly` (cron secret; every 30 minutes, the coach's Calendly token, the next
   60 days, the webhook subscription kept alive, and the bookings the app cancelled, or a deleted account's still to come, cancelled in Calendly), `ics` (no JWT: the client's calendar feed by its token, of which Postgres keeps only the SHA-256;
   the service key only for `calendar_feed`), `purge-voice-notes` (cron
-  secret; voice notes after a withdrawn consent), `retention` (cron secret; daily, Postgres claims the
+  secret; hourly, voice and video notes after a withdrawn consent, and video notes 30 days after they were sent), `retention` (cron secret; daily, Postgres claims the
   export reminders through `claim_retention` and each is confirmed once Resend accepted it; the
   service key removes a departing account's voice-note files, then `retention_delete` deletes the
   account under a lock; 12 months after coaching ends, the account goes 30 days after a confirmed
@@ -60,7 +60,10 @@ src/
   another account saved hands it over; ten devices each); server code reads them as the service role.
   Signing out forgets the browser. The service worker shows a push (classic or declarative fields) and
   opens a same-origin page on a tap.
-- Storage: private `voice-notes` bucket, `{client_id}/{uuid}.{ext}`; signed URLs ≤10 min. Private
+- Storage: private `voice-notes` bucket, `{client_id}/{uuid}.{ext}`; signed URLs ≤10 min. It holds video
+  notes too (DECISIONS 2026-12-28): a `voice_notes` row with a video type, `.mp4` or `.webm`, 30 s and
+  3 MiB at most (a voice note 2 MiB, audio only), its own consent (`video_notes`), three a day and ten
+  in 30 days, purged 30 days after it was sent and left out of the backups. Private
   `practice-audio` bucket (DECISIONS 2026-12-26), `{coach_id}/{uuid}.{ext}`, 50 MiB a file: the coach
   (AAL2) uploads, reads and removes their own; nobody rewrites a file. A client reads no file directly:
   `practice-audio-url` asks `practice_audio_to_play` with their JWT (a practice they may read) and

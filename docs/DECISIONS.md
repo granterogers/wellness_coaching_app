@@ -2203,3 +2203,33 @@ found a body scan alone had small effects); yoga for the back claims "a little",
 does, with a caution. Left out for want of trials: the 4-7-8 breath, legs up the wall, child's pose or
 cat-cow alone, and the glute bridge. A brisk walk is typed mobility, as no type fits it better; the
 coach may change that.
+
+## 2026-12-28: Video notes: a voice note with pictures, kept 30 days
+
+The coach asked that a client can send a short video, to show a doubt or where something hurts, as
+they send a voice note. A video note is a row of `voice_notes` with a video type (`video/mp4` or
+`video/webm`, an `.mp4` or `.webm` file) in the same private `voice-notes` bucket and folder. So
+account deletion, Download my data, retention, the roster's unheard count, "heard" and the
+`voice-note-url` signer cover it as they stand; what differs is below.
+
+- **Its own consent** (`video_notes`, a new consent kind). A face, a room or a body is more than a
+  voice, so agreeing to voice notes doesn't cover video, and withdrawing one leaves the other. The
+  coach hears a video only with health-data and video-note consent, within the link's window, at
+  AAL2, and none recorded before the latest withdrawal of video consent; an ended link's coach reads
+  the video-note consent events as they read the other two. The consent version stays 2026-12:
+  nothing anyone agreed to changes, and video consent is asked for on its own before the first video.
+- **Short and small.** At most 30 seconds and 3 MiB a file (the recorder asks for about 600 kbps at
+  480p, so 30 seconds is about 2.3 MB); the bucket's limit rises from 2 MiB to 3 MiB, and the upload
+  policy still holds a voice note to 2 MiB and audio, a video to 3 MiB and video, by the row's type.
+- **Few.** Three a day and ten in any 30 days per client (voice notes keep 20 a day, counted apart).
+  With the purge below, the most one client can hold is about 30 MB.
+- **Kept 30 days.** The hourly purge (`voice_notes_to_purge`) removes a video 30 days after it was
+  sent: it is for a question now, not a record. The coach watches it, answers, and the answer lives
+  in the session or a note.
+- **Not backed up.** The weekly voice-note backup leaves videos out (it skips files Storage lists as
+  `video/*`): they are short-lived, and the backups' egress would be most of a month's free 5 GB.
+
+**Free plan.** Supabase Free gives 1 GB of storage and 5 GB of egress a month. Ten clients each at the
+cap (ten videos in 30 days, 2.3 MB each) hold 230 MB and, watched once by the coach, cost 230 MB of
+egress a month; Download my data adds each client's own. That fits beside the practice recordings
+(DECISIONS 2026-12-26). The usage panel already shows storage and egress.

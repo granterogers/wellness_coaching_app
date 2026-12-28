@@ -4,7 +4,9 @@
  *   pnpm tsx scripts/backup/voice-notes.ts restore <directory>
  * Reads SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY from the environment (a GitHub secret in
  * backup.yml; never in the repo or the front end). backup writes every file under <directory>/files
- * with a manifest (path, size, SHA-256); restore checks the manifest, then uploads each file the
+ * with a manifest (path, size, SHA-256), leaving out video notes (they go 30 days after they are
+ * sent, DECISIONS 2026-12-28, and the free plan's egress is better spent elsewhere); restore checks
+ * the manifest, then uploads each file the
  * target doesn't have and refuses one it has with different bytes. Prints counts only, never paths
  * (they name clients).
  */
@@ -41,8 +43,27 @@ export function safePath(path: string): string {
   return path;
 }
 
-/** Every file in the bucket, walking folders (Storage lists one level at a time, in pages). */
-export async function listAll(store: Store, prefix = ''): Promise<string[]> {
+interface Listed {
+  name: string;
+  id: string | null;
+  metadata?: { mimetype?: unknown } | null;
+}
+
+/** A listed file that is a video note's. */
+export function isVideo(item: Listed): boolean {
+  const type = item.metadata?.mimetype;
+  return typeof type === 'string' && type.startsWith('video/');
+}
+
+/**
+ * Every file in the bucket, walking folders (Storage lists one level at a time, in pages), or only
+ * those `keep` accepts.
+ */
+export async function listAll(
+  store: Store,
+  prefix = '',
+  keep: (item: Listed) => boolean = () => true,
+): Promise<string[]> {
   const out: string[] = [];
   for (let offset = 0; ;) {
     const res = await store.fetch(`${store.url}/storage/v1/object/list/${BUCKET}`, {
@@ -51,12 +72,12 @@ export async function listAll(store: Store, prefix = ''): Promise<string[]> {
       body: JSON.stringify({ prefix, limit: PAGE, offset, sortBy: { column: 'name', order: 'asc' } }),
     });
     if (!res.ok) throw new Error(`listing the bucket failed (HTTP ${String(res.status)})`);
-    const page = (await res.json()) as { name: string; id: string | null }[];
+    const page = (await res.json()) as Listed[];
     for (const item of page) {
       const path = prefix ? `${prefix}/${item.name}` : item.name;
       // Folders have no id; Storage's placeholder for an empty folder isn't a file of ours.
-      if (item.id === null) out.push(...(await listAll(store, path)));
-      else if (item.name !== '.emptyFolderPlaceholder') out.push(safePath(path));
+      if (item.id === null) out.push(...(await listAll(store, path, keep)));
+      else if (item.name !== '.emptyFolderPlaceholder' && keep(item)) out.push(safePath(path));
     }
     // On by what came back, until an empty page, so a server that caps pages below the limit asked
     // for is still walked to the end.
@@ -106,7 +127,7 @@ export function parseManifest(text: string): Entry[] {
 export async function backup(store: Store, dir: string): Promise<Entry[]> {
   const entries: Entry[] = [];
   mkdirSync(dir, { recursive: true });
-  for (const path of await listAll(store)) {
+  for (const path of await listAll(store, '', (item) => !isVideo(item))) {
     const bytes = await download(store, path);
     const file = join(dir, 'files', path);
     mkdirSync(dirname(file), { recursive: true });
@@ -164,7 +185,10 @@ export async function restore(
   return counts;
 }
 
-/** The bucket allows audio/mp4 (.m4a) and audio/webm (.webm) only (voice_notes' checks). */
+/**
+ * A backed-up file's type: audio/mp4 (.m4a) or audio/webm (.webm), the voice notes' (video notes,
+ * .mp4 or video WebM, are left out of backups).
+ */
 export function mime(path: string): string {
   if (path.endsWith('.m4a')) return 'audio/mp4';
   if (path.endsWith('.webm')) return 'audio/webm';

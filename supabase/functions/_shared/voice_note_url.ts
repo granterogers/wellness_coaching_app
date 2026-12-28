@@ -1,10 +1,10 @@
-// voice-note-url (brief §10, §15): a short-lived URL for a voice note the coach may hear. Postgres
-// decides, with the coach's own JWT (public.voice_note_to_play: AAL2, a link that lets them hear it
-// then, voice-note consent, nothing from before the latest withdrawal), and names the file; only
-// then is it signed, with the service-role key, for at most 600 s. Storage would sign for any
-// lifetime, so the cap is here (DECISIONS 2026-12-15). The answer is the signed path, relative to
-// the project's URL, so the app joins it to the URL it already uses. Kept free of Deno APIs so it
-// can be tested with fakes.
+// voice-note-url (brief §10, §15): a short-lived URL for a voice or video note the coach may hear
+// or see. Postgres decides, with the coach's own JWT (public.voice_note_to_play: AAL2, a link that
+// lets them hear it then, the note's consent, nothing from before its latest withdrawal), and names
+// the file; only then is it signed, with the service-role key, for at most 600 s. Storage would
+// sign for any lifetime, so the cap is here (DECISIONS 2026-12-15). The answer is the signed path,
+// relative to the project's URL, so the app joins it to the URL it already uses. Kept free of Deno
+// APIs so it can be tested with fakes.
 import { corsHeaders, corsOrigin, json } from './invite.ts';
 
 /** The longest a signed URL lives (brief §15). */
@@ -21,8 +21,11 @@ export interface PlayDeps {
   allowedOrigins: string[];
 }
 
-/** A voice-note file name, as the storage policies allow it: `{client uuid}/{uuid}.m4a|webm`. */
-const FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f-]{36}\.(m4a|webm)$/;
+/**
+ * A voice- or video-note file name, as the storage policies allow it:
+ * `{client uuid}/{uuid}.m4a|mp4|webm` (video notes, DECISIONS 2026-12-28, are .mp4 or WebM).
+ */
+const FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f-]{36}\.(m4a|mp4|webm)$/;
 
 export async function handleVoiceNoteUrl(req: Request, deps: PlayDeps): Promise<Response> {
   const origin = corsOrigin(req, deps.allowedOrigins);

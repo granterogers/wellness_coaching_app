@@ -110,6 +110,15 @@ open and with consent.
 - Lists are checked against the database (every `public` relation and RPC the API roles can reach,
   every storage bucket), so a new one fails the test until it is fuzzed or listed.
 
+Video notes (DECISIONS 2026-12-28) are `voice_notes` rows and files with a video type: the fuzz adds
+one (row and file) for each client with an open link, only one client agrees to video notes, and the
+oracle lets the coach read a note by the consent its type needs (voice or video), lets a client write
+one only with that consent, and lets an ended link's coach read the video-note consent events.
+`060_video_notes.sql` covers their own rules: shapes, consent per kind, the daily and 30-day caps, the
+upload's size and type by the row's kind, the coach's reads, heard and play, withdrawal, and the purge
+at 30 days; `supabase/functions/tests/video_notes_test.ts` checks the bucket's limits through the real
+Storage API.
+
 Practice recordings (DECISIONS 2026-12-26) are files in the `practice-audio` bucket, in each
 coach's folder: the fuzz adds one on a practice each coach's programmes use and one no practice
 names, and the oracle lets a coach (AAL2) read, add and remove their own (never rewrite) and nobody

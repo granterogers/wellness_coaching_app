@@ -551,3 +551,13 @@ false })` gives a client who hasn't been through it. No test or assertion change
   generates, so each draft is whole) and `e2e/library.spec.ts` (the exact insert body gains the
   guide's empty columns). Same assertions, nothing removed or loosened; new tests in
   `src/shared/library.test.ts` ("the guide", `recordingFile`) and `e2e/library-guide.spec.ts`.
+- 2026-12-28 · Video notes (DECISIONS 2026-12-28) share the voice-notes bucket, so its limits change:
+  `supabase/tests/019_logging.sql` ("the voice-notes bucket is private, capped, …") now expects 3 MiB
+  and the two video types beside the two audio ones. The bucket is still private and unversioned, and
+  the upload policy still holds a voice note to 2 MiB and audio (checked in
+  `supabase/tests/060_video_notes.sql`). `supabase/tests/030_rls_fuzz.sql` gains a video note per
+  client with an open link, a forged one, and the oracle's consent by the note's type (voice or
+  video); nothing removed or loosened. New tests in `060_video_notes.sql`,
+  `supabase/functions/tests/video_notes_test.ts`, `supabase/functions/_shared/voice_note_url_test.ts`
+  (a new test; the file gains it) and
+  `scripts/backup/voice-notes.test.ts`.

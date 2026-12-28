@@ -58,6 +58,8 @@ insert into public.consents (user_id, kind, granted, policy_version) values
   ('00000000-0000-4000-8000-0000000030b0', 'voice_notes', true, '2026-12'),
   ('00000000-0000-4000-8000-0000000030a2', 'health_data', true, '2026-12'),
   ('00000000-0000-4000-8000-0000000030a2', 'voice_notes', true, '2026-12'),
+  -- Video notes (060): only Other agrees to them, so every other client's video stays hidden.
+  ('00000000-0000-4000-8000-0000000030a2', 'video_notes', true, '2026-12'),
   -- Priya withdraws health-data consent: her health data leaves the coach's view.
   ('11111111-1111-4111-8111-000000000104', 'health_data', false, '2026-12');
 -- Consent comes before anything recorded: date these grants a year and a half back.
@@ -209,6 +211,11 @@ insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type
 select c.client_id, c.client_id || '/' || gen_random_uuid() || '.m4a', 5, 'audio/mp4', gen_random_uuid()
   from public.coach_clients c
  where c.status in ('active', 'paused') and c.client_id <> '00000000-0000-4000-8000-0000000030b0';
+-- And a video note (row and file) for each of them too (DECISIONS 2026-12-28).
+insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type, client_generated_id)
+select c.client_id, c.client_id || '/' || gen_random_uuid() || '.mp4', 8, 'video/mp4', gen_random_uuid()
+  from public.coach_clients c
+ where c.status in ('active', 'paused') and c.client_id <> '00000000-0000-4000-8000-0000000030b0';
 insert into storage.objects (bucket_id, name, owner_id)
 select 'voice-notes', v.storage_path, v.client_id::text from public.voice_notes v
  where not exists (select 1 from storage.objects o where o.bucket_id = 'voice-notes' and o.name = v.storage_path);
@@ -303,6 +310,12 @@ create function pg_temp.agreed(client uuid, what text) returns boolean language 
   select coalesce((select c.granted from public.current_consents c where c.user_id = client and c.kind = what), false)
 $$;
 
+-- The consent a voice_notes row, or the file of one, needs (voice or video notes, by its type).
+create function pg_temp.note_consent(f fuzz_row) returns text language sql stable as $$
+  select app.note_consent(coalesce(f.row_data ->> 'mime_type',
+    (select v.mime_type from public.voice_notes v where v.storage_path = f.row_data ->> 'name')))
+$$;
+
 create function pg_temp.linked(client uuid) returns boolean language sql stable as $$
   select exists (select 1 from public.coach_clients c where c.client_id = client and c.status in ('invited', 'active', 'paused'))
 $$;
@@ -376,12 +389,12 @@ begin
                                                 and c.status <> 'withdrawn'));
   end if;
   if st not in ('active', 'paused', 'ended') then return false; end if;
-  -- Settings and consents: an ended link's coach reads the health-data and voice-note consents
+  -- Settings and consents: an ended link's coach reads the health-data, voice- and video-note consents
   -- (they decide what that coach still sees), not reminders, and not the settings (the game
   -- settings in force when it ended are kept on the link).
   if f.rel = 'public.client_settings' then return st <> 'ended'; end if;
   if f.rel in ('public.consents', 'public.current_consents') then
-    return st <> 'ended' or f.row_data ->> 'kind' in ('health_data', 'voice_notes');
+    return st <> 'ended' or f.row_data ->> 'kind' in ('health_data', 'voice_notes', 'video_notes');
   end if;
   -- Health data: only with health-data consent.
   if not pg_temp.agreed(f.owner, 'health_data') then return false; end if;
@@ -390,12 +403,13 @@ begin
   -- Files only through a URL voice-note-url signs (voice_note_to_play, fuzzed with the RPCs).
   if f.rel = 'storage.objects' then return false; end if;
   if f.rel = 'public.voice_notes' then
-    -- Voice notes also need voice-note consent, and none recorded before the latest withdrawal.
-    return pg_temp.agreed(f.owner, 'voice_notes')
+    -- Voice notes also need voice-note consent (video notes video-note consent), and none recorded
+    -- before the latest withdrawal of that consent.
+    return pg_temp.agreed(f.owner, pg_temp.note_consent(f))
        and exists (select 1 from public.voice_notes v
                     where v.storage_path = coalesce(f.row_data ->> 'storage_path', f.row_data ->> 'name')
                       and v.created_at > coalesce((select max(c.withdrawn_at) from public.consents c
-                                                    where c.user_id = v.client_id and c.kind = 'voice_notes'
+                                                    where c.user_id = v.client_id and c.kind = pg_temp.note_consent(f)
                                                       and not c.granted), '-infinity'));
   end if;
   return true; -- feedback, reflections, rest days, screenings
@@ -420,7 +434,7 @@ create function pg_temp.may_write(a fuzz_actor, f fuzz_row, op text) returns boo
                      'public.screenings') then pg_temp.linked(a.id) and pg_temp.agreed(a.id, 'health_data')
       when f.rel in ('public.voice_notes', 'storage.objects') then
         op = 'delete' or (pg_temp.linked(a.id) and pg_temp.agreed(a.id, 'health_data')
-                          and pg_temp.agreed(a.id, 'voice_notes'))
+                          and pg_temp.agreed(a.id, coalesce(pg_temp.note_consent(f), 'voice_notes')))
       else false end
     -- A coach uploads and removes recordings in their own folder; a file is never rewritten.
     when a.kind = 'coach' and a.aal = 'aal2'
@@ -748,6 +762,9 @@ returns table (kind text, rel text, owner uuid, coach uuid, row_data jsonb, cros
     ('voice note', 'public.voice_notes', t, null,
      jsonb_build_object('client_id', t, 'storage_path', t || '/' || gen_random_uuid() || '.m4a', 'duration_sec', 5,
        'mime_type', 'audio/mp4', 'client_generated_id', gen_random_uuid()), false),
+    ('video note', 'public.voice_notes', t, null,
+     jsonb_build_object('client_id', t, 'storage_path', t || '/' || gen_random_uuid() || '.mp4', 'duration_sec', 8,
+       'mime_type', 'video/mp4', 'client_generated_id', gen_random_uuid()), false),
     ('health consent', 'public.consents', t, null,
      jsonb_build_object('user_id', t, 'kind', 'health_data', 'granted', true, 'policy_version', '2026-12'), false),
     ('programme', 'public.programmes', t, a.id,

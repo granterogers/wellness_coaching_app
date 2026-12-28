@@ -1,0 +1,313 @@
+-- Video notes (the coach, 2026-12-26; DECISIONS 2026-12-28): a client sends a short video, to show a
+-- doubt or where something hurts, as they send a voice note. A video note is a row of voice_notes
+-- (the client's own recording to their coach) with a video type, its file in the same private
+-- bucket, so every rule voice notes have holds as it is: the coach reads it only at AAL2, with
+-- health-data consent, within the link's window, plays it only through a URL voice-note-url signs
+-- for at most 600 s, and marks it heard; the client can always remove their own; export, account
+-- deletion and retention take it with the rest of the folder.
+--
+-- What differs:
+-- - Its own consent, `video_notes` (a video of the body is not what agreeing to voice notes said):
+--   to send one, for the coach to see it, and a withdrawal removes every one recorded before it
+--   (the hourly purge), as with voice notes.
+-- - Free plan (the £0 rule): at most 30 seconds and 3 MiB a file (the recorder asks for about
+--   600 kbps), 3 a day and 10 in 30 days per client, and each goes 30 days after it was sent (the
+--   hourly purge again). So a client holds at most ten, about 30 MiB at the very most.
+
+-- ---------------------------------------------------------------------------------------------
+-- The consent.
+-- ---------------------------------------------------------------------------------------------
+alter table public.consents drop constraint consents_kind_check,
+  add constraint consents_kind_check check (kind in ('health_data', 'voice_notes', 'reminders', 'video_notes'));
+
+-- The consent a recording of this type needs.
+create function app.note_consent(mime text) returns text
+language sql immutable
+set search_path = ''
+as $$ select case when mime like 'video/%' then 'video_notes' else 'voice_notes' end $$;
+comment on function app.note_consent(text) is 'The consent a note of this type needs (video_notes or voice_notes).';
+grant execute on function app.note_consent(text) to authenticated, service_role;
+
+-- ---------------------------------------------------------------------------------------------
+-- The rows.
+-- ---------------------------------------------------------------------------------------------
+alter table public.voice_notes
+  drop constraint voice_notes_mime_type_check,
+  drop constraint voice_notes_duration_sec_check,
+  drop constraint voice_notes_check,
+  drop constraint voice_notes_check1,
+  add constraint voice_notes_mime_type_check
+    check (mime_type ~ '^(audio|video)/(mp4|webm)(;\s*codecs=[A-Za-z0-9.,"\s-]{1,40})?$'),
+  add constraint voice_notes_duration_sec_check
+    check (duration_sec between 1 and case when mime_type like 'video/%' then 30 else 120 end),
+  add constraint voice_notes_m4a_check check ((storage_path like '%.m4a') = (mime_type like 'audio/mp4%')),
+  add constraint voice_notes_mp4_check check ((storage_path like '%.mp4') = (mime_type like 'video/mp4%')),
+  add constraint voice_notes_path_check check (storage_path ~ ('^' || client_id::text
+    || '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(m4a|mp4|webm)$'));
+comment on table public.voice_notes is
+  'Voice notes (2 minutes at most) and video notes (30 seconds) to the coach. Heard only via mark_voice_note_heard.';
+
+-- The daily caps, each kind counted on its own (queued per client, as before).
+create or replace function app.voice_notes_guard() returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if tg_op = 'UPDATE' then
+    if (new.client_id, new.storage_path, new.duration_sec, new.mime_type, new.client_generated_id, new.created_at)
+       is distinct from (old.client_id, old.storage_path, old.duration_sec, old.mime_type, old.client_generated_id, old.created_at)
+       or (new.feedback_id is distinct from old.feedback_id and new.feedback_id is not null) then
+      raise exception 'a voice note doesn''t change' using errcode = '23514';
+    end if;
+    return new;
+  end if;
+  if new.feedback_id is not null and not exists (
+    select 1 from public.feedback f where f.id = new.feedback_id and f.client_id = new.client_id) then
+    raise exception 'that feedback isn''t yours' using errcode = '23514';
+  end if;
+  if current_user not in ('authenticated', 'service_role') then
+    return new;
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('voice_notes:' || new.client_id::text, 0));
+  if new.mime_type like 'video/%' then
+    -- Free-tier storage (£0): 3 videos a day and 10 in 30 days (each goes after 30 days).
+    if (select count(*) from public.voice_notes v
+         where v.client_id = new.client_id and v.mime_type like 'video/%'
+           and v.created_at > now() - interval '1 day') >= 3
+       or (select count(*) from public.voice_notes v
+            where v.client_id = new.client_id and v.mime_type like 'video/%'
+              and v.created_at > now() - interval '30 days') >= 10 then
+      raise exception 'that''s enough videos for now' using errcode = '23514';
+    end if;
+  elsif (select count(*) from public.voice_notes v
+          where v.client_id = new.client_id and v.mime_type not like 'video/%'
+            and v.created_at > now() - interval '1 day') >= 20 then
+    -- Free-tier storage (£0): at most 20 voice notes a day per client.
+    raise exception 'that''s enough voice notes for today' using errcode = '23514';
+  end if;
+  return new;
+end
+$$;
+
+-- ---------------------------------------------------------------------------------------------
+-- Consent, by the note's kind.
+-- ---------------------------------------------------------------------------------------------
+-- Recorded at or before the client's latest withdrawal of this kind of consent: on its way out.
+create function app.note_withdrawn(client uuid, recorded timestamptz, kind text) returns boolean
+language sql stable security definer
+set search_path = ''
+as $$
+  select coalesce(recorded <= (select max(c.withdrawn_at) from public.consents c
+                                where c.user_id = client and c.kind = note_withdrawn.kind and not c.granted),
+                  false)
+$$;
+comment on function app.note_withdrawn(uuid, timestamptz, text) is
+  'A note recorded at or before its client''s latest withdrawal of its kind of consent (purge rule).';
+-- It answers about anyone (as voice_note_withdrawn): signed-in callers reach it only through the
+-- helpers below, each tied to the caller or to what the calling coach may read.
+revoke all on function app.note_withdrawn(uuid, timestamptz, text) from public, anon, authenticated;
+grant execute on function app.note_withdrawn(uuid, timestamptz, text) to service_role;
+
+-- The caller may send a note of this type: may log, and has its consent.
+create function app.i_can_send_note(mime text) returns boolean
+language sql stable security definer
+set search_path = ''
+as $$ select app.i_can_log() and app.has_consent((select auth.uid()), app.note_consent(mime)) $$;
+comment on function app.i_can_send_note(text) is 'rpc: policy helper (caller may send a note of this type)';
+
+-- The calling coach may hear or see this note: they may read the client's health data then, the
+-- note's consent holds, and it isn't on its way out.
+create function app.coach_hears_note(client uuid, recorded timestamptz, mime text) returns boolean
+language sql stable security definer
+set search_path = ''
+as $$
+  select app.coach_reads_health(client, recorded) and app.has_consent(client, app.note_consent(mime))
+     and not app.note_withdrawn(client, recorded, app.note_consent(mime))
+$$;
+comment on function app.coach_hears_note(uuid, timestamptz, text) is
+  'rpc: policy helper (coach may hear or see this note)';
+
+-- The caller's own note recorded then, of this type, isn't on its way out (its file may still go up).
+create function app.my_note_kept(recorded timestamptz, mime text) returns boolean
+language sql stable security definer
+set search_path = ''
+as $$ select auth.uid() is not null and not app.note_withdrawn(auth.uid(), recorded, app.note_consent(mime)) $$;
+comment on function app.my_note_kept(timestamptz, text) is
+  'rpc: policy helper (the caller''s note recorded then isn''t due for deletion)';
+
+revoke all on function app.i_can_send_note(text), app.coach_hears_note(uuid, timestamptz, text),
+  app.my_note_kept(timestamptz, text) from public, anon;
+grant execute on function app.i_can_send_note(text), app.coach_hears_note(uuid, timestamptz, text),
+  app.my_note_kept(timestamptz, text) to authenticated;
+
+alter policy voice_notes_insert_self on public.voice_notes
+  with check (client_id = (select auth.uid()) and app.i_can_send_note(mime_type));
+-- The coach's read names the time the note was recorded, as every coach read of health data does.
+alter policy voice_notes_select_coach on public.voice_notes
+  using ((select app.is_coach()) and app.coach_reads_health(client_id, created_at)
+         and app.coach_hears_note(client_id, created_at, mime_type));
+
+create or replace function public.mark_voice_note_heard(note_id bigint) returns void
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  owner uuid;
+  recorded timestamptz;
+  kind text;
+begin
+  select v.client_id, v.created_at, v.mime_type into owner, recorded, kind from public.voice_notes v where v.id = note_id;
+  if owner is null or not app.coach_hears_note(owner, recorded, kind) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  update public.voice_notes set heard_by_coach_at = now() where id = note_id and heard_by_coach_at is null;
+end
+$$;
+
+create or replace function public.voice_note_to_play(note_id bigint) returns text
+language plpgsql stable security definer
+set search_path = ''
+as $$
+declare
+  owner uuid;
+  recorded timestamptz;
+  kind text;
+  path text;
+begin
+  -- Anyone but a coach at AAL2 is refused before the note is looked up, so how long the answer
+  -- takes says nothing about which notes exist.
+  if not app.is_coach() then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  select v.client_id, v.created_at, v.mime_type, v.storage_path into owner, recorded, kind, path
+    from public.voice_notes v where v.id = note_id;
+  if owner is null or not app.coach_hears_note(owner, recorded, kind) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  if not exists (select 1 from storage.objects o where o.bucket_id = 'voice-notes' and o.name = path) then
+    return null;
+  end if;
+  return path;
+end
+$$;
+
+-- An ended link's coach reads the video-note consent events too: they decide what that coach may
+-- still see of their own time, as the voice-note ones do.
+create or replace function app.coach_reads_consent(client uuid, kind text) returns boolean
+language sql stable security definer
+set search_path = ''
+as $$
+  select app.is_coach() and exists (
+    select 1 from public.coach_clients cc
+     where cc.coach_id = (select auth.uid()) and cc.client_id = coach_reads_consent.client
+       and (cc.status in ('active', 'paused')
+            or (cc.status = 'ended' and coach_reads_consent.kind in ('health_data', 'voice_notes', 'video_notes'))))
+$$;
+
+-- ---------------------------------------------------------------------------------------------
+-- The files.
+-- ---------------------------------------------------------------------------------------------
+update storage.buckets
+   set file_size_limit = 3145728,
+       allowed_mime_types = array['audio/mp4', 'audio/webm', 'video/mp4', 'video/webm']
+ where id = 'voice-notes';
+
+-- A file goes up only for the caller's own row, as before, and is of that row's kind: a voice note
+-- audio of at most 2 MiB, a video note video of at most 3 MiB (the bucket takes 3 MiB, so this
+-- keeps voice notes where they were). The checks on the metadata a copy or upload carries stay (see
+-- 20270121000000_practice_guides.sql).
+alter policy voice_notes_objects_insert_self on storage.objects
+  with check (bucket_id = 'voice-notes' and app.voice_note_owner(objects.name) = (select auth.uid())
+              and exists (
+                select 1 from public.voice_notes v
+                 where v.storage_path = objects.name and v.client_id = (select auth.uid())
+                   and v.heard_by_coach_at is null and v.created_at > now() - interval '1 hour'
+                   and app.i_can_send_note(v.mime_type) and app.my_note_kept(v.created_at, v.mime_type)
+                   and coalesce(case when objects.metadata ->> 'size' ~ '^[0-9]{1,18}$'
+                                     then (objects.metadata ->> 'size')::bigint end, 0)
+                       <= case when v.mime_type like 'video/%' then 3145728 else 2097152 end
+                   and coalesce(case when objects.metadata ->> 'contentLength' ~ '^[0-9]{1,18}$'
+                                     then (objects.metadata ->> 'contentLength')::bigint end, 0)
+                       <= case when v.mime_type like 'video/%' then 3145728 else 2097152 end
+                   and coalesce(objects.metadata ->> 'mimetype', v.mime_type)
+                       ~ case when v.mime_type like 'video/%' then '^video/(mp4|webm)(;|$)'
+                              else '^audio/(mp4|webm)(;|$)' end));
+
+-- ---------------------------------------------------------------------------------------------
+-- What the hourly purge removes: notes recorded before a withdrawal of their kind of consent, and
+-- video notes 30 days after they were sent.
+-- ---------------------------------------------------------------------------------------------
+create or replace function public.voice_notes_to_purge(max_rows integer default 200)
+returns table (id bigint, client_id uuid, storage_path text)
+language sql stable
+set search_path = ''
+as $$
+  select v.id, v.client_id, v.storage_path
+    from public.voice_notes v
+   where app.note_withdrawn(v.client_id, v.created_at, app.note_consent(v.mime_type))
+      or (v.mime_type like 'video/%' and v.created_at <= now() - interval '30 days')
+   order by v.id
+   limit greatest(1, least(coalesce(max_rows, 200), 1000))
+$$;
+comment on function public.voice_notes_to_purge(integer) is
+  'Notes recorded before their client''s latest withdrawal of their kind of consent, and video notes after 30 days (purge-voice-notes).';
+
+-- ---------------------------------------------------------------------------------------------
+-- Realtime: a video note pulses the roster as a voice note does, by its own consent.
+-- ---------------------------------------------------------------------------------------------
+create or replace function app.roster_pulse() returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  changed jsonb[];
+  coach uuid;
+begin
+  if tg_op = 'INSERT' then
+    select coalesce(array_agg(to_jsonb(n)), '{}') into changed from new_rows n;
+  elsif tg_op = 'DELETE' then
+    select coalesce(array_agg(to_jsonb(o)), '{}') into changed from old_rows o;
+  else
+    -- Both versions of each row that really changed: an update to the same values is no change
+    -- (updated_at aside, which a reflection's touch trigger moves on every update).
+    select coalesce(array_agg(x), '{}') into changed from (
+      (select to_jsonb(n) - 'updated_at' as x from new_rows n except select to_jsonb(o) - 'updated_at' from old_rows o)
+      union
+      (select to_jsonb(o) - 'updated_at' from old_rows o except select to_jsonb(n) - 'updated_at' from new_rows n)) d;
+  end if;
+
+  -- Distinct clients first (and, for voice notes, when each note was recorded), so the consent
+  -- checks run once per client rather than once per row of a bulk write.
+  for coach in
+    select distinct (r ->> 'coach_id')::uuid from unnest(changed) r where tg_table_name = 'coach_clients'
+    union
+    select distinct cc.coach_id
+      from (select distinct
+                   (r ->> case tg_table_name when 'consents' then 'user_id' when 'profiles' then 'id'
+                                             else 'client_id' end)::uuid as client,
+                   case when tg_table_name = 'voice_notes' then (r ->> 'created_at')::timestamptz end as recorded,
+                   case when tg_table_name = 'voice_notes' then r ->> 'mime_type' end as mime,
+                   case when tg_table_name = 'consents' then r ->> 'kind' end as kind
+              from unnest(changed) r
+             where tg_table_name <> 'coach_clients') c
+      join public.coach_clients cc
+        on cc.client_id = c.client
+       and (cc.status in ('active', 'paused')
+            -- An ended link's coach reads the profile and the health-data and voice-note consents
+            -- (a withdrawal hides the client's data from that roster), and an invite's coach the
+            -- profile.
+            or (tg_table_name = 'profiles' and cc.status = 'ended')
+            or (tg_table_name = 'consents' and cc.status = 'ended'
+                and c.kind in ('health_data', 'voice_notes', 'video_notes'))
+            or (tg_table_name = 'profiles' and cc.status = 'invited'))
+     where tg_table_name in ('consents', 'profiles')
+        or (app.has_health_consent(c.client)
+            and (tg_table_name <> 'voice_notes'
+                 or (app.has_consent(c.client, app.note_consent(c.mime))
+                     and not app.note_withdrawn(c.client, c.recorded, app.note_consent(c.mime)))))
+  loop
+    perform realtime.send('{}'::jsonb, 'roster', 'roster:' || coach::text, true);
+  end loop;
+  return null;
+end
+$$;
