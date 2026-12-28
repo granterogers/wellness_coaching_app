@@ -2377,3 +2377,14 @@ know that two minutes of breathing is shown to…"), nothing flowery.
   the words' own: a four-line finding that arrives late on a small phone doesn't move the hero. The
   hero's light stops short of the words (`--launch-glow-inset`).
 - The coach approves the set before a release carries it, as before.
+
+## 2026-12-28: The facts of the day in plain words
+
+The coach found the first wording too dense ("lots of numbers"), and asked for lines that say what to
+do and how it helps, as research shows, without it needing full curation today.
+
+- Each of the 30 findings is now one short, plain line: the practice and what it helps, with a number
+  only where it is the point ("five minutes", "two hours a week"), written as words.
+- The rules stay: no more than the study found, "linked with" where it only observed, encouraging
+  findings only, and the source (first author and year) beneath with the paper's DOI in the code.
+- The coach can change or drop any line later; it is one entry in `src/shared/quotes.ts`.
