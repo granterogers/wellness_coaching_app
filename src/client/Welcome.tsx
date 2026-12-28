@@ -217,7 +217,8 @@ function You({ data, onNext, onLater }: { data: MeData; onNext: () => void; onLa
   const { t } = useTranslation();
   const reminderId = useId();
   const [name, setName] = useState(data.fullName);
-  const [nameError, setNameError] = useState<string>();
+  // Kept as a key, so the message follows a switch of language made on this step.
+  const [nameError, setNameError] = useState<'welcome.nameMissing'>();
   const nameField = useRef<HTMLInputElement>(null);
   // Focus goes to the field once its error has rendered, so both are read together.
   useEffect(() => {
@@ -229,7 +230,7 @@ function You({ data, onNext, onLater }: { data: MeData; onNext: () => void; onLa
   const go = async () => {
     const fullName = name.trim();
     if (!fullName) {
-      setNameError(t('welcome.nameMissing'));
+      setNameError('welcome.nameMissing');
       return;
     }
     setNameError(undefined);
@@ -255,7 +256,7 @@ function You({ data, onNext, onLater }: { data: MeData; onNext: () => void; onLa
         ref={nameField}
         label={t('welcome.name')}
         hint={t('welcome.nameHint')}
-        error={nameError}
+        error={nameError && t(nameError)}
         autoComplete="name"
         maxLength={120}
         value={name}
@@ -471,7 +472,10 @@ function Screening({ asks, onNext, onLater }: { asks: boolean; onNext: () => voi
         )}
       </div>
       <p className="field-hint" role="status">
-        {missing ? t('welcome.answerAll') : result && t(SAVE_MESSAGE[result])}
+        {/* Gone once every question has an answer, so it never asks for what's already done. */}
+        {missing && (!injury || !condition || !pregnant)
+          ? t('welcome.answerAll')
+          : result && t(SAVE_MESSAGE[result])}
       </p>
     </Step>
   );

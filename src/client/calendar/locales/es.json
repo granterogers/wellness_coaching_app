@@ -1,5 +1,6 @@
 {
   "title": "Tu calendario",
+  "loading": "Cargando el enlace de tu calendario",
   "off": "Consulta tus sesiones en tu propia app de calendario, siempre al día.",
   "turnOn": "Añadir a mi calendario",
   "linkLabel": "Dirección del calendario",

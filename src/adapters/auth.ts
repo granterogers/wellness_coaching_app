@@ -2,6 +2,7 @@ import { clear as clearKeyval, delMany, keys as keyvalKeys } from 'idb-keyval';
 import { AUTH_STORAGE_KEY, supabase } from './supabase';
 import { ENDED_FLAG, holdSessionEnd, isLeaving } from './session-end';
 import { forgetThisDevice } from './push-device';
+import { PREFS_KEY } from '@/i18n/prefs';
 
 /**
  * Email + 6-digit code sign-in (brief §5). Sign-ups are off on the server; `shouldCreateUser:
@@ -285,9 +286,31 @@ export async function clearLocalData({ keepUnsent = false }: { keepUnsent?: bool
     await Promise.all(keys.filter((k) => !k.startsWith('workbox-precache')).map((k) => caches.delete(k)));
   }
   try {
+    const kept = devicePreferences();
     localStorage.clear();
     sessionStorage.clear();
+    if (kept) localStorage.setItem(PREFS_KEY, kept);
   } catch {
     // Storage can be unavailable (private mode); nothing to clear then.
+  }
+}
+
+/**
+ * This device's language and theme, to keep through a sign-out or deletion: a device setting, not
+ * the person's data (DECISIONS 2026-12-28), so sign-in stays as the device was. Only those two
+ * fields, never when they were set: the next account's own settings always apply once loaded.
+ */
+function devicePreferences(): string | null {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(PREFS_KEY) ?? 'null');
+    if (typeof raw !== 'object' || raw === null) return null;
+    const { locale, theme } = raw as Record<string, unknown>;
+    const kept = {
+      ...(locale === 'en' || locale === 'es' ? { locale } : {}),
+      ...(theme === 'light' || theme === 'dark' || theme === 'system' ? { theme } : {}),
+    };
+    return Object.keys(kept).length > 0 ? JSON.stringify(kept) : null;
+  } catch {
+    return null;
   }
 }

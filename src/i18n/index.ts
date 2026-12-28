@@ -1,6 +1,9 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import en from './locales/en.json';
+import { PREFS_KEY } from './prefs';
+
+export { PREFS_KEY };
 
 export const SUPPORTED_LOCALES = ['en', 'es'] as const;
 export type Locale = (typeof SUPPORTED_LOCALES)[number];
@@ -23,9 +26,6 @@ export function pickLocale(candidates: readonly string[]): Locale {
 i18n.on('languageChanged', (lng) => {
   if (typeof document !== 'undefined') document.documentElement.lang = lng;
 });
-
-/** Where the app keeps this device's language and theme (src/app/preferences.ts writes it). */
-export const PREFS_KEY = 'grw-prefs';
 
 /** The language this device last used, if any. */
 function rememberedLocale(): string {

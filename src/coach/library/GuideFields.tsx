@@ -5,7 +5,9 @@ import { clock } from '@/shared/guide';
 import {
   BREATH_LEAST,
   BREATH_MOST,
+  RECORDING_HEAD_BYTES,
   recordingFile,
+  recordingLooksLike,
   STUDIES_MAX,
   type DraftError,
   type DraftField,
@@ -36,6 +38,7 @@ export function GuideFields({
   coachId,
   recording,
   onRecording,
+  onChecking,
 }: {
   draft: PracticeDraft;
   set: Set;
@@ -44,6 +47,8 @@ export function GuideFields({
   coachId: string | null;
   recording: NewRecording | null;
   onRecording: (r: NewRecording | null) => void;
+  /** A chosen file is being checked: the form waits for it before saving. */
+  onChecking: (checking: boolean) => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -126,6 +131,7 @@ export function GuideFields({
           onRecording(null);
         }}
         onChoose={onRecording}
+        onChecking={onChecking}
       />
     </>
   );
@@ -298,41 +304,61 @@ function Recording({
   onChoose,
   onRemove,
   onKeep,
+  onChecking,
 }: {
   stored: string | null;
   recording: NewRecording | null;
   coachId: string | null;
   onChoose: (r: NewRecording | null) => void;
+  onChecking: (checking: boolean) => void;
   onRemove: () => void;
   /** Drop the new choice and keep the stored recording. */
   onKeep: () => void;
 }) {
   const { t } = useTranslation();
   const input = useRef<HTMLInputElement>(null);
-  const [problem, setProblem] = useState<'type' | 'size' | null>(null);
+  const [problem, setProblem] = useState<'type' | 'size' | 'unreadable' | null>(null);
   const [timed, setTimed] = useState<{ path: string; seconds: number } | null>(null);
   const length = recording && timed?.path === recording.path ? timed.seconds : null;
   const statusId = useId();
   const has = recording !== null || stored !== null;
+  // The latest file being checked; a slower check of an earlier choice is ignored.
+  const checking = useRef<File | null>(null);
 
-  // The new file's length, read from the device.
-  useEffect(() => {
-    if (!recording) return;
-    const { path } = recording;
-    const url = URL.createObjectURL(recording.file);
-    const probe = new Audio();
-    probe.preload = 'metadata';
-    const done = () => {
-      if (Number.isFinite(probe.duration)) setTimed({ path, seconds: probe.duration });
-    };
-    probe.addEventListener('loadedmetadata', done);
-    probe.src = url;
-    return () => {
-      probe.removeEventListener('loadedmetadata', done);
-      probe.removeAttribute('src');
-      URL.revokeObjectURL(url);
-    };
-  }, [recording]);
+  // A file is taken only once it is known to be audio: its first bytes say so, and the browser can
+  // read its length. Nothing is uploaded until the save, so a renamed document never leaves the device.
+  async function choose(
+    file: File,
+    coach: string,
+    ok: { ext: 'mp3' | 'm4a'; contentType: NewRecording['contentType'] },
+  ) {
+    checking.current = file;
+    onChecking(true);
+    let seconds: number | 'unknown' | null = null;
+    try {
+      const head = new Uint8Array(await file.slice(0, RECORDING_HEAD_BYTES).arrayBuffer());
+      if (recordingLooksLike(head, ok.ext)) seconds = await lengthOf(file);
+    } catch {
+      // The file couldn't be read at all (moved or gone since it was chosen): not taken.
+    }
+    if (checking.current !== file) return;
+    checking.current = null;
+    onChecking(false);
+    if (seconds === null) {
+      setProblem('unreadable');
+      return;
+    }
+    setProblem(null);
+    const path = `${coach}/${crypto.randomUUID()}.${ok.ext}`;
+    if (seconds !== 'unknown') setTimed({ path, seconds });
+    onChoose({ file, path, contentType: ok.contentType });
+  }
+  /** Keep or Remove while a file is still being checked: that file mustn't land afterwards. */
+  const stopChecking = () => {
+    if (!checking.current) return;
+    checking.current = null;
+    onChecking(false);
+  };
 
   return (
     <fieldset className="library-recording library-wide" aria-describedby={statusId}>
@@ -368,15 +394,12 @@ function Recording({
           if (!file || !coachId) return;
           const ok = recordingFile(file.name, file.type, file.size);
           if (typeof ok === 'string') {
+            if (checking.current) onChecking(false);
+            checking.current = null;
             setProblem(ok);
             return;
           }
-          setProblem(null);
-          onChoose({
-            file,
-            path: `${coachId}/${crypto.randomUUID()}.${ok.ext}`,
-            contentType: ok.contentType,
-          });
+          void choose(file, coachId, ok);
         }}
       />
       <div className="library-actions">
@@ -396,6 +419,7 @@ function Recording({
           <Button
             variant="quiet"
             onClick={() => {
+              stopChecking();
               setProblem(null);
               onKeep();
             }}
@@ -407,6 +431,7 @@ function Recording({
           <Button
             variant="quiet"
             onClick={() => {
+              stopChecking();
               setProblem(null);
               onRemove();
             }}
@@ -420,6 +445,41 @@ function Recording({
       </p>
     </fieldset>
   );
+}
+
+/** How long the browser may take to read a chosen file's length before it is taken unread. */
+const LENGTH_WAIT_MS = 8000;
+
+/**
+ * A chosen file's length in seconds, read by the browser; null when it can't be played as audio (an
+ * error, or no length), 'unknown' when the browser doesn't answer in time (the bytes already looked
+ * like audio, so it isn't turned away for a slow device).
+ */
+function lengthOf(file: File): Promise<number | 'unknown' | null> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const probe = new Audio();
+    probe.preload = 'metadata';
+    let settled = false;
+    const end = (answer: number | 'unknown' | null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      probe.removeAttribute('src');
+      URL.revokeObjectURL(url);
+      resolve(answer);
+    };
+    const timer = window.setTimeout(() => {
+      end('unknown');
+    }, LENGTH_WAIT_MS);
+    probe.addEventListener('loadedmetadata', () => {
+      end(Number.isFinite(probe.duration) && probe.duration > 0 ? probe.duration : null);
+    });
+    probe.addEventListener('error', () => {
+      end(null);
+    });
+    probe.src = url;
+  });
 }
 
 /** Hear the recording here: the new file from the device, or the stored one by a short link. */

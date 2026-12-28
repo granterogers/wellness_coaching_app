@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { localUserId, signOut } from '@/adapters/auth';
@@ -7,13 +7,15 @@ import { PUSH_CHANGED } from '@/adapters/push-device';
 import type { Theme } from '@/app/preferences';
 import { formatLocale, pickLocale, type Locale } from '@/i18n';
 import { consentsByKind, type Consent, type ConsentKind } from '@/shared/consent';
+import { canonicalZone, sameZone, zoneChoices } from '@/shared/zones';
 import { Button } from '@/ui/Button';
 import { Segmented } from '@/ui/Segmented';
-import { ErrorState, Skeleton } from '@/ui/States';
+import { EmptyState, ErrorState, Skeleton } from '@/ui/States';
 import { saveMe, setConsent, useMe, type MeData, type SaveResult } from './me/data';
 import { deleteMyAccount, leaveDeleted, type DeleteResult } from './me/deleteAccount';
 import { downloadMyData, type ExportResult } from './me/export';
 import { QuietBoundary } from '@/ui/QuietBoundary';
+import { useOffline, waitingForConnection } from './useOffline';
 import { calendarFeedLoaded, LoadedCalendarFeed, loadCalendarFeed } from './calendar/load';
 
 const MeProgress = lazy(() => import('./points/screens').then((m) => ({ default: m.MeProgress })));
@@ -21,13 +23,17 @@ const MeProgress = lazy(() => import('./points/screens').then((m) => ({ default:
 // later and move what's under a tap).
 const FEED_WAIT_MS = 1500;
 
-/** Every IANA zone the browser knows, or just the current one where it can't list them. */
+/** Every IANA zone the browser knows, each once by today's name, or just the current one where it can't list them. */
 function timeZones(current: string): string[] {
   const all = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [];
-  return all.includes(current) ? all : [current, ...all];
+  return zoneChoices(all, current);
 }
 
-const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+/** This device's zone by today's name (Chrome says Asia/Calcutta for Asia/Kolkata). */
+const deviceZone = () => {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return zone ? canonicalZone(zone) : zone;
+};
 
 // Push code loads with the device row, not with the app's first screen.
 const push = () => import('@/adapters/push');
@@ -37,6 +43,7 @@ const MESSAGE = { saved: 'me.saved', refused: 'me.refused', failed: 'me.notSaved
 export function Me() {
   const { t } = useTranslation();
   const query = useMe();
+  const offline = useOffline();
   // The calendar section's code (a separate chunk, so the first load doesn't grow; the shell starts
   // it early). Me's content waits a moment for it, then shows with it or without it for this visit,
   // never adding it later, where it would move what's under a tap.
@@ -63,7 +70,7 @@ export function Me() {
       <h1 className="font-display text-title">{t('me.title')}</h1>
       {query.data ? (
         feed === 'wait' ? (
-          <Skeleton lines={4} label={t('ui.loading')} />
+          <Skeleton lines={4} label={t('me.loading')} />
         ) : (
           <MeLoaded data={query.data} calendar={feed === 'ready'} />
         )
@@ -74,8 +81,11 @@ export function Me() {
           retryLabel={t('ui.retry')}
           onRetry={() => void query.refetch()}
         />
+      ) : waitingForConnection(query, offline) ? (
+        // Never loaded on this device, and offline: the read waits for the connection. Say so.
+        <EmptyState title={t('ui.offlineTitle')} body={t('me.offlineBody')} />
       ) : (
-        <Skeleton lines={4} label={t('ui.loading')} />
+        <Skeleton lines={4} label={t('me.loading')} />
       )}
       {/* After the settings and the calendar, so nothing above them moves when it loads. */}
       <QuietBoundary>
@@ -94,8 +104,9 @@ function MeLoaded({ data, calendar }: { data: MeData; calendar: boolean }) {
   // Kept as a key, so the message follows a switch of language. `n` gives each answer a new node,
   // so a second "Saved" is announced too.
   const [status, setStatus] = useState<{ key: string; n: number } | null>(null);
-  const say = (key: string) => {
-    setStatus((s) => ({ key, n: (s?.n ?? 0) + 1 }));
+  // Null clears it, where the message is said elsewhere (the device row's own line).
+  const say = (key: string | null) => {
+    setStatus((s) => (key === null ? null : { key, n: (s?.n ?? 0) + 1 }));
   };
   const report = (result: SaveResult) => {
     say(MESSAGE[result]);
@@ -104,14 +115,26 @@ function MeLoaded({ data, calendar }: { data: MeData; calendar: boolean }) {
   const reminderId = useId();
   const zoneSelect = useRef<HTMLSelectElement>(null);
   const [params, setParams] = useSearchParams();
-  // The reminder field follows the server's time (another device, a reload) until the client edits it.
+  // The reminder field follows the server's time (another device, a reload) until the client types
+  // a different one, and again once that time is saved (unless they've typed another since) or
+  // they type the server's own back. A save that fails keeps what they typed: the time on screen
+  // goes back to the server's, but the field doesn't follow it there.
   const [reminder, setReminder] = useState(data.reminderTime ?? '');
+  const [reminderEdited, setReminderEdited] = useState(false);
+  // What the field holds now, for a save's answer that arrives after more typing.
+  const reminderNow = useRef(reminder);
+  useEffect(() => {
+    reminderNow.current = reminder;
+  }, [reminder]);
   const [reminderBase, setReminderBase] = useState(data.reminderTime);
   if (data.reminderTime !== reminderBase) {
     setReminderBase(data.reminderTime);
-    if ((reminder || null) === reminderBase) setReminder(data.reminderTime ?? '');
+    if (!reminderEdited) setReminder(data.reminderTime ?? '');
   }
   const device = deviceZone();
+  const zone = canonicalZone(data.timezone);
+  // Hundreds of zones: listed once per zone, not on every keystroke elsewhere on the screen.
+  const zones = useMemo(() => timeZones(zone), [zone]);
 
   return (
     <>
@@ -172,16 +195,16 @@ function MeLoaded({ data, calendar }: { data: MeData; calendar: boolean }) {
             ref={zoneSelect}
             id={zoneId}
             className="field-input"
-            value={data.timezone}
+            value={zone}
             onChange={(e) => void saveMe({ timezone: e.target.value }).then(report)}
           >
-            {timeZones(data.timezone).map((z) => (
+            {zones.map((z) => (
               <option key={z} value={z}>
                 {z.replaceAll('_', ' ')}
               </option>
             ))}
           </select>
-          {device && device !== data.timezone && (
+          {device && !sameZone(device, data.timezone) && (
             <Button
               variant="secondary"
               onClick={() => {
@@ -199,7 +222,11 @@ function MeLoaded({ data, calendar }: { data: MeData; calendar: boolean }) {
           className="me-row"
           onSubmit={(e) => {
             e.preventDefault();
-            void saveMe({ reminderTime: reminder || null }).then(report);
+            const sent = reminder;
+            void saveMe({ reminderTime: sent || null }).then((result) => {
+              if (result === 'saved' && reminderNow.current === sent) setReminderEdited(false);
+              report(result);
+            });
           }}
         >
           <label htmlFor={reminderId} className="field-label">
@@ -217,6 +244,8 @@ function MeLoaded({ data, calendar }: { data: MeData; calendar: boolean }) {
             value={reminder}
             onChange={(e) => {
               setReminder(e.target.value);
+              // Typing the server's own time back is no edit: the field follows the server again.
+              setReminderEdited((e.target.value || null) !== data.reminderTime);
             }}
           />
           <Button type="submit" variant="secondary" disabled={(reminder || null) === data.reminderTime}>
@@ -429,6 +458,8 @@ export function DeleteAccount() {
   const [step, setStep] = useState<'idle' | 'explain' | 'final'>('idle');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<DeleteResult | null>(null);
+  // Offline, deleting can't reach the server: the buttons wait for a connection, and say so.
+  const offline = useOffline();
   const titleId = useId();
   const question = useRef<HTMLParagraphElement>(null);
   const area = useRef<HTMLDivElement>(null);
@@ -470,6 +501,8 @@ export function DeleteAccount() {
         {step === 'idle' ? (
           <Button
             variant="secondary"
+            disabled={offline}
+            aria-describedby={offline ? `${titleId}-offline` : undefined}
             onClick={() => {
               setStep('explain');
             }}
@@ -502,7 +535,14 @@ export function DeleteAccount() {
                 <Button key="keep" variant="quiet" disabled={busy} onClick={keep}>
                   {t('me.deleteKeep')}
                 </Button>
-                <Button key="confirm" variant="secondary" loading={busy} onClick={() => void confirm()}>
+                <Button
+                  key="confirm"
+                  variant="secondary"
+                  loading={busy}
+                  disabled={offline}
+                  aria-describedby={offline ? `${titleId}-offline` : undefined}
+                  onClick={() => void confirm()}
+                >
                   {t('me.deleteConfirm')}
                 </Button>
               </>
@@ -510,6 +550,11 @@ export function DeleteAccount() {
           </div>
         )}
       </div>
+      {offline && (
+        <p id={`${titleId}-offline`} className="field-hint">
+          {t('me.deleteOffline')}
+        </p>
+      )}
       <p ref={message} className="field-hint status-quiet" role="status" tabIndex={-1}>
         {result && result !== 'deleted' && t(DELETE_MESSAGE[result])}
       </p>
@@ -521,7 +566,7 @@ export function DeleteAccount() {
  * Push on this browser (brief §9): its state in plain words and the one action that fits. A problem
  * is said in the settings' status line (`say`), so the screen keeps one live region for settings.
  */
-function DeviceReminders({ say, accountOn }: { say: (key: string) => void; accountOn: boolean }) {
+function DeviceReminders({ say, accountOn }: { say: (key: string | null) => void; accountOn: boolean }) {
   const { t } = useTranslation();
   const id = useId();
   const [state, setState] = useState<PushState | 'loading'>('loading');
@@ -546,6 +591,14 @@ function DeviceReminders({ say, accountOn }: { say: (key: string) => void; accou
     };
   }, []);
   const group = useRef<HTMLDivElement>(null);
+  // A tap ended in blocked or unsupported: the button goes, so focus moves to the row once it shows
+  // the new state, and reads that line as its description. Never on opening Me.
+  const refusedByTap = useRef(false);
+  useEffect(() => {
+    if (!refusedByTap.current || (state !== 'blocked' && state !== 'unsupported')) return;
+    refusedByTap.current = false;
+    group.current?.focus();
+  }, [state]);
   const act = async (on: boolean) => {
     setBusy(true);
     try {
@@ -554,10 +607,14 @@ function DeviceReminders({ say, accountOn }: { say: (key: string) => void; accou
         const result = await push()
           .then((p) => p.turnOnPush(localUserId()))
           .catch(() => 'failed' as const);
-        say(result === 'on' ? 'me.device.turnedOn' : `me.device.${result}`);
+        if (result === 'on') say('me.device.turnedOn');
+        else if (result === 'failed') say('me.device.failed');
+        // Blocked or unsupported: the row's own line now says why, once (focus follows, above).
+        else {
+          say(null);
+          refusedByTap.current = true;
+        }
         if (result !== 'failed') setState(result);
-        // Blocked or unsupported: the button goes, so focus stays in the row.
-        if (result === 'blocked' || result === 'unsupported') group.current?.focus();
       } else if (
         await push()
           .then((p) => p.turnOffPush())
@@ -572,11 +629,18 @@ function DeviceReminders({ say, accountOn }: { say: (key: string) => void; accou
   };
   if (state === 'loading') return null;
   return (
-    <div ref={group} className="me-row" role="group" aria-labelledby={`${id}-title`} tabIndex={-1}>
+    <div
+      ref={group}
+      className="me-row"
+      role="group"
+      aria-labelledby={`${id}-title`}
+      aria-describedby={`${id}-state`}
+      tabIndex={-1}
+    >
       <span id={`${id}-title`} className="field-label">
         {t('me.device.title')}
       </span>
-      <p className="field-hint">
+      <p id={`${id}-state`} className="field-hint">
         {t(
           state === 'on' && !accountOn
             ? 'me.device.onButPaused'

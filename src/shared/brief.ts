@@ -106,7 +106,7 @@ export function sessionBrief(input: {
   // Least done first; among equals, the one due most (the list's own order). Due at least
   // SLIPPING_MIN_DUE times, so every percent here is a number.
   let slipping: PracticeRate | null = null;
-  for (const r of practiceRates(items, input.restDays, today, input.language)) {
+  for (const r of practiceRates(items, input.restDays, today, input.language, underWay)) {
     const percent = Number(r.percent);
     if (r.due < SLIPPING_MIN_DUE || percent > SLIPPING_MAX_PERCENT) continue;
     if (slipping === null || percent < Number(slipping.percent)) slipping = r;

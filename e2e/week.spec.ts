@@ -384,3 +384,81 @@ test.describe('Week offline', () => {
     await expect(form.getByRole('status')).toHaveText('Saved');
   });
 });
+
+test.describe('Week never loaded on this device', () => {
+  test('offline, it says the week will show once back online, then shows it', async ({ page, context }) => {
+    await signIn(page);
+    const friday = lastWeekday(5);
+    await page.clock.install({ time: friday });
+    await routeWeek(page, friday);
+    // The first read goes out as the connection drops; nothing gets through until it's back, then
+    // reads reach the routed server above.
+    const net = { offline: false, dropped: false };
+    await page.route(`${BACKEND}/rest/v1/rpc/week_items`, async (route) => {
+      if (!net.dropped) {
+        net.dropped = true;
+        net.offline = true;
+        await context.setOffline(true);
+      }
+      if (net.offline) return route.abort('internetdisconnected');
+      return route.fallback();
+    });
+    await page.goto('/week');
+    await expect(page.getByText('Your week will show here when you’re back online.')).toBeVisible();
+    await expect(page.getByText('You’re offline')).toBeVisible();
+    await expect(page.locator('.skeleton')).toHaveCount(0);
+
+    net.offline = false;
+    await context.setOffline(false);
+    await expect(page.getByRole('img', { name: 'This week: 4 of 6 practices done' })).toBeVisible();
+  });
+
+  test('while it loads, its placeholder says it is the week loading', async ({ page }) => {
+    await signIn(page);
+    const friday = lastWeekday(5);
+    await page.clock.install({ time: friday });
+    await routeWeek(page, friday);
+    // Held, so the placeholder stays up long enough to read.
+    await page.route(`${BACKEND}/rest/v1/rpc/week_items`, () => undefined);
+    await page.goto('/week');
+    await expect(page.locator('.skeleton[role="status"]')).toHaveText('Loading your week');
+  });
+});
+
+test.describe('Week in Spanish on the narrowest phone', () => {
+  test.use({ viewport: { width: 320, height: 640 } });
+
+  test('the feelings read without regard to gender, and each fits its button', async ({ page }) => {
+    await signIn(page);
+    await page.addInitScript(() => {
+      localStorage.setItem('grw-prefs', JSON.stringify({ locale: 'es' }));
+    });
+    const friday = lastWeekday(5);
+    await page.clock.install({ time: friday });
+    await routeWeek(page, friday);
+    await page.goto('/week');
+    const moods = page.locator('.moods .mood');
+    await expect(moods).toHaveText(['Con pesadez', 'Sin chispa', 'Estable', 'Con soltura', 'Radiante']);
+    const spilled = await moods.evaluateAll((buttons) =>
+      buttons
+        .filter((b) => {
+          const box = b.getBoundingClientRect();
+          const row = (b.parentElement ?? document.body).getBoundingClientRect();
+          return b.scrollWidth > b.clientWidth || box.right > row.right + 0.5;
+        })
+        .map((b) => b.textContent),
+    );
+    expect(spilled).toEqual([]);
+    // Five equal columns, each a full tap wide.
+    const widths = await moods.evaluateAll((buttons) =>
+      buttons.map((b) => Math.round(b.getBoundingClientRect().width)),
+    );
+    expect(new Set(widths).size).toBe(1);
+    expect(Math.min(...widths)).toBeGreaterThanOrEqual(44);
+    // Glyphs level along the row, whichever labels take two lines.
+    const glyphTops = await moods.evaluateAll((buttons) =>
+      buttons.map((b) => Math.round((b.querySelector('svg') ?? b).getBoundingClientRect().top)),
+    );
+    expect(new Set(glyphTops).size).toBe(1);
+  });
+});

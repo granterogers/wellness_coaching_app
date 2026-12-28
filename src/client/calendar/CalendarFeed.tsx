@@ -109,7 +109,7 @@ export function CalendarFeed() {
           </Button>
         </div>
       ) : (
-        <Skeleton lines={1} label={t('ui.loading')} />
+        <Skeleton lines={1} label={t('calendar.loading')} />
       );
   } else if (url) {
     body = (
