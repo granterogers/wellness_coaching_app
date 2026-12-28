@@ -48,7 +48,8 @@ export function checkBundle(
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const dist = join(process.cwd(), 'dist');
+  // The build to check: dist, or another output folder named on the command line.
+  const dist = join(process.cwd(), process.argv[2] ?? 'dist');
   const manifest = JSON.parse(readFileSync(join(dist, '.vite/manifest.json'), 'utf8')) as Manifest;
   const modules = JSON.parse(readFileSync(join(dist, '.vite/chunk-modules.json'), 'utf8')) as Record<
     string,
