@@ -1,5 +1,6 @@
 /* Self-hosted fonts (latin subset covers English and Spanish), copied from granterogers/wellness_coaching
-   design/fonts. SIL Open Font License 1.1: public/fonts/LICENSE.md. Hanken and Newsreader are preloaded. */
+   design/fonts. SIL Open Font License 1.1: public/fonts/LICENSE.md. Hanken is preloaded; Newsreader
+   is not (132 KB, it held back the first screen's script; DECISIONS 2026-12-28). */
 @font-face {
   font-family: 'Hanken Grotesk';
   font-style: normal;

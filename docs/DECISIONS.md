@@ -2393,3 +2393,15 @@ screen: its `theme.js`, a render-blocking request in `<head>`, delayed the first
   kept LF (`.gitattributes`), as a browser hashes the script after turning CRLF into LF.
 - Under reduced motion the launch words have no rise at all (`animation: none`): a rise cut to
   0.01 ms still began from below for a frame on WebKit, which made the reduced-motion test flaky.
+
+## 2026-12-28: Newsreader is no longer preloaded
+
+Lighthouse's performance score on `/join` sat at the edge of 0.9 (0.89 on a PR whose change touched
+neither page). The page preloaded both variable fonts at high priority, and Newsreader alone is 132 KB,
+so it shared the slow connection with the app's script, which the first screen waits for.
+
+- Only Hanken Grotesk (the body text, 35 KB) is preloaded now. Newsreader is fetched when a heading
+  first needs it; its metric-matched fallback (`size-adjust` / `ascent-override`) means the swap moves
+  nothing, and `font-display: swap` shows the words at once.
+- Local Lighthouse, three runs each: `/styleguide` 0.82–0.91 → 0.96 (largest paint 3.5 s → 2.7 s);
+  `/join` 0.86–0.89 → 0.89–0.90 (blocking time about half).

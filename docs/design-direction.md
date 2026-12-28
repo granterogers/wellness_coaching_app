@@ -101,7 +101,7 @@ one line of `tokens.css` if the coach prefers another.
 | Caption   | Hanken Grotesk | 13 / 18     | Timestamps, helper text                     |
 | Label     | IBM Plex Mono  | 12 / 16     | Data only, uppercase, +0.06em, tabular nums |
 
-At most three sizes per screen; text typed in a field and passing snackbars (undo, update) don't count (the 16 px input floor wins). Hanken and Newsreader are preloaded; each font has a metric-matched
+At most three sizes per screen; text typed in a field and passing snackbars (undo, update) don't count (the 16 px input floor wins). Hanken is preloaded (Newsreader is not: at 132 KB it held back the first screen's script, DECISIONS 2026-12-28); each font has a metric-matched
 fallback (`size-adjust` / `ascent-override` computed from the files against Arial, Times New Roman
 and Courier New), so the swap causes no layout shift. Fonts are self-hosted (OFL 1.1).
 
