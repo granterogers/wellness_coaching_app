@@ -17,6 +17,11 @@ export const STAGE_SIZE: Record<Device, { width: number; height: number }> = {
   desktop: { width: 1920, height: 1080 },
   portrait: { width: 1080, height: 1920 },
 };
+/** Subtitles (portrait): their usual height, the room kept below them (the tab bar) and above them, and the gap they keep from what they avoid. */
+const SUBS_TALL = 190;
+const SUBS_FOOT = 230;
+const SUBS_HEAD = 70;
+const SUBS_GAP = 36;
 /** Portrait shows a 390-wide phone screen scaled to fill the 1080 × 1920 frame. */
 const PORTRAIT_SCALE = 1080 / 390;
 
@@ -171,8 +176,8 @@ body[data-device='portrait'] .card .brand { font-size: 26px; }
 .glow-box.on { opacity: 1; transform: scale(1); }
 
 /* Subtitles: a few words at a time on a dark pill, the word being said lit in the warm colour. */
-.subs { position: absolute; left: 64px; right: 64px; z-index: 12; display: flex; justify-content: center; pointer-events: none; transition: top 420ms cubic-bezier(0.3, 0.7, 0.2, 1); top: 1330px; }
-.subs.top { top: 250px; }
+/* Placed by placeSubs() so they never cover what is lit, tapped or arriving: above or below it. */
+.subs { position: absolute; left: 64px; right: 64px; z-index: 21; display: flex; justify-content: center; pointer-events: none; transition: top 420ms cubic-bezier(0.3, 0.7, 0.2, 1); top: ${stage.height - SUBS_FOOT - SUBS_TALL}px; }
 .subs .cue {
   max-width: 100%; padding: 22px 34px 26px; border-radius: 30px; text-align: center;
   background: color-mix(in oklab, var(--color-night) 86%, transparent);
@@ -234,6 +239,32 @@ body[data-device='portrait'] .card .brand { font-size: 26px; }
 <script>
 const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+/**
+ * What the subtitles must keep clear of, as [top, bottom] bands of the frame: the lit part, the
+ * finger and what it's about to tap, a notification. They sit low (above the tab bar) by default,
+ * high when that's in the way, else just above or below whatever is.
+ */
+const clear = { glow: null, finger: null, notice: null, keep: null };
+function placeSubs() {
+  const subs = $('subs');
+  const cue = subs.firstElementChild;
+  const tall = cue ? cue.offsetHeight : ${SUBS_TALL};
+  const lowest = ${stage.height - SUBS_FOOT} - tall;
+  const highest = ${SUBS_HEAD};
+  const bands = Object.values(clear).filter(Boolean);
+  const cost = (y) => bands.reduce((n, [a, b]) => n + Math.max(0, Math.min(b + ${SUBS_GAP}, y + tall) - Math.max(a - ${SUBS_GAP}, y)), 0);
+  // The two usual places first (low, then high), then just above or below each band.
+  const spots = [lowest, highest];
+  for (const [a, b] of bands) spots.push(a - ${SUBS_GAP} - tall, b + ${SUBS_GAP});
+  let best = spots[0]; let least = Infinity;
+  for (const y of spots) {
+    if (y < highest || y > lowest) continue;
+    const c = cost(y);
+    if (c < least) { least = c; best = y; }
+    if (c === 0) break;
+  }
+  subs.style.top = best + 'px';
+}
 window.stage = {
   async caption(chapter, headline, sub) {
     const copy = $('copy');
@@ -249,10 +280,10 @@ window.stage = {
   },
   unveil() { $('screen').classList.remove('veiled'); },
   veil() { $('screen').classList.add('veiled'); },
-  fingerTo(x, y, ms = 640) { const f = $('finger'); f.style.setProperty('--glide', ms + 'ms'); f.style.setProperty('--x', x + 'px'); f.style.setProperty('--y', y + 'px'); f.classList.add('on'); },
+  fingerTo(x, y, ms = 640) { const f = $('finger'); f.style.setProperty('--glide', ms + 'ms'); f.style.setProperty('--x', x + 'px'); f.style.setProperty('--y', y + 'px'); f.classList.add('on'); clear.finger = [y - 90, y + 90]; placeSubs(); },
   fingerDown(x, y) { $('finger').classList.add('down'); const r = document.createElement('div'); r.className = 'ripple'; r.style.left = x + 'px'; r.style.top = y + 'px'; document.body.append(r); setTimeout(() => r.remove(), 800); },
   fingerUp() { $('finger').classList.remove('down'); },
-  fingerHide() { $('finger').classList.remove('on'); },
+  fingerHide() { $('finger').classList.remove('on'); clear.finger = null; placeSubs(); },
   async card(brand, title, subtitle, credit) {
     const card = $('card');
     $('card-brand').textContent = brand; $('card-title').textContent = title; $('card-subtitle').textContent = subtitle; $('card-credit').textContent = credit || '';
@@ -261,13 +292,18 @@ window.stage = {
   },
   glow(x, y, w, h, r) {
     const g = $('glow');
+    // Moving from one lit part to the next glides; a new glow starts where it belongs.
+    const fresh = !g.classList.contains('on');
+    if (fresh) g.style.transition = 'none';
     Object.assign(g.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px', borderRadius: r + 'px' });
+    if (fresh) { void g.offsetWidth; g.style.transition = ''; }
     g.classList.add('on');
-    // Subtitles move out of the way of what is lit.
-    $('subs').classList.toggle('top', y + h / 2 > ${stage.height} * 0.52);
+    clear.glow = [y, y + h];
+    placeSubs();
   },
-  unglow() { $('glow').classList.remove('on'); $('subs').classList.remove('top'); },
-  subsTop(on) { $('subs').classList.toggle('top', on); },
+  unglow() { $('glow').classList.remove('on'); clear.glow = null; placeSubs(); },
+  /** Keeps the subtitles clear of a band without lighting it (null: none). */
+  keep(band) { clear.keep = band; placeSubs(); },
   /** Shows a line's cues in time: each cue is { start, end, words: [{ text, start, end }] }, in seconds from now + lead. */
   subtitles(cues, lead) {
     const subs = $('subs');
@@ -284,6 +320,7 @@ window.stage = {
           el = document.createElement('div'); el.className = 'cue';
           cues[i].words.forEach((w, k) => { const s = document.createElement('span'); s.textContent = w.text; el.append(s); if (k < cues[i].words.length - 1) el.append(' '); });
           subs.append(el);
+          placeSubs();
         }
       }
       if (el && i >= 0) {
@@ -294,8 +331,12 @@ window.stage = {
     };
     requestAnimationFrame(tick);
   },
-  notify(title, body) { $('notice-title').textContent = title; $('notice-body').textContent = body; $('notice').classList.add('on'); },
-  unnotify() { $('notice').classList.remove('on'); },
+  notify(title, body) {
+    $('notice-title').textContent = title; $('notice-body').textContent = body; $('notice').classList.add('on');
+    // Its layout box: it is still sliding in (a transform) as it's measured.
+    const n = $('notice'); clear.notice = [0, n.offsetTop + n.offsetHeight + 40]; placeSubs();
+  },
+  unnotify() { $('notice').classList.remove('on'); clear.notice = null; placeSubs(); },
   async uncard() { const card = $('card'); card.classList.add('gone'); $('backdrop').classList.remove('on'); await wait(750); card.hidden = true; card.classList.remove('shown'); },
 };
 </script>

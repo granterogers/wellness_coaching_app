@@ -2,10 +2,19 @@
 
 Two short films that show the app in use, with narration and soft music:
 
-- **client**: signing in, getting started, Today (a practice's how-to, a tick, how it felt and a
-  voice note, supplements, points and streak, a rest day), the reminder, Week and its reflection,
+- **client**: signing in, getting started, the fact of the day as the installed app opens, Today (a
+  practice opened, Start with its breathing guide, the round tick, how it felt, a voice note and a
+  video note, supplements, points and streak, a rest day), the reminder, Week and its reflection,
   Sessions and Me. Portrait and full screen (1080 × 1920), as the client sees it on their own phone,
-  with subtitles and a warm glow on each part of the screen as the voice names it.
+  with subtitles and a warm glow on each part of the screen as the voice names it. A plain,
+  instructional script: what to tap and what happens.
+
+The subtitles never cover what they describe: they sit low, above the tab bar, and move to the top
+(or just above or below it) whenever the lit part, the finger and what it is about to tap, or a
+notification would be under them (`placeSubs` in `stage.ts`; a scene can also keep a part clear
+without lighting it, `Director.keep`). The stand-in camera films a soft blur in the app's own tints,
+so a video note records as on a phone.
+
 - **coach**: the roster, inviting a client, a client's page, their programme, the library, bookings
   and usage (desktop).
 
@@ -47,7 +56,7 @@ The films land in `artifacts/video/` as `client-en.mp4` (1080 × 1920) and `coac
 The client film's words are the `client-guide` script in `scripts/voice/scripts.json`, the one the
 AI voice reads (`scripts/voice/README.md`), so the film can't say something the script doesn't. A
 scene's glows wait for phrases of its line, so after editing a line check `films.ts` still finds
-them. The voice
+them (`films.test.ts` checks that every phrase a scene waits for is in its line, in order). The voice
 workflow returns one recording of the whole script; split it into the film's scenes with
 
 ```bash
@@ -81,7 +90,7 @@ artifacts/video/voice/client-en/<scene id>.m4a     (or .wav or .mp3)
 artifacts/video/voice/coach-en/<scene id>.m4a
 ```
 
-for example `artifacts/video/voice/client-en/06-tick.wav`, then render again. A recording always wins
+for example `artifacts/video/voice/client-en/08-tick.wav`, then render again. A recording always wins
 over the computer voice, so you can replace one scene, a few, or all of them. Each scene lasts as
 long as its narration, so speak at your own pace: the film waits for you. A phone's voice memo in a
 quiet room is enough; leave a second of silence at each end.

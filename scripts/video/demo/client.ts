@@ -107,6 +107,46 @@ const SUPPLEMENTS: Supplement[] = [
   },
 ];
 
+/**
+ * Each practice's guide (DECISIONS 2026-12-26): its drawing, day or night, its timer, and why it
+ * helps with the research (box breathing's words and studies are the starter set's).
+ */
+const GUIDES = [
+  {
+    id: 'pr-breath',
+    illustration: 'box-breathing',
+    daypart: 'day',
+    timer: 'breath',
+    breath_pattern: [4, 4, 4, 4],
+    benefits_en:
+      'Box breathing gives a busy mind something steady to follow. Small studies suggest it may ease stress and anxiety in the moment.',
+    benefits_es:
+      'La respiración cuadrada le da a una mente inquieta algo estable que seguir. Algunos estudios pequeños sugieren que puede aliviar el estrés y la ansiedad en el momento.',
+    research: [
+      {
+        title: 'Brief structured respiration practices enhance mood and reduce physiological arousal',
+        url: 'https://pubmed.ncbi.nlm.nih.gov/36630953/',
+      },
+      {
+        title:
+          'Systematic Review of Randomised Controlled Trials Evaluating Box Breathing for Stress, Autonomic, and Clinical Outcomes',
+        url: 'https://pubmed.ncbi.nlm.nih.gov/42768274/',
+      },
+    ],
+    audio_path: null,
+  },
+  { id: 'pr-yoga', illustration: 'standing-reach', daypart: 'day', timer: 'countdown' },
+  { id: 'pr-mobility', illustration: 'cat-cow', daypart: null, timer: 'countdown' },
+  { id: 'pr-scan', illustration: 'lying-rest', daypart: 'night', timer: 'countdown' },
+].map((g) => ({
+  breath_pattern: null,
+  benefits_en: '',
+  benefits_es: '',
+  research: [],
+  audio_path: null,
+  ...g,
+}));
+
 const SESSION_LENGTH = 50 * 60_000;
 const session = (id: string, startsAt: string, over: Record<string, unknown> = {}) => ({
   id,
@@ -128,6 +168,16 @@ const SESSIONS = [
 ];
 
 export type ClientDemo = { signedIn: boolean; onboarded: boolean };
+
+const INSTALLED_KEY = 'film-installed';
+
+/**
+ * The app opened afresh from the Home Screen, for `Director.storage` (and a fresh window: see
+ * `Director.newWindow`): installed, with today's fact not yet seen.
+ */
+export function installed(): Record<string, string | null> {
+  return { [INSTALLED_KEY]: '1', 'grw-quote-day': null };
+}
 
 /** Routes every back-end call the client screens make. Call before the stage loads. */
 export async function setupClient(page: Page, lang: string): Promise<void> {
@@ -159,6 +209,23 @@ export async function setupClient(page: Page, lang: string): Promise<void> {
 
   await blockBackend(page);
   await page.clock.install({ time: NOW });
+  // The installed app (display-mode: standalone) once the film says so (`installed`): its first open
+  // of the day shows the fact of the day.
+  // A string, not a function: tsx would wrap a function's inner functions in a helper the page
+  // doesn't have.
+  await page.addInitScript({
+    content: `(() => {
+      const real = window.matchMedia.bind(window);
+      const standalone = { matches: true, media: '(display-mode: standalone)', onchange: null,
+        addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {},
+        dispatchEvent() { return false; } };
+      window.matchMedia = function (q) {
+        return q === standalone.media && localStorage.getItem(${JSON.stringify(INSTALLED_KEY)}) === '1'
+          ? standalone
+          : real(q);
+      };
+    })();`,
+  });
 
   await page.route(`${BACKEND}/auth/v1/otp*`, json({}));
   await page.route(`${BACKEND}/auth/v1/verify*`, json(fakeSession()));
@@ -231,6 +298,7 @@ export async function setupClient(page: Page, lang: string): Promise<void> {
       rest_day: resting,
     }));
   await page.route(`${BACKEND}/rest/v1/rpc/todays_items`, (route) => json(today())(route));
+  await page.route(`${BACKEND}/rest/v1/practices*`, json(GUIDES));
   await page.route(`${BACKEND}/rest/v1/rpc/record_completion`, (route) => {
     const body = route.request().postDataJSON() as { item: string; status: string };
     done.set(body.item, body.status);
@@ -254,20 +322,21 @@ export async function setupClient(page: Page, lang: string): Promise<void> {
     resting = method === 'POST';
     return route.fulfill({ status: method === 'POST' ? 201 : 204 });
   });
-  // A voice note: the row, then the file (the stand-in microphone records a short silence).
+  // A voice or video note: the row, then the file (the stand-in microphone records a short silence,
+  // the stand-in camera a soft blur).
   await page.route(`${BACKEND}/rest/v1/voice_notes*`, (route) => {
     const req = route.request();
     if (req.method() === 'GET') {
-      const id = new URL(req.url()).searchParams.get('client_generated_id')?.replace('eq.', '') ?? '';
+      const id = new URL(req.url()).searchParams.get('client_generated_id')?.replace('eq.', '');
+      // No id: the videos sent lately, which the caps count (none yet).
+      if (id === undefined) return json([])(route);
       return json(voiceNotes.includes(id) ? { created_at: NOW.toISOString() } : null)(route);
     }
     const row = req.postDataJSON() as { client_generated_id: string };
     voiceNotes.push(row.client_generated_id);
     return route.fulfill({ status: 201 });
   });
-  await page.route(`${BACKEND}/storage/v1/object/voice-notes/**`, (route) =>
-    json({ Key: 'voice-notes/x', Id: 'x' })(route),
-  );
+  await page.route(`${BACKEND}/storage/v1/object/**`, (route) => json({ Key: 'notes/x', Id: 'x' })(route));
   await page.route(`${BACKEND}/rest/v1/reflections*`, (route) =>
     route.request().method() === 'GET' ? json([])(route) : json([{ id: 1 }])(route),
   );

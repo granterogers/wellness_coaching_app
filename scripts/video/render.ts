@@ -116,6 +116,33 @@ function narration(
   return { file: wav };
 }
 
+/**
+ * What the stand-in camera films for a video note: a soft, slowly drifting blur in the app's own
+ * tints (src/styles/tokens.css), like a phone's camera before it focuses, looped by Chromium.
+ */
+function cameraClip(dir: string): string {
+  const tokens = readFileSync(join(ROOT, 'src/styles/tokens.css'), 'utf8');
+  const tint = (n: number) => {
+    const hex = new RegExp(`--tint-${String(n)}: #([0-9a-f]{6})`).exec(tokens)?.[1];
+    if (!hex) throw new Error(`tokens.css has no --tint-${String(n)}.`);
+    return `0x${hex}`;
+  };
+  const file = join(dir, 'camera.y4m');
+  execFileSync('ffmpeg', [
+    '-v',
+    'error',
+    '-y',
+    '-f',
+    'lavfi',
+    '-i',
+    `gradients=s=360x480:c0=${tint(3)}:c1=${tint(6)}:c2=${tint(5)}:c3=${tint(4)}:n=4:speed=0.015:d=6:r=15,gblur=sigma=20,vignette=PI/5`,
+    '-pix_fmt',
+    'yuv420p',
+    file,
+  ]);
+  return file;
+}
+
 async function serve(): Promise<ChildProcess> {
   const child = spawn('pnpm', ['exec', 'vite', 'preview', '--port', String(PORT), '--strictPort'], {
     cwd: ROOT,
@@ -314,10 +341,14 @@ async function main() {
   const server = await serve();
   let browser: Browser | undefined;
   try {
-    // Chromium's own fake microphone, so a voice note records as on a phone (nothing is uploaded:
-    // the demo data answers).
+    // Chromium's own fake microphone and camera, so a voice or video note records as on a phone
+    // (nothing is uploaded: the demo data answers).
     browser = await chromium.launch({
-      args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+      args: [
+        '--use-fake-device-for-media-stream',
+        '--use-fake-ui-for-media-stream',
+        `--use-file-for-fake-video-capture=${cameraClip(work)}`,
+      ],
     });
     const context = await browser.newContext({
       viewport: size,

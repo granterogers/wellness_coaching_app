@@ -2,92 +2,105 @@
   "scripts": {
     "client-guide": {
       "title": "Client guide",
-      "style": "British woman in her thirties, warm, lively and full of energy, with a cheeky sense of humour. She is telling a friend something funny. Quick pace, natural and conversational, never like an advert.",
+      "style": "British woman in her thirties, warm, clear and friendly, showing a new client how to use an app. Brisk, quick pace, plain and instructional: she says what to tap and what happens. No jokes, never like an advert.",
       "lines": [
         {
           "id": "01-hello",
-          "text": "Hi! So, you’re working with Grant Rogers Wellness. Good move. This little app is where new habits actually stick, and I’m going to show you how.",
-          "note": "Bright, welcoming opener, a smile in the voice.",
-          "pause": "long"
+          "text": "Welcome to Grant Rogers Wellness. Here’s how to use the app.",
+          "note": "Friendly and clear, a smile in the voice."
         },
         {
           "id": "02-sign-in",
-          "text": "Getting in is easy. Pop in your email, and you’ll get a six-digit code. No passwords to forget. Ever.",
-          "note": "Breezy, a little smug about the no-passwords bit."
+          "text": "To sign in, enter your email and tap Send me a code. Then type the six-digit code we send you.",
+          "note": "Clear steps, brisk."
         },
         {
           "id": "03-welcome",
-          "text": "The first time, there are a few quick questions: what to call you, when you’d like a nudge, and anything that keeps your practice safe. Two minutes, tops.",
-          "note": "Reassuring and quick.",
+          "text": "The first time, answer a few quick questions: your name, a reminder time and a short safety check.",
+          "note": "Reassuring and quick."
+        },
+        {
+          "id": "04-launch",
+          "text": "Each morning, the app opens with a fact of the day from research. Tap to carry on.",
+          "note": "Light and clear."
+        },
+        {
+          "id": "05-today",
+          "text": "This is Today. The ring is your day, and each dot on it is one practice.",
+          "note": "Clear, as if pointing at the screen."
+        },
+        {
+          "id": "06-practice",
+          "text": "Tap a practice to open it. It shows how to do it, why it helps, and the research.",
+          "note": "Plain and helpful."
+        },
+        {
+          "id": "07-start",
+          "text": "Press Start to begin. A recording, a timer or a breathing guide takes you through it.",
+          "note": "Calm and clear."
+        },
+        {
+          "id": "08-tick",
+          "text": "When you’ve finished, tap the round tick. The dot lights up and the ring fills.",
+          "note": "Warm, a little pleased."
+        },
+        {
+          "id": "09-feel",
+          "text": "Then choose how you feel. Your coach sees it.",
+          "note": "Warm and sincere."
+        },
+        {
+          "id": "10-voice",
+          "text": "To say more, add a note, or record a voice note and tap Send.",
+          "note": "Clear steps."
+        },
+        {
+          "id": "11-video",
+          "text": "To show your coach something, like where it hurts, record a short video.",
+          "note": "Clear and reassuring.",
           "pause": "long"
         },
         {
-          "id": "04-today",
-          "text": "And this is Today. That ring is your day, and every dot on it is something you’ve planned to do. Your job? Light them up.",
-          "note": "Playful, like revealing a game."
+          "id": "12-supplements",
+          "text": "Supplements are listed below, with how much and when. Tap the square when you’ve taken one.",
+          "note": "Plain and helpful."
         },
         {
-          "id": "05-practice",
-          "text": "Not sure how a practice goes? Tap the three little dots. Here’s box breathing: in for four, hold for four, out for four. Simple, and it really does settle you.",
-          "note": "Slower and softer on the breathing count, then back up to pace."
-        },
-        {
-          "id": "06-tick",
-          "text": "Done it? Tap it. The dot lights up, the ring fills, and honestly, it feels great.",
-          "note": "Satisfied, a little celebratory."
-        },
-        {
-          "id": "07-feel",
-          "text": "Then a quick check-in: how did that feel? Heavy, steady, radiant, whatever’s true. One tap, and your coach sees how you’re really doing, not just what you did.",
-          "note": "Warm and sincere: this one matters."
-        },
-        {
-          "id": "08-voice",
-          "text": "Want to say more? Add a note, or record a quick voice note. “My knees are not happy today” is genuinely useful to hear.",
-          "note": "Cheeky, mock-grumpy on the quote.",
-          "pause": "long"
-        },
-        {
-          "id": "09-supplements",
-          "text": "Taking supplements? They’re listed underneath, with how much and when. Tick them off too, so you never wonder: did I take that already?",
-          "note": "Conspiratorial, we’ve all been there."
-        },
-        {
-          "id": "10-streak",
-          "text": "Every tick earns points, and a run of good days becomes a streak. It’s not about being perfect. It’s about showing up, a little, most days.",
+          "id": "13-streak",
+          "text": "Every tick earns points, and good days in a row build a streak. Showing up most days is what counts.",
           "note": "Encouraging and genuine."
         },
         {
-          "id": "11-rest",
-          "text": "Need a break? Take a rest day. No guilt. Rest is practice too.",
-          "note": "Kind, letting them off the hook."
+          "id": "14-rest",
+          "text": "Need a break? Tap Take a rest day. Rest is practice too.",
+          "note": "Kind."
         },
         {
-          "id": "12-reminders",
-          "text": "And when life gets busy, a gentle reminder arrives at the time you chose, only on days with something still to do.",
+          "id": "15-reminders",
+          "text": "A reminder arrives at the time you chose, only on days with something still to do.",
           "note": "Light and helpful.",
           "pause": "long"
         },
         {
-          "id": "13-week",
-          "text": "Week shows how your last seven days went, ring by ring. At the end of the week, jot down a few words on how it felt. Future you will love it.",
-          "note": "Fond, a wink on “future you”."
+          "id": "16-week",
+          "text": "Week shows your last seven days, a ring for each. At the end of the week, write a few words on how it went.",
+          "note": "Clear and warm."
         },
         {
-          "id": "14-sessions",
-          "text": "Your coaching calls live in Sessions. Join with one tap when it’s time, add them to your calendar, or book a new one whenever it suits you.",
-          "note": "Efficient and upbeat."
+          "id": "17-sessions",
+          "text": "Sessions lists your coaching calls. Tap Join session when it’s time, add calls to your calendar, or book another.",
+          "note": "Brisk and clear."
         },
         {
-          "id": "15-me",
-          "text": "And Me is all yours: reminder time, language, light or dark mode, and your privacy. Download your data, or change your mind, any time.",
-          "note": "Relaxed and reassuring.",
+          "id": "18-me",
+          "text": "In Me, set your reminder time, language and theme, and download your data at any time.",
+          "note": "Relaxed and clear.",
           "pause": "long"
         },
         {
-          "id": "16-close",
-          "text": "That’s it. Small steps, every day, and you’ll be amazed where they take you. Go on, light up your first dot.",
-          "note": "Warm, motivating send-off, a smile at the end."
+          "id": "19-close",
+          "text": "That’s it. Open Today and start your first practice.",
+          "note": "Warm send-off."
         }
       ]
     },
