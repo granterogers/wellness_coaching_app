@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { switchLanguage } from '@/i18n';
 import { MOODS, PRACTICE_TINT, PRACTICE_TYPES } from '@/shared/practice';
 import { Button } from '@/ui/Button';
 import { MoodGlyph, PracticeGlyph } from '@/ui/Glyph';
@@ -354,7 +355,7 @@ export default function Styleguide() {
           label={t('styleguide.language')}
           value={i18n.language === 'es' ? 'es' : 'en'}
           onChange={(lng) => {
-            void i18n.changeLanguage(lng);
+            switchLanguage(lng);
           }}
           options={[
             { value: 'en', label: 'English' },

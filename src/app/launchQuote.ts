@@ -1,4 +1,4 @@
-import i18n from '@/i18n';
+import { chosenLanguage } from '@/i18n';
 import { quoteFor } from '@/shared/quotes';
 import { claimLaunch, drawnIn, leaveLaunch, localDay, QUOTE_DAY_KEY } from './launch';
 
@@ -28,7 +28,7 @@ function swallowClick(): void {
 const KEYS = new Set(['Enter', ' ', 'Escape']);
 
 /** Shows a line (and its source) under the logo, then leaves after a while, a tap or a key. */
-export function showQuote(text: string, source?: string): boolean {
+export function showQuote(text: string, source?: string, lang?: string): boolean {
   const el = claimLaunch();
   const line = el?.querySelector('.launch-quote-text');
   if (!el || !line) return false;
@@ -56,7 +56,11 @@ export function showQuote(text: string, source?: string): boolean {
   if (drawnIn()) el.classList.add('launch-late');
   // A status only once there is something to say (an empty one would be a second status on the
   // page), holding the finding and its source, so both are read out.
-  el.querySelector('.launch-words')?.setAttribute('role', 'status');
+  const words = el.querySelector('.launch-words');
+  words?.setAttribute('role', 'status');
+  // In its own language, whatever <html lang> says meanwhile (the app may open in English while
+  // Spanish loads), so a screen reader reads it with the right voice.
+  if (lang) words?.setAttribute('lang', lang);
   el.classList.add('launch-has-quote');
   el.addEventListener('pointerdown', onTap);
   addEventListener('keydown', onKey, true);
@@ -68,7 +72,8 @@ export function showQuote(text: string, source?: string): boolean {
 export function showTodaysQuote(now = new Date()): void {
   const day = localDay(now);
   const quote = quoteFor(day);
-  if (!showQuote(i18n.language.startsWith('es') ? quote.es : quote.en, quote.source)) return;
+  const lang = chosenLanguage();
+  if (!showQuote(lang === 'es' ? quote.es : quote.en, quote.source, lang)) return;
   try {
     localStorage.setItem(QUOTE_DAY_KEY, day);
   } catch {
