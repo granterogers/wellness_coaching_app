@@ -2345,7 +2345,12 @@ one long page.
   completion, points, sent, health, sessions, notes, manage). It is the same page, scrolled there,
   with focus on that part's heading, so the coach still sees everything else and the back link works
   as before. `/coach/invite`, `/coach/members` and `/coach/past` do the same on the home page.
-- The part is kept in view while the parts above it load (they fetch on their own), until the coach
-  scrolls, taps or types, or 2.5 s pass, so it doesn't open in view and then slide away.
-- A part the coach can't see opens the page from the top, and an unknown part is the not-found page.
+- The part is kept in place while the parts above it load (they fetch on their own), for 2.5 s, so it
+  doesn't open in view and then slide away. Its own position is watched, not the page's size, as the
+  side column can grow above it while the page doesn't. It lands just below the coach bar, however many
+  rows the bar wraps to on a phone, so the focused heading is never hidden under it.
+- From the coach's first scroll, tap or key, whether before the part has arrived or after, nothing
+  moves and nothing takes focus: a field they are typing in keeps every letter.
+- A part the coach can't see opens the page from the top, and an unknown part is the not-found page,
+  asking nothing about the client.
 - `docs/COACH_ADDRESSES.md` lists every address; messages to the coach link to the exact one.

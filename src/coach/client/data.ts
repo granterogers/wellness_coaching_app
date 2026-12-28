@@ -236,10 +236,11 @@ export async function loadClientDetail(
   };
 }
 
-export function useClientDetail(clientId: string) {
+export function useClientDetail(clientId: string, enabled = true) {
   const { i18n } = useTranslation();
   const locale = i18n.language;
   return useQuery({
+    enabled,
     queryKey: [...clientKey(clientId), locale],
     queryFn: () => loadClientDetail(clientId, locale),
     networkMode: 'online',

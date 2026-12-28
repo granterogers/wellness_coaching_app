@@ -67,7 +67,9 @@ export const isClientPart = (part: string | undefined): part is ClientPart =>
 export function ClientDetail() {
   const { clientId = '', part } = useParams();
   const { t } = useTranslation();
-  const detail = useClientDetail(clientId);
+  // An unknown part is the not-found page: nothing about the client is asked for it.
+  const known = part === undefined || isClientPart(part);
+  const detail = useClientDetail(clientId, known);
   const heading = useRef<HTMLHeadingElement>(null);
   const name = detail.data?.entry.name;
   useEffect(() => {

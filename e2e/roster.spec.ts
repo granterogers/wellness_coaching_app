@@ -492,4 +492,21 @@ test.describe('coach home: parts with their own address', () => {
       await expect(heading, path).toBeInViewport();
     }
   });
+
+  test('a coach already typing when the list arrives keeps their place and every letter', async ({
+    page,
+  }) => {
+    await openRoster(page);
+    await page.route(`${BACKEND}/rest/v1/coach_client_summary*`, async (route) => {
+      await new Promise((r) => setTimeout(r, 2000));
+      await route.fallback();
+    });
+    await page.goto('/coach/past');
+    const email = page.getByRole('textbox', { name: /email/i });
+    await email.click();
+    await email.pressSequentially('ana@example.com', { delay: 120 });
+    await expect(page.getByRole('heading', { level: 2, name: 'Past clients' })).toBeVisible();
+    await expect(email).toBeFocused();
+    await expect(email).toHaveValue('ana@example.com');
+  });
 });
