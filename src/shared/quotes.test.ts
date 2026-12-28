@@ -6,15 +6,21 @@ const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const day = fc.integer({ min: Date.UTC(1990, 0, 1), max: Date.UTC(2100, 0, 1) }).map((ms) => isoDay(ms));
 
 describe('quotes', () => {
-  it('has a line in both languages for every quote, short enough for one screen', () => {
+  it('has a line in both languages for every fact, short enough for one screen, and its source', () => {
     expect(QUOTES.length).toBeGreaterThanOrEqual(30);
     for (const q of QUOTES) {
       for (const text of [q.en, q.es]) {
         expect(text.trim()).toBe(text);
         expect(text.length).toBeGreaterThan(0);
-        expect(text.length).toBeLessThanOrEqual(70);
+        // A finding with its numbers, at the prompt size: four lines at most on the smallest phone.
+        expect(text.length).toBeLessThanOrEqual(q.en === text ? 110 : 125);
+        expect(text).toMatch(/[.!?]$/);
       }
+      // Every finding names its paper, and the paper is a DOI that can be checked.
+      expect(q.source).toMatch(/^\S.*, (19|20)\d\d$/);
+      expect(q.url).toMatch(/^https:\/\/doi\.org\/10\.\d{4,}\//);
     }
+    expect(new Set(QUOTES.map((q) => q.url)).size).toBe(QUOTES.length);
     expect(new Set(QUOTES.map((q) => q.en)).size).toBe(QUOTES.length);
     expect(new Set(QUOTES.map((q) => q.es)).size).toBe(QUOTES.length);
   });
@@ -49,7 +55,12 @@ describe('quotes', () => {
   it('works for any list, including one quote and lists sharing a factor with the stride', () => {
     fc.assert(
       fc.property(fc.integer({ min: 1, max: 60 }), day, (n, d) => {
-        const list = Array.from({ length: n }, (_, i) => ({ en: `e${String(i)}`, es: `s${String(i)}` }));
+        const list = Array.from({ length: n }, (_, i) => ({
+          en: `e${String(i)}`,
+          es: `s${String(i)}`,
+          source: 'A, J, 2020',
+          url: 'https://doi.org/10.1/x',
+        }));
         expect(list).toContain(quoteFor(d, list));
       }),
     );

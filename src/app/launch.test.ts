@@ -66,6 +66,8 @@ describe('launch screen', () => {
     expect(el.querySelector('[role="status"]')).toBeNull();
     showQuote('Slow down. You are not behind.');
     expect(el.querySelector('.launch-quote')?.getAttribute('role')).toBe('status');
+    // Without a source, the source line stays empty.
+    expect(el.querySelector('.launch-source')?.textContent ?? '').toBe('');
     expect(el.querySelector('.launch-quote-text')?.textContent).toBe('Slow down. You are not behind.');
     expect(el.classList.contains('launch-has-quote')).toBe(true);
     vi.advanceTimersByTime(QUOTE_HOLD_MS - 1);
@@ -166,5 +168,28 @@ describe('when the quote is due', () => {
     for (const path of ['/coach', '/coach/clients/x', '/join', '/welcome', '/sessions/abc', '/styleguide']) {
       expect(quoteDue({ ...open, path })).toBe(false);
     }
+  });
+});
+
+describe('a finding and its source', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    resetLaunch();
+    document.body.innerHTML =
+      '<div id="launch" class="launch"><div class="launch-hero" aria-hidden="true">' +
+      '<span class="logo launch-mark" style="opacity: 1"></span></div><div class="launch-words">' +
+      '<p class="launch-quote"><span class="launch-quote-text"></span></p>' +
+      '<p class="launch-cite"><span class="launch-source"></span></p></div></div><div id="root"></div>';
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('shows the source beneath, and a stop inside a number doesn’t break a sentence', () => {
+    expectQuote();
+    showQuote('A nap helped for up to 2.5 hours. Then it wore off.', 'Brooks & Lack, Sleep, 2006');
+    const sentences = [...document.querySelectorAll('.launch-sentence')].map((s) => s.textContent);
+    expect(sentences).toEqual(['A nap helped for up to 2.5 hours.', 'Then it wore off.']);
+    expect(document.querySelector('.launch-source')?.textContent).toBe('Brooks & Lack, Sleep, 2006');
   });
 });

@@ -5160,23 +5160,37 @@
       scale: var(--ring-in-scale);
     }
   }
-  /* A still frame the words rise up through (text never fades: where it shows, it is whole). */
-  .launch-quote {
+  /* Beneath the hero: the finding, then its source. */
+  .launch-words {
     grid-row: 3;
     align-self: start;
     max-inline-size: max(calc(var(--hero-orbit) + 2 * var(--space-6)), 17em);
+  }
+  /* A still frame the words rise up through (text never fades: where it shows, it is whole). */
+  .launch-quote,
+  .launch-cite {
     margin: 0;
     padding-block: var(--space-1);
     overflow: clip;
     font-family: var(--font-display);
-    font-size: var(--text-title);
-    line-height: var(--leading-title);
+    font-size: var(--text-prompt);
+    line-height: var(--leading-prompt);
     letter-spacing: var(--tracking-display);
     color: var(--color-ink);
     text-align: center;
     text-wrap: balance;
   }
-  .launch-quote-text {
+  /* The finding's source, beneath it: it rises with the words, in the caption size. */
+  .launch-cite {
+    margin-block-start: var(--space-1);
+    font-family: var(--font-sans);
+    font-size: var(--text-caption);
+    line-height: var(--leading-caption);
+    letter-spacing: normal;
+    color: var(--color-muted);
+  }
+  .launch-quote-text,
+  .launch-source {
     display: block;
     translate: 0 calc(100% + var(--space-2));
   }
@@ -5184,14 +5198,21 @@
   .launch-sentence {
     display: inline-block;
   }
-  .launch-has-quote .launch-quote-text {
+  .launch-has-quote :is(.launch-quote-text, .launch-source) {
     translate: none;
     animation: launch-rise var(--dur-draw) var(--ease-out) calc(var(--launch-wait) + var(--dur-standard))
       backwards;
   }
   /* A slow start: the logo has long since drawn in, so the words don't wait for it. */
-  .launch-late .launch-quote-text {
+  .launch-late :is(.launch-quote-text, .launch-source) {
     animation-delay: var(--dur-standard);
+  }
+  /* The source arrives just after its finding, one part after another. */
+  .launch-has-quote .launch-source {
+    animation-delay: calc(var(--launch-wait) + var(--dur-standard) + var(--enter-stagger));
+  }
+  .launch-late .launch-source {
+    animation-delay: calc(var(--dur-standard) + var(--enter-stagger));
   }
   @keyframes launch-rise {
     from {
@@ -5207,7 +5228,7 @@
   .launch-has-quote.launch-out {
     pointer-events: auto;
   }
-  .launch-out .launch-quote-text {
+  .launch-out :is(.launch-quote-text, .launch-source) {
     animation: launch-sink var(--dur-quick) var(--ease-standard) forwards;
   }
   @keyframes launch-sink {

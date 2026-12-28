@@ -2354,3 +2354,19 @@ one long page.
 - A part the coach can't see opens the page from the top, and an unknown part is the not-found page,
   asking nothing about the client.
 - `docs/COACH_ADDRESSES.md` lists every address; messages to the coach link to the exact one.
+
+## 2026-12-28: The quote of the day becomes a fact of the day
+
+The coach read the 30 starter lines and asked for something grounded in research instead ("did you
+know that two minutes of breathing is shown to…"), nothing flowery.
+
+- Each line is one finding from a published study, review or meta-analysis, with the study's own
+  numbers and population. Observational findings say "linked with"; nothing claims to treat or cure.
+  Each was checked against its paper, and the paper's DOI is kept with the line (`src/shared/quotes.ts`).
+- Encouraging findings only: what a practice was found to help. Findings about risk of death or about
+  what goes wrong without a habit were left out (a daily line shouldn't weigh on anyone), as were
+  findings since contradicted, single small studies, supplements and medical treatments.
+- The source (authors, journal, year) sits beneath the line at the caption size, so a client can look
+  it up. The line moves to the prompt size, and stays 8 s rather than 5.5 s, so a finding and its
+  source can be read unhurried; a tap or key still ends it at once.
+- The coach approves the set before a release carries it, as before.

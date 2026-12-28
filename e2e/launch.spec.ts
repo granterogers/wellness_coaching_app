@@ -86,7 +86,12 @@ test.describe('Launch screen @core', () => {
     const line = quoteFor('2027-01-06').en;
     expect(line).not.toBe(quoteFor('2027-01-05').en);
     await expect(quote(page)).toHaveText(line);
-    await page.clock.runFor(5600);
+    // Beneath the finding, its source.
+    await expect(page.locator('#launch .launch-cite')).toHaveText(quoteFor('2027-01-06').source);
+    // Long enough to read a finding and its source unhurried (QUOTE_HOLD_MS), then it goes by itself.
+    await page.clock.runFor(7000);
+    await expect(launch(page)).toHaveCount(1);
+    await page.clock.runFor(1100);
     await expect(launch(page)).toHaveCount(0);
   });
 

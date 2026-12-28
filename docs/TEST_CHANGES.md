@@ -579,3 +579,13 @@ false })` gives a client who hasn't been through it. No test or assertion change
   and to `src/adapters/voiceOutbox.test.ts`, `src/client/me/export.test.ts`,
   `src/coach/client/voice.test.ts` and `e2e/client-detail.spec.ts`; new files
   `src/shared/videoNote.test.ts` and `e2e/video.spec.ts`. Nothing removed or loosened.
+
+### 2026-12-28 · fact of the day (DECISIONS 2026-12-28)
+
+- `src/shared/quotes.test.ts`: the lines are now findings from research with a source each, so the
+  length check allows a finding with its numbers (110 characters in English, 125 in Spanish, was 70)
+  and the test also checks that every line ends a sentence, names its source and links its paper by
+  DOI; the any-list property builds rows with the two new fields. No check removed.
+- `e2e/launch.spec.ts`: the line now stays 8 s (was 5.5 s), long enough to read a finding and its
+  source, so "goes by itself" waits 7 s (still there), then 1.1 s more (gone), where it waited 5.6 s;
+  it also checks the source beneath. New test appended to `src/app/launch.test.ts`. Nothing removed.
