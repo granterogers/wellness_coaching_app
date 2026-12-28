@@ -261,6 +261,26 @@ test.describe('Today @core', () => {
       .toMatchObject({ status: 'partial' });
   });
 
+  test('a practice partly done lights half its point on the orbit, and the orbit says so', async ({
+    page,
+  }) => {
+    await routeToday(page);
+    await page.goto('/today');
+    await page.locator('.practice-open', { hasText: 'Box breathing' }).click();
+    await page
+      .getByRole('dialog', { name: 'Box breathing' })
+      .getByRole('button', { name: 'Mark as partly done' })
+      .click();
+    const feel = page.getByRole('dialog', { name: 'How do you feel?' });
+    await expect(feel).toBeVisible();
+    await feel.press('Escape');
+    // Not "1 of 2 done": partly done is its own state, in the name and in the shape.
+    await expect(page.getByRole('img', { name: '0 of 2 practices done today, 1 partly' })).toBeVisible();
+    await expect(page.getByTestId('orbit-half')).toHaveCount(1);
+    await expect(page.locator('.orbit-point[data-done="partial"]')).toHaveCount(1);
+    await expect(page.locator('.orbit-point[data-done="true"]')).toHaveCount(0);
+  });
+
   test('a rest day covers the whole day, and can be taken back', async ({ page }) => {
     const { seen, today } = await routeToday(page);
     await page.goto('/today');

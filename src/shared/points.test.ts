@@ -179,9 +179,24 @@ describe('dayPoints', () => {
     expect(dayPoints(day(TODAY, { done: 3 }))).toBe(3 * POINTS.done + POINTS.fullDay);
   });
 
-  it('a rest day earns its own points; practice done anyway still counts, without the full-day bonus', () => {
+  it('a rest day earns its own points; practice done anyway still counts, and a full day keeps its bonus', () => {
     expect(dayPoints(day(TODAY, { rest: true }))).toBe(POINTS.rest);
-    expect(dayPoints(day(TODAY, { rest: true, done: 3 }))).toBe(POINTS.rest + 3 * POINTS.done);
+    expect(dayPoints(day(TODAY, { rest: true, done: 2 }))).toBe(POINTS.rest + 2 * POINTS.done);
+    // Everything done, then a rest day taken: the full day's bonus stays (DECISIONS 2026-12-28).
+    expect(dayPoints(day(TODAY, { rest: true, done: 3 }))).toBe(3 * POINTS.done + POINTS.fullDay);
+  });
+
+  it('a rest day after finishing everything never lowers the day (930 stays 930, not 925)', () => {
+    const full = day(TODAY, { done: 3, feelings: 3, notes: 1 });
+    expect(dayPoints({ ...full, rest: true })).toBe(dayPoints(full));
+  });
+
+  it('property: taking a rest day never lowers a day’s points', () => {
+    fc.assert(
+      fc.property(arbDay(TODAY), (d) => {
+        expect(dayPoints({ ...d, rest: true })).toBeGreaterThanOrEqual(dayPoints({ ...d, rest: false }));
+      }),
+    );
   });
 
   it('nothing counts twice, and bad counts count as nothing', () => {

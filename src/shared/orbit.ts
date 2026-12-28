@@ -74,8 +74,13 @@ export interface ArcStroke {
   offset: number;
 }
 
-/** How to draw `arc` on a circle of radius `r` with stroke-dasharray, lit or not. */
-export function arcStroke(r: number, arc: Arc, lit: boolean): ArcStroke {
+/**
+ * How to draw `arc` on a circle of radius `r` with stroke-dasharray: lit, unlit, or the share of it
+ * lit from its start (0–1; a partly done practice is 0.5).
+ */
+export function arcStroke(r: number, arc: Arc, lit: boolean | number): ArcStroke {
   const dash = (circumference(r) * arc.sweep) / 360;
-  return { rotate: arc.start - 90, dash, gap: circumference(r), offset: lit ? 0 : dash };
+  const share =
+    typeof lit === 'boolean' ? Number(lit) : Number.isFinite(lit) ? Math.min(1, Math.max(0, lit)) : 0;
+  return { rotate: arc.start - 90, dash, gap: circumference(r), offset: dash * (1 - share) };
 }

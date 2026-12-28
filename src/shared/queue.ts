@@ -43,7 +43,16 @@ export type QueuedWrite = Retry &
     | { kind: 'untick'; id: string; itemId: string; day: LocalDate }
     | { kind: 'rest'; id: string; day: LocalDate }
     | { kind: 'unrest'; id: string; day: LocalDate }
-    | { kind: 'feedback'; id: string; itemId: string; day: LocalDate; mood: number; note: string | null }
+    | {
+        kind: 'feedback';
+        id: string;
+        itemId: string;
+        day: LocalDate;
+        mood: number;
+        note: string | null;
+        /** A voice or video note was sent from the feeling's sheet (DECISIONS 2026-12-28). */
+        spoken?: boolean;
+      }
     /** The weekly reflection; `day` is the Monday of the week it is about. */
     | { kind: 'reflection'; id: string; day: LocalDate; mood: number | null; text: string | null }
   );
@@ -62,7 +71,8 @@ const sameTick = (a: QueuedWrite, itemId: string, day: LocalDate) =>
  *   (the tick was sent, or only changed one the server has) the undo is queued too;
  * - marking a rest day cancels a waiting undo of it (the server still has it); undoing a rest day
  *   that hasn't been sent removes it;
- * - feedback replaces earlier waiting feedback for the same tick, where it stands;
+ * - feedback replaces earlier waiting feedback for the same tick, where it stands (keeping that a
+ *   voice or video note went with it);
  * - a reflection replaces an earlier waiting one for the same week, where it stands.
  * `sending` is the write on its way to the server right now: it counts as sent, so nothing folds
  * into it or removes it. Writes are never reordered here; when sending, a write may only pass a
@@ -118,7 +128,10 @@ export function enqueue(
     }
     case 'feedback': {
       const at = latest((w) => sameTick(w, write.itemId, write.day));
-      return queue[at]?.kind === 'feedback' ? put(at, write) : [...queue, write];
+      const was = queue[at];
+      if (was?.kind !== 'feedback') return [...queue, write];
+      // A recorded note that went with the earlier one still went: never taken away.
+      return put(at, was.spoken && !write.spoken ? { ...write, spoken: true } : write);
     }
     case 'reflection': {
       const at = latest((w) => w.kind === 'reflection' && w.day === write.day);

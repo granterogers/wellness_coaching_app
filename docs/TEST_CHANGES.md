@@ -600,3 +600,19 @@ false })` gives a client who hasn't been through it. No test or assertion change
   inline script (the saved theme, set before the first paint), so the exact directive it expects
   carries that hash, and a new line checks the hash's shape. Inline scripts are still refused otherwise
   (`e2e/headers.spec.ts`, unchanged). Nothing removed.
+
+### 2026-12-28 · points from the client deep test (DECISIONS 2026-12-28)
+
+- `src/shared/points.test.ts`: "a rest day earns its own points…" expected a rest day with every
+  practice done to earn the rest day's 5 in place of the full day's 10 (35), the very rule that took
+  points away when a rest day followed a full day (930 to 925). It now expects the full day's bonus to
+  stay (40), and gains a line for a rest day with practice partly done (still 5 more); renamed to
+  say so. New tests appended there (930 stays 930; a property: a rest day never lowers a day). Nothing
+  removed or loosened.
+- `e2e/week.spec.ts`: Week's orbit is named "This week: 3 of 6 practices done, 1 partly" where it
+  said "4 of 6 practices done": its fixture has Thursday partly done, which the orbit now draws and
+  names as partly done. Same check, the new wording.
+- New tests appended to `src/shared/progress.test.ts`, `src/shared/queue.test.ts`,
+  `src/shared/week.test.ts`, `src/adapters/sync.test.ts`, `src/ui/Orbit.test.tsx`,
+  `e2e/points.spec.ts`, `e2e/today.spec.ts` and `e2e/voice.spec.ts`; new files
+  `src/client/orbitLabel.test.ts` and `supabase/tests/061_spoken_notes.sql`.

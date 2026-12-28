@@ -1,0 +1,158 @@
+-- A voice or video note earns a note's points (DECISIONS 2026-12-28): feedback.spoken, written by
+-- the client on their own feeling, and progress_days counting it as that tick's note, for every
+-- reader who may read the feeling, whatever became of the recording. Rolls back.
+begin;
+create extension if not exists pgtap with schema extensions;
+select plan(22);
+
+-- Coach C coaches A and B (health data agreed; A also voice notes). Coach D coaches nobody here.
+insert into auth.users (id, email) values
+  ('00000000-0000-4000-8000-0000000061c0', 'coach@spoken.example.test'),
+  ('00000000-0000-4000-8000-0000000061d0', 'other@spoken.example.test'),
+  ('00000000-0000-4000-8000-0000000061a1', 'a@spoken.example.test'),
+  ('00000000-0000-4000-8000-0000000061a2', 'b@spoken.example.test');
+insert into public.profiles (id, role, full_name, timezone) values
+  ('00000000-0000-4000-8000-0000000061c0', 'coach', 'Coach', 'Europe/London'),
+  ('00000000-0000-4000-8000-0000000061d0', 'coach', 'Other', 'Europe/London'),
+  ('00000000-0000-4000-8000-0000000061a1', 'client', 'Ana', 'Europe/London'),
+  ('00000000-0000-4000-8000-0000000061a2', 'client', 'Ben', 'Europe/London');
+insert into public.coach_clients (coach_id, client_id, status, started_on) values
+  ('00000000-0000-4000-8000-0000000061c0', '00000000-0000-4000-8000-0000000061a1', 'active', '2026-10-01'),
+  ('00000000-0000-4000-8000-0000000061c0', '00000000-0000-4000-8000-0000000061a2', 'active', '2026-10-01');
+insert into public.consents (user_id, kind, granted, policy_version) values
+  ('00000000-0000-4000-8000-0000000061a1', 'health_data', true, '2026-12'),
+  ('00000000-0000-4000-8000-0000000061a1', 'voice_notes', true, '2026-12'),
+  ('00000000-0000-4000-8000-0000000061a2', 'health_data', true, '2026-12');
+-- Agreed on 1 October (consents_stamp stamps now(), so set with triggers off).
+set local session_replication_role = replica;
+update public.consents set granted_at = '2026-10-01 09:00Z' where user_id::text like '00000000-0000-4000-8000-0000000061%';
+set local session_replication_role = origin;
+insert into public.practices (id, coach_id, type, title_en, title_es, duration_min) values
+  ('00000000-0000-4000-8000-0000000061f1', '00000000-0000-4000-8000-0000000061c0', 'meditation', 'Sit', 'Sentarse', 10),
+  ('00000000-0000-4000-8000-0000000061f2', '00000000-0000-4000-8000-0000000061c0', 'breathwork', 'Breathe', 'Respirar', 5);
+insert into public.programmes (id, coach_id, client_id, title, starts_on, ends_on, status) values
+  ('00000000-0000-4000-8000-0000000061e1', '00000000-0000-4000-8000-0000000061c0', '00000000-0000-4000-8000-0000000061a1', 'A',
+   '2026-11-02', '2026-11-30', 'active');
+insert into public.programme_items (id, programme_id, practice_id, cadence, time_of_day, sort_order, valid_from) values
+  ('00000000-0000-4000-8000-0000000061d1', '00000000-0000-4000-8000-0000000061e1', '00000000-0000-4000-8000-0000000061f1', 'daily', 'morning', 1, '2026-11-02'),
+  ('00000000-0000-4000-8000-0000000061d2', '00000000-0000-4000-8000-0000000061e1', '00000000-0000-4000-8000-0000000061f2', 'daily', 'evening', 1, '2026-11-02');
+insert into public.completions (id, client_id, programme_item_id, scheduled_for, tz, status, completed_at, client_generated_id)
+overriding system value values
+  (610001, '00000000-0000-4000-8000-0000000061a1', '00000000-0000-4000-8000-0000000061d1', '2026-11-03', 'Europe/London', 'done', '2026-11-03 08:00Z', gen_random_uuid()),
+  (610002, '00000000-0000-4000-8000-0000000061a1', '00000000-0000-4000-8000-0000000061d2', '2026-11-03', 'Europe/London', 'done', '2026-11-03 18:00Z', gen_random_uuid()),
+  (610003, '00000000-0000-4000-8000-0000000061a1', '00000000-0000-4000-8000-0000000061d1', '2026-11-04', 'Europe/London', 'done', '2026-11-04 08:00Z', gen_random_uuid()),
+  (610004, '00000000-0000-4000-8000-0000000061a1', '00000000-0000-4000-8000-0000000061d1', '2026-11-05', 'Europe/London', 'partial', '2026-11-05 08:00Z', gen_random_uuid()),
+  (610005, '00000000-0000-4000-8000-0000000061a1', '00000000-0000-4000-8000-0000000061d1', '2026-11-06', 'Europe/London', 'done', '2026-11-06 08:00Z', gen_random_uuid());
+-- Feelings: on the 3rd, Sit with a recording and no words (and no voice_notes row left: removed, or
+-- purged), Breathe with both words and a recording; on the 4th, Sit with neither, beside a voice
+-- note recorded that day but sent with no feeling; on the 5th, a partly done Sit with a recording.
+insert into public.feedback (id, completion_id, client_id, mood, note, spoken, client_generated_id, created_at)
+overriding system value values
+  (610101, 610001, '00000000-0000-4000-8000-0000000061a1', 4, null, true, gen_random_uuid(), '2026-11-03 08:05Z'),
+  (610102, 610002, '00000000-0000-4000-8000-0000000061a1', 3, 'Easy', true, gen_random_uuid(), '2026-11-03 18:05Z'),
+  (610103, 610003, '00000000-0000-4000-8000-0000000061a1', 3, null, false, gen_random_uuid(), '2026-11-04 08:05Z'),
+  (610104, 610004, '00000000-0000-4000-8000-0000000061a1', 2, null, true, gen_random_uuid(), '2026-11-05 08:05Z');
+insert into public.voice_notes (feedback_id, client_id, storage_path, duration_sec, mime_type, client_generated_id, created_at) values
+  (null, '00000000-0000-4000-8000-0000000061a1', '00000000-0000-4000-8000-0000000061a1/00000000-0000-4000-8000-000000006101.m4a', 9,
+   'audio/mp4', gen_random_uuid(), '2026-11-04 08:06Z');
+
+create function pg_temp.login(uid uuid, aal text default 'aal1') returns void language sql as $$
+  select set_config('request.jwt.claims',
+    json_build_object('sub', uid, 'role', 'authenticated', 'aal', aal)::text, true);
+  set local role authenticated;
+$$;
+-- Days as day:due/done/partial/feelings/notes:rest strings.
+create function pg_temp.progress(client uuid, from_day date, to_day date) returns text[] language sql as $$
+  select coalesce(array_agg(p.day || ':' || p.due || '/' || p.done || '/' || p.partial || '/' || p.feelings || '/' || p.notes
+                            || ':' || p.rest order by p.day), '{}')
+    from public.progress_days(client, from_day, to_day) p
+$$;
+-- How many feelings an UPDATE of `spoken` reached, as the caller.
+create function pg_temp.set_spoken(feeling bigint, value boolean) returns integer language plpgsql as $$
+declare n integer;
+begin
+  update public.feedback set spoken = value where id = feeling;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+grant execute on function pg_temp.progress(uuid, date, date), pg_temp.set_spoken(bigint, boolean) to public;
+
+-- ---------------------------------------------------------------------------------------------
+-- The column and who may write it
+select col_type_is('public', 'feedback', 'spoken', 'boolean', 'feedback.spoken is a boolean');
+select col_not_null('public', 'feedback', 'spoken', 'never null');
+select col_default_is('public', 'feedback', 'spoken', 'false', 'false unless the client says a recording went with it');
+select ok(has_column_privilege('authenticated', 'public.feedback', 'spoken', 'INSERT')
+          and has_column_privilege('authenticated', 'public.feedback', 'spoken', 'UPDATE'),
+  'the signed-in role may write it, as mood and note (the policies decide whose)');
+select ok(not has_column_privilege('anon', 'public.feedback', 'spoken', 'INSERT')
+          and not has_column_privilege('anon', 'public.feedback', 'spoken', 'UPDATE')
+          and not has_column_privilege('anon', 'public.feedback', 'spoken', 'SELECT'),
+  'anon may neither write nor read it');
+
+-- ---------------------------------------------------------------------------------------------
+-- As A
+select pg_temp.login('00000000-0000-4000-8000-0000000061a1');
+select is(pg_temp.progress('00000000-0000-4000-8000-0000000061a1', '2026-11-03', '2026-11-05'),
+  array['2026-11-03:2/2/0/2/2:false',  -- a recording with no words is a note; words and a recording, one note
+        '2026-11-04:2/1/0/1/0:false',  -- a voice note sent with no feeling is still not a tick's note
+        '2026-11-05:2/0/1/1/1:false'], -- a partly done practice's feeling with a recording
+  'a feeling a recording went with is noted, once per tick, with no voice_notes row needed');
+select lives_ok($$insert into public.feedback (completion_id, client_id, mood, note, spoken, client_generated_id)
+                  values (610005, '00000000-0000-4000-8000-0000000061a1', 4, null, true, gen_random_uuid())$$,
+  'A saves a feeling saying a recording went with it, as the app does');
+select is(pg_temp.progress('00000000-0000-4000-8000-0000000061a1', '2026-11-06', '2026-11-06'),
+  array['2026-11-06:2/1/0/1/1:false'], 'and it counts as that tick''s note');
+select is(pg_temp.set_spoken(610103, true), 1, 'A says so of an earlier feeling of their own (a replay from another device)');
+select is(pg_temp.progress('00000000-0000-4000-8000-0000000061a1', '2026-11-04', '2026-11-04'),
+  array['2026-11-04:2/1/0/1/1:false'], 'which then counts too');
+select throws_ok($$update public.feedback set completion_id = 610005, spoken = true where id = 610101$$,
+  '42501', null, 'writing it moves no feeling to another tick (no grant on the tick)');
+reset role;
+
+-- ---------------------------------------------------------------------------------------------
+-- Nobody else writes it
+select pg_temp.login('00000000-0000-4000-8000-0000000061a2');
+select is(pg_temp.set_spoken(610101, false), 0, 'B reaches none of A''s feelings');
+select is(pg_temp.progress('00000000-0000-4000-8000-0000000061a1', '2026-11-03', '2026-11-03'), '{}'::text[],
+  'nor A''s days');
+reset role;
+select pg_temp.login('00000000-0000-4000-8000-0000000061c0', 'aal2');
+select is(pg_temp.set_spoken(610101, false), 0, 'A''s coach reaches none of A''s feelings to write');
+reset role;
+select is((select spoken from public.feedback where id = 610101), true, 'so A''s feeling still says a recording went with it');
+
+-- ---------------------------------------------------------------------------------------------
+-- Who reads the count: whoever may read the feeling, the recording's fate aside
+select pg_temp.login('00000000-0000-4000-8000-0000000061c0', 'aal2');
+select is(pg_temp.progress('00000000-0000-4000-8000-0000000061a1', '2026-11-03', '2026-11-06'),
+  array['2026-11-03:2/2/0/2/2:false', '2026-11-04:2/1/0/1/1:false', '2026-11-05:2/0/1/1/1:false',
+        '2026-11-06:2/1/0/1/1:false'],
+  'the coach (AAL2, health-data consent) counts the notes as the client does, so their points agree');
+reset role;
+select pg_temp.login('00000000-0000-4000-8000-0000000061c0', 'aal1');
+select is(pg_temp.progress('00000000-0000-4000-8000-0000000061a1', '2026-11-03', '2026-11-06'), '{}'::text[],
+  'the coach at AAL1: no rows');
+reset role;
+select pg_temp.login('00000000-0000-4000-8000-0000000061d0', 'aal2');
+select is(pg_temp.progress('00000000-0000-4000-8000-0000000061a1', '2026-11-03', '2026-11-06'), '{}'::text[],
+  'another coach: no rows');
+select is(pg_temp.set_spoken(610101, false), 0, 'nor any feeling to write');
+reset role;
+-- A withdraws health-data consent: the coach reads no feelings, so no notes either.
+insert into public.consents (user_id, kind, granted, policy_version) values
+  ('00000000-0000-4000-8000-0000000061a1', 'health_data', false, '2026-12');
+select pg_temp.login('00000000-0000-4000-8000-0000000061c0', 'aal2');
+select is(pg_temp.progress('00000000-0000-4000-8000-0000000061a1', '2026-11-03', '2026-11-06'), '{}'::text[],
+  'with health-data consent withdrawn the coach gets no rows');
+reset role;
+select pg_temp.login('00000000-0000-4000-8000-0000000061a1');
+select is(pg_temp.progress('00000000-0000-4000-8000-0000000061a1', '2026-11-03', '2026-11-03'),
+  array['2026-11-03:2/2/0/2/2:false'], 'while A still reads their past days in full: nothing is taken away');
+reset role;
+
+select ok(not has_function_privilege('service_role', 'public.progress_days(uuid, date, date)', 'execute'),
+  'service_role (which skips RLS) still can''t call progress_days');
+
+select * from finish();
+rollback;

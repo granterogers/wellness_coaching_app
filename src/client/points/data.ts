@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { localUserId } from '@/adapters/auth';
+import { onSent } from '@/adapters/queue';
 import { supabase } from '@/adapters/supabase';
-import { clientKey } from '@/app/queryClient';
+import { clientKey, queryClient } from '@/app/queryClient';
 import { NOTHING_SEEN, type GameSettings, type ProgressDay, type SeenMilestones } from '@/shared/points';
-import { progressRanges, settingsFrom } from '@/shared/progress';
+import { progressRanges, settingsFrom, withSentFeedback } from '@/shared/progress';
 import { localDateIn, type LocalDate } from '@/shared/time';
 
 export interface PointsData {
@@ -80,6 +81,20 @@ async function loadPoints(userId: string): Promise<PointsData | null> {
 // Whatever the server accepts (a tick, a feeling, a rest day, a reflection) can change the points:
 // they're read again with every client query once the queue has sent something (main.tsx). Today's
 // own row is worked out on the device meanwhile, so nothing waits on that.
+// A feeling the server accepted leaves the queue before the points are read again: move it into the
+// saved history first, as Today does with a tick, so the points don't dip and rise (and announce
+// "+2" twice). A read already on its way may predate it, so it is cancelled; the refetch after the
+// sync replaces it. The key names the account that sent the write.
+onSent(async (write, userId) => {
+  if (write.kind !== 'feedback') return;
+  const queryKey = ['client', userId, 'points'];
+  await queryClient.cancelQueries({ queryKey });
+  queryClient.setQueryData<PointsData | null>(
+    queryKey,
+    (data) => data && { ...data, days: withSentFeedback(data.days, write) },
+  );
+});
+
 export function usePoints() {
   const userId = localUserId();
   return useQuery({

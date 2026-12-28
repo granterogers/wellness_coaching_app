@@ -176,7 +176,7 @@ test.describe('Week @core', () => {
     await page.goto('/week');
 
     await expect(page.getByRole('heading', { level: 1, name: 'Your week' })).toBeVisible();
-    await expect(page.getByRole('img', { name: 'This week: 4 of 6 practices done' })).toBeVisible();
+    await expect(page.getByRole('img', { name: 'This week: 3 of 6 practices done, 1 partly' })).toBeVisible();
     expect(asked[0]).toMatchObject({ from_date: monday, to_date: plusDays(monday, 6) });
     await expect(page.getByText('5 of 6 practice days in the last week')).toBeVisible();
     await expect(page.getByText('81% this month')).toBeVisible();

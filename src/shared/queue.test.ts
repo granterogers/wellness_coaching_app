@@ -123,6 +123,21 @@ describe('enqueue', () => {
     expect(q.map((w) => w.id)).toEqual(['f2', 'r']);
   });
 
+  it('keeps that a voice or video note went with waiting feedback it replaces', () => {
+    const f = (id: string, spoken?: boolean): QueuedWrite => ({
+      kind: 'feedback',
+      id,
+      itemId: 'i1',
+      day: day1,
+      mood: 3,
+      note: null,
+      ...(spoken === undefined ? {} : { spoken }),
+    });
+    expect(enqueue([f('f1', true)], f('f2'))).toEqual([{ ...f('f2'), spoken: true }]);
+    expect(enqueue([f('f1')], f('f2', true))).toEqual([f('f2', true)]);
+    expect(enqueue([f('f1')], f('f2'))).toEqual([f('f2')]);
+  });
+
   it('never folds into the write being sent', () => {
     const sending = tick('a', 'i1', day1, 'partial');
     expect(enqueue([sending], tick('b', 'i1', day1), 'a').map((w) => w.id)).toEqual(['a', 'b']);

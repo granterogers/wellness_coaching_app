@@ -42,7 +42,8 @@ export interface WeekRow {
 
 export interface WeekRing {
   day: LocalDate;
-  practices: { id: string; done: boolean }[];
+  /** `done`: ticked, fully or partly; `partial`: only partly (the orbit draws it half lit). */
+  practices: { id: string; done: boolean; partial?: boolean }[];
   rest: boolean;
 }
 
@@ -52,9 +53,11 @@ export interface WeekView {
   todayIndex: number;
   rings: WeekRing[];
   rows: WeekRow[];
-  /** Ticked and due practices this week so far (rest days left out). */
+  /** Ticked and due practices this week so far (rest days left out), and how many of the ticked
+   * were only partly done. */
   done: number;
   due: number;
+  partial: number;
   /** A write about this week is waiting on this device. */
   queued: boolean;
 }
@@ -89,16 +92,22 @@ export function weekView(
   const rows = new Map<string, WeekRow>();
   let done = 0;
   let due = 0;
+  let partial = 0;
   for (const item of items) {
     const d = days.indexOf(item.day);
     if (d === -1) continue;
     const view = tickView(item.status, queue, item.item_id, item.day);
     queued ||= view.queued;
     const restDay = rest[d] ?? false;
-    rings[d]?.practices.push({ id: item.item_id, done: view.status !== null });
+    rings[d]?.practices.push({
+      id: item.item_id,
+      done: view.status !== null,
+      ...(view.status === 'partial' ? { partial: true } : {}),
+    });
     if (!restDay && item.day <= today) {
       due++;
       if (view.status !== null) done++;
+      if (view.status === 'partial') partial++;
     }
     const cell: WeekCell = view.status ?? (restDay ? 'rest' : item.day > today ? 'ahead' : 'open');
     let row = rows.get(item.practice_id);
@@ -114,7 +123,16 @@ export function weekView(
     // Two slots of one practice on a day: show the better of the two.
     if (rank[cell] > rank[row.cells[d] ?? 'none']) row.cells[d] = cell;
   }
-  return { days, todayIndex: days.indexOf(today), rings, rows: [...rows.values()], done, due, queued };
+  return {
+    days,
+    todayIndex: days.indexOf(today),
+    rings,
+    rows: [...rows.values()],
+    done,
+    due,
+    partial,
+    queued,
+  };
 }
 
 /** "82% this month", rounded down so it never claims more than was done. Null with nothing due. */

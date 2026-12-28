@@ -129,14 +129,17 @@ async function send(
           mood: write.mood,
           note: write.note,
           client_generated_id: write.id,
+          // Sent only when true, so a feeling without a recorded note reads as before.
+          ...(write.spoken ? { spoken: true } : {}),
         })
         .abortSignal(signal);
       if (inserted.error?.code !== '23505') return answer(inserted);
-      // Feedback for this tick already exists (a replay, or another device): this one wins.
+      // Feedback for this tick already exists (a replay, or another device): this one wins, but a
+      // recorded note that went with the other is never taken back.
       return answer(
         await sb
           .from('feedback')
-          .update({ mood: write.mood, note: write.note })
+          .update({ mood: write.mood, note: write.note, ...(write.spoken ? { spoken: true } : {}) })
           .eq('completion_id', found.data.id)
           .abortSignal(signal),
       );

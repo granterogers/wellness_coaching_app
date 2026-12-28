@@ -134,3 +134,64 @@ describe('orbit geometry as rendered', () => {
     expect(img.querySelectorAll('circle')).toHaveLength(0);
   });
 });
+
+describe('a practice partly done', () => {
+  const mixed: OrbitDayData = {
+    practices: [
+      { id: 'a', done: true },
+      { id: 'b', done: true, partial: true },
+      { id: 'c', done: false },
+    ],
+  };
+
+  it('is half lit: its point says so and its lower half fills, and no other point does', () => {
+    render(<OrbitDay day={mixed} label="x" />);
+    const points = screen.getAllByTestId('orbit-point');
+    expect(points.map((p) => p.getAttribute('data-done'))).toEqual(['true', 'partial', 'false']);
+    const halves = screen.getAllByTestId('orbit-half');
+    expect(halves).toHaveLength(1);
+    // The half sits on the partly done point: its flat edge runs through the point's centre.
+    const [cx, cy, r] = ['cx', 'cy', 'r'].map((a) => Number(points[1]?.getAttribute(a)));
+    expect(halves[0]?.getAttribute('d')).toBe(
+      `M ${(cx ?? 0) - (r ?? 0)} ${cy ?? 0} A ${r ?? 0} ${r ?? 0} 0 0 0 ${(cx ?? 0) + (r ?? 0)} ${cy ?? 0} Z`,
+    );
+  });
+
+  it('fills half its arc: a whole arc for done, half for partly done, none for not yet', () => {
+    render(<OrbitDay day={mixed} label="x" />);
+    const fills = screen.getAllByTestId('orbit-fill');
+    const shown = fills.map((f) => {
+      const [dash] = (f.getAttribute('stroke-dasharray') ?? '').split(' ').map(Number);
+      return 1 - Number(f.getAttribute('stroke-dashoffset')) / (dash ?? 1);
+    });
+    expect(shown[0]).toBeCloseTo(1, 6);
+    expect(shown[1]).toBeCloseTo(0.5, 6);
+    expect(shown[2]).toBeCloseTo(0, 6);
+    expect(fills.map((f) => f.getAttribute('data-done'))).toEqual(['true', 'partial', 'false']);
+  });
+
+  it('raised to done, it lights in full and blooms again', () => {
+    const { rerender } = render(<OrbitDay day={mixed} label="x" />);
+    expect(screen.getAllByTestId('orbit-point')[1]?.hasAttribute('data-just-lit')).toBe(false);
+    rerender(
+      <OrbitDay
+        day={{
+          practices: [
+            { id: 'a', done: true },
+            { id: 'b', done: true },
+            { id: 'c', done: false },
+          ],
+        }}
+        label="x"
+      />,
+    );
+    expect(screen.getAllByTestId('orbit-point')[1]?.getAttribute('data-done')).toBe('true');
+    expect(screen.getAllByTestId('orbit-point')[1]?.hasAttribute('data-just-lit')).toBe(true);
+    expect(screen.queryAllByTestId('orbit-half')).toHaveLength(0);
+  });
+
+  it('shows on the week’s rings too', () => {
+    render(<OrbitWeek days={[mixed, day(true)]} todayIndex={1} label="w" />);
+    expect(screen.getAllByTestId('orbit-half')).toHaveLength(1);
+  });
+});

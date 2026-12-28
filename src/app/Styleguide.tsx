@@ -143,6 +143,16 @@ function Matrix() {
       <Section title={t('styleguide.orbit')}>
         <div className="flex flex-wrap items-center gap-6">
           <OrbitDay day={p(true, false, false)} label={t('ui.orbitDay', { done: 1, count: 3 })} />
+          <OrbitDay
+            day={{
+              practices: [
+                { id: '0', done: true },
+                { id: '1', done: true, partial: true },
+                { id: '2', done: false },
+              ],
+            }}
+            label={t('ui.orbitDayPartly', { done: 1, partial: 1, count: 3 })}
+          />
           <OrbitDay day={p(true, true, true)} label={t('ui.orbitDay', { done: 3, count: 3 })} />
           <OrbitDay day={{ practices: [], rest: true }} label={t('ui.restDay')} />
         </div>

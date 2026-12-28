@@ -14,6 +14,7 @@ export const IDLE_CLOSE_MS = 5000;
 interface Picked {
   mood: Mood;
   note: string;
+  spoken: boolean;
 }
 
 /**
@@ -26,7 +27,9 @@ interface Picked {
  * and the client can still pick how they feel. While a recording is under way only Send or Cancel
  * ends it: the sheet can't be dismissed, and a mood tap only picks, as with a note open. A video
  * note (DECISIONS 2026-12-28) sits beside the voice note and behaves the same; while one recorder
- * is open the other's button steps aside.
+ * is open the other's button steps aside. A voice or video note sent from the sheet goes with the
+ * feeling picked in it as its note (`spoken`), so it earns a note's points as a written one does
+ * (DECISIONS 2026-12-28); with no feeling picked it still goes to Grant, without them.
  */
 export function FeelSheet({
   open,
@@ -38,7 +41,7 @@ export function FeelSheet({
 }: {
   open: boolean;
   onClose: () => void;
-  onSave: (mood: Mood, note: string | null) => void;
+  onSave: (mood: Mood, note: string | null, spoken: boolean) => void;
   /** Whether the client may send voice notes (consent given, and this browser can record). */
   voice?: boolean;
   /** Whether this browser can record a video note (consent is asked for on the first one). */
@@ -60,12 +63,12 @@ export function FeelSheet({
   const close = () => {
     const kept = picked.current;
     picked.current = null;
-    if (kept) onSave(kept.mood, kept.note.trim() || null);
+    if (kept) onSave(kept.mood, kept.note.trim() || null, kept.spoken);
     else onClose();
   };
-  const save = (mood: Mood, note: string | null) => {
+  const save = (mood: Mood, note: string | null, spoken: boolean) => {
     picked.current = null;
-    onSave(mood, note);
+    onSave(mood, note, spoken);
   };
   return (
     <Drawer.Root
@@ -119,7 +122,7 @@ function FeelBody({
   open: boolean;
   picked: RefObject<Picked | null>;
   onIdle: () => void;
-  onSave: (mood: Mood, note: string | null) => void;
+  onSave: (mood: Mood, note: string | null, spoken: boolean) => void;
   voice: boolean;
   video: boolean;
   videoConsent: boolean;
@@ -139,6 +142,11 @@ function FeelBody({
   const [noteOpen, setNoteOpen] = useState(false);
   const [note, setNote] = useState('');
   const [picked, setPicked] = useState<Mood | null>(null);
+  // A voice or video note went from this sheet: it rides on the feeling as its note.
+  const [spoken, setSpoken] = useState(false);
+  const markSpoken = useCallback(() => {
+    setSpoken(true);
+  }, []);
   const [touched, setTouched] = useState(0);
   const noteId = useId();
   const noteField = useRef<HTMLTextAreaElement>(null);
@@ -149,8 +157,8 @@ function FeelBody({
 
   // What closing the sheet would save.
   useEffect(() => {
-    pickedRef.current = picked === null ? null : { mood: picked, note };
-  }, [pickedRef, picked, note]);
+    pickedRef.current = picked === null ? null : { mood: picked, note, spoken };
+  }, [pickedRef, picked, note, spoken]);
 
   useEffect(() => {
     // An open note or recorder holds the sheet open.
@@ -203,7 +211,7 @@ function FeelBody({
             onClick={() => {
               webHaptics.select();
               if (picking) setPicked(mood);
-              else onSave(mood, null);
+              else onSave(mood, null, spoken);
             }}
           >
             <MoodGlyph mood={mood} />
@@ -216,7 +224,7 @@ function FeelBody({
           className="sheet-note"
           onSubmit={(e) => {
             e.preventDefault();
-            if (picked !== null && !live) onSave(picked, note.trim() || null);
+            if (picked !== null && !live) onSave(picked, note.trim() || null, spoken);
           }}
         >
           <label htmlFor={noteId} className="field-label">
@@ -257,9 +265,9 @@ function FeelBody({
           </button>
         )
       )}
-      {voice && videoUse === 'none' && <VoiceRecorder onUse={onVoiceUse} />}
+      {voice && videoUse === 'none' && <VoiceRecorder onUse={onVoiceUse} onSent={markSpoken} />}
       {video && voiceRecorderUse === 'none' && (
-        <VideoRecorder consent={videoConsent} active={open} onUse={onVideoUse} />
+        <VideoRecorder consent={videoConsent} active={open} onUse={onVideoUse} onSent={markSpoken} />
       )}
     </div>
   );

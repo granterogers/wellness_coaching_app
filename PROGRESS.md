@@ -779,6 +779,12 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       (its own consent, preview with Switch camera, 30 s with the seconds left), the coach's inline
       player with "Kept until", and Download my data. `e2e/video.spec.ts`; rls-auditor, reviewer and
       design-critic run, findings fixed.
+- [x] Points fixes from the client deep test (2026-12-28; DECISIONS 2026-12-28): a voice or video
+      note earns a note's points (`feedback.spoken`, set by the feeling's sheet and counted by
+      `progress_days`; migration `20270123140000_spoken_notes.sql`, pgTAP `061`); feelings and notes
+      waiting on the device count at once, as waiting ticks do; a rest day after a full day keeps the
+      full day's bonus (930 stays 930); a partly done practice is half lit on the orbit, and the
+      orbit's name says "1 partly". `e2e/points.spec.ts`, `today.spec.ts`, `voice.spec.ts`.
 - [ ] Coach's feedback on film v2 (2026-12-25), still to do: clearer practice-card buttons (offer
       options), practices that contain the exercise (illustrations, timers, audio such as Yoga Nidra,
       benefits with research links), a library of the coach's techniques, and film v3 (done:

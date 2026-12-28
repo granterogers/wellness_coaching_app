@@ -4304,6 +4304,16 @@
     fill: var(--color-accent-fill);
     stroke: var(--color-accent);
   }
+  /* Partly done: the outline in the accent and its lower half filled (.orbit-half), so the shape
+     says "half" in the orbit's own colours, as its half arc does. */
+  .orbit-point[data-done='partial'] {
+    stroke: var(--color-accent);
+  }
+  .orbit-half {
+    fill: var(--color-accent-fill);
+    transform-box: fill-box;
+    transform-origin: center top;
+  }
   .orbit-halo {
     fill: var(--color-warm);
     opacity: 0;
@@ -4920,8 +4930,8 @@
   /* Only a fresh tick blooms and ripples (data-just-lit, src/ui/useJustLit.ts): a point already
      lit when the orbit mounts just fades in with the drawing. Nothing loops on the SVG, which would
      cost style and layout work on every frame. */
-  .orbit-day .orbit-point[data-just-lit],
-  .orbit-mini .orbit-point[data-just-lit] {
+  .orbit-day :is(.orbit-point, .orbit-half)[data-just-lit],
+  .orbit-mini :is(.orbit-point, .orbit-half)[data-just-lit] {
     animation: bloom var(--dur-bloom) var(--ease-bloom) var(--dur-instant) backwards;
   }
   .orbit-day .orbit-halo[data-just-lit] {
