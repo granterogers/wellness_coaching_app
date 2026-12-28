@@ -2405,6 +2405,33 @@ do and how it helps, as research shows, without it needing full curation today.
   findings only, and the source (first author and year) beneath with the paper's DOI in the code.
 - The coach can change or drop any line later; it is one entry in `src/shared/quotes.ts`.
 
+## 2026-12-28: Client fixes after the deep test
+
+- **Time zones are compared by meaning.** Browsers spell a renamed zone differently (Chrome: Asia/Calcutta,
+  Safari and Firefox: Asia/Kolkata). `src/shared/zones.ts` maps the old IANA names to today's (a
+  table, checked against `app.known_timezones`; the engine's own spelling is used only when it leads
+  into the table, so older engine data never turns a new name into an old one, and a new name the
+  engine doesn't know yet, such as Europe/Kyiv, is never handed to it). Me and Sessions
+  compare with it, Me lists each zone once by today's name, and saves the device's zone that way.
+- **Greetings follow each language's hours.** English says "Good evening" from 18:00 as before;
+  Spanish says "Buenas tardes" until 21:00 and "Buenas noches" from then, as Spanish speakers do.
+  Mornings start at 05:00 and end at noon in both (neutral Spanish, not Spain's lunch-time boundary).
+- **Spanish feelings don't depend on gender:** "Con pesadez", "Sin chispa", "Estable", "Con
+  soltura", "Radiante" (they answer "¿Cómo te sientes?" whoever answers; "Con ligereza" was
+  dropped, as it also reads "carelessly"). English is unchanged. These supersede the brief's Spanish
+  labels (`COACH_APP_BUILD_PROMPT.md`, Today: "Pesado · Apagado · Estable · Ligero · Radiante") and
+  are open for the coach to confirm. The coach's feed now reads "{{title}} · se sintió {{mood}}"
+  (it read "ánimo {{mood}}", which put the new words after a masculine noun).
+- **Sign-out and deletion keep this device's language and theme** (`grw-prefs`, only its `locale`
+  and `theme`, never when they were set, so the next account's own settings still apply once
+  loaded). They are a setting of the device, not anyone's data: no name, no account id, nothing
+  health-related, and the same for anyone who picks up the device. So sign-in after a sign-out or a
+  deletion opens as the device was, not in the browser's language. `docs/PRIVACY.md` says so.
+- **Never loaded and offline:** Sessions, Week and Me say they'll show once back online (no retry
+  button: the read resumes by itself when the connection returns), as Today and the calendar
+  section already did. Offline, Delete my account waits for a connection and says so, as the
+  deletion can't reach the server.
+
 ## 2026-12-28: Coach area fixes from the deep test
 
 - **A practice recording must be audio.** Besides its name or type (MP3 or M4A), a chosen file's

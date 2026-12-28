@@ -601,6 +601,16 @@ false })` gives a client who hasn't been through it. No test or assertion change
   carries that hash, and a new line checks the hash's shape. Inline scripts are still refused otherwise
   (`e2e/headers.spec.ts`, unchanged). Nothing removed.
 
+### 2026-12-28 · client fixes after the deep test (DECISIONS 2026-12-28, "Client fixes after the deep test")
+
+- `e2e/sessions.spec.ts` ("keeps to the zone in their settings, says so, and speaks Spanish"): the
+  Spanish zone hint now reads "Zona horaria: …, según tus ajustes en Yo." (it read "Las horas son de
+  la hora de …", which doubled "hora"), so the expected pattern names the new wording. Same check: the
+  zone by its name for people and its city, never its id. Nothing removed; new tests appended.
+- `e2e/client-detail.spec.ts` ("in Spanish, with dark mode"): the coach's feed in Spanish now reads
+  "Saludo al sol · se sintió con soltura" (it read "· ánimo ligero"): the Spanish feelings no longer
+  depend on gender and the feed's line changed to fit them. Same check, the new words.
+
 ### 2026-12-28 · coach deep-test fixes (DECISIONS 2026-12-28, coach area)
 
 - `e2e/client-detail.spec.ts`: "Each practice, last 28 days" no longer counts a practice not done yet

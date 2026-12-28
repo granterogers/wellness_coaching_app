@@ -10,10 +10,12 @@ import {
   type Session,
 } from '@/shared/sessions';
 import { localDateIn } from '@/shared/time';
+import { sameZone } from '@/shared/zones';
 import { Button } from '@/ui/Button';
 import { EmptyState, ErrorState, Skeleton } from '@/ui/States';
 import { useSessions, type SessionsData } from './sessions/data';
 import { useNow } from './useNow';
+import { useOffline, waitingForConnection } from './useOffline';
 
 /** Past sessions shown before "Show earlier". */
 export const PAST_SHOWN = 5;
@@ -23,6 +25,7 @@ const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 export function Sessions() {
   const { t } = useTranslation();
   const query = useSessions();
+  const offline = useOffline();
   if (query.data) return <SessionsLoaded data={query.data} />;
   return (
     <main className="client-page">
@@ -34,8 +37,11 @@ export function Sessions() {
           retryLabel={t('ui.retry')}
           onRetry={() => void query.refetch()}
         />
+      ) : waitingForConnection(query, offline) ? (
+        // Never loaded on this device, and offline: the read waits for the connection. Say so.
+        <EmptyState title={t('ui.offlineTitle')} body={t('sessions.offlineBody')} />
       ) : (
-        <Skeleton lines={3} label={t('ui.loading')} />
+        <Skeleton lines={3} label={t('sessions.loading')} />
       )}
     </main>
   );
@@ -93,7 +99,7 @@ function SessionsLoaded({ data }: { data: SessionsData }) {
   const device = deviceZone();
   // Said beside the times it explains: in the next session's card, else under the title.
   const zoneHint =
-    device && device !== data.timeZone ? (
+    device && !sameZone(device, data.timeZone) ? (
       <p className="sessions-zone">
         {t('sessions.zoneHint', {
           zone: zoneName(data.timeZone, formatLocale(i18n.language)),

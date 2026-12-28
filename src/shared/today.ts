@@ -6,10 +6,15 @@ import type { PracticeType } from './practice';
 
 export type Greeting = 'morning' | 'afternoon' | 'evening';
 
-/** The greeting for a local hour (0–23). */
-export function greeting(hour: number): Greeting {
+/**
+ * The greeting for a local hour (0–23), in the client's language. Each language keeps its own
+ * hours: Spanish says "buenas tardes" until nine and "buenas noches" only after (DECISIONS
+ * 2026-12-28); English says "good evening" from six.
+ */
+export function greeting(hour: number, language = 'en'): Greeting {
+  const evening = language.toLowerCase().startsWith('es') ? 21 : 18;
   if (hour >= 5 && hour < 12) return 'morning';
-  if (hour >= 12 && hour < 18) return 'afternoon';
+  if (hour >= 12 && hour < evening) return 'afternoon';
   return 'evening';
 }
 

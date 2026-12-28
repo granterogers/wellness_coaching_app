@@ -132,4 +132,20 @@ test.describe('join on Android or desktop @core', () => {
     await expect(page.getByRole('textbox', { name: 'Correo electrónico' })).toBeFocused();
     expect(authCalls).toBe(0);
   });
+
+  test('an empty email asks for one, in either language, before any request', async ({ page }) => {
+    let authCalls = 0;
+    page.on('request', (r) => {
+      if (r.url().includes('/auth/v1/')) authCalls++;
+    });
+    await page.goto('/join');
+    await page.getByRole('textbox', { name: 'Email' }).fill('   ');
+    await page.getByRole('button', { name: 'Send me a code' }).click();
+    await expect(page.getByRole('alert')).toHaveText('Add your email address.');
+    await expect(page.getByRole('textbox', { name: 'Email' })).toBeFocused();
+    await page.goto('/join?lang=es');
+    await page.getByRole('button', { name: 'Envíame un código' }).click();
+    await expect(page.getByRole('alert')).toHaveText('Escribe tu correo electrónico.');
+    expect(authCalls).toBe(0);
+  });
 });

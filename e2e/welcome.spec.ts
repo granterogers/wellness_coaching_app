@@ -229,6 +229,40 @@ test.describe('Onboarding @core', () => {
   });
 });
 
+test.describe('Onboarding’s messages', () => {
+  test('the missing-name message follows a switch of language', async ({ page }) => {
+    await newClient(page);
+    await signIn(page, { onboarded: false });
+    await page.goto('/welcome');
+    await page.getByRole('button', { name: 'Let’s begin' }).click();
+    await page.getByRole('textbox', { name: 'Your name' }).fill('');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByText('Add your name to carry on.')).toBeVisible();
+    await page.getByRole('group', { name: 'Language' }).getByText('Español').click();
+    await expect(page.getByText('Escribe tu nombre para continuar.')).toBeVisible();
+    await expect(page.getByText('Add your name to carry on.')).toHaveCount(0);
+  });
+
+  test('“answer each question” goes once every question has an answer', async ({ page }) => {
+    await newClient(page, { consents: [{ kind: 'health_data', granted: true }] });
+    await signIn(page, { onboarded: false });
+    await page.goto('/welcome');
+    await expect(page.getByRole('heading', { level: 1, name: 'Before you start' })).toBeVisible();
+    await page.getByRole('button', { name: 'I understand' }).click();
+    const ask = page.getByText('Answer each question to carry on.');
+    await expect(ask).toBeVisible();
+    for (const q of [/injury/, /health condition/]) {
+      await page.getByRole('group', { name: q }).getByText('No', { exact: true }).click();
+      await expect(ask).toBeVisible();
+    }
+    await page
+      .getByRole('group', { name: /pregnant/ })
+      .getByText('No', { exact: true })
+      .click();
+    await expect(ask).toHaveCount(0);
+  });
+});
+
 test.describe('Onboarding never traps a client @core', () => {
   async function answerScreening(page: Page) {
     await page

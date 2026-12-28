@@ -148,7 +148,7 @@ export function Join() {
   function onEmailSubmit(e: SyntheticEvent) {
     e.preventDefault();
     if (!isPlausibleEmail(email)) {
-      setEmailError(t('join.emailInvalid'));
+      setEmailError(t(normaliseEmail(email) === '' ? 'join.emailMissing' : 'join.emailInvalid'));
       return;
     }
     setEmailError(undefined);
