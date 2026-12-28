@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Drawer } from 'vaul';
+import { sheetFocus } from './sheetFocus';
 import { webHaptics } from '@/adapters/haptics';
 import type { SupplementRow } from '@/shared/supplements';
 import { Button } from '@/ui/Button';
@@ -11,11 +12,14 @@ import { Button } from '@/ui/Button';
  */
 export function SupplementSheet({
   row,
+  returnFocus,
   onClose,
   onTaken,
   onNotTaken,
   closedNote = null,
 }: {
+  /** What gets the focus back once the sheet has closed: what opened it. */
+  returnFocus: () => HTMLElement | null;
   row: SupplementRow | null;
   closedNote?: ReactNode;
   onClose: () => void;
@@ -38,7 +42,7 @@ export function SupplementSheet({
     >
       <Drawer.Portal>
         <Drawer.Overlay className="sheet-overlay" />
-        <Drawer.Content className="sheet" aria-describedby={undefined}>
+        <Drawer.Content className="sheet" {...sheetFocus(returnFocus)} aria-describedby={undefined}>
           <div className="sheet-handle" aria-hidden="true" />
           {shown && (
             <>

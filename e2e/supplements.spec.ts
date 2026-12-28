@@ -202,6 +202,23 @@ test.describe('Supplements on Today', () => {
     await expect.poll(() => sent.filter((s) => s.path === 'record_completion').length).toBe(1);
   });
 
+  test('from the keyboard, the details take the focus, keep it, and give it back', async ({ page }) => {
+    await routeToday(page);
+    await page.goto('/today');
+    const open = group(page).locator('.supplement-open', { hasText: 'Magnesium glycinate' });
+    await open.focus();
+    await page.keyboard.press('Enter');
+    const sheet = page.getByRole('dialog', { name: 'Magnesium glycinate' });
+    await expect(sheet).toBeFocused();
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press('Tab');
+      expect(await page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))).toBe(true);
+    }
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    await expect(open).toBeFocused();
+  });
+
   test('while health-data sharing is off, they show but can’t be ticked', async ({ page }) => {
     const { sent } = await routeToday(page, { granted: false });
     await page.goto('/today');

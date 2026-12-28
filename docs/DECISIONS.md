@@ -2431,3 +2431,38 @@ do and how it helps, as research shows, without it needing full curation today.
   button: the read resumes by itself when the connection returns), as Today and the calendar
   section already did. Offline, Delete my account waits for a connection and says so, as the
   deletion can't reach the server.
+
+## 2026-12-28: Today's sheets take the focus as they open, and give it back
+
+The deep test found that the feeling, practice and supplement sheets opened with focus still on the
+card behind them: vaul (1.1) cancels the dialog's own autofocus, so the focus trap never started,
+Tab reached the page the sheet hides (`aria-modal`), and Enter there could open a second sheet.
+
+- **Opening:** the sheet itself takes the focus (`src/client/today/sheetFocus.ts`), so the trap
+  holds and a screen reader names it. Not its first control: on a practice already done that is
+  "Not done yet", one stray Enter away from unticking it (the dialog pattern starts on the least
+  destructive place). Tab reaches the first control; the sheet shows no ring of its own.
+- **Closing:** focus goes back to what opened it (the tick, the practice's details button or the
+  supplement's). The sheets open from state, not from a Radix trigger, so Radix had nowhere to put
+  it and it fell to the page's body, after every first tick. It goes back only when nothing else
+  took it first: Undo puts it on its tick itself, and after the details' Mark as done the feeling
+  sheet is already open.
+
+`e2e/today.spec.ts` and `e2e/supplements.spec.ts` check all three from the keyboard: the sheet
+focused, Tab and Shift+Tab kept inside, Enter on arrival changing nothing, and the focus back on the
+opener after Escape and after the feeling sheet closes itself.
+
+## 2026-12-28: The app's domain goes through the website's Cloudflare zone
+
+The website moved to Cloudflare Pages in its own account, and the domain's DNS with it, so
+`app.grantrogerswellness.com` is now proxied by that zone before it reaches the app's Pages project.
+Release 1.2.0's production deploy found two effects, and Pages was rolled back both times:
+
+- The zone's Browser Cache TTL (4 hours) replaced the shorter rules of `/sw.js` (`no-cache`) and
+  the images (`max-age=0`); the hashed scripts' year-long rule was untouched. The coach set it to **Respect Existing Headers** (SETUP step 6 lists it with the
+  other zone settings the app needs).
+- Just after an upload, a plain request for `/today` could still get the previous shell while a
+  request with `Cache-Control: no-cache` got the new one. The smoke test's wait asked with `no-store`
+  (which sends that header) and its check without, so the wait saw the new shell three times and the
+  check the old one. Both now ask the same way, as a visitor's browser does (`SHELL_REQUEST` in
+  `scripts/deploy/smoke.ts`), so the deploy waits until visitors get the new app.

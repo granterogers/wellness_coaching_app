@@ -610,3 +610,8 @@ false })` gives a client who hasn't been through it. No test or assertion change
 - `e2e/client-detail.spec.ts` ("in Spanish, with dark mode"): the coach's feed in Spanish now reads
   "Saludo al sol · se sintió con soltura" (it read "· ánimo ligero"): the Spanish feelings no longer
   depend on gender and the feed's line changed to fit them. Same check, the new words.
+
+### 2026-12-28 · the smoke wait asks as a visitor does (DECISIONS 2026-12-28, the app's domain)
+
+- `scripts/deploy/smoke.test.ts`: its import line also names `SHELL_REQUEST`, for the new test that
+  pins the wait and the check to the same request. No existing test changed or removed.
