@@ -717,7 +717,7 @@ function Voice({
         </button>
       )}
       {keptUntil && (
-        <span className="feed-keep">
+        <span className="feed-keep roster-none">
           {t('coach.client.videoKept', {
             date: new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(keptUntil),
           })}

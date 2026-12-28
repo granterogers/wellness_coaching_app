@@ -158,7 +158,7 @@
     "markSeen": "Marcar como visto",
     "watch": "Ver",
     "hideVideo": "Ocultar vídeo",
-    "videoAbout": "Nota en vídeo a las {{time}}, dura {{length}}",
+    "videoAbout": "Nota de vídeo de las {{time}}, de {{length}}",
     "videoGone": "Este vídeo ya no está disponible.",
     "videoKept": "Se guarda hasta el {{date}}"
   },

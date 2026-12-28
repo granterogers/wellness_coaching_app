@@ -214,6 +214,10 @@ test.describe('Video notes @core', () => {
     const preview = sheet.getByRole('group', { name: 'Camera' });
     await expect(preview.getByRole('button', { name: 'Start recording' })).toBeVisible();
     expect(await cameraOpen(page)).toBe(1);
+    // The sheet holds only the camera's steps, its first control focused and in view.
+    await expect(preview.getByRole('button', { name: 'Start recording' })).toBeFocused();
+    await expect(preview.getByRole('button', { name: 'Start recording' })).toBeInViewport();
+    await expect(sheet.getByRole('button', { name: 'Steady' })).toHaveCount(0);
     // Two cameras: the client can turn to the one behind, to show where it hurts.
     await preview.getByRole('button', { name: 'Switch camera' }).click();
     await expect(preview.getByRole('button', { name: 'Start recording' })).toBeVisible();
@@ -252,7 +256,11 @@ test.describe('Video notes @core', () => {
     await expect(preview.getByRole('button', { name: 'Start recording' })).toBeVisible();
     await expect(preview.getByRole('button', { name: 'Switch camera' })).toHaveCount(0);
     await preview.getByRole('button', { name: 'Start recording' }).click();
-    await page.clock.runFor(31_000);
+    const recording = sheet.getByRole('group', { name: 'Recording a video' });
+    await expect(recording.getByRole('button', { name: 'Send', exact: true })).toBeFocused();
+    await page.clock.runFor(29_200);
+    await expect(recording.getByText('1 second left', { exact: true })).toBeVisible();
+    await page.clock.runFor(1_800);
     await expect(sheet.getByRole('status')).toHaveText('Video saved. Your coach will see it soon.');
     await expect.poll(() => sent.rows.length).toBe(1);
     expect(sent.rows[0]).toMatchObject({ duration_sec: 30 });
@@ -272,7 +280,8 @@ test.describe('Video notes @core', () => {
       .getByRole('group', { name: 'Recording a video' })
       .getByRole('button', { name: 'Cancel' })
       .click();
-    await expect(sheet.getByRole('button', { name: 'Record a video' })).toBeVisible();
+    await expect(sheet.getByRole('button', { name: 'Record a video' })).toBeFocused();
+    await expect(sheet.getByRole('button', { name: 'Steady' })).toBeVisible();
     expect(await cameraOpen(page)).toBe(0);
     await page.clock.runFor(2000);
     expect(sent.rows).toEqual([]);

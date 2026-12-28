@@ -60,6 +60,16 @@ export function VideoRecorder({ consent, onUse }: { consent: boolean; onUse: (us
   const sendRef = useRef<() => void>(() => undefined);
   const interruptRef = useRef<() => void>(() => undefined);
   const facing = useRef<Facing>('user');
+  const box = useRef<HTMLDivElement>(null);
+  // Focus follows the step: each step's first control, and back to "Record a video" after it.
+  const lastKind = useRef<State['kind']>('idle');
+  useEffect(() => {
+    const was = lastKind.current;
+    lastKind.current = state.kind;
+    if (was === state.kind) return;
+    // Without a step to go back from (the first render), nothing takes focus.
+    box.current?.querySelector<HTMLElement>('[data-focus]:not(:disabled)')?.focus();
+  }, [state.kind]);
   // Bumped by Cancel and closing, so a camera that answers afterwards is turned off at once.
   const attempt = useRef(0);
   const use: VoiceUse =
@@ -192,9 +202,10 @@ export function VideoRecorder({ consent, onUse }: { consent: boolean; onUse: (us
   switch (state.kind) {
     case 'idle':
       return (
-        <div className="voice">
+        <div className="voice" ref={box}>
           <button
             type="button"
+            data-focus
             className="sheet-more"
             onClick={() => {
               if (!consent) setState({ kind: 'consent' });
@@ -213,21 +224,25 @@ export function VideoRecorder({ consent, onUse }: { consent: boolean; onUse: (us
     case 'consent':
     case 'ask':
       return (
-        <div className="voice" role="group" aria-label={t('video.record')}>
+        <div className="voice" role="group" aria-label={t('video.record')} ref={box}>
           <p className="voice-why">{t('video.why')}</p>
-          <p className="field-hint">{t('video.camera')}</p>
+          <p className="field-hint">
+            {t('video.camera')}
+            {state.kind === 'consent' && <> {t('video.change')}</>}
+          </p>
           <div className="voice-actions">
             {state.kind === 'consent' ? (
               <Button
                 type="button"
                 variant="secondary"
+                data-focus
                 loading={state.saving === true}
                 onClick={() => void agree()}
               >
                 {t('video.agree')}
               </Button>
             ) : (
-              <Button type="button" variant="secondary" onClick={() => void open(facing.current)}>
+              <Button type="button" variant="secondary" data-focus onClick={() => void open(facing.current)}>
                 {t('video.allow')}
               </Button>
             )}
@@ -245,11 +260,11 @@ export function VideoRecorder({ consent, onUse }: { consent: boolean; onUse: (us
     case 'denied':
     case 'unsupported':
       return (
-        <div className="voice">
+        <div className="voice" ref={box}>
           <p className="voice-why" role="status">
             {t(`video.${state.kind}`)}
           </p>
-          <Button type="button" variant="quiet" onClick={cancel}>
+          <Button type="button" variant="quiet" className="voice-close" data-focus onClick={cancel}>
             {t('video.close')}
           </Button>
         </div>
@@ -267,15 +282,25 @@ export function VideoRecorder({ consent, onUse }: { consent: boolean; onUse: (us
           className="voice video-live"
           role="group"
           aria-label={t(live ? 'video.recording' : 'video.preview')}
+          ref={box}
         >
-          <Preview camera={camera} mirrored={camera?.facing === 'user'} live={live} />
+          <Preview
+            camera={camera}
+            mirrored={camera?.facing === 'user'}
+            live={live}
+            onFlip={
+              state.kind === 'preview' && state.cameras > 1
+                ? () => void open(facing.current === 'user' ? 'environment' : 'user')
+                : undefined
+            }
+          />
           {state.kind === 'recording' ? (
             <p className="video-left" role={stopped ? 'status' : undefined}>
               {stopped ? (
                 t('video.interrupted')
               ) : (
                 // Not a live region: a ticking count would talk over the client.
-                <span className="voice-clock">{t('video.left', { count: left })}</span>
+                <span className="video-clock">{t('video.left', { count: left })}</span>
               )}
             </p>
           ) : (
@@ -285,6 +310,7 @@ export function VideoRecorder({ consent, onUse }: { consent: boolean; onUse: (us
             {state.kind === 'recording' || state.kind === 'saving' ? (
               <Button
                 type="button"
+                data-focus
                 disabled={state.kind !== 'recording'}
                 loading={state.kind === 'saving'}
                 onClick={() => void send()}
@@ -292,18 +318,8 @@ export function VideoRecorder({ consent, onUse }: { consent: boolean; onUse: (us
                 {t('video.send')}
               </Button>
             ) : (
-              <Button type="button" disabled={state.kind !== 'preview'} onClick={record}>
+              <Button type="button" data-focus disabled={state.kind !== 'preview'} onClick={record}>
                 {t('video.start')}
-              </Button>
-            )}
-            {state.kind === 'preview' && state.cameras > 1 && (
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => void open(facing.current === 'user' ? 'environment' : 'user')}
-              >
-                <UiGlyph name="flip" />
-                <span>{t('video.flip')}</span>
               </Button>
             )}
             <Button type="button" variant="quiet" disabled={state.kind === 'saving'} onClick={cancel}>
@@ -317,7 +333,19 @@ export function VideoRecorder({ consent, onUse }: { consent: boolean; onUse: (us
 }
 
 /** The camera's live picture (muted: the client hears themselves in the room, not twice). */
-function Preview({ camera, mirrored, live }: { camera: Camera | null; mirrored: boolean; live: boolean }) {
+function Preview({
+  camera,
+  mirrored,
+  live,
+  onFlip,
+}: {
+  camera: Camera | null;
+  mirrored: boolean;
+  live: boolean;
+  /** Switch camera, on the picture's corner, when the device has another one. */
+  onFlip?: (() => void) | undefined;
+}) {
+  const { t } = useTranslation();
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -336,6 +364,11 @@ function Preview({ camera, mirrored, live }: { camera: Camera | null; mirrored: 
         autoPlay
         aria-hidden="true"
       />
+      {onFlip && (
+        <button type="button" className="video-flip" aria-label={t('video.flip')} onClick={onFlip}>
+          <UiGlyph name="flip" />
+        </button>
+      )}
     </div>
   );
 }

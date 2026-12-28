@@ -78,54 +78,57 @@ export function VideoPlayer({
     a.click();
   };
 
+  // The picture goes on its own row under the note's line (`.video-watch`), not inside it.
   return (
-    <span
-      className="voice-player video-player"
-      role="group"
-      aria-label={t('coach.client.videoAbout', { time, length: clock(durationSec) })}
-    >
-      {playable &&
-        (src ? (
-          <button
-            type="button"
-            className="btn btn-quiet voice-button"
-            onClick={() => {
-              setSrc(null);
-            }}
-          >
-            {t('coach.client.hideVideo')}
-          </button>
-        ) : (
+    <>
+      <span
+        className="voice-player video-player"
+        role="group"
+        aria-label={t('coach.client.videoAbout', { time, length: clock(durationSec) })}
+      >
+        {playable &&
+          (src ? (
+            <button
+              type="button"
+              className="btn btn-quiet voice-button"
+              onClick={() => {
+                setSrc(null);
+              }}
+            >
+              {t('coach.client.hideVideo')}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-quiet voice-button"
+              disabled={loading}
+              onClick={() => void watch()}
+            >
+              {t('coach.client.watch')}
+            </button>
+          ))}
+        <span className="roster-data">{clock(durationSec)}</span>
+        <span role="status" className="feed-error">
+          {note === 'not-yet' && t('coach.client.notYet')}
+          {note === 'gone' && t('coach.client.videoGone')}
+          {note === 'cant-play' && t('coach.client.cantPlay')}
+        </span>
+        {offerDownload && (
           <button
             type="button"
             className="btn btn-quiet voice-button"
             disabled={loading}
-            onClick={() => void watch()}
+            onClick={() => void download()}
           >
-            {t('coach.client.watch')}
+            {t('coach.client.download')}
           </button>
-        ))}
-      <span className="roster-data">{clock(durationSec)}</span>
-      <span role="status" className="feed-error">
-        {note === 'not-yet' && t('coach.client.notYet')}
-        {note === 'gone' && t('coach.client.videoGone')}
-        {note === 'cant-play' && t('coach.client.cantPlay')}
+        )}
+        {failed !== 'none' && !loading && (
+          <span role="alert" className="feed-error">
+            {failed === 'play' ? t('coach.client.playFailed') : t('coach.client.downloadFailed')}
+          </span>
+        )}
       </span>
-      {offerDownload && (
-        <button
-          type="button"
-          className="btn btn-quiet voice-button"
-          disabled={loading}
-          onClick={() => void download()}
-        >
-          {t('coach.client.download')}
-        </button>
-      )}
-      {failed !== 'none' && !loading && (
-        <span role="alert" className="feed-error">
-          {failed === 'play' ? t('coach.client.playFailed') : t('coach.client.downloadFailed')}
-        </span>
-      )}
       {src && note !== 'cant-play' && (
         // eslint-disable-next-line jsx-a11y/media-has-caption -- a client's own short recording: there are no captions to give
         <video
@@ -148,6 +151,6 @@ export function VideoPlayer({
           }}
         />
       )}
-    </span>
+    </>
   );
 }

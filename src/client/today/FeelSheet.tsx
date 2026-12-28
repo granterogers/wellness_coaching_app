@@ -185,8 +185,11 @@ function FeelBody({
     <div className="sheet-inner" ref={watch}>
       <div className="sheet-handle" aria-hidden="true" />
       <Drawer.Title className="font-display text-prompt">{t('today.feelTitle')}</Drawer.Title>
-      <Drawer.Description className="sheet-body">{t('today.feelBody')}</Drawer.Description>
-      <div className="moods">
+      {/* With the camera's steps open the sheet holds only them, so the picture and its buttons fit. */}
+      <Drawer.Description className={videoUse === 'none' ? 'sheet-body' : 'sr-only'}>
+        {t('today.feelBody')}
+      </Drawer.Description>
+      <div className="moods" hidden={videoUse !== 'none'}>
         {MOODS.map((mood) => (
           <button
             key={mood}
@@ -237,16 +240,18 @@ function FeelBody({
           </Button>
         </form>
       ) : (
-        <button
-          type="button"
-          className="sheet-more"
-          onClick={() => {
-            setNoteOpen(true);
-          }}
-        >
-          <UiGlyph name="chevron" />
-          <span>{t('today.addNote')}</span>
-        </button>
+        videoUse === 'none' && (
+          <button
+            type="button"
+            className="sheet-more"
+            onClick={() => {
+              setNoteOpen(true);
+            }}
+          >
+            <UiGlyph name="chevron" />
+            <span>{t('today.addNote')}</span>
+          </button>
+        )
       )}
       {voice && videoUse === 'none' && <VoiceRecorder onUse={onVoiceUse} />}
       {video && voiceRecorderUse === 'none' && <VideoRecorder consent={videoConsent} onUse={onVideoUse} />}
