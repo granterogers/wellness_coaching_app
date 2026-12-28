@@ -496,9 +496,7 @@ test.describe('Voice notes @core', () => {
     expect(sent.feedback[0]).toMatchObject({ mood: 4, note: null, spoken: true });
   });
 
-  test('a voice note only kept on the device (its file not yet taken) is not yet the feeling’s note', async ({
-    page,
-  }) => {
+  test('a voice note kept on the device to go up later is already the feeling’s note', async ({ page }) => {
     await standInMic(page);
     const { sent } = await routeVoice(page, { upload: 'offline' });
     await page.addInitScript(() => {
@@ -517,9 +515,30 @@ test.describe('Voice notes @core', () => {
         return sent.feedback.length;
       })
       .toBe(1);
+    // Nothing waited on its file (DECISIONS 2026-12-28): the database keeps the flag only with consent.
     expect(sent.uploads).toEqual([]);
-    expect(sent.feedback[0]).toMatchObject({ mood: 4, note: null });
-    expect(sent.feedback[0]).not.toHaveProperty('spoken');
+    expect(sent.feedback[0]).toMatchObject({ mood: 4, note: null, spoken: true });
+  });
+
+  test('a mood picked during a recording stays pressed once the note has gone, until it is saved', async ({
+    page,
+  }) => {
+    await standInMic(page);
+    const { sent } = await routeVoice(page);
+    await page.addInitScript(() => {
+      localStorage.setItem('grw-mic-asked', '1');
+    });
+    const sheet = await openSheet(page);
+    await sheet.getByRole('button', { name: 'Record a voice note' }).click();
+    await expect(sheet.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
+    await page.clock.runFor(2000);
+    const steady = sheet.getByRole('button', { name: 'Steady' });
+    await steady.click();
+    await sheet.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(sheet.getByRole('status')).toHaveText('Voice note saved. Your coach will hear it soon.');
+    await expect(steady).toHaveAttribute('aria-pressed', 'true');
+    await expect(sheet.getByRole('button', { name: 'Light' })).toHaveAttribute('aria-pressed', 'false');
+    expect(sent.feedback).toEqual([]);
   });
 
   test('a feeling with no recording says nothing of one', async ({ page }) => {

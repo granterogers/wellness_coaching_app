@@ -15,7 +15,6 @@ vi.mock('./supabase', () => ({
 import type { VoiceNote } from './voiceOutbox';
 
 const {
-  keepAndSend,
   saveVoiceNote,
   sendVoiceNote,
   sendVoiceNotes,
@@ -638,69 +637,5 @@ describe('video notes (DECISIONS 2026-12-28)', () => {
       'failed',
     );
     expect(sendNow).not.toHaveBeenCalled();
-  });
-});
-
-describe('keepAndSend: a recording sent from the feeling sheet (DECISIONS 2026-12-28)', () => {
-  const recorded = (durationSec = 4) => ({
-    blob: new Blob([new Uint8Array([9, 9])], { type: 'audio/mp4' }),
-    mimeType: 'audio/mp4',
-    durationSec,
-  });
-
-  it('waits for the first try, and says so once the server has taken the note', async () => {
-    const { sb, uploads } = fakeClient(() => ({ status: 201 }));
-    const landed = vi.fn();
-    expect(await keepAndSend(recorded(), landed, () => sendVoiceNotes(sb))).toBe('saved');
-    expect(uploads).toHaveLength(1);
-    expect(landed).toHaveBeenCalledOnce();
-    expect(await waitingVoiceNotes()).toEqual([]);
-  });
-
-  it('a note the server refuses (consent withdrawn, the daily cap) never says so', async () => {
-    const { sb } = fakeClient(() => ({ status: 400, error: { code: '23514' } }));
-    const landed = vi.fn();
-    expect(await keepAndSend(recorded(), landed, () => sendVoiceNotes(sb))).toBe('saved');
-    expect(landed).not.toHaveBeenCalled();
-    expect(await waitingVoiceNotes()).toEqual([]);
-  });
-
-  it('a file refused for good never says so either, though its row went in', async () => {
-    const { sb } = fakeClient(
-      () => ({ status: 201 }),
-      () => ({ error: { statusCode: '413' } }),
-    );
-    const landed = vi.fn();
-    expect(await keepAndSend(recorded(), landed, () => sendVoiceNotes(sb))).toBe('saved');
-    expect(landed).not.toHaveBeenCalled();
-  });
-
-  it('kept on the device only (offline), it says nothing until a later try lands it', async () => {
-    const offline = fakeClient(() => ({ status: 0, error: {} }));
-    const landed = vi.fn();
-    expect(await keepAndSend(recorded(), landed, () => sendVoiceNotes(offline.sb))).toBe('saved');
-    expect(landed).not.toHaveBeenCalled();
-    expect(await waitingVoiceNotes()).toHaveLength(1);
-    const online = fakeClient(() => ({ status: 201 }));
-    expect(await sendVoiceNotes(online.sb)).toBe('done');
-    expect(landed).toHaveBeenCalledOnce();
-    expect(await sendVoiceNotes(online.sb)).toBe('done');
-    expect(landed).toHaveBeenCalledOnce();
-  });
-
-  it('a first try that never answers is waited for only so long', async () => {
-    const landed = vi.fn();
-    const never = () => new Promise<never>(() => undefined);
-    expect(await keepAndSend(recorded(), landed, never, 5)).toBe('saved');
-    expect(landed).not.toHaveBeenCalled();
-  });
-
-  it('nothing captured is not kept, sent or said', async () => {
-    const send = vi.fn(() => Promise.resolve('done'));
-    const landed = vi.fn();
-    const empty = { blob: new Blob([], { type: 'audio/mp4' }), mimeType: 'audio/mp4', durationSec: 4 };
-    expect(await keepAndSend(empty, landed, send)).toBe('empty');
-    expect(send).not.toHaveBeenCalled();
-    expect(landed).not.toHaveBeenCalled();
   });
 });

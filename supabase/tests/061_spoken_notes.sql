@@ -1,10 +1,10 @@
 -- A voice or video note earns a note's points (DECISIONS 2026-12-28): feedback.spoken, written by
--- the client on their own feeling (only while they may send a recording), and progress_days counting
+-- the client on their own feeling (kept only while they may send a recording), and progress_days counting
 -- it as that tick's note, for every reader who may read the feeling, whatever became of the
 -- recording. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(32);
+select plan(40);
 
 -- Coach C coaches A and B (health data agreed; A also voice notes). Coach D coaches nobody here.
 insert into auth.users (id, email) values
@@ -135,29 +135,50 @@ reset role;
 select is((select spoken from public.feedback where id = 610101), true, 'so A''s feeling still says a recording went with it');
 
 -- ---------------------------------------------------------------------------------------------
--- Only a client who could send a recording says one went with a feeling (rls-auditor, PR #170)
+-- Only a client who could send a recording says one went with a feeling (rls-auditor, PR #170):
+-- from anyone else the feeling is kept and spoken isn't, never a refusal
 select pg_temp.login('00000000-0000-4000-8000-0000000061a2');
-select throws_ok($$insert into public.feedback (completion_id, client_id, mood, note, spoken, client_generated_id)
-                   values (610006, '00000000-0000-4000-8000-0000000061a2', 4, null, true, gen_random_uuid())$$,
-  '23514', 'no voice or video note could go with that feeling',
-  'B, with no consent to voice or video notes, can''t save a feeling saying a recording went with it');
-select lives_ok($$insert into public.feedback (completion_id, client_id, mood, note, client_generated_id)
-                  values (610006, '00000000-0000-4000-8000-0000000061a2', 4, null, gen_random_uuid())$$,
-  'the same feeling without it saves (only spoken was refused)');
-select throws_ok($$update public.feedback set spoken = true where completion_id = 610006$$,
-  '23514', 'no voice or video note could go with that feeling', 'nor say so of it afterwards');
+select lives_ok($$insert into public.feedback (completion_id, client_id, mood, note, spoken, client_generated_id)
+                  values (610006, '00000000-0000-4000-8000-0000000061a2', 4, null, true, gen_random_uuid())$$,
+  'B, with no consent to voice or video notes, still saves a feeling that says a recording went with it');
+select is((select mood::text || '/' || spoken::text from public.feedback where completion_id = 610006), '4/false',
+  'with its mood, but saying none did: the feeling is kept, the note unearned');
+select is(pg_temp.set_spoken((select id from public.feedback where completion_id = 610006), true), 1,
+  'saying so afterwards reaches B''s feeling (nothing is refused)');
+select is((select spoken from public.feedback where completion_id = 610006), false, 'but leaves it as it was');
+reset role;
+-- B agrees to video notes only: either kind of recording will do.
+insert into public.consents (user_id, kind, granted, policy_version) values
+  ('00000000-0000-4000-8000-0000000061a2', 'video_notes', true, '2026-12');
+select pg_temp.login('00000000-0000-4000-8000-0000000061a2');
+select is(pg_temp.set_spoken((select id from public.feedback where completion_id = 610006), true), 1,
+  'with consent to video notes alone, B says a recording went with the feeling');
+select is((select spoken from public.feedback where completion_id = 610006), true, 'and it is kept');
 reset role;
 -- A withdraws consent to voice notes (and never agreed to video notes).
 insert into public.consents (user_id, kind, granted, policy_version) values
   ('00000000-0000-4000-8000-0000000061a1', 'voice_notes', false, '2026-12');
 select pg_temp.login('00000000-0000-4000-8000-0000000061a1');
-select throws_ok($$update public.feedback set spoken = true where id = 610105$$,
-  '23514', 'no voice or video note could go with that feeling',
-  'after withdrawing consent to voice notes, A can''t say a recording went with a feeling');
+select is(pg_temp.set_spoken(610105, true), 1, 'after withdrawing consent to voice notes, A still reaches a feeling');
+select is((select spoken from public.feedback where id = 610105), false, 'but can''t say a recording went with it');
 select lives_ok($$update public.feedback set mood = 5 where id = 610101$$,
   'a feeling that already says so still takes a new mood: what it earned stays');
 reset role;
 select is((select spoken from public.feedback where id = 610101), true, 'and keeps spoken');
+-- A recording that landed while consent held, its feeling arriving after the withdrawal (rls-auditor).
+insert into public.completions (id, client_id, programme_item_id, scheduled_for, tz, status, completed_at, client_generated_id)
+overriding system value values
+  (610008, '00000000-0000-4000-8000-0000000061a1', '00000000-0000-4000-8000-0000000061d1', '2026-11-08', 'Europe/London', 'done', '2026-11-08 08:00Z', gen_random_uuid());
+select pg_temp.login('00000000-0000-4000-8000-0000000061a1');
+select lives_ok($$insert into public.feedback (completion_id, client_id, mood, spoken, client_generated_id)
+                  values (610008, '00000000-0000-4000-8000-0000000061a1', 4, true, gen_random_uuid())$$,
+  'a feeling whose recording landed, sent after a withdrawal, still saves');
+select throws_ok($$insert into public.feedback (completion_id, client_id, mood, spoken, client_generated_id)
+                   values (610001, '00000000-0000-4000-8000-0000000061a1', 5, true, gen_random_uuid())$$,
+  '23505', null, 'a replay of a spoken feeling already stored is a duplicate (the app then updates), not a refusal');
+reset role;
+select is((select mood::text || '/' || spoken::text from public.feedback where completion_id = 610008), '4/false',
+  'its mood is kept and it earns no note');
 -- Decided (DECISIONS 2026-12-28): the coach knew a recording was sent when it was sent; the
 -- feeling keeps saying so after the recording itself is withdrawn, revealing nothing of it.
 select pg_temp.login('00000000-0000-4000-8000-0000000061c0', 'aal2');
@@ -199,6 +220,19 @@ reset role;
 insert into public.consents (user_id, kind, granted, policy_version) values
   ('00000000-0000-4000-8000-0000000061a1', 'health_data', true, '2026-12'),
   ('00000000-0000-4000-8000-0000000061a1', 'voice_notes', true, '2026-12');
+-- With logging closed (health data withdrawn again), a spoken feeling is refused as any other is.
+insert into public.completions (id, client_id, programme_item_id, scheduled_for, tz, status, completed_at, client_generated_id)
+overriding system value values
+  (610009, '00000000-0000-4000-8000-0000000061a1', '00000000-0000-4000-8000-0000000061d1', '2026-11-09', 'Europe/London', 'done', '2026-11-09 08:00Z', gen_random_uuid());
+insert into public.consents (user_id, kind, granted, policy_version) values
+  ('00000000-0000-4000-8000-0000000061a1', 'health_data', false, '2026-12');
+select pg_temp.login('00000000-0000-4000-8000-0000000061a1');
+select throws_ok($$insert into public.feedback (completion_id, client_id, mood, spoken, client_generated_id)
+                   values (610009, '00000000-0000-4000-8000-0000000061a1', 2, true, gen_random_uuid())$$,
+  '42501', null, 'with logging closed, a spoken feeling is refused as logging closed, like any other');
+reset role;
+insert into public.consents (user_id, kind, granted, policy_version) values
+  ('00000000-0000-4000-8000-0000000061a1', 'health_data', true, '2026-12');
 select pg_temp.login('00000000-0000-4000-8000-0000000061a1');
 select is(pg_temp.set_spoken(610105, false), 1, 'while coaching is open, A reaches their feeling');
 reset role;

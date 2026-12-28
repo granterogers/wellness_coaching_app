@@ -619,7 +619,7 @@ false })` gives a client who hasn't been through it. No test or assertion change
   35). The rest of the oracle and every assertion are as they were. Adding the column shifts which
   writable column the seeded random update rounds pick, as any new column does.
 - New tests appended to `src/shared/queue.test.ts`, `src/shared/week.test.ts`,
-  `src/shared/orbit.test.ts`, `src/adapters/sync.test.ts`, `src/adapters/voiceOutbox.test.ts`,
+  `src/shared/orbit.test.ts`, `src/adapters/sync.test.ts`,
   `src/ui/Orbit.test.tsx`, `src/ui/PracticeCard.test.tsx`, `e2e/points.spec.ts`,
   `e2e/today.spec.ts`, `e2e/voice.spec.ts` and `e2e/video.spec.ts`; new files
   `src/client/orbitLabel.test.ts` and `supabase/tests/061_spoken_notes.sql` (and

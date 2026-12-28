@@ -3,11 +3,15 @@
 --
 -- spoken earns a note's points, so it must mean what it says: a voice or video note the client could
 -- send, with its consent, as they set it. The app sets it only once the server has taken the
--- recording; the database refuses it from a client who couldn't have sent one (no consent to voice
--- or video notes, or logging closed). Only setting it is checked: a feeling already spoken keeps it
--- when its mood or note changes after a withdrawal, as the points it earned stay
--- (DECISIONS 2026-12-17). The calling role decides, as for the tick: server code (service_role,
--- postgres) has no auth.uid() and sets nothing here. The rest of the guard is as in
+-- recording. From a signed-in client who couldn't have sent one (no consent to voice or video notes,
+-- or logging closed), the database doesn't keep it: an insert saves the feeling with spoken false,
+-- an update leaves spoken as it was. It never refuses the feeling for it, so the mood and the written
+-- note survive (a refusal would make the device drop the whole feeling), a replay of a stored feeling
+-- still meets the unique index first (23505, and the device then updates), and a feeling written
+-- with logging closed is still refused by the insert policy as logging closed (42501). The point
+-- stays unearned. A feeling already spoken keeps it whatever else changes, as the points it earned
+-- stay (DECISIONS 2026-12-17). The calling role decides, as for the tick: server code (service_role,
+-- postgres) has no auth.uid() and is left alone. The rest of the guard is as in
 -- 20261218000000_logging.sql, its message now naming spoken among what may change.
 create or replace function app.feedback_guard() returns trigger
 language plpgsql
@@ -21,7 +25,7 @@ begin
     end if;
     if current_user = 'authenticated' and new.spoken and not old.spoken
        and not (app.i_can_send_note('audio/mp4') or app.i_can_send_note('video/mp4')) then
-      raise exception 'no voice or video note could go with that feeling' using errcode = '23514';
+      new.spoken := old.spoken;
     end if;
     return new;
   end if;
@@ -34,7 +38,7 @@ begin
   end if;
   if current_user = 'authenticated' and new.spoken
      and not (app.i_can_send_note('audio/mp4') or app.i_can_send_note('video/mp4')) then
-    raise exception 'no voice or video note could go with that feeling' using errcode = '23514';
+    new.spoken := false;
   end if;
   return new;
 end

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RecordingError, startRecording, type Recorder } from '@/adapters/recording';
-import { keepAndSend } from '@/adapters/voiceOutbox';
+import { saveVoiceNote } from '@/adapters/voiceOutbox';
 import { clockOf, voiceSeconds } from '@/shared/voice';
 import { Button } from '@/ui/Button';
 import { UiGlyph } from '@/ui/Glyph';
@@ -36,19 +36,10 @@ export function VoiceRecorder({
   onSent,
 }: {
   onUse: (use: VoiceUse) => void;
-  /** The server took a note sent from here (it then counts as the feeling's note, for its points). */
+  /** A note was kept on the device to go to Grant (its points go with the feeling). */
   onSent?: () => void;
 }) {
   const { t } = useTranslation();
-  // The latest onSent, until this recorder goes: a note the server takes after the sheet has closed
-  // goes with no feeling.
-  const onSentRef = useRef(onSent);
-  useEffect(() => {
-    onSentRef.current = onSent;
-    return () => {
-      onSentRef.current = undefined;
-    };
-  }, [onSent]);
   const [state, setState] = useState<State>({ kind: 'idle' });
   const [elapsed, setElapsed] = useState(0);
   const recorderRef = useRef<Recorder | null>(null);
@@ -129,16 +120,13 @@ export function VoiceRecorder({
       const durationSec = voiceSeconds(recorded.elapsedMs);
       if (durationSec === null) message = 'short';
       else {
-        // Waits for the first try at sending: the server taking it is what lets the feeling say so.
-        const saved = await keepAndSend(
-          { blob: recorded.blob, mimeType: recorded.mimeType, durationSec },
-          () => onSentRef.current?.(),
-        );
+        const saved = await saveVoiceNote({ blob: recorded.blob, mimeType: recorded.mimeType, durationSec });
         message = saved === 'saved' ? 'sent' : saved === 'failed' ? 'saveFailed' : saved;
       }
     } catch {
       message = 'saveFailed';
     }
+    if (message === 'sent') onSent?.();
     setState({ kind: 'idle', message });
   };
   useEffect(() => {

@@ -176,6 +176,14 @@ function Matrix() {
           <OrbitDay day={p(true, true, true)} label={t('ui.orbitDay', { done: 3, count: 3 })} />
           <OrbitDay day={{ practices: [], rest: true }} label={t('ui.restDay')} />
         </div>
+        {/* Week's grid marks a practice's day in the same shapes: lit, half lit, open, to come, rest. */}
+        <div className="flex flex-wrap items-center gap-4">
+          {(['done', 'partial', 'open', 'ahead', 'rest'] as const).map((cell) => (
+            <span key={cell} className="week-mark" data-cell={cell}>
+              <span className="sr-only">{t(`week.cell.${cell}`)}</span>
+            </span>
+          ))}
+        </div>
         <OrbitWeek days={WEEK} todayIndex={3} label={orbitLabel(t, 'week', 6, 1, 10)} />
       </Section>
 
@@ -264,6 +272,15 @@ function Matrix() {
           tickLabel={t('today.tick', { title: t('practice.yoga') })}
           detail={t('ui.minutes', { count: 20 })}
           done
+        />
+        {/* Partly done: its point half lit, as on the orbit, and its line says it in words. */}
+        <PracticeCard
+          type="breathwork"
+          title={t('practice.breathwork')}
+          tickLabel={t('today.tick', { title: t('practice.breathwork') })}
+          detail={`${t('ui.minutes', { count: 5 })} · ${t('today.partly')}`}
+          done
+          partial
         />
         <PracticeCard
           type="mantra"

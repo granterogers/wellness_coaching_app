@@ -2423,13 +2423,17 @@ away.
   words, `spoken`, or (as before) a voice note naming it. It belongs to the feeling, so the
   recording's fate never changes it, and the app only ever sends `true`. Like a written note, it needs
   a feeling: a recording sent with no feeling picked still goes to the coach, without points.
-- **`spoken` means a recording really went.** The app sets it only once the server has taken the
-  recording (its row and its file), never for one only kept on the device: sending it waits for the
-  first try (at most 10 s, the sheet held open meanwhile), and one that lands later, while the sheet
-  is still open, counts then. A recording kept offline, or refused (consent withdrawn, the daily
-  cap), leaves the feeling without it. The database refuses to set it for a client who couldn't have
-  sent one, without consent to voice or video notes or with logging closed (`feedback_guard`,
-  migration `20270123150000_spoken_guard.sql`); a feeling that already says so keeps it.
+- **`spoken` is set as soon as the recording is kept.** The app sets it when a voice or video note
+  sent from the sheet is saved on the device to go up, so nothing waits on the network (an earlier
+  version held the sheet up to 10 s for the upload, against "nothing waits on the network to react",
+  and lost a recording that landed later). The database keeps it only from a client who could send
+  one: from anyone else, without consent to voice or video notes or with logging closed,
+  `feedback_guard` (migration `20270123150000_spoken_guard.sql`) saves the feeling with spoken false,
+  or leaves it as it was on an update, and never refuses the feeling for it, so its mood and words
+  survive, a replay still meets the unique index (and the device then updates), and logging closed is
+  still refused as logging closed. A feeling that already says so keeps it. Accepted edge: a
+  recording the server later refuses for its daily cap (20 voice notes, or 3 videos a day and 10 in
+  30 days) leaves a feeling marked spoken with no recording behind it, and its note's points.
 - **The coach keeps seeing it** (decided): a feeling the coach may read still says a recording went
   with it after the client withdraws consent to voice or video notes and the recording is purged. The
   coach knew a recording was sent when it was sent, and the flag reveals nothing of the recording.
