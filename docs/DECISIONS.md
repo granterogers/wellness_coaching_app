@@ -2514,9 +2514,10 @@ little to the first download. Both languages' strings were in it; each device ne
   strings land. `<html lang>` says Spanish from the first frame, and follows the screen from then on.
 - If the strings can't load (offline on a first visit), the app stays in English and says so, and
   tries again when the device is back online, or in 30 s if it already says it is (one wait per
-  language). The app runs that load itself: i18next never reads a language twice. Chromium and
-  WebKit both fetch a failed chunk again (checked 2026-12-28); an e2e test fails it once, then
-  sees Spanish arrive.
+  language). The app runs that load itself: i18next never reads a language twice. Whether that
+  works within the page depends on the browser: the local Chromium and WebKit fetched a failed
+  chunk again, CI's Chromium kept the failure for the life of the page (2026-12-28). The next
+  open always gets Spanish (e2e: fail once, reload); the retry itself is unit-tested.
 - A switch in Me or the style guide (`switchLanguage`) changes language only once its strings are
   in, so nothing shows half translated, and only if it is still the one last chosen: Español then
   English before Spanish lands ends in English.

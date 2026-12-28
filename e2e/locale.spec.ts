@@ -44,8 +44,7 @@ test.describe('the Spanish strings @core', () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   });
 
-  test('if they fail once, the app turns Spanish when it tries again', async ({ page }) => {
-    await page.clock.install();
+  test('if they fail once, the next open is in Spanish', async ({ page }) => {
     let failing = true;
     await page.route(SPANISH_CHUNK, (route) =>
       failing ? route.abort('internetdisconnected') : route.continue(),
@@ -55,11 +54,10 @@ test.describe('the Spanish strings @core', () => {
     });
     await page.goto('/join');
     await expect(page.getByRole('heading', { level: 1, name: ENGLISH })).toBeVisible();
+    // Within the page the app tries again (online, or in 30 s), where the browser fetches a failed
+    // module again; some keep the failure for the life of the page. The next open always works.
     failing = false;
-    // The app tries again when the device comes back online, or in 30 s if it already says it is
-    // (a headless browser may say either), so give it both.
-    await page.evaluate(() => window.dispatchEvent(new Event('online')));
-    await page.clock.runFor(31_000);
+    await page.reload();
     await expect(page.getByRole('heading', { level: 1, name: SPANISH })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang', 'es');
   });
