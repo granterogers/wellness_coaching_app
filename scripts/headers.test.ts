@@ -5,6 +5,7 @@ import {
   headersHash,
   parseHeadersFile,
   supabaseOrigins,
+  themeBootSource,
 } from './headers';
 
 const PROD = 'https://abcdefghijklmnop.supabase.co';
@@ -23,7 +24,9 @@ describe('the Pages headers', () => {
 
   it('keeps scripts to the app, and allows inline style elements only', () => {
     const directives = contentSecurityPolicy({ supabaseUrl: PROD }).split('; ');
-    expect(directives).toContain("script-src 'self'");
+    // The app's files, and the saved-theme script inlined into the shell, by its hash only.
+    expect(directives).toContain(`script-src 'self' ${themeBootSource()}`);
+    expect(themeBootSource()).toMatch(/^'sha256-[A-Za-z0-9+/]{43}='$/);
     expect(directives).toContain("style-src-attr 'none'");
     expect(directives.filter((d) => d.includes('unsafe'))).toEqual(["style-src-elem 'self' 'unsafe-inline'"]);
     expect(directives).toContain("frame-ancestors 'none'");

@@ -1,0 +1,2 @@
+# The saved-theme script is allowed by the hash of its exact text (scripts/headers.ts): keep it LF.
+src/app/theme-boot.js text eol=lf

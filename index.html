@@ -32,8 +32,8 @@
     <link rel="preload" href="/brand/logo.svg" as="image" type="image/svg+xml" crossorigin />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Grant Rogers Wellness</title>
-    <!-- The saved theme, before the first paint (the launch screen is drawn in it). -->
-    <script src="/theme.js"></script>
+    <!-- The saved theme is set before the first paint by src/app/theme-boot.js, inlined here at build
+         (vite.config.ts) and allowed by its hash in the CSP (scripts/headers.ts). -->
   </head>
   <body>
     <!-- The launch screen (src/app/launch.ts): painted before any script, gone once the first screen

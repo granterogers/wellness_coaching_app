@@ -593,3 +593,10 @@ false })` gives a client who hasn't been through it. No test or assertion change
   its source together (`.launch-words`), so a screen reader hears the source too; the assertion names
   that element where it named `.launch-quote`, and the shared fixture now has the same markup as
   `index.html` (the finding and its source inside `.launch-words`). Same check, one element wider.
+
+### 2026-12-28 · the saved theme inlined (DECISIONS 2026-12-28, first paint)
+
+- `scripts/headers.test.ts`: the CSP's `script-src` now names, besides `'self'`, the hash of the one
+  inline script (the saved theme, set before the first paint), so the exact directive it expects
+  carries that hash, and a new line checks the hash's shape. Inline scripts are still refused otherwise
+  (`e2e/headers.spec.ts`, unchanged). Nothing removed.

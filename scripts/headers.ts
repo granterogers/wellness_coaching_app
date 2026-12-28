@@ -3,10 +3,11 @@
  * the Content Security Policy names the build's own Supabase origin (staging and production differ;
  * a `*.supabase.co` wildcard would let injected code send data to any Supabase project).
  *
- * - Scripts, stylesheets, fonts, workers and the manifest come from the app's own origin only: the
- *   build has no inline script or style. Two libraries add inline <style> elements at run time, so
- *   those are allowed; style attributes and inline scripts are refused (e2e/headers.spec.ts runs
- *   the app under the real policy).
+ * - Scripts, stylesheets, fonts, workers and the manifest come from the app's own origin, plus one
+ *   inline script allowed by its SHA-256: the saved theme, set before the first paint
+ *   (src/app/theme-boot.js, inlined by vite.config.ts). No other inline script runs. Two libraries
+ *   add inline <style> elements at run time, so those are allowed; style attributes are refused
+ *   (e2e/headers.spec.ts runs the app under the real policy).
  * - Network: the app's origin and its Supabase project (REST, Auth, Storage, Functions over HTTPS;
  *   Realtime over WSS). Voice notes play from Supabase's signed URLs.
  * - Images: the app and `data:` (the coach's sign-in QR code). Media: the app and Supabase. Nothing
@@ -22,6 +23,9 @@
  */
 
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export interface HeaderOptions {
   /** VITE_SUPABASE_URL of the build. */
@@ -38,11 +42,24 @@ export function supabaseOrigins(supabaseUrl: string): { http: string; ws: string
   return { http: url.origin, ws: `${url.protocol === 'https:' ? 'wss:' : 'ws:'}//${url.host}` };
 }
 
+/** The script that sets the saved theme before the first paint, inlined into index.html at build. */
+export const themeBoot = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), '../src/app/theme-boot.js'),
+  'utf8',
+);
+
+/** The CSP source that allows exactly that inline script, and no other. */
+export function themeBootSource(): string {
+  return `'sha256-${createHash('sha256').update(themeBoot).digest('base64')}'`;
+}
+
 export function contentSecurityPolicy({ supabaseUrl }: HeaderOptions): string {
   const { http, ws } = supabaseOrigins(supabaseUrl);
   const directives = [
     "default-src 'self'",
-    "script-src 'self'",
+    // The app's own files, and one inline script by its hash: the saved theme, set before the first
+    // paint without a request for it to wait on (a render-blocking file cost Lighthouse ~0.1 s).
+    `script-src 'self' ${themeBootSource()}`,
     "style-src 'self'",
     // Two libraries add a <style> element at run time: vaul (the sheets' slide, a fixed stylesheet) and
     // the dialogs' scroll lock (react-remove-scroll-bar, whose padding is measured, so no hash can
