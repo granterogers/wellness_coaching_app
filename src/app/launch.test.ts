@@ -185,11 +185,12 @@ describe('a finding and its source', () => {
     vi.useRealTimers();
   });
 
-  it('shows the source beneath, and a stop inside a number doesn’t break a sentence', () => {
+  it('shows the finding whole, and its source beneath', () => {
     expectQuote();
-    showQuote('A nap helped for up to 2.5 hours. Then it wore off.', 'Brooks & Lack, Sleep, 2006');
-    const sentences = [...document.querySelectorAll('.launch-sentence')].map((s) => s.textContent);
-    expect(sentences).toEqual(['A nap helped for up to 2.5 hours.', 'Then it wore off.']);
-    expect(document.querySelector('.launch-source')?.textContent).toBe('Brooks & Lack, Sleep, 2006');
+    showQuote('A nap helped for up to 2.5 hours.', 'Brooks & Lack, 2006');
+    const line = document.querySelector('.launch-quote-text');
+    expect(line?.textContent).toBe('A nap helped for up to 2.5 hours.');
+    expect(line?.children).toHaveLength(0);
+    expect(document.querySelector('.launch-source')?.textContent).toBe('Brooks & Lack, 2006');
   });
 });

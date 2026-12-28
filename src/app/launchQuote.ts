@@ -48,14 +48,8 @@ export function showQuote(text: string, source?: string): boolean {
     if (KEYS.has(e.key)) e.preventDefault();
     end();
   };
-  // A sentence to a span, so balanced lines break between sentences (a stop inside "2.5" isn't one).
-  const sentences = text.split(/(?<=[.!?])\s+/).flatMap((part, i) => {
-    const span = document.createElement('span');
-    span.className = 'launch-sentence';
-    span.textContent = part;
-    return i === 0 ? [span] : [' ', span];
-  });
-  line.replaceChildren(...sentences);
+  // One sentence each (quotes.test.ts), set whole: balanced wrapping does the rest.
+  line.textContent = text;
   // The finding's source, on its own line beneath it.
   const cite = el.querySelector('.launch-source');
   if (cite && source) cite.textContent = source;

@@ -14,10 +14,15 @@ describe('quotes', () => {
         expect(text.length).toBeGreaterThan(0);
         // A finding with its numbers, at the prompt size: four lines at most on the smallest phone.
         expect(text.length).toBeLessThanOrEqual(q.en === text ? 110 : 125);
+        // One sentence, set whole: nothing that reads as a full stop before another sentence.
         expect(text).toMatch(/[.!?]$/);
+        expect(text).not.toMatch(/[.!?]\s+\p{Lu}/u);
+        // A number keeps to what it counts: "5 minutes" never breaks between the two.
+        expect(text).not.toMatch(/\d (?=\p{L})/u);
       }
       // Every finding names its paper, and the paper is a DOI that can be checked.
-      expect(q.source).toMatch(/^\S.*, (19|20)\d\d$/);
+      // Authors and year, read by a client at a glance; the paper is the link.
+      expect(q.source).toMatch(/^\S[^,]*, (19|20)\d\d$/);
       expect(q.url).toMatch(/^https:\/\/doi\.org\/10\.\d{4,}\//);
     }
     expect(new Set(QUOTES.map((q) => q.url)).size).toBe(QUOTES.length);

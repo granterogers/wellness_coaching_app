@@ -2366,7 +2366,11 @@ know that two minutes of breathing is shown to…"), nothing flowery.
 - Encouraging findings only: what a practice was found to help. Findings about risk of death or about
   what goes wrong without a habit were left out (a daily line shouldn't weigh on anyone), as were
   findings since contradicted, single small studies, supplements and medical treatments.
-- The source (authors, journal, year) sits beneath the line at the caption size, so a client can look
-  it up. The line moves to the prompt size, and stays 8 s rather than 5.5 s, so a finding and its
-  source can be read unhurried; a tap or key still ends it at once.
+- The source (first author and year) sits beneath the line at the caption size, rising once the finding
+  is nearly in place; the journal and the paper's link are in the code and the approval list. The line
+  moves to the prompt size, one sentence set whole, numbers kept with what they count, and stays 8 s
+  rather than 5.5 s, so a finding and its source can be read unhurried; a tap or key still ends it.
+- The hero sits a little above the middle (rows of 2 : 3 around it), so the room beneath is already
+  the words' own: a four-line finding that arrives late on a small phone doesn't move the hero. The
+  hero's light stops short of the words (`--launch-glow-inset`).
 - The coach approves the set before a release carries it, as before.

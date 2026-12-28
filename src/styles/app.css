@@ -5126,8 +5126,11 @@
     position: fixed;
     inset: 0;
     z-index: var(--z-launch);
+    --hero-glow-inset: var(--launch-glow-inset);
     display: grid;
-    grid-template-rows: 1fr auto 1fr;
+    /* The hero a little above the middle, the room beneath already the words' own: a finding that
+       arrives late (four lines and its source on a small phone) fills it without moving the hero. */
+    grid-template-rows: minmax(0, 2fr) auto minmax(0, 3fr);
     justify-items: center;
     row-gap: var(--space-8);
     padding: max(var(--space-6), env(safe-area-inset-top)) var(--gutter-mobile)
@@ -5194,10 +5197,6 @@
     display: block;
     translate: 0 calc(100% + var(--space-2));
   }
-  /* Each sentence keeps to itself when the lines are balanced. */
-  .launch-sentence {
-    display: inline-block;
-  }
   .launch-has-quote :is(.launch-quote-text, .launch-source) {
     translate: none;
     animation: launch-rise var(--dur-draw) var(--ease-out) calc(var(--launch-wait) + var(--dur-standard))
@@ -5207,12 +5206,12 @@
   .launch-late :is(.launch-quote-text, .launch-source) {
     animation-delay: var(--dur-standard);
   }
-  /* The source arrives just after its finding, one part after another. */
+  /* The source rises once its finding is nearly in place (the finding travels several lines). */
   .launch-has-quote .launch-source {
-    animation-delay: calc(var(--launch-wait) + var(--dur-standard) + var(--enter-stagger));
+    animation-delay: calc(var(--launch-wait) + 2 * var(--dur-standard));
   }
   .launch-late .launch-source {
-    animation-delay: calc(var(--dur-standard) + var(--enter-stagger));
+    animation-delay: calc(2 * var(--dur-standard));
   }
   @keyframes launch-rise {
     from {
