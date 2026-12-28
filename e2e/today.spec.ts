@@ -274,6 +274,7 @@ test.describe('Today @core', () => {
     const feel = page.getByRole('dialog', { name: 'How do you feel?' });
     await expect(feel).toBeVisible();
     await feel.press('Escape');
+    await expect(feel).toBeHidden(); // the page is back in the accessibility tree
     // Not "1 of 2 done": partly done is its own state, in the name and in the shape.
     await expect(
       page.getByRole('img', { name: '0 of 2 practices done today and 1 partly done' }),
