@@ -12,7 +12,7 @@ export interface Quote {
 export const QUOTES: readonly Quote[] = [
   {
     en: 'Wherever you are today is a fine place to begin.',
-    es: 'Donde estés hoy es un buen lugar para empezar.',
+    es: 'Estés donde estés hoy, es un buen lugar para empezar.',
   },
   {
     en: 'Your breath is always here. Start there.',
@@ -63,8 +63,8 @@ export const QUOTES: readonly Quote[] = [
     es: 'Deja caer los hombros. Suelta la mandíbula. Así.',
   },
   {
-    en: 'Gentle and often beats hard and rare.',
-    es: 'Suave y a menudo vale más que intenso y de vez en cuando.',
+    en: 'A little, often, beats a lot, now and then.',
+    es: 'Poco y a menudo vale más que mucho de vez en cuando.',
   },
   {
     en: 'Feelings come and go. You can let them pass through.',
@@ -75,8 +75,8 @@ export const QUOTES: readonly Quote[] = [
     es: 'Cada práctica cuenta, sobre todo las cortas.',
   },
   {
-    en: 'Let each breath out be a little longer than the last.',
-    es: 'Que cada exhalación sea un poco más larga que la anterior.',
+    en: 'Look up for a moment. Let your eyes rest on something far away.',
+    es: 'Levanta la vista un momento. Descansa los ojos en algo lejano.',
   },
   {
     en: 'Your body does so much for you. Thank it today.',

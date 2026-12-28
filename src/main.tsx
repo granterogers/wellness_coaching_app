@@ -10,12 +10,11 @@ import { fullLoadWhenStale } from '@/app/update';
 import { UpdatePrompt } from '@/app/UpdatePrompt';
 import { activateMembership, hasLocalSession } from '@/adapters/auth';
 import { onSynced, startReplaying } from '@/adapters/queue';
-import { startSendingVoiceNotes } from '@/adapters/voiceOutbox';
 import { sendWrite } from '@/adapters/sync';
 import { persistOptions, queryClient } from '@/app/queryClient';
 import { restorePreferences } from '@/app/preferences';
 import { installPress } from '@/ui/press';
-import { appReady, expectQuote, localDay, QUOTE_DAY_KEY } from '@/app/launch';
+import { appReady, expectQuote, localDay, OPENED_KEY, QUOTE_DAY_KEY, quoteDue } from '@/app/launch';
 import { isStandalone } from '@/client/platform';
 import { onboardedHere } from '@/client/onboarding/data';
 
@@ -24,21 +23,24 @@ restorePreferences();
 // Every tappable thing answers the finger's first contact (src/ui/press.ts).
 installPress();
 
-// The quote of the day (src/app/launch.ts): in the installed app, for a client who is through
-// onboarding, opening on one of the tabs, once a day.
-function quoteDue(): boolean {
+// The quote of the day (src/app/launch.ts): the installed app's first open of a day.
+function due(): boolean {
   try {
-    return (
-      isStandalone() &&
-      onboardedHere() &&
-      /^\/(today|week|sessions|me)?\/?$/.test(location.pathname) &&
-      localStorage.getItem(QUOTE_DAY_KEY) !== localDay()
-    );
+    const reopened = sessionStorage.getItem(OPENED_KEY) !== null;
+    sessionStorage.setItem(OPENED_KEY, '1');
+    return quoteDue({
+      standalone: isStandalone(),
+      onboarded: onboardedHere(),
+      path: location.pathname,
+      reopened,
+      lastQuoteDay: localStorage.getItem(QUOTE_DAY_KEY),
+      today: localDay(),
+    });
   } catch {
     return false;
   }
 }
-if (quoteDue()) {
+if (due()) {
   expectQuote();
   void import('@/app/launchQuote').then(
     (m) => {
@@ -60,21 +62,18 @@ createRoot(root).render(
   </StrictMode>,
 );
 
-// The launch screen leaves once the first screen has been painted (and never stays past a few
-// seconds, whatever happens).
-function whenPainted() {
+// The launch screen leaves once the first real screen has been painted: on the client's side,
+// something in #root that isn't the "Just a moment…" placeholder; on the coach's pages (no launch
+// look of their own), whatever comes first. It never stays past 8 s, whatever happens.
+const anyScreen = /^\/(coach|styleguide)(\/|$)/.test(location.pathname);
+const shown = new MutationObserver(() => {
+  if (!root.firstElementChild || (!anyScreen && root.querySelector('.app-loading'))) return;
+  shown.disconnect();
   requestAnimationFrame(() => {
     requestAnimationFrame(appReady);
   });
-}
-if (router.state.initialized) whenPainted();
-else {
-  const stop = router.subscribe((state) => {
-    if (!state.initialized) return;
-    stop();
-    whenPainted();
-  });
-}
+});
+shown.observe(root, { childList: true, subtree: true });
 setTimeout(appReady, 8000);
 
 registerServiceWorker((path) => void router.navigate(path));
@@ -86,7 +85,10 @@ fullLoadWhenStale(router);
 startReplaying((write, userId) => sendWrite(write, userId));
 onSynced(() => void queryClient.invalidateQueries({ queryKey: ['client'] }));
 // Voice notes saved on this device go up the same way, each once it lands removed from the device.
-startSendingVoiceNotes();
+// (The outbox loads after the first screen: nothing on it is needed to show one.)
+void import('@/adapters/voiceOutbox').then((m) => {
+  m.startSendingVoiceNotes();
+});
 
 // A client whose activation hasn't gone through yet (offline, a slow network, an invite re-sent
 // after a withdrawal) is activated on a later start, when back online, or back in the foreground.

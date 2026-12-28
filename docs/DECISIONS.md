@@ -2293,17 +2293,24 @@ with the logo turning.
   - It shows the sign-in hero's rings and planets, with the logo turning into place inside them, on
     the page's own light.
   - It never adds a wait. Nothing draws in for the first 450 ms (`--launch-wait`), so a quick start
-    shows only the page colour, and it is removed as soon as the first screen has painted.
-  - Later than 450 ms, it fades (and after 8 s whatever happens).
+    shows only the page colour, and it is removed as soon as the first real screen has painted (on
+    the client's side, not the "Just a moment…" placeholder, so it hands over to Today itself; on
+    the coach's pages, whatever comes first).
+  - Once its logo has started to draw in (read from the logo itself, not the clock, as a cold start
+    spends its first moments fetching the page), it fades; after 8 s it goes whatever happens.
   - A screen with its own hero (sign-in, onboarding) takes over at once, so two heroes never show.
   - `public/theme.js` applies the theme saved on the device before the first paint (an external
     script, as the CSP refuses inline ones), so the logo isn't drawn in the device's scheme first.
 - **The quote of the day** is shown on the first open of each day, in the installed app only (Home
   Screen or an installed PWA). It is shown to a client who is through onboarding, opening on one of
-  the tabs.
+  the tabs (`quoteDue` in `src/app/launch.ts`).
+  - An open is a cold start of the app's window: a reload, an update's full load or Try again in the
+    same window is not one (a `sessionStorage` mark), so the line never covers a tab just tapped,
+    even past midnight. An app brought back from the background on a new day shows none either.
   - The screen holds the line under the logo for one breath (5.5 s), or until a tap or a key.
-  - Neither reaches the page: the click Android sends after the tap is held back for 700 ms, and the
-    key's default is prevented.
+  - Neither reaches the page: the click Android sends after the tap is held back (700 ms at most, and
+    only until the next press), Enter, Space and Escape do nothing else, and the screen keeps
+    catching taps while it fades.
   - In a browser tab the app opens straight onto the screen: a launch screen is part of opening an
     app, and in a tab it would only stand between the client and the page. It is the same in the
     e2e suite, where every test runs in a tab.
@@ -2312,12 +2319,15 @@ with the logo turning.
     none can be misattributed.
   - A day's line is the same all day and different the next. Each line comes round once in 30 days.
   - The coach approves the set before a release carries it.
-  - The words and the quote's handling load only when a quote is due. The launch code in the first
-    load is a few hundred bytes, which leaves the first-load budget at its limit (170.0 KB): the
-    next client feature needs room made first.
+  - The words and the quote's handling load only when a quote is due. To make room for the few
+    hundred bytes of launch code in the first load, the voice-note outbox now loads just after it
+    (nothing on the first screen needs it), which leaves about 1.2 KB under the 170 KB budget. The
+    release build is about 0.2 KB larger than CI's (the real project URL and key), so CI must keep
+    that much spare.
 - **Motion follows the rules:**
   - The words (Newsreader at the title size) rise up through a still frame (`overflow: clip`),
     never fading in. Leaving, they sink back through it before the screen fades.
   - Under reduced motion nothing moves and the quote simply shows.
-  - The hero holds the centre with the quote beneath it, so nothing shifts.
+  - The hero holds the centre with the quote beneath it, so nothing shifts. Lines break between
+    sentences, never inside one.
   - The screen is `aria-hidden` art plus a status line, so a screen reader hears the quote.

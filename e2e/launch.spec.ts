@@ -116,6 +116,52 @@ test.describe('Launch screen @core', () => {
   });
 });
 
+test.describe('Launch screen: when not to show the quote', () => {
+  test.beforeEach(async ({ page }) => {
+    await blockBackend(page);
+    await installed(page);
+    await signIn(page);
+    await page.clock.install({ time: DAY });
+  });
+
+  test('never on the coach’s pages, even for an onboarded account', async ({ page }) => {
+    await page.goto('/coach');
+    await expect(launch(page)).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem('grw-quote-day'))).toBeNull();
+  });
+
+  test('a reload in the same window (an update, Try again) is not an open', async ({ page }) => {
+    await page.goto('/today');
+    await expect(quote(page)).toHaveText(quoteFor('2027-01-05').en);
+    await page.keyboard.press('Escape');
+    await expect(launch(page)).toHaveCount(0);
+    // Even across midnight: a full load mid-use shows no quote over what was tapped.
+    await page.evaluate(() => {
+      localStorage.setItem('grw-quote-day', '2027-01-04');
+    });
+    await page.reload();
+    await expect(today(page)).toBeVisible();
+    await expect(launch(page)).toHaveCount(0);
+  });
+});
+
+test.describe('Launch screen under reduced motion', () => {
+  test.use({ reducedMotion: 'reduce' });
+
+  test('the quote simply shows, still, and goes on a tap', async ({ page }) => {
+    await blockBackend(page);
+    await installed(page);
+    await signIn(page);
+    await page.clock.install({ time: DAY });
+    await page.goto('/today');
+    const line = page.locator('#launch .launch-quote-text');
+    await expect(line).toHaveText(quoteFor('2027-01-05').en);
+    expect(await line.evaluate((el) => getComputedStyle(el).translate)).toBe('none');
+    await page.mouse.click(40, 40);
+    await expect(launch(page)).toHaveCount(0);
+  });
+});
+
 test.describe('Launch screen on a touch screen @core', () => {
   test.use({ hasTouch: true });
 

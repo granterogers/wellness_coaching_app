@@ -6,22 +6,52 @@
  * stays for one breath, or until a tap or a key, with the quote risen in under the logo.
  */
 export const QUOTE_DAY_KEY = 'grw-quote-day';
+/** Set for the life of a window (sessionStorage): reloads and in-app full loads aren't an open. */
+export const OPENED_KEY = 'grw-opened';
 /** How long a quote that is due may keep the screen waiting for its words to load. */
 export const QUOTE_WAIT_MS = 1500;
 /** Longest the exit can take before the screen is removed anyway (the words sink, then the fade). */
 const EXIT_MS = 900;
-/** The launch graphics wait this long before drawing in (`--launch-wait`), so a quick start shows none. */
-export const LAUNCH_WAIT_MS = 450;
 
 let held = false;
 let ready = false;
 let gone = false;
 let wait: ReturnType<typeof setTimeout> | undefined;
 
-/** The device's own date, `YYYY-MM-DD`. */
+/** The device's own date, `YYYY-MM-DD` (Swedish dates are written that way). */
 export function localDay(now = new Date()): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${String(now.getFullYear())}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return now.toLocaleDateString('sv');
+}
+
+export interface Opening {
+  standalone: boolean;
+  onboarded: boolean;
+  path: string;
+  /** This window has already opened the app once (a reload, an update's full load). */
+  reopened: boolean;
+  lastQuoteDay: string | null;
+  today: string;
+}
+
+/**
+ * Whether this load is the day's open that shows the quote: the installed app, cold-started (not a
+ * reload within the same window), for a client through onboarding, on one of the tabs, and not yet
+ * today.
+ */
+export function quoteDue(o: Opening): boolean {
+  return (
+    o.standalone &&
+    o.onboarded &&
+    !o.reopened &&
+    /^\/(today|week|sessions|me)?\/?$/.test(o.path) &&
+    o.lastQuoteDay !== o.today
+  );
+}
+
+/** Whether the launch graphics have started to draw in (they wait `--launch-wait` first). */
+export function drawnIn(): boolean {
+  const mark = document.querySelector('#launch .launch-mark');
+  return !!mark && Number(getComputedStyle(mark).opacity) > 0;
 }
 
 /** Fades the screen away and removes it; `quoted` when it held a quote (it always fades then). */
@@ -33,7 +63,7 @@ export function leaveLaunch(quoted = false): void {
   if (!el) return;
   // Nothing drawn yet (a quick start), or a screen with its own hero next (sign-in, onboarding):
   // gone at once, so no half-drawn logo or second hero shows through a fade.
-  if (!quoted && (performance.now() < LAUNCH_WAIT_MS || document.querySelector('#root .hero'))) {
+  if (!quoted && (!drawnIn() || document.querySelector('#root .hero'))) {
     el.remove();
     return;
   }

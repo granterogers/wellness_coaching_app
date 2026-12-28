@@ -100,7 +100,8 @@
   }
   /* On a wide screen the client column is centred: its light sits on the column's corners, not
      the window's (a phone keeps the positions above). */
-  body:has(.client-shell, .coaching-ended) {
+  body:has(.client-shell, .coaching-ended),
+  .launch {
     background:
       radial-gradient(closest-side, var(--color-glow-1), transparent)
         max(calc(var(--glow-size) * -0.38), calc((100vw - var(--measure)) / 2 - var(--glow-size) * 0.5))
@@ -5131,7 +5132,6 @@
     row-gap: var(--space-8);
     padding: max(var(--space-6), env(safe-area-inset-top)) var(--gutter-mobile)
       max(var(--space-6), env(safe-area-inset-bottom));
-    background: inherit;
     touch-action: manipulation;
     user-select: none;
   }
@@ -5164,7 +5164,7 @@
   .launch-quote {
     grid-row: 3;
     align-self: start;
-    max-inline-size: calc(var(--hero-orbit) + 2 * var(--space-6));
+    max-inline-size: max(calc(var(--hero-orbit) + 2 * var(--space-6)), 17em);
     margin: 0;
     padding-block: var(--space-1);
     overflow: clip;
@@ -5180,10 +5180,18 @@
     display: block;
     translate: 0 calc(100% + var(--space-2));
   }
+  /* Each sentence keeps to itself when the lines are balanced. */
+  .launch-sentence {
+    display: inline-block;
+  }
   .launch-has-quote .launch-quote-text {
     translate: none;
     animation: launch-rise var(--dur-draw) var(--ease-out) calc(var(--launch-wait) + var(--dur-standard))
       backwards;
+  }
+  /* A slow start: the logo has long since drawn in, so the words don't wait for it. */
+  .launch-late .launch-quote-text {
+    animation-delay: var(--dur-standard);
   }
   @keyframes launch-rise {
     from {
@@ -5194,6 +5202,10 @@
   .launch-out {
     pointer-events: none;
     animation: launch-out var(--dur-standard) var(--ease-standard) var(--dur-quick) forwards;
+  }
+  /* A quote's screen keeps catching taps while it goes, so a second tap reaches nothing either. */
+  .launch-has-quote.launch-out {
+    pointer-events: auto;
   }
   .launch-out .launch-quote-text {
     animation: launch-sink var(--dur-quick) var(--ease-standard) forwards;

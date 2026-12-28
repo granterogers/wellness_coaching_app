@@ -1,6 +1,6 @@
 import i18n from '@/i18n';
 import { quoteFor } from '@/shared/quotes';
-import { claimLaunch, leaveLaunch, localDay, QUOTE_DAY_KEY } from './launch';
+import { claimLaunch, drawnIn, leaveLaunch, localDay, QUOTE_DAY_KEY } from './launch';
 
 /** How long the quote stays: one slow breath, in and out. */
 export const QUOTE_HOLD_MS = 5500;
@@ -9,16 +9,23 @@ const SWALLOW_MS = 700;
 
 /** Holds back the click a dismissing tap makes, which Android sends after the screen has gone. */
 function swallowClick(): void {
+  const done = () => {
+    removeEventListener('click', stop, true);
+    removeEventListener('pointerdown', done, true);
+  };
   const stop = (e: Event) => {
     e.preventDefault();
     e.stopPropagation();
-    removeEventListener('click', stop, true);
+    done();
   };
   addEventListener('click', stop, true);
-  setTimeout(() => {
-    removeEventListener('click', stop, true);
-  }, SWALLOW_MS);
+  // A new press starts: whatever click follows is that press's own (the first one sent none).
+  addEventListener('pointerdown', done, true);
+  setTimeout(done, SWALLOW_MS);
 }
+
+/** Only the keys that would press something: reload and other shortcuts go on as usual. */
+const KEYS = new Set(['Enter', ' ', 'Escape']);
 
 /** Shows a line under the logo, then leaves after one breath, a tap or a key. */
 export function showQuote(text: string): boolean {
@@ -38,10 +45,19 @@ export function showQuote(text: string): boolean {
     end();
   };
   const onKey = (e: KeyboardEvent) => {
-    e.preventDefault();
+    if (KEYS.has(e.key)) e.preventDefault();
     end();
   };
-  line.textContent = text;
+  // A sentence to a span, so balanced lines break between sentences.
+  line.replaceChildren(
+    ...(text.match(/[^.!?]+[.!?]*\s*/g) ?? [text]).flatMap((part, i) => {
+      const span = document.createElement('span');
+      span.className = 'launch-sentence';
+      span.textContent = part.trim();
+      return i === 0 ? [span] : [' ', span];
+    }),
+  );
+  if (drawnIn()) el.classList.add('launch-late');
   el.classList.add('launch-has-quote');
   el.addEventListener('pointerdown', onTap);
   addEventListener('keydown', onKey, true);
