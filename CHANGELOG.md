@@ -1,5 +1,34 @@
 # Changelog
 
+## [1.2.0](https://github.com/granterogers/wellness_coaching_app/compare/v1.1.1...v1.2.0) (2026-12-28)
+
+
+### Features
+
+* **coach:** a starter set of techniques to review and add ([#153](https://github.com/granterogers/wellness_coaching_app/issues/153)) ([9db66af](https://github.com/granterogers/wellness_coaching_app/commit/9db66af7893d7ab41428c2d39edd5496ec48377a))
+* **coach:** an address for every part of the coach's area ([#158](https://github.com/granterogers/wellness_coaching_app/issues/158)) ([78c0e38](https://github.com/granterogers/wellness_coaching_app/commit/78c0e38ca37fec58eedbe7bb7a5a46d22ce04996))
+* **coach:** set a practice's guide in the library editor ([#152](https://github.com/granterogers/wellness_coaching_app/issues/152)) ([81a284b](https://github.com/granterogers/wellness_coaching_app/commit/81a284bce0a433cfd39488a5f2876cd098f9d037))
+* **db:** guided practices: illustrations, timers, day or night, benefits, research, recordings ([#150](https://github.com/granterogers/wellness_coaching_app/issues/150)) ([2858daf](https://github.com/granterogers/wellness_coaching_app/commit/2858daf5c7d7547552a0c5684b0204594e61b626))
+* **db:** video notes, short videos for the coach ([#154](https://github.com/granterogers/wellness_coaching_app/issues/154)) ([97417bb](https://github.com/granterogers/wellness_coaching_app/commit/97417bb54f3f6e9e8b52fc1864404803634426d4))
+* **launch:** a fact of the day from research, with its source ([#159](https://github.com/granterogers/wellness_coaching_app/issues/159)) ([e2f21e0](https://github.com/granterogers/wellness_coaching_app/commit/e2f21e0efebba2f975dae745d3bd597ba71a0565))
+* **launch:** launch screen and quote of the day ([#156](https://github.com/granterogers/wellness_coaching_app/issues/156)) ([1f02a0a](https://github.com/granterogers/wellness_coaching_app/commit/1f02a0a66922e81dca78e614970732a60072e5ee))
+* **launch:** the facts of the day in plain words ([#160](https://github.com/granterogers/wellness_coaching_app/issues/160)) ([965360c](https://github.com/granterogers/wellness_coaching_app/commit/965360ca49b464c7c19339b3cbcf0f273ff71c48))
+* **today:** guided practices: the card opens it, a round tick logs it ([#151](https://github.com/granterogers/wellness_coaching_app/issues/151)) ([77e0539](https://github.com/granterogers/wellness_coaching_app/commit/77e0539c9736ffac6288085e822a32d4ae71fc2f))
+* **video:** client film v3: plain instructions, the app as it is now, subtitles clear of what they describe ([#163](https://github.com/granterogers/wellness_coaching_app/issues/163)) ([3484505](https://github.com/granterogers/wellness_coaching_app/commit/348450589c2dec7c6472493322fda1f7b260b99b))
+* **video:** clients send short video notes; the coach watches them ([#155](https://github.com/granterogers/wellness_coaching_app/issues/155)) ([c818d46](https://github.com/granterogers/wellness_coaching_app/commit/c818d4649b9b26f0b82b109905114e21b31916e6))
+* **video:** portrait client guide in the AI voice, with subtitles and glows ([#148](https://github.com/granterogers/wellness_coaching_app/issues/148)) ([abc00ec](https://github.com/granterogers/wellness_coaching_app/commit/abc00ec36fbf8a3e840d93953ffd3cb862684015))
+
+
+### Bug Fixes
+
+* **copy:** the client app no longer names the coach ([#149](https://github.com/granterogers/wellness_coaching_app/issues/149)) ([7b46b03](https://github.com/granterogers/wellness_coaching_app/commit/7b46b03348b8ce5c5e571c1d441c1c32d4365752))
+* **voice:** let runs started together all go ahead ([#146](https://github.com/granterogers/wellness_coaching_app/issues/146)) ([080a7b7](https://github.com/granterogers/wellness_coaching_app/commit/080a7b7c64336dec7e3084bab0e0628781c4721b))
+
+
+### Performance Improvements
+
+* **launch:** set the saved theme inline, by its hash in the CSP ([#162](https://github.com/granterogers/wellness_coaching_app/issues/162)) ([ad47e75](https://github.com/granterogers/wellness_coaching_app/commit/ad47e759396ba4f35e34fcb51565b8681d8c046c))
+
 ## [1.1.1](https://github.com/granterogers/wellness_coaching_app/compare/v1.1.0...v1.1.1) (2026-12-24)
 
 
