@@ -2,12 +2,14 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { del, get, set } from 'idb-keyval';
 import { backoffDelay, VOICE_BACKOFF_MS } from '@/shared/backoff';
 import { outcome, serverFault, type Answer } from '@/shared/queue';
-import { containerOf, MAX_VOICE_BYTES, rowIsFresh, storedType, voiceNotePath } from '@/shared/voice';
+import { noteFileOf } from '@/shared/videoNote';
+import { rowIsFresh } from '@/shared/voice';
 import { localUserId } from './auth';
 import { supabase } from './supabase';
 
 /**
- * Voice notes waiting to reach Grant (brief §8): saved on the device first, then sent in the
+ * Voice and video notes waiting to reach Grant (brief §8; video notes DECISIONS 2026-12-28, their
+ * files in their own bucket, `noteFileOf`): saved on the device first, then sent in the
  * background, again whenever the app opens, comes back online or is visible, until they land.
  *
  * Sending one is two steps, because the storage policy only takes a file for an existing row less
@@ -87,19 +89,20 @@ export async function voiceNoteAudio(id: string): Promise<ArrayBuffer | undefine
 export type SaveResult = 'saved' | 'empty' | 'tooLarge' | 'failed';
 
 /**
- * Saves a recording on the device and starts sending it. 'empty' when nothing was captured,
- * 'tooLarge' over the bucket's limit, 'failed' when it can't be kept (nobody signed in, a type the
- * bucket refuses, or the device's storage failed).
+ * Saves a recording (a voice note, or a video note by its type) on the device and starts sending
+ * it. 'empty' when nothing was captured, 'tooLarge' over its bucket's limit, 'failed' when it can't
+ * be kept (nobody signed in, a type neither bucket takes, or the device's storage failed).
  */
 export async function saveVoiceNote(
   recorded: { blob: Blob; mimeType: string; durationSec: number },
   send: () => Promise<unknown> = sendVoiceNotes,
 ): Promise<SaveResult> {
   const userId = localUserId();
-  const mimeType = storedType(recorded.mimeType);
-  if (!userId || !mimeType) return 'failed';
+  const file = noteFileOf(recorded.mimeType);
+  if (!userId || !file) return 'failed';
+  const { mimeType } = file;
   if (recorded.blob.size === 0) return 'empty';
-  if (recorded.blob.size > MAX_VOICE_BYTES) return 'tooLarge';
+  if (recorded.blob.size > file.maxBytes) return 'tooLarge';
   const note: VoiceNote = {
     id: crypto.randomUUID(),
     fileId: crypto.randomUUID(),
@@ -148,9 +151,9 @@ export async function sendVoiceNote(
   userId: string,
   sb: SupabaseClient,
 ): Promise<Attempt> {
-  const container = containerOf(note.mimeType);
-  if (!container) return { result: 'drop', fault: false };
-  const path = voiceNotePath(userId, note.fileId, container);
+  const file = noteFileOf(note.mimeType);
+  if (!file) return { result: 'drop', fault: false };
+  const path = file.path(userId, note.fileId);
   /** Each request gets its own time, so a slow first step doesn't starve the next. */
   const timeout = () => AbortSignal.timeout(VOICE_SEND_TIMEOUT_MS);
   const read = (a: Answer): Attempt => ({ result: outcome(a, note), fault: serverFault(a) });
@@ -193,9 +196,9 @@ export async function sendVoiceNote(
     if (uploading.has(path)) return 0;
     uploading.add(path);
     const going = sb.storage
-      .from('voice-notes')
-      .upload(path, new Blob([audio], { type: `audio/${container}` }), {
-        contentType: `audio/${container}`,
+      .from(file.bucket)
+      .upload(path, new Blob([audio], { type: file.contentType }), {
+        contentType: file.contentType,
         upsert: false,
       })
       .then(

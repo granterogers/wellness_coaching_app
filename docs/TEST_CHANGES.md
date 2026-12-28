@@ -571,3 +571,11 @@ false })` gives a client who hasn't been through it. No test or assertion change
   `supabase/functions/_shared/retention_test.ts`, `supabase/functions/tests/voice_note_url_test.ts`
   and `supabase/functions/tests/delete_account_test.ts` (two steps: a video note, then its folder
   emptied).
+
+### 2026-12-28 · video notes, client and coach UI
+
+- `src/adapters/recording.test.ts`: its import line also names the new video functions
+  (`canRecordVideo`, `openCamera`, `recordVideo`); no existing test changed. New tests appended there
+  and to `src/adapters/voiceOutbox.test.ts`, `src/client/me/export.test.ts`,
+  `src/coach/client/voice.test.ts` and `e2e/client-detail.spec.ts`; new files
+  `src/shared/videoNote.test.ts` and `e2e/video.spec.ts`. Nothing removed or loosened.

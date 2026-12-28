@@ -304,6 +304,11 @@
         "title": "Voice notes",
         "body": "You can send voice notes. Only your coach hears them.",
         "withdrawEffect": "Voice notes you’ve already sent will be deleted within a day, and you won’t be able to send new ones until you give consent again."
+      },
+      "video_notes": {
+        "title": "Video notes",
+        "body": "You can send short videos. Only your coach sees them, and each is deleted after 30 days.",
+        "withdrawEffect": "Videos you’ve already sent will be deleted within a day, and you won’t be able to send new ones until you give consent again."
       }
     },
     "refused": "That didn’t save. Try again later, and tell your coach if it keeps happening.",
@@ -398,6 +403,36 @@
     "interrupted": "The recording stopped. You can send what there is, or cancel.",
     "empty": "Nothing was recorded. Try again in a moment.",
     "tooLarge": "That note is too big to send. Try a shorter one."
+  },
+  "video": {
+    "record": "Record a video",
+    "why": "Show your coach what you mean, or where it hurts. Up to 30 seconds. Only your coach sees it, and it’s deleted after 30 days.",
+    "agree": "I agree, open the camera",
+    "camera": "Your browser will ask to use the camera and microphone.",
+    "change": "You can change this any time in Me.",
+    "allow": "Open the camera",
+    "notNow": "Not now",
+    "preview": "Camera",
+    "flip": "Switch camera",
+    "start": "Start recording",
+    "recording": "Recording a video",
+    "left_one": "{{count}} second left",
+    "left_other": "{{count}} seconds left",
+    "cap": "Up to 30 seconds.",
+    "send": "Send",
+    "cancel": "Cancel",
+    "close": "Close",
+    "denied": "The camera is off for this app. You can turn it on in your browser or phone settings.",
+    "unsupported": "This browser can’t record video. A voice note or a note in words works just as well.",
+    "failed": "The camera didn’t start. Try again in a moment.",
+    "consentFailed": "That didn’t save. Try again in a moment.",
+    "short": "That was a little short to send. Try again when you’re ready.",
+    "saveFailed": "That couldn’t be kept on this device. Try again in a moment.",
+    "sent": "Video saved. Your coach will see it soon.",
+    "interrupted": "The recording stopped. You can send what there is, or cancel.",
+    "empty": "Nothing was recorded. Try again in a moment.",
+    "tooLarge": "That video is too big to send. Try a shorter one.",
+    "enough": "That’s all the videos for now: up to 3 a day and 10 a month. A voice note or a few words work just as well."
   },
   "points": {
     "line_one": "Level {{level}} · {{points}} point",

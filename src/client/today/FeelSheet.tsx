@@ -4,6 +4,7 @@ import { Drawer } from 'vaul';
 import { MOODS, type Mood } from '@/shared/practice';
 import { MoodGlyph, UiGlyph } from '@/ui/Glyph';
 import { Button } from '@/ui/Button';
+import { VideoRecorder } from './VideoRecorder';
 import { VoiceRecorder, type VoiceUse } from './VoiceRecorder';
 import { webHaptics } from '@/adapters/haptics';
 
@@ -23,24 +24,39 @@ interface Picked {
  * untouched, until "Add a note" or the voice recorder is opened; any interaction restarts the
  * wait. A voice note stands on its own (it isn't tied to the mood); once sent, the sheet says so
  * and the client can still pick how they feel. While a recording is under way only Send or Cancel
- * ends it: the sheet can't be dismissed, and a mood tap only picks, as with a note open.
+ * ends it: the sheet can't be dismissed, and a mood tap only picks, as with a note open. A video
+ * note (DECISIONS 2026-12-28) sits beside the voice note and behaves the same; while one recorder
+ * is open the other's button steps aside.
  */
 export function FeelSheet({
   open,
   onClose,
   onSave,
   voice = false,
+  video = false,
+  videoConsent = false,
 }: {
   open: boolean;
   onClose: () => void;
   onSave: (mood: Mood, note: string | null) => void;
   /** Whether the client may send voice notes (consent given, and this browser can record). */
   voice?: boolean;
+  /** Whether this browser can record a video note (consent is asked for on the first one). */
+  video?: boolean;
+  /** Whether video-note consent is already given. */
+  videoConsent?: boolean;
 }) {
   const picked = useRef<Picked | null>(null);
   // A recording in progress holds the sheet open: no swipe, tap outside or Escape closes it, so
   // only Send or Cancel ends it.
   const [voiceUse, setVoiceUse] = useState<VoiceUse>('none');
+  const [videoUse, setVideoUse] = useState<VoiceUse>('none');
+  const use: VoiceUse =
+    voiceUse === 'live' || videoUse === 'live'
+      ? 'live'
+      : voiceUse === 'open' || videoUse === 'open'
+        ? 'open'
+        : 'none';
   const close = () => {
     const kept = picked.current;
     picked.current = null;
@@ -54,7 +70,7 @@ export function FeelSheet({
   return (
     <Drawer.Root
       open={open}
-      dismissible={voiceUse !== 'live'}
+      dismissible={use !== 'live'}
       // Let go of a drag that closes the sheet: a small tick, as the sheet goes.
       onRelease={(_event, stillOpen) => {
         if (!stillOpen) webHaptics.snap();
@@ -68,12 +84,17 @@ export function FeelSheet({
         <Drawer.Content className="sheet">
           {/* The body unmounts once the sheet has closed, so each opening starts fresh. */}
           <FeelBody
+            open={open}
             picked={picked}
             onIdle={close}
             onSave={save}
             voice={voice}
+            video={video}
+            videoConsent={videoConsent}
             voiceUse={voiceUse}
+            videoUse={videoUse}
             onVoiceUse={setVoiceUse}
+            onVideoUse={setVideoUse}
           />
         </Drawer.Content>
       </Drawer.Portal>
@@ -82,21 +103,39 @@ export function FeelSheet({
 }
 
 function FeelBody({
+  open,
   picked: pickedRef,
   onIdle,
   onSave,
   voice,
-  voiceUse,
+  video,
+  videoConsent,
+  voiceUse: voiceRecorderUse,
+  videoUse,
   onVoiceUse,
+  onVideoUse,
 }: {
+  /** False from the moment the sheet starts to close (its body stays for the closing slide). */
+  open: boolean;
   picked: RefObject<Picked | null>;
   onIdle: () => void;
   onSave: (mood: Mood, note: string | null) => void;
   voice: boolean;
+  video: boolean;
+  videoConsent: boolean;
   voiceUse: VoiceUse;
+  videoUse: VoiceUse;
   onVoiceUse: (use: VoiceUse) => void;
+  onVideoUse: (use: VoiceUse) => void;
 }) {
   const { t } = useTranslation();
+  // Either recorder in use counts as the sheet's recorder in use.
+  const voiceUse: VoiceUse =
+    voiceRecorderUse === 'live' || videoUse === 'live'
+      ? 'live'
+      : voiceRecorderUse === 'open' || videoUse === 'open'
+        ? 'open'
+        : 'none';
   const [noteOpen, setNoteOpen] = useState(false);
   const [note, setNote] = useState('');
   const [picked, setPicked] = useState<Mood | null>(null);
@@ -150,8 +189,11 @@ function FeelBody({
     <div className="sheet-inner" ref={watch}>
       <div className="sheet-handle" aria-hidden="true" />
       <Drawer.Title className="font-display text-prompt">{t('today.feelTitle')}</Drawer.Title>
-      <Drawer.Description className="sheet-body">{t('today.feelBody')}</Drawer.Description>
-      <div className="moods">
+      {/* With the camera's steps open the sheet holds only them, so the picture and its buttons fit. */}
+      <Drawer.Description className={videoUse === 'none' ? 'sheet-body' : 'sr-only'}>
+        {t('today.feelBody')}
+      </Drawer.Description>
+      <div className="moods" hidden={videoUse !== 'none'}>
         {MOODS.map((mood) => (
           <button
             key={mood}
@@ -202,18 +244,23 @@ function FeelBody({
           </Button>
         </form>
       ) : (
-        <button
-          type="button"
-          className="sheet-more"
-          onClick={() => {
-            setNoteOpen(true);
-          }}
-        >
-          <UiGlyph name="chevron" />
-          <span>{t('today.addNote')}</span>
-        </button>
+        videoUse === 'none' && (
+          <button
+            type="button"
+            className="sheet-more"
+            onClick={() => {
+              setNoteOpen(true);
+            }}
+          >
+            <UiGlyph name="chevron" />
+            <span>{t('today.addNote')}</span>
+          </button>
+        )
       )}
-      {voice && <VoiceRecorder onUse={onVoiceUse} />}
+      {voice && videoUse === 'none' && <VoiceRecorder onUse={onVoiceUse} />}
+      {video && voiceRecorderUse === 'none' && (
+        <VideoRecorder consent={videoConsent} active={open} onUse={onVideoUse} />
+      )}
     </div>
   );
 }

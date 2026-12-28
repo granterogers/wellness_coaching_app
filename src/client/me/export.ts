@@ -1,10 +1,15 @@
 import { supabase } from '@/adapters/supabase';
 import { localDateIn } from '@/shared/time';
+import { noteKindOf } from '@/shared/videoNote';
 
-/** A voice note as `export_my_data()` lists it. */
+/** A voice or video note as `export_my_data()` lists it. */
 interface VoiceNoteRow {
   storage_path: string;
+  mime_type?: string;
 }
+
+/** A video note's file is in video-notes (DECISIONS 2026-12-28); a voice note's in voice-notes. */
+const isVideoRow = (n: VoiceNoteRow) => noteKindOf(n.mime_type ?? '') === 'video';
 
 /** Done; or nothing to download, because the data or a file couldn't be fetched. */
 export type ExportResult = 'done' | 'failed';
@@ -13,7 +18,7 @@ const FILE_PARALLEL = 4;
 
 /**
  * Download my data (brief §8, §15): everything `export_my_data()` returns, plus the audio of each
- * voice note, zipped in the browser. Files are fetched with the client's own session (the storage
+ * voice note and the file of each video note (from its own bucket), zipped in the browser. Files are fetched with the client's own session (the storage
  * policies let a client read their own folder), so no link to them is ever created. A voice note
  * whose upload never landed has no file; the data still lists it. Each file goes into the ZIP as
  * it arrives, so a long history isn't held in memory several times over.
@@ -27,13 +32,18 @@ export async function downloadMyData(timeZone: string, now = new Date()): Promis
     const notes = Array.isArray(data.voice_notes) ? (data.voice_notes as VoiceNoteRow[]) : [];
     const archive = await startArchive();
     archive.addData(data);
-    const bucket = sb.storage.from('voice-notes');
+    const voice = sb.storage.from('voice-notes');
+    const video = sb.storage.from('video-notes');
     for (let i = 0; i < notes.length; i += FILE_PARALLEL) {
       const batch = notes.slice(i, i + FILE_PARALLEL);
-      const got = await Promise.all(batch.map((n) => bucket.download(n.storage_path)));
+      const got = await Promise.all(
+        batch.map((n) => (isVideoRow(n) ? video : voice).download(n.storage_path)),
+      );
       for (const [j, r] of got.entries()) {
-        const path = (batch[j] as VoiceNoteRow).storage_path;
-        if (r.data) archive.addVoiceNote(path, new Uint8Array(await r.data.arrayBuffer()));
+        const row = batch[j] as VoiceNoteRow;
+        const bytes = r.data ? new Uint8Array(await r.data.arrayBuffer()) : null;
+        if (bytes && isVideoRow(row)) archive.addVideoNote(row.storage_path, bytes);
+        else if (bytes) archive.addVoiceNote(row.storage_path, bytes);
         else if (!isMissing(r.error)) return 'failed';
       }
     }
@@ -57,8 +67,9 @@ export function isMissing(error: unknown): boolean {
 }
 
 /**
- * `my-data.json` (readable, indented) and `voice-notes/<file>` for each file, named as the data
- * names them. Audio is already compressed, so it is stored as it is.
+ * `my-data.json` (readable, indented), `voice-notes/<file>` for each voice note and
+ * `video-notes/<file>` for each video note, named as the data names them. Audio and video are
+ * already compressed, so they are stored as they are.
  */
 export async function startArchive() {
   const { Zip, ZipDeflate, ZipPassThrough, strToU8 } = await import('fflate');
@@ -76,6 +87,11 @@ export async function startArchive() {
     },
     addVoiceNote(path: string, bytes: Uint8Array) {
       const entry = new ZipPassThrough(`voice-notes/${path.slice(path.indexOf('/') + 1)}`);
+      zip.add(entry);
+      entry.push(bytes, true);
+    },
+    addVideoNote(path: string, bytes: Uint8Array) {
+      const entry = new ZipPassThrough(`video-notes/${path.slice(path.indexOf('/') + 1)}`);
       zip.add(entry);
       entry.push(bytes, true);
     },

@@ -765,10 +765,13 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [x] Starter techniques (DECISIONS 2026-12-26): 14 techniques across the seven types, with draft
       benefits and studies (every link checked against PubMed), at `/coach/library/starter`. Nothing
       reaches clients until the coach reviews one and saves it into the library.
-- [~] Video notes (the coach, 2026-12-26; DECISIONS 2026-12-28): a client sends a short video, like a
-  voice note. Back end (PR #154): its own bucket, consent, caps, 30-day expiry and purge, the
-  orphan sweep, the signer and account deletion across both buckets; rls-auditor and reviewer run,
-  findings fixed. Client UI (recorder in the feeling sheet, coach's player, export) next.
+- [x] Video notes (the coach, 2026-12-26; DECISIONS 2026-12-28): a client sends a short video, like a
+      voice note. Back end (PR #154): its own bucket, consent, caps, 30-day expiry and purge, the
+      orphan sweep, signed upload URLs fenced in (no rewrites, ten fresh deletes a day), the signer and
+      account deletion across both buckets. Client and coach UI: Record a video in the feeling sheet
+      (its own consent, preview with Switch camera, 30 s with the seconds left), the coach's inline
+      player with "Kept until", and Download my data. `e2e/video.spec.ts`; rls-auditor, reviewer and
+      design-critic run, findings fixed.
 - [ ] Coach's feedback on film v2 (2026-12-25), still to do: clearer practice-card buttons (offer
       options), practices that contain the exercise (illustrations, timers, audio such as Yoga Nidra,
       benefits with research links), a library of the coach's techniques, and film v3 (plain,

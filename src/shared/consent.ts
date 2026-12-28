@@ -1,7 +1,7 @@
 /** The privacy notice version every consent given in the app refers to (stored with it). */
 export const CONSENT_POLICY_VERSION = '2026-12';
 
-export const CONSENT_KINDS = ['health_data', 'voice_notes', 'reminders'] as const;
+export const CONSENT_KINDS = ['health_data', 'voice_notes', 'video_notes', 'reminders'] as const;
 export type ConsentKind = (typeof CONSENT_KINDS)[number];
 
 export interface Consent {
@@ -13,10 +13,14 @@ export interface Consent {
 }
 
 /**
- * The consents the client manages in Me (brief §8): health data, and voice notes as a separate
- * optional one. Reminders have their own on/off switch in settings.
+ * The consents the client manages in Me (brief §8): health data, and voice notes and video notes
+ * (DECISIONS 2026-12-28) as separate optional ones. Reminders have their own switch in settings.
  */
-export const SHOWN_CONSENTS = ['health_data', 'voice_notes'] as const satisfies readonly ConsentKind[];
+export const SHOWN_CONSENTS = [
+  'health_data',
+  'voice_notes',
+  'video_notes',
+] as const satisfies readonly ConsentKind[];
 
 /** Each shown kind's current state, in a fixed order; a kind never answered is null. */
 export function consentsByKind(rows: readonly Consent[]): { kind: ConsentKind; consent: Consent | null }[] {
