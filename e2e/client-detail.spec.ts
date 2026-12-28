@@ -2397,3 +2397,47 @@ test.describe('client detail: sessions', () => {
     await noSeriousAxeViolations(page);
   });
 });
+
+test.describe('client detail: each part has its own address', () => {
+  // docs/COACH_ADDRESSES.md: /coach/clients/<id>/<part> opens the page at that part, its heading
+  // focused and in view, so a link can take the coach straight there.
+  const FIRST = 'practice';
+  const PARTS: [string, string][] = [
+    ['practice', 'section[aria-labelledby="heat-title"]'],
+    ['feelings', 'section[aria-labelledby="mood-title"]'],
+    ['completion', 'section[aria-labelledby="rates-title"]'],
+    ['points', '.client-points'],
+    ['sent', '.client-feed'],
+    ['health', '.client-health'],
+    ['sessions', '.client-sessions'],
+    ['notes', '.client-notes'],
+    ['manage', '.client-manage'],
+  ];
+
+  test('each part opens with its heading focused and in view', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 700 });
+    await openDetail(page, `/coach/clients/${ANA}/${FIRST}`);
+    for (const [part, selector] of PARTS) {
+      if (part !== FIRST) await page.goto(`/coach/clients/${ANA}/${part}`);
+      await expect(page.getByRole('heading', { level: 1, name: 'Ana Ruiz' })).toBeVisible();
+      const heading = page.locator(selector).getByRole('heading', { level: 2 }).first();
+      await expect(heading, part).toBeFocused();
+      await expect(heading, part).toBeInViewport();
+    }
+  });
+
+  test('the page itself still opens at the top, and an unknown part is a calm dead end', async ({ page }) => {
+    await openDetail(page, `/coach/clients/${ANA}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Ana Ruiz' })).toBeFocused();
+    await page.goto(`/coach/clients/${ANA}/nowhere`);
+    await expect(page.getByRole('heading', { level: 1, name: 'This page has wandered off.' })).toBeVisible();
+  });
+
+  test('without health-data consent, an address for a hidden part opens the page as usual', async ({
+    page,
+  }) => {
+    await openDetail(page, `/coach/clients/${MEI}/feelings`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+    await expect(page.locator('section[aria-labelledby="mood-title"]')).toHaveCount(0);
+  });
+});

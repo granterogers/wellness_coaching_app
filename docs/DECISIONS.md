@@ -2333,3 +2333,19 @@ with the logo turning.
   - The hero holds the centre with the quote beneath it, so nothing shifts. Lines break between
     sentences, never inside one.
   - The screen is `aria-hidden` art plus a status line, so a screen reader hears the quote.
+
+## 2026-12-28: Every part of the coach's area has an address
+
+The coach asked for a link to each part, so a message can say "open this and do that" and they land
+there directly. The client app stays one app with a tab each; the coach's pages already had
+addresses (library, bookings, usage, a client, their brief and programme), but a client's page was
+one long page.
+
+- `/coach/clients/<client>/<part>` opens the client's page at one part (practice, feelings,
+  completion, points, sent, health, sessions, notes, manage). It is the same page, scrolled there,
+  with focus on that part's heading, so the coach still sees everything else and the back link works
+  as before. `/coach/invite`, `/coach/members` and `/coach/past` do the same on the home page.
+- The part is kept in view while the parts above it load (they fetch on their own), until the coach
+  scrolls, taps or types, or 2.5 s pass, so it doesn't open in view and then slide away.
+- A part the coach can't see opens the page from the top, and an unknown part is the not-found page.
+- `docs/COACH_ADDRESSES.md` lists every address; messages to the coach link to the exact one.

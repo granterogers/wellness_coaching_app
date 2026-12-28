@@ -472,3 +472,24 @@ test.describe('roster', () => {
     await expect(clientNames(page)).toHaveCount(CURRENT.length);
   });
 });
+
+test.describe('coach home: parts with their own address', () => {
+  test('/coach/members, /coach/past and /coach/invite open at that part', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await openRoster(page, () => [
+      ...ROWS,
+      { ...base, client_id: 'zoe', full_name: 'Zoe Hart', member_since: localDate(-20) },
+    ]);
+    const parts: [string, string][] = [
+      ['/coach/members', 'App members'],
+      ['/coach/past', 'Past clients'],
+      ['/coach/invite', 'Invite a client'],
+    ];
+    for (const [path, name] of parts) {
+      await page.goto(path);
+      const heading = page.getByRole('heading', { level: 2, name });
+      await expect(heading, path).toBeFocused();
+      await expect(heading, path).toBeInViewport();
+    }
+  });
+});

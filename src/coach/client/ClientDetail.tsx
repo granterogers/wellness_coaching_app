@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { formatLocale } from '@/i18n';
 import type { TFunction } from 'i18next';
 import { Link, useParams } from 'react-router';
+import { NotFound } from '@/app/NotFound';
 import { EmptyState, ErrorState, OfflineBadge, Skeleton } from '@/ui/States';
 import { MoodGlyph } from '@/ui/Glyph';
 import { PRACTICE_TINT, type Mood } from '@/shared/practice';
@@ -26,6 +27,7 @@ import {
 } from '@/shared/clientDetail';
 import { addDays, daysBetween, type LocalDate } from '@/shared/time';
 import { FlagList, LastActive, Programme, formatMood } from '../roster/Roster';
+import { useJumpTo } from '../jump';
 import { useOverflows } from '../useOverflows';
 import { ClientNotFound, useClientDetail, useMarkHeard, type ClientDetailData } from './data';
 import { HealthSection } from './HealthSection';
@@ -39,12 +41,31 @@ import { isVideo, videoKeptUntil } from './voice';
 import { VoicePlayer } from './VoicePlayer';
 
 /**
+ * The parts of a client's page that have an address of their own, `/coach/clients/<id>/<part>`:
+ * the page opens at that part (`useJumpTo`). docs/COACH_ADDRESSES.md lists them.
+ */
+export const CLIENT_PARTS = {
+  practice: 'section[aria-labelledby="heat-title"]',
+  feelings: 'section[aria-labelledby="mood-title"]',
+  completion: 'section[aria-labelledby="rates-title"]',
+  points: '.client-points',
+  sent: '.client-feed',
+  health: '.client-health',
+  sessions: '.client-sessions',
+  notes: '.client-notes',
+  manage: '.client-manage',
+} as const;
+export type ClientPart = keyof typeof CLIENT_PARTS;
+export const isClientPart = (part: string | undefined): part is ClientPart =>
+  part !== undefined && Object.hasOwn(CLIENT_PARTS, part);
+
+/**
  * One client, for the coach (brief §10): who they are and what needs attention, twelve weeks of
  * practice as a heatmap, their feelings as a line with programme changes marked, completion per
  * practice, and a feed of what they sent, where voice notes can be marked heard.
  */
 export function ClientDetail() {
-  const { clientId = '' } = useParams();
+  const { clientId = '', part } = useParams();
   const { t } = useTranslation();
   const detail = useClientDetail(clientId);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -52,6 +73,9 @@ export function ClientDetail() {
   useEffect(() => {
     heading.current?.focus();
   }, [clientId, detail.isPending]);
+  // After the heading: an address naming a part of the page opens there instead.
+  useJumpTo(isClientPart(part) ? CLIENT_PARTS[part] : undefined, detail.isSuccess);
+  if (part !== undefined && !isClientPart(part)) return <NotFound />;
 
   let body;
   if (detail.isPending)

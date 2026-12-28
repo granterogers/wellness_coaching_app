@@ -19,6 +19,7 @@ import { useRosterLive } from './roster/data';
 import './i18n';
 import { RosterPanel } from './roster/Roster';
 import { Usage } from './usage/Usage';
+import { useJumpTo } from './jump';
 
 export default function CoachApp() {
   return (
@@ -60,9 +61,15 @@ function CoachShell() {
       </header>
       <Routes>
         <Route index element={<CoachHome />} />
+        {/* The home page opened at one of its parts (docs/COACH_ADDRESSES.md). */}
+        <Route path="invite" element={<CoachHome part="#invite-title" />} />
+        <Route path="members" element={<CoachHome part="#roster-members" />} />
+        <Route path="past" element={<CoachHome part="#roster-past" />} />
         <Route path="clients/:clientId" element={<ClientDetail />} />
         <Route path="clients/:clientId/brief" element={<ClientBrief />} />
         <Route path="clients/:clientId/programme" element={<ProgrammeEditor />} />
+        {/* A part of the client's page: sessions, notes, health… (CLIENT_PARTS). */}
+        <Route path="clients/:clientId/:part" element={<ClientDetail />} />
         <Route path="library" element={<Library />} />
         <Route path="library/new" element={<PracticeEditor />} />
         <Route path="library/starter" element={<StarterTechniques />} />
@@ -76,13 +83,15 @@ function CoachShell() {
   );
 }
 
-function CoachHome() {
+function CoachHome({ part }: { part?: string }) {
   const { t } = useTranslation();
   // Arriving from the code step, focus would otherwise drop to the page: start at the heading.
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus();
   }, []);
+  // After the heading: an address naming a part of the page (the invite form) opens there instead.
+  useJumpTo(part);
   // A message from the page the coach came from (an invite withdrawn there): taken out of history
   // at once, and written into the region a moment after mounting, so it is announced.
   const location = useLocation();
