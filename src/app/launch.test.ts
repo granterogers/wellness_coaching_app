@@ -15,7 +15,7 @@ function mount(drawn = true) {
   document.body.innerHTML =
     '<div id="launch" class="launch"><div class="launch-hero" aria-hidden="true">' +
     `<span class="logo launch-mark" style="opacity: ${drawn ? '1' : '0'}"></span></div>` +
-    '<p class="launch-quote" role="status"><span class="launch-quote-text"></span></p></div><div id="root"></div>';
+    '<p class="launch-quote"><span class="launch-quote-text"></span></p></div><div id="root"></div>';
   return document.getElementById('launch') as HTMLElement;
 }
 const launch = () => document.getElementById('launch');
@@ -62,7 +62,10 @@ describe('launch screen', () => {
     expectQuote();
     appReady();
     expect(el.classList.contains('launch-out')).toBe(false);
+    // No empty status before there is a quote to say.
+    expect(el.querySelector('[role="status"]')).toBeNull();
     showQuote('Slow down. You are not behind.');
+    expect(el.querySelector('.launch-quote')?.getAttribute('role')).toBe('status');
     expect(el.querySelector('.launch-quote-text')?.textContent).toBe('Slow down. You are not behind.');
     expect(el.classList.contains('launch-has-quote')).toBe(true);
     vi.advanceTimersByTime(QUOTE_HOLD_MS - 1);

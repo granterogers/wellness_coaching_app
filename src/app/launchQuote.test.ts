@@ -9,7 +9,7 @@ describe('the day’s quote', () => {
     resetLaunch();
     localStorage.clear();
     document.body.innerHTML =
-      '<div id="launch"><p class="launch-quote" role="status"><span class="launch-quote-text"></span></p></div>';
+      '<div id="launch"><p class="launch-quote"><span class="launch-quote-text"></span></p></div>';
   });
   afterEach(async () => {
     await i18n.changeLanguage('en');
@@ -24,7 +24,7 @@ describe('the day’s quote', () => {
 
     resetLaunch();
     document.body.innerHTML =
-      '<div id="launch"><p class="launch-quote" role="status"><span class="launch-quote-text"></span></p></div>';
+      '<div id="launch"><p class="launch-quote"><span class="launch-quote-text"></span></p></div>';
     await i18n.changeLanguage('es');
     expectQuote();
     showTodaysQuote(day);

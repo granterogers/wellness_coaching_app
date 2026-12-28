@@ -58,6 +58,8 @@ export function showQuote(text: string): boolean {
     }),
   );
   if (drawnIn()) el.classList.add('launch-late');
+  // A status only once there is something to say: an empty one would be a second status on the page.
+  line.parentElement?.setAttribute('role', 'status');
   el.classList.add('launch-has-quote');
   el.addEventListener('pointerdown', onTap);
   addEventListener('keydown', onKey, true);
