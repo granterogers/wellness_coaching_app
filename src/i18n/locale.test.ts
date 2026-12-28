@@ -38,7 +38,9 @@ describe('locales', () => {
     await fresh.i18nReady;
     fresh.switchLanguage('es');
     fresh.switchLanguage('en');
-    await fresh.default.loadLanguages('es');
+    await vi.waitFor(() => {
+      expect(fresh.default.hasResourceBundle('es', 'translation')).toBe(true);
+    });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(fresh.default.language).toBe('en');
     expect(fresh.default.t('tabs.today')).toBe('Today');
@@ -57,19 +59,34 @@ describe('locales', () => {
     expect(fresh.default.t('tabs.today')).toBe('Hoy');
   });
 
-  it('if Spanish can’t load, the app says English, as the screen does', async () => {
+  it('if Spanish can’t load, the app says English, and gets it once back online', async () => {
     localStorage.setItem('grw-prefs', JSON.stringify({ locale: 'es' }));
+    const online = (on: boolean) => {
+      Object.defineProperty(navigator, 'onLine', { value: on, configurable: true });
+    };
+    online(false);
+    let offline = true;
     vi.resetModules();
-    vi.doMock('./locales/es.json', () => {
-      throw new Error('offline');
+    vi.doMock('./locales/es.json', async (importOriginal) => {
+      if (offline) throw new Error('offline');
+      return importOriginal();
     });
     const fresh = await import('./index');
     await fresh.i18nReady;
-    await vi.waitFor(() => {
-      expect(fresh.default.language).toBe('en');
-    });
+    expect(fresh.default.language).toBe('en');
     expect(document.documentElement.lang).toBe('en');
     expect(fresh.default.t('tabs.today')).toBe('Today');
+    offline = false;
+    online(true);
+    window.dispatchEvent(new Event('online'));
+    await vi.waitFor(
+      () => {
+        expect(fresh.default.language).toBe('es');
+      },
+      { timeout: 5000 },
+    );
+    expect(fresh.default.t('tabs.today')).toBe('Hoy');
+    expect(document.documentElement.lang).toBe('es');
     vi.doUnmock('./locales/es.json');
     localStorage.clear();
   });

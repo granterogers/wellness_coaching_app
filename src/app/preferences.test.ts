@@ -92,7 +92,9 @@ describe('preferences', () => {
   it('Español then English straight after, before Spanish lands, ends in English', async () => {
     rememberPreferences({ locale: 'es' }, 6000);
     syncPreferences({ locale: 'en', theme: 'system' }, 7000);
-    await i18n.loadLanguages('es');
+    await vi.waitFor(() => {
+      expect(i18n.hasResourceBundle('es', 'translation')).toBe(true);
+    });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(i18n.language).toBe('en');
   });

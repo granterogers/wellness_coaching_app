@@ -94,19 +94,30 @@ const lazyLocales: BackendModule = {
   read: (language: string) => load[pickLocale([language])](),
 };
 
+const loading = new Map<Locale, Promise<boolean>>();
+
 /**
- * Loads a language's strings if they aren't in yet; true once they are. A load that failed before
- * (offline on a first visit) is tried again: i18next would otherwise never retry it.
+ * Loads a language's strings if they aren't in yet; true once they are. One load at a time per
+ * language, and a failed one (offline on a first visit) is simply tried again next time: the app
+ * runs it, as i18next never reads a language twice. The store's 'added' event then merges in what
+ * was held back for it (flushWaiting).
  */
-async function loadLanguage(locale: Locale): Promise<boolean> {
-  if (i18n.hasResourceBundle(locale, 'translation')) return true;
-  const connector = i18n.services.backendConnector as { state?: Record<string, number> };
-  if (connector.state?.[`${locale}|translation`] === -1) {
-    // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- i18next's own failure mark
-    delete connector.state[`${locale}|translation`];
+function loadLanguage(locale: Locale): Promise<boolean> {
+  if (i18n.hasResourceBundle(locale, 'translation')) return Promise.resolve(true);
+  let pending = loading.get(locale);
+  if (!pending) {
+    pending = load[locale]()
+      .then(
+        (strings) => {
+          i18n.addResourceBundle(locale, 'translation', strings, true, false);
+          return true;
+        },
+        () => false,
+      )
+      .finally(() => loading.delete(locale));
+    loading.set(locale, pending);
   }
-  await i18n.loadLanguages(locale);
-  return i18n.hasResourceBundle(locale, 'translation');
+  return pending;
 }
 
 let wanted: Locale | null = null;
@@ -121,10 +132,17 @@ export function chosenLanguage(): Locale {
 /** Read after an await: TypeScript would otherwise assume nothing changed it meanwhile. */
 const stillWanted = (): Locale | null => wanted;
 
-/** Tries a language again once the device is back online, or in 30 s if it already says it is. */
+const retrying = new Set<Locale>();
+
+/**
+ * Tries a language again once the device is back online, or in 30 s if it already says it is:
+ * one wait per language, however many times it was asked for meanwhile.
+ */
 function retryLater(locale: Locale): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || retrying.has(locale)) return;
+  retrying.add(locale);
   const again = () => {
+    retrying.delete(locale);
     if (wanted === locale) switchLanguage(locale);
   };
   if (navigator.onLine) setTimeout(again, 30_000);

@@ -44,6 +44,24 @@ test.describe('the Spanish strings @core', () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   });
 
+  test('if they fail once, the app turns Spanish when it tries again', async ({ page }) => {
+    await page.clock.install();
+    let failing = true;
+    await page.route(SPANISH_CHUNK, (route) =>
+      failing ? route.abort('internetdisconnected') : route.continue(),
+    );
+    await page.addInitScript(() => {
+      localStorage.setItem('grw-prefs', JSON.stringify({ locale: 'es' }));
+    });
+    await page.goto('/join');
+    await expect(page.getByRole('heading', { level: 1, name: ENGLISH })).toBeVisible();
+    failing = false;
+    // The device still says it is online, so the app tries again in 30 s.
+    await page.clock.runFor(31_000);
+    await expect(page.getByRole('heading', { level: 1, name: SPANISH })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+  });
+
   test('if they stall, the app still opens, and turns Spanish as they land', async ({ page }) => {
     let release = () => {};
     const held = new Promise<void>((resolve) => {
