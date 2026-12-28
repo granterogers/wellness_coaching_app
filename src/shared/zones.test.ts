@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
-import { canonicalZone, sameZone, zoneChoices } from './zones';
+import { canonicalZone, forgetZoneAnswers, sameZone, zoneChoices } from './zones';
 
 describe('canonicalZone', () => {
   it('gives today’s name for a renamed zone', () => {
@@ -77,5 +77,43 @@ describe('zoneChoices', () => {
     expect(new Set(choices).size).toBe(choices.length);
     expect(choices).toContain('Asia/Kolkata');
     expect(choices).not.toContain('Asia/Calcutta');
+  });
+});
+
+describe('an engine with older zone data', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    forgetZoneAnswers();
+  });
+
+  /** An engine that has never heard of Europe/Kyiv, as older ones haven't. */
+  function refuseKyiv() {
+    const Real = Intl.DateTimeFormat;
+    function OlderDateTimeFormat(locales?: string | string[], options?: Intl.DateTimeFormatOptions) {
+      if (options?.timeZone === 'Europe/Kyiv')
+        throw new RangeError('Invalid time zone specified: Europe/Kyiv');
+      return new Real(locales, options);
+    }
+    vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(
+      OlderDateTimeFormat as unknown as typeof Intl.DateTimeFormat,
+    );
+    forgetZoneAnswers();
+  }
+
+  it('keeps an old name it can use rather than a new one it would refuse', () => {
+    refuseKyiv();
+    expect(canonicalZone('Europe/Kiev')).toBe('Europe/Kiev');
+    expect(() => new Intl.DateTimeFormat('en', { timeZone: canonicalZone('Europe/Kiev') })).not.toThrow();
+    // The other renames still apply.
+    expect(canonicalZone('Asia/Calcutta')).toBe('Asia/Kolkata');
+  });
+
+  it('lists the old name, once, and still matches a profile saved under it', () => {
+    refuseKyiv();
+    expect(zoneChoices(['Europe/Kiev', 'Europe/London'], 'Europe/Kiev')).toEqual([
+      'Europe/Kiev',
+      'Europe/London',
+    ]);
+    expect(sameZone('Europe/Kiev', 'Europe/Kiev')).toBe(true);
   });
 });

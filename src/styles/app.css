@@ -2953,13 +2953,14 @@
     color: var(--color-muted);
   }
   /* The narrowest phones: closer segments, so the longest Spanish set (Claro · Oscuro · Dispositivo)
-     fits its well at 320 px; past that (large text), the segments wrap inside the well, never out. */
+     fits its well on one line at 320 px; only past that (large text) do the segments wrap, inside
+     the well, never out. */
   @media (max-width: 22.5rem) {
     .segmented {
       flex-wrap: wrap;
     }
     .segment {
-      padding-inline: var(--space-3);
+      padding-inline: var(--space-2);
     }
   }
   /* The native radio stays focusable and in the accessibility tree; the label is what you see. */
@@ -4132,9 +4133,10 @@
       }
     }
   }
+  /* Five equal columns, whatever the labels' lengths (Spanish runs to two words). */
   .moods {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: var(--space-1);
   }
   .mood {
@@ -4146,8 +4148,11 @@
     border-radius: var(--radius-control);
     font-size: var(--text-caption);
     line-height: var(--leading-caption);
-    /* A two-word label (Spanish "Con ligereza") breaks onto a second line centred under its glyph. */
+    /* A two-word label (Spanish "Con soltura") breaks onto a second line centred under its glyph;
+       glyphs and first lines stay level along the row, whichever labels take two lines. */
+    align-content: start;
     text-align: center;
+    text-wrap: balance;
     transition: scale var(--press-dur) var(--press-ease);
   }
   .mood:active {
@@ -4470,6 +4475,18 @@
   }
   .week-grid-wrap {
     padding: var(--space-4) var(--space-4) var(--space-2);
+  }
+  /* The narrowest phones: a closer card, and the feelings reach into its padding with no gap
+     between them (the labels are centred, so they still stand apart), so each of the five keeps a
+     full tap's width and its longest Spanish word (Radiante) on one line. */
+  @media (max-width: 22.5rem) {
+    .week-reflection {
+      padding: var(--space-4);
+    }
+    .week-reflection .moods {
+      gap: 0;
+      margin-inline: calc(-1 * var(--space-3));
+    }
   }
   .skeleton {
     box-shadow: var(--shadow-1);

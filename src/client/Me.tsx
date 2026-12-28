@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { localUserId, signOut } from '@/adapters/auth';
@@ -83,7 +83,7 @@ export function Me() {
         />
       ) : waitingForConnection(query, offline) ? (
         // Never loaded on this device, and offline: the read waits for the connection. Say so.
-        <EmptyState title={t('ui.offlineTitle')} body={t('me.offlineBody')} illustration={false} />
+        <EmptyState title={t('ui.offlineTitle')} body={t('me.offlineBody')} />
       ) : (
         <Skeleton lines={4} label={t('me.loading')} />
       )}
@@ -115,11 +115,17 @@ function MeLoaded({ data, calendar }: { data: MeData; calendar: boolean }) {
   const reminderId = useId();
   const zoneSelect = useRef<HTMLSelectElement>(null);
   const [params, setParams] = useSearchParams();
-  // The reminder field follows the server's time (another device, a reload) until the client edits
-  // it, and again once their time is saved. A save that fails keeps what they typed: the time on
-  // screen goes back to the server's, but the field doesn't follow it there.
+  // The reminder field follows the server's time (another device, a reload) until the client types
+  // a different one, and again once that time is saved (unless they've typed another since) or
+  // they type the server's own back. A save that fails keeps what they typed: the time on screen
+  // goes back to the server's, but the field doesn't follow it there.
   const [reminder, setReminder] = useState(data.reminderTime ?? '');
   const [reminderEdited, setReminderEdited] = useState(false);
+  // What the field holds now, for a save's answer that arrives after more typing.
+  const reminderNow = useRef(reminder);
+  useEffect(() => {
+    reminderNow.current = reminder;
+  }, [reminder]);
   const [reminderBase, setReminderBase] = useState(data.reminderTime);
   if (data.reminderTime !== reminderBase) {
     setReminderBase(data.reminderTime);
@@ -127,6 +133,8 @@ function MeLoaded({ data, calendar }: { data: MeData; calendar: boolean }) {
   }
   const device = deviceZone();
   const zone = canonicalZone(data.timezone);
+  // Hundreds of zones: listed once per zone, not on every keystroke elsewhere on the screen.
+  const zones = useMemo(() => timeZones(zone), [zone]);
 
   return (
     <>
@@ -190,7 +198,7 @@ function MeLoaded({ data, calendar }: { data: MeData; calendar: boolean }) {
             value={zone}
             onChange={(e) => void saveMe({ timezone: e.target.value }).then(report)}
           >
-            {timeZones(zone).map((z) => (
+            {zones.map((z) => (
               <option key={z} value={z}>
                 {z.replaceAll('_', ' ')}
               </option>
@@ -214,8 +222,9 @@ function MeLoaded({ data, calendar }: { data: MeData; calendar: boolean }) {
           className="me-row"
           onSubmit={(e) => {
             e.preventDefault();
-            void saveMe({ reminderTime: reminder || null }).then((result) => {
-              if (result === 'saved') setReminderEdited(false);
+            const sent = reminder;
+            void saveMe({ reminderTime: sent || null }).then((result) => {
+              if (result === 'saved' && reminderNow.current === sent) setReminderEdited(false);
               report(result);
             });
           }}
@@ -235,7 +244,8 @@ function MeLoaded({ data, calendar }: { data: MeData; calendar: boolean }) {
             value={reminder}
             onChange={(e) => {
               setReminder(e.target.value);
-              setReminderEdited(true);
+              // Typing the server's own time back is no edit: the field follows the server again.
+              setReminderEdited((e.target.value || null) !== data.reminderTime);
             }}
           />
           <Button type="submit" variant="secondary" disabled={(reminder || null) === data.reminderTime}>
@@ -448,6 +458,8 @@ export function DeleteAccount() {
   const [step, setStep] = useState<'idle' | 'explain' | 'final'>('idle');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<DeleteResult | null>(null);
+  // Offline, deleting can't reach the server: the buttons wait for a connection, and say so.
+  const offline = useOffline();
   const titleId = useId();
   const question = useRef<HTMLParagraphElement>(null);
   const area = useRef<HTMLDivElement>(null);
@@ -489,6 +501,8 @@ export function DeleteAccount() {
         {step === 'idle' ? (
           <Button
             variant="secondary"
+            disabled={offline}
+            aria-describedby={offline ? `${titleId}-offline` : undefined}
             onClick={() => {
               setStep('explain');
             }}
@@ -521,7 +535,14 @@ export function DeleteAccount() {
                 <Button key="keep" variant="quiet" disabled={busy} onClick={keep}>
                   {t('me.deleteKeep')}
                 </Button>
-                <Button key="confirm" variant="secondary" loading={busy} onClick={() => void confirm()}>
+                <Button
+                  key="confirm"
+                  variant="secondary"
+                  loading={busy}
+                  disabled={offline}
+                  aria-describedby={offline ? `${titleId}-offline` : undefined}
+                  onClick={() => void confirm()}
+                >
                   {t('me.deleteConfirm')}
                 </Button>
               </>
@@ -529,6 +550,11 @@ export function DeleteAccount() {
           </div>
         )}
       </div>
+      {offline && (
+        <p id={`${titleId}-offline`} className="field-hint">
+          {t('me.deleteOffline')}
+        </p>
+      )}
       <p ref={message} className="field-hint status-quiet" role="status" tabIndex={-1}>
         {result && result !== 'deleted' && t(DELETE_MESSAGE[result])}
       </p>
@@ -565,6 +591,14 @@ function DeviceReminders({ say, accountOn }: { say: (key: string | null) => void
     };
   }, []);
   const group = useRef<HTMLDivElement>(null);
+  // A tap ended in blocked or unsupported: the button goes, so focus moves to the row once it shows
+  // the new state, and reads that line as its description. Never on opening Me.
+  const refusedByTap = useRef(false);
+  useEffect(() => {
+    if (!refusedByTap.current || (state !== 'blocked' && state !== 'unsupported')) return;
+    refusedByTap.current = false;
+    group.current?.focus();
+  }, [state]);
   const act = async (on: boolean) => {
     setBusy(true);
     try {
@@ -575,11 +609,12 @@ function DeviceReminders({ say, accountOn }: { say: (key: string | null) => void
           .catch(() => 'failed' as const);
         if (result === 'on') say('me.device.turnedOn');
         else if (result === 'failed') say('me.device.failed');
-        // Blocked or unsupported: the row's own line now says why, once. The button goes, so
-        // focus stays in the row, which reads that line as its description.
-        else say(null);
+        // Blocked or unsupported: the row's own line now says why, once (focus follows, above).
+        else {
+          say(null);
+          refusedByTap.current = true;
+        }
         if (result !== 'failed') setState(result);
-        if (result === 'blocked' || result === 'unsupported') group.current?.focus();
       } else if (
         await push()
           .then((p) => p.turnOffPush())

@@ -438,7 +438,7 @@ test.describe('Week in Spanish on the narrowest phone', () => {
     await routeWeek(page, friday);
     await page.goto('/week');
     const moods = page.locator('.moods .mood');
-    await expect(moods).toHaveText(['Con pesadez', 'Sin chispa', 'Estable', 'Con ligereza', 'Radiante']);
+    await expect(moods).toHaveText(['Con pesadez', 'Sin chispa', 'Estable', 'Con soltura', 'Radiante']);
     const spilled = await moods.evaluateAll((buttons) =>
       buttons
         .filter((b) => {
@@ -449,5 +449,16 @@ test.describe('Week in Spanish on the narrowest phone', () => {
         .map((b) => b.textContent),
     );
     expect(spilled).toEqual([]);
+    // Five equal columns, each a full tap wide.
+    const widths = await moods.evaluateAll((buttons) =>
+      buttons.map((b) => Math.round(b.getBoundingClientRect().width)),
+    );
+    expect(new Set(widths).size).toBe(1);
+    expect(Math.min(...widths)).toBeGreaterThanOrEqual(44);
+    // Glyphs level along the row, whichever labels take two lines.
+    const glyphTops = await moods.evaluateAll((buttons) =>
+      buttons.map((b) => Math.round((b.querySelector('svg') ?? b).getBoundingClientRect().top)),
+    );
+    expect(new Set(glyphTops).size).toBe(1);
   });
 });

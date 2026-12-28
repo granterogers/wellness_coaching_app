@@ -85,7 +85,7 @@ export function Week() {
         />
       ) : waitingForConnection(query, offline) ? (
         // Never loaded on this device, and offline: the read waits for the connection. Say so.
-        <EmptyState title={t('ui.offlineTitle')} body={t('week.offlineBody')} illustration={false} />
+        <EmptyState title={t('ui.offlineTitle')} body={t('week.offlineBody')} />
       ) : (
         <Skeleton lines={3} label={t('week.loading')} />
       )}

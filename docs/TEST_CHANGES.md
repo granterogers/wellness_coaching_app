@@ -607,3 +607,6 @@ false })` gives a client who hasn't been through it. No test or assertion change
   Spanish zone hint now reads "Zona horaria: …, según tus ajustes en Yo." (it read "Las horas son de
   la hora de …", which doubled "hora"), so the expected pattern names the new wording. Same check: the
   zone by its name for people and its city, never its id. Nothing removed; new tests appended.
+- `e2e/client-detail.spec.ts` ("in Spanish, with dark mode"): the coach's feed in Spanish now reads
+  "Saludo al sol · se sintió con soltura" (it read "· ánimo ligero"): the Spanish feelings no longer
+  depend on gender and the feed's line changed to fit them. Same check, the new words.

@@ -915,7 +915,7 @@ test.describe('client detail', () => {
     await openDetail(page, `/coach/clients/${ANA}`);
     await expect(page.getByRole('heading', { level: 1, name: 'Ana Ruiz' })).toBeVisible();
     await expect(page.getByRole('heading', { level: 2, name: 'Lo que ha compartido' })).toBeVisible();
-    await expect(page.getByText('Saludo al sol · ánimo ligero').first()).toBeVisible();
+    await expect(page.getByText('Saludo al sol · se sintió con soltura').first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Marcar como escuchada' })).toBeVisible();
     await noSeriousAxeViolations(page);
   });

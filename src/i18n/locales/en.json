@@ -327,6 +327,7 @@
     "downloadFailed": "We couldn’t put your download together. Check your connection and try again.",
     "deleteTitle": "Deleting your account",
     "deleteStart": "Delete my account",
+    "deleteOffline": "You’re offline. Connect to delete your account.",
     "deleteExplain": "This deletes your account and everything in it: your practice history, how it felt, your notes, voice notes and settings. Your coach won’t see any of it any more. If you’d like a copy, download your data first.",
     "deleteContinue": "Continue",
     "deleteKeep": "Keep my account",

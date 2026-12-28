@@ -512,6 +512,53 @@ test.describe('Me: what a failed save leaves', () => {
   });
 });
 
+test.describe('Me: the reminder field and the server', () => {
+  test.beforeEach(async ({ page }) => {
+    await signIn(page);
+  });
+
+  test('typing the server’s own time back follows the server again', async ({ page }) => {
+    const { server } = await routeMe(page);
+    await page.goto('/me');
+    const field = page.getByLabel('Daily reminder');
+    await field.fill('09:30');
+    await field.fill('08:00');
+    await expect(page.getByRole('button', { name: 'Save reminder time' })).toBeDisabled();
+    // Changed on another device; any save here reloads Me.
+    server.profile.reminder_time = '07:15:00';
+    await page.getByLabel('Gentle reminders').click();
+    await expect(field).toHaveValue('07:15');
+  });
+
+  test('a time typed while the last one is still saving stays in the field', async ({ page }) => {
+    const { writes } = await routeMe(page);
+    // The first reminder save waits until released; everything else answers at once.
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let holding = true;
+    await page.route(`${BACKEND}/rest/v1/profiles*`, async (route) => {
+      if (route.request().method() === 'PATCH' && holding) {
+        holding = false;
+        await held;
+      }
+      await route.fallback();
+    });
+    await page.goto('/me');
+    const field = page.getByLabel('Daily reminder');
+    await field.fill('09:30');
+    await page.getByRole('button', { name: 'Save reminder time' }).click();
+    await expect.poll(() => holding).toBe(false);
+    await field.fill('10:15');
+    release();
+    await expect(page.getByRole('status').first()).toHaveText('Saved');
+    await expect(field).toHaveValue('10:15');
+    await expect(page.getByRole('button', { name: 'Save reminder time' })).toBeEnabled();
+    expect(writes).toEqual([{ path: 'profiles', method: 'PATCH', body: { reminder_time: '09:30' } }]);
+  });
+});
+
 test.describe('Me on a device that spells its zone the old way', () => {
   test.use({ timezoneId: 'Asia/Calcutta' });
 
@@ -577,6 +624,16 @@ test.describe('Me in Spanish on the narrowest phone', () => {
       }),
     );
     expect(overflow).toEqual([]);
+    // Each control on one line: no segment wraps below the others.
+    const wrapped = await page.locator('main .segmented').evaluateAll((groups) =>
+      groups
+        .filter((group) => {
+          const tops = [...group.querySelectorAll<HTMLElement>('.segment')].map((s) => s.offsetTop);
+          return new Set(tops).size > 1;
+        })
+        .map((group) => group.textContent),
+    );
+    expect(wrapped).toEqual([]);
   });
 });
 
@@ -727,6 +784,37 @@ test.describe('Delete my account @core', () => {
     expect(await page.evaluate((key) => localStorage.getItem(key), AUTH_STORAGE_KEY)).toBeNull();
   });
 
+  test('offline, the deletion waits for a connection and says so', async ({ page, context }) => {
+    await signInUntilLeaving(page);
+    await routeMe(page);
+    const sent: unknown[] = [];
+    await page.route(`${BACKEND}/functions/v1/delete-account`, async (route) => {
+      sent.push(route.request().postDataJSON());
+      await json(200, { deleted: true })(route);
+    });
+    await page.goto('/me');
+    const section = page.getByRole('region', { name: 'Deleting your account' });
+    const start = section.getByRole('button', { name: 'Delete my account' });
+    await expect(start).toBeEnabled();
+    await context.setOffline(true);
+    await expect(start).toBeDisabled();
+    await expect(start).toHaveAccessibleDescription('You’re offline. Connect to delete your account.');
+    await context.setOffline(false);
+    await expect(start).toBeEnabled();
+    await expect(section.getByText('You’re offline. Connect to delete your account.')).toHaveCount(0);
+
+    // Offline at the last question: it can still be kept, but not answered until back online.
+    await start.click();
+    await section.getByRole('button', { name: 'Continue' }).click();
+    await context.setOffline(true);
+    const confirm = section.getByRole('button', { name: 'Yes, delete everything' });
+    await expect(confirm).toBeDisabled();
+    await expect(section.getByRole('button', { name: 'Keep my account' })).toBeEnabled();
+    expect(sent).toEqual([]);
+    await context.setOffline(false);
+    await expect(confirm).toBeEnabled();
+  });
+
   test('signing out keeps this device’s language and theme for sign-in', async ({ page }) => {
     await signInUntilLeaving(page);
     const { server } = await routeMe(page);
@@ -750,12 +838,13 @@ test.describe('Delete my account @core', () => {
     server.profile.locale = 'es';
     server.settings.theme = 'dark';
     await page.route(`${BACKEND}/functions/v1/delete-account`, json(200, { deleted: true }));
+    await page.clock.install();
     await page.goto('/me');
     const section = page.getByRole('region', { name: 'Eliminar tu cuenta' });
     await section.getByRole('button', { name: 'Eliminar mi cuenta' }).click();
     await section.getByRole('button', { name: 'Continuar' }).click();
     // Past the guard against a double tap (700 ms).
-    await page.waitForTimeout(800);
+    await page.clock.runFor(800);
     await section.getByRole('button', { name: 'Sí, eliminar todo' }).click();
     await expect(page).toHaveURL(/\/join$/);
     await expect(page.getByText('Tu cuenta y todo su contenido se han eliminado.')).toBeVisible();

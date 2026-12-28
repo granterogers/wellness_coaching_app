@@ -804,13 +804,17 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
     Sessions; the zone list shows each zone once by today's name, and the device's is saved that way.
   - Sessions, Week and Me never loaded on this device say calmly they'll show once back online
     instead of a skeleton for ever; each placeholder names what is loading.
-  - Me: a reminder time that fails to save stays in the field; a push refusal is said once, in the
-    row; segments fit at 320 px in Spanish.
+  - Me: a reminder time that fails to save stays in the field (typing the server's own back, or
+    another while a save is in flight, behaves); a push refusal is said once, in the row; segments
+    fit on one line at 320 px in Spanish; the zone list is built once per zone; offline, Delete my
+    account waits for a connection.
   - Onboarding: the missing-name message follows a switch of language; "Answer each question" goes
     once all are answered. Sign-in: an empty email asks for one.
   - Sign-out and deletion keep this device's language and theme (DECISIONS 2026-12-28).
   - Copy: Your data names video notes; Spanish zone hint reworded; Spanish says "buenas tardes"
-    until 21:00 (DECISIONS 2026-12-28); Spanish feelings no longer depend on gender.
+    until 21:00 (DECISIONS 2026-12-28); Spanish feelings no longer depend on gender ("Con soltura",
+    not "Con ligereza"), and the coach's feed reads "se sintió con soltura" (open for the coach to
+    confirm). Week's feelings: five equal columns, glyphs level, 54 px each at 320 px.
 
 ## CI notes
 

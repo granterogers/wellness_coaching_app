@@ -39,7 +39,7 @@ export function Sessions() {
         />
       ) : waitingForConnection(query, offline) ? (
         // Never loaded on this device, and offline: the read waits for the connection. Say so.
-        <EmptyState title={t('ui.offlineTitle')} body={t('sessions.offlineBody')} illustration={false} />
+        <EmptyState title={t('ui.offlineTitle')} body={t('sessions.offlineBody')} />
       ) : (
         <Skeleton lines={3} label={t('sessions.loading')} />
       )}

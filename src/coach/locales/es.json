@@ -131,7 +131,7 @@
     "rate_other": "{{done}} de {{count}}",
     "feedTitle": "Lo que ha compartido",
     "feedEmpty": "Nada compartido en las últimas {{weeks}} semanas",
-    "feeling": "{{title}} · ánimo {{mood}}",
+    "feeling": "{{title}} · se sintió {{mood}}",
     "reflection": "Reflexión semanal, semana del {{week}}",
     "rest": "Se tomó un día de descanso",
     "voice": "Nota de voz",
