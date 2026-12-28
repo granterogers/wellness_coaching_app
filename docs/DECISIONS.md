@@ -2393,3 +2393,14 @@ screen: its `theme.js`, a render-blocking request in `<head>`, delayed the first
   kept LF (`.gitattributes`), as a browser hashes the script after turning CRLF into LF.
 - Under reduced motion the launch words have no rise at all (`animation: none`): a rise cut to
   0.01 ms still began from below for a frame on WebKit, which made the reduced-motion test flaky.
+
+## 2026-12-28: The facts of the day in plain words
+
+The coach found the first wording too dense ("lots of numbers"), and asked for lines that say what to
+do and how it helps, as research shows, without it needing full curation today.
+
+- Each of the 30 findings is now one short, plain line: the practice and what it helps, with a number
+  only where it is the point ("five minutes", "two hours a week"), written as words.
+- The rules stay: no more than the study found, "linked with" where it only observed, encouraging
+  findings only, and the source (first author and year) beneath with the paper's DOI in the code.
+- The coach can change or drop any line later; it is one entry in `src/shared/quotes.ts`.
