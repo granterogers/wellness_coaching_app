@@ -2952,6 +2952,16 @@
     line-height: var(--leading-secondary);
     color: var(--color-muted);
   }
+  /* The narrowest phones: closer segments, so the longest Spanish set (Claro · Oscuro · Dispositivo)
+     fits its well at 320 px; past that (large text), the segments wrap inside the well, never out. */
+  @media (max-width: 22.5rem) {
+    .segmented {
+      flex-wrap: wrap;
+    }
+    .segment {
+      padding-inline: var(--space-3);
+    }
+  }
   /* The native radio stays focusable and in the accessibility tree; the label is what you see. */
   .segment-input {
     position: absolute;
@@ -4136,6 +4146,8 @@
     border-radius: var(--radius-control);
     font-size: var(--text-caption);
     line-height: var(--leading-caption);
+    /* A two-word label (Spanish "Con ligereza") breaks onto a second line centred under its glyph. */
+    text-align: center;
     transition: scale var(--press-dur) var(--press-ease);
   }
   .mood:active {

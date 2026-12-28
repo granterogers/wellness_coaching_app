@@ -477,6 +477,109 @@ test.describe('Me @core', () => {
   });
 });
 
+test.describe('Me: what a failed save leaves', () => {
+  test.beforeEach(async ({ page }) => {
+    await signIn(page);
+  });
+
+  test('a reminder time that doesn’t save stays in the field, ready to send again', async ({ page }) => {
+    const { writes } = await routeMe(page, { fail: 'refused' });
+    await page.goto('/me');
+    const field = page.getByLabel('Daily reminder');
+    await expect(field).toHaveValue('08:00');
+    await field.fill('09:30');
+    await page.getByRole('button', { name: 'Save reminder time' }).click();
+    await expect(page.getByRole('status').first()).toHaveText(
+      'That didn’t save. Try again later, and tell your coach if it keeps happening.',
+    );
+    await expect(field).toHaveValue('09:30');
+    await expect(page.getByRole('button', { name: 'Save reminder time' })).toBeEnabled();
+    expect(writes).toEqual([{ path: 'profiles', method: 'PATCH', body: { reminder_time: '09:30' } }]);
+  });
+
+  test('once it saves, the field follows the server again', async ({ page }) => {
+    const { server } = await routeMe(page);
+    await page.goto('/me');
+    const field = page.getByLabel('Daily reminder');
+    await field.fill('09:30');
+    await page.getByRole('button', { name: 'Save reminder time' }).click();
+    await expect(page.getByRole('status').first()).toHaveText('Saved');
+    await expect(page.getByRole('button', { name: 'Save reminder time' })).toBeDisabled();
+    // Changed on another device; any save here reloads Me.
+    server.profile.reminder_time = '07:15:00';
+    await page.getByLabel('Gentle reminders').click();
+    await expect(field).toHaveValue('07:15');
+  });
+});
+
+test.describe('Me on a device that spells its zone the old way', () => {
+  test.use({ timezoneId: 'Asia/Calcutta' });
+
+  test('Asia/Calcutta and Asia/Kolkata are one zone: listed once, and not offered again', async ({
+    page,
+  }) => {
+    await signIn(page);
+    const { server } = await routeMe(page);
+    server.profile.timezone = 'Asia/Kolkata';
+    await page.goto('/me');
+    const zone = page.getByLabel('Time zone');
+    await expect(zone).toHaveValue('Asia/Kolkata');
+    await expect(page.getByRole('button', { name: /Use this device’s time zone/ })).toHaveCount(0);
+    const values = await zone
+      .locator('option')
+      .evaluateAll((options) => options.map((o) => (o as HTMLOptionElement).value));
+    expect(values.filter((v) => v === 'Asia/Kolkata')).toHaveLength(1);
+    expect(values).not.toContain('Asia/Calcutta');
+    expect(new Set(values).size).toBe(values.length);
+  });
+
+  test('a profile saved with the old spelling shows by today’s name, and is not offered again', async ({
+    page,
+  }) => {
+    await signIn(page);
+    const { server } = await routeMe(page);
+    server.profile.timezone = 'Asia/Calcutta';
+    await page.goto('/me');
+    await expect(page.getByLabel('Time zone')).toHaveValue('Asia/Kolkata');
+    await expect(page.getByRole('button', { name: /Use this device’s time zone/ })).toHaveCount(0);
+  });
+});
+
+test.describe('Me in Spanish on the narrowest phone', () => {
+  test.use({ viewport: { width: 320, height: 640 } });
+
+  test('every segment fits inside its control, and every control inside its section', async ({ page }) => {
+    await signIn(page);
+    const { server } = await routeMe(page);
+    server.profile.locale = 'es';
+    await page.addInitScript(() => {
+      localStorage.setItem('grw-prefs', JSON.stringify({ locale: 'es' }));
+    });
+    await page.goto('/me');
+    await expect(page.getByRole('group', { name: 'Apariencia' }).getByText('Dispositivo')).toBeVisible();
+    const overflow = await page.locator('main .segmented').evaluateAll((groups) =>
+      groups.flatMap((group) => {
+        const box = group.getBoundingClientRect();
+        const section = (group.closest('.me-section') ?? document.body).getBoundingClientRect();
+        const out: string[] = [];
+        if (box.right > section.right + 0.5 || box.left < section.left - 0.5)
+          out.push(`${group.textContent}: control past its section`);
+        for (const segment of group.querySelectorAll('.segment')) {
+          const s = segment.getBoundingClientRect();
+          if (
+            s.right > box.right + 0.5 ||
+            s.left < box.left - 0.5 ||
+            segment.scrollWidth > segment.clientWidth
+          )
+            out.push(`${segment.textContent}: past its control`);
+        }
+        return out;
+      }),
+    );
+    expect(overflow).toEqual([]);
+  });
+});
+
 test.describe('Me on a device in another time zone', () => {
   test.use({ timezoneId: 'Europe/Madrid' });
 
@@ -622,6 +725,42 @@ test.describe('Delete my account @core', () => {
     await expect(page.getByText('Your account and everything in it have been deleted.')).toBeVisible();
     expect(sent).toEqual([{ confirm: 'delete my account' }]);
     expect(await page.evaluate((key) => localStorage.getItem(key), AUTH_STORAGE_KEY)).toBeNull();
+  });
+
+  test('signing out keeps this device’s language and theme for sign-in', async ({ page }) => {
+    await signInUntilLeaving(page);
+    const { server } = await routeMe(page);
+    server.profile.locale = 'es';
+    server.settings.theme = 'dark';
+    await page.route(`${BACKEND}/auth/v1/logout*`, (route) => route.fulfill({ status: 204, body: '' }));
+    await page.goto('/me');
+    await expect(page.getByRole('heading', { level: 1, name: 'Yo' })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+    await expect(page).toHaveURL(/\/join$/);
+    // Sign-in's first step differs by device (iPhone: add to Home Screen first); its language doesn't.
+    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    expect(await page.evaluate((key) => localStorage.getItem(key), AUTH_STORAGE_KEY)).toBeNull();
+  });
+
+  test('deleting the account keeps this device’s language and theme for sign-in', async ({ page }) => {
+    await signInUntilLeaving(page);
+    const { server } = await routeMe(page);
+    server.profile.locale = 'es';
+    server.settings.theme = 'dark';
+    await page.route(`${BACKEND}/functions/v1/delete-account`, json(200, { deleted: true }));
+    await page.goto('/me');
+    const section = page.getByRole('region', { name: 'Eliminar tu cuenta' });
+    await section.getByRole('button', { name: 'Eliminar mi cuenta' }).click();
+    await section.getByRole('button', { name: 'Continuar' }).click();
+    // Past the guard against a double tap (700 ms).
+    await page.waitForTimeout(800);
+    await section.getByRole('button', { name: 'Sí, eliminar todo' }).click();
+    await expect(page).toHaveURL(/\/join$/);
+    await expect(page.getByText('Tu cuenta y todo su contenido se han eliminado.')).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   });
 
   test('when it cannot be done, the client stays signed in and is told to try again', async ({ page }) => {

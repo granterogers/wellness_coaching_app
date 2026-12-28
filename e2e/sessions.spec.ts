@@ -207,7 +207,7 @@ test.describe('client sessions @core', () => {
     await expect(page.getByRole('region', { name: 'Sesiones pasadas' })).toContainText('Realizada');
     // The zone by its name for people (the engine's, "hora oriental") and its city, never its id.
     await expect(next.locator('.sessions-zone')).toHaveText(
-      /^Las horas son de la [^/_]+ \(New York\), según tus ajustes en Yo\.$/,
+      /^Zona horaria: [^/_]+ \(New York\), según tus ajustes en Yo\.$/,
     );
   });
 
@@ -335,5 +335,66 @@ test.describe('booking with the coach', () => {
     await withLink(page, sample(), null);
     await expect(page.getByRole('region', { name: 'Next session' })).toBeVisible();
     await expect(page.getByRole('link', { name: /Book/ })).toHaveCount(0);
+  });
+});
+
+test.describe('Sessions never loaded on this device', () => {
+  test('offline, it says the sessions will show once back online, then shows them', async ({
+    page,
+    context,
+  }) => {
+    await blockBackend(page);
+    const answer = (body: unknown) => (route: Route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    await page.route(
+      `${BACKEND}/rest/v1/profiles*`,
+      answer({ full_name: 'Ana López', timezone: 'Europe/London', locale: 'en' }),
+    );
+    await page.route(
+      `${BACKEND}/rest/v1/client_settings*`,
+      answer({ reminders_enabled: true, theme: 'system' }),
+    );
+    await page.route(`${BACKEND}/rest/v1/current_consents*`, answer([]));
+    // The first read goes out as the connection drops; nothing gets through until it's back.
+    const net = { offline: false, dropped: false };
+    await page.route(`${BACKEND}/rest/v1/sessions*`, async (route) => {
+      if (!net.dropped) {
+        net.dropped = true;
+        net.offline = true;
+        await context.setOffline(true);
+      }
+      if (net.offline) return route.abort('internetdisconnected');
+      return answer(sample())(route);
+    });
+    await signIn(page);
+    await page.clock.install({ time: NOW });
+    await page.goto('/sessions');
+    await expect(page.getByText('Your sessions will show here when you’re back online.')).toBeVisible();
+    await expect(page.getByText('You’re offline')).toBeVisible();
+    await expect(page.locator('.skeleton')).toHaveCount(0);
+
+    net.offline = false;
+    await context.setOffline(false);
+    await expect(page.getByRole('region', { name: 'Next session' })).toContainText('Starts tomorrow');
+  });
+
+  test('while they load, the placeholder says it is the sessions loading', async ({ page }) => {
+    await blockBackend(page);
+    // Held, so the placeholder stays up long enough to read.
+    await page.route(`${BACKEND}/rest/v1/**`, () => undefined);
+    await signIn(page);
+    await page.goto('/sessions');
+    await expect(page.locator('.skeleton[role="status"]')).toHaveText('Loading your sessions');
+  });
+});
+
+test.describe('Sessions on a device that spells its zone the old way', () => {
+  test.use({ timezoneId: 'Asia/Calcutta' });
+
+  test('Asia/Calcutta on the device and Asia/Kolkata in Me are the same zone: no hint', async ({ page }) => {
+    await open(page, sample(), { timezone: 'Asia/Kolkata' });
+    const next = page.getByRole('region', { name: 'Next session' });
+    await expect(next).toContainText('Starts tomorrow');
+    await expect(page.locator('.sessions-zone')).toHaveCount(0);
   });
 });

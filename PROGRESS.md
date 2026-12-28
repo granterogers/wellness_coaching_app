@@ -798,6 +798,20 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] Coach decisions on supplements: whether the daily reminder should name supplements (not yet: no health
       details in a notification); the Spanish safety line's "embarazada".
 
+- [x] Deep-test client fixes (2026-12-28), branch `claude/client-deeptest-fixes`:
+  - Time zones compared by meaning, not spelling (`src/shared/zones.ts`): Chrome's Asia/Calcutta and
+    a profile's Asia/Kolkata no longer offer "Use this device's time zone" in Me or the hint in
+    Sessions; the zone list shows each zone once by today's name, and the device's is saved that way.
+  - Sessions, Week and Me never loaded on this device say calmly they'll show once back online
+    instead of a skeleton for ever; each placeholder names what is loading.
+  - Me: a reminder time that fails to save stays in the field; a push refusal is said once, in the
+    row; segments fit at 320 px in Spanish.
+  - Onboarding: the missing-name message follows a switch of language; "Answer each question" goes
+    once all are answered. Sign-in: an empty email asks for one.
+  - Sign-out and deletion keep this device's language and theme (DECISIONS 2026-12-28).
+  - Copy: Your data names video notes; Spanish zone hint reworded; Spanish says "buenas tardes"
+    until 21:00 (DECISIONS 2026-12-28); Spanish feelings no longer depend on gender.
+
 ## CI notes
 
 - Mark a PR ready **before** pushing to it, not straight after: two runs started in the same second,

@@ -1,5 +1,6 @@
 {
   "title": "Your calendar",
+  "loading": "Loading your calendar link",
   "off": "See your sessions in your own calendar app, kept up to date.",
   "turnOn": "Add to my calendar",
   "linkLabel": "Calendar address",
