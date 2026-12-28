@@ -12,7 +12,8 @@ _Status: steps are written out in full as each phase reaches them._
    In `prod` only, once: turn off Auth's audit log in the database (Authentication → the audit log
    setting, "Disable writing auth audit logs to project database" or its current name). It would keep
    a deleted client's email and IP address; there is no API for it, so the deploy can't do it.
-3. **Resend + DNS records at GoDaddy for `mail.grantrogerswellness.com`** (Phase 3). The
+3. **Resend + DNS records for `mail.grantrogerswellness.com`**, in the domain's Cloudflare zone (DNS
+   moved there on 2026-12-28; GoDaddy is only the registrar) (Phase 3). The
    `invite-client` function then needs the Supabase secrets `RESEND_API_KEY` and, optionally,
    `EMAIL_REPLY_TO` (where client replies go); Claude sets `APP_URL` and `EMAIL_FROM`.
    Then your coach account, in each project (Claude tells you when):
@@ -38,15 +39,19 @@ _Status: steps are written out in full as each phase reaches them._
    sends its own reminders. Skipped for now (2026-12-22, the coach's choice).
 5. **Remaining GitHub secrets**: VAPID keys, age public key, smoke account, `BILLING_TOKEN`
    (optional, for the minutes reporter) (Phases 6–7).
-6. **CNAME at GoDaddy: `app` → `<project>.pages.dev`** (Phase 7, at release). Use the address
+6. **CNAME `app` → `<project>.pages.dev`**, in the domain's Cloudflare zone (at GoDaddy before
+   2026-12-28) (Phase 7, at release). Use the address
    Cloudflare shows for the project: when `<project>.pages.dev` is taken it adds a suffix (production
    is `grw-4f7.pages.dev`; the project name stays `grw`, which is what `PAGES_PROJECT` takes).
    Since 2026-12-28 the domain's DNS is in its own Cloudflare account (the website moved there), so
    the `app` record goes through that zone. Its settings reach the app, and must stay:
    - Caching → Configuration → **Browser Cache TTL: Respect Existing Headers.** Any fixed value
      overrides the app's own caching (`/sw.js` must be `no-cache`); the deploy's smoke test fails on it.
-   - Speed → **Rocket Loader off**, Scrape Shield → **Email Address Obfuscation off**: both rewrite the
-     page, which the CSP refuses and the smoke test catches (the served shell must be the one built).
+   - Speed → **Rocket Loader off**: it rewrites the page's script tags, which the CSP refuses and the
+     smoke test catches (the served shell must be the one built).
+   - Scrape Shield → **Email Address Obfuscation off**: it rewrites any email address in a page and
+     adds a Cloudflare script. The app's shell has none today, so the smoke test wouldn't notice it;
+     keep it off all the same (the website wants it off too).
    - Don't delete the `app`, `send.mail`, `rsend.mail`, `resend._domainkey.mail` and `_dmarc` records:
      the app's address and its sign-in emails (Resend) depend on them.
 7. **Keep-alive secrets** (Phase 3, with step 2): `STAGING_SUPABASE_URL`,

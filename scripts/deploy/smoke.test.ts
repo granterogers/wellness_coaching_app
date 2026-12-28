@@ -279,6 +279,19 @@ describe('the deploy smoke test', () => {
     expect(new Headers(SHELL_REQUEST.headers).has('cache-control')).toBe(false);
   });
 
+  it('checks the shell on the same request as the wait', async () => {
+    const asked: (RequestInit | undefined)[] = [];
+    const base = fakeFetch(healthy());
+    const f: typeof fetch = (input, init) => {
+      if (new URL(input instanceof Request ? input.url : input.toString()).pathname === '/today') {
+        asked.push(init);
+      }
+      return base(input, init);
+    };
+    expect((await run(healthy(), { fetch: f })).filter((c) => !c.ok)).toEqual([]);
+    expect(asked).toEqual([SHELL_REQUEST]);
+  });
+
   it('asks for at least one sighting, whatever settle says', async () => {
     const never: typeof fetch = () => Promise.resolve(new Response('old'));
     expect(await waitForShell({ appUrl: APP, shell: SHELL, fetch: never }, 20, 5, 0)).toBe(false);

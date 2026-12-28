@@ -2411,8 +2411,8 @@ The website moved to Cloudflare Pages in its own account, and the domain's DNS w
 `app.grantrogerswellness.com` is now proxied by that zone before it reaches the app's Pages project.
 Release 1.2.0's production deploy found two effects, and Pages was rolled back both times:
 
-- The zone's Browser Cache TTL (4 hours) replaced `/sw.js`'s `no-cache`, and every script's and
-  image's own rule. The coach set it to **Respect Existing Headers** (SETUP step 6 lists it with the
+- The zone's Browser Cache TTL (4 hours) replaced the shorter rules of `/sw.js` (`no-cache`) and
+  the images (`max-age=0`); the hashed scripts' year-long rule was untouched. The coach set it to **Respect Existing Headers** (SETUP step 6 lists it with the
   other zone settings the app needs).
 - Just after an upload, a plain request for `/today` could still get the previous shell while a
   request with `Cache-Control: no-cache` got the new one. The smoke test's wait asked with `no-store`
