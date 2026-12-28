@@ -2377,3 +2377,14 @@ know that two minutes of breathing is shown to…"), nothing flowery.
   the words' own: a four-line finding that arrives late on a small phone doesn't move the hero. The
   hero's light stops short of the words (`--launch-glow-inset`).
 - The coach approves the set before a release carries it, as before.
+
+## 2026-12-28: The saved theme is set inline, by its hash in the CSP
+
+Lighthouse's performance score on `/join` and `/styleguide` fell to the edge of 0.9 after the launch
+screen: its `theme.js`, a render-blocking request in `<head>`, delayed the first paint by about 0.1 s
+(first contentful paint 905 ms without it, about 1020 ms with it, local runs).
+
+- The script (`src/app/theme-boot.js`) is inlined into `<head>` at build (`vite.config.ts`), so the
+  first paint waits for no request, and the CSP's `script-src` allows exactly that text by its SHA-256
+  (`scripts/headers.ts`), computed from the same file, so the two can't drift. No other inline script
+  runs (`e2e/headers.spec.ts`); the deploy smoke test checks the same directive.

@@ -1,4 +1,5 @@
-// Before the first paint (render-blocking, from <head>): the theme chosen in Me on this device
+// Before the first paint (inlined into <head> by vite.config.ts, so no request waits on it; the CSP
+// allows exactly this text by its hash, scripts/headers.ts): the theme chosen in Me on this device
 // (src/app/preferences.ts keeps it in `grw-prefs`), so the launch screen and the status bar are drawn
 // in it from the first frame, not in the device's scheme until the app's script arrives.
 (function () {

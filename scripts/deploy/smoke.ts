@@ -18,6 +18,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FUNCTIONS } from './functions';
+import { themeBootSource } from '../headers';
 
 export interface SmokeOptions {
   appUrl: string;
@@ -66,7 +67,7 @@ export async function smoke(o: SmokeOptions): Promise<Check[]> {
     check('app: the shell served is the one just built', (await res.text()) === o.shell);
     check(
       "app: the policy names this environment's Supabase project",
-      csp.includes(`connect-src 'self' ${sb} `) && csp.includes("script-src 'self';"),
+      csp.includes(`connect-src 'self' ${sb} `) && csp.includes(`script-src 'self' ${themeBootSource()};`),
     );
     check('app: framing refused', res.headers.get('x-frame-options') === 'DENY');
   });
