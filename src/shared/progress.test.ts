@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { dayPoints, DEFAULT_SETTINGS, levelOf, POINTS, totalPoints, type ProgressDay } from './points';
+import { DEFAULT_SETTINGS, levelOf, POINTS, totalPoints, type ProgressDay } from './points';
 import {
   glowOf,
   laterDay,
@@ -11,9 +11,7 @@ import {
   settingsFrom,
   streakPhrase,
   todayRow,
-  withSentFeedback,
 } from './progress';
-import type { QueuedWrite } from './queue';
 import { addDays, asLocalDate, daysBetween, type LocalDate } from './time';
 import type { TodayCard, TodayItem, TodayView } from './today';
 
@@ -123,71 +121,6 @@ describe('todayRow', () => {
       row(TODAY, { due: 1, done: 1 }),
     );
     expect(todayRow(TODAY, view([], true), closed)).toEqual(row(TODAY, { due: 0, rest: true }));
-  });
-});
-
-describe('todayRow with writes waiting on this device', () => {
-  const TODAY = D('2026-12-16');
-  const feeling = (itemId: string, over: Partial<Extract<QueuedWrite, { kind: 'feedback' }>> = {}) =>
-    ({
-      kind: 'feedback',
-      id: crypto.randomUUID(),
-      itemId,
-      day: TODAY,
-      mood: 3,
-      note: null,
-      ...over,
-    }) as const;
-
-  it('counts a waiting feeling and its note straight away, as a waiting tick is (offline)', () => {
-    const v = view(['done', 'done', null]);
-    const [a, b] = v.cards.map((c) => c.item.item_id) as [string, string];
-    const row0 = todayRow(TODAY, v, row(TODAY, { feelings: 0, notes: 0 }), []);
-    const queue = [feeling(a, { note: 'Calmer' }), feeling(b)];
-    const row1 = todayRow(TODAY, v, row(TODAY, { feelings: 0, notes: 0 }), queue);
-    expect(row1).toMatchObject({ feelings: 2, notes: 1 });
-    expect(dayPoints(row1) - dayPoints(row0)).toBe(2 * POINTS.feeling + POINTS.note);
-  });
-
-  it('adds to what the server has, and a recorded note counts as a note', () => {
-    const v = view(['done', 'partial']);
-    const [, b] = v.cards.map((c) => c.item.item_id) as [string, string];
-    expect(
-      todayRow(TODAY, v, row(TODAY, { feelings: 1, notes: 1 }), [feeling(b, { spoken: true })]),
-    ).toMatchObject({
-      feelings: 2,
-      notes: 2,
-    });
-  });
-
-  it('leaves out a feeling for another day, an unticked practice, or other writes', () => {
-    const v = view(['done', null]);
-    const [a, b] = v.cards.map((c) => c.item.item_id) as [string, string];
-    const queue: QueuedWrite[] = [
-      feeling(a, { day: D('2026-12-15'), note: 'Yesterday' }),
-      feeling(b, { note: 'No tick' }),
-      { kind: 'rest', id: 'r', day: TODAY },
-    ];
-    expect(todayRow(TODAY, v, undefined, queue)).toMatchObject({ feelings: 0, notes: 0 });
-  });
-
-  it('a paused day keeps the server’s row, whatever waits', () => {
-    const v = view(['done']);
-    const closed = row(TODAY, { due: 0 });
-    expect(todayRow(TODAY, v, closed, [feeling(v.cards[0]?.item.item_id ?? '')])).toBe(closed);
-  });
-});
-
-describe('withSentFeedback', () => {
-  const TODAY = D('2026-12-16');
-  it('moves an accepted feeling (and its note, written or recorded) into its day', () => {
-    const days = [row(D('2026-12-15')), row(TODAY, { feelings: 1 })];
-    const base = { kind: 'feedback', id: 'f', itemId: 'a', day: TODAY, mood: 4 } as const;
-    expect(withSentFeedback(days, { ...base, note: null })[1]).toMatchObject({ feelings: 2, notes: 0 });
-    expect(withSentFeedback(days, { ...base, note: 'Easier' })[1]).toMatchObject({ feelings: 2, notes: 1 });
-    expect(withSentFeedback(days, { ...base, note: null, spoken: true })[1]).toMatchObject({ notes: 1 });
-    expect(withSentFeedback(days, { ...base, note: null })[0]).toEqual(days[0]);
-    expect(withSentFeedback(days, { kind: 'rest', id: 'r', day: TODAY })).toEqual(days);
   });
 });
 

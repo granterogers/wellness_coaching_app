@@ -160,10 +160,13 @@ describe('a practice partly done', () => {
   it('fills half its arc: a whole arc for done, half for partly done, none for not yet', () => {
     render(<OrbitDay day={mixed} label="x" />);
     const fills = screen.getAllByTestId('orbit-fill');
-    const shown = fills.map((f) => {
-      const [dash] = (f.getAttribute('stroke-dasharray') ?? '').split(' ').map(Number);
-      return 1 - Number(f.getAttribute('stroke-dashoffset')) / (dash ?? 1);
-    });
+    const dashOf = (f: Element | undefined) =>
+      Number((f?.getAttribute('stroke-dasharray') ?? '').split(' ')[0]);
+    const whole = dashOf(fills[0]); // the done practice's whole arc
+    // How much of each arc shows: none while its dash waits before the arc's start.
+    const shown = fills.map((f) =>
+      Number(f.getAttribute('stroke-dashoffset')) >= dashOf(f) ? 0 : dashOf(f) / whole,
+    );
     expect(shown[0]).toBeCloseTo(1, 6);
     expect(shown[1]).toBeCloseTo(0.5, 6);
     expect(shown[2]).toBeCloseTo(0, 6);
@@ -193,5 +196,35 @@ describe('a practice partly done', () => {
   it('shows on the week’s rings too', () => {
     render(<OrbitWeek days={[mixed, day(true)]} todayIndex={1} label="w" />);
     expect(screen.getAllByTestId('orbit-half')).toHaveLength(1);
+  });
+
+  it('after a practice not yet done, the half lit is the half ending at its own point', () => {
+    render(
+      <OrbitDay
+        day={{
+          practices: [
+            { id: 'a', done: false },
+            { id: 'b', done: true, partial: true },
+            { id: 'c', done: false },
+          ],
+          rest: false,
+        }}
+        label="x"
+      />,
+    );
+    const fills = screen.getAllByTestId('orbit-fill');
+    const [dash, gap] = (fills[1]?.getAttribute('stroke-dasharray') ?? '').split(' ').map(Number);
+    const offset = Number(fills[1]?.getAttribute('stroke-dashoffset'));
+    const whole = (gap ?? 0) / 3; // each of three arcs is a third of the ring (the gap is all of it)
+    expect(dash).toBeCloseTo(whole / 2, 6);
+    // Lit from half way along its arc to the arc's end, its point: nothing near the point before it.
+    expect(-offset).toBeCloseTo(whole / 2, 6);
+    expect(-offset + (dash ?? 0)).toBeCloseTo(whole, 6);
+    // The practice before it shows no light at all.
+    const before = fills[0];
+    expect(Number(before?.getAttribute('stroke-dashoffset'))).toBeCloseTo(
+      Number((before?.getAttribute('stroke-dasharray') ?? '').split(' ')[0]),
+      6,
+    );
   });
 });

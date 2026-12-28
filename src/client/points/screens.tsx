@@ -18,9 +18,9 @@ interface Live {
 }
 
 /**
- * Points, level and streak, with today's row as it stands on this device (ticks, feelings and notes
- * waiting to be sent count straight away) on every screen. After midnight the history is read
- * again; meanwhile the new day is scored from what this device has.
+ * Points, level and streak, with today's row as it stands on this device (ticks waiting to be sent
+ * count straight away) on every screen. After midnight the history is read again; meanwhile the
+ * new day is scored from what this device has.
  */
 function useProgress(live?: Live): Progress | null {
   const { i18n } = useTranslation();
@@ -48,7 +48,6 @@ function useProgress(live?: Live): Progress | null {
         today,
         view,
         data.days.find((d) => d.day === today),
-        queue,
       )
     : undefined;
   return progressOf(data.days, data.reflectionWeeks, data.startedOn, today, data.settings, row);

@@ -27,9 +27,10 @@ interface Picked {
  * and the client can still pick how they feel. While a recording is under way only Send or Cancel
  * ends it: the sheet can't be dismissed, and a mood tap only picks, as with a note open. A video
  * note (DECISIONS 2026-12-28) sits beside the voice note and behaves the same; while one recorder
- * is open the other's button steps aside. A voice or video note sent from the sheet goes with the
- * feeling picked in it as its note (`spoken`), so it earns a note's points as a written one does
- * (DECISIONS 2026-12-28); with no feeling picked it still goes to Grant, without them.
+ * is open the other's button steps aside. A voice or video note the server has taken, sent from
+ * the sheet, goes with the feeling picked in it as its note (`spoken`), so it earns a note's points
+ * as a written one does (DECISIONS 2026-12-28); one only kept on the device doesn't, and with no
+ * feeling picked it still goes to Grant, without them.
  */
 export function FeelSheet({
   open,
@@ -142,7 +143,7 @@ function FeelBody({
   const [noteOpen, setNoteOpen] = useState(false);
   const [note, setNote] = useState('');
   const [picked, setPicked] = useState<Mood | null>(null);
-  // A voice or video note went from this sheet: it rides on the feeling as its note.
+  // The server took a voice or video note sent from this sheet: it rides on the feeling as its note.
   const [spoken, setSpoken] = useState(false);
   const markSpoken = useCallback(() => {
     setSpoken(true);

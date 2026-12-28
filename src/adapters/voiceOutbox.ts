@@ -88,6 +88,11 @@ export async function voiceNoteAudio(id: string): Promise<ArrayBuffer | undefine
 
 export type SaveResult = 'saved' | 'empty' | 'tooLarge' | 'failed';
 
+/** Called once the server has taken a note saved on this device (its row and its file), by note. */
+const landing = new Map<string, () => void>();
+/** How long saving a note waits for its first try at sending (keepAndSend). */
+export const NOTE_LANDING_WAIT_MS = 10_000;
+
 /**
  * Saves a recording (a voice note, or a video note by its type) on the device and starts sending
  * it. 'empty' when nothing was captured, 'tooLarge' over its bucket's limit, 'failed' when it can't
@@ -96,6 +101,7 @@ export type SaveResult = 'saved' | 'empty' | 'tooLarge' | 'failed';
 export async function saveVoiceNote(
   recorded: { blob: Blob; mimeType: string; durationSec: number },
   send: () => Promise<unknown> = sendVoiceNotes,
+  landed?: () => void,
 ): Promise<SaveResult> {
   const userId = localUserId();
   const file = noteFileOf(recorded.mimeType);
@@ -118,8 +124,47 @@ export async function saveVoiceNote(
     await del(audioKey(userId, note.id)).catch(() => undefined);
     return 'failed';
   }
+  if (landed) landing.set(note.id, landed);
   void send().catch(() => undefined);
   return 'saved';
+}
+
+/**
+ * Saves a recording as saveVoiceNote does, then waits for its first try at sending (at most
+ * NOTE_LANDING_WAIT_MS), so a feeling picked meanwhile can say the recording went with it
+ * (`feedback.spoken`, DECISIONS 2026-12-28). `landed` is called once the server has taken the note,
+ * on this try or a later one; never for a note kept on the device only, or one the server refused.
+ */
+export async function keepAndSend(
+  recorded: { blob: Blob; mimeType: string; durationSec: number },
+  landed: () => void,
+  send: () => Promise<unknown> = sendVoiceNotes,
+  waitMs: number = NOTE_LANDING_WAIT_MS,
+): Promise<SaveResult> {
+  let first: Promise<unknown> = Promise.resolve();
+  let arrived: () => void = () => undefined;
+  const arrival = new Promise<void>((resolve) => {
+    arrived = resolve;
+  });
+  const saved = await saveVoiceNote(
+    recorded,
+    () => (first = send()),
+    () => {
+      arrived();
+      landed();
+    },
+  );
+  if (saved !== 'saved') return saved;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, waitMs);
+  });
+  try {
+    await Promise.race([arrival, first.catch(() => undefined), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+  return saved;
 }
 
 type Result = 'sent' | 'later' | 'drop' | 'auth';
@@ -319,6 +364,9 @@ async function sendAll(client?: SupabaseClient): Promise<'done' | 'later'> {
     }
     if (attempt.result === 'sent' || attempt.result === 'drop') {
       await forget(userId, note.id);
+      const landed = landing.get(note.id);
+      landing.delete(note.id);
+      if (attempt.result === 'sent') landed?.();
       continue;
     }
     if (attempt.fault) {

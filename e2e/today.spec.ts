@@ -275,10 +275,24 @@ test.describe('Today @core', () => {
     await expect(feel).toBeVisible();
     await feel.press('Escape');
     // Not "1 of 2 done": partly done is its own state, in the name and in the shape.
-    await expect(page.getByRole('img', { name: '0 of 2 practices done today, 1 partly' })).toBeVisible();
+    await expect(
+      page.getByRole('img', { name: '0 of 2 practices done today and 1 partly done' }),
+    ).toBeVisible();
     await expect(page.getByTestId('orbit-half')).toHaveCount(1);
     await expect(page.locator('.orbit-point[data-done="partial"]')).toHaveCount(1);
     await expect(page.locator('.orbit-point[data-done="true"]')).toHaveCount(0);
+    // The card's point is half lit the same way, with no check, and its line says it in words.
+    const box = page.locator('.practice', { hasText: 'Box breathing' });
+    await expect(box.locator('.practice-point')).toHaveAttribute('data-done', 'partial');
+    await expect(box.locator('.practice-check')).toHaveCSS('opacity', '0');
+    await expect(box).toContainText('Partly done');
+    // Box breathing is the first practice: its half arc ends at its point, at 12 o'clock's turn.
+    const fill = page.locator('.orbit-fill[data-done="partial"]');
+    const [dash, offset] = await fill.evaluate((el) => [
+      Number(el.getAttribute('stroke-dasharray')?.split(' ')[0]),
+      Number(el.getAttribute('stroke-dashoffset')),
+    ]);
+    expect(-offset).toBeCloseTo(dash, 3); // lit from half way along its arc to its end
   });
 
   test('a rest day covers the whole day, and can be taken back', async ({ page }) => {

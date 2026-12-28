@@ -21,7 +21,7 @@
 -- refusal is the database saying no, not a broken query. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(34);
+select plan(35);
 
 select setseed(0.20261216);
 -- Storage blocks deletes from SQL unless the Storage API's flag is set: set it, so storage deletes
@@ -168,6 +168,15 @@ insert into public.rest_days (client_id, local_date, created_at) values
 insert into public.feedback (completion_id, client_id, mood, client_generated_id, created_at)
 select c.id, c.client_id, 4, gen_random_uuid(), '2025-02-03 08:05Z' from public.completions c
  where c.programme_item_id = '00000000-0000-4000-8000-0000000030d2';
+-- A feeling a recording went with and no words (feedback.spoken, DECISIONS 2026-12-28): Ana's, on
+-- her latest past day with no other feeling, so that day's note is this one alone.
+insert into public.feedback (completion_id, client_id, mood, spoken, client_generated_id, created_at)
+select c.id, c.client_id, 3, true, gen_random_uuid(), c.completed_at from public.completions c
+ where c.client_id = '11111111-1111-4111-8111-000000000101'
+   and c.scheduled_for between current_date - 60 and current_date - 1
+   and not exists (select 1 from public.completions d join public.feedback f on f.completion_id = d.id
+                    where d.client_id = c.client_id and d.scheduled_for = c.scheduled_for)
+ order by c.scheduled_for desc, c.id limit 1;
 -- Notes by every coach: C1's on Ana (in the seed) and on Nuno (ended today), C2's on Ana (from their
 -- time, ended in 2025) and on their own client, and C0's on the invite they withdrew and on Ana (no
 -- link: a state the trigger on deleted links prevents, here to show the link decides). Written at
@@ -1020,7 +1029,8 @@ create temp table fuzz_figures (kind text, actor uuid, aal text, client uuid, go
 -- The same for progress_days over the last year, for every reader allowed to call it on a client
 -- (the client themselves, and coaches at AAL2 with an accepted link): the rest days it flags are
 -- exactly the ones the oracle lets that reader see, and its feelings and notes never outnumber the
--- feedback in the range they may see (notes: with a note, or a voice note on it they may see).
+-- feedback in the range they may see (notes: with a note, saying a recording went with it, or a voice
+-- note on it they may see).
 create function pg_temp.progress_as(a fuzz_actor, aal text, client uuid) returns jsonb language plpgsql as $$
 declare got jsonb;
 begin
@@ -1046,10 +1056,29 @@ create function pg_temp.progress_want(a fuzz_actor, client uuid) returns jsonb l
                 where rel = 'public.rest_days' and (row_data ->> 'local_date')::date between current_date - 365 and current_date) x),
     'feedback', (select count(*) from fb),
     'notes', (select count(*) from fb where fb.row_data ->> 'note' is not null
+                or (fb.row_data ->> 'spoken')::boolean
                 or exists (select 1 from seen v where v.rel = 'public.voice_notes'
                             and v.row_data ->> 'feedback_id' = fb.row_data ->> 'id')))
 $$;
 create temp table fuzz_progress (kind text, actor uuid, aal text, client uuid, got jsonb, want jsonb);
+-- The notes progress_days counts on the day of the fixture feeling that only says a recording went
+-- with it, for that reader.
+create function pg_temp.spoken_day_notes(a fuzz_actor, aal text) returns integer language plpgsql as $$
+declare got integer;
+begin
+  begin
+    perform pg_temp.act_as(a, aal);
+    select coalesce(sum(p.notes), 0) into got
+      from (select c.scheduled_for as day from public.feedback f join public.completions c on c.id = f.completion_id
+             where f.client_id = '11111111-1111-4111-8111-000000000101' and f.spoken and f.note is null
+             order by c.scheduled_for desc limit 1) d,
+           public.progress_days('11111111-1111-4111-8111-000000000101', d.day, d.day) p;
+    raise exception using errcode = 'FZ009', message = got::text;
+  exception
+    when sqlstate 'FZ009' then got := sqlerrm::integer;
+  end;
+  return got;
+end $$;
 
 -- And supplement_days over the last 31 days and February 2025, for the same readers: the days it
 -- says taken are exactly the supplement ticks (on items) the oracle lets that reader see.
@@ -1121,6 +1150,13 @@ select is(
                 count(*) filter (where (got ->> 'notes')::int > 0)] >= array[1, 1, 1, 1, 1]::bigint[]
      from fuzz_progress),
   true, 'control: progress_days was compared on rest days and feelings for coaches and for clients, and on notes');
+select is(
+  (select array_agg(pg_temp.spoken_day_notes(a, 'aal1') order by a.id) from fuzz_actor a
+    where a.id = '11111111-1111-4111-8111-000000000101' and coalesce(a.aal, 'aal1') = 'aal1')
+  || (select array_agg(pg_temp.spoken_day_notes(a, 'aal2') order by a.id) from fuzz_actor a
+       where a.id = '11111111-1111-4111-8111-000000000001' and a.aal = 'aal2'),
+  array[1, 1],
+  'control: a feeling saying a recording went with it, and no words, is that day''s note, for Ana and her coach');
 select is(
   (select array_agg(format('%s %s %s %s: got %s, want %s', kind, actor, aal, client, got, want)) from fuzz_supplements
     where got is distinct from want),

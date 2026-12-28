@@ -70,17 +70,26 @@ export interface ArcStroke {
   /** Length of the visible dash; the gap is the whole circumference so it never repeats. */
   dash: number;
   gap: number;
-  /** 0 shows the dash; `dash` hides it entirely (the fill animates between the two). */
+  /**
+   * Where the dash sits: 0 from the arc's start to its point; `dash` hides it before the start;
+   * negative moves it on, so a share of the arc ends at the practice's point (the fill animates
+   * between them).
+   */
   offset: number;
 }
 
 /**
  * How to draw `arc` on a circle of radius `r` with stroke-dasharray: lit, unlit, or the share of it
- * lit from its start (0–1; a partly done practice is 0.5).
+ * lit (0–1; a partly done practice is 0.5). A share is the part of the arc that ends at its own
+ * point, never the part touching the practice before it. Anything not a number from 0 to 1 is
+ * clamped, and NaN is unlit.
  */
 export function arcStroke(r: number, arc: Arc, lit: boolean | number): ArcStroke {
-  const dash = (circumference(r) * arc.sweep) / 360;
+  const whole = (circumference(r) * arc.sweep) / 360;
   const share =
-    typeof lit === 'boolean' ? Number(lit) : Number.isFinite(lit) ? Math.min(1, Math.max(0, lit)) : 0;
-  return { rotate: arc.start - 90, dash, gap: circumference(r), offset: dash * (1 - share) };
+    typeof lit === 'boolean' ? Number(lit) : Number.isNaN(lit) ? 0 : Math.min(1, Math.max(0, lit));
+  const gap = circumference(r);
+  // Unlit, the whole dash waits just before the start, so lighting sweeps it in up to the point.
+  if (share === 0) return { rotate: arc.start - 90, dash: whole, gap, offset: whole };
+  return { rotate: arc.start - 90, dash: whole * share, gap, offset: -whole * (1 - share) || 0 };
 }

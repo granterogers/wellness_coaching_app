@@ -2405,10 +2405,11 @@ do and how it helps, as research shows, without it needing full curation today.
   findings only, and the source (first author and year) beneath with the paper's DOI in the code.
 - The coach can change or drop any line later; it is one entry in `src/shared/quotes.ts`.
 
-## 2026-12-28: Points from the client deep test: recorded notes, waiting feelings, rest after a full day, partly done on the orbit
+## 2026-12-28: Points from the client deep test: recorded notes, rest after a full day, partly done
 
-From the client daily deep test (2026-12-28). Points still come only from what the client records;
-nothing is ever taken away.
+From the client daily deep test (2026-12-28), with the reviewer's, rls-auditor's and design-critic's
+follow-ups on PR #170. Points still come only from what the client records; nothing is ever taken
+away.
 
 - **A voice or video note earns a note's points.** `progress_days` counted a recording as a tick's
   note only when its row named that feeling (`voice_notes.feedback_id`), which the app never sets: a
@@ -2418,27 +2419,32 @@ nothing is ever taken away.
   on `voice_notes`; and counting the day's `voice_notes` rows, which a purge (consent withdrawn, a
   video's 30 days) or the client removing a recording would take back, and which would count a
   recording sent with no feeling. Instead the feeling says it: `feedback.spoken` (migration
-  `20270123140000_spoken_notes.sql`), set by the app when a voice or video note went from the sheet the
-  feeling was picked in, and `progress_days` counts a tick's feeling as noted when it has words,
-  `spoken`, or (as before) a voice note naming it. It belongs to the feeling, so the recording's fate
-  never changes it, and the app only ever sends `true`. Like a written note, it needs a feeling: a
-  recording sent with no feeling picked still goes to the coach, without points. Who reads it is the
-  feeling's rules as they are; the coach learns from it only that a recording went with a feeling they
-  may read (a recording the client had consent to send then), which stays after a later voice- or
-  video-note withdrawal removes the recording itself. Open with the coach: whether that fact should
-  also be hidden from them after such a withdrawal (it would need the coach's points to drop below the
-  client's, as a withdrawn voice note's already do).
-- **Feelings and notes waiting on the device count at once,** as waiting ticks already did
-  (`todayRow` in `src/shared/progress.ts`): a feeling waiting for its practice's tick on this device
-  adds 2, and its note (words or a recording) 3. Once the server accepts one, it moves into the saved
-  history before the refetch (`withSentFeedback`), so the points never dip and rise again.
+  `20270123140000_spoken_notes.sql`), and `progress_days` counts a tick's feeling as noted when it has
+  words, `spoken`, or (as before) a voice note naming it. It belongs to the feeling, so the
+  recording's fate never changes it, and the app only ever sends `true`. Like a written note, it needs
+  a feeling: a recording sent with no feeling picked still goes to the coach, without points.
+- **`spoken` means a recording really went.** The app sets it only once the server has taken the
+  recording (its row and its file), never for one only kept on the device: sending it waits for the
+  first try (at most 10 s, the sheet held open meanwhile), and one that lands later, while the sheet
+  is still open, counts then. A recording kept offline, or refused (consent withdrawn, the daily
+  cap), leaves the feeling without it. The database refuses to set it for a client who couldn't have
+  sent one, without consent to voice or video notes or with logging closed (`feedback_guard`,
+  migration `20270123150000_spoken_guard.sql`); a feeling that already says so keeps it.
+- **The coach keeps seeing it** (decided): a feeling the coach may read still says a recording went
+  with it after the client withdraws consent to voice or video notes and the recording is purged. The
+  coach knew a recording was sent when it was sent, and the flag reveals nothing of the recording.
+- **Points for a feeling or note land once it is sent; ticks count at once.** Counting feelings
+  waiting on the device as well, as ticks are, was tried and dropped (reviewer): a feeling sent but
+  still queued, or whose answer was lost, would count twice, for a cosmetic gap of a few seconds.
 - **A rest day never lowers a day.** The day's bonus is the full day's 10 or the rest day's 5,
   whichever is more (`dayPoints`), so a client who finishes everything and then takes a rest day keeps
   930, where they fell to 925. Nothing counts twice: a full rest day earns 10, not 15. The database
   only counts (`progress_days`); the scoring is the app's alone (`src/shared/points.ts`), on the
   client's screens and the coach's alike, so there is nothing to keep in step in SQL.
-- **Partly done on the orbit.** A practice partly done lit its point in full and the orbit's name
-  counted it as done ("4 of 4 practices done today"). Now its point is half lit (the outline in the
-  accent, its lower half filled) and half its arc fills, in the orbit's own tokens, no new colour; the
-  name says it: "3 of 4 practices done today, 1 partly" / "3 de 4 prácticas hechas hoy, 1 en parte",
-  and Week's the same way. Raised to done, the point lights in full and blooms again.
+- **Partly done is half lit, everywhere.** A practice partly done lit its orbit point in full and the
+  orbit's name counted it as done ("4 of 4 practices done today"). Now one shape marks it on the
+  orbit, Today's card and Week's grid: half filled (the lower half) inside an accent outline, no check
+  and no new colour, and on the orbit half its arc, the half that ends at its own point. The name
+  says it: "1 of 3 practices done today and 1 partly done" / "1 de 3 prácticas hechas hoy y 1 hecha en
+  parte", Week's the same way. Raised to done, it lights in full and blooms again
+  (`docs/design-direction.md`, The orbit).

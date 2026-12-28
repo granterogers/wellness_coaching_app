@@ -208,6 +208,13 @@ Built in `src/ui/Orbit.tsx` on the geometry in `src/shared/orbit.ts`.
   (`--dur-quick`, 180 ms); its arc starts after `--dur-instant` (90 ms) and fills on the orbit
   spring (600 ms, `--ease-spring`, a CSS `linear()` curve sampled from stiffness 120 / damping 20 /
   mass 1, so no animation library loads).
+- **Partly done** (DECISIONS 2026-12-28): half lit, one shape everywhere a practice is marked. On
+  the orbit, the point's outline turns `--color-accent` and its lower half fills in
+  `--color-accent-fill`; half its arc fills, the half that ends at its own point (never the half
+  touching the practice before it). Today's card point and Week's grid mark are half filled the same
+  way, inside an accent outline, with no check; the card's line says "Partly done". Raised to done,
+  it lights in full and blooms. The orbit's name counts it apart: "1 of 3 practices done today and 1
+  partly done". No new colour.
 - **Rest day**: a dashed `--color-rule-strong` ring with no points, never "missed". A day with no
   practices is an empty ring.
 - **Today** in the week view has a `--color-rule-strong` track.

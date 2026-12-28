@@ -1,9 +1,10 @@
 -- A voice or video note earns a note's points (DECISIONS 2026-12-28): feedback.spoken, written by
--- the client on their own feeling, and progress_days counting it as that tick's note, for every
--- reader who may read the feeling, whatever became of the recording. Rolls back.
+-- the client on their own feeling (only while they may send a recording), and progress_days counting
+-- it as that tick's note, for every reader who may read the feeling, whatever became of the
+-- recording. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(22);
+select plan(32);
 
 -- Coach C coaches A and B (health data agreed; A also voice notes). Coach D coaches nobody here.
 insert into auth.users (id, email) values
@@ -42,7 +43,17 @@ overriding system value values
   (610002, '00000000-0000-4000-8000-0000000061a1', '00000000-0000-4000-8000-0000000061d2', '2026-11-03', 'Europe/London', 'done', '2026-11-03 18:00Z', gen_random_uuid()),
   (610003, '00000000-0000-4000-8000-0000000061a1', '00000000-0000-4000-8000-0000000061d1', '2026-11-04', 'Europe/London', 'done', '2026-11-04 08:00Z', gen_random_uuid()),
   (610004, '00000000-0000-4000-8000-0000000061a1', '00000000-0000-4000-8000-0000000061d1', '2026-11-05', 'Europe/London', 'partial', '2026-11-05 08:00Z', gen_random_uuid()),
-  (610005, '00000000-0000-4000-8000-0000000061a1', '00000000-0000-4000-8000-0000000061d1', '2026-11-06', 'Europe/London', 'done', '2026-11-06 08:00Z', gen_random_uuid());
+  (610005, '00000000-0000-4000-8000-0000000061a1', '00000000-0000-4000-8000-0000000061d1', '2026-11-06', 'Europe/London', 'done', '2026-11-06 08:00Z', gen_random_uuid()),
+  (610007, '00000000-0000-4000-8000-0000000061a1', '00000000-0000-4000-8000-0000000061d1', '2026-11-07', 'Europe/London', 'done', '2026-11-07 08:00Z', gen_random_uuid());
+-- B (health data only, no consent to voice or video notes) has a programme and a tick too.
+insert into public.programmes (id, coach_id, client_id, title, starts_on, ends_on, status) values
+  ('00000000-0000-4000-8000-0000000061e2', '00000000-0000-4000-8000-0000000061c0', '00000000-0000-4000-8000-0000000061a2', 'B',
+   '2026-11-02', '2026-11-30', 'active');
+insert into public.programme_items (id, programme_id, practice_id, cadence, time_of_day, sort_order, valid_from) values
+  ('00000000-0000-4000-8000-0000000061d3', '00000000-0000-4000-8000-0000000061e2', '00000000-0000-4000-8000-0000000061f1', 'daily', 'morning', 1, '2026-11-02');
+insert into public.completions (id, client_id, programme_item_id, scheduled_for, tz, status, completed_at, client_generated_id)
+overriding system value values
+  (610006, '00000000-0000-4000-8000-0000000061a2', '00000000-0000-4000-8000-0000000061d3', '2026-11-03', 'Europe/London', 'done', '2026-11-03 08:00Z', gen_random_uuid());
 -- Feelings: on the 3rd, Sit with a recording and no words (and no voice_notes row left: removed, or
 -- purged), Breathe with both words and a recording; on the 4th, Sit with neither, beside a voice
 -- note recorded that day but sent with no feeling; on the 5th, a partly done Sit with a recording.
@@ -51,7 +62,8 @@ overriding system value values
   (610101, 610001, '00000000-0000-4000-8000-0000000061a1', 4, null, true, gen_random_uuid(), '2026-11-03 08:05Z'),
   (610102, 610002, '00000000-0000-4000-8000-0000000061a1', 3, 'Easy', true, gen_random_uuid(), '2026-11-03 18:05Z'),
   (610103, 610003, '00000000-0000-4000-8000-0000000061a1', 3, null, false, gen_random_uuid(), '2026-11-04 08:05Z'),
-  (610104, 610004, '00000000-0000-4000-8000-0000000061a1', 2, null, true, gen_random_uuid(), '2026-11-05 08:05Z');
+  (610104, 610004, '00000000-0000-4000-8000-0000000061a1', 2, null, true, gen_random_uuid(), '2026-11-05 08:05Z'),
+  (610105, 610007, '00000000-0000-4000-8000-0000000061a1', 3, null, false, gen_random_uuid(), '2026-11-07 08:05Z');
 insert into public.voice_notes (feedback_id, client_id, storage_path, duration_sec, mime_type, client_generated_id, created_at) values
   (null, '00000000-0000-4000-8000-0000000061a1', '00000000-0000-4000-8000-0000000061a1/00000000-0000-4000-8000-000000006101.m4a', 9,
    'audio/mp4', gen_random_uuid(), '2026-11-04 08:06Z');
@@ -123,6 +135,37 @@ reset role;
 select is((select spoken from public.feedback where id = 610101), true, 'so A''s feeling still says a recording went with it');
 
 -- ---------------------------------------------------------------------------------------------
+-- Only a client who could send a recording says one went with a feeling (rls-auditor, PR #170)
+select pg_temp.login('00000000-0000-4000-8000-0000000061a2');
+select throws_ok($$insert into public.feedback (completion_id, client_id, mood, note, spoken, client_generated_id)
+                   values (610006, '00000000-0000-4000-8000-0000000061a2', 4, null, true, gen_random_uuid())$$,
+  '23514', 'no voice or video note could go with that feeling',
+  'B, with no consent to voice or video notes, can''t save a feeling saying a recording went with it');
+select lives_ok($$insert into public.feedback (completion_id, client_id, mood, note, client_generated_id)
+                  values (610006, '00000000-0000-4000-8000-0000000061a2', 4, null, gen_random_uuid())$$,
+  'the same feeling without it saves (only spoken was refused)');
+select throws_ok($$update public.feedback set spoken = true where completion_id = 610006$$,
+  '23514', 'no voice or video note could go with that feeling', 'nor say so of it afterwards');
+reset role;
+-- A withdraws consent to voice notes (and never agreed to video notes).
+insert into public.consents (user_id, kind, granted, policy_version) values
+  ('00000000-0000-4000-8000-0000000061a1', 'voice_notes', false, '2026-12');
+select pg_temp.login('00000000-0000-4000-8000-0000000061a1');
+select throws_ok($$update public.feedback set spoken = true where id = 610105$$,
+  '23514', 'no voice or video note could go with that feeling',
+  'after withdrawing consent to voice notes, A can''t say a recording went with a feeling');
+select lives_ok($$update public.feedback set mood = 5 where id = 610101$$,
+  'a feeling that already says so still takes a new mood: what it earned stays');
+reset role;
+select is((select spoken from public.feedback where id = 610101), true, 'and keeps spoken');
+-- Decided (DECISIONS 2026-12-28): the coach knew a recording was sent when it was sent; the
+-- feeling keeps saying so after the recording itself is withdrawn, revealing nothing of it.
+select pg_temp.login('00000000-0000-4000-8000-0000000061c0', 'aal2');
+select is((select spoken from public.feedback where id = 610101), true,
+  'A''s coach still sees that a recording went with the feeling after A withdrew consent to voice notes');
+reset role;
+
+-- ---------------------------------------------------------------------------------------------
 -- Who reads the count: whoever may read the feeling, the recording's fate aside
 select pg_temp.login('00000000-0000-4000-8000-0000000061c0', 'aal2');
 select is(pg_temp.progress('00000000-0000-4000-8000-0000000061a1', '2026-11-03', '2026-11-06'),
@@ -150,6 +193,21 @@ select pg_temp.login('00000000-0000-4000-8000-0000000061a1');
 select is(pg_temp.progress('00000000-0000-4000-8000-0000000061a1', '2026-11-03', '2026-11-03'),
   array['2026-11-03:2/2/0/2/2:false'], 'while A still reads their past days in full: nothing is taken away');
 reset role;
+
+-- ---------------------------------------------------------------------------------------------
+-- Once coaching ends, nothing is written (A agrees to health data and voice notes again first)
+insert into public.consents (user_id, kind, granted, policy_version) values
+  ('00000000-0000-4000-8000-0000000061a1', 'health_data', true, '2026-12'),
+  ('00000000-0000-4000-8000-0000000061a1', 'voice_notes', true, '2026-12');
+select pg_temp.login('00000000-0000-4000-8000-0000000061a1');
+select is(pg_temp.set_spoken(610105, false), 1, 'while coaching is open, A reaches their feeling');
+reset role;
+update public.coach_clients set status = 'ended', ends_on = current_date - 1
+ where client_id = '00000000-0000-4000-8000-0000000061a1';
+select pg_temp.login('00000000-0000-4000-8000-0000000061a1');
+select is(pg_temp.set_spoken(610105, true), 0, 'once it has ended, A reaches no feeling to say a recording went with it');
+reset role;
+select is((select spoken from public.feedback where id = 610105), false, 'so it still says none did');
 
 select ok(not has_function_privilege('service_role', 'public.progress_days(uuid, date, date)', 'execute'),
   'service_role (which skips RLS) still can''t call progress_days');

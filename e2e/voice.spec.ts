@@ -496,6 +496,32 @@ test.describe('Voice notes @core', () => {
     expect(sent.feedback[0]).toMatchObject({ mood: 4, note: null, spoken: true });
   });
 
+  test('a voice note only kept on the device (its file not yet taken) is not yet the feeling’s note', async ({
+    page,
+  }) => {
+    await standInMic(page);
+    const { sent } = await routeVoice(page, { upload: 'offline' });
+    await page.addInitScript(() => {
+      localStorage.setItem('grw-mic-asked', '1');
+    });
+    const sheet = await openSheet(page);
+    await sheet.getByRole('button', { name: 'Record a voice note' }).click();
+    await expect(sheet.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
+    await page.clock.runFor(3000);
+    await sheet.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(sheet.getByRole('status')).toHaveText('Voice note saved. Your coach will hear it soon.');
+    await sheet.getByRole('button', { name: 'Light' }).click();
+    await expect
+      .poll(async () => {
+        await page.clock.runFor(500);
+        return sent.feedback.length;
+      })
+      .toBe(1);
+    expect(sent.uploads).toEqual([]);
+    expect(sent.feedback[0]).toMatchObject({ mood: 4, note: null });
+    expect(sent.feedback[0]).not.toHaveProperty('spoken');
+  });
+
   test('a feeling with no recording says nothing of one', async ({ page }) => {
     await standInMic(page);
     const { sent } = await routeVoice(page);

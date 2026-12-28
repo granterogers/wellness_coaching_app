@@ -39,6 +39,7 @@ export function PracticeCard({
   title,
   detail,
   done,
+  partial = false,
   tickLabel,
   queued = false,
   queuedLabel,
@@ -56,7 +57,10 @@ export function PracticeCard({
   type: PracticeType;
   title: string;
   detail: string;
+  /** Ticked: done, or partly done. */
   done: boolean;
+  /** Only partly done: its point is half lit, as on the orbit (the detail line says so in words). */
+  partial?: boolean;
   /** The tick's accessible name ("Done: Yoga"). */
   tickLabel: string;
   queued?: boolean;
@@ -79,7 +83,10 @@ export function PracticeCard({
   onLongPress?: () => void;
 }) {
   const queuedId = useId();
-  const justLit = useJustLit(done) || undefined;
+  // A fresh tick blooms, and so does a partly done practice raised to done.
+  const ticked = useJustLit(done);
+  const raised = useJustLit(done && !partial);
+  const justLit = ticked || raised || undefined;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pressed = useRef(false);
   const tickedAt = useRef(Number.NEGATIVE_INFINITY);
@@ -192,7 +199,12 @@ export function PracticeCard({
           onToggle?.();
         }}
       >
-        <span className="practice-point" data-done={done} data-just-lit={justLit} aria-hidden="true">
+        <span
+          className="practice-point"
+          data-done={done && partial ? 'partial' : done}
+          data-just-lit={justLit}
+          aria-hidden="true"
+        >
           <svg className="practice-check" viewBox="0 0 24 24" focusable="false">
             <path d="M6.5 12.5l3.75 3.75L17.5 8.5" />
           </svg>

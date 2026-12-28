@@ -542,6 +542,7 @@ function TodayLoaded({
                     title={card.title}
                     detail={detail}
                     done={card.status !== null}
+                    partial={card.status === 'partial'}
                     queued={card.queued}
                     queuedLabel={t('ui.queued')}
                     unavailable={closed}

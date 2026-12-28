@@ -1,6 +1,6 @@
 // What the client's screens show of points (DECISIONS 2026-12-17), from the rows the server gives:
 // how to ask for the history, the coach's settings as stored, and today's row as it stands on this
-// device (ticks, feelings and notes waiting to be sent count straight away). The rules are in ./points.
+// device (ticks waiting to be sent count straight away). The rules themselves are in ./points.
 import {
   DEFAULT_SETTINGS,
   levelOf,
@@ -12,7 +12,6 @@ import {
   type Streak,
   type StreakMode,
 } from './points';
-import type { QueuedWrite } from './queue';
 import { addDays, type LocalDate } from './time';
 import type { TodayView } from './today';
 
@@ -49,45 +48,20 @@ export function settingsFrom(
 
 /**
  * Today's row as this device sees it: what's due and ticked from the Today list (waiting ticks
- * included), feelings and notes from the server's row so far plus those waiting on this device (a
- * feeling waiting to be sent counts straight away, as a waiting tick does, and so does its note,
- * written or recorded). Only a feeling on a practice ticked here counts: one without its tick is
- * never sent. When the server asks nothing of the day (logging paused by a withdrawn consent), its
- * row stands: ticks then wouldn't count.
+ * included), feelings and notes from the server's row so far. When the server asks nothing of the
+ * day (logging paused by a withdrawn consent), its row stands: ticks then wouldn't count.
  */
-export function todayRow(
-  day: LocalDate,
-  view: TodayView,
-  server: ProgressDay | undefined,
-  queue: readonly QueuedWrite[] = [],
-): ProgressDay {
+export function todayRow(day: LocalDate, view: TodayView, server: ProgressDay | undefined): ProgressDay {
   if (server?.day === day && server.due === 0 && view.cards.length > 0) return server;
-  const ticked = new Set(view.cards.filter((c) => c.status !== null).map((c) => c.item.item_id));
-  // One feeling per tick waits at most (enqueue folds a newer one into it).
-  const waiting = queue.filter((w) => w.kind === 'feedback' && w.day === day && ticked.has(w.itemId));
-  const noted = waiting.filter((w) => w.kind === 'feedback' && (w.note !== null || w.spoken === true));
   return {
     day,
     due: view.cards.length,
     done: view.cards.filter((c) => c.status === 'done').length,
     partial: view.cards.filter((c) => c.status === 'partial').length,
-    feelings: (server?.day === day ? server.feelings : 0) + waiting.length,
-    notes: (server?.day === day ? server.notes : 0) + noted.length,
+    feelings: server?.feelings ?? 0,
+    notes: server?.notes ?? 0,
     rest: view.rest,
   };
-}
-
-/**
- * The history once the server has accepted a feeling, before its read comes back: the feeling (and
- * its note, written or recorded) leaves the queue, so it moves into its day's row here, and the
- * points never dip for a moment and rise again. The refetch after the sync replaces it.
- */
-export function withSentFeedback(days: readonly ProgressDay[], write: QueuedWrite): ProgressDay[] {
-  if (write.kind !== 'feedback') return [...days];
-  const noted = write.note !== null || write.spoken === true;
-  return days.map((d) =>
-    d.day === write.day ? { ...d, feelings: d.feelings + 1, notes: d.notes + (noted ? 1 : 0) } : d,
-  );
 }
 
 export interface Progress {

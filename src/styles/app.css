@@ -2462,8 +2462,9 @@
   .heat-l0 {
     box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
   }
-  /* Shape carries the level, as the orbit's points do: inside the outline ring, a filled centre
-     that grows with how much was done, up to a full fill. */
+  /* Shape carries the level, not colour alone, as on the orbit (which marks one practice hollow,
+     half filled or lit): here, levels of a day rather than one practice, a filled centre inside the
+     outline ring that grows with how much was done, up to a full fill. */
   .heat-l1,
   .heat-l2 {
     background: var(--color-accent-fill);
@@ -2925,6 +2926,13 @@
   }
   .practice-point[data-done='true'] .practice-check {
     opacity: 1;
+  }
+  /* Partly done: half lit, as on the orbit (no check: the card's detail line says it in words). */
+  .practice-point[data-done='partial'] {
+    background: linear-gradient(to top, var(--color-accent-fill) 50%, transparent 50%);
+    box-shadow:
+      inset 0 0 0 var(--tick-stroke) var(--color-accent),
+      0 0 0 var(--halo) color-mix(in oklab, var(--color-warm) 35%, transparent);
   }
 
   /* Segmented control */
@@ -3606,15 +3614,10 @@
     background: var(--color-accent-fill);
     outline: var(--week-halo) solid color-mix(in oklab, var(--color-warm) 35%, transparent);
   }
+  /* Partly done: half lit, the lower half filled inside an accent outline, as on the orbit. */
   .week-mark[data-cell='partial'] {
-    border: var(--hairline) solid var(--color-rule-strong);
-  }
-  .week-mark[data-cell='partial']::before {
-    content: '';
-    inline-size: var(--week-mark-inner);
-    block-size: var(--week-mark-inner);
-    border-radius: var(--radius-pill);
-    background: var(--color-accent-fill);
+    border: var(--hairline) solid var(--color-accent);
+    background: linear-gradient(to top, var(--color-accent-fill) 50%, transparent 50%);
   }
   .week-mark[data-cell='open'] {
     border: var(--hairline) solid var(--color-rule-strong);
@@ -4280,7 +4283,9 @@
     stroke: var(--color-accent);
     stroke-width: var(--orbit-sw);
     stroke-linecap: round;
-    transition: stroke-dashoffset var(--dur-gentle) var(--ease-spring) var(--dur-instant);
+    transition:
+      stroke-dashoffset var(--dur-gentle) var(--ease-spring) var(--dur-instant),
+      stroke-dasharray var(--dur-gentle) var(--ease-spring) var(--dur-instant);
   }
   .orbit-rest {
     fill: none;
@@ -4545,7 +4550,7 @@
     position: relative;
     background: color-mix(in oklab, var(--color-sheen) var(--sheen-point), transparent);
   }
-  .practice-point[data-done='true'] {
+  .practice-point:is([data-done='true'], [data-done='partial']) {
     box-shadow:
       inset 0 0 0 var(--tick-stroke) var(--color-accent),
       0 0 0 var(--halo) color-mix(in oklab, var(--color-warm) var(--warm-halo-mix), transparent),

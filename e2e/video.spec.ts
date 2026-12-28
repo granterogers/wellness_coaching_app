@@ -266,6 +266,41 @@ test.describe('Video notes @core', () => {
     expect(sent.uploads[0]).toEqual({ bucket: 'video-notes', path: row.storage_path });
   });
 
+  test('a video sent from the sheet goes with the feeling picked after it, as its note', async ({ page }) => {
+    await standInCamera(page, { cameras: 1 });
+    const sent = await routeVideo(page, { videoConsent: true });
+    const feedback: Record<string, unknown>[] = [];
+    await page.route(`${BACKEND}/rest/v1/feedback*`, (route) => {
+      if (route.request().method() === 'POST')
+        feedback.push(route.request().postDataJSON() as Record<string, unknown>);
+      return route.fulfill({ status: 201 });
+    });
+    const sheet = await openSheet(page);
+    await sheet.getByRole('button', { name: 'Record a video' }).click();
+    await sheet.getByRole('button', { name: 'Open the camera' }).click();
+    await sheet
+      .getByRole('group', { name: 'Camera' })
+      .getByRole('button', { name: 'Start recording' })
+      .click();
+    await page.clock.runFor(4200);
+    await sheet
+      .getByRole('group', { name: 'Recording a video' })
+      .getByRole('button', { name: 'Send', exact: true })
+      .click();
+    await expect(sheet.getByRole('status')).toHaveText('Video saved. Your coach will see it soon.');
+    await expect.poll(() => sent.uploads.length).toBe(1);
+    // The video names no feeling; the feeling says a recording went with it (DECISIONS 2026-12-28).
+    expect(sent.rows[0]).not.toHaveProperty('feedback_id');
+    await sheet.getByRole('button', { name: 'Steady' }).click();
+    await expect
+      .poll(async () => {
+        await page.clock.runFor(500);
+        return feedback.length;
+      })
+      .toBe(1);
+    expect(feedback[0]).toMatchObject({ mood: 3, note: null, spoken: true });
+  });
+
   test('at 30 seconds it sends what there is', async ({ page }) => {
     await standInCamera(page, { cameras: 1 });
     const sent = await routeVideo(page, { videoConsent: true });

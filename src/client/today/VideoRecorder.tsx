@@ -8,7 +8,7 @@ import {
   type Facing,
   type Recorder,
 } from '@/adapters/recording';
-import { saveVoiceNote } from '@/adapters/voiceOutbox';
+import { keepAndSend } from '@/adapters/voiceOutbox';
 import { setConsent } from '@/client/me/data';
 import { videoRoom, videoSeconds, videoSecondsLeft } from '@/shared/videoNote';
 import { Button } from '@/ui/Button';
@@ -62,10 +62,19 @@ export function VideoRecorder({
   /** False once the sheet starts to close: nothing may open from then on, and the camera goes off. */
   active?: boolean;
   onUse: (use: VoiceUse) => void;
-  /** A video was kept on the device to go to Grant (its points go with the feeling). */
+  /** The server took a video sent from here (it then counts as the feeling's note, for its points). */
   onSent?: () => void;
 }) {
   const { t } = useTranslation();
+  // The latest onSent, until this recorder goes: a note the server takes after the sheet has closed
+  // goes with no feeling.
+  const onSentRef = useRef(onSent);
+  useEffect(() => {
+    onSentRef.current = onSent;
+    return () => {
+      onSentRef.current = undefined;
+    };
+  }, [onSent]);
   const [state, setState] = useState<State>({ kind: 'idle' });
   const [elapsed, setElapsed] = useState(0);
   const cameraRef = useRef<Camera | null>(null);
@@ -201,13 +210,16 @@ export function VideoRecorder({
       const durationSec = videoSeconds(recorded.elapsedMs);
       if (durationSec === null) message = 'short';
       else {
-        const saved = await saveVoiceNote({ blob: recorded.blob, mimeType: recorded.mimeType, durationSec });
+        // Waits for the first try at sending: the server taking it is what lets the feeling say so.
+        const saved = await keepAndSend(
+          { blob: recorded.blob, mimeType: recorded.mimeType, durationSec },
+          () => onSentRef.current?.(),
+        );
         message = saved === 'saved' ? 'sent' : saved === 'failed' ? 'saveFailed' : saved;
       }
     } catch {
       message = 'saveFailed';
     }
-    if (message === 'sent') onSent?.();
     setState({ kind: 'idle', message });
   };
   useEffect(() => {
