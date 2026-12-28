@@ -408,3 +408,4 @@ jobs:
             console.log(full ? "lane: full" : "lane: fast");
             process.exit(ok ? 0 : 1);
           ' | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[1]}"
