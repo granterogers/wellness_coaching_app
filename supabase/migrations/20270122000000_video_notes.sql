@@ -362,13 +362,12 @@ $$;
 comment on function public.voice_notes_to_purge(integer) is
   'Notes recorded before their client''s latest withdrawal of their kind of consent, and video notes after 30 days (purge-voice-notes).';
 
--- Files no note points at (rls-auditor 2026-12-28). Storage checks the insert policy when a signed
--- upload URL is made, and the upload itself, up to two hours later, goes in past RLS: so a client
--- could make the URL, delete the row (allowed while no file is there) and upload after, or upload
--- into an account deleted meanwhile. Such a file counts against no cap and is purged by no rule
--- that starts from rows, so the purge sweeps it: any file in either note bucket that no row of its
--- kind names, three hours after it landed (a signed URL's two hours, and the row's hour, are over
--- by then; every rightful file has its row first, and a row can't go while its file is there).
+-- Files no note names (rls-auditor 2026-12-28). Storage checks the insert policy when a signed
+-- upload URL is made; the upload, up to two hours later, goes in past RLS. So a file can land
+-- after its row, or its account, went. Every rightful file has its row before it lands, and a row
+-- can't go while its file is there (the purge, delete-account and retention remove files first),
+-- so a file no row of its kind names is never rightful: the purge removes it once it is 15
+-- minutes old (a margin for a row and file written at once, not a window anything needs).
 create function public.note_files_orphaned(max_rows integer default 200)
 returns table (bucket text, path text)
 language sql stable
@@ -377,16 +376,81 @@ as $$
   select o.bucket_id, o.name
     from storage.objects o
    where o.bucket_id in ('voice-notes', 'video-notes')
-     and o.created_at < now() - interval '3 hours'
+     and o.created_at < now() - interval '15 minutes'
      and not exists (select 1 from public.voice_notes v
                       where v.storage_path = o.name and app.note_bucket(v.mime_type) = o.bucket_id)
    order by o.created_at, o.name
    limit greatest(1, least(coalesce(max_rows, 200), 1000))
 $$;
 comment on function public.note_files_orphaned(integer) is
-  'Note files no row of their kind names, three hours after they landed (purge-voice-notes removes them).';
+  'Note files no row of their kind names, 15 minutes after they landed (purge-voice-notes removes them).';
 revoke all on function public.note_files_orphaned(integer) from public, anon, authenticated;
 grant execute on function public.note_files_orphaned(integer) to service_role;
+
+-- A signed upload URL made with upsert, before its file exists, is checked against the insert
+-- policy only, then lets its holder write the file again and again for two hours, as Storage's
+-- own superuser (rls-auditor 2026-12-28). So a note's file could change after the coach heard it,
+-- and a practice recording after clients cached it. Nobody rewrites one of these files: a new
+-- version of an existing object is refused here, whoever writes it. Storage's other updates of an
+-- object (its last access, its tokens) keep its version and pass.
+create function app.note_files_never_rewritten() returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.version is distinct from old.version or new.name is distinct from old.name
+     or new.bucket_id is distinct from old.bucket_id then
+    raise exception 'this file can''t be replaced' using errcode = '42501';
+  end if;
+  return new;
+end
+$$;
+revoke all on function app.note_files_never_rewritten() from public, anon, authenticated;
+create trigger note_files_never_rewritten before update on storage.objects
+  for each row when (old.bucket_id in ('voice-notes', 'video-notes', 'practice-audio'))
+  execute function app.note_files_never_rewritten();
+
+-- Deleting a row with no file frees its place under the caps, while a signed upload URL made
+-- against it may still be live (up to three hours after the row was written). Looping on that
+-- would give any number of live URLs (rls-auditor 2026-12-28). The app deletes such a row only to
+-- renew one too old for its file, or after a refusal: rare. So a client may delete at most 10
+-- rows under three hours old in a day; the ledger keeps nothing but when.
+create table app.note_unsent (
+  client_id uuid not null references public.profiles (id) on delete cascade,
+  deleted_at timestamptz not null default now()
+);
+create index note_unsent_client on app.note_unsent (client_id, deleted_at);
+alter table app.note_unsent enable row level security;
+create policy note_unsent_no_api on app.note_unsent as restrictive for all to authenticated
+  using (false) with check (false);
+revoke all on app.note_unsent from public, anon, authenticated, service_role;
+comment on table app.note_unsent is
+  'When a client deleted a voice or video note row under three hours old; at most 10 a day. No API role reaches it: written only by app.voice_notes_unsent.';
+
+create function app.voice_notes_unsent() returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  -- The client's own deletes only (the delete policy lets nobody else's through): the purge,
+  -- retention and account deletion go as other roles. A definer's current_user is its owner, so
+  -- the role the request took (PostgREST's SET ROLE) is read instead.
+  if pg_catalog.current_setting('role', true) is distinct from 'authenticated'
+     or old.created_at < now() - interval '3 hours' then
+    return old;
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('voice_notes:' || old.client_id::text, 0));
+  delete from app.note_unsent u where u.client_id = old.client_id and u.deleted_at < now() - interval '1 day';
+  if (select count(*) from app.note_unsent u where u.client_id = old.client_id) >= 10 then
+    raise exception 'that note can''t go yet' using errcode = '23514';
+  end if;
+  insert into app.note_unsent (client_id) values (old.client_id);
+  return old;
+end
+$$;
+revoke all on function app.voice_notes_unsent() from public, anon, authenticated;
+create trigger voice_notes_unsent before delete on public.voice_notes
+  for each row execute function app.voice_notes_unsent();
 
 -- ---------------------------------------------------------------------------------------------
 -- Realtime: a video note pulses the roster as a voice note does, by its own consent.

@@ -113,6 +113,28 @@ Deno.test('a video note through the Storage API', async (t) => {
       assertEquals([r.json?.code, r.json?.message], ['23514', "that's enough videos for now"]);
     });
 
+    await t.step("a signed upsert URL can't write a video's file a second time", async () => {
+      // `big` has no file yet (one byte too many was refused), so Storage checks only the insert
+      // policy when the URL is made, then uploads through it as its own superuser.
+      const signed = await fetch(`${API}/storage/v1/object/upload/sign/video-notes/${big}`, {
+        method: 'POST',
+        headers: headers(client, { 'x-upsert': 'true' }),
+      });
+      const { token } = (await signed.json()) as { token?: string };
+      assert(token, `status ${signed.status}`);
+      const put = (fill: number) =>
+        fetch(`${API}/storage/v1/object/upload/sign/video-notes/${big}?token=${token}`, {
+          method: 'PUT',
+          headers: { 'content-type': 'video/mp4', 'x-upsert': 'true' },
+          body: new Uint8Array(1000).fill(fill),
+        });
+      const first = await put(1);
+      assertEquals(first.status, 200, await first.text());
+      const again = await put(2);
+      const said = await again.text();
+      assert(again.status >= 400, `rewritten: ${again.status} ${said}`);
+    });
+
     await t.step("the coach can't download one straight from Storage (voice-note-url signs it)", async () => {
       const res = await fetch(`${API}/storage/v1/object/authenticated/video-notes/${mp4}`, {
         headers: headers(coach),

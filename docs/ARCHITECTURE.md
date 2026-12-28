@@ -40,7 +40,7 @@ src/
   60 days, the webhook subscription kept alive, and the bookings the app cancelled, or a deleted account's still to come, cancelled in Calendly), `ics` (no JWT: the client's calendar feed by its token, of which Postgres keeps only the SHA-256;
   the service key only for `calendar_feed`), `purge-voice-notes` (cron
   secret; hourly, voice and video notes after a withdrawn consent, video notes 30 days after they were
-  sent, and files no note names three hours after they landed: `note_files_orphaned`), `retention` (cron secret; daily, Postgres claims the
+  sent, and files no note names 15 minutes after they landed: `note_files_orphaned`), `retention` (cron secret; daily, Postgres claims the
   export reminders through `claim_retention` and each is confirmed once Resend accepted it; the
   service key removes a departing account's voice- and video-note files, then `retention_delete` deletes the
   account under a lock; 12 months after coaching ends, the account goes 30 days after a confirmed

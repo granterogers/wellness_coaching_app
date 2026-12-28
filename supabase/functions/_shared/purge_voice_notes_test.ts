@@ -198,3 +198,10 @@ Deno.test('no orphan sweep once the time budget is spent', async () => {
   assertEquals(await purge(f.deps), { removed: BATCH, orphans: 0, more: true });
   assertEquals(f.calls.includes(`orphans ${BATCH}`), false);
 });
+
+Deno.test('an orphan named in any other bucket is never touched', async () => {
+  const stray = { bucket: 'practice-audio', path: 'c0/x.m4a' } as unknown as OrphanFile;
+  const f = fakes(0, { orphans: [stray, orphan('video-notes', 1)] });
+  assertEquals(await purge(f.deps), { removed: 0, orphans: 1, more: false });
+  assertEquals(f.calls, [`list ${BATCH}`, `orphans ${BATCH}`, 'video-notes 1']);
+});

@@ -2222,16 +2222,29 @@ bucket (the client UI change that follows this one). What differs is below.
   row, unheard, within an hour of the row. voice-note-url asks `note_file_to_play` (bucket and file,
   under the same rules as `voice_note_to_play`, which stays for the deploy) and signs in that bucket.
   Deleting an account (the app and the retention job) empties both folders before the account goes.
-- **Files no note names are swept** (rls-auditor 2026-12-28). Storage checks the insert policy when a
-  signed upload URL is made; the upload, up to two hours later, goes in past RLS. So a client could
-  make the URL, delete the row (allowed while there is no file) and upload after, or upload into an
-  account deleted meanwhile, leaving a file that counts against no cap and that no rule starting
-  from rows would purge. This was already true of voice notes. The hourly purge now also removes
-  any file in either note bucket that no row of its kind names, three hours after it landed
-  (`note_files_orphaned`): by then the URL and the row's hour are over, and every rightful file has
-  its row first. A trigger on `storage.objects` would refuse such an upload outright, but Storage's
-  tables belong to Supabase, and a migration that adds one could fail on the hosted project. At
-  worst a client holds a few hours of unaccounted files.
+- **Signed upload URLs are fenced in** (rls-auditor 2026-12-28; all of it was already true of voice
+  notes). Storage checks a policy when a signed upload URL is made; the upload, up to two hours
+  later, goes in as Storage's own superuser, past RLS.
+  - _Files no note names are swept._ A client could make the URL, delete the row (allowed while
+    there is no file) and upload after, or upload into an account deleted meanwhile, leaving a file
+    no cap counts and no rule starting from rows would purge. Every rightful file has its row first,
+    and a row can't go while its file is there, so the hourly purge removes any file in either note
+    bucket that no row of its kind names, once it is 15 minutes old (`note_files_orphaned`).
+  - _Few such URLs._ A client may delete at most 10 rows under three hours old (the longest a URL
+    made against one can live) in a day (`app.note_unsent`, a ledger of times only). The app deletes
+    one only to renew a row too old for its file, or after a refusal, so nobody meets the limit; a
+    loop of row, URL, delete can't hand out more than ten extra files a day.
+  - _Nobody rewrites a file._ A URL made with upsert before its file exists was checked against the
+    insert policy alone, then let its holder write the file again for two hours: after the coach
+    heard it, or a practice recording after clients cached it. A trigger on `storage.objects` now
+    refuses a new version of any object in the two note buckets and `practice-audio`, whoever writes
+    it; Storage's other updates (last read) keep the version and pass. It is the first trigger of
+    ours on Storage's table: locally `postgres` holds `TRIGGER` on it, as on the hosted image; if a
+    release's migration were refused there, it rolls back whole and the release stops before any
+    function or page changes.
+  - Object versioning is off for every bucket. Turned on, archived versions would show as orphans
+    and the name-based delete would miss them; the sweep, `profiles_keep_files` and
+    `retention_delete` would need to look at `is_delete_marker` / `archived_at` first.
 - **Its own consent** (`video_notes`, a new consent kind). A face, a room or a body is more than a
   voice, so agreeing to voice notes doesn't cover video, and withdrawing one leaves the other. The
   coach sees a video only with health-data and video-note consent, within the link's window, at

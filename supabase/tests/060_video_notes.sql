@@ -3,7 +3,7 @@
 -- (and hidden) after 30 days. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(83);
+select plan(93);
 
 -- Coach C coaches A (health data, voice and video notes agreed), V and W (health data and video
 -- notes only); E's link with C ended a week ago. Coach D coaches nobody here.
@@ -402,7 +402,7 @@ reset role;
 
 -- A signed upload URL is checked when it is made and used up to two hours later, past RLS: a file
 -- can land after its row, or its account, went. The purge sweeps any file no row of its kind names,
--- three hours after it landed.
+-- 15 minutes after it landed.
 insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type, client_generated_id, created_at) values
   ('00000000-0000-4000-8000-0000000060a5', pg_temp.path('a5', '94', 'mp4'), 10, 'video/mp4', gen_random_uuid(),
    now() - interval '5 hours'),
@@ -411,7 +411,7 @@ insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type
 insert into storage.objects (bucket_id, name, metadata, created_at) values
   ('video-notes', pg_temp.path('a5', '80', 'mp4'), '{"mimetype": "video/mp4", "size": 1000}', now() - interval '4 hours'),
   ('voice-notes', pg_temp.path('a5', '81', 'm4a'), '{"mimetype": "audio/mp4", "size": 1000}', now() - interval '4 hours'),
-  ('video-notes', pg_temp.path('a5', '82', 'mp4'), '{"mimetype": "video/mp4", "size": 1000}', now() - interval '2 hours'),
+  ('video-notes', pg_temp.path('a5', '82', 'mp4'), '{"mimetype": "video/mp4", "size": 1000}', now() - interval '10 minutes'),
   ('video-notes', pg_temp.path('a5', '94', 'mp4'), '{"mimetype": "video/mp4", "size": 1000}', now() - interval '4 hours'),
   ('voice-notes', pg_temp.path('a5', '95', 'webm'), '{"mimetype": "audio/webm", "size": 1000}', now() - interval '4 hours'),
   ('practice-audio', '00000000-0000-4000-8000-0000000060c0/00000000-0000-4000-8000-000000006083.m4a',
@@ -420,11 +420,55 @@ select set_eq($$ select bucket || ' ' || path from public.note_files_orphaned(10
                   where path like '%0060a5/%' or path like '%0060c0/%' $$,
   array['video-notes ' || pg_temp.path('a5', '80', 'mp4'), 'voice-notes ' || pg_temp.path('a5', '81', 'm4a'),
         'voice-notes ' || pg_temp.path('a5', '95', 'webm')],
-  'orphaned: a note file no row names, or a row of the other kind, three hours on; not a fresh one, a kept one or a practice recording');
+  'orphaned: a note file no row names, or a row of the other kind, 15 minutes on; not a fresher one, a kept one or a practice recording');
+insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type, client_generated_id, created_at) values
+  ('00000000-0000-4000-8000-0000000060a5', pg_temp.path('a5', '96', 'm4a'), 10, 'audio/mp4', gen_random_uuid(),
+   now() - interval '5 hours');
+insert into storage.objects (bucket_id, name, metadata, created_at) values
+  ('voice-notes', pg_temp.path('a5', '96', 'm4a'), '{"mimetype": "audio/mp4", "size": 1000}', now() - interval '4 hours');
+select ok(not exists (select 1 from public.note_files_orphaned(1000) where path = pg_temp.path('a5', '96', 'm4a')),
+  'a kept voice note''s file is not orphaned');
+select is((select count(*) from public.note_files_orphaned(0)), 1::bigint, 'the sweep lists at least one file a call');
+select is((select count(*) from public.note_files_orphaned(2)), 2::bigint, 'and no more than asked');
 select ok(has_function_privilege('service_role', 'public.note_files_orphaned(integer)', 'execute')
       and not has_function_privilege('authenticated', 'public.note_files_orphaned(integer)', 'execute')
       and not has_function_privilege('anon', 'public.note_files_orphaned(integer)', 'execute'),
   'only the purge (service role) lists orphaned files');
+
+-- A signed upsert URL made before the file existed lets Storage's superuser write it again: no
+-- note file or practice recording is ever replaced, whoever writes, but Storage may still touch it.
+select throws_ok($$ update storage.objects set version = gen_random_uuid()::text, metadata = '{"size": 2000}'
+                     where bucket_id = 'voice-notes' and name = pg_temp.path('a5', '96', 'm4a') $$,
+  '42501', 'this file can''t be replaced', 'a note file is never rewritten, not even through a signed upsert URL');
+select throws_ok($$ update storage.objects set version = gen_random_uuid()::text
+                     where bucket_id = 'practice-audio'
+                       and name = '00000000-0000-4000-8000-0000000060c0/00000000-0000-4000-8000-000000006083.m4a' $$,
+  '42501', 'this file can''t be replaced', 'nor a practice recording');
+select lives_ok($$ update storage.objects set last_accessed_at = now()
+                    where bucket_id = 'video-notes' and name = pg_temp.path('a5', '94', 'mp4') $$,
+  'Storage can still note when a file was last read');
+
+-- Deleting a row with no file frees its place while a URL made against it may live: 10 a day.
+insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type, client_generated_id, created_at)
+select '00000000-0000-4000-8000-0000000060a5', pg_temp.path('a5', (20 + n)::text, 'm4a'), 5, 'audio/mp4',
+       gen_random_uuid(), now() - interval '10 minutes'
+  from generate_series(0, 10) n;
+insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type, client_generated_id, created_at) values
+  ('00000000-0000-4000-8000-0000000060a5', pg_temp.path('a5', '40', 'm4a'), 5, 'audio/mp4', gen_random_uuid(),
+   now() - interval '4 hours');
+select pg_temp.as_('00000000-0000-4000-8000-0000000060a5', 'aal1');
+delete from public.voice_notes where storage_path in (
+  select pg_temp.path('a5', (20 + n)::text, 'm4a') from generate_series(0, 9) n);
+select is((select count(*) from public.voice_notes where storage_path in (
+             select pg_temp.path('a5', (20 + n)::text, 'm4a') from generate_series(0, 9) n)),
+  0::bigint, 'a client deletes up to 10 fresh rows with no file in a day');
+select throws_ok($$ delete from public.voice_notes where storage_path = pg_temp.path('a5', '30', 'm4a') $$,
+  '23514', 'that note can''t go yet', 'and no 11th, so no endless supply of live upload URLs');
+delete from public.voice_notes where storage_path = pg_temp.path('a5', '40', 'm4a');
+select is((select count(*) from public.voice_notes where storage_path = pg_temp.path('a5', '40', 'm4a')),
+  0::bigint, 'a row past every URL''s life goes without counting');
+select throws_ok($$ select * from app.note_unsent $$, '42501', null, 'the ledger is nobody''s to read');
+reset role;
 
 select * from finish();
 rollback;

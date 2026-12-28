@@ -22,7 +22,7 @@ export interface OrphanFile {
 
 export interface PurgeDeps {
   listDue(max: number): Promise<DueNote[]>;
-  /** Up to `max` files no note names, three hours after they landed. */
+  /** Up to `max` files no note names, 15 minutes after they landed. */
   listOrphans(max: number): Promise<OrphanFile[]>;
   /** Removes these files from this bucket (missing ones are fine); throws when Storage fails. */
   removeFiles(paths: string[], bucket: NoteBucket): Promise<void>;
@@ -62,11 +62,12 @@ export async function purge(deps: PurgeDeps): Promise<{ removed: number; orphans
     if (late()) return { removed, orphans, more: true };
     const found = await deps.listOrphans(BATCH);
     if (found.length === 0) return { removed, orphans, more: false };
+    // Only ever from a note bucket, whatever the list says.
     for (const bucket of NOTE_BUCKETS) {
       const paths = found.filter((f) => f.bucket === bucket).map((f) => f.path);
       if (paths.length > 0) await deps.removeFiles(paths, bucket);
+      orphans += paths.length;
     }
-    orphans += found.length;
     if (found.length < BATCH) return { removed, orphans, more: false };
   }
 }

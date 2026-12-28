@@ -121,8 +121,9 @@ exactly to the coaches who may read it. `060_video_notes.sql` covers their own r
 never tied to a feeling, consent per kind, the caps, the two buckets (each file only in its kind's
 bucket, at its size), the row kept while its file is, the coach's reads, heard and play, an ended
 link's window, expiry, withdrawal and agreeing again, the roster's pulse, the purge, and
-`note_files_orphaned` (a file no row of its kind names, three hours on: a signed upload that landed
-after its row went);
+`note_files_orphaned` (a file no row of its kind names, 15 minutes on: a signed upload that landed
+after its row went), no note file or practice recording rewritten (a signed upsert URL), and at most
+10 fresh fileless rows deleted a day;
 `supabase/functions/tests/video_notes_test.ts` and `voice_note_url_test.ts` check the bucket and the
 signed URL through the real Storage API, and `delete_account_test.ts` that the video files go with the
 account.
