@@ -3,7 +3,7 @@
 -- (and hidden) after 30 days. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(93);
+select plan(96);
 
 -- Coach C coaches A (health data, voice and video notes agreed), V and W (health data and video
 -- notes only); E's link with C ended a week ago. Coach D coaches nobody here.
@@ -463,12 +463,23 @@ select is((select count(*) from public.voice_notes where storage_path in (
              select pg_temp.path('a5', (20 + n)::text, 'm4a') from generate_series(0, 9) n)),
   0::bigint, 'a client deletes up to 10 fresh rows with no file in a day');
 select throws_ok($$ delete from public.voice_notes where storage_path = pg_temp.path('a5', '30', 'm4a') $$,
-  '23514', 'that note can''t go yet', 'and no 11th, so no endless supply of live upload URLs');
+  'PT429', 'that note can''t go yet', 'and no 11th (429: the app tries later), so no endless supply of live upload URLs');
 delete from public.voice_notes where storage_path = pg_temp.path('a5', '40', 'm4a');
 select is((select count(*) from public.voice_notes where storage_path = pg_temp.path('a5', '40', 'm4a')),
   0::bigint, 'a row past every URL''s life goes without counting');
 select throws_ok($$ select * from app.note_unsent $$, '42501', null, 'the ledger is nobody''s to read');
 reset role;
+set local role service_role;
+delete from public.voice_notes where storage_path = pg_temp.path('a5', '30', 'm4a');
+reset role;
+select is((select count(*) from public.voice_notes where storage_path = pg_temp.path('a5', '30', 'm4a')),
+  0::bigint, 'the purge still deletes a fresh row past a full ledger');
+select is((select count(*) from app.note_unsent where client_id = '00000000-0000-4000-8000-0000000060a5'),
+  10::bigint, 'and counts nothing against the client');
+delete from storage.objects where name like '00000000-0000-4000-8000-0000000060a5/%';
+delete from auth.users where id = '00000000-0000-4000-8000-0000000060a5';
+select is((select count(*) from app.note_unsent where client_id = '00000000-0000-4000-8000-0000000060a5'),
+  0::bigint, 'deleting the account deletes past a full ledger, and the ledger with it');
 
 select * from finish();
 rollback;

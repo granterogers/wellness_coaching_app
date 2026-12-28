@@ -2231,9 +2231,14 @@ bucket (the client UI change that follows this one). What differs is below.
     and a row can't go while its file is there, so the hourly purge removes any file in either note
     bucket that no row of its kind names, once it is 15 minutes old (`note_files_orphaned`).
   - _Few such URLs._ A client may delete at most 10 rows under three hours old (the longest a URL
-    made against one can live) in a day (`app.note_unsent`, a ledger of times only). The app deletes
-    one only to renew a row too old for its file, or after a refusal, so nobody meets the limit; a
-    loop of row, URL, delete can't hand out more than ten extra files a day.
+    made against one can live) in a day (`app.note_unsent`, who and when only, gone with the
+    account). The app deletes one only to renew a row too old for its file, or after a refusal, so
+    nobody meets the limit; past it the delete answers 429, and the app keeps the note and tries
+    again later (the limit clears within a day, the outbox gives up only after three). A loop of
+    row, URL, delete can't hand out more than ten extra files a day. The purge, retention and
+    account deletion go as other roles and never count. The ledger's foreign key share-locks the
+    profile from inside the client's delete, so that delete and the same person's account deletion
+    at the same instant can deadlock: one fails with 40P01 and a retry goes through.
   - _Nobody rewrites a file._ A URL made with upsert before its file exists was checked against the
     insert policy alone, then let its holder write the file again for two hours: after the coach
     heard it, or a practice recording after clients cached it. A trigger on `storage.objects` now

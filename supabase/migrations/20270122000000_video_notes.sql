@@ -407,14 +407,18 @@ end
 $$;
 revoke all on function app.note_files_never_rewritten() from public, anon, authenticated;
 create trigger note_files_never_rewritten before update on storage.objects
-  for each row when (old.bucket_id in ('voice-notes', 'video-notes', 'practice-audio'))
+  for each row when (old.bucket_id in ('voice-notes', 'video-notes', 'practice-audio')
+                     or new.bucket_id in ('voice-notes', 'video-notes', 'practice-audio'))
   execute function app.note_files_never_rewritten();
 
 -- Deleting a row with no file frees its place under the caps, while a signed upload URL made
 -- against it may still be live (up to three hours after the row was written). Looping on that
 -- would give any number of live URLs (rls-auditor 2026-12-28). The app deletes such a row only to
 -- renew one too old for its file, or after a refusal: rare. So a client may delete at most 10
--- rows under three hours old in a day; the ledger keeps nothing but when.
+-- rows under three hours old in a day (then HTTP 429: the app keeps the note and tries later); the
+-- ledger keeps nothing but who and when, and goes with the account. Its foreign key share-locks
+-- the profile from inside the client's delete, so that delete and the same client's account
+-- deletion at the same instant can deadlock (40P01, rls-auditor): one fails, a retry goes through.
 create table app.note_unsent (
   client_id uuid not null references public.profiles (id) on delete cascade,
   deleted_at timestamptz not null default now()
@@ -442,7 +446,8 @@ begin
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('voice_notes:' || old.client_id::text, 0));
   delete from app.note_unsent u where u.client_id = old.client_id and u.deleted_at < now() - interval '1 day';
   if (select count(*) from app.note_unsent u where u.client_id = old.client_id) >= 10 then
-    raise exception 'that note can''t go yet' using errcode = '23514';
+    -- HTTP 429 (PostgREST reads PTnnn as a status): the app keeps the note and tries again later.
+    raise exception 'that note can''t go yet' using errcode = 'PT429';
   end if;
   insert into app.note_unsent (client_id) values (old.client_id);
   return old;
