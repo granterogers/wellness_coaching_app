@@ -661,3 +661,10 @@ false })` gives a client who hasn't been through it. No test or assertion change
   (`vi.waitFor`) and the tests became `async`. Same expectations, nothing removed.
 - `src/i18n/locale.test.ts`: "starts in the language chosen on this device" awaits `i18nReady`
   before checking the language, and also checks a Spanish string. Nothing removed.
+
+### 2026-12-28 · The offline Week test uses the partly-done wording (PR #170, after #169 merged)
+
+- `e2e/week.spec.ts`: "offline, it says the week will show once back online, then shows it" (added
+  by #169 while this PR was open) named Week's orbit "This week: 4 of 6 practices done", counting
+  Thursday's half-done practice as done. Its data is the same as the test at line 180, so it now
+  expects the same name, "This week: 3 of 6 practices done and 1 partly done". Nothing removed.

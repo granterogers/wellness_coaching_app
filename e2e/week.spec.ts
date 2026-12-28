@@ -412,7 +412,9 @@ test.describe('Week never loaded on this device', () => {
 
     net.offline = false;
     await context.setOffline(false);
-    await expect(page.getByRole('img', { name: 'This week: 4 of 6 practices done' })).toBeVisible();
+    await expect(
+      page.getByRole('img', { name: 'This week: 3 of 6 practices done and 1 partly done' }),
+    ).toBeVisible();
   });
 
   test('while it loads, its placeholder says it is the week loading', async ({ page }) => {
