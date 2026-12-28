@@ -2405,11 +2405,22 @@ do and how it helps, as research shows, without it needing full curation today.
   findings only, and the source (first author and year) beneath with the paper's DOI in the code.
 - The coach can change or drop any line later; it is one entry in `src/shared/quotes.ts`.
 
-## 2026-12-28: Today's sheets take the focus as they open
+## 2026-12-28: Today's sheets take the focus as they open, and give it back
 
 The deep test found that the feeling, practice and supplement sheets opened with focus still on the
-card behind them: vaul (1.1) turns off the dialog's own autofocus unless `autoFocus` is passed, so the
-focus trap never started, Tab reached the page the sheet hides (`aria-modal`), and Enter there could
-open a second sheet. Each sheet now passes `autoFocus`, so focus moves to its first control (never a
-text field, so no keyboard rises) and stays inside until it closes; closing still returns focus to
-what opened it. `e2e/today.spec.ts` checks both sheets from the keyboard, forwards and backwards.
+card behind them: vaul (1.1) cancels the dialog's own autofocus, so the focus trap never started,
+Tab reached the page the sheet hides (`aria-modal`), and Enter there could open a second sheet.
+
+- **Opening:** the sheet itself takes the focus (`src/client/today/sheetFocus.ts`), so the trap
+  holds and a screen reader names it. Not its first control: on a practice already done that is
+  "Not done yet", one stray Enter away from unticking it (the dialog pattern starts on the least
+  destructive place). Tab reaches the first control; the sheet shows no ring of its own.
+- **Closing:** focus goes back to what opened it (the tick, the practice's details button or the
+  supplement's). The sheets open from state, not from a Radix trigger, so Radix had nowhere to put
+  it and it fell to the page's body, after every first tick. It goes back only when nothing else
+  took it first: Undo puts it on its tick itself, and after the details' Mark as done the feeling
+  sheet is already open.
+
+`e2e/today.spec.ts` and `e2e/supplements.spec.ts` check all three from the keyboard: the sheet
+focused, Tab and Shift+Tab kept inside, Enter on arrival changing nothing, and the focus back on the
+opener after Escape and after the feeling sheet closes itself.

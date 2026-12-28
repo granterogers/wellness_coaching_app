@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { webHaptics } from '@/adapters/haptics';
@@ -199,6 +199,18 @@ function TodayLoaded({
   const sheetFor = useRef<{ itemId: string; day: LocalDate } | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const sheetOpen = feelFor !== null || details !== null || supplementFor !== null;
+  // What opened the sheet now open, for its focus to go back to as it closes (DECISIONS 2026-12-28).
+  const sheetOpener = useRef<string | null>(null);
+  useEffect(() => {
+    if (feelFor) sheetOpener.current = `[data-item="${CSS.escape(feelFor.itemId)}"] .practice-tick`;
+    else if (details) sheetOpener.current = `[data-item="${CSS.escape(details)}"] .practice-open`;
+    else if (supplementFor)
+      sheetOpener.current = `[data-supplement="${CSS.escape(supplementFor)}"] .supplement-open`;
+  }, [feelFor, details, supplementFor]);
+  const returnFocus = useCallback(() => {
+    const opener = sheetOpener.current;
+    return (opener ? document.querySelector<HTMLElement>(opener) : null) ?? heading.current;
+  }, []);
   const paused = sheetOpen || holdUndo;
 
   const busy = sheetOpen || undo !== null;
@@ -635,6 +647,7 @@ function TodayLoaded({
       >
         <Suspense fallback={null}>
           <FeelSheet
+            returnFocus={returnFocus}
             open={feelFor !== null}
             onClose={() => {
               setFeelFor(null);
@@ -653,6 +666,7 @@ function TodayLoaded({
           />
 
           <PracticeSheet
+            returnFocus={returnFocus}
             card={detailsCard}
             guide={detailsCard ? guides[detailsCard.item.practice_id] : undefined}
             autostart={autostart}
@@ -675,6 +689,7 @@ function TodayLoaded({
           />
 
           <SupplementSheet
+            returnFocus={returnFocus}
             row={supplementShown}
             closedNote={closedNote()}
             onClose={() => {
