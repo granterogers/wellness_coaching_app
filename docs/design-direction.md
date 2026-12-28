@@ -271,8 +271,9 @@ arrive after it on a glass card. On onboarding's first step the coach's photo sl
 **Launch** (`index.html`, `src/app/launch.ts`; DECISIONS 2026-12-28): the same hero, painted
 before any script, the logo turning into place (`--launch-turn`) as the planets glide in; it fades
 once the first screen has painted. In the installed app's first open of a day the quote of the day
-rises beneath it (Newsreader at the prompt size, out of a clip, never faded) and stays one breath
-(5.5 s), or until a tap or a key.
+rises beneath it (Newsreader at the title size, up through a still frame, never faded) and stays one
+breath (5.5 s), or until a tap or a key. Nothing draws in for the first `--launch-wait` (450 ms),
+so a quick start shows only the page.
 
 ## Touch (DECISIONS 2026-12-23)
 

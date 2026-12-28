@@ -2289,25 +2289,35 @@ live. The old delete-account refuses (the profile keeps its files) rather than l
 The coach asked for an inspiring line when the app opens, beautifully animated, and a loading screen
 with the logo turning.
 
-- **The launch screen is in `index.html`**, so it shows with the first frame, before any script:
-  the sign-in hero's rings and planets, with the logo turning into place inside them. It never adds
-  a wait. It fades as soon as the first screen has painted (and after 8 s whatever happens).
+- **The launch screen is in `index.html`**, so it shows with the first frame, before any script.
+  - It shows the sign-in hero's rings and planets, with the logo turning into place inside them, on
+    the page's own light.
+  - It never adds a wait. Nothing draws in for the first 450 ms (`--launch-wait`), so a quick start
+    shows only the page colour, and it is removed as soon as the first screen has painted.
+  - Later than 450 ms, it fades (and after 8 s whatever happens).
+  - A screen with its own hero (sign-in, onboarding) takes over at once, so two heroes never show.
+  - `public/theme.js` applies the theme saved on the device before the first paint (an external
+    script, as the CSP refuses inline ones), so the logo isn't drawn in the device's scheme first.
 - **The quote of the day** is shown on the first open of each day, in the installed app only (Home
   Screen or an installed PWA). It is shown to a client who is through onboarding, opening on one of
   the tabs.
-  - The screen holds the line under the logo for one breath (5.5 s), or until a tap or a key. The
-    tap ends the quote and reaches nothing beneath it.
+  - The screen holds the line under the logo for one breath (5.5 s), or until a tap or a key.
+  - Neither reaches the page: the click Android sends after the tap is held back for 700 ms, and the
+    key's default is prevented.
   - In a browser tab the app opens straight onto the screen: a launch screen is part of opening an
     app, and in a tab it would only stand between the client and the page. It is the same in the
     e2e suite, where every test runs in a tab.
 - **The words** are 30 short lines in the coach's voice, in English and Spanish (`src/shared/quotes.ts`).
-  - Every line is ours, so none needs a source and none can be misattributed.
+  - They were written fresh and checked against well-known sayings, so none needs a source and
+    none can be misattributed.
   - A day's line is the same all day and different the next. Each line comes round once in 30 days.
   - The coach approves the set before a release carries it.
-  - The words load only when a quote is due, so they cost the first load nothing. The launch code
-    itself is under 1 KB.
+  - The words and the quote's handling load only when a quote is due. The launch code in the first
+    load is a few hundred bytes, which leaves the first-load budget at its limit (170.0 KB): the
+    next client feature needs room made first.
 - **Motion follows the rules:**
-  - The words rise out of a line beneath them (translate and a clip), never fading in.
+  - The words (Newsreader at the title size) rise up through a still frame (`overflow: clip`),
+    never fading in. Leaving, they sink back through it before the screen fades.
   - Under reduced motion nothing moves and the quote simply shows.
-  - The room for three lines is held from the start, so the logo never shifts.
+  - The hero holds the centre with the quote beneath it, so nothing shifts.
   - The screen is `aria-hidden` art plus a status line, so a screen reader hears the quote.

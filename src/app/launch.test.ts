@@ -1,14 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  appReady,
-  expectQuote,
-  LAUNCH_WAIT_MS,
-  localDay,
-  QUOTE_HOLD_MS,
-  QUOTE_WAIT_MS,
-  resetLaunch,
-  showQuote,
-} from './launch';
+import { appReady, expectQuote, LAUNCH_WAIT_MS, localDay, QUOTE_WAIT_MS, resetLaunch } from './launch';
+import { QUOTE_HOLD_MS, showQuote } from './launchQuote';
 
 function mount() {
   document.body.innerHTML =
@@ -99,6 +91,7 @@ describe('launch screen', () => {
 
     resetLaunch();
     const again = mount();
+    expectQuote();
     showQuote('Begin again.');
     const key = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
     document.dispatchEvent(key);

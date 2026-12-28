@@ -26,7 +26,14 @@ describe('the day’s quote', () => {
     document.body.innerHTML =
       '<div id="launch"><p class="launch-quote" role="status"><span class="launch-quote-text"></span></p></div>';
     await i18n.changeLanguage('es');
+    expectQuote();
     showTodaysQuote(day);
     expect(document.querySelector('.launch-quote-text')?.textContent).toBe(quoteFor('2027-01-05').es);
+  });
+
+  it('a quote that comes too late is not shown, and the day is not used up', () => {
+    showTodaysQuote(new Date(2027, 0, 5, 9));
+    expect(document.querySelector('.launch-quote-text')?.textContent).toBe('');
+    expect(localStorage.getItem(QUOTE_DAY_KEY)).toBeNull();
   });
 });
