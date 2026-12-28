@@ -53,6 +53,22 @@ Status: `PROGRESS.md` (read first after /clear). Plan: `docs/PLAN.md`.
   max 3 attempts, then write a diagnosis in `PROGRESS.md` and move on.
 - Platform facts: check at build time, record in `docs/DECISIONS.md`.
 
+## Hub handoff
+
+After each merged change that matters to Grant (a release, a new feature, a decision or check he must
+make, a problem in production), send a short handoff to the business hub,
+`granterogers/wellness_business` (private):
+
+1. Attach it with `add_repo` (owner `granterogers`, repo `wellness_business`, access `push`), pull,
+   and add `inbox/<YYYY-MM-DD>-app-<topic>.md` in the handoff format of its `AI-GUIDE.md` §6: what
+   changed, new to-dos for Grant, decisions he made, open questions. Commit as
+   `Grant Rogers <22281706+granterogers@users.noreply.github.com>` and push. Edit no other file there.
+2. If you can't push to the hub, append the same note to `HUB-HANDOFF.md` at the root of this repo.
+   This repo is public: keep the note free of names, client details and anything private.
+
+Routine work (tests, refactors, CI, small fixes) needs no handoff. Tell Grant in one line when one
+is sent.
+
 ## Protected files (hooks block edits; changes need the coach)
 
 `.github/workflows/test-integrity.yml`, `.github/workflows/integrity-gate.yml`,
