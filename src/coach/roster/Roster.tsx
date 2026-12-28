@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { sessionDay } from '../dates';
 import { useTranslation } from 'react-i18next';
 import { formatLocale } from '@/i18n';
 import { Link } from 'react-router';
@@ -243,19 +244,14 @@ export function LastActive({ entry: e }: { entry: RosterEntry }) {
 
 /**
  * When the next session starts, in the coach's own time, as the client's page writes it:
- * "Fri 18 Dec 10:00" (with the year when it isn't this year). One under way says so.
+ * "Fri 18 Dec 10:00" ("Sun 3 Jan 2027 16:00" when it isn't this year). One under way says so.
  */
 export function NextSession({ at, now }: { at: string; now: Date }) {
   const { t, i18n } = useTranslation();
   const locale = formatLocale(i18n.language);
   const when = new Date(at);
   const thisYear = when.getFullYear() === now.getFullYear();
-  const day = new Intl.DateTimeFormat(locale, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    ...(thisYear ? {} : { year: 'numeric' }),
-  }).format(when);
+  const day = sessionDay(locale, when, !thisYear);
   const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(when);
   return (
     <time dateTime={at} className="roster-next">

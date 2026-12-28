@@ -92,6 +92,17 @@ test.describe('bookings page', () => {
     await noSeriousAxeViolations(page);
   });
 
+  test('saving an empty field asks for the link, without calling it wrong', async ({ page }) => {
+    const { sent } = await open(page);
+    await page.getByRole('button', { name: 'Save link' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Paste' })).toHaveText(
+      'Paste your Calendly link first. It starts with https://calendly.com/',
+    );
+    await expect(page.getByText('That isn’t a Calendly link')).toHaveCount(0);
+    await expect(page.getByLabel('Calendly link')).toBeFocused();
+    expect(sent).toEqual([]);
+  });
+
   test('a connected link can be removed', async ({ page }) => {
     const { sent } = await open(page, { link: { booking_url: LINK, connected: true } });
     await expect(page.getByText('Connected. Bookings are arriving')).toBeVisible();

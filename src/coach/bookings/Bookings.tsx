@@ -110,7 +110,8 @@ function LinkForm({ link }: { link: BookingLink }) {
     if (saving) return;
     const normalised = normaliseBookingLink(value);
     if (normalised === null) {
-      setError(t('coach.bookings.invalid'));
+      // An empty field is a link not pasted yet, not a wrong one.
+      setError(t(value.trim() === '' ? 'coach.bookings.empty' : 'coach.bookings.invalid'));
       input.current?.focus();
       return;
     }

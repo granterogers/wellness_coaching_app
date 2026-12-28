@@ -13,6 +13,7 @@ import {
   itemDraftOf,
   latestToday,
   newItemFrom,
+  nextProgrammeStart,
   nextSortOrder,
   reorder,
 } from '@/shared/programme';
@@ -255,6 +256,7 @@ function NewDraft({ ctx }: { ctx: Context }) {
         clientId={ctx.clientId}
         programme={null}
         clientToday={ctx.clientToday}
+        startsOn={nextProgrammeStart(ctx.live, ctx.clientToday)}
         latest={ctx.latest}
         onDone={(done) => {
           setOpen(false);

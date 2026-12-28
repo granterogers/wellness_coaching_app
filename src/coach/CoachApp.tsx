@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { CoachNotFound } from './CoachNotFound';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Route, Routes, useLocation, useMatch, useNavigate } from 'react-router';
 import { signOut } from '@/adapters/auth';
 import { Brand } from '@/ui/Brand';
 import { Button } from '@/ui/Button';
-import { NotFound } from '@/app/NotFound';
 import { CoachGate, toCoachSignIn } from './CoachGate';
 import { InviteForm } from './InviteForm';
 import { ClientBrief } from './client/ClientBrief';
@@ -77,7 +77,7 @@ function CoachShell() {
         <Route path="library/:practiceId" element={<PracticeEditor />} />
         <Route path="bookings" element={<Bookings />} />
         <Route path="usage" element={<Usage />} />
-        <Route path="*" element={<NotFound />} />
+        <Route path="*" element={<CoachNotFound />} />
       </Routes>
     </>
   );

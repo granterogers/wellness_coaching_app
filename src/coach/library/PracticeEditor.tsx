@@ -144,6 +144,8 @@ function PracticeForm({
   const [replacing, setReplacing] = useState<string | null>(null);
   // A recording chosen here, sent with the next save (its path made once, so a retry lands on it).
   const [recording, setRecording] = useState<NewRecording | null>(null);
+  // A chosen file still being checked (that it is audio): saving waits until it is taken or refused.
+  const [checking, setChecking] = useState(false);
   // The recording the form opened with: removed once a save that no longer names it is kept, even
   // if a lost answer meanwhile changed what the library reads.
   const [opened] = useState(() => practice?.audioPath ?? null);
@@ -216,6 +218,7 @@ function PracticeForm({
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
+          if (checking) return;
           setTried(true);
           const row = rowOf(draft);
           if (row === null) {
@@ -425,6 +428,7 @@ function PracticeForm({
             setRecording(r);
             save.reset();
           }}
+          onChecking={setChecking}
         />
         <label className="me-switch library-wide">
           <input
@@ -437,7 +441,7 @@ function PracticeForm({
           <span>{t('coach.library.isTemplate')}</span>
         </label>
         <div className="library-actions library-wide">
-          <Button type="submit" loading={save.isPending}>
+          <Button type="submit" loading={save.isPending || checking}>
             {t('coach.library.save')}
           </Button>
           <span role="alert" className="client-points-alert">

@@ -11,7 +11,8 @@ import { failureText } from './format';
 const DEFAULT_DAYS = 55;
 
 /**
- * A programme's title and dates. `programme` null: a new draft, from the client's today. A live
+ * A programme's title and dates. `programme` null: a new draft, from `startsOn` (the client's today
+ * unless given). A live
  * programme that has started keeps its start date; it can't end before today. `onDone` gets the
  * saved title and the programme's id, or null when cancelled.
  */
@@ -19,12 +20,15 @@ export function DetailsForm({
   clientId,
   programme,
   clientToday,
+  startsOn = clientToday,
   latest,
   onDone,
 }: {
   clientId: string;
   programme: EditorProgramme | null;
   clientToday: LocalDate;
+  /** A new draft's start unless the coach changes it (the next one follows the live one). */
+  startsOn?: LocalDate;
   latest: LocalDate;
   onDone: (done: { title: string; id: string } | null) => void;
 }) {
@@ -32,7 +36,7 @@ export function DetailsForm({
   const [draft, setDraft] = useState<ProgrammeDraft>(() =>
     programme
       ? { title: programme.title, startsOn: programme.startsOn, endsOn: programme.endsOn }
-      : { title: '', startsOn: clientToday, endsOn: addDays(clientToday, DEFAULT_DAYS) },
+      : { title: '', startsOn, endsOn: addDays(startsOn, DEFAULT_DAYS) },
   );
   const [tried, setTried] = useState(false);
   const [newId] = useState(() => crypto.randomUUID());

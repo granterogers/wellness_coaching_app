@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { sessionDay } from '../dates';
 import { useTranslation } from 'react-i18next';
 import { formatLocale } from '@/i18n';
 import type { LinkStatus } from '@/shared/flags';
@@ -199,31 +200,20 @@ function useTimes(zone: string, clientTimeZone: string) {
 }
 
 function timesIn(locale: string, zone: string, clientTimeZone: string) {
-  const day = new Intl.DateTimeFormat(locale, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    timeZone: zone,
-  });
-  const dayYear = new Intl.DateTimeFormat(locale, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: zone,
-  });
   const time = (z: string) =>
     new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', timeZone: z });
   const mine = time(zone);
   const theirs = time(clientTimeZone);
   const theirDay = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: clientTimeZone });
   return {
-    /** "Tue 22 Dec" (with the year when it isn't this year). */
+    /** "Tue 22 Dec" ("Sun 3 Jan 2027" when it isn't this year). */
     day: (at: Date) =>
-      (wallClockIn(at, zone).date.slice(0, 4) === wallClockIn(new Date(), zone).date.slice(0, 4)
-        ? day
-        : dayYear
-      ).format(at),
+      sessionDay(
+        locale,
+        at,
+        wallClockIn(at, zone).date.slice(0, 4) !== wallClockIn(new Date(), zone).date.slice(0, 4),
+        zone,
+      ),
     time: (at: Date) => mine.format(at),
     /** The client's time, with their weekday when it isn't the coach's day; null in the same zone. */
     theirs: (at: Date) => {

@@ -14,6 +14,7 @@ import {
   itemRowOf,
   latestToday,
   newItemFrom,
+  nextProgrammeStart,
   nextSortOrder,
   reorder,
   sameItem,
@@ -317,6 +318,22 @@ describe('reorder', () => {
   it('adds at the end', () => {
     expect(nextSortOrder([])).toBe(0);
     expect(nextSortOrder(list)).toBe(6);
+  });
+});
+
+describe('nextProgrammeStart', () => {
+  const today = asLocalDate('2026-12-28');
+  it('the day after the live programme ends', () => {
+    expect(nextProgrammeStart({ endsOn: asLocalDate('2027-01-31') }, today)).toBe('2027-02-01');
+  });
+  it('today with no live programme', () => {
+    expect(nextProgrammeStart(undefined, today)).toBe(today);
+    expect(nextProgrammeStart(null, today)).toBe(today);
+  });
+  it('today when the live one ended before today, and tomorrow when it ends today', () => {
+    expect(nextProgrammeStart({ endsOn: asLocalDate('2026-12-20') }, today)).toBe(today);
+    expect(nextProgrammeStart({ endsOn: asLocalDate('2026-12-27') }, today)).toBe(today);
+    expect(nextProgrammeStart({ endsOn: today }, today)).toBe('2026-12-29');
   });
 });
 
