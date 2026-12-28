@@ -3,10 +3,11 @@
  * the Content Security Policy names the build's own Supabase origin (staging and production differ;
  * a `*.supabase.co` wildcard would let injected code send data to any Supabase project).
  *
- * - Scripts, stylesheets, fonts, workers and the manifest come from the app's own origin only: the
- *   build has no inline script or style. Two libraries add inline <style> elements at run time, so
- *   those are allowed; style attributes and inline scripts are refused (e2e/headers.spec.ts runs
- *   the app under the real policy).
+ * - Scripts, stylesheets, fonts, workers and the manifest come from the app's own origin, plus one
+ *   inline script allowed by its SHA-256: the saved theme, set before the first paint
+ *   (src/app/theme-boot.js, inlined by vite.config.ts). No other inline script runs. Two libraries
+ *   add inline <style> elements at run time, so those are allowed; style attributes are refused
+ *   (e2e/headers.spec.ts runs the app under the real policy).
  * - Network: the app's origin and its Supabase project (REST, Auth, Storage, Functions over HTTPS;
  *   Realtime over WSS). Voice notes play from Supabase's signed URLs.
  * - Images: the app and `data:` (the coach's sign-in QR code). Media: the app and Supabase. Nothing

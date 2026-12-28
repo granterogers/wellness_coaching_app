@@ -1411,7 +1411,8 @@ differ, and a `*.supabase.co` wildcard would let injected code send data to any 
   that open a new tab, and the server does the rest. If Calendly is ever embedded, `frame-src` gets
   its origin then.
 - **Inline `<style>` elements are allowed (`style-src-elem 'self' 'unsafe-inline'`); style attributes
-  (`style-src-attr 'none'`) and inline scripts are not.**
+  (`style-src-attr 'none'`) and inline scripts are not.** (Superseded 2026-12-28 for one script: the
+  saved theme, allowed by its hash; see "The saved theme is set inline".)
   - The e2e test found two libraries that add a `<style>` element at run time:
     - vaul, the sheets' slide (a fixed stylesheet);
     - react-remove-scroll-bar, the dialogs' scroll lock, whose padding is measured, so no hash can
@@ -2301,6 +2302,7 @@ with the logo turning.
   - A screen with its own hero (sign-in, onboarding) takes over at once, so two heroes never show.
   - `public/theme.js` applies the theme saved on the device before the first paint (an external
     script, as the CSP refuses inline ones), so the logo isn't drawn in the device's scheme first.
+    (Superseded 2026-12-28: inlined, allowed by its hash; see "The saved theme is set inline".)
 - **The quote of the day** is shown on the first open of each day, in the installed app only (Home
   Screen or an installed PWA). It is shown to a client who is through onboarding, opening on one of
   the tabs (`quoteDue` in `src/app/launch.ts`).
@@ -2387,4 +2389,7 @@ screen: its `theme.js`, a render-blocking request in `<head>`, delayed the first
 - The script (`src/app/theme-boot.js`) is inlined into `<head>` at build (`vite.config.ts`), so the
   first paint waits for no request, and the CSP's `script-src` allows exactly that text by its SHA-256
   (`scripts/headers.ts`), computed from the same file, so the two can't drift. No other inline script
-  runs (`e2e/headers.spec.ts`); the deploy smoke test checks the same directive.
+  runs (`e2e/headers.spec.ts`); the deploy smoke test checks the same directive. Its line endings are
+  kept LF (`.gitattributes`), as a browser hashes the script after turning CRLF into LF.
+- Under reduced motion the launch words have no rise at all (`animation: none`): a rise cut to
+  0.01 ms still began from below for a frame on WebKit, which made the reduced-motion test flaky.
