@@ -1,11 +1,12 @@
 // purge-voice-notes (brief §15): removes voice and video notes recorded before a client withdrew
-// that kind of consent, video notes 30 days after they were sent, and files nothing names (notes, profile photos). Called
+// that kind of consent, video notes 30 days after they were sent, and files nothing names (notes,
+// profile photos, practices' demo videos). Called
 // hourly by pg_cron (app.call_purge_voice_notes) with the shared secret in
 // `x-cron-secret`; JWT verification is off for this function only (config.jsonc), because no user
 // is involved. The service-role key reads the due notes and removes their files and rows. Plain
 // fetch: nothing to download at cold start. See ../_shared/purge_voice_notes.ts.
 import { PERSON_BUCKETS, type PersonBucket } from '../_shared/note_buckets.ts';
-import { type DueNote, handlePurge, type OrphanFile } from '../_shared/purge_voice_notes.ts';
+import { type DueNote, handlePurge, type OrphanFile, VIDEO_BUCKET } from '../_shared/purge_voice_notes.ts';
 import { counted, makeUsageCounter } from '../_shared/usage.ts';
 
 const env = Deno.env;
@@ -52,7 +53,19 @@ async function listOrphans(max: number): Promise<OrphanFile[]> {
   );
 }
 
-async function removeFiles(paths: string[], bucket: PersonBucket): Promise<void> {
+async function listVideoOrphans(max: number): Promise<string[]> {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/practice_video_files_orphaned`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ max_rows: max }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok || !Array.isArray(body)) throw new Error(`list ${res.status}`);
+  return body.flatMap((f) => (f && typeof f.path === 'string' ? [f.path as string] : []));
+}
+
+async function removeFiles(paths: string[], bucket: PersonBucket | typeof VIDEO_BUCKET): Promise<void> {
   const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${bucket}`, {
     method: 'DELETE',
     headers,
@@ -78,7 +91,7 @@ Deno.serve(
   counted('purge-voice-notes', countUsage, (req) =>
     handlePurge(req, {
       secret: CRON_SECRET,
-      deps: { listDue, listOrphans, removeFiles, deleteRows, now: () => Date.now() },
+      deps: { listDue, listOrphans, listVideoOrphans, removeFiles, deleteRows, now: () => Date.now() },
     }),
   ),
 );

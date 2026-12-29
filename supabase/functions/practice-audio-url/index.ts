@@ -1,8 +1,9 @@
-// practice-audio-url: see ../_shared/practice_audio_url.ts. JWT verification stays on at the gateway.
+// practice-audio-url: a practice's recording or demo video; see ../_shared/practice_audio_url.ts.
+// JWT verification stays on at the gateway.
 // Postgres names the file with the caller's own JWT; the service-role key is used for one call
 // only: signing that file, for at most 600 s. Plain fetch: nothing to download at cold start.
 import { corsOrigin, json } from '../_shared/invite.ts';
-import { handlePracticeAudioUrl } from '../_shared/practice_audio_url.ts';
+import { handlePracticeAudioUrl, type PracticeFileKind } from '../_shared/practice_audio_url.ts';
 import { counted, makeUsageCounter } from '../_shared/usage.ts';
 
 const env = Deno.env;
@@ -21,8 +22,9 @@ const ALLOWED_ORIGINS = [
 ];
 
 function pathFor(authorization: string) {
-  return async (practiceId: string) => {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/practice_audio_to_play`, {
+  return async (practiceId: string, kind: PracticeFileKind) => {
+    const rpc = kind === 'video' ? 'practice_video_to_play' : 'practice_audio_to_play';
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${rpc}`, {
       method: 'POST',
       headers: { apikey: ANON_KEY, authorization, 'content-type': 'application/json' },
       body: JSON.stringify({ practice: practiceId }),
@@ -33,12 +35,12 @@ function pathFor(authorization: string) {
     if (res.status === 401) return 'unauthorised' as const;
     // 42501 (not theirs to read, or no such practice) comes back as 403, or 401 without a role.
     if (res.status === 403 || body?.code === '42501') return 'refused' as const;
-    throw new Error(`practice_audio_to_play ${res.status}`);
+    throw new Error(`${rpc} ${res.status}`);
   };
 }
 
-async function sign(path: string, expiresIn: number): Promise<string> {
-  const res = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/practice-audio/${path}`, {
+async function sign(path: string, expiresIn: number, bucket: string): Promise<string> {
+  const res = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/${bucket}/${path}`, {
     method: 'POST',
     headers: {
       apikey: SERVICE_ROLE_KEY,
