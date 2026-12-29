@@ -17,6 +17,7 @@ import { installPress } from '@/ui/press';
 import { appReady, expectQuote, localDay, OPENED_KEY, QUOTE_DAY_KEY, quoteDue } from '@/app/launch';
 import { isStandalone } from '@/client/platform';
 import { onboardedHere } from '@/client/onboarding/data';
+import '@/client/installPrompt';
 
 // The language and theme this device last used, before the first paint.
 restorePreferences();

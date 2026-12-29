@@ -388,12 +388,16 @@
     "installTitle": "Añade la app a tu pantalla de inicio",
     "installWhy": "Se abre como cualquier otra app, funciona sin conexión y puede enviarte recordatorios suaves.",
     "installStep3": "Abre GR Wellness desde tu pantalla de inicio e inicia sesión allí una vez más.",
-    "installOther": "Abre el menú del navegador y elige «Instalar aplicación» o «Añadir a pantalla de inicio».",
+    "installOther": "Si tu navegador lo ofrece, elige «Instalar aplicación» o «Añadir a pantalla de inicio» en su menú. También puedes hacerlo más tarde.",
     "remindersTitle": "Recordatorios suaves",
     "remindersBody": "Un aviso breve a tu hora de recordatorio los días con prácticas pendientes. Puedes desactivarlos cuando quieras en Yo.",
     "remindersOn": "Activar recordatorios suaves",
     "later": "Ahora no",
-    "loadFailedBody": "Revisa tu conexión e inténtalo de nuevo."
+    "loadFailedBody": "Revisa tu conexión e inténtalo de nuevo.",
+    "installNow": "Instalar la app",
+    "installContinue": "Continuar",
+    "installedTitle": "La app ya está en tu dispositivo",
+    "installedBody": "La encontrarás con tus otras apps. Sigue aquí por ahora y, la próxima vez, ábrela desde allí."
   },
   "voice": {
     "record": "Grabar una nota de voz",

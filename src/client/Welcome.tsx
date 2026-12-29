@@ -21,6 +21,10 @@ import { onboardLater, saveScreening, screeningSaved, useOnboarding } from './on
 import { useCoaching } from './coaching/data';
 import { coachingClosed } from '@/shared/coaching';
 import { detectPlatform, isStandalone } from './platform';
+import { canOfferInstall, offerInstall, onInstallChange, wasInstalled } from './installPrompt';
+
+/** How long "Added" shows before the walk-through carries on by itself. */
+const ADDED_PAUSE_MS = 2500;
 
 /** A save that didn't land: offline (or no answer), or refused. */
 const SAVE_MESSAGE = { failed: 'welcome.saveFailed', refused: 'welcome.saveRefused' } as const;
@@ -484,6 +488,41 @@ function Screening({ asks, onNext, onLater }: { asks: boolean; onNext: () => voi
 function Install({ onNext }: { onNext: () => void }) {
   const { t } = useTranslation();
   const ios = detectPlatform() === 'ios-browser';
+  const [offered, setOffered] = useState(canOfferInstall);
+  const [added, setAdded] = useState(wasInstalled);
+  useEffect(
+    () =>
+      onInstallChange(() => {
+        setOffered(canOfferInstall());
+        if (wasInstalled()) setAdded(true);
+      }),
+    [],
+  );
+  // Installed from the browser's own menu or address bar while this step was open: it moves on.
+  const next = useRef(onNext);
+  useEffect(() => {
+    next.current = onNext;
+  });
+  useEffect(() => {
+    if (!added) return;
+    const id = setTimeout(() => {
+      next.current();
+    }, ADDED_PAUSE_MS);
+    return () => {
+      clearTimeout(id);
+    };
+  }, [added]);
+  const install = async () => {
+    if ((await offerInstall()) === 'accepted') setAdded(true);
+  };
+  if (added) {
+    return (
+      <Step title={t('welcome.installedTitle')} onSubmit={onNext}>
+        <p className="text-muted">{t('welcome.installedBody')}</p>
+        <Button type="submit">{t('welcome.installContinue')}</Button>
+      </Step>
+    );
+  }
   return (
     <Step title={t('welcome.installTitle')} onSubmit={onNext}>
       <p className="text-muted">{t('welcome.installWhy')}</p>
@@ -503,11 +542,20 @@ function Install({ onNext }: { onNext: () => void }) {
           ))}
         </ol>
       ) : (
-        <p>{t('welcome.installOther')}</p>
+        !offered && <p>{t('welcome.installOther')}</p>
       )}
-      <Button type="submit" variant="secondary">
-        {t('welcome.later')}
-      </Button>
+      {offered ? (
+        <div className="welcome-actions">
+          <Button type="button" onClick={() => void install()}>
+            {t('welcome.installNow')}
+          </Button>
+          <Button type="submit" variant="secondary">
+            {t('welcome.later')}
+          </Button>
+        </div>
+      ) : (
+        <Button type="submit">{t('welcome.installContinue')}</Button>
+      )}
     </Step>
   );
 }
