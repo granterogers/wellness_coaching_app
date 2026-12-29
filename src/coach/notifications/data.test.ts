@@ -10,21 +10,15 @@ vi.mock('@/adapters/supabase', () => ({
 const invalidate = vi.fn(() => Promise.resolve());
 vi.mock('@/app/queryClient', () => ({ queryClient: { invalidateQueries: invalidate } }));
 
-const {
-  askForCode,
-  confirmCode,
-  fromHttpError,
-  fromRow,
-  saveSwitches,
-  SEND_TIMEOUT_MS,
-  sendTestEmail,
-  toSignInAddress,
-} = await import('./data');
+const { askForCode, confirmCode, fromHttpError, fromRow, saveSwitches, SEND_TIMEOUT_MS, sendTestEmail } =
+  await import('./data');
 
 const httpError = (status: number, body: unknown) => ({
   data: null,
   error: new FunctionsHttpError(new Response(JSON.stringify(body), { status })),
 });
+
+const SWITCHES = { dailyDigest: true, digestTime: '07:30', onFirstSignin: true, onSetupDone: true };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -70,7 +64,7 @@ describe('asking coach-notify', () => {
     expect(invalidate).toHaveBeenCalled();
   });
 
-  it('the sign-in address is confirmed at once', async () => {
+  it('the address already confirmed is confirmed at once', async () => {
     invoke.mockResolvedValue({ data: { result: 'confirmed' }, error: null });
     expect(await askForCode('coach@example.com')).toBe('confirmed');
   });
@@ -135,13 +129,13 @@ describe('the RPCs', () => {
 
   it('a refusal (no longer at AAL2) asks to sign in again; anything else fails', async () => {
     rpc.mockResolvedValueOnce({ data: null, error: { code: '42501', message: 'not allowed' } });
-    expect(await toSignInAddress()).toBe('signed-out');
+    expect(await saveSwitches(SWITCHES)).toBe('signed-out');
     rpc.mockResolvedValueOnce({ data: null, error: { code: 'PGRST303', message: 'JWT expired' } });
-    expect(await toSignInAddress()).toBe('signed-out');
+    expect(await saveSwitches(SWITCHES)).toBe('signed-out');
     rpc.mockResolvedValueOnce({ data: null, error: { code: 'XX000', message: 'boom' } });
-    expect(await toSignInAddress()).toBe('error');
+    expect(await saveSwitches(SWITCHES)).toBe('error');
     rpc.mockRejectedValueOnce(new TypeError('Failed to fetch'));
-    expect(await toSignInAddress()).toBe('offline');
+    expect(await saveSwitches(SWITCHES)).toBe('offline');
   });
 
   it('a code: each of Postgres’s answers, and nothing else', async () => {

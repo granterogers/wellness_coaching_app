@@ -58,18 +58,11 @@ async function open(
   await page.route(`${BACKEND}/rest/v1/rpc/coach_email_settings*`, (route) =>
     json(200, state.settings)(route),
   );
-  for (const name of ['set_coach_email_settings', 'use_sign_in_email_for_updates', 'confirm_coach_email']) {
+  for (const name of ['set_coach_email_settings', 'confirm_coach_email']) {
     await page.route(`${BACKEND}/rest/v1/rpc/${name}*`, async (route: Route) => {
       const body: unknown = route.request().postDataJSON();
       calls.rpc.push({ name, body });
-      if (name === 'use_sign_in_email_for_updates') {
-        state.settings = {
-          ...state.settings,
-          address: state.settings.sign_in_address,
-          pending_address: null,
-        };
-        await json(200, state.settings.sign_in_address)(route);
-      } else if (name === 'set_coach_email_settings') {
+      if (name === 'set_coach_email_settings') {
         const b = body as {
           daily_digest: boolean;
           digest_time: string;
@@ -110,9 +103,11 @@ async function open(
 }
 
 test.describe('notifications', () => {
-  test('@core the sign-in address needs no code, and the switches are saved', async ({ page }) => {
+  test('@core the sign-in address is confirmed with a code too, and the switches are saved', async ({
+    page,
+  }) => {
     const state = { settings: START };
-    const { calls } = await open(page, state);
+    const { calls, session } = await open(page, state);
     await expect(page.getByRole('heading', { level: 1, name: 'Notifications' })).toBeFocused();
     await expect(page.getByRole('navigation').getByRole('link', { name: 'Notifications' })).toHaveAttribute(
       'aria-current',
@@ -125,9 +120,24 @@ test.describe('notifications', () => {
     await expect(page.getByRole('button', { name: 'Send a test email' })).toBeDisabled();
     await noSeriousAxeViolations(page);
 
+    // The button fills in the sign-in address and sends it a code, as for any other address.
     await page.getByRole('button', { name: 'Use my sign-in address (coach@example.com)' }).click();
+    const code = page.getByRole('textbox', { name: 'Code from the email' });
+    await expect(code).toBeFocused();
+    await expect(code).toHaveAccessibleDescription(
+      'Code sent to coach@example.com. It works for 15 minutes.',
+    );
+    expect(calls.notify).toEqual([
+      {
+        body: { action: 'code', address: 'coach@example.com' },
+        authorization: `Bearer ${session.access_token}`,
+      },
+    ]);
+    await expect(page.getByText('No address yet. Nothing is sent until you choose one.')).toBeVisible();
+    await code.fill('123456');
+    await page.getByRole('button', { name: 'Confirm' }).click();
     await expect(page.getByText('Done: emails will go to coach@example.com.')).toBeVisible();
-    // The button goes, so its section's heading takes the focus.
+    // The code form goes, so its section's heading takes the focus.
     await expect(page.getByRole('heading', { level: 2, name: 'Where to send them' })).toBeFocused();
     await expect(page.getByText('Sending to coach@example.com.')).toBeVisible();
     // Already the address in use: the button goes.
@@ -144,7 +154,7 @@ test.describe('notifications', () => {
       on_first_signin: true,
       on_setup_done: false,
     });
-    expect(calls.notify).toEqual([]);
+    expect(calls.notify).toHaveLength(1);
 
     // A cleared time is asked for, and nothing is saved.
     const saves = calls.rpc.length;

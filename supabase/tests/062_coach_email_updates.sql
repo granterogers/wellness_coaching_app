@@ -1,17 +1,20 @@
 -- The coach's email updates (20270124000000_coach_email_updates.sql, DECISIONS 2026-12-29): only the
 -- coach at AAL2 reads and changes their own settings, through RPCs (nobody reaches the tables, and the
--- code's hash never comes back); their sign-in address needs no code, another address a code made by
--- the service role only, five tries, 15 minutes, five codes an hour; five test emails a day. A first
+-- code's hash never comes back); every address needs a code made by the service role only (the
+-- sign-in address too: only re-saving the address already confirmed needs none), five tries, 15
+-- minutes, five codes an hour; five test emails a day. A first
 -- sign-in and a finished setup are noted once per link. pg_cron queues each coach's summary once a
 -- local day after their time, only to a confirmed address and only with an open link, reading the
 -- roster as the coach through RLS (the same rows the coach area reads, consent respected, role and
 -- identity restored after), and one alert a run for the events of the kinds turned on; the service
 -- role claims (deletes) each email once, dropping one whose switch went off, and filters what it
--- claims as things stand then. Caps (10 codes a day, an alert an hour, eight a day), clocks and zones,
+-- claims as things stand then (unheard notes by their consents too); one dropped unsent after 30
+-- minutes gives its news back to the next alert and summary (20270125000000_coach_email_followups.sql).
+-- Caps (10 codes a day, an alert an hour, eight a day), clocks and zones,
 -- AAL1 and cross-coach refusals too. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(130);
+select plan(150);
 
 -- Coach C (London) and coach Z (Madrid, Spanish). C's clients: A active (consent and screening),
 -- D active (consent withdrawn), N active (nothing answered yet), P paused (consent and screening),
@@ -74,10 +77,15 @@ select ok((select bool_and(c.relrowsecurity) from pg_class c
   'the three tables have RLS on');
 select ok(not exists (
   select 1 from unnest(array['public.coach_email_settings()', 'public.set_coach_email_settings(boolean,time,boolean,boolean)',
-                             'public.use_sign_in_email_for_updates()', 'public.request_coach_email_code(text)',
+                             'public.request_coach_email_code(text)',
                              'public.confirm_coach_email(text)', 'public.coach_test_email()']) f
    where not has_function_privilege('authenticated', f, 'execute') or has_function_privilege('anon', f, 'execute')),
   'the coach''s RPCs: authenticated may call them (they check the coach inside), anon may not');
+select hasnt_function('public', 'use_sign_in_email_for_updates', 'no shortcut to the sign-in address: it needs a code too');
+select ok(not exists (
+  select 1 from unnest(array['anon', 'authenticated', 'service_role']) r
+   where has_function_privilege(r, 'app.coach_news_back(app.coach_outbox[])', 'execute')),
+  'no API role may give news back (only the queue and the claim, as their owner)');
 select ok(not exists (
   select 1 from unnest(array['public.issue_coach_email_code(uuid)', 'public.claim_coach_emails(integer)']) f
    where has_function_privilege('authenticated', f, 'execute') or has_function_privilege('anon', f, 'execute')
@@ -115,7 +123,7 @@ select pg_temp.as_('Cora', 'aal1');
 select throws_ok($$ select * from public.coach_email_settings() $$, '42501', null, 'the coach at AAL1: refused');
 select throws_ok($$ select public.set_coach_email_settings(true, time '07:00', true, true) $$, '42501', null,
   'the coach at AAL1 cannot save');
-select throws_ok($$ select public.use_sign_in_email_for_updates() $$, '42501', null, 'nor set their sign-in address');
+select throws_ok($$ select public.confirm_coach_email('123456') $$, '42501', null, 'nor confirm a code');
 select throws_ok($$ select * from public.request_coach_email_code('x@example.test') $$, '42501', null,
   'nor ask for a code');
 select throws_ok($$ select public.confirm_coach_email('123456') $$, '42501', null, 'nor confirm one');
@@ -142,7 +150,8 @@ select public.set_coach_email_settings(true, time '06:45:59', true, false);
 reset role;
 select pg_temp.as_('Ana', 'aal2');
 select throws_ok($$ select * from public.coach_email_settings() $$, '42501', null, 'a client: refused');
-select throws_ok($$ select public.use_sign_in_email_for_updates() $$, '42501', null, 'a client cannot set an address');
+select throws_ok($$ select public.set_coach_email_settings(true, time '07:00', true, true) $$, '42501', null,
+  'a client cannot save settings');
 select throws_ok($$ select * from public.request_coach_email_code('x@example.test') $$, '42501', null,
   'a client cannot ask for a code');
 select throws_ok($$ select public.confirm_coach_email('123456') $$, '42501', null, 'a client cannot confirm');
@@ -153,12 +162,20 @@ select throws_ok($$ select * from public.coach_email_settings() $$, '42501', nul
 reset role;
 
 -- ---------------------------------------------------------------------------------------------
--- Address: the sign-in address, or another confirmed with a code
+-- Address: every one confirmed with a code, the sign-in address too
 -- ---------------------------------------------------------------------------------------------
+-- Auth confirmed Zoe's sign-in address, which proves nothing with autoconfirm on: it needs a code.
 select pg_temp.as_('Zoe', 'aal2');
-select is((select public.use_sign_in_email_for_updates()), 'c1@coachmail.example.test',
-  'the sign-in address needs no code');
-select is((select address from public.coach_email_settings()), 'c1@coachmail.example.test', 'and it is confirmed');
+select is((select result from public.request_coach_email_code('c1@coachmail.example.test')), 'code',
+  'the sign-in address needs a code too, though Auth confirmed it');
+reset role;
+set local role service_role;
+create temp table code_z as select * from public.issue_coach_email_code(pg_temp.id('Zoe'));
+reset role;
+grant select on code_z to public;
+select pg_temp.as_('Zoe', 'aal2');
+select is(public.confirm_coach_email((select code from code_z)), 'confirmed', 'its code confirms it');
+select is((select address from public.coach_email_settings()), 'c1@coachmail.example.test', 'and the emails go there');
 reset role;
 
 select pg_temp.as_('Cora', 'aal2');
@@ -166,8 +183,17 @@ select throws_ok($$ select * from public.request_coach_email_code('not an addres
   'an address that isn''t one: refused');
 select throws_ok($$ select * from public.request_coach_email_code('ana@exämple.test') $$, '22023', null,
   'nor one outside plain ASCII');
-select is((select result from public.request_coach_email_code(' COACH.C@coachmail.example.test ')), 'confirmed',
-  'typing the sign-in address confirms it, without a code');
+select is((select row(result, coach_id, locale)::text from public.request_coach_email_code(' COACH.C@coachmail.example.test ')),
+          row('code', pg_temp.id('Cora'), 'en')::text, 'typing the sign-in address: it waits for its code');
+reset role;
+set local role service_role;
+create temp table code_c as select * from public.issue_coach_email_code(pg_temp.id('Cora'));
+reset role;
+grant select on code_c to public;
+-- That code doesn't count towards the five an hour below.
+update app.coach_email_settings set codes_sent = 0 where coach_id = pg_temp.id('Cora');
+select pg_temp.as_('Cora', 'aal2');
+select is(public.confirm_coach_email((select code from code_c)), 'confirmed', 'its code confirms it');
 select is((select address from public.coach_email_settings()), 'coach.c@coachmail.example.test', 'confirmed, in lower case');
 select is((select row(result, coach_id, locale)::text from public.request_coach_email_code('Other@Example.test')),
           row('code', pg_temp.id('Cora'), 'en')::text, 'another address waits for its code');
@@ -246,6 +272,8 @@ select is(array(select (public.request_coach_email_code('n' || g || '@example.te
           array['code', 'code', 'too_many'], 'five codes an hour, then too many');
 select is((select result from public.request_coach_email_code('other@example.test')), 'confirmed',
   'the address already confirmed still needs no code');
+select is((select row(address, pending_address)::text from public.coach_email_settings()),
+          row('other@example.test', null::text)::text, 'and saving it again ends the code that was waiting');
 reset role;
 update app.coach_email_settings set codes_window_from = now() - interval '61 minutes' where coach_id = pg_temp.id('Cora');
 select pg_temp.as_('Cora', 'aal2');
@@ -284,8 +312,8 @@ insert into auth.users (id, email) values ('00000000-0000-4000-8000-0000000062c2
 insert into public.profiles (id, role, full_name) values ('00000000-0000-4000-8000-0000000062c2', 'coach', 'Yan Coach');
 select pg_temp.as_('Yan', 'aal2');
 select is((select result from public.coach_test_email()), 'no_address', 'no address: no test');
-select throws_ok($$ select public.use_sign_in_email_for_updates() $$, '22023', null,
-  'a sign-in address Auth hasn''t confirmed can''t be used without a code');
+select is((select sign_in_address from public.coach_email_settings()), 'c2@coachmail.example.test',
+  'the sign-in address is offered to fill in, confirmed by Auth or not');
 select is((select result from public.request_coach_email_code('c2@coachmail.example.test')), 'code', 'it needs a code');
 reset role;
 
@@ -555,6 +583,84 @@ reset role;
 select is((select count(*)::int from claimed_2), 1, 'it goes');
 select ok((select payload::text not like '%Ana One%' and payload::text not like '%Pia Nine%' from claimed_2),
   'without an account deleted or a link ended since: no name, no line');
+
+-- ---------------------------------------------------------------------------------------------
+-- No news lost: an email dropped unsent gives its first sign-ins and finished setups back
+-- ---------------------------------------------------------------------------------------------
+delete from app.coach_outbox;
+update app.coach_events set alerted_at = null, occurred_at = now() - interval '1 hour' where client_id = pg_temp.id('Ivy');
+update app.coach_email_settings set last_digest_on = (now() at time zone 'Europe/London')::date - 1,
+       last_digest_at = now() - interval '1 day', last_alert_at = null, alerts_today = 0
+ where coach_id = pg_temp.id('Cora');
+select is(app.queue_coach_emails(pg_temp.london(time '23:59')), 1, 'Cora''s summary is queued, carrying Ivy''s news');
+update app.coach_outbox set queued_at = now() - interval '31 minutes';
+set local role service_role;
+select is((select count(*)::int from public.claim_coach_emails(10)), 0, 'claimed over 30 minutes on: dropped');
+reset role;
+select is((select count(*)::int from app.coach_events where client_id = pg_temp.id('Ivy') and alerted_at is null), 2,
+  'its first sign-in and finished setup are no longer marked as alerted');
+select is((select last_digest_at from app.coach_email_settings where coach_id = pg_temp.id('Cora')),
+          now() - interval '1 day', 'and the next summary starts where the dropped one did');
+select is(app.queue_coach_emails(now() + interval '1 minute'), 1, 'so the next run alerts them');
+select is((select array_agg(e ->> 'kind' order by e ->> 'kind')
+             from app.coach_outbox o, jsonb_array_elements(o.payload -> 'events') e where o.kind = 'alert'),
+          array['first_signin', 'setup_done'], 'both of them');
+-- Never claimed at all: the queue clears it, and gives its news back the same way.
+update app.coach_outbox set queued_at = now() - interval '31 minutes';
+update app.coach_email_settings set last_alert_at = null where coach_id = pg_temp.id('Cora');
+select is(app.queue_coach_emails(now() + interval '2 minutes'), 1, 'an alert left waiting is cleared, and its news alerted again');
+select is((select row(o.marked_at, cardinality(o.event_ids))::text from app.coach_outbox o),
+          row(now() + interval '2 minutes', 2)::text, 'in a fresh alert');
+-- Two summaries dropped in a row step back past both; one queued before a later summary leaves it be.
+delete from app.coach_outbox;
+update app.coach_email_settings set last_digest_at = now() - interval '1 hour' where coach_id = pg_temp.id('Cora');
+insert into app.coach_outbox (coach_id, kind, local_date, payload, queued_at, marked_at, prior_digest_at)
+values (pg_temp.id('Cora'), 'digest', current_date - 1, '{"clients": [], "events": []}', now() - interval '2 hours',
+        now() - interval '2 hours', now() - interval '3 hours'),
+       (pg_temp.id('Cora'), 'digest', current_date, '{"clients": [], "events": []}', now() - interval '1 hour',
+        now() - interval '1 hour', now() - interval '2 hours');
+set local role service_role;
+select count(*) from public.claim_coach_emails(10);
+reset role;
+select is((select last_digest_at from app.coach_email_settings where coach_id = pg_temp.id('Cora')),
+          now() - interval '3 hours', 'two summaries dropped in a row: the next starts where the first did');
+insert into app.coach_outbox (coach_id, kind, local_date, payload, queued_at, marked_at, prior_digest_at)
+values (pg_temp.id('Cora'), 'digest', current_date - 2, '{"clients": [], "events": []}', now() - interval '1 hour',
+        now() - interval '5 hours', now() - interval '6 hours');
+set local role service_role;
+select count(*) from public.claim_coach_emails(10);
+reset role;
+select is((select last_digest_at from app.coach_email_settings where coach_id = pg_temp.id('Cora')),
+          now() - interval '3 hours', 'one dropped after a later summary was queued leaves the later one''s start');
+delete from app.coach_outbox;
+
+-- ---------------------------------------------------------------------------------------------
+-- Unheard notes counted again when claimed, by their consents as they stand then
+-- ---------------------------------------------------------------------------------------------
+-- Kai (Zoe's client, health-data consent) agreed to voice and video notes and sent two voice notes
+-- and one video note, none heard yet.
+insert into public.consents (user_id, kind, granted, policy_version)
+select pg_temp.id('Kai'), k, true, '2026-12' from unnest(array['voice_notes', 'video_notes']) k;
+insert into public.voice_notes (client_id, storage_path, duration_sec, mime_type, client_generated_id, created_at)
+select pg_temp.id('Kai'), pg_temp.id('Kai') || '/' || gen_random_uuid() || '.' || x, 10, m, gen_random_uuid(),
+       now() - interval '1 hour'
+  from (values ('m4a', 'audio/mp4'), ('m4a', 'audio/mp4'), ('mp4', 'video/mp4')) v(x, m);
+create function pg_temp.kai_notes(queued integer) returns jsonb language sql as $$
+  select c -> 'unheard_voice_notes'
+    from jsonb_array_elements(app.coach_payload_now(pg_temp.id('Zoe'), 'digest',
+           jsonb_build_object('clients', jsonb_build_array(jsonb_build_object(
+             'client_id', pg_temp.id('Kai'), 'full_name', 'Kai Eight', 'health_consent', true, 'sees_logs', true,
+             'unheard_voice_notes', queued)), 'events', '[]'::jsonb), false, false) -> 'clients') c
+$$;
+select is(pg_temp.kai_notes(3), '3'::jsonb, 'all three still allowed: the count as queued');
+insert into public.consents (user_id, kind, granted, policy_version) values (pg_temp.id('Kai'), 'video_notes', false, '2026-12');
+select is(pg_temp.kai_notes(3), '2'::jsonb, 'video notes withdrawn since: the video note is no longer counted');
+select is(pg_temp.kai_notes(1), '1'::jsonb, 'never more than were counted when it was queued');
+insert into public.consents (user_id, kind, granted, policy_version) values (pg_temp.id('Kai'), 'health_data', false, '2026-12');
+select is(pg_temp.kai_notes(3), '0'::jsonb, 'health-data consent withdrawn since: no notes counted');
+insert into public.consents (user_id, kind, granted, policy_version) values (pg_temp.id('Kai'), 'health_data', true, '2026-12');
+insert into public.consents (user_id, kind, granted, policy_version) values (pg_temp.id('Kai'), 'voice_notes', false, '2026-12');
+select is(pg_temp.kai_notes(3), '0'::jsonb, 'voice notes withdrawn since: none left to count');
 
 -- ---------------------------------------------------------------------------------------------
 -- Gone with the account or the link; the usage counts
