@@ -504,7 +504,11 @@ test.describe('Onboarding’s install step', () => {
         w.prompted = (w.prompted ?? 0) + 1;
         return Promise.resolve();
       };
-      event.userChoice = new Promise((resolve) => setTimeout(() => { resolve({ outcome: answer }); }, 100));
+      event.userChoice = new Promise((resolve) =>
+        setTimeout(() => {
+          resolve({ outcome: answer });
+        }, 100),
+      );
       window.dispatchEvent(event);
       // The app keeps the browser's own bar away while onboarding can use the offer.
       return event.defaultPrevented;
