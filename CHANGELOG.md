@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.3.0](https://github.com/granterogers/wellness_coaching_app/compare/v1.2.1...v1.3.0) (2026-12-29)
+
+
+### Features
+
+* client profile photos in Me, shown to their coach ([#175](https://github.com/granterogers/wellness_coaching_app/issues/175)) ([8ee8a75](https://github.com/granterogers/wellness_coaching_app/commit/8ee8a7593ecf046cf605e0fdaeb2debc2dcdb35a))
+* **coach:** email updates for the coach (daily summary, first sign-in, finished setup) ([#174](https://github.com/granterogers/wellness_coaching_app/issues/174)) ([442ecd4](https://github.com/granterogers/wellness_coaching_app/commit/442ecd4c9cc8c90d0d023601e8266754687df50f))
+* **onboarding:** the install step offers the browser's install dialog ([#172](https://github.com/granterogers/wellness_coaching_app/issues/172)) ([cc487c6](https://github.com/granterogers/wellness_coaching_app/commit/cc487c6205092fb30ca3766c043b8420d628910d))
+
+
+### Bug Fixes
+
+* **coach:** every email address needs a code; dropped emails give their news back ([#176](https://github.com/granterogers/wellness_coaching_app/issues/176)) ([b5b8ed1](https://github.com/granterogers/wellness_coaching_app/commit/b5b8ed1867ff70dfecff9c2055fc2892311a8a3a))
+
 ## [1.2.1](https://github.com/granterogers/wellness_coaching_app/compare/v1.2.0...v1.2.1) (2026-12-29)
 
 
