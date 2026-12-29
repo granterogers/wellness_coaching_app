@@ -14,7 +14,7 @@ import {
 
 const ME = '11111111-1111-4111-8111-000000000102';
 const FILE = 'a1b2c3d4-0001-4000-8000-000000000001';
-/** The database's check (app.photo_owner in 20270125000000_profile_photos.sql), copied to keep both in step. */
+/** The database's check (app.photo_owner in 20270126000000_profile_photos.sql), copied to keep both in step. */
 const DB_PATH =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$/;
 

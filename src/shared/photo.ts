@@ -5,7 +5,7 @@
  * initial shows.
  */
 
-/** The bucket (supabase/migrations/20270125000000_profile_photos.sql). */
+/** The bucket (supabase/migrations/20270126000000_profile_photos.sql). */
 export const PHOTO_BUCKET = 'profile-photos';
 /** The side of the square stored, in pixels. A smaller picture keeps its own size. */
 export const PHOTO_SIDE = 512;
