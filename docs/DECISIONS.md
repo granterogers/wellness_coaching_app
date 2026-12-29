@@ -2843,3 +2843,11 @@ the practice, clearly seen and heard, without high resolution and without fillin
   show egress (the Supabase dashboard does); worth a look once the coach has added videos.
 - **No captions yet.** The video shows the practice; its words are the instructions beneath it, in
   the client's language. Captions would be a follow-up (WebVTT tracks the coach writes).
+
+## 2026-12-29 · The deploy waits for eight sightings of the new shell, not three
+
+1.3.1's production deploy saw the new shell three times in a row, 5 s apart, then the old one on
+the smoke check's next request, so the check failed and Pages was rolled back; the re-run went
+through. Pages (behind the domain's own Cloudflare zone since 2026-12-28) can keep answering with
+the old deployment for longer than 15 s. The wait now needs eight in a row (35 s of agreement) and
+gives up after 7 minutes, not 5. The checks still run once each: nothing is retried.
