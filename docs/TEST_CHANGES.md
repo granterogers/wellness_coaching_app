@@ -733,3 +733,13 @@ The sign-in address shortcut (`use_sign_in_email_for_updates`) is gone: with Aut
   address is confirmed with a code too…": the button sends a code to the sign-in address (the request
   checked), the code is typed and confirmed, then the same checks follow; the later "no request to
   coach-notify" check now expects that one request. The route for the removed RPC is gone.
+
+### 2026-12-29 · A reload's check asked mid-navigation (PR #182, sign-in arrives drawn)
+
+- `e2e/route-error.spec.ts`, "a screen whose code cannot load says so calmly and offers a reload":
+  the poll that waits for the reloaded page (no `before` mark) called `page.evaluate`, which throws
+  when it lands while the reload is replacing the page ("Execution context was destroyed"), and
+  `expect.poll` doesn't retry a callback that throws. It failed that way once on CI's WebKit (PR #182,
+  shard 2/2), the reload having happened. The call now counts that moment as "not reloaded yet" and
+  asks again; the test still passes only once a new page answers with no mark, on `/week`. Nothing
+  removed from what it checks.

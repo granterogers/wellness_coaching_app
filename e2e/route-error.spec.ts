@@ -20,9 +20,12 @@ test.describe('screens that load when opened @core', () => {
       (window as unknown as { before: boolean }).before = true;
     });
     await page.getByRole('button', { name: /try again|intentar/i }).click();
-    // A reload: the page starts again, on the same screen.
+    // A reload: the page starts again, on the same screen. Asked while the reload is under way, the
+    // old page is gone before the new one answers: not there yet, so ask again.
     await expect
-      .poll(() => page.evaluate(() => (window as unknown as { before?: boolean }).before ?? false))
+      .poll(() =>
+        page.evaluate(() => (window as unknown as { before?: boolean }).before ?? false).catch(() => true),
+      )
       .toBe(false);
     await expect(page).toHaveURL(/\/week$/);
   });
