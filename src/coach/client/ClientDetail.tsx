@@ -6,6 +6,7 @@ import { formatLocale } from '@/i18n';
 import type { TFunction } from 'i18next';
 import { Link, useParams } from 'react-router';
 import { EmptyState, ErrorState, OfflineBadge, Skeleton } from '@/ui/States';
+import { Avatar } from '@/ui/Avatar';
 import { MoodGlyph } from '@/ui/Glyph';
 import { PRACTICE_TINT, type Mood } from '@/shared/practice';
 import {
@@ -67,7 +68,7 @@ export const isClientPart = (part: string | undefined): part is ClientPart =>
  */
 export function ClientDetail() {
   const { clientId = '', part } = useParams();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   // An unknown part is the not-found page: nothing about the client is asked for it.
   const known = part === undefined || isClientPart(part);
   const detail = useClientDetail(clientId, known);
@@ -113,9 +114,14 @@ export function ClientDetail() {
       <Link to="/coach" className="client-back">
         {t('coach.client.back')}
       </Link>
-      <h1 ref={heading} tabIndex={-1} className="font-display text-title">
-        {name ?? (detail.isPending ? t('coach.client.loading') : t('coach.client.title'))}
-      </h1>
+      <div className="client-head">
+        {detail.isSuccess && (
+          <Avatar name={name} photoPath={detail.data.entry.photoPath} size="detail" locale={i18n.language} />
+        )}
+        <h1 ref={heading} tabIndex={-1} className="font-display text-title">
+          {name ?? (detail.isPending ? t('coach.client.loading') : t('coach.client.title'))}
+        </h1>
+      </div>
       {detail.isSuccess && (
         <p className="client-links">
           <Link to={`/coach/clients/${clientId}/brief`} className="client-brief-link">

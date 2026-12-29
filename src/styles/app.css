@@ -1951,11 +1951,18 @@
       background: var(--color-bg);
     }
   }
+  /* The photo (or initial) sits before the name, inside the link: one target, the name its words. */
   .roster-name {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
     font-size: var(--text-body);
     line-height: var(--leading-body);
     font-weight: 600;
+  }
+  /* The row's cells line up on the name's baseline, never the photo's foot. */
+  .roster-name-text {
+    align-self: baseline;
   }
   /* The rows' links reach a 44 tap height without moving their line. */
   .roster-name {
@@ -2053,6 +2060,13 @@
      screens. Three sizes: the title, secondary for text, caption for chart labels. */
   .client {
     gap: var(--space-6);
+  }
+  /* The client's photo (or initial) beside their name. */
+  .client-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-inline-size: 0;
   }
   .client-back {
     justify-self: start;
@@ -3469,7 +3483,68 @@
     }
   }
 
+  /* A person's photo, or their initial while they have none (DECISIONS 2026-12-29): a disc on the
+     quiet alternate surface, with the hairline of a flat surface. The initial is drawn by CSS from
+     data-initial, so it adds no word (or type size) to the page; while a photo is on its way the
+     disc stays empty. Photos are dimmed in dark like every image. */
+  .avatar {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    inline-size: var(--avatar-roster);
+    block-size: var(--avatar-roster);
+    border-radius: var(--radius-pill);
+    overflow: hidden;
+    background: var(--color-bg-alt);
+    border: var(--hairline) solid var(--color-surface-edge);
+    color: var(--color-ink);
+    font-family: var(--font-display);
+    font-size: var(--text-secondary);
+    line-height: 1;
+    letter-spacing: var(--tracking-display);
+    user-select: none;
+  }
+  .avatar::before {
+    content: attr(data-initial);
+  }
+  .avatar[data-photo]::before {
+    content: none;
+  }
+  .avatar img {
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+  .avatar-me {
+    inline-size: var(--avatar-me);
+    block-size: var(--avatar-me);
+    font-size: var(--text-title);
+  }
+  .avatar-detail {
+    inline-size: var(--avatar-detail);
+    block-size: var(--avatar-detail);
+    font-size: var(--text-title);
+  }
+
   /* Me */
+  /* The top of Me: the photo beside the name, what can be done with it underneath the name. */
+  .me-profile {
+    display: flex;
+    align-items: start;
+    gap: var(--space-4);
+  }
+  .me-profile-body {
+    display: grid;
+    flex: 1;
+    gap: var(--space-2);
+    min-inline-size: 0;
+  }
+  .me-profile-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
   .me-section {
     display: grid;
     gap: var(--space-4);

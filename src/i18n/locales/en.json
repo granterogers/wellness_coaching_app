@@ -281,6 +281,22 @@
   },
   "me": {
     "title": "Me",
+    "photo": {
+      "hint": "Only you and your coach see your photo.",
+      "add": "Add a photo",
+      "change": "Change photo",
+      "remove": "Remove photo",
+      "removeQuestion": "Remove your photo? Your initial will show instead.",
+      "removeConfirm": "Yes, remove it",
+      "keep": "Keep it",
+      "saved": "Photo saved.",
+      "removed": "Photo removed.",
+      "notImage": "That file can’t be used as a photo. Try a JPEG or PNG.",
+      "tooBig": "That picture is too large to open. Try a smaller one.",
+      "failed": "Your photo couldn’t be saved. Please try again.",
+      "removeFailed": "Your photo couldn’t be removed. Please try again.",
+      "offline": "You’re offline. Connect to change your photo."
+    },
     "loading": "Loading your settings",
     "offlineBody": "Your settings will show here when you’re back online.",
     "signOut": "Sign out",

@@ -677,6 +677,28 @@ false })` gives a client who hasn't been through it. No test or assertion change
   "Continue". Nothing removed; new tests cover the offer, Not now, a dismissed dialog, an install from
   the browser's menu, focus, and the browser's own bar once onboarding is done.
 
+### 2026-12-29 · profile photos (DECISIONS 2026-12-29)
+
+- `supabase/tests/062_profile_photos.sql` is renamed `supabase/tests/063_profile_photos.sql` (the coach-email
+  change has its own `062`). It is new in this change, so nothing that was on `main` moves.
+- `supabase/tests/011_auth_schema_audit.sql`: three assertions on `profiles.avatar_path` written
+  directly by the client. The API roles can no longer write the column (`set_my_photo` checks the
+  file), so the two refused paths now fail with 42501 (no privilege) where they failed with 23514
+  (the old check), and the path that was accepted (`a1/me.jpg`) is now refused too, with 42501: the
+  app's own name for a photo is `{user id}/{uuid}.jpg`, and the stricter check is tested in `063`.
+  Same three cases, none removed.
+- `supabase/tests/019_logging.sql`: the exact list of `storage.objects` policies names the four
+  profile-photo policies, and its description says so. Still exact; nothing removed.
+- `supabase/tests/030_rls_fuzz.sql`: the plan grows by one (a control that photos were seen); the
+  bucket list and the RPC list name `profile-photos` and `set_my_photo`; the oracle gains the photo
+  rules, and the forged inserts a photo in each actor's own folder. Additions only.
+- `scripts/headers.test.ts`: the CSP's `img-src` now allows `blob:` (a photo is shown from an object
+  URL, never from a link). The assertion on `img-src` names `blob:`, and the one that pinned `blob:`
+  to `media-src` alone now pins it to `img-src` and `media-src`. Still exact; nothing loosened
+  beyond that one source.
+- `src/client/me/export.test.ts`, `supabase/functions/_shared/{purge_voice_notes,delete_account,retention}_test.ts`:
+  new tests only.
+
 ### 2026-12-29 · coach-notify is called from the browser (DECISIONS 2026-12-29, the coach's email updates)
 
 - `scripts/deploy/smoke.test.ts`: "checks the app's preflight for exactly the functions the app

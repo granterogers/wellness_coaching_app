@@ -110,6 +110,11 @@ recognized`, use age's full path instead of `age`, for example `"C:\Tools\age\ag
    rows come back without the bytes, so the coach's player says it can't play them, and the hourly
    purge removes each 30 days after it was sent (or remove them in the dashboard's Storage page).
 
+   Profile photos (`profile-photos`) are not backed up either (DECISIONS 2026-12-29): their Storage
+   rows come back without the bytes, and `profiles.avatar_path` still names them. Step 4's script
+   clears every `avatar_path` (the client's initial shows; they can add a photo again in Me) and
+   removes those Storage rows.
+
 4. Then, before the app reopens, withdraw every client's health-data consent (the backup can't know
    about a withdrawal made since):
 
@@ -117,8 +122,9 @@ recognized`, use age's full path instead of `age`, for example `"C:\Tools\age\ag
    psql "<database url>" -X -q -At -f scripts/backup/after-restore.sql
    ```
 
-   The coach then emails every client: there was a restore, please give consent again in Me if you'd
-   like to carry on, and if you had deleted your account or withdrawn a consent recently, please do it
+   It also clears every profile photo (step 3). The coach then emails every client: there was a
+   restore, please give consent again in Me if you'd like to carry on (and add your photo again if you
+   had one), and if you had deleted your account or withdrawn a consent recently, please do it
    again (or tell me).
 
 ## 3. What a restore doesn't bring back
@@ -126,7 +132,7 @@ recognized`, use age's full path instead of `age`, for example `"C:\Tools\age\ag
 - **Secrets.** Vault's `CRON_SECRET`, the Edge Functions' secrets (Resend, VAPID, Calendly) and the
   Calendly webhook: set them again as in the deploy (PROGRESS, "Deploy"), then redeploy the functions.
 - **Anything after the backup.** Up to a day of data (a week for voice notes) is lost. Video notes'
-  files are never backed up (step 3).
+  files and profile photos are never backed up (step 3).
 - **Deletions and withdrawals after the backup come back.** Nothing outside the database records
   them. Step 2.4 withdraws every health-data consent, so nothing health-related is shown until each
   client confirms; the email asks anyone who left or withdrew to do it again. A deleted account the

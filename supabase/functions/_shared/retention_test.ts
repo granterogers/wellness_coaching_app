@@ -332,3 +332,23 @@ Deno.test('an account goes only after its files in both buckets, voice notes and
   assertEquals(r.deleted, 1);
   assertEquals(removed, [`voice-notes ${A}/one.m4a`, `video-notes ${A}/two.mp4 ${A}/three.webm`]);
 });
+
+Deno.test('and after its profile photo', async () => {
+  const buckets = new Map<string, string[]>([['profile-photos', [`${A}/me.jpg`]]]);
+  const removed: string[] = [];
+  const f = fakes([del(A)], {
+    listFiles: (id, bucket) =>
+      Promise.resolve((buckets.get(bucket) ?? []).filter((p) => p.startsWith(`${id}/`))),
+    removeFiles: (paths, bucket) => {
+      removed.push(`${bucket} ${paths.join(' ')}`);
+      buckets.set(
+        bucket,
+        (buckets.get(bucket) ?? []).filter((p) => !paths.includes(p)),
+      );
+      return Promise.resolve();
+    },
+  });
+  const r = await runRetention(f.deps, APP);
+  assertEquals(r.deleted, 1);
+  assertEquals(removed, [`profile-photos ${A}/me.jpg`]);
+});

@@ -137,6 +137,9 @@
   --welcome-photo: calc(
     var(--hero-orbit) * 0.51
   ); /* the coach's photograph on the first onboarding screen (the logo until then) */
+  --avatar-me: 72px; /* the client's photo (or initial) at the top of Me */
+  --avatar-detail: 48px; /* a client's photo beside their name on the coach's page */
+  --avatar-roster: 32px; /* a client's photo in a roster row */
   --voice-ring: 56px; /* the voice recorder's breathing ring */
   --video-watch-max: 360px; /* a client's video note on the coach's page: portrait, 30 s, small */
   --video-frame-max: 52dvh; /* the video recorder's picture: tall enough to see, Send still in view */

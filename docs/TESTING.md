@@ -136,6 +136,22 @@ names the file exactly to those the oracle lets read the practice. `059_practice
 the guided-practice columns' shapes, the bucket's rules and `practice_audio_to_play` one by one, and
 that a copied file can't become a voice note.
 
+Profile photos (DECISIONS 2026-12-29) are files in the `profile-photos` bucket: the fuzz gives every
+client but one a photo (named by their profile) and Ana a second file no profile names, and the
+oracle lets a client read their own, add one while coaching is open and remove any of theirs, the
+current photo included (never rewrite), and a coach (AAL2) read only the current photo of a person whose link is
+active, paused or ended (not an invite); forged uploads into another client's folder, and into every
+actor's own folder (a coach's, a gone account's), fail unless the oracle allows them, and
+`set_my_photo` is in the RPC list. `063_profile_photos.sql` covers their own rules: the path's shape
+and owner, uploads only by a client whose coaching is open, the column written only through
+`set_my_photo` (a client, own folder, landed in the last 10 minutes, a new photo only while coaching is
+open, clearing always), the bucket's type and size (metadata and content length), no rewrite or upsert
+(Storage's superuser included), four files a folder, the coach's reads by link state (paused, ended,
+an invite to someone whose coaching ended elsewhere) and AAL, the roster view's `avatar_path`, removal
+(the current file too, which clears `avatar_path`), `note_files_orphaned`, export, the account kept
+while a photo remains and deleted once the client's own session has removed their files (as
+delete-account does; `delete_account_test.ts` checks it end to end with a current photo), and a photo never copied into practice-audio (nor anything over 50 MiB), voice-notes or
+video-notes.
 The coach's email updates (DECISIONS 2026-12-29) live in `app` tables no API role reaches, and the
 fuzz's RPC list names their six RPCs as the calling coach's own; `062_coach_email_updates.sql` covers
 them: privileges and RLS, each RPC for the coach at AAL2 and refused at AAL1, to a client and to anon,
@@ -280,6 +296,15 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
   which then goes through; a deletion first makes it wait, then fail with 42501. It locks only the
   link (then reads the profile without a lock), so it can't deadlock with `lock_open_link` or a
   deletion.
+- `set_my_photo` vs the purge (2026-12-29): `set_my_photo` takes up only a file that landed in the
+  last 10 minutes (or the current photo), and `note_files_orphaned` lists a file no profile names only
+  at 15 minutes, so the purge never removes a file being made someone's photo; pgTAP checks an
+  11-minute-old file is refused. Two `set_my_photo` calls for one person: the second waits for the
+  first's profile lock, then returns the photo the first set (one `avatar_path`, the other file left
+  for the app or the purge).
+- Two uploads into one photo folder at once (2026-12-29), with three files there: the cap's trigger
+  takes a transaction lock on the folder, so the second waits for the first to commit, then counts
+  four and fails (42501); one lands.
 - `queue_coach_emails` vs itself (2026-12-29), a coach's summary due: the second waits for the first's
   lock on the coach's settings (about as long as its transaction stays open), then sees the day done
   and queues nothing; the outbox holds one summary.

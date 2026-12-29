@@ -24,7 +24,7 @@ export const clientKey = (clientId: string) => [...COACH_KEY, 'client', clientId
 const SUMMARY =
   'client_id, full_name, timezone, status, invited_at, started_on, today, programme_id, programme_starts_on, ' +
   'programme_ends_on, health_consent, sees_logs, last_active_at, days, unheard_voice_notes, health_updated, ' +
-  'ended_at, member_since';
+  'ended_at, member_since, avatar_path';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

@@ -5,9 +5,9 @@
 // note buckets (each path is one note's, so a file missing from one is fine), then their rows. A
 // failure in between leaves rows that are found again next hour (hidden from the coach meanwhile,
 // by the same rule in RLS). Then the files no note names (public.note_files_orphaned: a signed
-// upload that landed after its row, or its account, went) are removed from their buckets. Logs
-// counts only.
-import { NOTE_BUCKETS, type NoteBucket } from './note_buckets.ts';
+// upload that landed after its row, or its account, went), and the profile photos no profile names
+// (DECISIONS 2026-12-29), are removed from their buckets. Logs counts only.
+import { NOTE_BUCKETS, PERSON_BUCKETS, type PersonBucket } from './note_buckets.ts';
 
 export interface DueNote {
   id: number;
@@ -16,7 +16,7 @@ export interface DueNote {
 }
 
 export interface OrphanFile {
-  bucket: NoteBucket;
+  bucket: PersonBucket;
   path: string;
 }
 
@@ -25,7 +25,7 @@ export interface PurgeDeps {
   /** Up to `max` files no note names, 15 minutes after they landed. */
   listOrphans(max: number): Promise<OrphanFile[]>;
   /** Removes these files from this bucket (missing ones are fine); throws when Storage fails. */
-  removeFiles(paths: string[], bucket: NoteBucket): Promise<void>;
+  removeFiles(paths: string[], bucket: PersonBucket): Promise<void>;
   /** Deletes these rows; resolves to how many went. */
   deleteRows(ids: number[]): Promise<number>;
   now(): number;
@@ -62,8 +62,8 @@ export async function purge(deps: PurgeDeps): Promise<{ removed: number; orphans
     if (late()) return { removed, orphans, more: true };
     const found = await deps.listOrphans(BATCH);
     if (found.length === 0) return { removed, orphans, more: false };
-    // Only ever from a note bucket, whatever the list says.
-    for (const bucket of NOTE_BUCKETS) {
+    // Only ever from a bucket of people's own files, whatever the list says.
+    for (const bucket of PERSON_BUCKETS) {
       const paths = found.filter((f) => f.bucket === bucket).map((f) => f.path);
       if (paths.length > 0) await deps.removeFiles(paths, bucket);
       orphans += paths.length;

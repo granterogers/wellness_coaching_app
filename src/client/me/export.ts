@@ -1,4 +1,5 @@
 import { supabase } from '@/adapters/supabase';
+import { PHOTO_BUCKET, photoOwner } from '@/shared/photo';
 import { localDateIn } from '@/shared/time';
 import { noteKindOf } from '@/shared/videoNote';
 
@@ -18,7 +19,7 @@ const FILE_PARALLEL = 4;
 
 /**
  * Download my data (brief §8, §15): everything `export_my_data()` returns, plus the audio of each
- * voice note and the file of each video note (from its own bucket), zipped in the browser. Files are fetched with the client's own session (the storage
+ * voice note, the file of each video note (from its own bucket) and the profile photo, zipped in the browser. Files are fetched with the client's own session (the storage
  * policies let a client read their own folder), so no link to them is ever created. A voice note
  * whose upload never landed has no file; the data still lists it. Each file goes into the ZIP as
  * it arrives, so a long history isn't held in memory several times over.
@@ -32,6 +33,13 @@ export async function downloadMyData(timeZone: string, now = new Date()): Promis
     const notes = Array.isArray(data.voice_notes) ? (data.voice_notes as VoiceNoteRow[]) : [];
     const archive = await startArchive();
     archive.addData(data);
+    const profile = data.profile as { avatar_path?: unknown } | null | undefined;
+    const photo = typeof profile?.avatar_path === 'string' ? profile.avatar_path : null;
+    if (photo && photoOwner(photo)) {
+      const r = await sb.storage.from(PHOTO_BUCKET).download(photo);
+      if (r.data) archive.addPhoto(new Uint8Array(await r.data.arrayBuffer()));
+      else if (!isMissing(r.error)) return 'failed';
+    }
     const voice = sb.storage.from('voice-notes');
     const video = sb.storage.from('video-notes');
     for (let i = 0; i < notes.length; i += FILE_PARALLEL) {
@@ -67,9 +75,9 @@ export function isMissing(error: unknown): boolean {
 }
 
 /**
- * `my-data.json` (readable, indented), `voice-notes/<file>` for each voice note and
- * `video-notes/<file>` for each video note, named as the data names them. Audio and video are
- * already compressed, so they are stored as they are.
+ * `my-data.json` (readable, indented), `profile-photo.jpg` (with a photo), `voice-notes/<file>` for
+ * each voice note and `video-notes/<file>` for each video note, named as the data names them.
+ * Photos, audio and video are already compressed, so they are stored as they are.
  */
 export async function startArchive() {
   const { Zip, ZipDeflate, ZipPassThrough, strToU8 } = await import('fflate');
@@ -84,6 +92,11 @@ export async function startArchive() {
       const entry = new ZipDeflate('my-data.json', { level: 6 });
       zip.add(entry);
       entry.push(strToU8(JSON.stringify(data, null, 2)), true);
+    },
+    addPhoto(bytes: Uint8Array) {
+      const entry = new ZipPassThrough('profile-photo.jpg');
+      zip.add(entry);
+      entry.push(bytes, true);
     },
     addVoiceNote(path: string, bytes: Uint8Array) {
       const entry = new ZipPassThrough(`voice-notes/${path.slice(path.indexOf('/') + 1)}`);

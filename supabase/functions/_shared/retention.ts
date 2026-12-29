@@ -11,7 +11,7 @@
 import { COLOURS, escapeHtml, firstName } from './invite_email.ts';
 import type { OutgoingEmail } from './invite.ts';
 import { MIN_SECRET_LENGTH, secretMatches } from './purge_voice_notes.ts';
-import { NOTE_BUCKETS, type NoteBucket } from './note_buckets.ts';
+import { PERSON_BUCKETS, type PersonBucket } from './note_buckets.ts';
 
 export type Locale = 'en' | 'es';
 
@@ -37,8 +37,8 @@ export interface RetentionDeps {
   /** Whether the account may still go (asked before its files are removed). */
   mayDelete(userId: string): Promise<boolean>;
   /** The account's files in this bucket (voice or video notes), at most a page. */
-  listFiles(userId: string, bucket: NoteBucket): Promise<string[]>;
-  removeFiles(paths: string[], bucket: NoteBucket): Promise<void>;
+  listFiles(userId: string, bucket: PersonBucket): Promise<string[]>;
+  removeFiles(paths: string[], bucket: PersonBucket): Promise<void>;
   /** Postgres deletes the account if it may still go; false otherwise. */
   deleteAccount(userId: string): Promise<boolean>;
   now(): number;
@@ -234,7 +234,7 @@ export async function runRetention(deps: RetentionDeps, appUrl: string): Promise
         result.kept++;
         continue;
       }
-      for (const bucket of NOTE_BUCKETS) {
+      for (const bucket of PERSON_BUCKETS) {
         let pages = 0;
         for (;;) {
           const files = await deps.listFiles(id, bucket);

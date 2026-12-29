@@ -194,6 +194,20 @@ Deno.test('delete-account: export, then delete, then nothing is left', async (t)
     assertEquals(upload.status, 200, JSON.stringify(upload.body));
   });
 
+  await t.step('a profile photo, made their current photo (DECISIONS 2026-12-29)', async () => {
+    const photo = `${id}/${crypto.randomUUID()}.jpg`;
+    const upload = await call(`${API}/storage/v1/object/profile-photos/${photo}`, {
+      method: 'POST',
+      headers: headers(token, { 'content-type': 'image/jpeg' }),
+      body: new Uint8Array([0xff, 0xd8, ...new Uint8Array(1022).fill(5)]),
+    });
+    assertEquals(upload.status, 200, JSON.stringify(upload.body));
+    const set = await rpc(token, 'set_my_photo', { path: photo });
+    assertEquals([set.status, set.body], [200, null], JSON.stringify(set.body));
+    const profile = await asService(`rest/v1/profiles?id=eq.${id}&select=avatar_path`);
+    assertEquals(profile.body, [{ avatar_path: photo }]);
+  });
+
   await t.step('the coach cannot delete their own account here', async () => {
     const res = await remove(await jwt(COACH, 'aal2'));
     assertEquals(res.status, 403);
@@ -234,6 +248,15 @@ Deno.test('delete-account: export, then delete, then nothing is left', async (t)
 
   await t.step('their video files are gone too', async () => {
     const listed = await call(`${API}/storage/v1/object/list/video-notes`, {
+      method: 'POST',
+      headers: service({ 'content-type': 'application/json' }),
+      body: JSON.stringify({ prefix: `${id}/`, limit: 100 }),
+    });
+    assertEquals(listed.body, []);
+  });
+
+  await t.step('their profile photo is gone too, the current one included', async () => {
+    const listed = await call(`${API}/storage/v1/object/list/profile-photos`, {
       method: 'POST',
       headers: service({ 'content-type': 'application/json' }),
       body: JSON.stringify({ prefix: `${id}/`, limit: 100 }),

@@ -237,3 +237,36 @@ Deno.test('a video bucket that fails keeps the account', async () => {
   assertEquals([res.status, await res.json()], [500, { error: 'try_again' }]);
   assertEquals(calls.deleted, []);
 });
+
+Deno.test('the profile photo goes too, from its own bucket, before the account', async () => {
+  const buckets = new Map<string, Set<string>>([
+    ['voice-notes', new Set([`${ME}/a.m4a`])],
+    ['profile-photos', new Set([`${ME}/p.jpg`, `${ME}/q.jpg`])],
+  ]);
+  const removed: [string, string[]][] = [];
+  const { deps, calls } = fakes();
+  deps.listFiles = (id, bucket) =>
+    Promise.resolve([...(buckets.get(bucket) ?? [])].filter((p) => p.startsWith(`${id}/`)));
+  deps.removeFiles = (paths, bucket) => {
+    removed.push([bucket, paths]);
+    for (const p of paths) buckets.get(bucket)?.delete(p);
+    return Promise.resolve();
+  };
+  const res = await handleDeleteAccount(request(), deps);
+  assertEquals(res.status, 200);
+  assertEquals(removed, [
+    ['voice-notes', [`${ME}/a.m4a`]],
+    ['profile-photos', [`${ME}/p.jpg`, `${ME}/q.jpg`]],
+  ]);
+  assertEquals(calls.deleted, [ME]);
+});
+
+Deno.test('a photo bucket that fails keeps the account', async () => {
+  const { deps, calls } = fakes();
+  const list = deps.listFiles;
+  deps.listFiles = (id, bucket) =>
+    bucket === 'profile-photos' ? Promise.reject(new TypeError('network')) : list(id, bucket);
+  const res = await handleDeleteAccount(request(), deps);
+  assertEquals([res.status, await res.json()], [500, { error: 'try_again' }]);
+  assertEquals(calls.deleted, []);
+});
