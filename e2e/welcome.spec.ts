@@ -134,7 +134,7 @@ test.describe('Onboarding @core', () => {
     await expect(
       page.getByRole('heading', { level: 1, name: 'Add the app to your Home Screen' }),
     ).toBeFocused();
-    await page.getByRole('button', { name: 'Not now' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
 
     await expect(page).toHaveURL(/\/today$/);
     await expect(page.getByRole('navigation')).toBeVisible();
@@ -172,7 +172,7 @@ test.describe('Onboarding @core', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Before you start' })).toBeVisible();
     await expect(page.getByRole('group', { name: /injury/ })).toHaveCount(0);
     await page.getByRole('button', { name: 'I understand' }).click();
-    await page.getByRole('button', { name: 'Not now' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
     await expect(page).toHaveURL(/\/today$/);
     // Only the suggested reminder time, kept as it was offered.
     expect(sent.profile).toEqual([{ reminder_time: '08:00' }]);
@@ -470,5 +470,114 @@ test.describe('Onboarding in the installed app, with web push', () => {
     expect(done).toEqual(['asked', 'subscribed true 65']);
     expect(saves).toEqual([expect.objectContaining({ endpoint: ENDPOINT })]);
     expect(await page.evaluate(() => localStorage.getItem('grw-push-owner'))).toBe(TEST_USER_ID);
+  });
+});
+
+test.describe('Onboarding’s install step', () => {
+  const INSTALL = 'Add the app to your Home Screen';
+  const INSTALLED = 'The app is on your device';
+
+  /** Goes through the first steps (consent declined) to the install step. */
+  async function toInstall(page: Page, before?: () => Promise<void>) {
+    await newClient(page);
+    await signIn(page, { onboarded: false });
+    await page.goto('/welcome');
+    await page.getByRole('button', { name: 'Let’s begin' }).click();
+    // An offer that arrives early (as Chrome's usually does) is kept for the install step.
+    await before?.();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'I understand' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: INSTALL })).toBeFocused();
+  }
+
+  /** The browser's own install offer, as Chrome sends it, answered with `outcome`. */
+  async function offer(page: Page, outcome: 'accepted' | 'dismissed') {
+    return page.evaluate((answer) => {
+      const event = new Event('beforeinstallprompt', { cancelable: true }) as Event & {
+        prompt: () => Promise<void>;
+        userChoice: Promise<{ outcome: string }>;
+      };
+      const w = window as Window & { prompted?: number };
+      w.prompted = 0;
+      event.prompt = () => {
+        w.prompted = (w.prompted ?? 0) + 1;
+        return Promise.resolve();
+      };
+      event.userChoice = new Promise((resolve) =>
+        setTimeout(() => {
+          resolve({ outcome: answer });
+        }, 100),
+      );
+      window.dispatchEvent(event);
+      // The app keeps the browser's own bar away while onboarding can use the offer.
+      return event.defaultPrevented;
+    }, outcome);
+  }
+  const prompted = (page: Page) => page.evaluate(() => (window as Window & { prompted?: number }).prompted);
+
+  test('without the browser’s offer it says how, and Continue carries on', async ({ page }) => {
+    await toInstall(page);
+    // An iPhone shows Safari's steps; any other browser, its menu.
+    await expect(page.getByText(/choose “Install app” or “Add to Home screen”|Tap Share/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Install the app' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Not now' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page).toHaveURL(/\/today$/);
+  });
+
+  test('an offer that came before the step: Install the app shows the dialog, says so and moves on', async ({
+    page,
+  }) => {
+    await toInstall(page, async () => {
+      expect(await offer(page, 'accepted')).toBe(true);
+    });
+    await page.getByRole('button', { name: 'Install the app' }).click();
+    // The new heading takes the focus, so a screen reader says it.
+    await expect(page.getByRole('heading', { level: 1, name: INSTALLED })).toBeFocused();
+    expect(await prompted(page)).toBe(1);
+    await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible();
+    // It carries on by itself.
+    await expect(page).toHaveURL(/\/today$/, { timeout: 10_000 });
+  });
+
+  test('with the offer, Not now carries on', async ({ page }) => {
+    await toInstall(page);
+    expect(await offer(page, 'accepted')).toBe(true);
+    await expect(page.getByRole('button', { name: 'Install the app' })).toBeVisible();
+    await page.getByRole('button', { name: 'Not now' }).click();
+    await expect(page).toHaveURL(/\/today$/);
+    expect(await prompted(page)).toBe(0);
+  });
+
+  test('a dismissed dialog stays on the step, keeps the focus, and still lets the client on', async ({
+    page,
+  }) => {
+    await toInstall(page);
+    await offer(page, 'dismissed');
+    const install = page.getByRole('button', { name: 'Install the app' });
+    await install.focus();
+    await page.keyboard.press('Enter');
+    // The offer is used once: the step falls back to saying how.
+    await expect(install).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1, name: INSTALL })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Continue' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/today$/);
+  });
+
+  test('installed from the browser’s own menu, the step notices, says so and moves on', async ({ page }) => {
+    await toInstall(page);
+    await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
+    await expect(page.getByRole('heading', { level: 1, name: INSTALLED })).toBeFocused();
+    await expect(page).toHaveURL(/\/today$/, { timeout: 10_000 });
+  });
+
+  test('once onboarded here, the browser offers to install its own way', async ({ page }) => {
+    await signIn(page);
+    await routeTodayReads(page);
+    await page.goto('/today');
+    await expect(page.getByRole('navigation')).toBeVisible();
+    expect(await offer(page, 'accepted')).toBe(false);
   });
 });

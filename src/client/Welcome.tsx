@@ -21,6 +21,10 @@ import { onboardLater, saveScreening, screeningSaved, useOnboarding } from './on
 import { useCoaching } from './coaching/data';
 import { coachingClosed } from '@/shared/coaching';
 import { detectPlatform, isStandalone } from './platform';
+import { canOfferInstall, offerInstall, onInstallChange, wasInstalled } from './installPrompt';
+
+/** How long "Added" shows before the walk-through carries on by itself. */
+const ADDED_PAUSE_MS = 6000;
 
 /** A save that didn't land: offline (or no answer), or refused. */
 const SAVE_MESSAGE = { failed: 'welcome.saveFailed', refused: 'welcome.saveRefused' } as const;
@@ -72,6 +76,11 @@ export default function Welcome() {
   const later = () => {
     onboardLater();
     void navigate('/today', { replace: true });
+  };
+  // Installed from the step, this tab may now be the app's own window: it asks about reminders there.
+  const afterInstall = () => {
+    if (isStandalone() && canAskNotifications()) setStep('reminders');
+    else finish();
   };
   const next = (from: OnboardingStep) => {
     let to = nextStep(from, { standalone: isStandalone() });
@@ -134,7 +143,7 @@ export default function Welcome() {
           }}
         />
       )}
-      {step === 'install' && <Install onNext={finish} />}
+      {step === 'install' && <Install onNext={afterInstall} />}
       {step === 'reminders' && <Reminders onNext={finish} />}
     </main>
   );
@@ -484,10 +493,56 @@ function Screening({ asks, onNext, onLater }: { asks: boolean; onNext: () => voi
 function Install({ onNext }: { onNext: () => void }) {
   const { t } = useTranslation();
   const ios = detectPlatform() === 'ios-browser';
+  const [offered, setOffered] = useState(canOfferInstall);
+  const [added, setAdded] = useState(wasInstalled);
+  useEffect(
+    () =>
+      onInstallChange(() => {
+        setOffered(canOfferInstall());
+        if (wasInstalled()) setAdded(true);
+      }),
+    [],
+  );
+  const next = useRef(onNext);
+  useEffect(() => {
+    next.current = onNext;
+  });
+  // Installed, from the button or the browser's own menu or address bar: it says so, then carries
+  // on by itself (Continue is there for anyone quicker).
+  useEffect(() => {
+    if (!added) return;
+    const id = setTimeout(() => {
+      next.current();
+    }, ADDED_PAUSE_MS);
+    return () => {
+      clearTimeout(id);
+    };
+  }, [added]);
+  const carryOn = useRef<HTMLButtonElement>(null);
+  const install = async () => {
+    if ((await offerInstall()) === 'accepted') setAdded(true);
+    // The Install button has gone with the offer: the focus moves to the way on, never to the page.
+    else carryOn.current?.focus();
+  };
+  if (added) {
+    return (
+      // Its own step, so its heading takes the focus and a screen reader says it.
+      <Step key="installed" title={t('welcome.installedTitle')} onSubmit={onNext}>
+        <p className="text-muted">{t('welcome.installedBody')}</p>
+        <Button type="submit">{t('welcome.continue')}</Button>
+      </Step>
+    );
+  }
   return (
-    <Step title={t('welcome.installTitle')} onSubmit={onNext}>
+    <Step key="install" title={t('welcome.installTitle')} onSubmit={onNext}>
       <p className="text-muted">{t('welcome.installWhy')}</p>
-      {ios ? (
+      {offered ? (
+        // Where the instructions were, so an offer arriving late never puts Install under a finger
+        // on its way to Continue.
+        <Button type="button" onClick={() => void install()}>
+          {t('welcome.installNow')}
+        </Button>
+      ) : ios ? (
         <ol className="join-steps">
           {(
             [
@@ -505,8 +560,8 @@ function Install({ onNext }: { onNext: () => void }) {
       ) : (
         <p>{t('welcome.installOther')}</p>
       )}
-      <Button type="submit" variant="secondary">
-        {t('welcome.later')}
+      <Button ref={carryOn} type="submit" variant={offered ? 'secondary' : 'primary'}>
+        {t(offered ? 'welcome.later' : 'welcome.continue')}
       </Button>
     </Step>
   );

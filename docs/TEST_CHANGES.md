@@ -669,6 +669,14 @@ false })` gives a client who hasn't been through it. No test or assertion change
   Thursday's half-done practice as done. Its data is the same as the test at line 180, so it now
   expects the same name, "This week: 3 of 6 practices done and 1 partly done". Nothing removed.
 
+### 2026-12-29 · Onboarding's install step has a way forward
+
+- `e2e/welcome.spec.ts`: "a new client is welcomed…" and "declining health consent…" left the
+  install step by "Not now". Without the browser's install offer (as in these tests) the step's
+  button is now "Continue" (with the offer: "Install the app" and "Not now"), so both click
+  "Continue". Nothing removed; new tests cover the offer, Not now, a dismissed dialog, an install from
+  the browser's menu, focus, and the browser's own bar once onboarding is done.
+
 ### 2026-12-29 · profile photos (DECISIONS 2026-12-29)
 
 - `supabase/tests/011_auth_schema_audit.sql`: three assertions on `profiles.avatar_path` written

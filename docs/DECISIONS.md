@@ -2578,6 +2578,20 @@ little to the first download. Both languages' strings were in it; each device ne
 
 Initial client JS: 168.8 → 163.4 KB gzipped.
 
+## 2026-12-29 · Onboarding's install step offers the browser's install dialog
+
+The coach found the install step a dead end on a desktop browser: instructions and only "Not now".
+Where the browser makes an install offer (`beforeinstallprompt`: Chrome, Edge, Samsung Internet),
+it is kept from the app's first moment (`src/client/installPrompt.ts`, imported by `main.tsx`,
+since the offer often arrives before the step) and the step shows "Install the app", which opens
+the browser's own dialog. Once installed, from that button or from the browser's menu or address
+bar (`appinstalled`), the step says so (its heading takes the focus) and carries on by itself after
+6 s, to the reminders question if the tab is now the app's own window. The app holds the browser's
+own install bar only until onboarding is done on the device; after that the browser offers it as it
+always did. Without an offer
+(Safari, Firefox, an iPhone, or an app already installed) the step says how and its one button is
+"Continue". An iPhone still needs Safari's Share steps: it can't be installed from a page.
+
 ## 2026-12-29: Profile photos
 
 The coach asked that a client can add a photo of themselves in Me, and otherwise get a default.
