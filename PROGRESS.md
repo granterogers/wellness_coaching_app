@@ -834,6 +834,10 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
     not "Con ligereza"), and the coach's feed reads "se sintió con soltura" (open for the coach to
     confirm). Week's feelings: five equal columns, glyphs level, 54 px each at 320 px.
 
+- 2026-12-29: onboarding's install step offers the browser's own install dialog ("Install the
+  app"), moves on once the app is installed, and says "Continue" where no offer exists (coach's
+  test of the live app). DECISIONS 2026-12-29.
+
 ## CI notes
 
 - Mark a PR ready **before** pushing to it, not straight after: two runs started in the same second,

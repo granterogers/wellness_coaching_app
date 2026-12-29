@@ -17,11 +17,14 @@ import { installPress } from '@/ui/press';
 import { appReady, expectQuote, localDay, OPENED_KEY, QUOTE_DAY_KEY, quoteDue } from '@/app/launch';
 import { isStandalone } from '@/client/platform';
 import { onboardedHere } from '@/client/onboarding/data';
+import { keepInstallOfferWhile } from '@/client/installPrompt';
 
 // The language and theme this device last used, before the first paint.
 restorePreferences();
 // Every tappable thing answers the finger's first contact (src/ui/press.ts).
 installPress();
+// Onboarding's install step has its own button; afterwards the browser offers to install its own way.
+keepInstallOfferWhile(() => !onboardedHere());
 
 // The quote of the day (src/app/launch.ts): the installed app's first open of a day.
 function due(): boolean {
