@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.2.1](https://github.com/granterogers/wellness_coaching_app/compare/v1.2.0...v1.2.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **client:** deep-test fixes for time zones, offline tabs, Me, onboarding and copy ([#169](https://github.com/granterogers/wellness_coaching_app/issues/169)) ([b0c560e](https://github.com/granterogers/wellness_coaching_app/commit/b0c560e9b9838353d50992cac381f2760fac7bf6))
+* **coach:** deep-test fixes for the coach area ([#168](https://github.com/granterogers/wellness_coaching_app/issues/168)) ([3d63779](https://github.com/granterogers/wellness_coaching_app/commit/3d63779ff7c881b77822a5f3a023f136bc0dd9c6))
+* **deploy:** wait for the shell a visitor gets, not a cache-busted one ([#165](https://github.com/granterogers/wellness_coaching_app/issues/165)) ([701daa8](https://github.com/granterogers/wellness_coaching_app/commit/701daa8e3a58e5070c622ea68fdb628a02be9979))
+* **points:** recorded notes earn points, waiting feelings count, rest never lowers, partly done on the orbit ([#170](https://github.com/granterogers/wellness_coaching_app/issues/170)) ([7d49d20](https://github.com/granterogers/wellness_coaching_app/commit/7d49d20f062c0d98cb9a74ef38dacc2cca5aad22))
+* **today:** sheets take the focus as they open ([#166](https://github.com/granterogers/wellness_coaching_app/issues/166)) ([2d86e20](https://github.com/granterogers/wellness_coaching_app/commit/2d86e20362fb5e4c6fb528194b87d00c6593a989))
+
+
+### Performance Improvements
+
+* **i18n:** load the Spanish strings only on a device that uses them ([#171](https://github.com/granterogers/wellness_coaching_app/issues/171)) ([f354334](https://github.com/granterogers/wellness_coaching_app/commit/f35433485ecf7e85b1ee81422690188533de9734))
+
 ## [1.2.0](https://github.com/granterogers/wellness_coaching_app/compare/v1.1.1...v1.2.0) (2026-12-28)
 
 
