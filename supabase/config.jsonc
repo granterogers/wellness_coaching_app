@@ -489,6 +489,11 @@
     "session-reminders": {
       "verify_jwt": false,
     },
+    // coach-notify too: pg_cron sends the shared secret, and the coach area's requests carry the coach's
+    // JWT, which PostgREST checks with each RPC (Postgres decides).
+    "coach-notify": {
+      "verify_jwt": false,
+    },
     // retention too (daily, the same shared secret).
     "retention": {
       "verify_jwt": false,

@@ -136,6 +136,18 @@ names the file exactly to those the oracle lets read the practice. `059_practice
 the guided-practice columns' shapes, the bucket's rules and `practice_audio_to_play` one by one, and
 that a copied file can't become a voice note.
 
+The coach's email updates (DECISIONS 2026-12-29) live in `app` tables no API role reaches, and the
+fuzz's RPC list names their six RPCs as the calling coach's own; `062_coach_email_updates.sql` covers
+them: privileges and RLS, each RPC for the coach at AAL2 and refused at AAL1, to a client and to anon,
+the code (only its hash stored, issued once per request within 2 minutes, 5 tries, 15 minutes, 5 an
+hour), test emails (5 a day), the first-sign-in and setup triggers, the summary's facts compared with
+the coach's own `coach_client_summary` rows (read as the coach, consent withdrawn hiding the figures,
+the caller's role and claims restored), the queue's timing (once per local date, no address, no
+clients), alerts by kind, and the claim (service role only, never twice, switched-off rows dropped).
+`scripts/checks/function-copies.test.ts` fails when the roster rules copied into
+`supabase/functions/_shared/roster/` differ from `src/shared` (`pnpm exec tsx scripts/sync-function-copies.ts`
+writes them).
+
 Supplements (DECISIONS 2026-12-23) are rows of the tables above, so the fuzz covers them as it
 does practices; its fixtures add a supplement in an ended link's programme with a tick, the read RPCs
 include `supplement_days` (nothing about a client to anyone not coaching them, and `taken` null when

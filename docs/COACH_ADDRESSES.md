@@ -30,6 +30,7 @@ the page opens at that part, its heading focused (DECISIONS 2026-12-28). Product
 | `/coach/library/supplements`         | Your supplements                                        |
 | `/coach/library/<practice>`          | One practice in the editor                              |
 | `/coach/bookings`                    | Calendly bookings                                       |
+| `/coach/notifications`               | Email updates: where they go, which are on, a test      |
 | `/coach/usage`                       | Usage against the free plans                            |
 
 `<client>` and `<practice>` are ids: open the client or practice once from `/coach` or

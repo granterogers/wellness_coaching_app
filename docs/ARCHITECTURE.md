@@ -35,6 +35,16 @@ src/
   service key only for creating the sign-in account, and for counting usage), `delete-account`, `send-reminders` (cron secret; every 15 minutes, Postgres claims what's due through
   `claim_reminders`, logging each before it is sent),
   `session-reminders` (cron secret; every 15 minutes, Postgres claims each session's 24-hour and 1-hour reminders through `claim_session_reminders`, logging each before it is sent: the client by email and, with Gentle reminders on, push; the coach by push),
+  `coach-notify` (DECISIONS 2026-12-29; no JWT check at the gateway, two ways in: with the cron secret, it sends what
+  pg_cron queued, every 15 minutes, in `app.coach_outbox` and claims through `claim_coach_emails`, which deletes each row as
+  it returns it, so an email goes at most once: the coach's daily summary at their time and alerts of a client's first
+  sign-in or finished setup, batched per run; with the coach's own JWT, a code for another address, which Postgres decides
+  on through `request_coach_email_code` and the service key issues through `issue_coach_email_code`, or a test email, decided by
+  `coach_test_email`). The summary's facts are read as the coach, through RLS: `app.coach_digest_facts` runs as postgres
+  under pg_cron, sets the coach's claims (AAL2) and `set local role authenticated`, reads `coach_client_summary`,
+  consents, screenings and sessions, then resets both, so consent hides in the email exactly what it hides in the app. The
+  roster's flag rules are the client's own `src/shared/flags.ts` and `time.ts`, copied into `supabase/functions/_shared/roster/`
+  by `scripts/sync-function-copies.ts` (a unit test fails when a copy is stale),
   `calendly-webhook` (HMAC over the raw body with our signing key; Postgres applies each booking through
   `calendly_apply`), `sync-calendly` (cron secret; every 30 minutes, the coach's Calendly token, the next
   60 days, the webhook subscription kept alive, and the bookings the app cancelled, or a deleted account's still to come, cancelled in Calendly), `ics` (no JWT: the client's calendar feed by its token, of which Postgres keeps only the SHA-256;
@@ -48,7 +58,7 @@ src/
   practice's coach, or a client who may read the practice), `voice-note-url` (Postgres names the file via
   `note_file_to_play` (bucket and file) with the coach's JWT; service key only to sign it, ≤ 600 s, and to count usage). The coach has
   no direct read on voice- or video-note files. Every function counts its calls (and its emails:
-  invite-client, session-reminders, retention) through `note_usage` for the coach's usage panel (`usage_summary`, coach at AAL2).
+  invite-client, session-reminders, retention, coach-notify) through `note_usage` for the coach's usage panel (`usage_summary`, coach at AAL2).
 - pg_cron + pg_net drive scheduled functions; the shared secret lives in Vault.
 - Realtime: one private broadcast topic per coach, `roster:<coach id>`, carrying an empty pulse from
   triggers when something the coach may read changes (a session too, on its own coach's topic, while
@@ -117,6 +127,11 @@ src/
   read through `supplement_days` (security invoker, at most 31 days), which says `taken` only to a
   reader who sees the client's logs (the client; their coach with health-data consent, within an
   ended link's window), and null otherwise, or on a day logging was closed all day.
+- The coach's email updates (DECISIONS 2026-12-29): `app.coach_email_settings` (one row per coach: the confirmed
+  address, a pending one with the SHA-256 of its code, the switches and the summary's time), `app.coach_events` (a client's
+  first sign-in and finished setup, written by triggers, unique per link and kind, gone with the link) and
+  `app.coach_outbox`. No API role reaches any of them (restrictive policies and no grants); the coach at AAL2 reads and
+  changes their own settings through RPCs, never the code's hash.
 - Column-level writes (e.g. voice note heard) go through RPCs.
 - Programme edits that take more than one row go through RPCs that run as the coach (policies and
   guards decide): `revise_programme_item` (in place until it starts, then a new version from the

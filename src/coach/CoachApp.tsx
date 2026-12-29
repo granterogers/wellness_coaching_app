@@ -18,6 +18,7 @@ import { ProgrammeEditor } from './programme/ProgrammeEditor';
 import { useRosterLive } from './roster/data';
 import './i18n';
 import { RosterPanel } from './roster/Roster';
+import { Notifications } from './notifications/Notifications';
 import { Usage } from './usage/Usage';
 import { useJumpTo } from './jump';
 
@@ -51,6 +52,9 @@ function CoachShell() {
           <NavLink to="/coach/bookings" className="coach-nav-link">
             {t('coach.nav.bookings')}
           </NavLink>
+          <NavLink to="/coach/notifications" className="coach-nav-link">
+            {t('coach.nav.notifications')}
+          </NavLink>
           <NavLink to="/coach/usage" className="coach-nav-link">
             {t('coach.nav.usage')}
           </NavLink>
@@ -76,6 +80,7 @@ function CoachShell() {
         <Route path="library/supplements" element={<SupplementLibrary />} />
         <Route path="library/:practiceId" element={<PracticeEditor />} />
         <Route path="bookings" element={<Bookings />} />
+        <Route path="notifications" element={<Notifications />} />
         <Route path="usage" element={<Usage />} />
         <Route path="*" element={<CoachNotFound />} />
       </Routes>

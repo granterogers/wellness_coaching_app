@@ -1349,6 +1349,8 @@ select set_eq(
         'set_booking_link', 'coach_booking_link', 'calendly_unmatched_bookings', -- the calling coach's own: 044
         'my_booking_link', -- the caller's own coach's link, while coaching is open: 044
         'create_my_calendar_feed', 'revoke_my_calendar_feed', 'my_calendar_feed', -- the caller's own feed: 047
+        'coach_email_settings', 'set_coach_email_settings', 'use_sign_in_email_for_updates',
+        'request_coach_email_code', 'confirm_coach_email', 'coach_test_email', -- the calling coach's own: 062
         'usage_summary'], -- project-wide figures, sizes in whole MiB, accepted with one coach: 039, DECISIONS
   'every RPC the API roles can call is fuzzed here or acts only on the caller');
 

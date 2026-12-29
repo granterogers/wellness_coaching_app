@@ -21,8 +21,8 @@ Merging release-please's PR on `main` starts `release.yml`:
    - runs the smoke test (`scripts/deploy/smoke.ts` and `smoke.sql`): the new shell is served (three times in a row, as
      Pages can answer with either deployment for a moment after an upload) under a
      policy naming this project, caching rules, Auth invite-only with email codes, the publishable key
-     reads no rows, every function is there and refuses a stranger, the browser may call the three
-     functions the app calls (their preflight from the app's origin), Vault and the six scheduled jobs.
+     reads no rows, every function is there and refuses a stranger, the browser may call the five
+     functions the app calls (their preflight from the app's origin), Vault and the seven scheduled jobs.
 
 `Actions → deploy → Run workflow` deploys staging by hand (to try a fix). Production is deployed only
 by a release.
