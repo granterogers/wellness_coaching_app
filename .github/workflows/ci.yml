@@ -265,8 +265,9 @@ jobs:
       matrix:
         # Everything (releases, manual runs: 826 tests) took 12 of the 15 minutes in one job and ran
         # out in the next release (DECISIONS 2026-12-24), so it ran in two halves; a half ran out in
-        # the 1.3.0 release (DECISIONS 2026-12-29), so three thirds. @core stays whole.
-        shard: ${{ github.event_name == 'pull_request' && fromJSON('["1/1"]') || fromJSON('["1/3", "2/3", "3/3"]') }}
+        # the 1.3.0 release (DECISIONS 2026-12-29), so three thirds. @core took 13-14 of 15 minutes on
+        # pull requests and one run was cut off (DECISIONS 2026-12-29), so it runs in two halves too.
+        shard: ${{ github.event_name == 'pull_request' && fromJSON('["1/2", "2/2"]') || fromJSON('["1/3", "2/3", "3/3"]') }}
     env:
       # Pull requests run the @core subset on Chromium; releases and manual runs run everything.
       E2E_CHROMIUM_SCOPE: ${{ github.event_name == 'pull_request' && 'core' || 'all' }}
