@@ -1,3 +1,5 @@
+import { toVideoPath } from './demoVideo';
+
 /**
  * Guided practices (DECISIONS 2026-12-26): what a practice carries beyond its words, and the pure
  * arithmetic of its timers. The database checks each shape; `toGuide` checks again, so a row from
@@ -24,11 +26,13 @@ export interface Guide {
   benefits_es: string;
   research: Study[];
   audio_path: string | null;
+  /** A demo video in the practice-video bucket (DECISIONS 2026-12-29), or null. */
+  video_path: string | null;
 }
 
 /** The columns a guide is read from (`practices`). */
 export const GUIDE_COLUMNS =
-  'id, illustration, daypart, timer, breath_pattern, benefits_en, benefits_es, research, audio_path' as const;
+  'id, illustration, daypart, timer, breath_pattern, benefits_en, benefits_es, research, audio_path, video_path' as const;
 
 const MAX_COUNT = 20;
 const AUDIO = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(mp3|m4a)$/;
@@ -81,6 +85,7 @@ export function toGuide(row: Record<string, unknown>): Guide {
       .filter((s): s is Study => s !== null)
       .slice(0, 8),
     audio_path: audio,
+    video_path: toVideoPath(row.video_path),
   };
 }
 

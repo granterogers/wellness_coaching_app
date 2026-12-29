@@ -3,12 +3,14 @@ import { useTranslation } from 'react-i18next';
 import { formatLocale } from '@/i18n';
 import { Button } from '@/ui/Button';
 import { EmptyState, ErrorState, OfflineBadge, Skeleton } from '@/ui/States';
+import { useVideoSpace } from '../library/data';
 import { useUsage, type Usage as UsageFigures } from './data';
 import { formatBytes, formatCount, isNear, LIMITS } from './limits';
 
 /**
  * How close the app is to its free plans' limits (brief §10, §16): database and file storage,
- * emails sent and Edge Function calls. Project-wide; nothing about a client.
+ * emails sent and Edge Function calls, and the coach's room for demo videos (DECISIONS 2026-12-29).
+ * Nothing about a client.
  */
 export function Usage() {
   const { t } = useTranslation();
@@ -84,6 +86,8 @@ function Figures({ figures }: { figures: UsageFigures }) {
   const lang = formatLocale(i18n.language);
   const bytes = (n: number) => formatBytes(n, lang);
   const count = (n: number) => formatCount(n, lang);
+  // The demo videos' room is the database's own figure (practice_video_space); shown once it loads.
+  const videos = useVideoSpace().data;
   const rows = [
     {
       key: 'database',
@@ -99,6 +103,17 @@ function Figures({ figures }: { figures: UsageFigures }) {
       near: isNear(figures.storageBytes, LIMITS.storageBytes) ? 'near' : null,
       note: t('coach.usage.storageNote'),
     },
+    ...(videos
+      ? [
+          {
+            key: 'videos',
+            used: bytes(videos.used),
+            limit: bytes(videos.cap),
+            near: isNear(videos.used, videos.cap) ? 'near' : null,
+            note: t('coach.usage.videosNote'),
+          },
+        ]
+      : []),
     {
       key: 'emails',
       used: count(figures.emailsToday),

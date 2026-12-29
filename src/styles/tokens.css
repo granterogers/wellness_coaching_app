@@ -143,6 +143,8 @@
   --voice-ring: 56px; /* the voice recorder's breathing ring */
   --video-watch-max: 360px; /* a client's video note on the coach's page: portrait, 30 s, small */
   --video-frame-max: 52dvh; /* the video recorder's picture: tall enough to see, Send still in view */
+  --demo-video-max: 480px; /* a practice's demo video in the coach's editor: big enough to judge, a phone's view */
+  --demo-video-tall: 70dvh; /* a demo video on a client's sheet: a portrait clip and its controls in view */
   --join-top-desktop: 96px; /* /join on wide screens: a fixed top, so steps don't shift */
   --qr-size: 192px; /* coach authenticator QR code */
   --qr-quiet: 16px; /* the light margin a QR reader needs around the code */

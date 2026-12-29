@@ -65,6 +65,7 @@ describe('toGuide', () => {
       benefits_es: 'Calma.',
       research: [{ title: 'A study', url: 'https://pubmed.ncbi.nlm.nih.gov/1/' }],
       audio_path: AUDIO,
+      video_path: null,
     });
   });
   it('drops what it can’t use safely', () => {
@@ -93,6 +94,7 @@ describe('toGuide', () => {
       benefits_es: '',
       research: [{ title: 'Kept', url: 'https://example.test/kept' }],
       audio_path: null,
+      video_path: null,
     });
   });
   it('a countdown has no pattern, and research is at most eight', () => {
@@ -117,6 +119,7 @@ describe('toGuide', () => {
       benefits_es: '',
       research: [],
       audio_path: null,
+      video_path: null,
     });
   });
 });

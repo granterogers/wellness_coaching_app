@@ -12,6 +12,7 @@ export const LIBRARY_KEY = ['coach-library'] as const;
 const COLUMNS =
   'id, type, title_en, title_es, instructions_en, instructions_es, duration_min, media_url, is_template, ' +
   'archived_at, illustration, daypart, timer, breath_pattern, benefits_en, benefits_es, research, audio_path, ' +
+  'video_path, ' +
   'programme_items(programmes(status))';
 
 type Row = {
@@ -33,6 +34,7 @@ type Row = {
   benefits_es?: unknown;
   research?: unknown;
   audio_path?: unknown;
+  video_path?: unknown;
   programme_items: { programmes: { status: string } | null }[];
 };
 
@@ -40,7 +42,7 @@ export class LibraryFailed extends Error {
   constructor(
     what: string,
     /** The database refused it for a reason the page can name. */
-    readonly reason: 'inUse' | 'used' | 'network' | 'upload' | null = null,
+    readonly reason: 'inUse' | 'used' | 'network' | 'upload' | 'room' | null = null,
   ) {
     super(`Practice library: couldn't ${what}`);
     this.name = 'LibraryFailed';
@@ -101,6 +103,24 @@ export const AUDIO_BUCKET = 'practice-audio';
 /** A recording chosen in the form, with the path it goes to (made once, so a retry lands on it). */
 export type NewRecording = { file: File; path: string; contentType: string };
 
+/** The demo videos (DECISIONS 2026-12-29): `{coach id}/{uuid}.mp4`, MP4 only. */
+export const VIDEO_BUCKET = 'practice-video';
+
+/** A demo video made in the form (encoded on the device), with the path it goes to (made once). */
+export type NewVideo = { blob: Blob; path: string; seconds: number };
+
+/** Storage's answer to an upload: fine (or already there), or why not. */
+async function put(
+  sb: Awaited<ReturnType<typeof supabase>>,
+  bucket: string,
+  path: string,
+  body: Blob,
+  contentType: string,
+): Promise<boolean> {
+  const up = await sb.storage.from(bucket).upload(path, body, { contentType, upsert: false });
+  return !up.error || isDuplicate(up.error);
+}
+
 /**
  * The recording goes up first, then the practice names it; only once that is kept does the old file
  * go (a replaced or removed one), and if the save fails the new file goes instead, so the bucket
@@ -117,6 +137,8 @@ export function useSavePractice() {
       changesFixed,
       recording = null,
       storedAudio = [],
+      video = null,
+      storedVideo = [],
     }: {
       id: string;
       isNew: boolean;
@@ -130,31 +152,52 @@ export function useSavePractice() {
        * kept save no longer names is removed.
        */
       storedAudio?: readonly (string | null)[];
+      /** A new demo video for this save, or null. */
+      video?: NewVideo | null;
+      /** The demo videos this practice may still hold a file for, as `storedAudio`. */
+      storedVideo?: readonly (string | null)[];
     }): Promise<void> => {
       const sb = await supabase();
       const bucket = sb.storage.from(AUDIO_BUCKET);
+      const videos = sb.storage.from(VIDEO_BUCKET);
       if (recording) {
-        const up = await bucket.upload(recording.path, recording.file, {
-          contentType: recording.contentType,
-          upsert: false,
-        });
-        if (up.error && !isDuplicate(up.error)) throw new LibraryFailed('upload', 'upload');
+        if (!(await put(sb, AUDIO_BUCKET, recording.path, recording.file, recording.contentType)))
+          throw new LibraryFailed('upload', 'upload');
         row = { ...row, audio_path: recording.path };
+      }
+      if (video) {
+        if (!(await put(sb, VIDEO_BUCKET, video.path, video.blob, 'video/mp4'))) {
+          if (recording) await bucket.remove([recording.path]).catch(() => undefined);
+          // The room is the likeliest reason (another tab may have used it): say so when it is.
+          const room = await videoRoom().catch(() => null);
+          throw new LibraryFailed('upload', room !== null && room < video.blob.size ? 'room' : 'upload');
+        }
+        row = { ...row, video_path: video.path };
       }
       try {
         await write(sb, { id, isNew, row, changesFixed });
       } catch (e) {
-        // A refusal wrote nothing, so the new file goes. An answer that never came may have followed
-        // a write that committed (or one still on its way), so the file stays: the form passes it in
-        // `storedAudio` with the next save, which removes it unless that save names it.
+        // A refusal wrote nothing, so the new files go. An answer that never came may have followed
+        // a write that committed (or one still on its way), so the files stay: the form passes them
+        // in `storedAudio` and `storedVideo` with the next save, which removes them unless that save
+        // names them (and the hourly purge removes a video no practice names).
         const refused = !(e instanceof LibraryFailed) || e.reason !== 'network';
         if (recording && refused) await bucket.remove([recording.path]).catch(() => undefined);
+        if (video && refused) await videos.remove([video.path]).catch(() => undefined);
         throw e;
       }
       const gone = [...new Set(storedAudio)].filter((p): p is string => p !== null && p !== row.audio_path);
       if (gone.length > 0) await bucket.remove(gone).catch(() => undefined);
+      const goneVideos = [...new Set(storedVideo)].filter(
+        (p): p is string => p !== null && p !== row.video_path,
+      );
+      if (goneVideos.length > 0) await videos.remove(goneVideos).catch(() => undefined);
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: LIBRARY_KEY }),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: LIBRARY_KEY }),
+        queryClient.invalidateQueries({ queryKey: VIDEO_SPACE_KEY }),
+      ]),
   });
 }
 
@@ -198,6 +241,37 @@ export async function recordingUrl(path: string): Promise<string | null> {
   return res.error ? null : res.data.signedUrl;
 }
 
+/** A short-lived link to one of the coach's own demo videos, to watch it in the editor. */
+export async function videoUrl(path: string): Promise<string | null> {
+  const sb = await supabase();
+  const res = await sb.storage.from(VIDEO_BUCKET).createSignedUrl(path, 600);
+  return res.error ? null : res.data.signedUrl;
+}
+
+export const VIDEO_SPACE_KEY = ['coach-video-space'] as const;
+
+export type VideoSpace = { used: number; cap: number };
+
+async function videoSpace(): Promise<VideoSpace> {
+  const sb = await supabase();
+  const { data, error } = await sb
+    .rpc('practice_video_space')
+    .single<{ used_bytes: number | string; cap_bytes: number | string }>();
+  if (error) throw new LibraryFailed('read the room for videos');
+  return { used: Number(data.used_bytes), cap: Number(data.cap_bytes) };
+}
+
+/** Bytes left in the coach's room for demo videos. */
+async function videoRoom(): Promise<number> {
+  const s = await videoSpace();
+  return Math.max(0, s.cap - s.used);
+}
+
+/** How much of the coach's room for demo videos is used (practice_video_space: a coach at AAL2). */
+export function useVideoSpace() {
+  return useQuery({ queryKey: VIDEO_SPACE_KEY, queryFn: videoSpace, staleTime: 0 });
+}
+
 /** Archives a practice (no new programme can choose it) or brings it back. */
 export function useArchivePractice() {
   return useMutation({
@@ -222,7 +296,15 @@ export function useArchivePractice() {
 export function useDeletePractice() {
   return useMutation({
     networkMode: 'always',
-    mutationFn: async ({ id, audioPath = null }: { id: string; audioPath?: string | null }) => {
+    mutationFn: async ({
+      id,
+      audioPath = null,
+      videoPath = null,
+    }: {
+      id: string;
+      audioPath?: string | null;
+      videoPath?: string | null;
+    }) => {
       const sb = await supabase();
       const res = await sb.from('practices').delete({ count: 'exact' }).eq('id', id);
       if (res.error?.code === '23503') throw new LibraryFailed('delete', 'used');
@@ -231,13 +313,23 @@ export function useDeletePractice() {
         const left = await sb.from('practices').select('id').eq('id', id);
         if (left.error || left.data.length > 0) throw new LibraryFailed('delete');
       }
-      // Its recording goes with it (best effort, as on a save).
+      // Its recording and demo video go with it (best effort, as on a save; the hourly purge
+      // removes a video no practice names).
       if (audioPath)
         await sb.storage
           .from(AUDIO_BUCKET)
           .remove([audioPath])
           .catch(() => undefined);
+      if (videoPath)
+        await sb.storage
+          .from(VIDEO_BUCKET)
+          .remove([videoPath])
+          .catch(() => undefined);
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: LIBRARY_KEY }),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: LIBRARY_KEY }),
+        queryClient.invalidateQueries({ queryKey: VIDEO_SPACE_KEY }),
+      ]),
   });
 }
