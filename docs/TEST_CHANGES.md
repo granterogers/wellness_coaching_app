@@ -676,3 +676,10 @@ false })` gives a client who hasn't been through it. No test or assertion change
   button is now "Continue" (with the offer: "Install the app" and "Not now"), so both click
   "Continue". Nothing removed; new tests cover the offer, Not now, a dismissed dialog, an install from
   the browser's menu, focus, and the browser's own bar once onboarding is done.
+
+### 2026-12-29 · coach-notify is called from the browser (DECISIONS 2026-12-29, the coach's email updates)
+
+- `scripts/deploy/smoke.test.ts`: "checks the app's preflight for exactly the functions the app
+  calls" lists the functions the app calls with `functions.invoke`; Notifications now calls
+  `coach-notify` (a code for another address, a test email), so the list names it too and the smoke
+  check also tests that function's preflight. Nothing removed.

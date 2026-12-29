@@ -26,6 +26,9 @@ export const FUNCTIONS: readonly DeployedFunction[] = [
   { name: 'practice-audio-url', verifyJwt: true, probe: { method: 'POST', status: 401 }, browser: true },
   { name: 'send-reminders', verifyJwt: false, probe: { method: 'POST', status: 401 } },
   { name: 'session-reminders', verifyJwt: false, probe: { method: 'POST', status: 401 } },
+  // pg_cron (the shared secret) and the coach area (the coach's JWT, checked by PostgREST): no JWT at
+  // the gateway, and the function answers the app's preflight itself.
+  { name: 'coach-notify', verifyJwt: false, probe: { method: 'POST', status: 401 }, browser: true },
   { name: 'purge-voice-notes', verifyJwt: false, probe: { method: 'POST', status: 401 } },
   { name: 'retention', verifyJwt: false, probe: { method: 'POST', status: 401 } },
   { name: 'calendly-webhook', verifyJwt: false, probe: { method: 'POST', status: 401 }, calendly: true },

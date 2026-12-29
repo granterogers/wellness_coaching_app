@@ -136,6 +136,24 @@ names the file exactly to those the oracle lets read the practice. `059_practice
 the guided-practice columns' shapes, the bucket's rules and `practice_audio_to_play` one by one, and
 that a copied file can't become a voice note.
 
+The coach's email updates (DECISIONS 2026-12-29) live in `app` tables no API role reaches, and the
+fuzz's RPC list names their six RPCs as the calling coach's own; `062_coach_email_updates.sql` covers
+them: privileges and RLS, each RPC for the coach at AAL2 and refused at AAL1, to a client and to anon,
+the address (plain ASCII; the sign-in address only once Auth confirmed it), the code (only its hash
+stored, issued once per request within 2 minutes, 5 tries, 15 minutes, 5 an hour and 10 a day, tied to
+its address, meaningless to another coach), test emails (5 a day), the first summary waiting for the
+next time, the first-sign-in and setup triggers, the summary's facts compared with the coach's own
+`coach_client_summary` rows (read as the coach, a paused client included, consent withdrawn hiding the
+figures, the caller's role and claims restored, after a failed read too), the queue's timing (once per
+local date, 23:45 at the latest, the spring gap, autumn's repeated hour, Asia/Kathmandu, a coach whose
+zone changes, no address, no clients, no verified authenticator), alerts by kind, at most one an hour
+and eight a day, what waits going in the summary, and the claim (service role only, never twice,
+switched-off rows and kinds dropped, a row older than 30 minutes dropped, and consent withdrawn, a link
+ended or an account deleted between queue and claim leaving no figures or no name).
+`scripts/checks/function-copies.test.ts` fails when the roster rules copied into
+`supabase/functions/_shared/roster/` differ from `src/shared` (`pnpm exec tsx scripts/sync-function-copies.ts`
+writes them).
+
 Supplements (DECISIONS 2026-12-23) are rows of the tables above, so the fuzz covers them as it
 does practices; its fixtures add a supplement in an ended link's programme with a tick, the read RPCs
 include `supplement_days` (nothing about a client to anyone not coaching them, and `taken` null when
@@ -258,6 +276,16 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
   which then goes through; a deletion first makes it wait, then fail with 42501. It locks only the
   link (then reads the profile without a lock), so it can't deadlock with `lock_open_link` or a
   deletion.
+- `queue_coach_emails` vs itself (2026-12-29), a coach's summary due: the second waits for the first's
+  lock on the coach's settings (about as long as its transaction stays open), then sees the day done
+  and queues nothing; the outbox holds one summary.
+- `claim_coach_emails` vs itself (2026-12-29), two emails queued, the first claiming one and holding
+  its transaction 4 s: the second doesn't wait (skip locked), claims the other, and each is claimed
+  once; the outbox is empty after both.
+- `request_coach_email_code` vs `confirm_coach_email` (2026-12-29), a code waiting: a request for
+  another address first makes the confirm wait for the settings row, which then answers `none` (the
+  request ended the code) and the new address waits for its own; a confirm first makes the request
+  wait, then go through: the first address confirmed, the second waiting for its code.
 - `invite_client` (resend) vs the client's first sign-in (2026-12-15): the sign-in waits for the
   resend, then activates; a resend after that returns `active`.
 
