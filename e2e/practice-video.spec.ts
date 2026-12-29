@@ -151,13 +151,41 @@ async function chooseClip(page: Page, files: string | { name: string; mimeType: 
   await (await chooser).setFiles(files);
 }
 
-/** The video element's state, once it has read the file's header. */
+/**
+ * The video element's state once it has read the file's header. A failure (an error, or nothing
+ * read in 15 s) names the element's state and, for a file from the device, its size and its H.264
+ * profile and level.
+ */
 async function loaded(page: Page, selector: string) {
   const video = page.locator(selector);
   await expect(video).toBeVisible();
+  const read = () =>
+    video.evaluate((el: HTMLVideoElement) => ({
+      ready: el.readyState,
+      error: el.error ? `${String(el.error.code)} ${el.error.message}` : null,
+      network: el.networkState,
+    }));
+  // Waited for, then judged with the details, so a stall says as much as an error.
   await expect
-    .poll(() => video.evaluate((el: HTMLVideoElement) => el.readyState), { timeout: 15_000 })
-    .toBeGreaterThan(0);
+    .poll(
+      async () => {
+        const r = await read();
+        return r.ready > 0 || r.error !== null;
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true)
+    .catch(() => undefined);
+  const state = await read();
+  if (state.ready === 0) {
+    const file = await video.evaluate(async (el: HTMLVideoElement) => {
+      if (!el.currentSrc.startsWith('blob:')) return null;
+      const bytes = new Uint8Array(await (await fetch(el.currentSrc)).arrayBuffer());
+      const at = new TextDecoder('latin1').decode(bytes).indexOf('avcC');
+      return { size: bytes.length, avcC: at < 0 ? null : Array.from(bytes.slice(at + 4, at + 8)) };
+    });
+    expect(state.ready, `the video didn’t load: ${JSON.stringify({ ...state, file })}`).toBeGreaterThan(0);
+  }
   return video.evaluate((el: HTMLVideoElement) => ({
     src: el.currentSrc,
     duration: el.duration,
