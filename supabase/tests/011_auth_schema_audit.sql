@@ -86,11 +86,11 @@ select throws_ok($$ update public.profiles set timezone = 'posix/Europe/London' 
 select lives_ok($$ update public.profiles set timezone = 'America/Argentina/Buenos_Aires' where id = '00000000-0000-4000-8000-0000000000a1' $$,
   'a three-part IANA zone is accepted');
 select throws_ok($$ update public.profiles set avatar_path = '00000000-0000-4000-8000-0000000000b2/x.jpg'
-  where id = '00000000-0000-4000-8000-0000000000a1' $$, '23514', null, 'avatar_path must sit under the caller''s own folder');
+  where id = '00000000-0000-4000-8000-0000000000a1' $$, '42501', null, 'avatar_path never points at another person''s folder');
 select throws_ok($$ update public.profiles set avatar_path = '00000000-0000-4000-8000-0000000000a1/../b2/x.jpg'
-  where id = '00000000-0000-4000-8000-0000000000a1' $$, '23514', null, 'avatar_path cannot climb out of the folder');
-select lives_ok($$ update public.profiles set avatar_path = '00000000-0000-4000-8000-0000000000a1/me.jpg'
-  where id = '00000000-0000-4000-8000-0000000000a1' $$, 'avatar_path under the caller''s folder is accepted');
+  where id = '00000000-0000-4000-8000-0000000000a1' $$, '42501', null, 'avatar_path cannot climb out of the folder');
+select throws_ok($$ update public.profiles set avatar_path = '00000000-0000-4000-8000-0000000000a1/me.jpg'
+  where id = '00000000-0000-4000-8000-0000000000a1' $$, '42501', null, 'nor is it written directly: set_my_photo checks the file (062)');
 select throws_ok($$ delete from public.profiles $$, '42501', null, 'clients cannot delete profiles');
 select throws_ok($$ delete from public.client_settings $$, '42501', null, 'clients cannot delete settings');
 select throws_ok($$ delete from public.screenings $$, '42501', null, 'clients cannot delete screenings');

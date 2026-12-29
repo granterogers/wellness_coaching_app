@@ -71,7 +71,15 @@ src/
   `practice-audio` bucket (DECISIONS 2026-12-26), `{coach_id}/{uuid}.{ext}`, 50 MiB a file: the coach
   (AAL2) uploads, reads and removes their own; nobody rewrites a file. A client reads no file directly:
   `practice-audio-url` asks `practice_audio_to_play` with their JWT (a practice they may read) and
-  signs the file for ≤10 min with the service key, as `voice-note-url` does.
+  signs the file for ≤10 min with the service key, as `voice-note-url` does. Private `profile-photos`
+  bucket (DECISIONS 2026-12-29), `{user_id}/{uuid}.jpg`, 512 KiB, JPEG only (made on the device: a
+  centred square ≤512, no EXIF), four files a folder: the owner uploads, reads and removes their
+  own (never rewrites); `set_my_photo` makes one their photo (`profiles.avatar_path`, which the API
+  roles can't write). Their coach (AAL2) reads only the current photo of a person they have
+  (`app.coach_sees_photo`: invited, active, paused or ended; never a withdrawn invite's). Readers
+  download with their own session (no signed URL, no function) and show an object URL;
+  `note_files_orphaned` and purge-voice-notes take a photo no profile names; delete-account and
+  retention empty the folder.
 
 ## Hosting and delivery
 

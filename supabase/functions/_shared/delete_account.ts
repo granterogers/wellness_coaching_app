@@ -2,14 +2,14 @@
 // Postgres, reading the caller's own JWT (public.my_account), so this never acts on an id taken
 // from the request. Only a client may: the coach's account is offboarded by script (a trigger
 // refuses it anyway). Order: the voice- and video-note files (two buckets, DECISIONS 2026-12-28)
-// through the Storage API (SQL can't delete them,
+// and the profile photos (DECISIONS 2026-12-29) through the Storage API (SQL can't delete them,
 // and a trigger keeps the profile while any remain), then the auth user, whose deletion cascades
 // to every row (profile, links, programmes, ticks, notes). Kept free of Deno APIs so it can be
 // tested with fakes.
 import { corsHeaders, corsOrigin, json } from './invite.ts';
-import { NOTE_BUCKETS, type NoteBucket } from './note_buckets.ts';
+import { type NoteBucket, PERSON_BUCKETS, type PersonBucket } from './note_buckets.ts';
 
-export type { NoteBucket };
+export type { NoteBucket, PersonBucket };
 
 export interface Account {
   id: string;
@@ -28,9 +28,9 @@ export interface DeleteDeps {
    * Up to a page of paths under `{id}/` in this bucket; a folder ends in `/`. Throws when it can't
    * tell.
    */
-  listFiles(id: string, bucket: NoteBucket): Promise<string[]>;
+  listFiles(id: string, bucket: PersonBucket): Promise<string[]>;
   /** Removes these paths from this bucket. Throws on failure. */
-  removeFiles(paths: string[], bucket: NoteBucket): Promise<void>;
+  removeFiles(paths: string[], bucket: PersonBucket): Promise<void>;
   /** Deletes the auth user (and, by cascade, every row). True when it's gone; false when refused. */
   deleteUser(id: string): Promise<boolean>;
   allowedOrigins: string[];
@@ -57,7 +57,7 @@ type Log = (message: string) => void;
 
 /** Removes every file under the person's folder in each bucket, page by page, until it's empty. */
 async function removeAllFiles(id: string, deps: DeleteDeps, log: Log, inTime: () => void): Promise<boolean> {
-  for (const bucket of NOTE_BUCKETS) {
+  for (const bucket of PERSON_BUCKETS) {
     if (!(await removeBucketFiles(id, bucket, deps, log, inTime))) return false;
   }
   return true;
@@ -65,7 +65,7 @@ async function removeAllFiles(id: string, deps: DeleteDeps, log: Log, inTime: ()
 
 async function removeBucketFiles(
   id: string,
-  bucket: NoteBucket,
+  bucket: PersonBucket,
   deps: DeleteDeps,
   log: Log,
   inTime: () => void,

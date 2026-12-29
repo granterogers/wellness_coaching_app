@@ -281,6 +281,22 @@
   },
   "me": {
     "title": "Yo",
+    "photo": {
+      "hint": "Solo tú y tu coach ven tu foto.",
+      "add": "Añadir una foto",
+      "change": "Cambiar la foto",
+      "remove": "Quitar la foto",
+      "removeQuestion": "¿Quitar tu foto? En su lugar se verá tu inicial.",
+      "removeConfirm": "Sí, quitarla",
+      "keep": "Mantenerla",
+      "saved": "Foto guardada.",
+      "removed": "Foto quitada.",
+      "notImage": "Ese archivo no sirve como foto. Prueba con otra imagen.",
+      "tooBig": "Esa imagen es demasiado grande para abrirla. Prueba con una más pequeña.",
+      "failed": "No se pudo guardar tu foto. Inténtalo de nuevo.",
+      "removeFailed": "No se pudo quitar tu foto. Inténtalo de nuevo.",
+      "offline": "Estás sin conexión. Conéctate para cambiar tu foto."
+    },
     "loading": "Cargando tus ajustes",
     "offlineBody": "Tus ajustes aparecerán aquí cuando vuelvas a tener conexión.",
     "signOut": "Cerrar sesión",

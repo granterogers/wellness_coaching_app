@@ -2577,3 +2577,54 @@ little to the first download. Both languages' strings were in it; each device ne
   (`chosenLanguage`) and carries its own `lang`, so a screen reader reads it in the right voice.
 
 Initial client JS: 168.8 → 163.4 KB gzipped.
+
+## 2026-12-29: Profile photos
+
+The coach asked that a client can add a photo of themselves in Me, and otherwise get a default.
+
+- **Where it lives.** A private `profile-photos` bucket, `{user id}/{uuid}.jpg`, 512 KiB a file,
+  JPEG only. The photo in use is `profiles.avatar_path` (the column was already in the schema, now
+  constrained to the person's own folder in the app's naming, `app.photo_owner`). The API roles
+  can't write the column: `set_my_photo(path)` (security definer, `search_path = ''`) locks the
+  caller's profile, checks the file is in their own folder and has landed, sets it (or clears it
+  with null) and returns the one it replaced.
+- **Made on the device.** The picture chosen (`<input type="file" accept="image/*">`: camera or
+  library) is opened the right way up (`createImageBitmap` with `imageOrientation: 'from-image'`,
+  or an `<img>` where that can't, as Safari's HEIC), its centred square drawn onto a canvas at most
+  512 × 512 (never scaled up), on white, and saved as a JPEG at 0.85 (0.7 if that is over the limit).
+  Drawing keeps only the pixels, so the camera's EXIF, location included, never leaves the phone,
+  and the upload is a few tens of KB. That code loads only when the client presses the button
+  (`src/client/me/photo.ts`), so the first download is unchanged (164.1 KB).
+- **Who sees it.** The client; and their coach (AAL2) while the coach has the person: an invited,
+  active, paused or ended link, never a withdrawn invite's coach nor a deleted link's
+  (`app.coach_sees_photo`, which lets the coach read only the _current_ photo, never an older file
+  still in the folder). Not health data: no consent hides it. The privacy notice already covers
+  the profile; the data map lists the photo.
+- **No links at all** (the brief suggested signed URLs). Each reader downloads the file with their
+  own session through the storage policies (as Download my data does), so the coach needs no Edge
+  Function and no bearer link to a photo ever exists. The bytes are shown from an object URL, so the
+  CSP's `img-src` gains `blob:` (never the Supabase origin). The photo is fetched once per page and
+  path (a path is never rewritten: a new photo is a new file), and the client's own is kept on their
+  device in Cache Storage (`profile-photo-v1`), so Me shows it offline without a flash; a client's
+  photo on the coach's screens never touches the disk. Signing out empties both.
+- **Old files.** No file is rewritten (`note_files_never_rewritten` covers the bucket), and there is
+  no update policy. A folder holds four files at most (a trigger, so a signed upload can't pass it
+  either). After a change or removal the app removes the replaced file (the client may delete their
+  own); `note_files_orphaned` now also lists a photo no profile names 15 minutes after it landed, and
+  the hourly `purge-voice-notes` removes it. `delete-account` and `retention` empty the client's
+  photo folder before the account goes (`PERSON_BUCKETS`), and `app.profiles_keep_files` keeps the
+  profile while a photo remains. Download my data adds `profile-photo.jpg`.
+- **Default.** The first letter of the name (a whole character, as `Intl.Segmenter` splits it), in
+  Newsreader on the alternate surface with the hairline of a flat surface. It is drawn by CSS from
+  `data-initial`, so it adds no word or type size to a screen, and the avatar is hidden from
+  assistive technology (the name beside it says who it is). While a photo is on its way, the disc
+  stays empty: never the initial, then the photo.
+- **Where it shows.** The top of Me (72 px, with the client's name, "Only you and your coach see
+  your photo.", Add a photo / Change photo / Remove photo; removing asks first; offline the buttons
+  wait and say so); the coach's roster rows (32 px, inside the name's link, fetched once near the
+  screen) and the client's page beside their name (48 px).
+- **Copy protection.** Since a coach can read client photos, the practice-audio insert policy now
+  also checks the file's type and size, so a photo can't be copied in as a recording.
+
+The style guide doesn't show the avatar yet: adding a section changes its visual baselines, which
+needs its own PR and the coach's label (follow-up).

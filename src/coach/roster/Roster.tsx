@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { formatLocale } from '@/i18n';
 import { Link } from 'react-router';
 import { useOverflows } from '../useOverflows';
+import { Avatar } from '@/ui/Avatar';
 import { EmptyState, ErrorState, OfflineBadge, Skeleton } from '@/ui/States';
 import type { FlagKind } from '@/shared/flags';
 import {
@@ -151,7 +152,8 @@ function Row({ entry: e, next }: { entry: RosterEntry; next: ReactNode }) {
       {/* Only the name heads the row: a screen reader repeats the row header before every cell. */}
       <th scope="row" className="roster-client">
         <Link to={`/coach/clients/${e.id}`} className="roster-name">
-          {e.name ?? t('coach.roster.unnamed')}
+          <Avatar name={e.name} photoPath={e.photoPath} size="roster" locale={i18n.language} lazy />
+          <span className="roster-name-text">{e.name ?? t('coach.roster.unnamed')}</span>
         </Link>
       </th>
       <td>

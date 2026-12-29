@@ -834,6 +834,16 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
     not "Con ligereza"), and the coach's feed reads "se sintió con soltura" (open for the coach to
     confirm). Week's feelings: five equal columns, glyphs level, 54 px each at 320 px.
 
+- [x] Profile photos (coach's request 2026-12-29; DECISIONS 2026-12-29), branch
+      `claude/profile-photo`: the client adds, changes or removes a photo at the top of Me (made on
+      the device: a centred 512 square JPEG, no EXIF; the code loads only on a tap); their initial
+      shows otherwise. The coach sees it on roster rows and the client's page. Private
+      `profile-photos` bucket, `set_my_photo`, reads with each reader's own session (no links), the
+      purge, delete-account, retention and Download my data cover it. pgTAP `062`, fuzzed (030),
+      Deno, Vitest and `e2e/profile-photo.spec.ts`.
+- [ ] Profile photos, next: an avatar section in `/styleguide` (needs its own baselines PR and the
+      coach's label); the coach to review the privacy notice's new line on photos.
+
 ## CI notes
 
 - Mark a PR ready **before** pushing to it, not straight after: two runs started in the same second,

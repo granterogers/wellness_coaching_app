@@ -99,6 +99,36 @@ describe('downloadMyData', () => {
     expect(strFromU8(zip['voice-notes/n5.m4a'] as Uint8Array)).toBe('audio u1/n5.m4a');
   });
 
+  it('adds the profile photo as profile-photo.jpg, fetched from its own bucket', async () => {
+    const photo = '11111111-1111-4111-8111-000000000102/a1b2c3d4-0001-4000-8000-000000000001.jpg';
+    rpc.mockResolvedValue({
+      data: { profile: { full_name: 'Ana', avatar_path: photo }, voice_notes: [] },
+      error: null,
+    });
+    download.mockResolvedValue({ data: new Blob(['jpeg'], { type: 'image/jpeg' }), error: null });
+    expect(await downloadMyData('Europe/London')).toBe('done');
+    expect(download.mock.calls).toEqual([[photo]]);
+    const { zip } = await savedZip();
+    expect(Object.keys(zip).sort()).toEqual(['my-data.json', 'profile-photo.jpg']);
+    expect(strFromU8(zip['profile-photo.jpg'] as Uint8Array)).toBe('jpeg');
+  });
+
+  it('leaves out a photo whose file is gone, and stops when it can’t be fetched', async () => {
+    const photo = '11111111-1111-4111-8111-000000000102/a1b2c3d4-0001-4000-8000-000000000001.jpg';
+    rpc.mockResolvedValue({ data: { profile: { avatar_path: photo }, voice_notes: [] }, error: null });
+    download.mockResolvedValue(NEVER_LANDED);
+    expect(await downloadMyData('Europe/London')).toBe('done');
+    expect(Object.keys((await savedZip()).zip)).toEqual(['my-data.json']);
+    saved = null;
+    download.mockResolvedValue({ data: null, error: { status: 500 } });
+    expect(await downloadMyData('Europe/London')).toBe('failed');
+    // A path the app never makes is not asked for.
+    download.mockClear();
+    rpc.mockResolvedValue({ data: { profile: { avatar_path: '../x.jpg' }, voice_notes: [] }, error: null });
+    expect(await downloadMyData('Europe/London')).toBe('done');
+    expect(download).not.toHaveBeenCalled();
+  });
+
   it('saves nothing when the data cannot be fetched', async () => {
     rpc.mockResolvedValue({ data: null, error: { message: 'Failed to fetch' } });
     expect(await downloadMyData('Europe/London')).toBe('failed');

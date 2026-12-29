@@ -136,6 +136,17 @@ names the file exactly to those the oracle lets read the practice. `059_practice
 the guided-practice columns' shapes, the bucket's rules and `practice_audio_to_play` one by one, and
 that a copied file can't become a voice note.
 
+Profile photos (DECISIONS 2026-12-29) are files in the `profile-photos` bucket: the fuzz gives every
+client but one a photo (named by their profile) and Ana a second file no profile names, and the
+oracle lets a client read, add and remove their own (never rewrite) and a coach (AAL2) read only the
+current photo of a person whose link is invited, active, paused or ended; forged uploads into
+another client's folder fail, and `set_my_photo` is in the RPC list. `062_profile_photos.sql` covers
+their own rules: the path's shape and owner, the column written only through `set_my_photo` (own
+folder, landed), the bucket's type and size (metadata and content length), no rewrite or upsert, four
+files a folder, the coach's reads by link state and AAL, the roster view's `avatar_path`, removal,
+`note_files_orphaned`, export, the account kept while a photo remains, and a photo never copied into
+practice-audio.
+
 Supplements (DECISIONS 2026-12-23) are rows of the tables above, so the fuzz covers them as it
 does practices; its fixtures add a supplement in an ended link's programme with a tick, the read RPCs
 include `supplement_days` (nothing about a client to anyone not coaching them, and `taken` null when

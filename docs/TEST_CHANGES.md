@@ -668,3 +668,20 @@ false })` gives a client who hasn't been through it. No test or assertion change
   by #169 while this PR was open) named Week's orbit "This week: 4 of 6 practices done", counting
   Thursday's half-done practice as done. Its data is the same as the test at line 180, so it now
   expects the same name, "This week: 3 of 6 practices done and 1 partly done". Nothing removed.
+
+### 2026-12-29 · profile photos (DECISIONS 2026-12-29)
+
+- `supabase/tests/011_auth_schema_audit.sql`: three assertions on `profiles.avatar_path` written
+  directly by the client. The API roles can no longer write the column (`set_my_photo` checks the
+  file), so the two refused paths now fail with 42501 (no privilege) where they failed with 23514
+  (the old check), and the path that was accepted (`a1/me.jpg`) is now refused too, with 42501: the
+  app's own name for a photo is `{user id}/{uuid}.jpg`, and the stricter check is tested in `062`.
+  Same three cases, none removed.
+- `supabase/tests/030_rls_fuzz.sql`: the plan grows by one (a control that photos were seen); the
+  bucket list and the RPC list name `profile-photos` and `set_my_photo`. Additions only.
+- `scripts/headers.test.ts`: the CSP's `img-src` now allows `blob:` (a photo is shown from an object
+  URL, never from a link). The assertion on `img-src` names `blob:`, and the one that pinned `blob:`
+  to `media-src` alone now pins it to `img-src` and `media-src`. Still exact; nothing loosened
+  beyond that one source.
+- `src/client/me/export.test.ts`, `supabase/functions/_shared/{purge_voice_notes,delete_account,retention}_test.ts`:
+  new tests only.

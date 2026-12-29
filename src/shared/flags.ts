@@ -203,6 +203,8 @@ export interface SummaryRow {
   health_updated: boolean | null;
   /** When the client became an app member (their local date), or null while coached. */
   member_since?: string | null;
+  /** Their profile photo's path, or null for their initial (never for a withdrawn invite). */
+  avatar_path?: string | null;
 }
 
 /** The facts the flags need, from a view row. */

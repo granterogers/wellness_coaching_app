@@ -67,7 +67,10 @@ export function contentSecurityPolicy({ supabaseUrl }: HeaderOptions): string {
     "style-src-elem 'self' 'unsafe-inline'",
     "style-src-attr 'none'",
     "font-src 'self'",
-    "img-src 'self' data:",
+    // blob: a profile photo, downloaded with the reader's own session (or just made on the
+    // device), shows from a Blob URL (DECISIONS 2026-12-29). Never the Supabase origin: no image
+    // is ever shown straight from a link.
+    "img-src 'self' data: blob:",
     // blob: a practice's recording, downloaded through a signed link and kept on the device, plays
     // from a Blob URL (DECISIONS 2026-12-26).
     `media-src 'self' blob: ${http}`,
