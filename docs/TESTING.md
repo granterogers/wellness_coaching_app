@@ -33,7 +33,11 @@
     kept on the device playing offline (Playwright's WebKit, with the context offline, won't load a
     `blob:` URL into a video at all, though Safari does; checked 2026-12-29; the same test without
     going offline, that a second watch makes no call, runs on WebKit too;
-    `e2e/practice-video.spec.ts`).
+    `e2e/practice-video.spec.ts`); a demo video the coach's browser has just made playing in the
+    editor (on CI's Linux runners Playwright's WebKit never finishes loading a video its own encoder
+    made: it stays loading, with no error, though the same browser and packages play it on a laptop;
+    checked in CI on 2026-12-29; the file it makes, an MP4 with H.264 and AAC, is still checked on
+    WebKit, from the page).
 
 ## test-integrity
 

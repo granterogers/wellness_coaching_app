@@ -221,7 +221,8 @@ function Watch({ blob, stored }: { blob: Blob | null; stored: string | null }) {
         {...(blob ? {} : { src: src ?? undefined })}
         controls
         playsInline
-        preload="metadata"
+        // The new clip is on the device already: read it whole; a stored one only its header.
+        preload={blob ? 'auto' : 'metadata'}
         aria-label={t('coach.library.guide.video')}
         onError={() => {
           // A stored file's link lasts ten minutes: after a failure it is signed afresh.
