@@ -847,7 +847,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       Deno, Vitest and `e2e/profile-photo.spec.ts`. After the rls-auditor and reviewer pass: a
       coach sees a photo only once the link is accepted (never on an invite); only a client whose
       coaching is open uploads or sets one; `set_my_photo` takes only a file under 10 minutes old
-      (never one the purge may be taking); the current file can't be removed directly; no answer
+      (never one the purge may be taking); removing the current file clears `avatar_path` (so
+      delete-account works with a photo); no answer
       from `set_my_photo` leaves the file; focus returns after a save; Escape keeps the photo;
       photos downloaded `no-store` and stored `max-age=0`; large pictures opened at most 1536 wide;
       an EXIF Orientation 6 e2e check; the restore script clears photos (not backed up).

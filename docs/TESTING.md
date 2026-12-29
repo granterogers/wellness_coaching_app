@@ -138,8 +138,8 @@ that a copied file can't become a voice note.
 
 Profile photos (DECISIONS 2026-12-29) are files in the `profile-photos` bucket: the fuzz gives every
 client but one a photo (named by their profile) and Ana a second file no profile names, and the
-oracle lets a client read their own, add one while coaching is open and remove any but their current
-photo (never rewrite), and a coach (AAL2) read only the current photo of a person whose link is
+oracle lets a client read their own, add one while coaching is open and remove any of theirs, the
+current photo included (never rewrite), and a coach (AAL2) read only the current photo of a person whose link is
 active, paused or ended (not an invite); forged uploads into another client's folder, and into every
 actor's own folder (a coach's, a gone account's), fail unless the oracle allows them, and
 `set_my_photo` is in the RPC list. `063_profile_photos.sql` covers their own rules: the path's shape
@@ -148,8 +148,9 @@ and owner, uploads only by a client whose coaching is open, the column written o
 open, clearing always), the bucket's type and size (metadata and content length), no rewrite or upsert
 (Storage's superuser included), four files a folder, the coach's reads by link state (paused, ended,
 an invite to someone whose coaching ended elsewhere) and AAL, the roster view's `avatar_path`, removal
-(never the current file directly), `note_files_orphaned`, export, the account kept while a photo
-remains, and a photo never copied into practice-audio (nor anything over 50 MiB), voice-notes or
+(the current file too, which clears `avatar_path`), `note_files_orphaned`, export, the account kept
+while a photo remains and deleted once the client's own session has removed their files (as
+delete-account does; `delete_account_test.ts` checks it end to end with a current photo), and a photo never copied into practice-audio (nor anything over 50 MiB), voice-notes or
 video-notes.
 The coach's email updates (DECISIONS 2026-12-29) live in `app` tables no API role reaches, and the
 fuzz's RPC list names their six RPCs as the calling coach's own; `062_coach_email_updates.sql` covers

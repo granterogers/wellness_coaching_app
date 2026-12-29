@@ -75,19 +75,6 @@ comment on function app.coach_sees_photo(text) is
 revoke all on function app.coach_sees_photo(text) from public;
 grant execute on function app.coach_sees_photo(text) to authenticated;
 
--- Whether this file is the caller's current photo (the delete policy keeps it).
-create function app.is_my_photo(object_name text) returns boolean
-language sql stable security definer
-set search_path = ''
-as $$
-  select exists (select 1 from public.profiles p
-                  where p.id = (select auth.uid()) and p.avatar_path = object_name)
-$$;
-comment on function app.is_my_photo(text) is
-  'rpc: policy helper (this file is the caller''s current profile photo)';
-revoke all on function app.is_my_photo(text) from public;
-grant execute on function app.is_my_photo(text) to authenticated;
-
 -- Only a client whose coaching is open adds a photo (so a coach, who may read clients' photos,
 -- keeps no copy of one in a folder of their own, and a token whose account is gone adds nothing).
 -- The Storage API's copy runs only the insert policy, not the bucket's size and type limits, so the
@@ -106,12 +93,26 @@ create policy profile_photos_objects_select_self on storage.objects for select t
   using (bucket_id = 'profile-photos' and app.photo_owner(name) = (select auth.uid()));
 create policy profile_photos_objects_select_coach on storage.objects for select to authenticated
   using (bucket_id = 'profile-photos' and (select app.is_coach()) and app.coach_sees_photo(name));
--- The person removes their own files, but not the one that is their photo: set_my_photo clears or
--- replaces it first (so avatar_path never names a file that is gone). Deleting the account removes
--- every file with the service key, which policies don't bind.
+-- The person removes any file of their own, the current photo included (delete-account removes
+-- them with the caller's own session before the account goes). A photo whose file goes stops being
+-- their photo (profile_photos_forgotten, below), so avatar_path never names a file that's gone.
 create policy profile_photos_objects_delete_self on storage.objects for delete to authenticated
-  using (bucket_id = 'profile-photos' and app.photo_owner(name) = (select auth.uid())
-         and not app.is_my_photo(name));
+  using (bucket_id = 'profile-photos' and app.photo_owner(name) = (select auth.uid()));
+
+-- However a photo's file goes (the person, delete-account, retention, the purge, the dashboard),
+-- the profile that named it names none: their initial shows.
+create function app.profile_photos_forgotten() returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  update public.profiles set avatar_path = null where avatar_path = old.name;
+  return null;
+end
+$$;
+revoke all on function app.profile_photos_forgotten() from public, anon, authenticated;
+create trigger profile_photos_forgotten after delete on storage.objects
+  for each row when (old.bucket_id = 'profile-photos') execute function app.profile_photos_forgotten();
 
 -- At most four files in a folder at once, however they arrive: a signed upload URL is checked
 -- against the insert policy when it is made, and its upload lands later past RLS, but never past a

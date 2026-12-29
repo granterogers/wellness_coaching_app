@@ -474,12 +474,11 @@ create function pg_temp.may_write(a fuzz_actor, f fuzz_row, op text) returns boo
         not (f.row_data ->> 'kind' = 'health_data' and (f.row_data ->> 'granted')::boolean) or pg_temp.linked(a.id)
       when f.rel in ('public.completions', 'public.feedback', 'public.reflections', 'public.rest_days',
                      'public.screenings') then pg_temp.linked(a.id) and pg_temp.agreed(a.id, 'health_data')
-      -- Their own photo files: added while coaching is open, removed any time but the one that is
-      -- their photo (set_my_photo clears it first), never rewritten.
+      -- Their own photo files: added while coaching is open, removed any time (the current one
+      -- too: delete-account does, with their session), never rewritten.
       when f.rel = 'storage.objects' and f.row_data ->> 'bucket_id' = 'profile-photos' then case op
         when 'insert' then pg_temp.linked(a.id)
-        when 'delete' then not exists (select 1 from public.profiles p
-                                        where p.id = a.id and p.avatar_path = f.row_data ->> 'name')
+        when 'delete' then true
         else false end
       when f.rel in ('public.voice_notes', 'storage.objects') then
         op = 'delete' or (pg_temp.linked(a.id) and pg_temp.agreed(a.id, 'health_data')

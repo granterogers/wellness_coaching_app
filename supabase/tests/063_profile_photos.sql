@@ -6,7 +6,7 @@
 -- practice-audio, voice-notes or video-notes buckets. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(71);
+select plan(74);
 set local storage.allow_delete_query = 'true';
 
 -- Coach C coaches A and B (active) and P (paused); E's link with C ended a week ago; C invited I.
@@ -257,10 +257,12 @@ insert into storage.objects (bucket_id, name) values ('profile-photos', pg_temp.
 select pg_temp.as_('00000000-0000-4000-8000-0000000062a4', 'aal1');
 select is(pg_temp.set_photo(pg_temp.path('a4', '42')), 'refused 42501', 'no new photo once coaching isn''t open');
 select is(pg_temp.n($$ delete from storage.objects where bucket_id = 'profile-photos' and name = pg_temp.path('a4', '41') $$),
-  0::bigint, 'nor is the file that is their photo removed directly (set_my_photo clears it first)');
-select is(pg_temp.set_photo(null), '41', 'clearing it always is');
-select is(pg_temp.n($$ delete from storage.objects where bucket_id = 'profile-photos' $$), 2::bigint,
-  'and then its file goes, with any other of theirs');
+  1::bigint, 'the file that is their photo can be removed directly');
+select is((select avatar_path from public.profiles where id = '00000000-0000-4000-8000-0000000062a4'), null,
+  'and then it is their photo no more (no path to a file that''s gone)');
+select is(pg_temp.set_photo(null), 'none', 'clearing is always allowed');
+select is(pg_temp.n($$ delete from storage.objects where bucket_id = 'profile-photos' $$), 1::bigint,
+  'and any other file of theirs goes');
 reset role;
 select throws_ok($$ update storage.objects set version = gen_random_uuid()::text
                     where bucket_id = 'profile-photos' and name = pg_temp.path('a1', '01') $$,
@@ -279,9 +281,16 @@ select is((public.export_my_data() -> 'profile' ->> 'avatar_path'), pg_temp.path
 reset role;
 select throws_ok($$ delete from auth.users where id = '00000000-0000-4000-8000-0000000062a1' $$, '42501', null,
   'an account stays while a photo of theirs remains');
-delete from storage.objects where bucket_id = 'profile-photos' and name like '00000000-0000-4000-8000-0000000062a1/%';
+-- As delete-account does: the client's own session removes every file, the current photo included.
+select pg_temp.as_('00000000-0000-4000-8000-0000000062a1', 'aal1');
+select is(pg_temp.n($$ delete from storage.objects where bucket_id = 'profile-photos'
+                       and name like '00000000-0000-4000-8000-0000000062a1/%' $$),
+  2::bigint, 'the client removes all their photo files, the current one included');
+reset role;
+select is((select avatar_path from public.profiles where id = '00000000-0000-4000-8000-0000000062a1'), null,
+  'and their profile names no photo');
 select lives_ok($$ delete from auth.users where id = '00000000-0000-4000-8000-0000000062a1' $$,
-  'and goes once its files have');
+  'and the account goes once its files have');
 
 -- ------------------------------------------------------------------------------------- copies
 select pg_temp.as_('00000000-0000-4000-8000-0000000062c0', 'aal2');

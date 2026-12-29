@@ -2643,9 +2643,12 @@ The coach asked that a client can add a photo of themselves in Me, and otherwise
   empties both.
 - **Old files.** No file is rewritten (`note_files_never_rewritten` covers the bucket), and there is
   no update policy. A folder holds four files at most (a trigger, so a signed upload can't pass it
-  either). After a change or removal the app removes the replaced file (the client may delete their
-  own files, but not the one that is their photo: `set_my_photo` clears or replaces it first, so
-  `avatar_path` never names a file that's gone). When `set_my_photo` gets no answer, the app leaves
+  either). After a change or removal the app removes the replaced file. The client may delete any
+  file of their own, the current photo included: `delete-account` removes them with the client's
+  own session before the account goes (an earlier draft kept the current file from that delete and
+  so blocked deleting an account with a photo, a re-audit finding). Whenever a photo's file goes,
+  however it goes, a trigger (`profile_photos_forgotten`, security definer) clears the
+  `avatar_path` that named it, so a profile never names a file that's gone. When `set_my_photo` gets no answer, the app leaves
   the new file (it may have become their photo) and asks again which photo is theirs; a refusal
   removes it. `note_files_orphaned` now also lists a photo no profile names 15 minutes after it landed, and
   the hourly `purge-voice-notes` removes it. `delete-account` and `retention` empty the client's

@@ -85,7 +85,8 @@ src/
   signs the file for ≤10 min with the service key, as `voice-note-url` does. Private `profile-photos`
   bucket (DECISIONS 2026-12-29), `{user_id}/{uuid}.jpg`, 512 KiB, JPEG only (made on the device: a
   centred square ≤512, no EXIF), four files a folder: a client uploads while their coaching is open
-  (`app.i_am_linked()`), reads their own, removes any but the current one (never rewrites);
+  (`app.i_am_linked()`), reads and removes their own (never rewrites; a removed current photo
+  clears `avatar_path`, by a trigger);
   `set_my_photo` (a client; a new photo only while coaching is open, a file landed in the last 10
   minutes) makes one their photo (`profiles.avatar_path`, which the API roles can't write). Their
   coach (AAL2) reads only the current photo of a person whose link they accepted
