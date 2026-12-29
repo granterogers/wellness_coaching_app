@@ -2767,3 +2767,11 @@ A re-audit of the coach's email updates (above) found three gaps, closed in
   given and not withdrawn since it was recorded, a video note within its 30 days), never above the
   count queued, and none for a client whose health-data consent was withdrawn since
   (`app.coach_payload_now`).
+
+## 2026-12-29 · More e2e shards (the 1.3.0 release run ran out of time)
+
+The release run's WebKit job passed all 549 tests in 19.2 of its 20 minutes and was cut off, and a
+Chromium half ran out at 15. Nothing failed; the suite grew with the email updates and profile
+photos. WebKit now runs in two halves (pull requests too, since it runs everything there) and
+Chromium's full run in three thirds; pull requests' Chromium @core stays one job. Time limits are
+unchanged, so a slow test still shows. Free: public repositories' Actions minutes cost nothing.
