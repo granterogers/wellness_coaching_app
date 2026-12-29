@@ -17,6 +17,7 @@ import {
 } from '@/shared/today';
 import { Button } from '@/ui/Button';
 import { OrbitDay } from '@/ui/Orbit';
+import { orbitLabel } from './orbitLabel';
 import { PracticeCard } from '@/ui/PracticeCard';
 import { isGuided, plannedTimeShown } from '@/shared/guide';
 import { prepareChime } from '@/adapters/chime';
@@ -147,6 +148,7 @@ function TodayLoaded({
   const { t, i18n } = useTranslation();
   const queue = useWaitingWrites();
   const view = todayView(data.items, queue, data.day, i18n.language);
+  const partlyDone = view.cards.filter((c) => c.status === 'partial').length;
   const guides = useGuides(data.items.map((i) => i.practice_id));
   // The level, as the orbit's brightness: as last shown on this device until the points load.
   const [glow, setGlow] = useState(savedGlow);
@@ -488,12 +490,14 @@ function TodayLoaded({
       <div className="today-orbit">
         <OrbitDay
           day={{
-            practices: view.cards.map((c) => ({ id: c.item.item_id, done: c.status !== null })),
+            practices: view.cards.map((c) => ({
+              id: c.item.item_id,
+              done: c.status !== null,
+              ...(c.status === 'partial' ? { partial: true } : {}),
+            })),
             rest: view.rest,
           }}
-          label={
-            view.rest ? t('ui.restDay') : t('ui.orbitDay', { done: view.done, count: view.cards.length })
-          }
+          label={view.rest ? t('ui.restDay') : orbitLabel(t, 'day', view.done, partlyDone, view.cards.length)}
           glow={glow}
         />
         <div className="today-points">
@@ -550,6 +554,7 @@ function TodayLoaded({
                     title={card.title}
                     detail={detail}
                     done={card.status !== null}
+                    partial={card.status === 'partial'}
                     queued={card.queued}
                     queuedLabel={t('ui.queued')}
                     unavailable={closed}
@@ -655,9 +660,10 @@ function TodayLoaded({
             voice={voiceConsent && recordable}
             video={filmable && consents !== undefined}
             videoConsent={videoConsent}
-            onSave={(mood, note) => {
+            onSave={(mood, note, spoken) => {
               // Feedback belongs to its tick's day, even if midnight has passed since.
-              if (feelFor) save({ kind: 'feedback', id: id(), ...feelFor, mood, note });
+              if (feelFor)
+                save({ kind: 'feedback', id: id(), ...feelFor, mood, note, ...(spoken ? { spoken } : {}) });
               setFeelFor(null);
               // A note gets a word of thanks, unless the tick's undo is still on offer.
               if (note && !undoRef.current?.write && !undoRef.current?.held)

@@ -17,6 +17,7 @@ import {
 import { Button } from '@/ui/Button';
 import { MoodGlyph, UiGlyph } from '@/ui/Glyph';
 import { OrbitWeek } from '@/ui/Orbit';
+import { orbitLabel } from './orbitLabel';
 import { Snackbar } from '@/ui/Snackbar';
 import { EmptyState, ErrorState, Skeleton } from '@/ui/States';
 import { save, useWaitingWrites } from './today/data';
@@ -197,7 +198,7 @@ function WeekLoaded({ data, onWriting }: { data: WeekData; onWriting: (writing: 
       <OrbitWeek
         days={view.rings.map((r) => ({ practices: r.practices, rest: r.rest }))}
         todayIndex={view.todayIndex}
-        label={t('ui.orbitWeek', { done: view.done, count: view.due })}
+        label={orbitLabel(t, 'week', view.done, view.partial, view.due)}
       />
 
       {/* Room kept for the streak line unless this device already knows there's none to show. */}

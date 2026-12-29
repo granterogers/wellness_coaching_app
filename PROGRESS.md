@@ -779,6 +779,14 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       (its own consent, preview with Switch camera, 30 s with the seconds left), the coach's inline
       player with "Kept until", and Download my data. `e2e/video.spec.ts`; rls-auditor, reviewer and
       design-critic run, findings fixed.
+- [x] Points fixes from the client deep test (2026-12-28; DECISIONS 2026-12-28): a voice or video
+      note earns a note's points (`feedback.spoken`, set once the recording is kept on the device,
+      dropped by `feedback_guard` without its consent, counted by `progress_days`; migrations
+      `20270123140000_spoken_notes.sql` and `20270123150000_spoken_guard.sql`, pgTAP `061`); a rest
+      day after a full day keeps the full day's bonus (930 stays 930); partly done is half lit on the
+      orbit, Today's card and Week's grid, and the orbit's name says "and 1 partly done". Offline
+      feelings still count once sent (dropped: double counting). `e2e/points.spec.ts`,
+      `today.spec.ts`, `voice.spec.ts`, `video.spec.ts`.
 - [x] Coach deep-test fixes (2026-12-28; DECISIONS 2026-12-28, coach area fixes):
   - Library: a recording must be audio (first bytes and a readable length) before it is taken; saving waits while it is checked.
   - Client page: "Each practice, last 28 days" no longer counts today as missed while the day is open.

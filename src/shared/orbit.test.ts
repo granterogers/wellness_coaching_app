@@ -211,4 +211,55 @@ describe('arcStroke (how an arc becomes SVG)', () => {
       }),
     );
   });
+
+  it('a share of an arc always ends at its own practice’s point, for 2 to 7 practices', () => {
+    const angle = (r: number, s: ReturnType<typeof arcStroke>) =>
+      // The stroke starts at the arc's start (rotate + 90); the dash is lit from -offset for `dash`.
+      90 + s.rotate + ((s.dash - s.offset) / circumference(r)) * 360;
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 2, max: 7 }),
+        fc.double({ min: -720, max: 720, noNaN: true }),
+        fc.double({ min: 1, max: 100, noNaN: true }),
+        fc.double({ min: 0.01, max: 1, noNaN: true }),
+        (n, off, r, share) => {
+          const points = ringPoints(n, 0, 0, r, off);
+          practiceArcs(n, off).forEach((arc, i) => {
+            const s = arcStroke(r, arc, share);
+            const end = polar(0, 0, r, angle(r, s));
+            expect(end.x).toBeCloseTo(points[i]?.x ?? Number.NaN, 6);
+            expect(end.y).toBeCloseTo(points[i]?.y ?? Number.NaN, 6);
+            // and it starts that share of the arc back from the point, never before the arc's start
+            expect(-s.offset).toBeGreaterThanOrEqual(-1e-9);
+            expect(s.dash).toBeCloseTo((circumference(r) / n) * share, 6);
+          });
+        },
+      ),
+    );
+  });
+
+  it('lit is a share of 1 and unlit of 0; out of range is clamped and NaN is unlit; the offset stays within the arc', () => {
+    fc.assert(
+      fc.property(
+        arcArb,
+        fc.oneof(fc.double(), fc.constantFrom(Number.NaN, Infinity, -Infinity, -1, 2)),
+        ({ n, off, r }, lit) => {
+          for (const arc of practiceArcs(n, off)) {
+            const whole = circumference(r) / n;
+            expect(arcStroke(r, arc, true)).toEqual(arcStroke(r, arc, 1));
+            expect(arcStroke(r, arc, false)).toEqual(arcStroke(r, arc, 0));
+            expect(arcStroke(r, arc, Number.NaN)).toEqual(arcStroke(r, arc, 0));
+            const s = arcStroke(r, arc, lit);
+            expect(s.offset).toBeGreaterThanOrEqual(-whole - 1e-9);
+            expect(s.offset).toBeLessThanOrEqual(whole + 1e-9);
+            expect(s.dash).toBeGreaterThanOrEqual(0);
+            expect(s.dash).toBeLessThanOrEqual(whole + 1e-9);
+            expect(s.gap).toBeCloseTo(circumference(r), 6);
+          }
+        },
+      ),
+    );
+    expect(arcStroke(10, { start: 0, sweep: 90 }, 2)).toEqual(arcStroke(10, { start: 0, sweep: 90 }, true));
+    expect(arcStroke(10, { start: 0, sweep: 90 }, -1)).toEqual(arcStroke(10, { start: 0, sweep: 90 }, false));
+  });
 });

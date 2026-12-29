@@ -198,3 +198,38 @@ describe('PracticeCard opening (option B)', () => {
     expect(container.querySelector('.practice-daypart')).toBeNull();
   });
 });
+
+describe('PracticeCard partly done', () => {
+  const card = (done: boolean, partial?: boolean) => (
+    <PracticeCard
+      type="yoga"
+      tickLabel="Done: Yoga"
+      title="Yoga"
+      detail="20 minutes · Partly done"
+      done={done}
+      {...(partial === undefined ? {} : { partial })}
+    />
+  );
+  const point = (c: HTMLElement) => c.querySelector('.practice-point');
+
+  it('half lights its point, as the orbit does, and still counts as ticked', () => {
+    const { container } = render(card(true, true));
+    expect(point(container)?.getAttribute('data-done')).toBe('partial');
+    expect(screen.getByRole('button', { name: 'Done: Yoga' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('done in full lights it in full; not ticked leaves it unlit', () => {
+    const { container, rerender } = render(card(true));
+    expect(point(container)?.getAttribute('data-done')).toBe('true');
+    rerender(card(false));
+    expect(point(container)?.getAttribute('data-done')).toBe('false');
+  });
+
+  it('raised from partly done to done, it lights in full and blooms again', () => {
+    const { container, rerender } = render(card(true, true));
+    expect(point(container)?.hasAttribute('data-just-lit')).toBe(false);
+    rerender(card(true, false));
+    expect(point(container)?.getAttribute('data-done')).toBe('true');
+    expect(point(container)?.hasAttribute('data-just-lit')).toBe(true);
+  });
+});

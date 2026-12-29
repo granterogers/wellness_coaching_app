@@ -134,3 +134,97 @@ describe('orbit geometry as rendered', () => {
     expect(img.querySelectorAll('circle')).toHaveLength(0);
   });
 });
+
+describe('a practice partly done', () => {
+  const mixed: OrbitDayData = {
+    practices: [
+      { id: 'a', done: true },
+      { id: 'b', done: true, partial: true },
+      { id: 'c', done: false },
+    ],
+  };
+
+  it('is half lit: its point says so and its lower half fills, and no other point does', () => {
+    render(<OrbitDay day={mixed} label="x" />);
+    const points = screen.getAllByTestId('orbit-point');
+    expect(points.map((p) => p.getAttribute('data-done'))).toEqual(['true', 'partial', 'false']);
+    const halves = screen.getAllByTestId('orbit-half');
+    expect(halves).toHaveLength(1);
+    // The half sits on the partly done point: its flat edge runs through the point's centre.
+    const [cx, cy, r] = ['cx', 'cy', 'r'].map((a) => Number(points[1]?.getAttribute(a)));
+    expect(halves[0]?.getAttribute('d')).toBe(
+      `M ${(cx ?? 0) - (r ?? 0)} ${cy ?? 0} A ${r ?? 0} ${r ?? 0} 0 0 0 ${(cx ?? 0) + (r ?? 0)} ${cy ?? 0} Z`,
+    );
+  });
+
+  it('fills half its arc: a whole arc for done, half for partly done, none for not yet', () => {
+    render(<OrbitDay day={mixed} label="x" />);
+    const fills = screen.getAllByTestId('orbit-fill');
+    const dashOf = (f: Element | undefined) =>
+      Number((f?.getAttribute('stroke-dasharray') ?? '').split(' ')[0]);
+    const whole = dashOf(fills[0]); // the done practice's whole arc
+    // How much of each arc shows: none while its dash waits before the arc's start.
+    const shown = fills.map((f) =>
+      Number(f.getAttribute('stroke-dashoffset')) >= dashOf(f) ? 0 : dashOf(f) / whole,
+    );
+    expect(shown[0]).toBeCloseTo(1, 6);
+    expect(shown[1]).toBeCloseTo(0.5, 6);
+    expect(shown[2]).toBeCloseTo(0, 6);
+    expect(fills.map((f) => f.getAttribute('data-done'))).toEqual(['true', 'partial', 'false']);
+  });
+
+  it('raised to done, it lights in full and blooms again', () => {
+    const { rerender } = render(<OrbitDay day={mixed} label="x" />);
+    expect(screen.getAllByTestId('orbit-point')[1]?.hasAttribute('data-just-lit')).toBe(false);
+    rerender(
+      <OrbitDay
+        day={{
+          practices: [
+            { id: 'a', done: true },
+            { id: 'b', done: true },
+            { id: 'c', done: false },
+          ],
+        }}
+        label="x"
+      />,
+    );
+    expect(screen.getAllByTestId('orbit-point')[1]?.getAttribute('data-done')).toBe('true');
+    expect(screen.getAllByTestId('orbit-point')[1]?.hasAttribute('data-just-lit')).toBe(true);
+    expect(screen.queryAllByTestId('orbit-half')).toHaveLength(0);
+  });
+
+  it('shows on the week’s rings too', () => {
+    render(<OrbitWeek days={[mixed, day(true)]} todayIndex={1} label="w" />);
+    expect(screen.getAllByTestId('orbit-half')).toHaveLength(1);
+  });
+
+  it('after a practice not yet done, the half lit is the half ending at its own point', () => {
+    render(
+      <OrbitDay
+        day={{
+          practices: [
+            { id: 'a', done: false },
+            { id: 'b', done: true, partial: true },
+            { id: 'c', done: false },
+          ],
+          rest: false,
+        }}
+        label="x"
+      />,
+    );
+    const fills = screen.getAllByTestId('orbit-fill');
+    const [dash, gap] = (fills[1]?.getAttribute('stroke-dasharray') ?? '').split(' ').map(Number);
+    const offset = Number(fills[1]?.getAttribute('stroke-dashoffset'));
+    const whole = (gap ?? 0) / 3; // each of three arcs is a third of the ring (the gap is all of it)
+    expect(dash).toBeCloseTo(whole / 2, 6);
+    // Lit from half way along its arc to the arc's end, its point: nothing near the point before it.
+    expect(-offset).toBeCloseTo(whole / 2, 6);
+    expect(-offset + (dash ?? 0)).toBeCloseTo(whole, 6);
+    // The practice before it shows no light at all.
+    const before = fills[0];
+    expect(Number(before?.getAttribute('stroke-dashoffset'))).toBeCloseTo(
+      Number((before?.getAttribute('stroke-dasharray') ?? '').split(' ')[0]),
+      6,
+    );
+  });
+});

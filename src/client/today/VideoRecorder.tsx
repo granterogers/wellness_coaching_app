@@ -56,11 +56,14 @@ export function VideoRecorder({
   consent,
   active = true,
   onUse,
+  onSent,
 }: {
   consent: boolean;
   /** False once the sheet starts to close: nothing may open from then on, and the camera goes off. */
   active?: boolean;
   onUse: (use: VoiceUse) => void;
+  /** A video was kept on the device to go to Grant (its points go with the feeling). */
+  onSent?: () => void;
 }) {
   const { t } = useTranslation();
   const [state, setState] = useState<State>({ kind: 'idle' });
@@ -204,6 +207,7 @@ export function VideoRecorder({
     } catch {
       message = 'saveFailed';
     }
+    if (message === 'sent') onSent?.();
     setState({ kind: 'idle', message });
   };
   useEffect(() => {

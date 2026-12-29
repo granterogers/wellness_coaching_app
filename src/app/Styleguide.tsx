@@ -5,6 +5,7 @@ import { MOODS, PRACTICE_TINT, PRACTICE_TYPES } from '@/shared/practice';
 import { Button } from '@/ui/Button';
 import { MoodGlyph, PracticeGlyph } from '@/ui/Glyph';
 import { OrbitDay, OrbitWeek, type OrbitDayData } from '@/ui/Orbit';
+import { orbitLabel } from '@/client/orbitLabel';
 import { PracticeCard } from '@/ui/PracticeCard';
 import { Segmented } from '@/ui/Segmented';
 import { EmptyState, ErrorState, OfflineBadge, Skeleton } from '@/ui/States';
@@ -43,7 +44,14 @@ const WEEK: OrbitDayData[] = [
   p(true, true),
   p(true, false, true),
   { practices: [], rest: true },
-  p(true, true, false),
+  // Thursday: one practice partly done, half lit.
+  {
+    practices: [
+      { id: '0', done: true },
+      { id: '1', done: true, partial: true },
+      { id: '2', done: false },
+    ],
+  },
   p(false, false),
   p(),
   { practices: [], rest: true },
@@ -144,10 +152,40 @@ function Matrix() {
       <Section title={t('styleguide.orbit')}>
         <div className="flex flex-wrap items-center gap-6">
           <OrbitDay day={p(true, false, false)} label={t('ui.orbitDay', { done: 1, count: 3 })} />
+          <OrbitDay
+            day={{
+              practices: [
+                { id: '0', done: true },
+                { id: '1', done: true, partial: true },
+                { id: '2', done: false },
+              ],
+            }}
+            label={orbitLabel(t, 'day', 2, 1, 3)}
+          />
+          {/* A practice not yet done before one partly done: the half lit is the half ending at
+              its own point, so nothing lights beside the point before it. */}
+          <OrbitDay
+            day={{
+              practices: [
+                { id: '0', done: false },
+                { id: '1', done: true, partial: true },
+                { id: '2', done: false },
+              ],
+            }}
+            label={orbitLabel(t, 'day', 1, 1, 3)}
+          />
           <OrbitDay day={p(true, true, true)} label={t('ui.orbitDay', { done: 3, count: 3 })} />
           <OrbitDay day={{ practices: [], rest: true }} label={t('ui.restDay')} />
         </div>
-        <OrbitWeek days={WEEK} todayIndex={3} label={t('ui.orbitWeek', { done: 8, count: 12 })} />
+        {/* Week's grid marks a practice's day in the same shapes: lit, half lit, open, to come, rest. */}
+        <div className="flex flex-wrap items-center gap-4">
+          {(['done', 'partial', 'open', 'ahead', 'rest'] as const).map((cell) => (
+            <span key={cell} className="week-mark" data-cell={cell}>
+              <span className="sr-only">{t(`week.cell.${cell}`)}</span>
+            </span>
+          ))}
+        </div>
+        <OrbitWeek days={WEEK} todayIndex={3} label={orbitLabel(t, 'week', 6, 1, 10)} />
       </Section>
 
       <Section title={t('styleguide.buttons')}>
@@ -235,6 +273,15 @@ function Matrix() {
           tickLabel={t('today.tick', { title: t('practice.yoga') })}
           detail={t('ui.minutes', { count: 20 })}
           done
+        />
+        {/* Partly done: its point half lit, as on the orbit, and its line says it in words. */}
+        <PracticeCard
+          type="breathwork"
+          title={t('practice.breathwork')}
+          tickLabel={t('today.tick', { title: t('practice.breathwork') })}
+          detail={`${t('ui.minutes', { count: 5 })} · ${t('today.partly')}`}
+          done
+          partial
         />
         <PracticeCard
           type="mantra"

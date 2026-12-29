@@ -165,6 +165,8 @@
     "orbitDay_other": "{{done}} de {{count}} prácticas hechas hoy",
     "orbitWeek_one": "Esta semana: {{done}} de {{count}} práctica hecha",
     "orbitWeek_other": "Esta semana: {{done}} de {{count}} prácticas hechas",
+    "orbitAndPartly_one": "{{text}} y {{count}} hecha en parte",
+    "orbitAndPartly_other": "{{text}} y {{count}} hechas en parte",
     "restDay": "Día de descanso",
     "theme": "Apariencia",
     "themeLight": "Claro",

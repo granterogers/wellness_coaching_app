@@ -31,7 +31,14 @@ type State =
  */
 export type VoiceUse = 'none' | 'open' | 'live';
 
-export function VoiceRecorder({ onUse }: { onUse: (use: VoiceUse) => void }) {
+export function VoiceRecorder({
+  onUse,
+  onSent,
+}: {
+  onUse: (use: VoiceUse) => void;
+  /** A note was kept on the device to go to Grant (its points go with the feeling). */
+  onSent?: () => void;
+}) {
   const { t } = useTranslation();
   const [state, setState] = useState<State>({ kind: 'idle' });
   const [elapsed, setElapsed] = useState(0);
@@ -119,6 +126,7 @@ export function VoiceRecorder({ onUse }: { onUse: (use: VoiceUse) => void }) {
     } catch {
       message = 'saveFailed';
     }
+    if (message === 'sent') onSent?.();
     setState({ kind: 'idle', message });
   };
   useEffect(() => {

@@ -112,6 +112,34 @@ describe('sendWrite', () => {
     expect(await sendWrite(f, 'u1', failed.client)).toEqual({ status: 0, code: '' });
   });
 
+  it('says a voice or video note went with the feeling, and never takes that back on an update', async () => {
+    const f = { kind: 'feedback' as const, id: 'f2', itemId: 'i1', day, mood: 3, note: null, spoken: true };
+    const fresh = fake([
+      { data: { id: 7 }, error: null, status: 200 },
+      { error: null, status: 201 },
+    ]);
+    expect(await sendWrite(f, 'u1', fresh.client)).toEqual({ status: 201, code: null });
+    expect(fresh.calls).toContainEqual([
+      'insert',
+      { completion_id: 7, client_id: 'u1', mood: 3, note: null, client_generated_id: 'f2', spoken: true },
+    ]);
+    const again = fake([
+      { data: { id: 7 }, error: null, status: 200 },
+      { error: { code: '23505' }, status: 409 },
+      { error: null, status: 204 },
+    ]);
+    expect(await sendWrite(f, 'u1', again.client)).toEqual({ status: 204, code: null });
+    expect(again.calls).toContainEqual(['update', { mood: 3, note: null, spoken: true }]);
+    // Without one, the update leaves the column alone (another device's recorded note stays).
+    const plain = fake([
+      { data: { id: 7 }, error: null, status: 200 },
+      { error: { code: '23505' }, status: 409 },
+      { error: null, status: 204 },
+    ]);
+    await sendWrite({ ...f, spoken: false }, 'u1', plain.client);
+    expect(plain.calls).toContainEqual(['update', { mood: 3, note: null }]);
+  });
+
   it("changes the week's reflection, adds it when there is none, and changes it after a race", async () => {
     const monday = asLocalDate('2026-11-02');
     const r = { kind: 'reflection' as const, id: 'w1', day: monday, mood: 3, text: 'Calm week' };

@@ -261,6 +261,41 @@ test.describe('Today @core', () => {
       .toMatchObject({ status: 'partial' });
   });
 
+  test('a practice partly done lights half its point on the orbit, and the orbit says so', async ({
+    page,
+  }) => {
+    await routeToday(page);
+    await page.goto('/today');
+    await page.locator('.practice-open', { hasText: 'Box breathing' }).click();
+    await page
+      .getByRole('dialog', { name: 'Box breathing' })
+      .getByRole('button', { name: 'Mark as partly done' })
+      .click();
+    const feel = page.getByRole('dialog', { name: 'How do you feel?' });
+    await expect(feel).toBeVisible();
+    await feel.press('Escape');
+    await expect(feel).toBeHidden(); // the page is back in the accessibility tree
+    // Not "1 of 2 done": partly done is its own state, in the name and in the shape.
+    await expect(
+      page.getByRole('img', { name: '0 of 2 practices done today and 1 partly done' }),
+    ).toBeVisible();
+    await expect(page.getByTestId('orbit-half')).toHaveCount(1);
+    await expect(page.locator('.orbit-point[data-done="partial"]')).toHaveCount(1);
+    await expect(page.locator('.orbit-point[data-done="true"]')).toHaveCount(0);
+    // The card's point is half lit the same way, with no check, and its line says it in words.
+    const box = page.locator('.practice', { hasText: 'Box breathing' });
+    await expect(box.locator('.practice-point')).toHaveAttribute('data-done', 'partial');
+    await expect(box.locator('.practice-check')).toHaveCSS('opacity', '0');
+    await expect(box).toContainText('Partly done');
+    // Box breathing is the first practice: its half arc ends at its point, at 12 o'clock's turn.
+    const fill = page.locator('.orbit-fill[data-done="partial"]');
+    const [dash, offset] = await fill.evaluate((el) => [
+      Number(el.getAttribute('stroke-dasharray')?.split(' ')[0]),
+      Number(el.getAttribute('stroke-dashoffset')),
+    ]);
+    expect(-offset).toBeCloseTo(dash, 3); // lit from half way along its arc to its end
+  });
+
   test('a sheet opened from the keyboard takes the focus, keeps it, and gives it back', async ({ page }) => {
     await routeToday(page);
     await page.goto('/today');

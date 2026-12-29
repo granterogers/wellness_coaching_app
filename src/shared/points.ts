@@ -12,11 +12,14 @@ export const POINTS = {
   partial: 5,
   /** A feeling given with a tick. */
   feeling: 2,
-  /** A written or spoken note with a tick. */
+  /** A written or recorded (voice or video) note with a tick's feeling. */
   note: 3,
-  /** Every practice due that day done (not on a rest day, which earns its own). */
+  /** Every practice due that day done. */
   fullDay: 10,
-  /** A rest day taken: rest is practice too. */
+  /**
+   * A rest day taken: rest is practice too. It stands in for the full-day bonus, never below it: a
+   * day already full keeps its 10 (DECISIONS 2026-12-28).
+   */
   rest: 5,
   /** The weekly reflection. */
   reflection: 15,
@@ -38,7 +41,7 @@ export interface ProgressDay {
   due: number;
   done: number;
   partial: number;
-  /** Ticks that day with a feeling, and with a note (written or a voice note). */
+  /** Ticks that day with a feeling, and with a note (written, or a voice or video note sent with it). */
   feelings: number;
   notes: number;
   /** The client took this day as a rest day. */
@@ -79,9 +82,10 @@ export function dayPoints(d: ProgressDay): number {
   // Feelings and notes come with ticks: no more of either than there are ticks.
   points += Math.min(count(d.feelings), done + partial) * POINTS.feeling;
   points += Math.min(count(d.notes), done + partial) * POINTS.note;
-  if (due > 0 && done === due && !d.rest) points += POINTS.fullDay;
-  if (d.rest) points += POINTS.rest;
-  return points;
+  // A day's bonus: the full day's or the rest day's, whichever is more, so taking a rest day after
+  // finishing everything never takes points away (and nothing counts twice).
+  const full = due > 0 && done === due ? POINTS.fullDay : 0;
+  return points + Math.max(full, d.rest ? POINTS.rest : 0);
 }
 
 /** One row per day: a repeated day keeps its last row, as the streak reads it. */

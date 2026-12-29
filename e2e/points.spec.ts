@@ -323,6 +323,28 @@ test.describe('Points @core', () => {
     await expect(facts.getByRole('definition').nth(1)).toHaveText('400');
   });
 
+  test('a rest day taken after finishing everything never lowers the day’s points', async ({ page }) => {
+    await routeAll(page, { seen: NONE_TO_SHOW });
+    // The rest day waits on this device (no connection for it), as the screen counts it at once.
+    await page.route(`${BACKEND}/rest/v1/rest_days*`, (route) => route.abort('internetdisconnected'));
+    await page.goto('/today');
+    await expect(pointsLine(page)).toHaveText('Level 3 · 390 points');
+    const sheet = page.getByRole('dialog', { name: 'How do you feel?' });
+    await card(page, 'Box breathing').click();
+    await sheet.press('Escape');
+    await expect(sheet).toBeHidden();
+    await card(page, 'Sun salutation').click();
+    await sheet.press('Escape');
+    await expect(sheet).toBeHidden();
+    await expect(pointsLine(page)).toContainText('420 points');
+    await page.getByRole('button', { name: 'Take a rest day' }).click();
+    await expect(page.getByRole('img', { name: 'Rest day' })).toBeVisible();
+    // Still 420: the full day keeps its bonus (not 415, the rest day's 5 in its place).
+    await expect(pointsLine(page)).toHaveText('Level 3 · 420 points');
+    await page.waitForTimeout(500);
+    await expect(pointsLine(page)).toHaveText('Level 3 · 420 points');
+  });
+
   test('after midnight the new day is scored, and the history read again up to it', async ({ page }) => {
     const today = isoDay(new Date());
     // Europe/London in winter is UTC: a minute to midnight on the client's day.

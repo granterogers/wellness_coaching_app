@@ -2405,6 +2405,54 @@ do and how it helps, as research shows, without it needing full curation today.
   findings only, and the source (first author and year) beneath with the paper's DOI in the code.
 - The coach can change or drop any line later; it is one entry in `src/shared/quotes.ts`.
 
+## 2026-12-28: Points from the client deep test: recorded notes, rest after a full day, partly done
+
+From the client daily deep test (2026-12-28), with the reviewer's, rls-auditor's and design-critic's
+follow-ups on PR #170. Points still come only from what the client records; nothing is ever taken
+away.
+
+- **A voice or video note earns a note's points.** `progress_days` counted a recording as a tick's
+  note only when its row named that feeling (`voice_notes.feedback_id`), which the app never sets: a
+  recording is sent from the feeling's sheet before the feeling is picked (the feeling is saved as the
+  sheet closes), and offline the feeling's id isn't known. Two other fixes were weighed and turned
+  down: naming the feeling on the recording, which mostly can't be done in time and needs a new write
+  on `voice_notes`; and counting the day's `voice_notes` rows, which a purge (consent withdrawn, a
+  video's 30 days) or the client removing a recording would take back, and which would count a
+  recording sent with no feeling. Instead the feeling says it: `feedback.spoken` (migration
+  `20270123140000_spoken_notes.sql`), and `progress_days` counts a tick's feeling as noted when it has
+  words, `spoken`, or (as before) a voice note naming it. It belongs to the feeling, so the
+  recording's fate never changes it, and the app only ever sends `true`. Like a written note, it needs
+  a feeling: a recording sent with no feeling picked still goes to the coach, without points.
+- **`spoken` is set as soon as the recording is kept.** The app sets it when a voice or video note
+  sent from the sheet is saved on the device to go up, so nothing waits on the network (an earlier
+  version held the sheet up to 10 s for the upload, against "nothing waits on the network to react",
+  and lost a recording that landed later). The database keeps it only from a client who could send
+  one: from anyone else, without consent to voice or video notes or with logging closed,
+  `feedback_guard` (migration `20270123150000_spoken_guard.sql`) saves the feeling with spoken false,
+  or leaves it as it was on an update, and never refuses the feeling for it, so its mood and words
+  survive, a replay still meets the unique index (and the device then updates), and logging closed is
+  still refused as logging closed. A feeling that already says so keeps it. Accepted edge: a
+  recording the server later refuses for its daily cap (20 voice notes, or 3 videos a day and 10 in
+  30 days) leaves a feeling marked spoken with no recording behind it, and its note's points.
+- **The coach keeps seeing it** (decided): a feeling the coach may read still says a recording went
+  with it after the client withdraws consent to voice or video notes and the recording is purged. The
+  coach knew a recording was sent when it was sent, and the flag reveals nothing of the recording.
+- **Points for a feeling or note land once it is sent; ticks count at once.** Counting feelings
+  waiting on the device as well, as ticks are, was tried and dropped (reviewer): a feeling sent but
+  still queued, or whose answer was lost, would count twice, for a cosmetic gap of a few seconds.
+- **A rest day never lowers a day.** The day's bonus is the full day's 10 or the rest day's 5,
+  whichever is more (`dayPoints`), so a client who finishes everything and then takes a rest day keeps
+  930, where they fell to 925. Nothing counts twice: a full rest day earns 10, not 15. The database
+  only counts (`progress_days`); the scoring is the app's alone (`src/shared/points.ts`), on the
+  client's screens and the coach's alike, so there is nothing to keep in step in SQL.
+- **Partly done is half lit, everywhere.** A practice partly done lit its orbit point in full and the
+  orbit's name counted it as done ("4 of 4 practices done today"). Now one shape marks it on the
+  orbit, Today's card and Week's grid: half filled (the lower half) inside an accent outline, no check
+  and no new colour, and on the orbit half its arc, the half that ends at its own point. The name
+  says it: "1 of 3 practices done today and 1 partly done" / "1 de 3 prácticas hechas hoy y 1 hecha en
+  parte", Week's the same way. Raised to done, it lights in full and blooms again
+  (`docs/design-direction.md`, The orbit).
+
 ## 2026-12-28: Client fixes after the deep test
 
 - **Time zones are compared by meaning.** Browsers spell a renamed zone differently (Chrome: Asia/Calcutta,

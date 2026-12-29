@@ -79,6 +79,16 @@ describe('weekView', () => {
     expect(view.queued).toBe(false);
   });
 
+  it('marks a practice only partly done on its ring, and counts how many were', () => {
+    const view = weekView(items, [], wed, 'en');
+    expect(view.rings[1]?.practices).toEqual([{ id: 'i-a', done: true, partial: true }]);
+    expect(view.partial).toBe(1);
+    // Raised to done while waiting on this device: lit in full.
+    const raised = weekView(items, [tick('t', 'i-a', addDays(mon, 1))], wed, 'en');
+    expect(raised.rings[1]?.practices).toEqual([{ id: 'i-a', done: true }]);
+    expect([raised.done, raised.partial]).toEqual([2, 0]);
+  });
+
   it('lays waiting writes on top, and speaks the client’s language', () => {
     const queue: QueuedWrite[] = [tick('t', 'i-a', wed), { kind: 'rest', id: 'r', day: mon }];
     const view = weekView(items, queue, wed, 'es-ES');

@@ -468,4 +468,91 @@ test.describe('Voice notes @core', () => {
       .toBe(1);
     expect(sent.feedback[0]).toMatchObject({ mood: 3 });
   });
+  test('a voice note sent from the sheet goes with the feeling picked after it, as its note', async ({
+    page,
+  }) => {
+    await standInMic(page);
+    const { sent } = await routeVoice(page);
+    await page.addInitScript(() => {
+      localStorage.setItem('grw-mic-asked', '1');
+    });
+    const sheet = await openSheet(page);
+    await sheet.getByRole('button', { name: 'Record a voice note' }).click();
+    await expect(sheet.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
+    await page.clock.runFor(3000);
+    await sheet.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(sheet.getByRole('status')).toHaveText('Voice note saved. Your coach will hear it soon.');
+    await expect.poll(() => sent.uploads.length).toBe(1);
+    // The note itself names no feeling (it can go before one is picked, or offline)...
+    expect(sent.rows[0]?.feedback_id).toBeUndefined();
+    // ...the feeling says a recording went with it, so it earns a note's points (DECISIONS 2026-12-28).
+    await sheet.getByRole('button', { name: 'Light' }).click();
+    await expect
+      .poll(async () => {
+        await page.clock.runFor(500);
+        return sent.feedback.length;
+      })
+      .toBe(1);
+    expect(sent.feedback[0]).toMatchObject({ mood: 4, note: null, spoken: true });
+  });
+
+  test('a voice note kept on the device to go up later is already the feeling’s note', async ({ page }) => {
+    await standInMic(page);
+    const { sent } = await routeVoice(page, { upload: 'offline' });
+    await page.addInitScript(() => {
+      localStorage.setItem('grw-mic-asked', '1');
+    });
+    const sheet = await openSheet(page);
+    await sheet.getByRole('button', { name: 'Record a voice note' }).click();
+    await expect(sheet.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
+    await page.clock.runFor(3000);
+    await sheet.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(sheet.getByRole('status')).toHaveText('Voice note saved. Your coach will hear it soon.');
+    await sheet.getByRole('button', { name: 'Light' }).click();
+    await expect
+      .poll(async () => {
+        await page.clock.runFor(500);
+        return sent.feedback.length;
+      })
+      .toBe(1);
+    // Nothing waited on its file (DECISIONS 2026-12-28): the database keeps the flag only with consent.
+    expect(sent.uploads).toEqual([]);
+    expect(sent.feedback[0]).toMatchObject({ mood: 4, note: null, spoken: true });
+  });
+
+  test('a mood picked during a recording stays pressed once the note has gone, until it is saved', async ({
+    page,
+  }) => {
+    await standInMic(page);
+    const { sent } = await routeVoice(page);
+    await page.addInitScript(() => {
+      localStorage.setItem('grw-mic-asked', '1');
+    });
+    const sheet = await openSheet(page);
+    await sheet.getByRole('button', { name: 'Record a voice note' }).click();
+    await expect(sheet.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
+    await page.clock.runFor(2000);
+    const steady = sheet.getByRole('button', { name: 'Steady' });
+    await steady.click();
+    await sheet.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(sheet.getByRole('status')).toHaveText('Voice note saved. Your coach will hear it soon.');
+    await expect(steady).toHaveAttribute('aria-pressed', 'true');
+    await expect(sheet.getByRole('button', { name: 'Light' })).toHaveAttribute('aria-pressed', 'false');
+    expect(sent.feedback).toEqual([]);
+  });
+
+  test('a feeling with no recording says nothing of one', async ({ page }) => {
+    await standInMic(page);
+    const { sent } = await routeVoice(page);
+    const sheet = await openSheet(page);
+    await sheet.getByRole('button', { name: 'Steady' }).click();
+    await expect
+      .poll(async () => {
+        await page.clock.runFor(500);
+        return sent.feedback.length;
+      })
+      .toBe(1);
+    expect(sent.feedback[0]).toMatchObject({ mood: 3 });
+    expect(sent.feedback[0]).not.toHaveProperty('spoken');
+  });
 });
