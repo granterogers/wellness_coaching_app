@@ -2783,3 +2783,9 @@ the smoke check's next request, so the check failed and Pages was rolled back; t
 through. Pages (behind the domain's own Cloudflare zone since 2026-12-28) can keep answering with
 the old deployment for longer than 15 s. The wait now needs eight in a row (35 s of agreement) and
 gives up after 7 minutes, not 5. The checks still run once each: nothing is retried.
+
+## 2026-12-29 · Pull requests' Chromium @core run in two halves
+
+The pull-request Chromium job (@core on two projects) took 13-14 of its 15 minutes on every branch
+and one run was cut off. It now runs in two halves, as releases already run in thirds. The time limit
+is unchanged. Free: public repositories' Actions minutes cost nothing.
