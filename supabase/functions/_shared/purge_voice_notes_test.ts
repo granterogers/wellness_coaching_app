@@ -205,3 +205,23 @@ Deno.test('an orphan named in any other bucket is never touched', async () => {
   assertEquals(await purge(f.deps), { removed: 0, orphans: 1, more: false });
   assertEquals(f.calls, [`list ${BATCH}`, `orphans ${BATCH}`, 'video-notes 1']);
 });
+
+Deno.test(
+  'a profile photo no profile names goes from the profile-photos bucket, with the notes',
+  async () => {
+    const f = fakes(0, {
+      orphans: [orphan('voice-notes', 1), orphan('profile-photos', 2), orphan('profile-photos', 3)],
+    });
+    assertEquals(await purge(f.deps), { removed: 0, orphans: 3, more: false });
+    assertEquals(f.calls, [`list ${BATCH}`, `orphans ${BATCH}`, 'voice-notes 1', 'profile-photos 2']);
+  },
+);
+
+Deno.test('due notes are removed from the note buckets only, never from profile photos', async () => {
+  const f = fakes(1);
+  await purge(f.deps);
+  assertEquals(
+    f.calls.filter((c) => c.startsWith('profile-photos')),
+    [],
+  );
+});

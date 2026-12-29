@@ -46,6 +46,8 @@ export interface RosterEntry {
   lastActive: LastActive | null;
   /** The last 14 days, oldest first; empty when the coach can't read the data. */
   spark: SparkDay[];
+  /** Their profile photo's path, or null for their initial. */
+  photoPath: string | null;
 }
 
 export type RosterRow = SummaryRow;
@@ -93,6 +95,7 @@ function entry(row: RosterRow, now: Date): RosterEntry {
     flags: attentionFlags(summary, now),
     programme: programmeState(summary),
     lastActive: lastActive(summary),
+    photoPath: row.avatar_path ?? null,
     spark: summary.days.slice(-SPARK_DAYS).map((d) => ({
       day: d.day,
       due: d.due,

@@ -15,6 +15,11 @@ export interface MeData {
   remindersEnabled: boolean;
   theme: Theme;
   consents: Consent[];
+  /**
+   * Their profile photo's path in the profile-photos bucket, or null for their initial (missing in a
+   * copy kept on the device by an app from before photos).
+   */
+  photoPath?: string | null;
 }
 
 class LoadFailed extends Error {
@@ -29,9 +34,15 @@ async function loadMe(userId: string): Promise<MeData> {
   const [profile, settings, consents] = await Promise.all([
     sb
       .from('profiles')
-      .select('full_name, locale, timezone, reminder_time')
+      .select('full_name, locale, timezone, reminder_time, avatar_path')
       .eq('id', userId)
-      .maybeSingle<{ full_name: string; locale: Locale; timezone: string; reminder_time: string | null }>(),
+      .maybeSingle<{
+        full_name: string;
+        locale: Locale;
+        timezone: string;
+        reminder_time: string | null;
+        avatar_path?: string | null;
+      }>(),
     sb
       .from('client_settings')
       .select('reminders_enabled, theme')
@@ -54,6 +65,7 @@ async function loadMe(userId: string): Promise<MeData> {
     remindersEnabled: settings.data?.reminders_enabled ?? true,
     theme: settings.data?.theme ?? 'system',
     consents: consents.data,
+    photoPath: profile.data.avatar_path ?? null,
   };
 }
 

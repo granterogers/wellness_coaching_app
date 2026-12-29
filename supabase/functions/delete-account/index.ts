@@ -4,7 +4,7 @@
 // manage their own folder). The service-role key is used for one call only: deleting the auth
 // user, once Postgres has named the caller as a client. Plain fetch: nothing to download at cold
 // start. See ../_shared/delete_account.ts for the order of steps.
-import { type Account, handleDeleteAccount, type NoteBucket } from '../_shared/delete_account.ts';
+import { type Account, handleDeleteAccount, type PersonBucket } from '../_shared/delete_account.ts';
 import { corsOrigin, json } from '../_shared/invite.ts';
 import { counted, makeUsageCounter } from '../_shared/usage.ts';
 
@@ -43,7 +43,7 @@ function asCaller(authorization: string) {
       : null;
   }
 
-  async function listFiles(id: string, bucket: NoteBucket): Promise<string[]> {
+  async function listFiles(id: string, bucket: PersonBucket): Promise<string[]> {
     const res = await fetch(`${SUPABASE_URL}/storage/v1/object/list/${bucket}`, {
       method: 'POST',
       headers,
@@ -58,7 +58,7 @@ function asCaller(authorization: string) {
       .map((o) => `${id}/${o.name as string}${o.id ? '' : '/'}`);
   }
 
-  async function removeFiles(paths: string[], bucket: NoteBucket): Promise<void> {
+  async function removeFiles(paths: string[], bucket: PersonBucket): Promise<void> {
     const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${bucket}`, {
       method: 'DELETE',
       headers,

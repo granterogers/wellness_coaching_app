@@ -15,9 +15,13 @@ describe('the Pages headers', () => {
     const csp = contentSecurityPolicy({ supabaseUrl: `${PROD}/` });
     expect(csp).toContain(`connect-src 'self' ${PROD} wss://abcdefghijklmnop.supabase.co;`);
     expect(csp).toContain(`media-src 'self' blob: ${PROD};`);
-    expect(csp).toContain("img-src 'self' data:;");
-    // blob: only for media (a practice's recording kept on the device, DECISIONS 2026-12-26).
-    expect(csp.split('; ').filter((d) => d.includes('blob:'))).toEqual([`media-src 'self' blob: ${PROD}`]);
+    expect(csp).toContain("img-src 'self' data: blob:;");
+    // blob: only for media (a practice's recording kept on the device, DECISIONS 2026-12-26) and
+    // images (a profile photo fetched with the reader's session, DECISIONS 2026-12-29).
+    expect(csp.split('; ').filter((d) => d.includes('blob:'))).toEqual([
+      "img-src 'self' data: blob:",
+      `media-src 'self' blob: ${PROD}`,
+    ]);
     expect(csp).not.toContain('*');
     expect(csp).toContain('upgrade-insecure-requests');
   });

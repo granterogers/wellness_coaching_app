@@ -414,8 +414,11 @@ select policies_are('storage', 'objects', array['voice_notes_objects_insert_self
   -- practice recordings (059): the coach's own folder; clients play through practice-audio-url
   'practice_audio_objects_insert_coach', 'practice_audio_objects_select_coach', 'practice_audio_objects_delete_coach',
   -- video notes (060): the client's own folder in video-notes; the coach watches through voice-note-url
-  'video_notes_objects_insert_self', 'video_notes_objects_select_self', 'video_notes_objects_delete_self'],
-  'storage has only the voice-note, practice-recording and video-note policies (no update; files are played through signed URLs)');
+  'video_notes_objects_insert_self', 'video_notes_objects_select_self', 'video_notes_objects_delete_self',
+  -- profile photos (063): the person's own folder; their coach reads the current photo
+  'profile_photos_objects_insert_self', 'profile_photos_objects_select_self', 'profile_photos_objects_delete_self',
+  'profile_photos_objects_select_coach'],
+  'storage has only the voice-note, practice-recording, video-note and profile-photo policies (no update; notes are played through signed URLs)');
 select results_eq($$ select public, file_size_limit, allowed_mime_types, versioning_status::text from storage.buckets
   where id = 'voice-notes' $$,
   $$ values (false, 2097152::bigint, array['audio/mp4', 'audio/webm'], 'DISABLED') $$,

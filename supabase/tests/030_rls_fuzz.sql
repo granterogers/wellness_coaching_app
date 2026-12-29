@@ -4,7 +4,7 @@
 -- seeded coach at AAL1 and AAL2, a second coach (who had Ana before and withdrew an invite to Sam),
 -- a coach with no clients, and an anonymous caller. Relations: every table and view the API roles
 -- can touch, and the storage buckets (both lists are checked against the database, so a new one
--- can't be missed): clients' voice notes, and the coaches' practice recordings. What may be seen or written comes from an oracle written here from the rules
+-- can't be missed): clients' voice notes, the coaches' practice recordings, and people's profile photos. What may be seen or written comes from an oracle written here from the rules
 -- in docs/ARCHITECTURE.md, independently of the policies.
 --
 --   1. Reads, exhaustively: each actor reads every relation; nothing forbidden comes back.
@@ -21,7 +21,7 @@
 -- refusal is the database saying no, not a broken query. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(35);
+select plan(36);
 
 select setseed(0.20261216);
 -- Storage blocks deletes from SQL unless the Storage API's flag is set: set it, so storage deletes
@@ -250,6 +250,18 @@ select 'practice-audio', pr.audio_path, pr.coach_id::text from public.practices 
 union all
 select 'practice-audio', c.id || '/' || gen_random_uuid() || '.m4a', c.id::text
   from public.profiles c where c.role = 'coach';
+-- Profile photos (DECISIONS 2026-12-29): every client but B0 has one, and Ana a file left from an
+-- earlier photo, which only she reads. A coach reads the current photo of anyone whose link they
+-- accepted (active, paused, ended), never an invite's nor a withdrawn invite's (C2's Sam, C0's W0),
+-- and never another coach's client's.
+insert into storage.objects (bucket_id, name, owner_id)
+select 'profile-photos', p.id || '/' || gen_random_uuid() || '.jpg', p.id::text
+  from public.profiles p where p.role = 'client' and p.id <> '00000000-0000-4000-8000-0000000030b0';
+update public.profiles p set avatar_path = o.name from storage.objects o
+ where o.bucket_id = 'profile-photos' and app.photo_owner(o.name) = p.id;
+insert into storage.objects (bucket_id, name, owner_id) values
+  ('profile-photos', '11111111-1111-4111-8111-000000000101/' || gen_random_uuid() || '.jpg',
+   '11111111-1111-4111-8111-000000000101');
 -- Lucía's coaching is paused.
 update public.coach_clients set status = 'paused'
  where coach_id = '11111111-1111-4111-8111-000000000001' and client_id = '11111111-1111-4111-8111-000000000102';
@@ -362,6 +374,14 @@ begin
   if f.rel = 'storage.objects' and f.row_data ->> 'bucket_id' = 'practice-audio' then
     return a.kind = 'coach' and a.aal = 'aal2' and f.owner = a.id;
   end if;
+  -- A profile photo: its owner's own files; and a coach (AAL2) whose link the person accepted
+  -- (active, paused or ended: not an invite) reads their current photo, no other file. Not health
+  -- data: consent doesn't hide it.
+  if f.rel = 'storage.objects' and f.row_data ->> 'bucket_id' = 'profile-photos' then
+    if a.kind in ('client', 'ghost') then return f.owner = a.id; end if;
+    return a.aal = 'aal2' and pg_temp.link(a.id, f.owner) in ('active', 'paused', 'ended')
+       and exists (select 1 from public.profiles p where p.id = f.owner and p.avatar_path = f.row_data ->> 'name');
+  end if;
   if a.kind in ('client', 'ghost') then
     if f.rel = 'public.practices' then
       -- Only practices in their own published programmes, from coaches they have or had.
@@ -454,6 +474,12 @@ create function pg_temp.may_write(a fuzz_actor, f fuzz_row, op text) returns boo
         not (f.row_data ->> 'kind' = 'health_data' and (f.row_data ->> 'granted')::boolean) or pg_temp.linked(a.id)
       when f.rel in ('public.completions', 'public.feedback', 'public.reflections', 'public.rest_days',
                      'public.screenings') then pg_temp.linked(a.id) and pg_temp.agreed(a.id, 'health_data')
+      -- Their own photo files: added while coaching is open, removed any time (the current one
+      -- too: delete-account does, with their session), never rewritten.
+      when f.rel = 'storage.objects' and f.row_data ->> 'bucket_id' = 'profile-photos' then case op
+        when 'insert' then pg_temp.linked(a.id)
+        when 'delete' then true
+        else false end
       when f.rel in ('public.voice_notes', 'storage.objects') then
         op = 'delete' or (pg_temp.linked(a.id) and pg_temp.agreed(a.id, 'health_data')
                           and pg_temp.agreed(a.id, coalesce(pg_temp.note_consent(f), 'voice_notes')))
@@ -787,6 +813,13 @@ returns table (kind text, rel text, owner uuid, coach uuid, row_data jsonb, cros
     ('video note', 'public.voice_notes', t, null,
      jsonb_build_object('client_id', t, 'storage_path', t || '/' || gen_random_uuid() || '.mp4', 'duration_sec', 8,
        'mime_type', 'video/mp4', 'client_generated_id', gen_random_uuid()), false),
+    ('photo', 'storage.objects', t, null,
+     jsonb_build_object('bucket_id', 'profile-photos', 'name', t || '/' || gen_random_uuid() || '.jpg'), false),
+    -- Every actor's own folder too: a coach (who reads clients' photos) or a token whose account is
+    -- gone keeps no file there.
+    ('photo in their own folder', 'storage.objects', a.id, null,
+     case when a.id is not null then
+       jsonb_build_object('bucket_id', 'profile-photos', 'name', a.id || '/' || gen_random_uuid() || '.jpg') end, false),
     ('health consent', 'public.consents', t, null,
      jsonb_build_object('user_id', t, 'kind', 'health_data', 'granted', true, 'policy_version', '2026-12'), false),
     ('programme', 'public.programmes', t, a.id,
@@ -1199,7 +1232,7 @@ select set_eq(
                      where has_table_privilege(r.role, c.oid, p.priv)) $$,
   $$ select rel from fuzz_rel where rel like 'public.%' $$,
   'every public relation the API roles can touch is fuzzed');
-select set_eq($$ select id from storage.buckets $$, array['practice-audio', 'voice-notes', 'video-notes'],
+select set_eq($$ select id from storage.buckets $$, array['practice-audio', 'voice-notes', 'video-notes', 'profile-photos'],
   'every storage bucket is fuzzed (a file''s owner is the first folder of its name)');
 
 select ok(
@@ -1207,6 +1240,12 @@ select ok(
     where s.rel = 'storage.objects' and f.row_data ->> 'bucket_id' = 'practice-audio'
       and s.kind = 'coach' and s.allowed) >= 2,
   'controls: coaches read their own practice recordings through the same queries');
+select ok(
+  (select count(distinct s.actor) filter (where s.kind = 'coach') >= 2
+      and count(distinct s.actor) filter (where s.kind = 'client') >= 3
+     from fuzz_seen s join fuzz_row f on f.rel = s.rel and f.key = s.key
+    where s.rel = 'storage.objects' and f.row_data ->> 'bucket_id' = 'profile-photos' and s.allowed),
+  'controls: coaches read their clients'' photos, and clients their own, through the same queries');
 
 select ok((select count(*) from fuzz_result) >=
           3 * (select count(*) from fuzz_actor) * (select count(*) from fuzz_rel where writable) * 3 * 9 / 10,
@@ -1351,6 +1390,7 @@ select set_eq(
         'create_my_calendar_feed', 'revoke_my_calendar_feed', 'my_calendar_feed', -- the caller's own feed: 047
         'coach_email_settings', 'set_coach_email_settings',
         'request_coach_email_code', 'confirm_coach_email', 'coach_test_email', -- the calling coach's own: 062
+        'set_my_photo', -- the caller's own photo, a file in their own folder: 063
         'usage_summary'], -- project-wide figures, sizes in whole MiB, accepted with one coach: 039, DECISIONS
   'every RPC the API roles can call is fuzzed here or acts only on the caller');
 

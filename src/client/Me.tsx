@@ -14,6 +14,7 @@ import { EmptyState, ErrorState, Skeleton } from '@/ui/States';
 import { saveMe, setConsent, useMe, type MeData, type SaveResult } from './me/data';
 import { deleteMyAccount, leaveDeleted, type DeleteResult } from './me/deleteAccount';
 import { downloadMyData, type ExportResult } from './me/export';
+import { MeProfile } from './me/MeProfile';
 import { QuietBoundary } from '@/ui/QuietBoundary';
 import { useOffline, waitingForConnection } from './useOffline';
 import { calendarFeedLoaded, LoadedCalendarFeed, loadCalendarFeed } from './calendar/load';
@@ -138,6 +139,8 @@ function MeLoaded({ data, calendar }: { data: MeData; calendar: boolean }) {
 
   return (
     <>
+      <MeProfile name={data.fullName} photoPath={data.photoPath ?? null} />
+
       <section className="me-section" aria-labelledby={`${zoneId}-settings`}>
         <h2 id={`${zoneId}-settings`} className="me-section-title">
           {t('me.settings')}
