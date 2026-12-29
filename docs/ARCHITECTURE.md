@@ -23,7 +23,11 @@ src/
 - Routing: React Router. `/` → `/today`. Coach and styleguide are lazy chunks; the bundle
   check fails if any `src/coach/**` chunk is in the initial graph, and an e2e test asserts no
   coach chunk is requested on `/today`.
-- Service worker: precache shell, SPA navigation fallback (deny `/functions/`), cache-first
+- Sign-in arrives drawn (DECISIONS 2026-12-29): the build renders the app's first render at `/join`
+  into `dist/join.html` (`scripts/prerender.ts`), shown before any script where the inline
+  saved-theme script finds it right for the device, then adopted in place (`hydrateRoot`,
+  `src/app/drawn.ts`). Every other path, and every other device, gets the empty shell.
+- Service worker: precache shell (not join.html), SPA navigation fallback (deny `/functions/`), cache-first
   fonts/images, never caches Supabase API responses. `registerType: 'prompt'` + update toast.
 
 ## Back end (Supabase Free, London)

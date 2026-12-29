@@ -870,6 +870,14 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       and summary, and a summary's unheard notes are counted again by their consents when sent.
       Migration `20270125000000_coach_email_followups.sql`; pgTAP 062 now 150.
 
+- [x] Sign-in arrives drawn (2026-12-29; DECISIONS 2026-12-29), branch `claude/join-lcp`: `/join`
+      is served as `join.html`, the app's first render there drawn at build (`scripts/prerender.ts`,
+      `src/app/prerender.tsx`) and adopted in place by React (`src/app/drawn.ts`), shown before any
+      script where the saved-theme script finds it right for the device (English, not iOS, signed
+      out). Lighthouse /join 0.86–0.90 → 0.96–1.00 locally, LCP 3.6 s → 0.9 s; initial JS 164.4 →
+      165.1 KB. Unit `drawn.test.ts`, `theme-boot.test.ts`, `prerender.test.tsx`,
+      `scripts/prerender.test.ts`, smoke `/join`; e2e `join-drawn.spec.ts`.
+
 ## CI notes
 
 - Mark a PR ready **before** pushing to it, not straight after: two runs started in the same second,

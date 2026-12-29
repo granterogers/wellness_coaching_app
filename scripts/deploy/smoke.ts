@@ -3,7 +3,8 @@
  * one's credentials but the public (anon) key:
  *
  * - the app: the deployed shell is the one just built, under the policy naming this environment's
- *   Supabase project, with the caching rules (scripts/headers.ts);
+ *   Supabase project, with the caching rules (scripts/headers.ts), and /join is sign-in drawn ahead
+ *   (join.html, scripts/prerender.ts);
  * - Auth: invite-only, email codes on, phone and anonymous sign-in off;
  * - the API: the anon key reads no client's rows;
  * - every function is deployed and refuses a stranger (scripts/deploy/functions.ts), and the browser
@@ -27,6 +28,8 @@ export interface SmokeOptions {
   /** The built shell (dist/index.html) and one hashed asset's path, to compare with what's served. */
   shell: string;
   asset: string;
+  /** Sign-in drawn ahead (dist/join.html, DECISIONS 2026-12-29), when built: Pages must serve it at /join. */
+  drawn?: string;
   /** Whether the Calendly secrets are set (without them, the two Calendly functions answer 503). */
   calendly: boolean;
   fetch?: typeof fetch;
@@ -78,6 +81,17 @@ export async function smoke(o: SmokeOptions): Promise<Check[]> {
     );
     check('app: framing refused', res.headers.get('x-frame-options') === 'DENY');
   });
+  const drawn = o.drawn;
+  if (drawn !== undefined) {
+    await attempt('app: sign-in arrives drawn', async () => {
+      const res = await get(`${app}/join`, SHELL_REQUEST);
+      check(
+        'app: /join serves sign-in drawn ahead (join.html)',
+        res.status === 200 && (await res.text()) === drawn,
+        `HTTP ${String(res.status)}`,
+      );
+    });
+  }
   await attempt('app: caching', async () => {
     const sw = await get(`${app}/sw.js`);
     check('app: /sw.js revalidated on every load', /no-cache/.test(sw.headers.get('cache-control') ?? ''));
@@ -210,6 +224,7 @@ if (import.meta.url === `file://${process.argv[1] ?? ''}`) {
   };
   const dist = process.env['DIST'] ?? 'dist';
   const shell = readFileSync(join(dist, 'index.html'), 'utf8');
+  const drawn = readFileSync(join(dist, 'join.html'), 'utf8');
   // The only wait: for Pages to serve the new deployment, eight times in a row 5 s apart once it
   // shows (three in a row then the old shell on the next request: 1.3.1's production deploy,
   // DECISIONS 2026-12-29). The checks themselves run once.
@@ -227,6 +242,7 @@ if (import.meta.url === `file://${process.argv[1] ?? ''}`) {
     supabaseUrl: need('SUPABASE_URL'),
     anonKey: need('SUPABASE_ANON_KEY'),
     shell,
+    drawn,
     asset: anAsset(dist),
     calendly: process.env['CALENDLY'] === 'true',
   });

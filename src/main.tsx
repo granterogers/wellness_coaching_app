@@ -1,17 +1,17 @@
-import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
+import { startTransition } from 'react';
+import { createRoot, hydrateRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router';
-import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { readyWithin } from './i18n';
 import './styles/app.css';
-import { router } from '@/app/routes';
+import { router } from '@/app/router';
 import { registerServiceWorker } from '@/app/sw-register';
 import { fullLoadWhenStale } from '@/app/update';
-import { UpdatePrompt } from '@/app/UpdatePrompt';
+import { AppTree } from '@/app/AppTree';
+import { arrival, discard, DRAWN_ATTR, replayTyping, routerReady } from '@/app/drawn';
 import { activateMembership, hasLocalSession } from '@/adapters/auth';
 import { onSynced, startReplaying } from '@/adapters/queue';
 import { sendWrite } from '@/adapters/sync';
-import { persistOptions, queryClient } from '@/app/queryClient';
+import { queryClient } from '@/app/queryClient';
 import { restorePreferences } from '@/app/preferences';
 import { installPress } from '@/ui/press';
 import { appReady, expectQuote, localDay, OPENED_KEY, QUOTE_DAY_KEY, quoteDue } from '@/app/launch';
@@ -31,8 +31,13 @@ function due(): boolean {
   try {
     const reopened = sessionStorage.getItem(OPENED_KEY) !== null;
     sessionStorage.setItem(OPENED_KEY, '1');
+    // Only the installed app shows it, so a browser tab never asks for the date: the first date in
+    // Swedish form costs the main thread ~10 ms on a laptop (its locale data), before the first
+    // screen.
+    const standalone = isStandalone();
+    if (!standalone) return false;
     return quoteDue({
-      standalone: isStandalone(),
+      standalone,
       onboarded: onboardedHere(),
       path: location.pathname,
       reopened,
@@ -56,16 +61,41 @@ if (due()) {
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root');
 
+// Sign-in may arrive drawn (src/app/drawn.ts, DECISIONS 2026-12-29): adopted in place where the
+// saved-theme script found it right for this device, otherwise emptied and drawn as any other page.
+const arrived = arrival(root);
+if (arrived === 'discard') discard(root);
+
 // After the first language is ready: at once in English, after its small chunk in Spanish (the
 // launch screen covers the wait). If that chunk can't load, English renders instead.
 const render = () => {
+  if (arrived === 'adopt') {
+    // Once sign-in's code is in (the router's fallback isn't the page drawn), the app takes the page
+    // over as it stands: nothing is redrawn, and nothing that has started moving starts again. As a
+    // transition, in short slices: the page is already there to read and type into, so taking it
+    // over never holds the main thread for long.
+    void routerReady(router).then(() => {
+      startTransition(() => {
+        hydrateRoot(
+          root,
+          <AppTree
+            onReady={() => {
+              replayTyping(root);
+              root.removeAttribute(DRAWN_ATTR);
+              appReady();
+            }}
+          >
+            <RouterProvider router={router} />
+          </AppTree>,
+        );
+      });
+    });
+    return;
+  }
   createRoot(root).render(
-    <StrictMode>
-      <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
-        <RouterProvider router={router} />
-        <UpdatePrompt />
-      </PersistQueryClientProvider>
-    </StrictMode>,
+    <AppTree>
+      <RouterProvider router={router} />
+    </AppTree>,
   );
 };
 // A stalled Spanish chunk mustn't hold the screen past the launch: after 3 s, render in English and

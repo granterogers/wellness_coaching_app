@@ -296,4 +296,35 @@ describe('the deploy smoke test', () => {
     const never: typeof fetch = () => Promise.resolve(new Response('old'));
     expect(await waitForShell({ appUrl: APP, shell: SHELL, fetch: never }, 20, 5, 0)).toBe(false);
   });
+
+  describe('sign-in drawn ahead (join.html)', () => {
+    const DRAWN = '<!doctype html><html lang="en" data-prerender><div id="root" data-prerendered>';
+    /** The healthy world, with Pages answering /join as given. */
+    const serving = (body: string, status = 200): typeof fetch => {
+      const rest = fakeFetch(healthy());
+      return (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : input.toString());
+        if (url.origin === APP && url.pathname === '/join') {
+          return Promise.resolve(new Response(body, { status }));
+        }
+        return rest(input, init);
+      };
+    };
+
+    it('passes when Pages serves the page just built at /join', async () => {
+      const checks = await run(healthy(), { drawn: DRAWN, fetch: serving(DRAWN) });
+      expect(checks.filter((c) => !c.ok)).toEqual([]);
+      expect(checks.map((c) => c.name)).toContain('app: /join serves sign-in drawn ahead (join.html)');
+    });
+
+    it('fails when /join is the bare shell (Pages fell back to index.html) or missing', async () => {
+      expect(await failed(healthy(), { drawn: DRAWN, fetch: serving(SHELL) })).toEqual([
+        'app: /join serves sign-in drawn ahead (join.html)',
+      ]);
+      const missing = await run(healthy(), { drawn: DRAWN, fetch: serving('', 404) });
+      expect(missing.filter((c) => !c.ok)).toEqual([
+        { name: 'app: /join serves sign-in drawn ahead (join.html)', ok: false, detail: 'HTTP 404' },
+      ]);
+    });
+  });
 });

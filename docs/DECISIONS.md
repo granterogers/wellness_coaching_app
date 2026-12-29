@@ -2783,3 +2783,58 @@ the smoke check's next request, so the check failed and Pages was rolled back; t
 through. Pages (behind the domain's own Cloudflare zone since 2026-12-28) can keep answering with
 the old deployment for longer than 15 s. The wait now needs eight in a row (35 s of agreement) and
 gives up after 7 minutes, not 5. The checks still run once each: nothing is retried.
+
+## 2026-12-29: Sign-in arrives drawn
+
+CI's Lighthouse scored `/join` 0.87–0.91 against the 0.90 gate, so every small addition to the first
+download risked a red run.
+
+- **What held it back.** The largest paint was the email field's hint ("We’ll email you a 6-digit
+  code."), text with no load of its own, which existed only once the whole app had arrived and
+  React had drawn the page: the entry script (532 KB, 164 KB compressed), the styles, the sign-in
+  chunks, and the fonts preloaded with them. Lighthouse's simulation counts every request that
+  finished before that paint, so the score measured the size of the app, not the page: LCP 3.6 s on
+  a first paint at 0.9 s. Trimming the script couldn't close that gap; drawing the page without it
+  could. With the scripts blocked, the same page scored 1.0.
+- **join.html.** After the build, `scripts/prerender.ts` renders the app's own first render at
+  `/join` (`src/app/prerender.tsx`: the same routes and providers, `renderToString`, nothing of the
+  app's state in it) into the built shell, and writes `dist/join.html`. Pages and `vite preview`
+  serve it at `/join`; every other path keeps `index.html`. When the app's script arrives, React
+  adopts the page in place (`hydrateRoot`, after the router has loaded the sign-in chunk, in a
+  transition so the work is spread out): the same elements, so nothing is redrawn and the sign-in
+  hero's entrance runs once. A typed address, or an Enter pressed, before then is kept: the inline
+  script holds the submit, and the app is handed what was typed once it takes over
+  (`src/app/drawn.ts`).
+- **Only where it is the page the app would draw.** The drawing is the English email step. The
+  saved-theme script (inline, by its hash) decides before the first paint whether to show it: not
+  on an iPhone or iPad (the install guide comes first), not in Spanish (by the link, Me or the
+  device), not when someone is signed in, and not with a deleted-account or signed-out-elsewhere
+  note to show. There, it stays hidden under the launch screen and the app draws its own page as
+  before. Its rules mirror the app's, and a unit test holds them together (`theme-boot.test.ts`,
+  property-tested against `pickLocale`, `isIOS` and `emailFromHash`); an invite's address is put in
+  the field as the page is read. Another test renders and adopts the page and fails on any mismatch
+  (`prerender.test.tsx`); e2e `join-drawn.spec.ts` covers it on the three projects.
+- **Launch screen.** Where the drawing shows, the launch screen doesn't: the sign-in hero is the
+  first frame, as the launch screen already handed over to it at once.
+- **Service worker.** join.html is left out of the precache (`globIgnores`), so a controlled page
+  still gets the app shell from the navigation route (Workbox would otherwise serve it for
+  `/join`, drawn for whichever device built it). An installed app opens on its own shell as before.
+- **Deploy.** The smoke test checks that `/join` serves the join.html just built.
+- **Startup.** A profile of the first load found 10 ms spent formatting today's date for the fact
+  of the day's check in a browser tab, where no fact is ever shown; the check now stops at the tab
+  first. The launch screen's hand-over looks for the hero before reading the logo's style.
+
+Measured locally (Lighthouse 13.8, CI's settings, on a shared machine with 4 cores under load, so
+absolute numbers vary), base main then this change, same runs interleaved:
+
+| Page        | Before (perf, LCP)                          | After (perf, LCP)                                     |
+| ----------- | ------------------------------------------- | ----------------------------------------------------- |
+| /join       | 0.84 / 3.76 s, 0.89 / 3.61 s, 0.90 / 3.53 s | 0.98 / 0.91 s, 1.00 / 0.91 s, 0.99 / 0.91 s           |
+| /join (5)   | 0.86–0.89, LCP 3.63 s (earlier, quiet)      | 1.00, 0.96, 0.98, 0.97, 0.83 (TBT 670 ms: load spike) |
+| /styleguide | 0.74, 0.65, 0.67, 0.89                      | 0.70, 0.72, 0.66, 0.90 (no change: same code path)    |
+
+LCP is now the first paint on every run; what varies is total blocking time, from the app's script
+being evaluated. A throttled browser (4× CPU, 1.6 Mbps, 150 ms) showed sign-in's heading at 0.86 s
+instead of 2.65 s, and a signed-in client's Today no slower (its heading at 4.43 s against 4.49 s,
+seven runs each). Initial client JS: 164.4 → 165.1 KB compressed (the shared provider tree and the
+adoption code).
