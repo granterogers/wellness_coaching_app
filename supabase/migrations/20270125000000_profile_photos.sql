@@ -66,7 +66,7 @@ as $$
                     and app.coach_link_status(p.id) in ('invited', 'active', 'paused', 'ended'))
 $$;
 comment on function app.coach_sees_photo(text) is
-  'policy helper: the calling coach (AAL2) has this person (not a withdrawn invite) and this is their current photo';
+  'rpc: policy helper (the calling coach, at AAL2, has this person, not as a withdrawn invite, and this is their current photo)';
 revoke all on function app.coach_sees_photo(text) from public;
 grant execute on function app.coach_sees_photo(text) to authenticated;
 

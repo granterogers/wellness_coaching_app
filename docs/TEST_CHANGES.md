@@ -685,6 +685,8 @@ false })` gives a client who hasn't been through it. No test or assertion change
   (the old check), and the path that was accepted (`a1/me.jpg`) is now refused too, with 42501: the
   app's own name for a photo is `{user id}/{uuid}.jpg`, and the stricter check is tested in `062`.
   Same three cases, none removed.
+- `supabase/tests/019_logging.sql`: the exact list of `storage.objects` policies names the four
+  profile-photo policies, and its description says so. Still exact; nothing removed.
 - `supabase/tests/030_rls_fuzz.sql`: the plan grows by one (a control that photos were seen); the
   bucket list and the RPC list name `profile-photos` and `set_my_photo`. Additions only.
 - `scripts/headers.test.ts`: the CSP's `img-src` now allows `blob:` (a photo is shown from an object
