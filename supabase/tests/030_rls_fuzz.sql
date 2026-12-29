@@ -251,8 +251,9 @@ union all
 select 'practice-audio', c.id || '/' || gen_random_uuid() || '.m4a', c.id::text
   from public.profiles c where c.role = 'coach';
 -- Profile photos (DECISIONS 2026-12-29): every client but B0 has one, and Ana a file left from an
--- earlier photo, which only she reads. A coach reads the current photo of anyone they have, never a
--- withdrawn invite's (C2's Sam, C0's W0), and never another coach's client's.
+-- earlier photo, which only she reads. A coach reads the current photo of anyone whose link they
+-- accepted (active, paused, ended), never an invite's nor a withdrawn invite's (C2's Sam, C0's W0),
+-- and never another coach's client's.
 insert into storage.objects (bucket_id, name, owner_id)
 select 'profile-photos', p.id || '/' || gen_random_uuid() || '.jpg', p.id::text
   from public.profiles p where p.role = 'client' and p.id <> '00000000-0000-4000-8000-0000000030b0';
@@ -373,11 +374,12 @@ begin
   if f.rel = 'storage.objects' and f.row_data ->> 'bucket_id' = 'practice-audio' then
     return a.kind = 'coach' and a.aal = 'aal2' and f.owner = a.id;
   end if;
-  -- A profile photo: its owner's own files; and a coach (AAL2) who has the person (not a withdrawn
-  -- invite) reads their current photo, no other file. Not health data: consent doesn't hide it.
+  -- A profile photo: its owner's own files; and a coach (AAL2) whose link the person accepted
+  -- (active, paused or ended: not an invite) reads their current photo, no other file. Not health
+  -- data: consent doesn't hide it.
   if f.rel = 'storage.objects' and f.row_data ->> 'bucket_id' = 'profile-photos' then
     if a.kind in ('client', 'ghost') then return f.owner = a.id; end if;
-    return a.aal = 'aal2' and pg_temp.link(a.id, f.owner) in ('invited', 'active', 'paused', 'ended')
+    return a.aal = 'aal2' and pg_temp.link(a.id, f.owner) in ('active', 'paused', 'ended')
        and exists (select 1 from public.profiles p where p.id = f.owner and p.avatar_path = f.row_data ->> 'name');
   end if;
   if a.kind in ('client', 'ghost') then
@@ -472,8 +474,13 @@ create function pg_temp.may_write(a fuzz_actor, f fuzz_row, op text) returns boo
         not (f.row_data ->> 'kind' = 'health_data' and (f.row_data ->> 'granted')::boolean) or pg_temp.linked(a.id)
       when f.rel in ('public.completions', 'public.feedback', 'public.reflections', 'public.rest_days',
                      'public.screenings') then pg_temp.linked(a.id) and pg_temp.agreed(a.id, 'health_data')
-      -- Their own photo files: added and removed any time, never rewritten.
-      when f.rel = 'storage.objects' and f.row_data ->> 'bucket_id' = 'profile-photos' then op <> 'update'
+      -- Their own photo files: added while coaching is open, removed any time but the one that is
+      -- their photo (set_my_photo clears it first), never rewritten.
+      when f.rel = 'storage.objects' and f.row_data ->> 'bucket_id' = 'profile-photos' then case op
+        when 'insert' then pg_temp.linked(a.id)
+        when 'delete' then not exists (select 1 from public.profiles p
+                                        where p.id = a.id and p.avatar_path = f.row_data ->> 'name')
+        else false end
       when f.rel in ('public.voice_notes', 'storage.objects') then
         op = 'delete' or (pg_temp.linked(a.id) and pg_temp.agreed(a.id, 'health_data')
                           and pg_temp.agreed(a.id, coalesce(pg_temp.note_consent(f), 'voice_notes')))
@@ -809,6 +816,11 @@ returns table (kind text, rel text, owner uuid, coach uuid, row_data jsonb, cros
        'mime_type', 'video/mp4', 'client_generated_id', gen_random_uuid()), false),
     ('photo', 'storage.objects', t, null,
      jsonb_build_object('bucket_id', 'profile-photos', 'name', t || '/' || gen_random_uuid() || '.jpg'), false),
+    -- Every actor's own folder too: a coach (who reads clients' photos) or a token whose account is
+    -- gone keeps no file there.
+    ('photo in their own folder', 'storage.objects', a.id, null,
+     case when a.id is not null then
+       jsonb_build_object('bucket_id', 'profile-photos', 'name', a.id || '/' || gen_random_uuid() || '.jpg') end, false),
     ('health consent', 'public.consents', t, null,
      jsonb_build_object('user_id', t, 'kind', 'health_data', 'granted', true, 'policy_version', '2026-12'), false),
     ('programme', 'public.programmes', t, a.id,
@@ -1377,7 +1389,7 @@ select set_eq(
         'set_booking_link', 'coach_booking_link', 'calendly_unmatched_bookings', -- the calling coach's own: 044
         'my_booking_link', -- the caller's own coach's link, while coaching is open: 044
         'create_my_calendar_feed', 'revoke_my_calendar_feed', 'my_calendar_feed', -- the caller's own feed: 047
-        'set_my_photo', -- the caller's own photo, a file in their own folder: 062
+        'set_my_photo', -- the caller's own photo, a file in their own folder: 063
         'usage_summary'], -- project-wide figures, sizes in whole MiB, accepted with one coach: 039, DECISIONS
   'every RPC the API roles can call is fuzzed here or acts only on the caller');
 

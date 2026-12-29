@@ -5,11 +5,14 @@
 --             on the device (centred square, no EXIF, so no location), at most 512 KiB
 --   current   profiles.avatar_path (the column the schema kept for it), written only by
 --             set_my_photo, which checks the file is in the caller's own folder and has landed
---   who sees  the person themselves (their own folder), and a coach at AAL2 who has the person
---             (invited, active, paused or ended; the profile's own rule, but never a withdrawn
---             invite's coach, and nothing once the link is deleted), and only the current photo.
---             Not health data: consent doesn't hide it. Files are read with the reader's own
---             session (Storage's authenticated download), so no link to a photo is ever made.
+--   who adds  a client while their coaching is open (app.i_am_linked); anyone may clear theirs
+--   who sees  the person themselves (their own folder), and a coach at AAL2 who has had the person
+--             accept: an active, paused or ended link (never an invite, which the person hasn't
+--             accepted, nor a withdrawn one, and nothing once the link is deleted), and only the
+--             current photo. Not health data: consent doesn't hide it. The app reads files with
+--             the reader's own session (Storage's authenticated download) and makes no link to
+--             one; Storage would still sign a link for anyone who may read the file, as for every
+--             bucket (the reader's own choice, like saving the picture).
 --   nobody    rewrites a file: a new photo is a new file
 --   cleanup   the app removes the photo it replaced; the hourly purge removes any file no profile
 --             names once it is 15 minutes old (public.note_files_orphaned); delete-account and the
@@ -56,25 +59,44 @@ comment on column public.profiles.avatar_path is
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('profile-photos', 'profile-photos', false, 524288, array['image/jpeg']);
 
--- A coach at AAL2 who has the person reads their current photo (no other file of theirs).
+-- A coach at AAL2 whose link the person accepted (active, paused or ended) reads their current
+-- photo, and no other file of theirs. Not an invite: anyone can invite an email address, so an
+-- invite alone shows nothing of the person (their name and status only, as the profile's rule says).
 create function app.coach_sees_photo(object_name text) returns boolean
 language sql stable security definer
 set search_path = ''
 as $$
   select exists (select 1 from public.profiles p
                   where p.avatar_path = object_name
-                    and app.coach_link_status(p.id) in ('invited', 'active', 'paused', 'ended'))
+                    and app.coach_link_status(p.id) in ('active', 'paused', 'ended'))
 $$;
 comment on function app.coach_sees_photo(text) is
-  'rpc: policy helper (the calling coach, at AAL2, has this person, not as a withdrawn invite, and this is their current photo)';
+  'rpc: policy helper (the calling coach, at AAL2, has a link this person accepted, and this is their current photo)';
 revoke all on function app.coach_sees_photo(text) from public;
 grant execute on function app.coach_sees_photo(text) to authenticated;
 
+-- Whether this file is the caller's current photo (the delete policy keeps it).
+create function app.is_my_photo(object_name text) returns boolean
+language sql stable security definer
+set search_path = ''
+as $$
+  select exists (select 1 from public.profiles p
+                  where p.id = (select auth.uid()) and p.avatar_path = object_name)
+$$;
+comment on function app.is_my_photo(text) is
+  'rpc: policy helper (this file is the caller''s current profile photo)';
+revoke all on function app.is_my_photo(text) from public;
+grant execute on function app.is_my_photo(text) to authenticated;
+
+-- Only a client whose coaching is open adds a photo (so a coach, who may read clients' photos,
+-- keeps no copy of one in a folder of their own, and a token whose account is gone adds nothing).
 -- The Storage API's copy runs only the insert policy, not the bucket's size and type limits, so the
 -- policy checks the metadata too (as voice notes do): a copy's is its source's, an upload's its
 -- type and declared length.
 create policy profile_photos_objects_insert_self on storage.objects for insert to authenticated
   with check (bucket_id = 'profile-photos' and app.photo_owner(objects.name) = (select auth.uid())
+              and exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.role = 'client')
+              and (select app.i_am_linked())
               and coalesce(case when objects.metadata ->> 'size' ~ '^[0-9]{1,18}$'
                                 then (objects.metadata ->> 'size')::bigint end, 0) <= 524288
               and coalesce(objects.metadata ->> 'mimetype', 'image/jpeg') ~ '^image/jpeg(;|$)'
@@ -84,8 +106,12 @@ create policy profile_photos_objects_select_self on storage.objects for select t
   using (bucket_id = 'profile-photos' and app.photo_owner(name) = (select auth.uid()));
 create policy profile_photos_objects_select_coach on storage.objects for select to authenticated
   using (bucket_id = 'profile-photos' and (select app.is_coach()) and app.coach_sees_photo(name));
+-- The person removes their own files, but not the one that is their photo: set_my_photo clears or
+-- replaces it first (so avatar_path never names a file that is gone). Deleting the account removes
+-- every file with the service key, which policies don't bind.
 create policy profile_photos_objects_delete_self on storage.objects for delete to authenticated
-  using (bucket_id = 'profile-photos' and app.photo_owner(name) = (select auth.uid()));
+  using (bucket_id = 'profile-photos' and app.photo_owner(name) = (select auth.uid())
+         and not app.is_my_photo(name));
 
 -- At most four files in a folder at once, however they arrive: a signed upload URL is checked
 -- against the insert policy when it is made, and its upload lands later past RLS, but never past a
@@ -131,9 +157,12 @@ alter policy practice_audio_objects_insert_coach on storage.objects
                                 then (objects.metadata ->> 'size')::bigint end, 0) <= 52428800);
 
 -- ---------------------------------------------------------------------------------------------
--- set_my_photo: the caller's current photo, or null for none. The file must be in their own
--- folder and have landed. Returns the photo it replaced (the app removes that file; the purge
--- removes it otherwise), or null.
+-- set_my_photo: the caller's current photo, or null for none. Only a client sets one, and a new
+-- photo only while their coaching is open (clearing it is always allowed). The file must be in
+-- their own folder and have landed in the last 10 minutes: the purge takes a file no profile names
+-- once it is 15 minutes old, so an older one could be on its way out (keeping the current photo is
+-- always allowed). Returns the photo it replaced (the app removes that file; the purge removes it
+-- otherwise), or null.
 -- ---------------------------------------------------------------------------------------------
 create function public.set_my_photo(path text) returns text
 language plpgsql security definer
@@ -143,13 +172,18 @@ declare
   me uuid := (select auth.uid());
   before text;
 begin
-  select p.avatar_path into before from public.profiles p where p.id = me for update;
+  select p.avatar_path into before from public.profiles p where p.id = me and p.role = 'client' for update;
   if not found then
     raise exception 'not allowed' using errcode = '42501';
   end if;
-  if path is not null
+  if path is not null and path is distinct from before and not app.i_am_linked() then
+    raise exception 'coaching with you isn''t open' using errcode = '42501';
+  end if;
+  if path is not null and path is distinct from before
      and (app.photo_owner(path) is distinct from me
-          or not exists (select 1 from storage.objects o where o.bucket_id = 'profile-photos' and o.name = path)) then
+          or not exists (select 1 from storage.objects o
+                          where o.bucket_id = 'profile-photos' and o.name = path
+                            and o.created_at > now() - interval '10 minutes')) then
     raise exception 'that photo isn''t in your folder, or hasn''t arrived' using errcode = '22023';
   end if;
   update public.profiles set avatar_path = path where id = me;
@@ -232,7 +266,7 @@ comment on function public.note_files_orphaned(integer) is
 
 -- ---------------------------------------------------------------------------------------------
 -- The roster and the client's page show the photo: the view gains the path (never for a
--- withdrawn invite, whose coach no longer has the person). Unchanged otherwise.
+-- invite, which the person hasn't accepted, as coach_sees_photo). Unchanged otherwise.
 -- ---------------------------------------------------------------------------------------------
 create or replace view public.coach_client_summary with (security_invoker = true) as
 select cc.coach_id,
@@ -259,7 +293,7 @@ select cc.coach_id,
             then coalesce(scr.based_on_id is not null and scr.id > coalesce(hr.seen_screening_id, 0), false)
        end as health_updated,
        cc.member_since,
-       case when cc.status <> 'withdrawn' then p.avatar_path end as avatar_path
+       case when cc.status in ('active', 'paused', 'ended') then p.avatar_path end as avatar_path
   from public.coach_clients cc
   join public.profiles p on p.id = cc.client_id
   cross join lateral (select (now() at time zone p.timezone)::date as today) t

@@ -1,10 +1,25 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { loadPhoto } from '@/adapters/photos';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { loadPhoto, onPhotoDropped } from '@/adapters/photos';
 import { initialOf } from '@/shared/photo';
 
 /** A minute before a photo that couldn't be shown is asked for again; one that shows is kept. */
 const NONE_STALE_MS = 60_000;
+
+/** A photo's query key. */
+export const photoKey = (path: string | null | undefined) => ['photo', path];
+
+let wiredTo: QueryClient | null = null;
+let unwire: () => void = () => undefined;
+/** When the adapter lets go of a photo's URL, its query goes too (so nothing holds a dead URL). */
+function wire(qc: QueryClient): void {
+  if (wiredTo === qc) return;
+  unwire();
+  wiredTo = qc;
+  unwire = onPhotoDropped((path) => {
+    qc.removeQueries({ queryKey: photoKey(path), exact: true });
+  });
+}
 
 /**
  * The photo at `path`, as a URL to show, null for none (or none this reader may see). Fetched only
@@ -12,8 +27,12 @@ const NONE_STALE_MS = 60_000;
  * person's own is kept on the device by the adapter.
  */
 export function usePhoto(path: string | null | undefined, enabled = true) {
+  const qc = useQueryClient();
+  useEffect(() => {
+    wire(qc);
+  }, [qc]);
   return useQuery({
-    queryKey: ['photo', path],
+    queryKey: photoKey(path),
     queryFn: () => loadPhoto(path as string),
     enabled: Boolean(path) && enabled,
     staleTime: (q) => (q.state.data === null ? NONE_STALE_MS : Infinity),
@@ -56,7 +75,6 @@ export function Avatar({
   size,
   locale = 'en',
   lazy = false,
-  preview,
 }: {
   name: string | null | undefined;
   photoPath: string | null | undefined;
@@ -64,17 +82,15 @@ export function Avatar({
   locale?: string;
   /** Fetch the photo only once the avatar is near the screen (long lists). */
   lazy?: boolean;
-  /** A photo to show in place of the stored one (just made on this device). */
-  preview?: string | null;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
   const seen = useSeen(ref, lazy);
-  const photo = usePhoto(preview ? null : photoPath, seen);
+  const photo = usePhoto(photoPath, seen);
   // A URL whose image failed to draw (revoked, or not a picture after all) shows the initial.
   const [broken, setBroken] = useState<string | null>(null);
-  const url = preview ?? (photoPath ? photo.data : null);
+  const url = photoPath ? photo.data : null;
   const src = url && url !== broken ? url : null;
-  const waiting = !src && Boolean(photoPath) && !preview && (photo.fetchStatus === 'fetching' || !seen);
+  const waiting = !src && Boolean(photoPath) && (photo.fetchStatus === 'fetching' || !seen);
   const initial = src || waiting ? undefined : initialOf(name, locale);
   return (
     <span

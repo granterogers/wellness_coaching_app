@@ -291,7 +291,7 @@
       "keep": "Mantenerla",
       "saved": "Foto guardada.",
       "removed": "Foto quitada.",
-      "notImage": "Ese archivo no sirve como foto. Prueba con otra imagen.",
+      "notImage": "Ese archivo no sirve como foto. Prueba con un JPEG o PNG.",
       "tooBig": "Esa imagen es demasiado grande para abrirla. Prueba con una más pequeña.",
       "failed": "No se pudo guardar tu foto. Inténtalo de nuevo.",
       "removeFailed": "No se pudo quitar tu foto. Inténtalo de nuevo.",

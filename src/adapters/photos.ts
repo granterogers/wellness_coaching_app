@@ -4,20 +4,44 @@ import { PHOTO_BUCKET, photoOwner } from '@/shared/photo';
 
 /**
  * Profile photos, ready to show (DECISIONS 2026-12-29). Each is downloaded with the reader's own
- * session, so the storage policies decide who may (the person; a coach who has them) and no link
- * to a photo is ever made. A path is never rewritten (a new photo is a new file), so each is
- * fetched once and kept for the life of the page as an object URL, under its path.
+ * session, so the storage policies decide who may (the person; a coach whose link they accepted),
+ * and the app makes no link to one. A path is never rewritten (a new photo is a new file), so each
+ * is fetched once and kept for the life of the page as an object URL, under its path.
  *
  * The signed-in person's own photo is also kept on this device (Cache Storage), so Me shows it
- * offline and without a flash; anyone else's (a client's, on the coach's screens) never touches the
- * disk. Signing out empties every runtime cache (`clearLocalData`).
+ * offline and without a flash; anyone else's (a client's, on the coach's screens) is fetched past
+ * the browser's HTTP cache (`no-store`), so it never touches the disk. Signing out empties every
+ * runtime cache (`clearLocalData`).
  */
 export const CACHE = 'profile-photo-v1';
 /** Object URLs kept at most (a long roster's photos twice over); the oldest go first. */
 export const KEEP_URLS = 200;
+/** A download with no answer by then is tried again later. */
+const DOWNLOAD_TIMEOUT_MS = 30_000;
 
 const urls = new Map<string, string>();
 const inFlight = new Map<string, Promise<string | null>>();
+const dropped = new Set<(path: string) => void>();
+
+/**
+ * Called with each path whose URL is let go (revoked), so whoever holds the URL (Avatar's query)
+ * forgets it too and asks again if the photo is still wanted. Returns the way to stop listening.
+ */
+export function onPhotoDropped(listener: (path: string) => void): () => void {
+  dropped.add(listener);
+  return () => {
+    dropped.delete(listener);
+  };
+}
+
+/** Lets go of the URL kept for `path`, if any. */
+function drop(path: string): void {
+  const url = urls.get(path);
+  if (url === undefined) return;
+  urls.delete(path);
+  URL.revokeObjectURL(url);
+  for (const listener of dropped) listener(path);
+}
 
 /** The key a photo is kept under: same-origin, never fetched. */
 function keyFor(path: string): string {
@@ -42,11 +66,7 @@ function remember(path: string, blob: Blob): string {
   if (known) return known;
   const url = URL.createObjectURL(blob);
   urls.set(path, url);
-  for (const [old, oldUrl] of urls) {
-    if (urls.size <= KEEP_URLS) break;
-    urls.delete(old);
-    URL.revokeObjectURL(oldUrl);
-  }
+  for (const old of [...urls.keys()].slice(0, Math.max(0, urls.size - KEEP_URLS))) drop(old);
   return url;
 }
 
@@ -92,7 +112,9 @@ async function fetchPhoto(path: string): Promise<string | null> {
     if (local) return remember(path, local);
   }
   const sb = await supabase();
-  const { data, error } = await sb.storage.from(PHOTO_BUCKET).download(path);
+  const { data, error } = await sb.storage
+    .from(PHOTO_BUCKET)
+    .download(path, {}, { cache: 'no-store', signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
   if (error) {
     if (isAnswer(error)) return null;
     // No answer (offline, a timeout): tried again later.
@@ -128,8 +150,14 @@ export async function rememberPhoto(path: string, blob: Blob): Promise<string> {
   return url;
 }
 
+/** Lets go of the person's own photos kept in memory, but `except` (the one now theirs). */
+export function forgetOwnPhotosInMemory(except: string | null = null): void {
+  for (const path of [...urls.keys()]) if (path !== except && isOwn(path)) drop(path);
+}
+
 /** The person removed their photo: this device keeps none of theirs. */
 export async function forgetOwnPhoto(): Promise<void> {
+  forgetOwnPhotosInMemory();
   const cache = await openCache();
   if (!cache) return;
   for (const old of await cache.keys().catch(() => [])) await cache.delete(old).catch(() => false);

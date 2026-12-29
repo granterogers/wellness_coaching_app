@@ -35,12 +35,38 @@ export function MeProfile({ name, photoPath }: { name: string; photoPath: string
   const question = useRef<HTMLParagraphElement>(null);
   const actions = useRef<HTMLDivElement>(null);
   const opened = useRef(false);
+  const refocus = useRef(false);
+  const firstButton = () => actions.current?.querySelector('button')?.focus();
   useEffect(() => {
     // Focus follows the step: the question when it opens, the row's first button when it closes.
     if (confirming) question.current?.focus();
-    else if (opened.current) actions.current?.querySelector('button')?.focus();
+    else if (opened.current) firstButton();
     opened.current = confirming;
   }, [confirming]);
+  const group = useRef<HTMLDivElement>(null);
+  const removing = busy === 'remove';
+  useEffect(() => {
+    // Escape keeps the photo, as Keep does (wherever focus is in the question).
+    const el = group.current;
+    if (!confirming || removing || !el) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      setConfirming(false);
+    };
+    el.addEventListener('keydown', onKey);
+    return () => {
+      el.removeEventListener('keydown', onKey);
+    };
+  }, [confirming, removing]);
+  useEffect(() => {
+    // The button is disabled while a photo saves, which drops focus: once it's done, focus goes
+    // back to it (unless the person has moved on to something else).
+    if (busy !== null || !refocus.current) return;
+    refocus.current = false;
+    const at = document.activeElement;
+    if (at === null || at === document.body) firstButton();
+  }, [busy]);
   const say = (key: string) => {
     setStatus((s) => ({ key, n: (s?.n ?? 0) + 1 }));
   };
@@ -52,6 +78,7 @@ export function MeProfile({ name, photoPath }: { name: string; photoPath: string
     input.current?.click();
   };
   const chosen = async (file: File) => {
+    refocus.current = true;
     setBusy('save');
     const result = await photoCode()
       .then((m) => m.savePhoto(file))
@@ -93,7 +120,7 @@ export function MeProfile({ name, photoPath }: { name: string; photoPath: string
         />
         <div ref={actions} className="me-profile-actions">
           {confirming ? (
-            <div className="me-confirm" role="group" aria-labelledby={`${id}-q`}>
+            <div ref={group} className="me-confirm" role="group" aria-labelledby={`${id}-q`}>
               <p id={`${id}-q`} ref={question} tabIndex={-1}>
                 {t('me.photo.removeQuestion')}
               </p>
@@ -152,7 +179,10 @@ export function MeProfile({ name, photoPath }: { name: string; photoPath: string
           </p>
         )}
         <p className="field-hint status-quiet" aria-live="polite">
-          {status && <span key={status.n}>{t(status.key)}</span>}
+          {/* Offline is said once, by the line above. */}
+          {status && !(offline && status.key === MESSAGE.offline) && (
+            <span key={status.n}>{t(status.key)}</span>
+          )}
         </p>
       </div>
     </section>

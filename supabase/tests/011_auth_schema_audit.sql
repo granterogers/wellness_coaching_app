@@ -90,7 +90,7 @@ select throws_ok($$ update public.profiles set avatar_path = '00000000-0000-4000
 select throws_ok($$ update public.profiles set avatar_path = '00000000-0000-4000-8000-0000000000a1/../b2/x.jpg'
   where id = '00000000-0000-4000-8000-0000000000a1' $$, '42501', null, 'avatar_path cannot climb out of the folder');
 select throws_ok($$ update public.profiles set avatar_path = '00000000-0000-4000-8000-0000000000a1/me.jpg'
-  where id = '00000000-0000-4000-8000-0000000000a1' $$, '42501', null, 'nor is it written directly: set_my_photo checks the file (062)');
+  where id = '00000000-0000-4000-8000-0000000000a1' $$, '42501', null, 'nor is it written directly: set_my_photo checks the file (063)');
 select throws_ok($$ delete from public.profiles $$, '42501', null, 'clients cannot delete profiles');
 select throws_ok($$ delete from public.client_settings $$, '42501', null, 'clients cannot delete settings');
 select throws_ok($$ delete from public.screenings $$, '42501', null, 'clients cannot delete screenings');

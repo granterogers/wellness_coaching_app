@@ -5,7 +5,7 @@ import { BACKEND, blockBackend, signIn, TEST_USER_ID } from './session';
 
 // Profile photos (DECISIONS 2026-12-29): the client adds, changes and removes theirs in Me, and the
 // coach sees it (or the client's initial) on the roster and the client's page. Who may read and
-// write which file is tested in pgTAP (062, 030); here every Supabase call is routed.
+// write which file is tested in pgTAP (063, 030); here every Supabase call is routed.
 
 test.use({ serviceWorkers: 'block' });
 
@@ -58,6 +58,65 @@ async function shown(page: Page): Promise<Buffer> {
     });
   return Buffer.from(data);
 }
+
+/** A JPEG made in the page, saffron above and forest below (each half of its stored height). */
+async function halves(page: Page, width: number, height: number) {
+  const data = await page.evaluate(
+    ([w, h]) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
+      ctx.fillStyle = 'rgb(227 166 62)';
+      ctx.fillRect(0, 0, w, h / 2);
+      ctx.fillStyle = 'rgb(63 95 74)';
+      ctx.fillRect(0, h / 2, w, h / 2);
+      return canvas.toDataURL('image/jpeg', 0.95).split(',')[1] ?? '';
+    },
+    [width, height] as const,
+  );
+  return Buffer.from(data, 'base64');
+}
+
+/**
+ * The JPEG with an EXIF block saying "turn 90° clockwise to show" (Orientation 6), as a phone held
+ * upright saves a photo: the block replaces the JFIF header after the start of the image.
+ */
+function turnedClockwise(jpeg: Buffer): Buffer {
+  // Big-endian TIFF, its first IFD at 8, holding one entry: Orientation (0x0112), a SHORT, 6.
+  const tiff = Buffer.from('4d4d002a00000008' + '0001' + '011200030000000100060000' + '00000000', 'hex');
+  const payload = Buffer.concat([Buffer.from('Exif\0\0', 'latin1'), tiff]);
+  const app1 = Buffer.alloc(4);
+  app1.writeUInt16BE(0xffe1, 0);
+  app1.writeUInt16BE(payload.length + 2, 2);
+  // Skip the canvas's own APP0 (JFIF), if any.
+  let rest = jpeg.subarray(2);
+  if (rest[0] === 0xff && rest[1] === 0xe0) rest = rest.subarray(2 + rest.readUInt16BE(2));
+  return Buffer.concat([jpeg.subarray(0, 2), app1, payload, rest]);
+}
+
+/** The colour of Me's photo at (x, y), read back through a canvas in the page. */
+async function colourAt(page: Page, x: number, y: number): Promise<number[]> {
+  return page
+    .locator('main .avatar img')
+    .first()
+    .evaluate(
+      async (img: HTMLImageElement, [px, py]) => {
+        const bitmap = await createImageBitmap(await (await fetch(img.src)).blob());
+        const canvas = document.createElement('canvas');
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
+        ctx.drawImage(bitmap, 0, 0);
+        return Array.from(ctx.getImageData(px, py, 1, 1).data.slice(0, 3));
+      },
+      [x, y] as const,
+    );
+}
+
+const near = (got: number[], want: number[]) => got.every((v, i) => Math.abs(v - (want[i] ?? 0)) <= 24);
+const SAFFRON = [227, 166, 62];
+const FOREST = [63, 95, 74];
 
 /** Whether a JPEG holds an EXIF (APP1) block: it never should. */
 const hasExif = (bytes: Buffer) => bytes.includes(Buffer.from('Exif\0\0', 'latin1'));
@@ -182,6 +241,8 @@ test.describe('A profile photo in Me @core', () => {
     await expect(avatarOf(page).locator('img')).toHaveAttribute('src', /^blob:/);
     await expect(avatarOf(page)).not.toHaveAttribute('data-initial');
     await expect(page.getByRole('button', { name: 'Change photo' })).toBeVisible();
+    // The button was disabled while it saved; focus comes back to it, never left on the page.
+    await expect(page.getByRole('button', { name: 'Change photo' })).toBeFocused();
     await expect(page.getByRole('button', { name: 'Remove photo' })).toBeVisible();
 
     expect(server.uploads).toHaveLength(1);
@@ -229,6 +290,7 @@ test.describe('A profile photo in Me @core', () => {
       buffer: await picture(page, 300, 400, 'image/jpeg'),
     });
     await expect(page.getByText('Photo saved.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Change photo' })).toBeFocused();
     const added = server.uploads[0]?.path ?? '';
     expect(added).not.toBe(before);
     // A small picture is never scaled up.
@@ -240,6 +302,12 @@ test.describe('A profile photo in Me @core', () => {
     const question = page.getByText('Remove your photo? Your initial will show instead.');
     await expect(question).toBeFocused();
     await page.getByRole('button', { name: 'Keep it' }).click();
+    await expect(question).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Change photo' })).toBeFocused();
+    // Escape keeps it too.
+    await page.getByRole('button', { name: 'Remove photo' }).click();
+    await expect(question).toBeFocused();
+    await page.keyboard.press('Escape');
     await expect(question).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Change photo' })).toBeFocused();
     expect(server.set).toEqual([added]);
@@ -254,6 +322,34 @@ test.describe('A profile photo in Me @core', () => {
     await expect.poll(() => server.removed).toEqual([[before], [added]]);
   });
 
+  test('a photo taken with the phone upright (EXIF Orientation 6) is stored the right way up', async ({
+    page,
+  }) => {
+    const server = await routeMe(page);
+    await page.goto('/me');
+    // Stored 400 × 200, saffron above forest; shown upright it is 200 × 400, forest on the left.
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Add a photo' }).click();
+    await (
+      await chooser
+    ).setFiles({
+      name: 'IMG_0002.JPG',
+      mimeType: 'image/jpeg',
+      buffer: turnedClockwise(await halves(page, 400, 200)),
+    });
+    await expect(page.getByText('Photo saved.')).toBeVisible();
+    expect(server.uploads).toHaveLength(1);
+    const bytes = await shown(page);
+    expect(jpegSize(bytes)).toEqual({ width: 200, height: 200 });
+    expect(hasExif(bytes)).toBe(false);
+    // Upright: forest on the left, saffron on the right (not saffron above, as stored).
+    expect(near(await colourAt(page, 20, 100), FOREST)).toBe(true);
+    expect(near(await colourAt(page, 180, 100), SAFFRON)).toBe(true);
+    expect(near(await colourAt(page, 100, 20), SAFFRON) && near(await colourAt(page, 100, 180), FOREST)).toBe(
+      false,
+    );
+  });
+
   test('a file that isn’t a picture is refused calmly, and nothing is sent', async ({ page }) => {
     const server = await routeMe(page);
     await page.goto('/me');
@@ -262,7 +358,7 @@ test.describe('A profile photo in Me @core', () => {
     await (
       await chooser
     ).setFiles({ name: 'notes.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
-    await expect(page.getByText('That file can’t be used as a photo. Try another picture.')).toBeVisible();
+    await expect(page.getByText('That file can’t be used as a photo. Try a JPEG or PNG.')).toBeVisible();
     expect(server.uploads).toEqual([]);
     expect(server.set).toEqual([]);
   });
@@ -273,7 +369,7 @@ test.describe('A profile photo in Me @core', () => {
     await expect(page.getByRole('button', { name: 'Add a photo' })).toBeEnabled();
     await context.setOffline(true);
     await expect(page.getByRole('button', { name: 'Add a photo' })).toBeDisabled();
-    await expect(page.getByText('You’re offline. Connect to change your photo.')).toBeVisible();
+    await expect(page.getByText('You’re offline. Connect to change your photo.')).toHaveCount(1);
     await context.setOffline(false);
     await expect(page.getByRole('button', { name: 'Add a photo' })).toBeEnabled();
   });

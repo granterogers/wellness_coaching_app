@@ -4,14 +4,23 @@ import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const loadPhoto = vi.fn<(path: string) => Promise<string | null>>();
-vi.mock('@/adapters/photos', () => ({ loadPhoto: (path: string) => loadPhoto(path) }));
+const listeners = new Set<(path: string) => void>();
+vi.mock('@/adapters/photos', () => ({
+  loadPhoto: (path: string) => loadPhoto(path),
+  onPhotoDropped: (listener: (path: string) => void) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  },
+}));
 
-const { Avatar } = await import('./Avatar');
+const { Avatar, photoKey } = await import('./Avatar');
 
 const PATH = '11111111-1111-4111-8111-000000000102/a1b2c3d4-0001-4000-8000-000000000001.jpg';
 
-function wrap(children: ReactNode) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function wrap(
+  children: ReactNode,
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
 
@@ -76,10 +85,23 @@ describe('Avatar', () => {
     expect(avatar(broken.container).dataset.initial).toBe('N');
   });
 
-  it('shows a photo just made at once, without fetching the stored one', () => {
-    const { container } = render(wrap(<Avatar name="Ana" photoPath={PATH} preview="blob:new" size="me" />));
+  it('shows a photo just made at once (its URL already in the cache), without fetching it', () => {
+    const client = new QueryClient();
+    client.setQueryData(photoKey(PATH), 'blob:new');
+    const { container } = render(wrap(<Avatar name="Ana" photoPath={PATH} size="me" />, client));
     expect(avatar(container).querySelector('img')?.getAttribute('src')).toBe('blob:new');
     expect(loadPhoto).not.toHaveBeenCalled();
+  });
+
+  it('forgets a URL the adapter lets go of, so nothing holds a dead one', async () => {
+    const client = new QueryClient();
+    client.setQueryData(photoKey(PATH), 'blob:old');
+    render(wrap(<Avatar name="Ana" photoPath={null} size="me" />, client));
+    await vi.waitFor(() => {
+      expect(listeners.size).toBe(1);
+    });
+    for (const listener of listeners) listener(PATH);
+    expect(client.getQueryData(photoKey(PATH))).toBeUndefined();
   });
 
   it('in a long list, fetches only once near the screen', async () => {

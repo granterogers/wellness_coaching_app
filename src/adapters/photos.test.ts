@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Download = { data: Blob | null; error: { status?: number } | null };
-const download = vi.fn<(path: string) => Promise<Download>>();
+const download = vi.fn<(path: string, options?: unknown, fetchOptions?: RequestInit) => Promise<Download>>();
 const from = vi.fn<(bucket: string) => { download: typeof download }>(() => ({ download }));
 let me: string | null = null;
 vi.mock('./supabase', () => ({
@@ -10,8 +10,17 @@ vi.mock('./supabase', () => ({
 }));
 vi.mock('./auth', () => ({ localUserId: () => me }));
 
-const { CACHE, KEEP_URLS, forgetOwnPhoto, forgetPhotosInMemory, loadPhoto, PhotoUnavailable, rememberPhoto } =
-  await import('./photos');
+const {
+  CACHE,
+  KEEP_URLS,
+  forgetOwnPhoto,
+  forgetOwnPhotosInMemory,
+  forgetPhotosInMemory,
+  loadPhoto,
+  onPhotoDropped,
+  PhotoUnavailable,
+  rememberPhoto,
+} = await import('./photos');
 
 const ME = '11111111-1111-4111-8111-000000000102';
 const OTHER = '11111111-1111-4111-8111-000000000103';
@@ -64,6 +73,10 @@ describe('loadPhoto', () => {
     expect(await loadPhoto(path(OTHER))).toBe('blob:photo-1');
     expect(from).toHaveBeenCalledWith('profile-photos');
     expect(download).toHaveBeenCalledOnce();
+    // Past the browser's HTTP cache, so someone else's photo never lands on the disk, and not forever.
+    const fetchOptions = download.mock.calls[0]?.[2];
+    expect(fetchOptions?.cache).toBe('no-store');
+    expect(fetchOptions?.signal).toBeInstanceOf(AbortSignal);
   });
 
   it('keeps only the reader’s own photo on the device, and shows it from there', async () => {
@@ -118,6 +131,21 @@ describe('loadPhoto', () => {
     expect(revoke).toHaveBeenCalledOnce();
     expect(revoke).toHaveBeenCalledWith('blob:photo-1');
   });
+
+  it('says which photo it let go of, so whoever holds the URL forgets it too', async () => {
+    const heard = vi.fn<(p: string) => void>();
+    const stop = onPhotoDropped(heard);
+    download.mockResolvedValue({ data: await jpeg(), error: null });
+    const first = `${OTHER}/a1b2c3d4-0001-4000-8000-${String(0).padStart(12, '0')}.jpg`;
+    for (let i = 0; i <= KEEP_URLS; i++)
+      await loadPhoto(`${OTHER}/a1b2c3d4-0001-4000-8000-${String(i).padStart(12, '0')}.jpg`);
+    expect(heard).toHaveBeenCalledExactlyOnceWith(first);
+    stop();
+    forgetPhotosInMemory();
+    for (let i = 0; i <= KEEP_URLS; i++)
+      await loadPhoto(`${OTHER}/a1b2c3d4-0001-4000-8000-${String(i).padStart(12, '0')}.jpg`);
+    expect(heard).toHaveBeenCalledOnce();
+  });
 });
 
 describe('rememberPhoto and forgetOwnPhoto', () => {
@@ -133,6 +161,21 @@ describe('rememberPhoto and forgetOwnPhoto', () => {
     ]);
     await forgetOwnPhoto();
     expect(stores.get(CACHE)?.size).toBe(0);
+    // Nor in memory: both URLs were let go.
+    expect(revoke.mock.calls.map((c) => c[0]).sort()).toEqual(['blob:photo-1', 'blob:photo-2']);
+  });
+
+  it('after a new photo, lets go of the person’s earlier ones in memory, never anyone else’s', async () => {
+    fakeCaches();
+    const heard = vi.fn<(p: string) => void>();
+    const stop = onPhotoDropped(heard);
+    await rememberPhoto(path(OTHER), await jpeg());
+    await rememberPhoto(path(ME, 1), await jpeg());
+    await rememberPhoto(path(ME, 2), await jpeg('new'));
+    forgetOwnPhotosInMemory(path(ME, 2));
+    expect(heard).toHaveBeenCalledExactlyOnceWith(path(ME, 1));
+    expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:photo-2');
+    stop();
   });
 
   it('never keeps someone else’s on the device, nor anything once signed out', async () => {

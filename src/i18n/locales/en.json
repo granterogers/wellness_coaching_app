@@ -291,7 +291,7 @@
       "keep": "Keep it",
       "saved": "Photo saved.",
       "removed": "Photo removed.",
-      "notImage": "That file can’t be used as a photo. Try another picture.",
+      "notImage": "That file can’t be used as a photo. Try a JPEG or PNG.",
       "tooBig": "That picture is too large to open. Try a smaller one.",
       "failed": "Your photo couldn’t be saved. Please try again.",
       "removeFailed": "Your photo couldn’t be removed. Please try again.",

@@ -46,8 +46,9 @@ profile after a week. Coaching that is still open (invited, active or paused) ne
 coach ends coaching with clients who stop (§4).
 
 **Profile photos** (DECISIONS 2026-12-29). A client may add a photo in Me; with none, their initial
-shows. Only they and their coach (while the coach has them: never a withdrawn invite's coach) can
-read it, each with their own session: no link to a photo is ever made. It is made on the device
+shows. Only they and their coach (once they have accepted the coaching: never on an invite alone,
+nor a withdrawn invite's coach) can read it, each with their own session; the app makes no link to
+it, and a coach's browser doesn't store it. Only a client whose coaching is open adds one. It is made on the device
 (the camera's EXIF, location included, is dropped), is in Download my data, and goes with the
 account. Photo files are not in the backups (a restore shows the initial where one is gone).
 

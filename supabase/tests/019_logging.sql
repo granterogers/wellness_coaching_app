@@ -415,7 +415,7 @@ select policies_are('storage', 'objects', array['voice_notes_objects_insert_self
   'practice_audio_objects_insert_coach', 'practice_audio_objects_select_coach', 'practice_audio_objects_delete_coach',
   -- video notes (060): the client's own folder in video-notes; the coach watches through voice-note-url
   'video_notes_objects_insert_self', 'video_notes_objects_select_self', 'video_notes_objects_delete_self',
-  -- profile photos (062): the person's own folder; their coach reads the current photo
+  -- profile photos (063): the person's own folder; their coach reads the current photo
   'profile_photos_objects_insert_self', 'profile_photos_objects_select_self', 'profile_photos_objects_delete_self',
   'profile_photos_objects_select_coach'],
   'storage has only the voice-note, practice-recording, video-note and profile-photo policies (no update; notes are played through signed URLs)');

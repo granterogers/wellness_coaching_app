@@ -2600,31 +2600,54 @@ The coach asked that a client can add a photo of themselves in Me, and otherwise
   JPEG only. The photo in use is `profiles.avatar_path` (the column was already in the schema, now
   constrained to the person's own folder in the app's naming, `app.photo_owner`). The API roles
   can't write the column: `set_my_photo(path)` (security definer, `search_path = ''`) locks the
-  caller's profile, checks the file is in their own folder and has landed, sets it (or clears it
-  with null) and returns the one it replaced.
+  caller's profile (a client's only), checks the file is in their own folder and landed in the
+  last 10 minutes (so never one the purge, at 15 minutes, may be removing; keeping the current photo
+  is always allowed), sets it (or clears it with null) and returns the one it replaced.
+- **Who adds one.** Only a client, and only while their coaching is open (`app.i_am_linked()`:
+  invited, active or paused), in the upload policy and in `set_my_photo` alike. A coach, who reads
+  clients' photos, can't keep a copy of one in a folder of their own (it would outlive the client's
+  account), and a token whose account is gone adds nothing. An ended client keeps their photo and
+  can remove it, but adds no new one their coach would see.
 - **Made on the device.** The picture chosen (`<input type="file" accept="image/*">`: camera or
   library) is opened the right way up (`createImageBitmap` with `imageOrientation: 'from-image'`,
-  or an `<img>` where that can't, as Safari's HEIC), its centred square drawn onto a canvas at most
+  or an `<img>` where that can't, as Safari's HEIC; a file over 8 MiB is opened at most 1536 wide, or
+  512 high for a panorama, so a 48-megapixel photo never sits whole in a phone's memory; an e2e test
+  checks an EXIF Orientation 6 photo comes out upright on WebKit and Chromium), its centred square drawn onto a canvas at most
   512 × 512 (never scaled up), on white, and saved as a JPEG at 0.85 (0.7 if that is over the limit).
   Drawing keeps only the pixels, so the camera's EXIF, location included, never leaves the phone,
   and the upload is a few tens of KB. That code loads only when the client presses the button
-  (`src/client/me/photo.ts`), so the first download is unchanged (164.1 KB).
-- **Who sees it.** The client; and their coach (AAL2) while the coach has the person: an invited,
-  active, paused or ended link, never a withdrawn invite's coach nor a deleted link's
-  (`app.coach_sees_photo`, which lets the coach read only the _current_ photo, never an older file
-  still in the folder). Not health data: no consent hides it. The privacy notice already covers
-  the profile; the data map lists the photo.
-- **No links at all** (the brief suggested signed URLs). Each reader downloads the file with their
-  own session through the storage policies (as Download my data does), so the coach needs no Edge
-  Function and no bearer link to a photo ever exists. The bytes are shown from an object URL, so the
-  CSP's `img-src` gains `blob:` (never the Supabase origin). The photo is fetched once per page and
-  path (a path is never rewritten: a new photo is a new file), and the client's own is kept on their
-  device in Cache Storage (`profile-photo-v1`), so Me shows it offline without a flash; a client's
-  photo on the coach's screens never touches the disk. Signing out empties both.
+  (`src/client/me/photo.ts`), so the first download is 164.4 KB, as before.
+- **Who sees it.** The client; and their coach (AAL2) once the person has accepted the link: an
+  active, paused or ended link (`app.coach_sees_photo`, which lets the coach read only the _current_
+  photo, never an older file still in the folder). Not an invite: anyone may invite an email
+  address, so an invite alone shows nothing of the person's photo (an rls-auditor finding: a coach
+  could invite the email of someone whose coaching elsewhere had ended and see their photo). Nor a
+  withdrawn invite's coach, nor a deleted link's. Not health data: no consent hides it. The privacy
+  notice already covers the profile; the data map lists the photo.
+- **The path is not the photo.** `profiles.avatar_path` stays readable wherever the profile is
+  (an invite's or withdrawn invite's coach reads the profile, as before): a random file name that
+  opens nothing for them, since the storage policy is what decides. The roster's view names it only
+  for an active, paused or ended link. Hiding the column per row would mean a view in front of
+  `profiles` for every reader; not worth it for a name that opens nothing.
+- **Read with the reader's own session** (the brief suggested an Edge Function signing short
+  links). Each reader downloads the file through the storage policies (as Download my data does), so
+  the app makes no link to a photo and the coach needs no Edge Function. Storage itself would still
+  sign a link for anyone the policies let read the file, as for every bucket (the reader's choice,
+  like saving the picture; signing one doesn't widen who may read it). The bytes are shown from an
+  object URL, so the CSP's `img-src` gains `blob:` (never the Supabase origin). The photo is
+  fetched once per page and path (a path is never rewritten: a new photo is a new file), and the
+  client's own is kept on their device in Cache Storage (`profile-photo-v1`), so Me shows it
+  offline without a flash. Anyone else's (a client's photo on the coach's screens) is downloaded
+  with `cache: 'no-store'`, so it never lands in the browser's HTTP cache or on the disk, and each
+  upload is stored with `max-age=0` (not a year) for any other way it is fetched. Signing out
+  empties both.
 - **Old files.** No file is rewritten (`note_files_never_rewritten` covers the bucket), and there is
   no update policy. A folder holds four files at most (a trigger, so a signed upload can't pass it
   either). After a change or removal the app removes the replaced file (the client may delete their
-  own); `note_files_orphaned` now also lists a photo no profile names 15 minutes after it landed, and
+  own files, but not the one that is their photo: `set_my_photo` clears or replaces it first, so
+  `avatar_path` never names a file that's gone). When `set_my_photo` gets no answer, the app leaves
+  the new file (it may have become their photo) and asks again which photo is theirs; a refusal
+  removes it. `note_files_orphaned` now also lists a photo no profile names 15 minutes after it landed, and
   the hourly `purge-voice-notes` removes it. `delete-account` and `retention` empty the client's
   photo folder before the account goes (`PERSON_BUCKETS`), and `app.profiles_keep_files` keeps the
   profile while a photo remains. Download my data adds `profile-photo.jpg`.

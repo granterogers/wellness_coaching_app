@@ -843,8 +843,14 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       the device: a centred 512 square JPEG, no EXIF; the code loads only on a tap); their initial
       shows otherwise. The coach sees it on roster rows and the client's page. Private
       `profile-photos` bucket, `set_my_photo`, reads with each reader's own session (no links), the
-      purge, delete-account, retention and Download my data cover it. pgTAP `062`, fuzzed (030),
-      Deno, Vitest and `e2e/profile-photo.spec.ts`.
+      purge, delete-account, retention and Download my data cover it. pgTAP `063`, fuzzed (030),
+      Deno, Vitest and `e2e/profile-photo.spec.ts`. After the rls-auditor and reviewer pass: a
+      coach sees a photo only once the link is accepted (never on an invite); only a client whose
+      coaching is open uploads or sets one; `set_my_photo` takes only a file under 10 minutes old
+      (never one the purge may be taking); the current file can't be removed directly; no answer
+      from `set_my_photo` leaves the file; focus returns after a save; Escape keeps the photo;
+      photos downloaded `no-store` and stored `max-age=0`; large pictures opened at most 1536 wide;
+      an EXIF Orientation 6 e2e check; the restore script clears photos (not backed up).
 - [ ] Profile photos, next: an avatar section in `/styleguide` (needs its own baselines PR and the
       coach's label); the coach to review the privacy notice's new line on photos.
 

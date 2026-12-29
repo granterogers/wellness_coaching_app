@@ -28,10 +28,17 @@ const rememberPhoto = vi.fn<(path: string, blob: Blob) => Promise<string>>((path
   Promise.resolve(`blob:${path}`),
 );
 const forgetOwnPhoto = vi.fn(() => Promise.resolve());
-vi.mock('@/adapters/photos', () => ({ rememberPhoto, forgetOwnPhoto }));
+const forgetOwnPhotosInMemory = vi.fn();
+vi.mock('@/adapters/photos', () => ({
+  rememberPhoto,
+  forgetOwnPhoto,
+  forgetOwnPhotosInMemory,
+  onPhotoDropped: () => () => undefined,
+}));
 
 const { makePhoto, removePhoto, savePhoto } = await import('./photo');
 const { clientKey, queryClient } = await import('@/app/queryClient');
+const { photoKey } = await import('@/ui/Avatar');
 
 /** A canvas that records what was drawn and gives JPEGs of the sizes asked for. */
 function fakeCanvas(sizes: number[] = [40_000], type = 'image/jpeg') {
@@ -63,6 +70,17 @@ function bitmap(width: number, height: number) {
     vi.fn(() => Promise.resolve({ width, height, close })),
   );
   return close;
+}
+
+/** A browser that opens a picture at the size asked for (keeping its shape), as `w` × `h`. */
+function resizingBitmap(w: number, h: number) {
+  const opened = vi.fn((_file: Blob, o: { resizeWidth?: number; resizeHeight?: number }) => {
+    const width = o.resizeWidth ?? Math.round(((o.resizeHeight ?? h) * w) / h);
+    const height = o.resizeHeight ?? Math.round(((o.resizeWidth ?? w) * h) / w);
+    return Promise.resolve({ width, height, close: vi.fn() });
+  });
+  vi.stubGlobal('createImageBitmap', opened);
+  return opened;
 }
 
 /** jsdom's images have no decode(): one for the test. */
@@ -152,11 +170,14 @@ describe('savePhoto', () => {
     expect(upload).toHaveBeenCalledWith(NEW, expect.any(Blob), {
       contentType: 'image/jpeg',
       upsert: false,
-      cacheControl: '31536000',
+      cacheControl: '0',
     });
     expect(rpc).toHaveBeenCalledWith('set_my_photo', { path: NEW });
     expect(rememberPhoto).toHaveBeenCalledWith(NEW, expect.any(Blob));
     expect(queryClient.getQueryData<{ photoPath: string }>(clientKey('me'))?.photoPath).toBe(NEW);
+    // Its URL is ready before Me names it (no empty frame), and the old one is let go.
+    expect(queryClient.getQueryData(photoKey(NEW))).toBe(`blob:${NEW}`);
+    expect(forgetOwnPhotosInMemory).toHaveBeenCalledWith(NEW);
     await vi.waitFor(() => {
       expect(remove).toHaveBeenCalledWith([BEFORE]);
     });
@@ -180,8 +201,24 @@ describe('savePhoto', () => {
     upload.mockResolvedValue({ error: { statusCode: '403', status: 403 } });
     expect(await savePhoto(picture())).toBe('failed');
     expect(rpc).not.toHaveBeenCalled();
+    // No answer, online: it didn't work (never "You're offline" when the device isn't).
     upload.mockResolvedValue({ error: { status: 0 } });
-    expect(await savePhoto(picture())).toBe('offline');
+    expect(await savePhoto(picture())).toBe('failed');
+  });
+
+  it('an upload with no answer in 30 seconds counts as not saved, not offline', async () => {
+    bitmap(600, 600);
+    fakeCanvas();
+    vi.useFakeTimers();
+    try {
+      upload.mockReturnValue(new Promise(() => undefined));
+      const saving = savePhoto(picture());
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await saving).toBe('failed');
+      expect(rpc).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a photo the database refuses is removed again, and the old one stays', async () => {
@@ -193,8 +230,42 @@ describe('savePhoto', () => {
       expect(remove).toHaveBeenCalledWith([NEW]);
     });
     expect(queryClient.getQueryData<{ photoPath: string }>(clientKey('me'))?.photoPath).toBe(BEFORE);
+  });
+
+  it('with no answer from the database, the file stays (it may be their photo now) and Me asks again', async () => {
+    bitmap(600, 600);
+    fakeCanvas();
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
     rpcAnswer.mockReturnValue({ data: null, error: { message: 'Failed to fetch' }, status: 0 });
+    expect(await savePhoto(picture())).toBe('failed');
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: clientKey('me') });
+    rpcAnswer.mockImplementation(() => {
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      return { data: null, error: { message: 'Failed to fetch' }, status: 0 };
+    });
     expect(await savePhoto(picture())).toBe('offline');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(remove).not.toHaveBeenCalled();
+    expect(rememberPhoto).not.toHaveBeenCalled();
+  });
+
+  it('opens a large picture no wider than it needs, and a panorama by its height', async () => {
+    fakeCanvas();
+    const big = () => picture('image/jpeg', 9 * 1024 * 1024);
+    const opened = resizingBitmap(8064, 6048);
+    expect(await makePhoto(big())).not.toBeNull();
+    expect(opened).toHaveBeenCalledOnce();
+    expect(opened.mock.calls[0]?.[1]).toMatchObject({ imageOrientation: 'from-image', resizeWidth: 1536 });
+    // A smaller file opens as it is (a small picture is never scaled up).
+    const small = resizingBitmap(300, 400);
+    expect(await makePhoto(picture())).not.toBeNull();
+    expect(small.mock.calls[0]?.[1]).toEqual({ imageOrientation: 'from-image' });
+    const wide = resizingBitmap(12000, 2000);
+    const { drawn } = fakeCanvas();
+    expect(await makePhoto(big())).not.toBeNull();
+    expect(wide.mock.calls.map((c) => c[1])).toMatchObject([{ resizeWidth: 1536 }, { resizeHeight: 512 }]);
+    // The centred square of the 3072 × 512 picture, at 512 a side.
+    expect(drawn[0]?.slice(1)).toEqual([1280, 0, 512, 512, 0, 0, 512, 512]);
   });
 
   it('a first photo removes nothing', async () => {
@@ -242,7 +313,7 @@ describe('removePhoto', () => {
     rpcAnswer.mockReturnValue({ data: null, error: { code: '42501' }, status: 403 });
     expect(await removePhoto()).toBe('failed');
     rpcAnswer.mockReturnValue({ data: null, error: { message: 'Failed to fetch' }, status: 0 });
-    expect(await removePhoto()).toBe('offline');
+    expect(await removePhoto()).toBe('failed');
     expect(forgetOwnPhoto).not.toHaveBeenCalled();
     expect(queryClient.getQueryData<{ photoPath: string }>(clientKey('me'))?.photoPath).toBe(BEFORE);
   });

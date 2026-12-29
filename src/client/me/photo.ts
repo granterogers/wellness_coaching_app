@@ -1,12 +1,14 @@
 import { localUserId } from '@/adapters/auth';
-import { forgetOwnPhoto, rememberPhoto } from '@/adapters/photos';
+import { forgetOwnPhoto, forgetOwnPhotosInMemory, rememberPhoto } from '@/adapters/photos';
 import { supabase } from '@/adapters/supabase';
 import { clientKey, queryClient } from '@/app/queryClient';
+import { photoKey } from '@/ui/Avatar';
 import {
   fileProblem,
   PHOTO_BUCKET,
   PHOTO_MAX_BYTES,
   PHOTO_QUALITY,
+  PHOTO_SIDE,
   photoPath,
   photoSide,
   squareCrop,
@@ -30,6 +32,13 @@ export type PhotoResult = 'saved' | 'removed' | 'not-image' | 'too-big' | 'offli
 export const PHOTO_TIMEOUT_MS = 30_000;
 /** A second, smaller try when the first JPEG is over the limit (a very detailed picture). */
 const FALLBACK_QUALITY = 0.7;
+/**
+ * A large file (a 48-megapixel photo) is opened at most this wide (three times the photo's side),
+ * so it never sits whole in a phone's memory; a panorama wider than 3:1 is opened by its height
+ * instead. A smaller file is opened as it is, so a small picture is never scaled up.
+ */
+const DECODE_WIDTH = PHOTO_SIDE * 3;
+const RESIZE_FROM_BYTES = 8 * 1024 * 1024;
 
 interface Decoded {
   source: CanvasImageSource;
@@ -38,11 +47,25 @@ interface Decoded {
   close(): void;
 }
 
+function fromBitmap(file: Blob, size?: { resizeWidth: number } | { resizeHeight: number }) {
+  return createImageBitmap(
+    file,
+    size
+      ? { imageOrientation: 'from-image', resizeQuality: 'high', ...size }
+      : { imageOrientation: 'from-image' },
+  );
+}
+
 /** Opens the picture the right way up (EXIF orientation applied), or null when it isn't one. */
 async function decode(file: Blob): Promise<Decoded | null> {
   if (typeof createImageBitmap === 'function') {
     try {
-      const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      const large = file.size > RESIZE_FROM_BYTES;
+      let bitmap = await fromBitmap(file, large ? { resizeWidth: DECODE_WIDTH } : undefined);
+      if (large && bitmap.height < PHOTO_SIDE && bitmap.width === DECODE_WIDTH) {
+        bitmap.close();
+        bitmap = await fromBitmap(file, { resizeHeight: PHOTO_SIDE });
+      }
       return {
         source: bitmap,
         width: bitmap.width,
@@ -115,9 +138,27 @@ function showPath(path: string | null): void {
 /** Read afresh each time (it changes while a save is under way). */
 const online = () => navigator.onLine;
 
+/** No answer came: offline says so; online, it simply didn't work (a timeout, a dropped line). */
+const unanswered = (): PhotoResult => (online() ? 'failed' : 'offline');
+
 const noAnswer = (error: unknown) =>
   !navigator.onLine ||
   (typeof error === 'object' && error !== null && 'status' in error && error.status === 0);
+
+class TimedOut extends Error {}
+
+/** `work`, or a TimedOut after PHOTO_TIMEOUT_MS (an upload takes no signal to stop it). */
+function inTime<T>(work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new TimedOut());
+    }, PHOTO_TIMEOUT_MS);
+  });
+  return Promise.race([work, late]).finally(() => {
+    clearTimeout(timer);
+  });
+}
 
 async function removeFile(path: string | null): Promise<void> {
   if (!path) return;
@@ -142,25 +183,32 @@ export async function savePhoto(file: File): Promise<PhotoResult> {
   try {
     const sb = await supabase();
     const bucket = sb.storage.from(PHOTO_BUCKET);
-    const uploaded = await bucket.upload(path, photo, {
-      contentType: 'image/jpeg',
-      upsert: false,
-      cacheControl: '31536000',
-    });
-    if (uploaded.error) return noAnswer(uploaded.error) ? 'offline' : 'failed';
+    // Never kept by a browser's HTTP cache for long (the app keeps photos itself: see the adapter).
+    const uploaded = await inTime(
+      bucket.upload(path, photo, { contentType: 'image/jpeg', upsert: false, cacheControl: '0' }),
+    );
+    if (uploaded.error) return noAnswer(uploaded.error) ? unanswered() : 'failed';
     const set = await sb.rpc('set_my_photo', { path }).abortSignal(AbortSignal.timeout(PHOTO_TIMEOUT_MS));
     if (set.error) {
-      // Not made their photo: the file goes (or the purge takes it).
+      if (set.status === 0) {
+        // No answer: it may have been made their photo all the same. The file stays (the purge
+        // takes it if nothing names it), and Me asks the server which photo is theirs.
+        void queryClient.invalidateQueries({ queryKey: clientKey('me') });
+        return unanswered();
+      }
+      // Refused: not their photo, so the file goes (or the purge takes it).
       void removeFile(path);
-      return set.status === 0 ? 'offline' : 'failed';
+      return 'failed';
     }
-    await rememberPhoto(path, photo);
+    // Shown from the first frame: the new photo's URL is ready before Me names it.
+    queryClient.setQueryData(photoKey(path), await rememberPhoto(path, photo));
     showPath(path);
+    forgetOwnPhotosInMemory(path);
     const before = typeof set.data === 'string' && set.data !== path ? set.data : null;
     void removeFile(before);
     return 'saved';
   } catch {
-    return online() ? 'failed' : 'offline';
+    return unanswered();
   }
 }
 
@@ -172,12 +220,16 @@ export async function removePhoto(): Promise<PhotoResult> {
     const set = await sb
       .rpc('set_my_photo', { path: null })
       .abortSignal(AbortSignal.timeout(PHOTO_TIMEOUT_MS));
-    if (set.error) return set.status === 0 ? 'offline' : 'failed';
+    if (set.error) {
+      if (set.status !== 0) return 'failed';
+      void queryClient.invalidateQueries({ queryKey: clientKey('me') });
+      return unanswered();
+    }
     showPath(null);
     await forgetOwnPhoto();
     void removeFile(typeof set.data === 'string' ? set.data : null);
     return 'removed';
   } catch {
-    return online() ? 'failed' : 'offline';
+    return unanswered();
   }
 }

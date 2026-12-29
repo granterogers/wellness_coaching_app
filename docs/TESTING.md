@@ -138,14 +138,19 @@ that a copied file can't become a voice note.
 
 Profile photos (DECISIONS 2026-12-29) are files in the `profile-photos` bucket: the fuzz gives every
 client but one a photo (named by their profile) and Ana a second file no profile names, and the
-oracle lets a client read, add and remove their own (never rewrite) and a coach (AAL2) read only the
-current photo of a person whose link is invited, active, paused or ended; forged uploads into
-another client's folder fail, and `set_my_photo` is in the RPC list. `062_profile_photos.sql` covers
-their own rules: the path's shape and owner, the column written only through `set_my_photo` (own
-folder, landed), the bucket's type and size (metadata and content length), no rewrite or upsert, four
-files a folder, the coach's reads by link state and AAL, the roster view's `avatar_path`, removal,
-`note_files_orphaned`, export, the account kept while a photo remains, and a photo never copied into
-practice-audio.
+oracle lets a client read their own, add one while coaching is open and remove any but their current
+photo (never rewrite), and a coach (AAL2) read only the current photo of a person whose link is
+active, paused or ended (not an invite); forged uploads into another client's folder, and into every
+actor's own folder (a coach's, a gone account's), fail unless the oracle allows them, and
+`set_my_photo` is in the RPC list. `063_profile_photos.sql` covers their own rules: the path's shape
+and owner, uploads only by a client whose coaching is open, the column written only through
+`set_my_photo` (a client, own folder, landed in the last 10 minutes, a new photo only while coaching is
+open, clearing always), the bucket's type and size (metadata and content length), no rewrite or upsert
+(Storage's superuser included), four files a folder, the coach's reads by link state (paused, ended,
+an invite to someone whose coaching ended elsewhere) and AAL, the roster view's `avatar_path`, removal
+(never the current file directly), `note_files_orphaned`, export, the account kept while a photo
+remains, and a photo never copied into practice-audio (nor anything over 50 MiB), voice-notes or
+video-notes.
 
 Supplements (DECISIONS 2026-12-23) are rows of the tables above, so the fuzz covers them as it
 does practices; its fixtures add a supplement in an ended link's programme with a tick, the read RPCs
@@ -269,6 +274,15 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
   which then goes through; a deletion first makes it wait, then fail with 42501. It locks only the
   link (then reads the profile without a lock), so it can't deadlock with `lock_open_link` or a
   deletion.
+- `set_my_photo` vs the purge (2026-12-29): `set_my_photo` takes up only a file that landed in the
+  last 10 minutes (or the current photo), and `note_files_orphaned` lists a file no profile names only
+  at 15 minutes, so the purge never removes a file being made someone's photo; pgTAP checks an
+  11-minute-old file is refused. Two `set_my_photo` calls for one person: the second waits for the
+  first's profile lock, then returns the photo the first set (one `avatar_path`, the other file left
+  for the app or the purge).
+- Two uploads into one photo folder at once (2026-12-29), with three files there: the cap's trigger
+  takes a transaction lock on the folder, so the second waits for the first to commit, then counts
+  four and fails (42501); one lands.
 - `invite_client` (resend) vs the client's first sign-in (2026-12-15): the sign-in waits for the
   resend, then activates; a resend after that returns `active`.
 
