@@ -78,7 +78,7 @@ Deno.test('a client watches a demo video through a URL the function signs', asyn
     await t.step('the room counts the file as Storage recorded it', async () => {
       const now = await space();
       assertEquals(now.used_bytes - used, 4096);
-      assertEquals(now.cap_bytes, 629_145_600);
+      assertEquals(now.cap_bytes, 524_288_000);
     });
 
     await t.step('nothing but an MP4 goes in, and a client uploads nothing', async () => {

@@ -103,17 +103,24 @@ function Figures({ figures }: { figures: UsageFigures }) {
       near: isNear(figures.storageBytes, LIMITS.storageBytes) ? 'near' : null,
       note: t('coach.usage.storageNote'),
     },
-    ...(videos
-      ? [
-          {
-            key: 'videos',
-            used: bytes(videos.used),
-            limit: bytes(videos.cap),
-            near: isNear(videos.used, videos.cap) ? 'near' : null,
-            note: t('coach.usage.videosNote'),
-          },
-        ]
-      : []),
+    // Demo videos are part of file storage: two indented lines under it, their height kept while
+    // the database's own figures (practice_video_space) load, so nothing moves when they arrive.
+    {
+      key: 'videos',
+      sub: true,
+      used: videos ? bytes(videos.used) : null,
+      limit: videos ? bytes(videos.cap) : null,
+      near: videos && isNear(videos.used, videos.cap) ? 'near' : null,
+      note: t('coach.usage.videosNote'),
+    },
+    {
+      key: 'videosAll',
+      sub: true,
+      used: videos ? bytes(videos.allUsed) : null,
+      limit: videos ? bytes(videos.allCap) : null,
+      near: videos && isNear(videos.allUsed, videos.allCap) ? 'near' : null,
+      note: t('coach.usage.videosAllNote'),
+    },
     {
       key: 'emails',
       used: count(figures.emailsToday),
@@ -139,9 +146,15 @@ function Figures({ figures }: { figures: UsageFigures }) {
   return (
     <dl className="usage-dl">
       {rows.map((r) => (
-        <div key={r.key} className="usage-row">
+        <div key={r.key} className={'sub' in r ? 'usage-row usage-sub' : 'usage-row'}>
           <dt className="client-label">{t(`coach.usage.${r.key}`)}</dt>
-          <dd className="usage-figure">{t('coach.usage.of', { used: r.used, limit: r.limit })}</dd>
+          <dd className="usage-figure" aria-busy={r.used === null || undefined}>
+            {r.used === null ? (
+              <span className="skeleton-block usage-figure-wait" />
+            ) : (
+              t('coach.usage.of', { used: r.used, limit: r.limit })
+            )}
+          </dd>
           <dd className="client-sub">{r.note}</dd>
           {r.near && <dd className="usage-near">{t(`coach.usage.${r.near}`)}</dd>}
         </div>

@@ -8,7 +8,7 @@ import { practiceFiles, type PracticeFile } from './practiceFile';
 export type DemoVideo = PracticeFile;
 
 export const VIDEO_CACHE = 'practice-video-v1';
-/** About five 3-minute videos at the app's 8 MB a minute; the longest kept go first. */
+/** About five 3-minute videos at the app’s 8 MB a minute; the one played longest ago goes first. */
 export const VIDEO_KEEP_BYTES = 120 * 1024 * 1024;
 
 const videos = practiceFiles({

@@ -2,11 +2,10 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatLocale } from '@/i18n';
 import { clock } from '@/shared/guide';
-import { demoRoom } from '@/shared/demoVideo';
 import { Button } from '@/ui/Button';
 import { UiGlyph } from '@/ui/Glyph';
 import { formatBytes } from '../usage/limits';
-import { useVideoSpace, videoUrl, type NewVideo } from './data';
+import { roomOf, useVideoSpace, videoFacts, videoUrl, type NewVideo } from './data';
 import type { EncodeProblem } from './encodeVideo';
 
 type Problem = Exclude<EncodeProblem, 'cancelled'>;
@@ -46,6 +45,14 @@ export function DemoVideoField({
   // The clip being encoded: its progress (null while it is read) and the way to stop it.
   const [busy, setBusy] = useState<{ share: number | null; stop: AbortController } | null>(null);
   const has = video !== null || stored !== null;
+  // The stored video: its short link once Watch is pressed, Watch's own state, what is known of it
+  // (its length once it has loaded, its size from Storage), and whether the preview takes focus.
+  const [storedSrc, setStoredSrc] = useState<string | null>(null);
+  const [watch, setWatch] = useState<'idle' | 'loading' | 'failed'>('idle');
+  const [storedFacts, setStoredFacts] = useState<{ seconds: number | null; bytes: number | null } | null>(
+    null,
+  );
+  const [focusPreview, setFocusPreview] = useState(false);
 
   // Leaving the page stops an encoding under way.
   const current = useRef<AbortController | null>(null);
@@ -64,7 +71,7 @@ export function DemoVideoField({
     setBusy({ share: null, stop });
     onEncoding(true);
     // The room left as the database counts it; unknown (null) leaves the upload to say.
-    const room = space.data ? demoRoom(space.data.used, space.data.cap) : null;
+    const room = space.data ? roomOf(space.data) : null;
     let answer: Awaited<ReturnType<typeof import('./encodeVideo').encodeDemoVideo>>;
     try {
       const { encodeDemoVideo } = await import('./encodeVideo');
@@ -98,18 +105,34 @@ export function DemoVideoField({
     onEncoding(false);
   };
 
-  const size = (n: number) => formatBytes(n, lang);
+  // Numbers and their units never part at a line's end ("100 MB").
+  const size = (n: number) => formatBytes(n, lang).replace(/ /g, '\u00a0');
+  // Said aloud as it starts, at each quarter and as it ends, not at every percent.
+  const quarter = busy?.share != null ? Math.floor(busy.share * 4) * 25 : null;
   let status: string;
   if (busy)
     status =
-      busy.share === null
+      quarter === null
         ? t('coach.library.guide.videoReading')
-        : t('coach.library.guide.videoEncoding', { percent: Math.floor(busy.share * 100) });
+        : t('coach.library.guide.videoEncoding', { percent: quarter });
   else if (video)
     status = t('coach.library.guide.videoNew', {
       details: `${clock(video.seconds)}, ${size(video.blob.size)}`,
     });
+  else if (stored && storedFacts)
+    status = t('coach.library.guide.videoKeptDetails', {
+      details: [
+        storedFacts.seconds !== null ? clock(storedFacts.seconds) : null,
+        storedFacts.bytes !== null ? size(storedFacts.bytes) : null,
+      ]
+        .filter((x) => x !== null)
+        .join(', '),
+    });
   else status = t(stored ? 'coach.library.guide.videoKept' : 'coach.library.guide.videoNone');
+
+  // The preview: the new clip from the device, or the stored one once Watch has signed it.
+  const previewing = !busy && (video !== null || (stored !== null && storedSrc !== null));
+  const replacing = video !== null && stored !== null && !busy;
 
   return (
     <fieldset className="library-recording library-video library-wide" aria-describedby={statusId}>
@@ -124,14 +147,36 @@ export function DemoVideoField({
         {status}
       </p>
       {busy && (
-        <progress
-          className="library-video-progress"
-          max={1}
-          value={busy.share ?? undefined}
-          aria-label={t('coach.library.guide.video')}
+        <div className="library-video-busy">
+          <progress
+            className="library-video-progress"
+            max={1}
+            value={busy.share ?? undefined}
+            aria-label={t('coach.library.guide.progress')}
+          />
+          {busy.share !== null && (
+            <span className="library-video-percent" aria-hidden="true">
+              {Math.floor(busy.share * 100)}%
+            </span>
+          )}
+        </div>
+      )}
+      {previewing && (
+        <Preview
+          key={video?.path ?? stored ?? ''}
+          blob={video?.blob ?? null}
+          src={video ? null : storedSrc}
+          focus={focusPreview}
+          onSeconds={(seconds) => {
+            if (!video) setStoredFacts((f) => ({ seconds, bytes: f?.bytes ?? null }));
+          }}
+          onFailed={() => {
+            // A stored file's link lasts ten minutes: after a failure Watch signs it afresh.
+            setStoredSrc(null);
+            setWatch('failed');
+          }}
         />
       )}
-      {has && !busy && <Watch key={video?.path ?? stored ?? ''} blob={video?.blob ?? null} stored={stored} />}
       <input
         ref={input}
         type="file"
@@ -152,55 +197,93 @@ export function DemoVideoField({
             {t('coach.library.guide.cancelVideo')}
           </Button>
         ) : (
-          <Button
-            variant="secondary"
-            disabled={!coachId}
-            onClick={() => {
-              input.current?.click();
-            }}
-          >
-            {t(has ? 'coach.library.guide.replaceVideo' : 'coach.library.guide.addVideo')}
-          </Button>
-        )}
-        {video && stored && !busy && (
-          <Button
-            variant="quiet"
-            onClick={() => {
-              setProblem(null);
-              onKeep();
-            }}
-          >
-            {t('coach.library.guide.keepVideo')}
-          </Button>
-        )}
-        {has && !busy && (
-          <Button
-            variant="quiet"
-            onClick={() => {
-              setProblem(null);
-              onRemove();
-            }}
-          >
-            {t('coach.library.guide.removeVideo')}
-          </Button>
+          <>
+            {replacing && (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setProblem(null);
+                  onKeep();
+                }}
+              >
+                {t('coach.library.guide.keepVideo')}
+              </Button>
+            )}
+            {stored && !video && storedSrc === null && (
+              <Button
+                variant="secondary"
+                className="library-listen"
+                loading={watch === 'loading'}
+                onClick={() => {
+                  if (watch === 'loading') return;
+                  setFocusPreview(true);
+                  setWatch('loading');
+                  void Promise.all([videoUrl(stored), videoFacts(stored)]).then(([url, bytes]) => {
+                    setStoredSrc(url);
+                    setWatch(url ? 'idle' : 'failed');
+                    if (bytes !== null) setStoredFacts((f) => ({ seconds: f?.seconds ?? null, bytes }));
+                  });
+                }}
+              >
+                <UiGlyph name="play" />
+                {t('coach.library.guide.watchVideo')}
+              </Button>
+            )}
+            <Button
+              variant={replacing ? 'quiet' : 'secondary'}
+              disabled={!coachId}
+              onClick={() => {
+                input.current?.click();
+              }}
+            >
+              {t(has ? 'coach.library.guide.replaceVideo' : 'coach.library.guide.addVideo')}
+            </Button>
+            {has && (
+              <Button
+                variant="quiet"
+                onClick={() => {
+                  setProblem(null);
+                  onRemove();
+                }}
+              >
+                {t('coach.library.guide.removeVideo')}
+              </Button>
+            )}
+          </>
         )}
       </div>
       <p className="field-error" role="alert">
-        {problem && t(`coach.library.guide.videoProblem.${problem}`)}
+        {problem
+          ? t(`coach.library.guide.videoProblem.${problem}`)
+          : watch === 'failed' && !busy
+            ? t('coach.library.guide.watchFailed')
+            : null}
       </p>
     </fieldset>
   );
 }
 
 /**
- * Watch the demo video here, as clients will see it: the new clip from the device at once, or the
- * stored one by a short link once Watch is pressed (so opening the form downloads nothing).
+ * The demo video at about the size a phone shows it (as wide as the sheet, at most 480 wide and 70%
+ * of the screen's height, the whole picture on night): the new clip from the device at once, or the
+ * stored one by a short link once Watch is pressed (so opening the form downloads nothing). It takes
+ * the focus of the Watch button it replaces.
  */
-function Watch({ blob, stored }: { blob: Blob | null; stored: string | null }) {
+function Preview({
+  blob,
+  src,
+  focus,
+  onSeconds,
+  onFailed,
+}: {
+  blob: Blob | null;
+  src: string | null;
+  focus: boolean;
+  onSeconds: (seconds: number) => void;
+  onFailed: () => void;
+}) {
   const { t } = useTranslation();
   const el = useRef<HTMLVideoElement>(null);
-  const [src, setSrc] = useState<string | null>(null);
-  const [state, setState] = useState<'idle' | 'loading' | 'failed'>('idle');
   // The new clip plays from the device; its URL is let go with it.
   useEffect(() => {
     const video = el.current;
@@ -212,49 +295,27 @@ function Watch({ blob, stored }: { blob: Blob | null; stored: string | null }) {
       URL.revokeObjectURL(url);
     };
   }, [blob]);
-  if (blob || src)
-    return (
-      // eslint-disable-next-line jsx-a11y/media-has-caption -- the coach's own clip, before it is saved: there are no captions yet
-      <video
-        ref={el}
-        className="library-video-player"
-        {...(blob ? {} : { src: src ?? undefined })}
-        controls
-        playsInline
-        // The new clip is on the device already: read it whole; a stored one only its header.
-        preload={blob ? 'auto' : 'metadata'}
-        aria-label={t('coach.library.guide.video')}
-        onError={() => {
-          // A stored file's link lasts ten minutes: after a failure it is signed afresh.
-          if (blob) return;
-          setSrc(null);
-          setState('failed');
-        }}
-      />
-    );
+  useEffect(() => {
+    if (focus) el.current?.focus({ preventScroll: true });
+  }, [focus]);
   return (
-    <div className="library-actions">
-      <Button
-        variant="secondary"
-        className="library-listen"
-        loading={state === 'loading'}
-        onClick={() => {
-          if (!stored || state === 'loading') return;
-          setState('loading');
-          void videoUrl(stored).then((url) => {
-            setSrc(url);
-            setState(url ? 'idle' : 'failed');
-          });
-        }}
-      >
-        <UiGlyph name="play" />
-        {t('coach.library.guide.watchVideo')}
-      </Button>
-      {state === 'failed' && (
-        <span className="field-error" role="alert">
-          {t('coach.library.guide.watchFailed')}
-        </span>
-      )}
-    </div>
+    // eslint-disable-next-line jsx-a11y/media-has-caption -- no captions yet (a follow-up, DECISIONS 2026-12-29): the coach's own clip, its steps in the instructions above
+    <video
+      ref={el}
+      className="library-video-player"
+      {...(blob ? {} : { src: src ?? undefined })}
+      controls
+      playsInline
+      // The new clip is on the device already: read it whole; a stored one only its header.
+      preload={blob ? 'auto' : 'metadata'}
+      aria-label={t('coach.library.guide.video')}
+      onLoadedMetadata={(e) => {
+        const d = e.currentTarget.duration;
+        if (Number.isFinite(d)) onSeconds(Math.round(d));
+      }}
+      onError={() => {
+        if (!blob) onFailed();
+      }}
+    />
   );
 }

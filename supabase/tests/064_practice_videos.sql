@@ -1,11 +1,12 @@
 -- Practice demo videos (DECISIONS 2026-12-29): practices.video_path's shape, the practice-video
 -- bucket (the coach at AAL2 uploads, reads and removes MP4 files in their own folder; nobody
--- rewrites one; nobody else reads any directly), the 600 MiB room per coach, practice_video_space,
--- practice_video_to_play for every kind of reader (practice-audio-url signs the file for 600 s),
--- and practice_video_files_orphaned (the purge's list). Rolls back.
+-- rewrites one; nobody else reads any directly), the 500 MiB room per coach and the 850 MiB across
+-- every bucket, practice_video_space, a practice naming only a video that landed in the last 10
+-- minutes, practice_video_to_play for every kind of reader (practice-audio-url signs the file for
+-- 600 s), and practice_video_files_orphaned (the purge's list). Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(78);
+select plan(91);
 set local storage.allow_delete_query = 'true';
 
 -- Coach C, coach D. A active with C (a published programme), B active with C (a draft only), X
@@ -36,6 +37,16 @@ insert into public.coach_clients (coach_id, client_id, status, started_on, ends_
 insert into public.coach_clients (coach_id, client_id, status) values
   ('00000000-0000-4000-8000-0000000064c0', '00000000-0000-4000-8000-0000000064a5', 'invited');
 
+-- The files land before a practice names them (b1 8 MB, b2 20 MB, b3 D's), one of C's that no
+-- practice names (b4, 1 MB), and two the shapes below name (b9, bb: tiny).
+insert into storage.objects (bucket_id, name, metadata) values
+  ('practice-video', '00000000-0000-4000-8000-0000000064c0/00000000-0000-4000-8000-0000000064b1.mp4', '{"size": 8000000, "mimetype": "video/mp4"}'),
+  ('practice-video', '00000000-0000-4000-8000-0000000064c0/00000000-0000-4000-8000-0000000064b2.mp4', '{"size": 20000000, "mimetype": "video/mp4"}'),
+  ('practice-video', '00000000-0000-4000-8000-0000000064d0/00000000-0000-4000-8000-0000000064b3.mp4', '{"size": 5000000, "mimetype": "video/mp4"}'),
+  ('practice-video', '00000000-0000-4000-8000-0000000064c0/00000000-0000-4000-8000-0000000064b4.mp4', '{"size": 1000000, "mimetype": "video/mp4"}'),
+  ('practice-video', '00000000-0000-4000-8000-0000000064c0/00000000-0000-4000-8000-0000000064b9.mp4', '{"size": 10, "mimetype": "video/mp4"}'),
+  ('practice-video', '00000000-0000-4000-8000-0000000064c0/00000000-0000-4000-8000-0000000064bb.mp4', '{"size": 10, "mimetype": "video/mp4"}');
+
 -- v1: C's squat, with a video; v2: C's lunge, only in B's draft; v3: D's, in X's programme.
 insert into public.practices (id, coach_id, type, title_en, title_es, duration_min, video_path) values
   ('00000000-0000-4000-8000-0000000064f1', '00000000-0000-4000-8000-0000000064c0', 'strength', 'Squat', 'Sentadilla', 5,
@@ -58,12 +69,6 @@ insert into public.programme_items (programme_id, practice_id, cadence, time_of_
   ('00000000-0000-4000-8000-0000000064e5', '00000000-0000-4000-8000-0000000064f1', 'daily', 'morning', 1, current_date + 3);
 update public.coach_clients set status = 'withdrawn'
  where coach_id = '00000000-0000-4000-8000-0000000064c0' and client_id = '00000000-0000-4000-8000-0000000064a5';
--- The files (b1 8 MB, b2 20 MB, b3 D's), and one of C's that no practice names (b4, 1 MB).
-insert into storage.objects (bucket_id, name, metadata) values
-  ('practice-video', '00000000-0000-4000-8000-0000000064c0/00000000-0000-4000-8000-0000000064b1.mp4', '{"size": 8000000, "mimetype": "video/mp4"}'),
-  ('practice-video', '00000000-0000-4000-8000-0000000064c0/00000000-0000-4000-8000-0000000064b2.mp4', '{"size": 20000000, "mimetype": "video/mp4"}'),
-  ('practice-video', '00000000-0000-4000-8000-0000000064d0/00000000-0000-4000-8000-0000000064b3.mp4', '{"size": 5000000, "mimetype": "video/mp4"}'),
-  ('practice-video', '00000000-0000-4000-8000-0000000064c0/00000000-0000-4000-8000-0000000064b4.mp4', '{"size": 1000000, "mimetype": "video/mp4"}');
 
 create function pg_temp.as_(uid uuid, aal text) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated', 'aal', aal)::text, true),
@@ -108,6 +113,16 @@ exception when others then
   return 'refused ' || sqlstate;
 end $$;
 grant execute on function pg_temp.space() to public;
+-- practice_video_space's figures for every bucket together, as the current role.
+create function pg_temp.all_space() returns text language plpgsql as $$
+declare got text;
+begin
+  select s.all_used_bytes || ' of ' || s.all_cap_bytes into got from public.practice_video_space() s;
+  return got;
+exception when others then
+  return 'refused ' || sqlstate;
+end $$;
+grant execute on function pg_temp.all_space() to public;
 -- An upload of `name` in practice-video with this metadata, as the current role: ok or the refusal.
 create function pg_temp.up(name text, metadata jsonb default null) returns text language plpgsql as $$
 begin
@@ -168,6 +183,47 @@ select is((select count(*) from public.practices where id = '00000000-0000-4000-
   'not one only in someone else''s draft');
 reset role;
 
+-- ------------------------------------------------------------------------------------- naming a file
+-- A practice names a new video only if it is there, in its coach's folder, and landed in the last
+-- 10 minutes (the purge takes one no practice names at 15).
+insert into storage.objects (bucket_id, name, metadata, created_at) values
+  ('practice-video', '00000000-0000-4000-8000-0000000064c0/00000000-0000-4000-8000-0000000064c2.mp4', '{"size": 10, "mimetype": "video/mp4"}', now() - interval '20 minutes'),
+  ('practice-video', '00000000-0000-4000-8000-0000000064c0/00000000-0000-4000-8000-0000000064c3.mp4', '{"size": 10, "mimetype": "video/mp4"}', now() - interval '9 minutes');
+select pg_temp.as_('00000000-0000-4000-8000-0000000064c0', 'aal2');
+select throws_ok($$ update public.practices
+                      set video_path = '00000000-0000-4000-8000-0000000064c0/00000000-0000-4000-8000-0000000064c2.mp4'
+                    where id = '00000000-0000-4000-8000-0000000064f2' $$,
+  '22023', 'that video hasn''t arrived, or waited too long: add it again',
+  'not a file that landed 20 minutes ago (the purge may be taking it)');
+select throws_ok($$ update public.practices
+                      set video_path = '00000000-0000-4000-8000-0000000064c0/00000000-0000-4000-8000-0000000064cc.mp4'
+                    where id = '00000000-0000-4000-8000-0000000064f2' $$,
+  '22023', null, 'nor one that isn''t there');
+select throws_ok($$ insert into public.practices (coach_id, type, title_en, title_es, duration_min, video_path)
+                    values ('00000000-0000-4000-8000-0000000064c0', 'strength', 'T', 'T', 5,
+                            '00000000-0000-4000-8000-0000000064c0/00000000-0000-4000-8000-0000000064cd.mp4') $$,
+  '22023', null, 'nor when the practice is new');
+select is(pg_temp.n($$ update public.practices
+                         set video_path = '00000000-0000-4000-8000-0000000064c0/00000000-0000-4000-8000-0000000064c3.mp4'
+                       where id = '00000000-0000-4000-8000-0000000064f2' $$),
+  1::bigint, 'one that landed 9 minutes ago is named');
+reset role;
+update storage.objects set created_at = now() - interval '20 minutes'
+ where bucket_id = 'practice-video' and name like '%64c3.mp4';
+select pg_temp.as_('00000000-0000-4000-8000-0000000064c0', 'aal2');
+select is(pg_temp.n($$ update public.practices set title_en = 'Lunge, slowly', video_path = video_path
+                       where id = '00000000-0000-4000-8000-0000000064f2' $$),
+  1::bigint, 'a practice keeps the video it names, however long ago it landed');
+select is(pg_temp.n($$ update public.practices
+                         set video_path = '00000000-0000-4000-8000-0000000064c0/00000000-0000-4000-8000-0000000064b2.mp4'
+                       where id = '00000000-0000-4000-8000-0000000064f2' $$),
+  1::bigint, '…and names again one it had, while it is fresh');
+reset role;
+select is((select count(*) from pg_trigger t where t.tgrelid = 'public.practices'::regclass
+            and t.tgname = 'practices_video_arrived' and t.tgenabled = 'O'), 1::bigint,
+  'the check is a trigger, whoever writes');
+delete from storage.objects where bucket_id = 'practice-video' and (name like '%64c2.mp4' or name like '%64c3.mp4');
+
 -- ------------------------------------------------------------------------------------- the bucket
 select is((select public from storage.buckets where id = 'practice-video'), false, 'the bucket is private');
 select is((select file_size_limit from storage.buckets where id = 'practice-video'), 31457280::bigint, '30 MiB a file');
@@ -179,7 +235,7 @@ select pg_temp.as_('00000000-0000-4000-8000-0000000064a1', 'aal2');
 select is(pg_temp.files(), '', '…at either AAL');
 reset role;
 select pg_temp.as_('00000000-0000-4000-8000-0000000064c0', 'aal2');
-select is(pg_temp.files(), '4b1.mp4 4b2.mp4 4b4.mp4', 'the coach (AAL2) sees their own folder');
+select is(pg_temp.files(), '4b1.mp4 4b2.mp4 4b4.mp4 4b9.mp4 4bb.mp4', 'the coach (AAL2) sees their own folder');
 reset role;
 select pg_temp.as_('00000000-0000-4000-8000-0000000064d0', 'aal2');
 select is(pg_temp.files(), '4b3.mp4', 'another coach sees only their own');
@@ -255,7 +311,7 @@ select is(pg_temp.up('00000000-0000-4000-8000-0000000064c0/00000000-0000-4000-80
   'no poster or picture: videos only');
 select is(pg_temp.up('00000000-0000-4000-8000-0000000064c0/00000000-0000-4000-8000-0000000064b7.mp4',
                      '{"size": 60000, "mimetype": "image/jpeg"}'), 'refused 42501',
-  'a picture copied under a video''s name (a client''s photo) is refused by its type');
+  'a file labelled as a picture is refused (a label only: a copy can be relabelled, so the folder is what keeps others'' files out)');
 select is(pg_temp.up('00000000-0000-4000-8000-0000000064c0/00000000-0000-4000-8000-0000000064b7.mp4',
                      '{"size": 1000, "mimetype": "video/mp4x"}'), 'refused 42501',
   'a type that only starts like video/mp4 is refused');
@@ -297,12 +353,12 @@ select is(pg_temp.n($$ delete from storage.objects where bucket_id = 'practice-v
 reset role;
 
 -- ------------------------------------------------------------------------------------- the room
--- C now keeps b1 (8 MB), b2 (20 MB), b5 (7 MiB declared) and b6 (7 MiB).
+-- C now keeps b1 (8 MB), b2 (20 MB), b5 (7 MiB declared), b6 (7 MiB), b9 and bb (10 bytes each).
 select pg_temp.as_('00000000-0000-4000-8000-0000000064c0', 'aal2');
-select is(pg_temp.space(), '42680064 of 629145600', 'the coach reads what their videos take, of 600 MiB');
+select is(pg_temp.space(), '42680084 of 524288000', 'the coach reads what their videos take, of 500 MiB');
 reset role;
 select pg_temp.as_('00000000-0000-4000-8000-0000000064d0', 'aal2');
-select is(pg_temp.space(), '5000000 of 629145600', 'another coach reads only their own');
+select is(pg_temp.space(), '5000000 of 524288000', 'another coach reads only their own');
 reset role;
 select pg_temp.as_('00000000-0000-4000-8000-0000000064c0', 'aal1');
 select is(pg_temp.space(), 'refused 42501', 'not without 2FA');
@@ -312,22 +368,34 @@ select is(pg_temp.space(), 'refused 42501', 'a client has no room for videos');
 reset role;
 select ok(not has_function_privilege('anon', 'public.practice_video_space()', 'execute'),
   'anon has no grant on practice_video_space');
+do $$ begin perform set_config('t.all_used', (select sum(app.object_bytes(o.metadata))::text from storage.objects o), true); end $$;
+select pg_temp.as_('00000000-0000-4000-8000-0000000064c0', 'aal2');
+select is(pg_temp.all_space(), current_setting('t.all_used') || ' of 891289600',
+  'the coach reads what every bucket holds, of the 850 MiB past which no new video is taken');
+reset role;
 -- Fill C's folder to 1 byte under the room (as Storage would, with files landing past RLS).
 insert into storage.objects (bucket_id, name, metadata)
 select 'practice-video', '00000000-0000-4000-8000-0000000064c0/' || gen_random_uuid() || '.mp4',
        jsonb_build_object('size', 31457280, 'mimetype', 'video/mp4')
-  from generate_series(1, 18);
+  from generate_series(1, 15);
 insert into storage.objects (bucket_id, name, metadata) values
   ('practice-video', '00000000-0000-4000-8000-0000000064c0/00000000-0000-4000-8000-0000000064bd.mp4',
-   jsonb_build_object('size', 629145600 - 42680064 - 18 * 31457280 - 1, 'mimetype', 'video/mp4'));
+   jsonb_build_object('size', 524288000 - 42680084 - 15 * 31457280 - 1, 'mimetype', 'video/mp4'));
 select pg_temp.as_('00000000-0000-4000-8000-0000000064c0', 'aal2');
-select is(pg_temp.space(), '629145599 of 629145600', 'one byte of room left');
+select is(pg_temp.space(), '524287999 of 524288000', 'one byte of room left');
 select is(pg_temp.up('00000000-0000-4000-8000-0000000064c0/00000000-0000-4000-8000-0000000064be.mp4',
                      '{"mimetype": "video/mp4", "contentLength": 2}'), 'refused 42501',
   'an upload that would go over the room is refused when it is checked');
 select is(pg_temp.up('00000000-0000-4000-8000-0000000064c0/00000000-0000-4000-8000-0000000064be.mp4',
                      '{"mimetype": "video/mp4", "contentLength": 1}'), 'ok', 'one that fits lands');
 reset role;
+-- A retry of an upload that landed (its answer lost) is the same name again: it isn't counted twice,
+-- so Storage's own unique name answers (23505, "already exists", which the app reads as landed), not
+-- the room. b6 is 7 MiB, and the folder is full.
+select throws_ok($$ insert into storage.objects (bucket_id, name, metadata)
+                    values ('practice-video', '00000000-0000-4000-8000-0000000064c0/00000000-0000-4000-8000-0000000064b6.mp4',
+                            '{"size": 7340032, "mimetype": "video/mp4"}') $$,
+  '23505', null, 'the same name again, at the room less its size, is a duplicate, not a lack of room');
 select throws_ok($$ insert into storage.objects (bucket_id, name, metadata)
                     values ('practice-video', '00000000-0000-4000-8000-0000000064c0/00000000-0000-4000-8000-0000000064bf.mp4',
                             '{"size": 1, "mimetype": "video/mp4"}') $$,
@@ -346,6 +414,27 @@ reset role;
 select is((select count(*) from pg_trigger t where t.tgrelid = 'storage.objects'::regclass
             and t.tgname = 'practice_video_capped' and t.tgenabled = 'O'), 1::bigint,
   'the room is kept by a trigger, whoever writes');
+-- Every bucket together: fill the rest (with a recording, as any file counts) to 100 bytes under
+-- 850 MiB. D still has room of their own, but no video goes past the 850.
+insert into storage.objects (bucket_id, name, metadata)
+select 'practice-audio', '00000000-0000-4000-8000-0000000064d0/00000000-0000-4000-8000-0000000064a9.m4a',
+       jsonb_build_object('size', 891289600 - sum(app.object_bytes(o.metadata)) - 100, 'mimetype', 'audio/mp4')
+  from storage.objects o;
+select pg_temp.as_('00000000-0000-4000-8000-0000000064d0', 'aal2');
+select is(pg_temp.up('00000000-0000-4000-8000-0000000064d0/00000000-0000-4000-8000-0000000064c4.mp4',
+                     '{"mimetype": "video/mp4", "contentLength": 101}'), 'refused 42501',
+  'a video that would take every bucket past 850 MiB is refused, though its coach has room');
+select is(pg_temp.up('00000000-0000-4000-8000-0000000064d0/00000000-0000-4000-8000-0000000064c4.mp4',
+                     '{"mimetype": "video/mp4", "contentLength": 100}'), 'ok', 'one that fits lands');
+select is(pg_temp.all_space(), '891289600 of 891289600', '…and the coach sees every bucket full');
+reset role;
+select throws_ok($$ insert into storage.objects (bucket_id, name, metadata)
+                    values ('practice-video', '00000000-0000-4000-8000-0000000064d0/00000000-0000-4000-8000-0000000064c5.mp4',
+                            '{"size": 1, "mimetype": "video/mp4"}') $$,
+  '42501', 'the app''s storage is nearly full: remove a video you no longer use',
+  'even past RLS (a signed upload landing)');
+delete from storage.objects where bucket_id = 'practice-audio' and name like '%64a9.m4a';
+delete from storage.objects where bucket_id = 'practice-video' and name like '%64c4.mp4';
 
 -- ------------------------------------------------------------------------------------- the purge's list
 update storage.objects set created_at = now() - interval '20 minutes' where bucket_id = 'practice-video';

@@ -18,8 +18,12 @@ const ok = (path: string) => ({ data: { path: signed(path), expires_in: 600 }, e
 
 class FakeCache {
   entries = new Map<string, { body: Blob; headers: Headers }>();
+  /** The browser's own room, in bytes. */
+  quota = Number.POSITIVE_INFINITY;
   put = vi.fn(async (key: string, res: Response) => {
     const body = await res.blob();
+    const others = [...this.entries].filter(([k]) => k !== key).reduce((n, [, e]) => n + e.body.size, 0);
+    if (others + body.size > this.quota) throw new DOMException('full', 'QuotaExceededError');
     this.entries.delete(key);
     this.entries.set(key, { body, headers: res.headers });
   });
@@ -65,6 +69,43 @@ afterEach(() => {
 });
 
 describe('loadDemoVideo', () => {
+  it('says how far the download has come, as its parts arrive', async () => {
+    invoke.mockResolvedValue(ok('c/v.mp4'));
+    const parts = [new Uint8Array(30), new Uint8Array(70)];
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(c) {
+              for (const p of parts) c.enqueue(p);
+              c.close();
+            },
+          }),
+          { headers: { 'content-type': 'video/mp4', 'content-length': '100' } },
+        ),
+      ),
+    );
+    const shares: number[] = [];
+    expect(await loadDemoVideo('p1', 'c/v.mp4', (s) => shares.push(s))).toEqual({
+      kind: 'ready',
+      url: 'blob:1',
+    });
+    expect(shares).toEqual([0.3, 1]);
+    const kept = stores.get(VIDEO_CACHE)?.entries.values().next().value;
+    expect(kept?.body.size).toBe(100);
+    expect(kept?.body.type).toBe('video/mp4');
+  });
+
+  it('with no length to go by, downloads it whole and says nothing of how far', async () => {
+    invoke.mockResolvedValue(ok('c/v.mp4'));
+    const shares: number[] = [];
+    expect(await loadDemoVideo('p1', 'c/v.mp4', (s) => shares.push(s))).toEqual({
+      kind: 'ready',
+      url: 'blob:1',
+    });
+    expect(shares).toEqual([]);
+  });
+
   it('asks for the video, downloads it once and keeps it apart from the recordings', async () => {
     invoke.mockResolvedValue(ok('c/v.mp4'));
     expect(await loadDemoVideo('p1', 'c/v.mp4')).toEqual({ kind: 'ready', url: 'blob:1' });
@@ -118,6 +159,50 @@ describe('loadDemoVideo', () => {
       'b.mp4',
       'c.mp4',
     ]);
+  });
+
+  it('lets the one played longest ago go first: watching one again keeps it', async () => {
+    videoLimits.keepBytes = 25;
+    for (const name of ['a', 'b']) {
+      invoke.mockResolvedValueOnce(ok(`c/${name}.mp4`));
+      await loadDemoVideo(name, `c/${name}.mp4`);
+    }
+    // a, watched again from the device, is now the one played last.
+    expect(await loadDemoVideo('a', 'c/a.mp4')).toMatchObject({ kind: 'ready' });
+    invoke.mockResolvedValueOnce(ok('c/c.mp4'));
+    await loadDemoVideo('c', 'c/c.mp4');
+    expect([...(stores.get(VIDEO_CACHE)?.entries.keys() ?? [])].map((k) => k.slice(-5))).toEqual([
+      'a.mp4',
+      'c.mp4',
+    ]);
+  });
+
+  it('out of the browser’s room, lets go of only what the new one needs, or nothing', async () => {
+    const cache = await open(VIDEO_CACHE);
+    for (const name of ['a', 'b']) {
+      invoke.mockResolvedValueOnce(ok(`c/${name}.mp4`));
+      await loadDemoVideo(name, `c/${name}.mp4`);
+    }
+    // The browser says 5 bytes are left. 30 more wouldn't fit even with both gone: both stay, and
+    // it still plays from the download.
+    cache.quota = 25;
+    vi.stubGlobal(
+      'navigator',
+      Object.assign(Object.create(navigator) as Navigator, {
+        storage: { estimate: () => Promise.resolve({ quota: 100, usage: 95 }) },
+      }),
+    );
+    vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => online);
+    fetchMock.mockImplementationOnce(() => Promise.resolve(mp4(30)));
+    invoke.mockResolvedValueOnce(ok('c/c.mp4'));
+    expect(await loadDemoVideo('c', 'c/c.mp4')).toMatchObject({ kind: 'ready' });
+    expect([...cache.entries.keys()].map((k) => k.slice(-5))).toEqual(['a.mp4', 'b.mp4']);
+    // 12 needs 7 more than is left: only a goes.
+    cache.quota = 22;
+    fetchMock.mockImplementationOnce(() => Promise.resolve(mp4(12)));
+    invoke.mockResolvedValueOnce(ok('c/d.mp4'));
+    expect(await loadDemoVideo('d', 'c/d.mp4')).toMatchObject({ kind: 'ready' });
+    expect([...cache.entries.keys()].map((k) => k.slice(-5))).toEqual(['b.mp4', 'd.mp4']);
   });
 
   it('says there is none when the practice has no video, or isn’t this person’s', async () => {

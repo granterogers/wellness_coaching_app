@@ -46,7 +46,9 @@ const SAVE_FAILED = {
   network: 'coach.library.saveFailed',
   used: 'coach.library.saveRefused',
   upload: 'coach.library.saveUpload',
+  videoUpload: 'coach.library.saveVideoUpload',
   room: 'coach.library.saveRoom',
+  videoLate: 'coach.library.saveVideoLate',
 } as const;
 
 /**
@@ -258,6 +260,13 @@ function PracticeForm({
                 if (path && lost) setMaybe((m) => (m.includes(path) ? m : [...m, path]));
                 const clip = video?.path;
                 if (clip && lost) setMaybeVideos((m) => (m.includes(clip) ? m : [...m, clip]));
+                // The new video's file waited too long to be named (the purge may be taking it): the
+                // next save sends it again under a new name, and the old file goes with the save
+                // after (no practice names it) or with the purge.
+                if (video && clip && e instanceof LibraryFailed && e.reason === 'videoLate') {
+                  setMaybeVideos((m) => (m.includes(clip) ? m : [...m, clip]));
+                  setVideo({ ...video, path: `${clip.split('/')[0] ?? ''}/${crypto.randomUUID()}.mp4` });
+                }
               },
               onSuccess: () => {
                 back({
@@ -461,9 +470,17 @@ function PracticeForm({
           <span>{t('coach.library.isTemplate')}</span>
         </label>
         <div className="library-actions library-wide">
-          <Button type="submit" loading={save.isPending || checking || encoding}>
-            {t('coach.library.save')}
-          </Button>
+          {encoding && !save.isPending && !checking ? (
+            // A clip is being made smaller: Save waits for it, its label still there, a spinner beside.
+            <Button type="submit" disabled className="library-save-waiting">
+              <span className="btn-spinner" aria-hidden="true" />
+              {t('coach.library.save')}
+            </Button>
+          ) : (
+            <Button type="submit" loading={save.isPending || checking}>
+              {t('coach.library.save')}
+            </Button>
+          )}
           <span role="alert" className="client-points-alert">
             {save.isError &&
               t(

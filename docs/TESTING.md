@@ -30,14 +30,14 @@
     page, even across a reload, so there the error stays until the app is reopened; checked against a
     real server on 2026-12-22, not only Playwright's routing).; emulating `prefers-reduced-transparency`
     and forced colours (only Chromium's DevTools protocol can; `e2e/depth.spec.ts`); a demo video
-    kept on the device playing offline (Playwright's WebKit, with the context offline, won't load a
-    `blob:` URL into a video at all, though Safari does; checked 2026-12-29; the same test without
-    going offline, that a second watch makes no call, runs on WebKit too;
-    `e2e/practice-video.spec.ts`); a demo video the coach's browser has just made playing in the
-    editor (on CI's Linux runners Playwright's WebKit never finishes loading a video its own encoder
-    made: it stays loading, with no error, though the same browser and packages play it on a laptop;
-    checked in CI on 2026-12-29; the file it makes, an MP4 with H.264 and AAC, is still checked on
-    WebKit, from the page).
+    kept on the device playing offline (`e2e/practice-video.spec.ts`). Evidence, reproduced locally
+    on 2026-12-29 with the tag taken off: after `context.setOffline(true)`, Playwright's WebKit
+    (Linux) fires `error` on the video as soon as it is given the `blob:` URL of the kept file, and
+    the sheet shows "The video didn’t load"; online, the same kept file, read from Cache Storage with
+    no call, plays in the same test's second watch, which runs on WebKit (`@core Watch how…`), and the
+    offline test passes on Chromium. So the kept copy is read offline on both; only WebKit's media
+    loader under Playwright's offline emulation refuses a `blob:` URL. Not checked on a real iPhone
+    offline (no device in CI).
 
 ## test-integrity
 
@@ -152,14 +152,21 @@ coach at AAL2 reads, adds and removes their own, never rewrites; nobody else rea
 exactly to those the oracle lets read the practice; `practice_video_space` is listed (the calling
 coach's own folder). `064_practice_videos.sql` covers the rest: the column's shape (the coach's own
 folder, `.mp4`, never on a supplement, one practice a file), the bucket (private, 30 MiB, MP4 only,
-the type and size checked on an upload and on a copy, no rewrite, the coach at AAL2 only), watching
-for every kind of reader (the coach, a client with a published programme, a draft only, another
-coach's client, an ended link, a withdrawn invite, anon), the 600 MiB room (to the byte, signed
-uploads past RLS refused too, each coach's own, made again by a removal) and the purge list (a file
+the type and size checked on an upload, a copy's type only a label, no rewrite, the coach at AAL2
+only), naming a file (only one in the coach's folder that landed in the last 10 minutes: a
+20-minute-old or missing file refused with 22023, a 9-minute-old one taken, an older name kept),
+watching for every kind of reader (the coach, a client with a published programme, a draft only,
+another coach's client, an ended link, a withdrawn invite, anon), the 500 MiB room (to the byte,
+signed uploads past RLS refused too, each coach's own, made again by a removal, a re-upload of a name
+already there failing on the name, 23505, not the room), the 850 MiB across every bucket (a byte
+over refused, even past RLS) and the purge list (a file
 no practice names after 15 minutes, a deleted practice's, a deleted coach account's; batches; only
 the service role). `supabase/functions/_shared/practice_audio_url_test.ts` and
-`tests/practice_video_url_test.ts` check the signing (the video's bucket only, refusals) and
-`purge_voice_notes_test.ts` the purge of videos no practice names.
+`tests/practice_video_url_test.ts` check the signing (the video's bucket only, refusals),
+`purge_voice_notes_test.ts` the purge of videos no practice names, and `tests/storage_copy_test.ts`
+pins, through the real Storage API, that a copy can give a file any content type (a demo video
+copied into practice-audio as `audio/mp4`, a recording into practice-video as `video/mp4`), so no
+rule leans on a type.
 
 Profile photos (DECISIONS 2026-12-29) are files in the `profile-photos` bucket: the fuzz gives every
 client but one a photo (named by their profile) and Ana a second file no profile names, and the
@@ -344,6 +351,13 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
   another address first makes the confirm wait for the settings row, which then answers `none` (the
   request ended the code) and the new address waits for its own; a confirm first makes the request
   wait, then go through: the first address confirmed, the second waiting for its code.
+- `practice_video_capped` vs itself, two demo videos uploaded at once (2026-12-29, run on a
+  throwaway Postgres container restored from the local schema, the shared database untouched): the
+  coach's folder at 500 MiB − 101 bytes, two 100-byte uploads (each fits alone, not both), the first
+  holding its transaction open for 3 s. The second waited for the first's lock, then, once it
+  committed, was refused ("no room for this video", 42501); with the first rolled back instead, the
+  second waited about 2.3 s and then went in. The lock is one key for every video upload, so the
+  check across every bucket (850 MiB) is serialised the same way.
 - `invite_client` (resend) vs the client's first sign-in (2026-12-15): the sign-in waits for the
   resend, then activates; a resend after that returns `active`.
 

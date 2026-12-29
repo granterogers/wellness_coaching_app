@@ -27,6 +27,8 @@ export type EncodeProblem =
   | DemoRefusal
   /** This browser can't make (or read) the video: WebCodecs, H.264 or the clip's own format. */
   | 'unsupported'
+  /** An HEVC (H.265) clip, as an iPhone records by default, that this browser can't read. */
+  | 'hevc'
   /** Not a video at all, or one with no picture. */
   | 'unreadable'
   /** Something went wrong on the way. */
@@ -44,6 +46,11 @@ export interface EncodeOptions {
 /** Whether this browser has what encoding needs at all (checked again, codec by codec, on a clip). */
 export function canEncodeHere(): boolean {
   return typeof VideoEncoder !== 'undefined' && typeof VideoDecoder !== 'undefined';
+}
+
+/** Why a clip's picture can't be read here: named when it is HEVC, which has a way round. */
+export function unreadableKind(codec: string | null): 'hevc' | 'unsupported' {
+  return codec === 'hevc' ? 'hevc' : 'unsupported';
 }
 
 export async function encodeDemoVideo(
@@ -70,7 +77,7 @@ export async function encodeDemoVideo(
     const height = await track.getDisplayHeight();
     const refused = demoCheck(seconds, width, height, opts.room);
     if (refused) return { problem: refused };
-    if (!(await track.canDecode())) return { problem: 'unsupported' };
+    if (!(await track.canDecode())) return { problem: unreadableKind(await track.getCodec()) };
 
     const size = demoSize(width, height);
     const quality = new mb.Quality({ bitrate: demoVideoBitrate(size.width, size.height) });

@@ -107,10 +107,9 @@ recognized`, use age's full path instead of `age`, for example `"C:\Tools\age\ag
    removed in the Supabase dashboard's Storage page.
 
    Practice demo videos (`practice-video`, DECISIONS 2026-12-29) are not backed up either, for the
-   same reason: their Storage rows come back without the bytes, so the practices' "Watch how" says the
-   video didn't load. Ask the coach to add each video again in the library (a new file, which replaces
-   the old name on the practice); the hourly purge then removes the old rows, as files no practice
-   names.
+   same reason: their Storage rows come back without the bytes, and `practices.video_path` still names
+   them. Step 4's script clears every `video_path` (no "Watch how" shows until the coach adds the video
+   again in the library) and removes those Storage rows, so they count against no room.
 
    Video notes (`video-notes`) are not backed up either (DECISIONS 2026-12-28): their rows and Storage
    rows come back without the bytes, so the coach's player says it can't play them, and the hourly
@@ -128,7 +127,8 @@ recognized`, use age's full path instead of `age`, for example `"C:\Tools\age\ag
    psql "<database url>" -X -q -At -f scripts/backup/after-restore.sql
    ```
 
-   It also clears every profile photo (step 3). The coach then emails every client: there was a
+   It also clears every profile photo and every practice's demo video (step 3), and prints how many.
+   The coach adds the demo videos again in the library. The coach then emails every client: there was a
    restore, please give consent again in Me if you'd like to carry on (and add your photo again if you
    had one), and if you had deleted your account or withdrawn a consent recently, please do it
    again (or tell me).
@@ -138,7 +138,7 @@ recognized`, use age's full path instead of `age`, for example `"C:\Tools\age\ag
 - **Secrets.** Vault's `CRON_SECRET`, the Edge Functions' secrets (Resend, VAPID, Calendly) and the
   Calendly webhook: set them again as in the deploy (PROGRESS, "Deploy"), then redeploy the functions.
 - **Anything after the backup.** Up to a day of data (a week for voice notes) is lost. Video notes'
-  files and profile photos are never backed up (step 3).
+  files, practice recordings and demo videos, and profile photos are never backed up (step 3).
 - **Deletions and withdrawals after the backup come back.** Nothing outside the database records
   them. Step 2.4 withdraws every health-data consent, so nothing health-related is shown until each
   client confirms; the email asks anyone who left or withdrew to do it again. A deleted account the

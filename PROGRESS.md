@@ -874,14 +874,20 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       makes an H.264 + AAC MP4 (720p at most, about 1 Mbps, 96 kbps sound, about 8 MB a minute;
       Mediabunny over WebCodecs, loaded only on a choice and left out of the precache) with progress
       and Stop, then watches it and saves; replace, keep and remove as for recordings; "Demo videos: x
-      of 600 MB used." in the editor and Usage. Private `practice-video` bucket, `practices.video_path`,
-      600 MiB per coach (a trigger under a lock), `practice_video_to_play` and `practice-audio-url`
+      of 500 MB used." in the editor and Usage. Private `practice-video` bucket, `practices.video_path`
+      (named only while its file is fresh, 10 minutes), 500 MiB per coach and 850 MiB across every
+      bucket (a trigger under a lock), `practice_video_to_play` and `practice-audio-url`
       with `kind: 'video'`, the hourly purge for files no practice names; not backed up. The client
       taps "Watch how" on the practice's sheet: downloaded once, kept on the device (120 MB), plays
-      offline after that. Migration `20270127000000_practice_videos.sql`, pgTAP `064` (78), fuzzed
-      (030, plan 39), Deno (signing and purge, `tests/practice_video_url_test.ts`), Vitest
-      (`src/shared/demoVideo.test.ts`, `src/client/today/demoVideo.test.ts`), e2e
-      `practice-video.spec.ts` (the real encoder on Chromium and WebKit).
+      offline after that. Migration `20270127000000_practice_videos.sql`, pgTAP `064` (91), fuzzed
+      (030, plan 39), Deno (signing, purge, copies' types: `tests/practice_video_url_test.ts`,
+      `tests/storage_copy_test.ts`), Vitest (`src/shared/demoVideo.test.ts`,
+      `src/client/today/demoVideo.test.ts`, `WatchHow.test.tsx`, `src/coach/library/save.test.ts`,
+      `DemoVideoField.test.tsx`, `encodeVideo.test.ts`), e2e `practice-video.spec.ts` (the real
+      encoder on Chromium and WebKit, and a clip WebKit made played on both). Review round: failed
+      saves remove only files they made, the 10-minute naming rule against the purge, restores clear
+      `video_path`, the room lowered to 500 MiB with 850 MiB across buckets, true LRU on the device,
+      `canPlayType` first, HEVC named, and the design review's quieter "Watch how" row.
   - [ ] Follow-ups: captions (WebVTT) if the coach wants them; keep an eye on egress (5 GB a month)
         once videos are in use.
 

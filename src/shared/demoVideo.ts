@@ -2,7 +2,7 @@
  * Practice demo videos (DECISIONS 2026-12-29): the limits and the arithmetic of the coach's
  * in-browser encoding. The coach chooses a clip; their browser makes an H.264 + AAC MP4 of it at
  * most 720 px on the short side, about 1 Mbps, so a minute is about 8 MB, before anything is
- * uploaded. The database holds the same limits (the bucket's 30 MiB, the 600 MiB room per coach).
+ * uploaded. The database holds the same limits (the bucket's 30 MiB, the 500 MiB room per coach, and no new video once all files pass 850 MiB).
  */
 
 /** The longest clip taken. */
@@ -10,7 +10,7 @@ export const DEMO_MAX_SECONDS = 180;
 /** The practice-video bucket's limit, after encoding. */
 export const DEMO_MAX_BYTES = 31_457_280;
 /** The most demo video a coach keeps (the database's own figure is what counts). */
-export const DEMO_ROOM_BYTES = 629_145_600;
+export const DEMO_ROOM_BYTES = 524_288_000;
 /** The short side of the encoded picture, at most. */
 export const DEMO_SHORT_SIDE = 720;
 /** The video bitrate at 720p: clear for a body moving, small for a phone's data. */

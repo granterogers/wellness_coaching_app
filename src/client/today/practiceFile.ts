@@ -1,3 +1,4 @@
+import { get, set } from 'idb-keyval';
 import { supabase } from '@/adapters/supabase';
 
 /**
@@ -9,9 +10,12 @@ import { supabase } from '@/adapters/supabase';
  * allowance.
  *
  * Kept under its storage path (the link changes with every call), up to `limits.keepBytes` in all
- * for each kind: when a new one would go over, the longest kept go first. A play never rewrites what
- * is kept. Where Cache Storage is missing (some private windows) they are kept in memory until the
- * app closes; signing out clears them (`clearLocalData`).
+ * for each kind: when a new one would go over, the ones played longest ago go first (each play
+ * counts, so a favourite stays). When the browser itself is out of room, only as many go as the new
+ * one needs, and none if even all of them wouldn't make room: it still plays, from the download. A
+ * play never rewrites what is kept. Where Cache Storage is missing (some private windows) they are
+ * kept in memory until the app closes; signing out clears them, and when each was played
+ * (`clearLocalData`).
  */
 export type PracticeFile =
   | { kind: 'ready'; url: string }
@@ -50,6 +54,15 @@ function timeout(ms: number): AbortSignal | null {
   return typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(ms) : null;
 }
 
+/** An IndexedDB step that may be missing (some private windows) or fail: nothing, then. */
+async function quietly<T>(step: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await step();
+  } catch {
+    return undefined;
+  }
+}
+
 type Fetched = { kind: 'blob'; blob: Blob } | Exclude<PracticeFile, { kind: 'ready' }>;
 
 export function practiceFiles(spec: PracticeFileSpec) {
@@ -62,8 +75,58 @@ export function practiceFiles(spec: PracticeFileSpec) {
     return new URL(`/__${spec.bucket}/${path}`, globalThis.location.origin).toString();
   }
 
-  /** In memory, where Cache Storage isn't available, in the order they were kept. */
+  /** In memory, where Cache Storage isn't available, the one played longest ago first. */
   const memory = new Map<string, Blob>();
+
+  // When each kept file was last played or kept, by path (idb-keyval, which signing out clears),
+  // so the ones played longest ago go first. A file with no time goes before any with one.
+  const USED = `practice-file-used:${spec.cache}`;
+  let used: Map<string, number> | null = null;
+  async function usedTimes(): Promise<Map<string, number>> {
+    if (!used) {
+      const saved = (await quietly(() => get<Record<string, number>>(USED))) ?? {};
+      used = new Map(Object.entries(saved));
+    }
+    return used;
+  }
+  async function touch(path: string): Promise<void> {
+    const times = await usedTimes();
+    const latest = Math.max(0, ...times.values());
+    times.set(path, Math.max(Date.now(), latest + 1));
+    await quietly(() => set(USED, Object.fromEntries(times)));
+  }
+  async function untouch(paths: readonly string[]): Promise<void> {
+    const times = await usedTimes();
+    for (const path of paths) times.delete(path);
+    await quietly(() => set(USED, Object.fromEntries(times)));
+  }
+  /** The path a key keeps (the key is `keyFor(path)`). */
+  function pathOf(key: string): string {
+    return decodeURIComponent(new URL(key).pathname.slice(`/__${spec.bucket}/`.length));
+  }
+  /** The kept files but `key`, the one played longest ago first, with their sizes. */
+  async function byAge(cache: Cache, key: string): Promise<{ request: Request; bytes: number }[]> {
+    const times = await usedTimes();
+    const keys = (await cache.keys()).filter((k) => k.url !== key);
+    const entries = await Promise.all(
+      keys.map(async (request, i) => ({
+        request,
+        bytes: Number((await cache.match(request))?.headers.get(SIZE) ?? 0),
+        at: times.get(pathOf(request.url)) ?? Number.NEGATIVE_INFINITY,
+        i,
+      })),
+    );
+    // Cache Storage lists keys in the order they were put, which breaks ties.
+    return entries.sort((a, b) => a.at - b.at || a.i - b.i).map(({ request, bytes }) => ({ request, bytes }));
+  }
+  /** What the browser says is left for this site, or null where it can't say. */
+  async function freeBytes(): Promise<number | null> {
+    const storage =
+      typeof navigator === 'undefined' ? undefined : (navigator.storage as StorageManager | undefined);
+    if (typeof storage?.estimate !== 'function') return null;
+    const e = await storage.estimate().catch(() => null);
+    return e?.quota !== undefined && e.usage !== undefined ? e.quota - e.usage : null;
+  }
 
   async function openCache(): Promise<Cache | null> {
     try {
@@ -73,11 +136,21 @@ export function practiceFiles(spec: PracticeFileSpec) {
     }
   }
 
-  async function kept(path: string): Promise<Blob | null> {
+  /** A kept file, which this counts as played (`touch`) unless it is only `peek`ed at. */
+  async function kept(path: string, { peek = false }: { peek?: boolean } = {}): Promise<Blob | null> {
     const cache = await openCache();
-    if (!cache) return memory.get(path) ?? null;
+    if (!cache) {
+      const blob = memory.get(path) ?? null;
+      if (blob && !peek) {
+        memory.delete(path);
+        memory.set(path, blob);
+      }
+      return blob;
+    }
     const hit = await cache.match(keyFor(path)).catch(() => undefined);
-    return hit ? await hit.blob().catch(() => null) : null;
+    const blob = hit ? await hit.blob().catch(() => null) : null;
+    if (blob && !peek) await touch(path);
+    return blob;
   }
 
   async function keep(path: string, blob: Blob): Promise<void> {
@@ -105,32 +178,42 @@ export function practiceFiles(spec: PracticeFileSpec) {
       try {
         await put();
       } catch {
-        // The browser's own room is smaller than our budget: let the oldest go, one at a time, and
-        // try again, so the newest is kept rather than downloaded again on every play.
-        let kept = false;
-        for (const old of await cache.keys()) {
-          if (old.url === key) continue;
-          await cache.delete(old);
-          kept = await put().then(
+        // The browser's own room is smaller than our budget. Let go of just enough of the ones
+        // played longest ago for this one (by the browser's own estimate, else its whole size) and
+        // try once more; if even all of them wouldn't make room, keep them all: this one still
+        // plays, from the download.
+        const free = await freeBytes();
+        let need = free === null ? blob.size : blob.size - free;
+        const older = await byAge(cache, key);
+        if (need <= 0 || need > older.reduce((n, o) => n + o.bytes, 0)) return;
+        const gone: string[] = [];
+        for (const o of older) {
+          if (gone.length > 0 && need <= 0) break;
+          await cache.delete(o.request);
+          gone.push(pathOf(o.request.url));
+          need -= o.bytes;
+        }
+        await untouch(gone);
+        if (
+          !(await put().then(
             () => true,
             () => false,
-          );
-          if (kept) break;
-        }
-        if (!kept) return;
+          ))
+        )
+          return;
       }
-      // Cache Storage lists keys in the order they were put: the oldest go first.
-      const keys = await cache.keys();
-      const sizes = await Promise.all(
-        keys.map(async (k) => Number((await cache.match(k))?.headers.get(SIZE) ?? 0)),
-      );
-      let total = sizes.reduce((a, b) => a + b, 0);
-      for (const [i, k] of keys.entries()) {
+      await touch(path);
+      // Over our own budget: the ones played longest ago go, never the one just kept.
+      const older = await byAge(cache, key);
+      let total = older.reduce((n, o) => n + o.bytes, blob.size);
+      const gone: string[] = [];
+      for (const o of older) {
         if (total <= limits.keepBytes) break;
-        if (k.url === key) continue;
-        await cache.delete(k);
-        total -= sizes[i] ?? 0;
+        await cache.delete(o.request);
+        gone.push(pathOf(o.request.url));
+        total -= o.bytes;
       }
+      if (gone.length > 0) await untouch(gone);
     } catch {
       // Out of room: it still plays this time, from the download.
     }
@@ -141,6 +224,7 @@ export function practiceFiles(spec: PracticeFileSpec) {
     memory.delete(path);
     const cache = await openCache();
     await cache?.delete(keyFor(path)).catch(() => false);
+    await untouch([path]);
   }
 
   /** Ask the function for a signed path, or say why not. */
@@ -176,7 +260,28 @@ export function practiceFiles(spec: PracticeFileSpec) {
   /** Downloads under way, by path: a sheet closed and opened again joins the one already running. */
   const inFlight = new Map<string, Promise<Fetched>>();
 
-  async function download(practiceId: string, filePath: string): Promise<Fetched> {
+  /** The response's body, counted as it streams in, saying how much has come (when its length is known). */
+  function body(res: Response, onProgress?: (share: number) => void): Promise<Blob> {
+    const total = Number(res.headers.get('content-length') ?? 0);
+    if (!onProgress || !res.body || !(total > 0) || typeof TransformStream === 'undefined') return res.blob();
+    let got = 0;
+    const counted = res.body.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({
+        transform(part, out) {
+          got += part.byteLength;
+          onProgress(Math.min(1, got / total));
+          out.enqueue(part);
+        },
+      }),
+    );
+    return new Response(counted, { headers: res.headers }).blob();
+  }
+
+  async function download(
+    practiceId: string,
+    filePath: string,
+    onProgress?: (share: number) => void,
+  ): Promise<Fetched> {
     if (!navigator.onLine) return { kind: 'offline' };
     const signed = await sign(practiceId);
     if (!('path' in signed)) return signed;
@@ -191,7 +296,7 @@ export function practiceFiles(spec: PracticeFileSpec) {
       signal: timeout(DOWNLOAD_TIMEOUT_MS),
     });
     if (!res.ok) return { kind: 'failed' };
-    const blob = await res.blob();
+    const blob = await body(res, onProgress);
     // Only its own kind is kept: anything else would fail on every play.
     if (!blob.type.startsWith(spec.type)) return { kind: 'failed' };
     // Kept under the file the link names, found as itself once the practice is read again.
@@ -199,14 +304,21 @@ export function practiceFiles(spec: PracticeFileSpec) {
     return { kind: 'blob', blob };
   }
 
-  /** The file at `filePath` of practice `practiceId`, from this device or downloaded now. */
-  async function load(practiceId: string, filePath: string): Promise<PracticeFile> {
+  /**
+   * The file at `filePath` of practice `practiceId`, from this device or downloaded now; a download
+   * says how far it has come through `onProgress` (0 to 1), when the answer gives its length.
+   */
+  async function load(
+    practiceId: string,
+    filePath: string,
+    onProgress?: (share: number) => void,
+  ): Promise<PracticeFile> {
     try {
       const local = await kept(filePath);
       if (local) return { kind: 'ready', url: URL.createObjectURL(local) };
       let running = inFlight.get(filePath);
       if (!running) {
-        running = download(practiceId, filePath).finally(() => {
+        running = download(practiceId, filePath, onProgress).finally(() => {
           inFlight.delete(filePath);
         });
         inFlight.set(filePath, running);
@@ -225,6 +337,7 @@ export function practiceFiles(spec: PracticeFileSpec) {
     /** Tests only: forget what is kept in memory. */
     forgetInMemory: () => {
       memory.clear();
+      used = null;
     },
   };
 }

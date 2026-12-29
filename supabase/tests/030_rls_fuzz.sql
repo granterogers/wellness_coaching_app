@@ -252,15 +252,18 @@ select 'practice-audio', c.id || '/' || gen_random_uuid() || '.m4a', c.id::text
   from public.profiles c where c.role = 'coach';
 -- Practice demo videos (DECISIONS 2026-12-29), likewise: one on a practice of each coach's that some
 -- programme uses (the one with the recording), and one file in each coach's folder that no practice
--- names.
-update public.practices pr set video_path = pr.coach_id || '/' || gen_random_uuid() || '.mp4'
- where pr.audio_path is not null;
+-- names. Each file lands before its practice names it (a practice names only a video that landed in
+-- the last 10 minutes: 064).
+create temp table fuzz_video on commit drop as
+select pr.id, pr.coach_id, pr.coach_id || '/' || gen_random_uuid() || '.mp4' as path
+  from public.practices pr where pr.audio_path is not null;
 insert into storage.objects (bucket_id, name, owner_id, metadata)
-select 'practice-video', pr.video_path, pr.coach_id::text, '{"size": 4000000, "mimetype": "video/mp4"}'::jsonb
-  from public.practices pr where pr.video_path is not null
+select 'practice-video', v.path, v.coach_id::text, '{"size": 4000000, "mimetype": "video/mp4"}'::jsonb
+  from fuzz_video v
 union all
 select 'practice-video', c.id || '/' || gen_random_uuid() || '.mp4', c.id::text, '{"size": 1000000, "mimetype": "video/mp4"}'::jsonb
   from public.profiles c where c.role = 'coach';
+update public.practices pr set video_path = v.path from fuzz_video v where pr.id = v.id;
 -- Profile photos (DECISIONS 2026-12-29): every client but B0 has one, and Ana a file left from an
 -- earlier photo, which only she reads. A coach reads the current photo of anyone whose link they
 -- accepted (active, paused, ended), never an invite's nor a withdrawn invite's (C2's Sam, C0's W0),

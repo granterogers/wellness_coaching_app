@@ -567,6 +567,8 @@
     "videoNamed": "{{title}}: how it’s done",
     "videoLoading": "Getting the video…",
     "videoOffline": "The video needs a connection the first time.",
-    "videoFailed": "The video didn’t load. Try again in a moment."
+    "videoFailed": "The video didn’t load. Try again in a moment.",
+    "videoCantPlay": "This device can’t play the video. The steps are below.",
+    "videoNone": "There’s no video for this practice now."
   }
 }

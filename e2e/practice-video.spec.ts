@@ -16,7 +16,7 @@ import { BACKEND, signIn } from './session';
 // Practice demo videos (DECISIONS 2026-12-29). The coach adds a clip in the practice editor; their
 // browser makes it an H.264 + AAC MP4 with the real encoder (Mediabunny over WebCodecs), shows it,
 // and uploads it to the practice-video bucket before the practice names it; the editor and Usage say
-// how much of the 600 MB room is used. A client taps "Watch how" on the practice's sheet: the video
+// how much of the 500 MB room is used. A client taps "Watch how" on the practice's sheet: the video
 // comes once through practice-audio-url, plays in the sheet, and plays again offline from the
 // device. Who may write or watch what is pgTAP 064's and the fuzz's business; here the page's side.
 
@@ -26,6 +26,9 @@ const FACTORS: Factor[] = [{ id: 'f1', factor_type: 'totp', status: 'verified' }
 // Two seconds of a test card and a tone, H.264 + AAC (made with ffmpeg, no metadata).
 const DEMO_PATH = fileURLToPath(new URL('./fixtures/demo.mp4', import.meta.url));
 const DEMO = readFileSync(DEMO_PATH);
+// What this app's encoder made of demo.mp4 in Playwright's WebKit on Linux (H.264 Constrained Baseline
+// level 1.2, 15 frames a second, AAC-LC at 48 kHz, as WebKit's GStreamer encoder writes it).
+const WEBKIT_MADE = readFileSync(fileURLToPath(new URL('./fixtures/demo-webkit.mp4', import.meta.url)));
 const MB = 1024 * 1024;
 const OLD = `${COACH_ID}/22222222-2222-4222-8222-222222222222.mp4`;
 const VIDEO_PATH = new RegExp(`^${COACH_ID}/[0-9a-f-]{36}\\.mp4$`);
@@ -70,17 +73,23 @@ const fulfilled204 = (route: Route, count: number) =>
 async function openEditor(
   page: Page,
   path: string,
-  { rows = [] as Row[], used = 100 * MB, uploads = [] as number[] } = {},
+  { rows = [] as Row[], used = 100 * MB, allUsed = 300 * MB, uploads = [] as number[] } = {},
 ) {
   const state = {
     rows: rows.map((r) => ({ ...r })),
     log: [] as { what: string; body?: unknown; path?: string; type?: string; bytes?: Buffer }[],
     used,
+    allUsed,
     uploads: [...uploads],
   };
   await routeCoach(page, { factors: FACTORS });
   await page.route(`${BACKEND}/rest/v1/rpc/practice_video_space*`, (route) =>
-    json(200, { used_bytes: state.used, cap_bytes: 600 * MB })(route),
+    json(200, {
+      used_bytes: state.used,
+      cap_bytes: 500 * MB,
+      all_used_bytes: state.allUsed,
+      all_cap_bytes: 850 * MB,
+    })(route),
   );
   await page.route(`${BACKEND}/rest/v1/practices*`, async (route) => {
     const req = route.request();
@@ -154,7 +163,7 @@ async function chooseClip(page: Page, files: string | { name: string; mimeType: 
 /**
  * The video element's state once it has read the file's header. A failure (an error, or nothing
  * read in 15 s) names the element's state and, for a file from the device, its size and its H.264
- * profile and level.
+ * profile and level, and attaches the file itself to the report, to be looked into.
  */
 async function loaded(page: Page, selector: string) {
   const video = page.locator(selector);
@@ -181,10 +190,22 @@ async function loaded(page: Page, selector: string) {
     const file = await video.evaluate(async (el: HTMLVideoElement) => {
       if (!el.currentSrc.startsWith('blob:')) return null;
       const bytes = new Uint8Array(await (await fetch(el.currentSrc)).arrayBuffer());
-      const at = new TextDecoder('latin1').decode(bytes).indexOf('avcC');
-      return { size: bytes.length, avcC: at < 0 ? null : Array.from(bytes.slice(at + 4, at + 8)) };
+      const text = new TextDecoder('latin1').decode(bytes);
+      const at = text.indexOf('avcC');
+      return {
+        size: bytes.length,
+        avcC: at < 0 ? null : Array.from(bytes.slice(at + 4, at + 8)),
+        base64: btoa(text),
+      };
     });
-    expect(state.ready, `the video didn’t load: ${JSON.stringify({ ...state, file })}`).toBeGreaterThan(0);
+    if (file) {
+      await test.info().attach('video-that-did-not-load.mp4', {
+        body: Buffer.from(file.base64, 'base64'),
+        contentType: 'video/mp4',
+      });
+    }
+    const said = { ...state, size: file?.size, avcC: file?.avcC };
+    expect(state.ready, `the video didn’t load: ${JSON.stringify(said)}`).toBeGreaterThan(0);
   }
   return video.evaluate((el: HTMLVideoElement) => ({
     src: el.currentSrc,
@@ -221,10 +242,10 @@ test.describe('a practice’s demo video, for the coach', () => {
     await page.getByRole('group', { name: 'Español' }).getByLabel('Title').fill('Saludo al sol');
 
     await expect(field(page).getByRole('status')).toHaveText('No demo video.');
-    await expect(field(page)).toContainText('Demo videos: 100 MB of 600 MB used.');
+    await expect(field(page)).toContainText('Demo videos: 100 MB of 500 MB used.');
     await chooseClip(page, DEMO_PATH);
     await expect(field(page).getByRole('status')).toHaveText(
-      /^New: 0:0[12], \d+(\.\d)? kB\. It uploads when you save\.$/,
+      /^New: 0:0[12], \d+(\.\d)?\u00a0kB\. It uploads when you save\.$/,
       { timeout: 30_000 },
     );
     // Shown from the device, an MP4 the app made (its own boxes, H.264 and AAC, the picture at its
@@ -249,10 +270,7 @@ test.describe('a practice’s demo video, for the coach', () => {
     expect(state.log[1]?.body).toMatchObject({ coach_id: COACH_ID, video_path: uploaded, audio_path: null });
   });
 
-  // @chromium-only: on CI's Linux runners Playwright's WebKit never finishes loading a video its own
-  // encoder made (it stays loading, with no error; checked 2026-12-29; it plays on a laptop with the
-  // same packages). Listed in docs/TESTING.md. The file it makes is checked above on WebKit too.
-  test('@chromium-only the clip made on the device plays in the editor at its own size', async ({ page }) => {
+  test('the clip made on the device plays in the editor at its own size', async ({ page }) => {
     await openEditor(page, '/coach/library/new');
     await chooseClip(page, DEMO_PATH);
     await expect(field(page).getByRole('status')).toContainText('It uploads when you save.', {
@@ -308,7 +326,7 @@ test.describe('a practice’s demo video, for the coach', () => {
   }) => {
     const state = await openEditor(page, '/coach/library/p-sun', {
       rows: [base('p-sun')],
-      used: 600 * MB - 1000,
+      used: 500 * MB - 1000,
     });
     // Not a video at all.
     await chooseClip(page, { name: 'notes.mp4', mimeType: 'video/mp4', buffer: Buffer.from('not a video') });
@@ -333,12 +351,30 @@ test.describe('a practice’s demo video, for the coach', () => {
     await expect(field(page).getByRole('status')).toContainText('It uploads when you save.', {
       timeout: 30_000,
     });
-    state.used = 600 * MB;
+    state.used = 500 * MB;
     await page.getByRole('button', { name: 'Save practice' }).click();
     await expect(page.getByRole('alert').filter({ hasText: 'Not saved' })).toHaveText(
       'Not saved: there isn’t room for this demo video. Remove one you no longer use and try again.',
     );
     expect(state.log.map((l) => l.what)).toEqual(['upload']);
+
+    // The coach has room, but every file together is nearly at the 850 MB: the room, again.
+    state.used = 100 * MB;
+    state.allUsed = 850 * MB - 1000;
+    state.uploads = [403];
+    await page.getByRole('button', { name: 'Save practice' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Not saved' })).toHaveText(
+      'Not saved: there isn’t room for this demo video. Remove one you no longer use and try again.',
+    );
+
+    // Room everywhere, and still refused: the video didn't upload.
+    state.allUsed = 300 * MB;
+    state.uploads = [403];
+    await page.getByRole('button', { name: 'Save practice' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Not saved' })).toHaveText(
+      'Not saved: the demo video didn’t upload. Check the connection and try again.',
+    );
+    expect(state.log.map((l) => l.what)).toEqual(['upload', 'upload', 'upload']);
   });
 
   test('deleting a practice takes its video with it', async ({ page }) => {
@@ -367,21 +403,31 @@ test.describe('a practice’s demo video, for the coach', () => {
     );
     await page.route(
       `${BACKEND}/rest/v1/rpc/practice_video_space*`,
-      json(200, { used_bytes: 125 * MB, cap_bytes: 600 * MB }),
+      json(200, {
+        used_bytes: 125 * MB,
+        cap_bytes: 500 * MB,
+        all_used_bytes: 400 * MB,
+        all_cap_bytes: 850 * MB,
+      }),
     );
     await openSignedIn(page, coachSession('aal2', FACTORS), '/coach/usage');
     const row = page
       .locator('.usage-row')
       .filter({ has: page.getByRole('term').getByText('Demo videos', { exact: true }) });
-    await expect(row.locator('.usage-figure')).toHaveText('125 MB of 600 MB');
+    await expect(row.locator('.usage-figure')).toHaveText('125 MB of 500 MB');
     await expect(row).toContainText('Part of file storage');
+    const all = page
+      .locator('.usage-row')
+      .filter({ has: page.getByRole('term').getByText('All files, for new videos', { exact: true }) });
+    await expect(all.locator('.usage-figure')).toHaveText('400 MB of 850 MB');
+    await expect(all).toContainText('New demo videos pause once all files reach this');
   });
 });
 
 const VIDEO_FILE = '00000000-0000-4000-8000-0000000000c1/00000000-0000-4000-8000-0000000000b1.mp4';
 
 /** Today as guided.ts routes it, with a demo video on Box breathing, and what watching it costs. */
-async function routeWatching(page: Page) {
+async function routeWatching(page: Page, file: Buffer = DEMO) {
   await routeGuided(page);
   const asked = { signs: 0, downloads: 0 };
   await page.route(
@@ -406,7 +452,7 @@ async function routeWatching(page: Page) {
   });
   await page.route(`${BACKEND}/storage/v1/object/sign/practice-video/**`, async (route) => {
     asked.downloads += 1;
-    await route.fulfill({ status: 200, contentType: 'video/mp4', body: DEMO });
+    await route.fulfill({ status: 200, contentType: 'video/mp4', body: file });
   });
   return asked;
 }
@@ -450,6 +496,19 @@ test.describe('a practice’s demo video, for the client', () => {
     await page.locator('.practice-open', { hasText: 'Box breathing' }).click();
     await sheet.getByRole('button', { name: 'Watch how: Box breathing' }).click();
     expect((await loaded(page, '.guide-video-player')).error).toBeNull();
+    expect(asked).toEqual({ signs: 1, downloads: 1 });
+  });
+
+  test('a clip made in WebKit (Constrained Baseline) plays in the sheet', async ({ page }) => {
+    const asked = await routeWatching(page, WEBKIT_MADE);
+    await page.goto('/today');
+    await page.locator('.practice-open', { hasText: 'Box breathing' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Box breathing' });
+    await sheet.getByRole('button', { name: 'Watch how: Box breathing' }).click();
+    const shown = await loaded(page, '.guide-video-player');
+    expect(shown.error).toBeNull();
+    expect(shown.width).toBe(320);
+    expect(shown.duration).toBeGreaterThan(1.5);
     expect(asked).toEqual({ signs: 1, downloads: 1 });
   });
 

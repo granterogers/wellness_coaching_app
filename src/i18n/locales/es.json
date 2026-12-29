@@ -567,6 +567,8 @@
     "videoNamed": "{{title}}: cómo se hace",
     "videoLoading": "Preparando el vídeo…",
     "videoOffline": "El vídeo necesita conexión la primera vez.",
-    "videoFailed": "El vídeo no se ha cargado. Prueba de nuevo en un momento."
+    "videoFailed": "El vídeo no se cargó. Inténtalo de nuevo en un momento.",
+    "videoCantPlay": "Este dispositivo no puede reproducir el vídeo. Los pasos están abajo.",
+    "videoNone": "Ahora esta práctica no tiene vídeo."
   }
 }
