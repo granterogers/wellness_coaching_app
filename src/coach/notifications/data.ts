@@ -113,18 +113,6 @@ export async function saveSwitches(s: Switches): Promise<Saved> {
   }
 }
 
-export async function toSignInAddress(): Promise<Saved> {
-  try {
-    const sb = await supabase();
-    const { error } = await sb.rpc('use_sign_in_email_for_updates');
-    if (error) return failure(error, error.code);
-    await refreshSettings();
-    return 'saved';
-  } catch (error) {
-    return failure(error);
-  }
-}
-
 /** The answer to a code typed in (public.confirm_coach_email), or why it couldn't be checked. */
 export type Confirmed =
   'confirmed' | 'wrong' | 'expired' | 'too_many' | 'none' | 'signed-out' | 'offline' | 'error';
@@ -144,7 +132,7 @@ export async function confirmCode(code: string): Promise<Confirmed> {
   }
 }
 
-/** coach-notify's answer: a code or a test sent, the sign-in address confirmed at once, or why not. */
+/** coach-notify's answer: a code or a test sent, the address already confirmed kept, or why not. */
 export type Sent =
   | 'sent'
   | 'confirmed'

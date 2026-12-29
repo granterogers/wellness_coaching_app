@@ -440,7 +440,7 @@ Deno.test('a code: Postgres decides, the code goes only to the address asked for
   assertFalse((await again.text()).includes('654321'));
 });
 
-Deno.test('a code: the sign-in address needs none; refusals map to their answers', async () => {
+Deno.test('a code: the address already confirmed needs none; refusals map to their answers', async () => {
   const cases: [Partial<CoachDeps>, number, unknown][] = [
     [{ requestCode: () => ok([{ result: 'confirmed', coach_id: COACH }]) }, 200, { result: 'confirmed' }],
     [{ requestCode: () => ok([{ result: 'too_many', coach_id: COACH }]) }, 429, { error: 'too_many' }],

@@ -9,7 +9,6 @@ import {
   confirmCode,
   saveSwitches,
   sendTestEmail,
-  toSignInAddress,
   useEmailSettings,
   type Confirmed,
   type EmailSettings,
@@ -18,8 +17,8 @@ import {
 } from './data';
 
 /**
- * Notifications (DECISIONS 2026-12-29): the coach's email updates. Where they go (their sign-in
- * address, or another one confirmed with a code), which are on (a daily summary at a time of their
+ * Notifications (DECISIONS 2026-12-29): the coach's email updates. Where they go (an address
+ * confirmed with a code, their sign-in address one tap away), which are on (a daily summary at a time of their
  * choosing, a client's first sign-in, a client's finished setup), and a test email. Desktop-first,
  * one column, read down the page.
  */
@@ -128,34 +127,30 @@ function Address({ settings }: { settings: EmailSettings }) {
   const [said, setSaid] = useState<Answer>(null);
   const codeRef = useRef<HTMLInputElement>(null);
   const addressRef = useRef<HTMLInputElement>(null);
-  // Where focus goes when the control that had it goes away (the sign-in button once used, the code
-  // form once its code is confirmed or ended): the section's heading, which stays.
+  // Where focus goes when the control that had it goes away (the code form once its code is confirmed
+  // or ended): the section's heading, which stays.
   const headingRef = useRef<HTMLHeadingElement>(null);
   // A code is waiting while the server says so (it leaves out one that has expired; one that expires
   // while the page is open is refused when typed, and says so).
   const waiting = settings.pendingAddress !== null && settings.codeExpiresAt !== null;
+  // Once a code is sent, its field takes the focus when it shows, or when a new code (a new expiry)
+  // replaces one already waiting.
   const focusCode = useRef(false);
   useEffect(() => {
     if (waiting && focusCode.current) {
       focusCode.current = false;
       codeRef.current?.focus();
     }
-  }, [waiting]);
+  }, [waiting, settings.codeExpiresAt]);
 
-  async function pickSignIn() {
-    setBusy('signin');
-    setSaid(null);
-    const r = await toSignInAddress();
-    setBusy(null);
-    if (r === 'saved') headingRef.current?.focus();
-    setSaid(
-      r === 'saved'
-        ? { tone: 'status', text: t('coach.notifications.confirmed', { address: settings.signInAddress }) }
-        : { tone: 'alert', text: t(problemKey(r)) },
-    );
+  // The sign-in address needs a code like any other (DECISIONS 2026-12-29, follow-ups): the button
+  // fills it in and sends one.
+  function pickSignIn() {
+    setAddress(settings.signInAddress);
+    void send(settings.signInAddress, 'signin');
   }
 
-  async function sendCode(e: SyntheticEvent) {
+  function sendCode(e: SyntheticEvent) {
     e.preventDefault();
     const entered = normaliseEmail(address);
     if (!isPlausibleEmail(entered)) {
@@ -163,8 +158,12 @@ function Address({ settings }: { settings: EmailSettings }) {
       addressRef.current?.focus();
       return;
     }
+    void send(entered, 'code');
+  }
+
+  async function send(entered: string, from: 'signin' | 'code') {
     setAddressError(undefined);
-    setBusy('code');
+    setBusy(from);
     setSaid(null);
     const r = await askForCode(entered);
     setBusy(null);
@@ -231,12 +230,12 @@ function Address({ settings }: { settings: EmailSettings }) {
           className="notify-signin"
           loading={busy === 'signin'}
           disabled={busy !== null}
-          onClick={() => void pickSignIn()}
+          onClick={pickSignIn}
         >
           {t('coach.notifications.useSignIn', { address: settings.signInAddress })}
         </Button>
       )}
-      <form className="notify-row" noValidate onSubmit={(e) => void sendCode(e)}>
+      <form className="notify-row" noValidate onSubmit={sendCode}>
         <TextField
           ref={addressRef}
           label={t('coach.notifications.otherAddress')}
