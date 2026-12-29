@@ -15,31 +15,44 @@
 -- The summary reads the roster as the coach does: pg_cron (as postgres) takes the authenticated role
 -- with the coach's identity at AAL2 and reads coach_client_summary, sessions and consents through
 -- RLS, so consent, link status and the ended-link window decide exactly as in the coach area. Its
--- facts stay minimal: first name, practices done yesterday, last active, the roster's own attention
--- flags (worked out by coach-notify with src/shared/flags.ts), unheard notes and today's sessions.
--- Never a feeling, a note, a screening answer or any free text.
+-- facts stay minimal: first name, practices done yesterday, last active, the roster's practice and
+-- activity flags (worked out by coach-notify with src/shared/flags.ts), unheard notes and today's
+-- sessions. Never a feeling, a note, a screening answer, a consent or any free text. What is claimed
+-- is filtered again as things stand then (links, consent, switches; 30 minutes at most in the queue).
 
 -- ---------------------------------------------------------------------------------------------
 -- Tables
 -- ---------------------------------------------------------------------------------------------
 
+-- An address the emails may go to: lower case, plain ASCII (an allow-list, not a full RFC 5322
+-- parser), a local part of at most 64 characters and a domain with a dot, 254 at most.
+create function app.plain_email(addr text) returns boolean
+language sql immutable
+set search_path = ''
+as $$
+  select addr is not null and char_length(addr) <= 254
+     and addr ~ '^[a-z0-9._%+-]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)+$'
+$$;
+comment on function app.plain_email(text) is 'coach email updates: an address in the allowed shape';
+revoke all on function app.plain_email(text) from public, anon, authenticated, service_role;
+
 create table app.coach_email_settings (
   coach_id uuid primary key references public.profiles (id) on delete cascade,
   -- Where the emails go: the coach's sign-in address, or another one confirmed with a code.
-  address text check (address is null or (char_length(address) <= 254 and address = lower(address)
-                      and address ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$')),
+  address text check (address is null or app.plain_email(address)),
   -- Another address waiting for its code: nothing is sent there but the code.
-  pending_address text check (pending_address is null or (char_length(pending_address) <= 254
-                      and pending_address = lower(pending_address)
-                      and pending_address ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$')),
+  pending_address text check (pending_address is null or app.plain_email(pending_address)),
   pending_requested_at timestamptz,
   -- SHA-256 of "<coach id>:<code>": six digits, for 15 minutes, five tries.
   code_hash bytea check (code_hash is null or octet_length(code_hash) = 32),
   code_expires_at timestamptz,
   code_attempts smallint not null default 0 check (code_attempts between 0 and 5),
-  -- At most five codes an hour.
+  -- At most five codes an hour, and ten a day (UTC): Resend's 100 a day is shared with the clients'
+  -- sign-in codes, and ten a day keeps guessing hopeless (50 tries a day at most, of a million).
   codes_sent smallint not null default 0 check (codes_sent between 0 and 5),
   codes_window_from timestamptz,
+  codes_today smallint not null default 0 check (codes_today between 0 and 10),
+  codes_day date,
   daily_digest boolean not null default false,
   -- The coach's local time (their profile's zone), to the minute.
   digest_time time(0) not null default '07:30',
@@ -48,6 +61,11 @@ create table app.coach_email_settings (
   -- The coach's local date of the last summary queued, and when.
   last_digest_on date,
   last_digest_at timestamptz,
+  -- At most one alert an hour and eight a (local) day; the rest wait for the next run allowed, or
+  -- go in the next summary's "New since your last summary".
+  last_alert_at timestamptz,
+  alerts_today smallint not null default 0 check (alerts_today between 0 and 8),
+  alerts_day date,
   -- At most five test emails a day (UTC).
   tests_sent smallint not null default 0 check (tests_sent between 0 and 5),
   tests_day date,
@@ -171,6 +189,23 @@ create trigger screenings_setup_done after insert on public.screenings
 -- The coach's RPCs (AAL2, their own row only)
 -- ---------------------------------------------------------------------------------------------
 
+-- Once the summary is turned on, its time changed or its first address confirmed after today's time has
+-- passed, the first one comes at the next time, not at the next run: today counts as done.
+create function app.coach_digest_starts(coach uuid) returns void
+language sql volatile
+set search_path = ''
+as $$
+  update app.coach_email_settings s
+     set last_digest_on = (now() at time zone p.timezone)::date
+    from public.profiles p
+   where s.coach_id = coach_digest_starts.coach and p.id = s.coach_id
+     and s.daily_digest and s.address is not null
+     and (now() at time zone p.timezone)::time >= least(s.digest_time, time '23:45')
+     and (s.last_digest_on is null or s.last_digest_on < (now() at time zone p.timezone)::date)
+$$;
+comment on function app.coach_digest_starts(uuid) is 'coach email updates: the first summary waits for the next time';
+revoke all on function app.coach_digest_starts(uuid) from public, anon, authenticated, service_role;
+
 -- The coach's settings, with their sign-in address, zone and language (defaults before the first save).
 create function public.coach_email_settings()
 returns table (address text, sign_in_address text, pending_address text, code_expires_at timestamptz,
@@ -205,10 +240,15 @@ returns void
 language plpgsql volatile security definer
 set search_path = ''
 as $$
+declare
+  was_on boolean;
+  was_time time;
 begin
   if not app.is_coach() then
     raise exception 'not allowed' using errcode = '42501';
   end if;
+  select s.daily_digest, s.digest_time into was_on, was_time
+    from app.coach_email_settings s where s.coach_id = (select auth.uid()) for update;
   if daily_digest is null or digest_time is null or on_first_signin is null or on_setup_done is null then
     raise exception 'every setting is needed' using errcode = '22023';
   end if;
@@ -219,6 +259,11 @@ begin
   on conflict (coach_id) do update
     set daily_digest = excluded.daily_digest, digest_time = excluded.digest_time,
         on_first_signin = excluded.on_first_signin, on_setup_done = excluded.on_setup_done, updated_at = now();
+  if set_coach_email_settings.daily_digest
+     and (was_on is not true
+          or was_time is distinct from date_trunc('minute', set_coach_email_settings.digest_time::interval)::time) then
+    perform app.coach_digest_starts((select auth.uid()));
+  end if;
 end
 $$;
 comment on function public.set_coach_email_settings(boolean, time, boolean, boolean) is
@@ -226,25 +271,32 @@ comment on function public.set_coach_email_settings(boolean, time, boolean, bool
 revoke all on function public.set_coach_email_settings(boolean, time, boolean, boolean) from public, anon, authenticated;
 grant execute on function public.set_coach_email_settings(boolean, time, boolean, boolean) to authenticated;
 
--- The coach's own sign-in address, already proved by every sign-in code: no code needed.
+-- The coach's own sign-in address, once Auth has confirmed it (every sign-in code proves it): no code
+-- needed. An address Auth hasn't confirmed needs a code like any other.
 create function public.use_sign_in_email_for_updates() returns text
 language plpgsql volatile security definer
 set search_path = ''
 as $$
 declare
   addr text;
+  had text;
 begin
   if not app.is_coach() then
     raise exception 'not allowed' using errcode = '42501';
   end if;
-  select lower(u.email::text) into addr from auth.users u where u.id = (select auth.uid());
-  if addr is null or char_length(addr) > 254 or addr !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then
-    raise exception 'no usable sign-in address' using errcode = '22023';
+  select lower(u.email::text) into addr
+    from auth.users u where u.id = (select auth.uid()) and u.email_confirmed_at is not null;
+  if not app.plain_email(addr) then
+    raise exception 'no confirmed sign-in address' using errcode = '22023';
   end if;
+  select s.address into had from app.coach_email_settings s where s.coach_id = (select auth.uid()) for update;
   insert into app.coach_email_settings as s (coach_id, address) values ((select auth.uid()), addr)
   on conflict (coach_id) do update
     set address = excluded.address, pending_address = null, pending_requested_at = null, code_hash = null,
         code_expires_at = null, code_attempts = 0, updated_at = now();
+  if had is null then
+    perform app.coach_digest_starts((select auth.uid()));
+  end if;
   return addr;
 end
 $$;
@@ -256,7 +308,7 @@ grant execute on function public.use_sign_in_email_for_updates() to authenticate
 -- Asks for a code to confirm another address (coach-notify calls it with the coach's JWT, then has the
 -- code made and emailed). The sign-in address, or the one already confirmed, needs none: 'confirmed'.
 -- At most five codes an hour: 'too_many'. Otherwise the address waits for its code: 'code', with the
--- coach's id and language for coach-notify.
+-- coach's id and language for coach-notify. Ten codes a day too (UTC).
 create function public.request_coach_email_code(address text)
 returns table (result text, coach_id uuid, locale text)
 language plpgsql volatile security definer
@@ -264,17 +316,20 @@ set search_path = ''
 as $$
 declare
   me constant uuid := (select auth.uid());
+  today constant date := (now() at time zone 'UTC')::date;
   addr text := lower(btrim(request_coach_email_code.address));
   sign_in text;
   cur app.coach_email_settings%rowtype;
+  n_today integer;
 begin
   if not app.is_coach() then
     raise exception 'not allowed' using errcode = '42501';
   end if;
-  if addr is null or char_length(addr) > 254 or addr !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then
+  if not app.plain_email(addr) then
     raise exception 'invalid address' using errcode = '22023';
   end if;
-  select lower(u.email::text) into sign_in from auth.users u where u.id = me;
+  -- The sign-in address only once Auth has confirmed it.
+  select lower(u.email::text) into sign_in from auth.users u where u.id = me and u.email_confirmed_at is not null;
   insert into app.coach_email_settings (coach_id) values (me) on conflict do nothing;
   select * into cur from app.coach_email_settings s where s.coach_id = me for update;
   if addr = sign_in or addr = cur.address then
@@ -282,21 +337,25 @@ begin
        set address = addr, pending_address = null, pending_requested_at = null, code_hash = null,
            code_expires_at = null, code_attempts = 0, updated_at = now()
      where s.coach_id = me;
+    if cur.address is null then
+      perform app.coach_digest_starts(me);
+    end if;
     return query select 'confirmed'::text, me, null::text;
     return;
   end if;
+  n_today := case when cur.codes_day = today then cur.codes_today else 0 end;
   if cur.codes_window_from is null or cur.codes_window_from <= now() - interval '1 hour' then
     cur.codes_sent := 0;
     cur.codes_window_from := now();
   end if;
-  if cur.codes_sent >= 5 then
+  if cur.codes_sent >= 5 or n_today >= 10 then
     return query select 'too_many'::text, me, null::text;
     return;
   end if;
   update app.coach_email_settings s
      set pending_address = addr, pending_requested_at = now(), code_hash = null, code_expires_at = null,
          code_attempts = 0, codes_sent = cur.codes_sent + 1, codes_window_from = cur.codes_window_from,
-         updated_at = now()
+         codes_today = n_today + 1, codes_day = today, updated_at = now()
    where s.coach_id = me;
   return query select 'code'::text, me, p.locale from public.profiles p where p.id = me;
 end
@@ -326,9 +385,8 @@ begin
   if pending is null then
     return;
   end if;
-  -- 32 random bits from the server's strong generator (gen_random_uuid's random part), to six digits.
-  digits := lpad(((('x' || substr(replace(gen_random_uuid()::text, '-', ''), 13, 8))::bit(32)::bigint
-                   % 1000000))::text, 6, '0');
+  -- 32 bits from pgcrypto's strong generator, to six digits (the modulo's bias is under 0.03%).
+  digits := lpad(((('x' || encode(extensions.gen_random_bytes(4), 'hex'))::bit(32)::bigint % 1000000))::text, 6, '0');
   update app.coach_email_settings s
      set code_hash = pg_catalog.sha256(convert_to(issue_coach_email_code.coach::text || ':' || digits, 'UTF8')),
          code_expires_at = now() + interval '15 minutes', code_attempts = 0, updated_at = now()
@@ -368,6 +426,9 @@ begin
        set address = cur.pending_address, pending_address = null, pending_requested_at = null, code_hash = null,
            code_expires_at = null, code_attempts = 0, updated_at = now()
      where s.coach_id = me;
+    if cur.address is null then
+      perform app.coach_digest_starts(me);
+    end if;
     return 'confirmed';
   end if;
   if cur.code_attempts + 1 >= 5 then
@@ -449,7 +510,7 @@ begin
       jsonb_build_object('sub', coach_digest_facts.coach, 'role', 'authenticated', 'aal', 'aal2')::text, true);
     set local role authenticated;
     select coalesce(jsonb_agg(jsonb_build_object(
-             'full_name', s.full_name, 'timezone', s.timezone, 'status', s.status,
+             'client_id', s.client_id, 'full_name', s.full_name, 'timezone', s.timezone, 'status', s.status,
              'invited_at', s.invited_at, 'started_on', s.started_on, 'today', s.today,
              'programme_id', s.programme_id, 'programme_starts_on', s.programme_starts_on,
              'programme_ends_on', s.programme_ends_on, 'health_consent', s.health_consent,
@@ -481,7 +542,8 @@ begin
   return jsonb_build_object(
     'clients', clients,
     'events', coalesce((
-      select jsonb_agg(jsonb_build_object('kind', e.kind, 'full_name', p.full_name, 'occurred_at', e.occurred_at)
+      select jsonb_agg(jsonb_build_object('client_id', e.client_id, 'kind', e.kind, 'full_name', p.full_name,
+                                          'occurred_at', e.occurred_at)
                        order by e.occurred_at, e.id)
         from app.coach_events e
         join public.coach_clients cc on cc.coach_id = e.coach_id and cc.client_id = e.client_id
@@ -494,10 +556,16 @@ comment on function app.coach_digest_facts(uuid, date, timestamptz) is
   'pg_cron: the coach''s daily summary, read as the coach through RLS (owner only)';
 revoke all on function app.coach_digest_facts(uuid, date, timestamptz) from public, anon, authenticated, service_role;
 
--- Queues what is due at `at_time`: each coach's summary once per local date once their time has passed
--- (none on a day with no open link), and one alert per coach for the first sign-ins and finished
--- setups of the last day not yet sent, of the kinds they turned on. Only to a confirmed address. Also
--- clears what nothing will read again. Returns how many emails are waiting. Owner only (pg_cron).
+-- Queues what is due at `at_time`, for coaches with a confirmed address and a verified authenticator
+-- (a coach who could not sign in to the coach area gets no summary of it):
+--  * each coach's summary once per local date once their time has passed (none on a day with no open
+--    link); the first sign-ins and finished setups it carries are marked as alerted, so no alert
+--    repeats them;
+--  * one alert per coach for the first sign-ins and finished setups of the last day not yet sent, of
+--    the kinds they turned on, at most one an hour and eight a local day (the rest wait for the next
+--    run allowed, or go in the next summary).
+-- Also clears what nothing will send or read again. Returns how many emails are waiting. Owner only
+-- (pg_cron).
 create function app.queue_coach_emails(at_time timestamptz default now()) returns integer
 language plpgsql volatile
 set search_path = ''
@@ -507,7 +575,8 @@ declare
   facts jsonb;
   n integer;
 begin
-  delete from app.coach_outbox o where o.queued_at < now() - interval '1 day';
+  -- A queued email is sent within minutes or not at all (claim_coach_emails drops it after 30).
+  delete from app.coach_outbox o where o.queued_at < now() - interval '30 minutes';
   delete from app.coach_events e where e.occurred_at < now() - interval '60 days';
 
   for c in
@@ -519,6 +588,8 @@ begin
        -- zone (offsets are whole quarter hours), so a later one would have no run before midnight.
        and (queue_coach_emails.at_time at time zone p.timezone)::time >= least(s.digest_time, time '23:45')
        and (s.last_digest_on is null or s.last_digest_on < (queue_coach_emails.at_time at time zone p.timezone)::date)
+       and exists (select 1 from auth.mfa_factors f
+                    where f.user_id = s.coach_id and f.factor_type = 'totp' and f.status = 'verified')
      for update of s
   loop
     facts := app.coach_digest_facts(c.coach_id, c.day,
@@ -530,13 +601,18 @@ begin
      where s.coach_id = c.coach_id;
     if jsonb_array_length(facts -> 'clients') > 0 then
       insert into app.coach_outbox (coach_id, kind, local_date, payload) values (c.coach_id, 'digest', c.day, facts);
+      -- The summary carries them now ("New since your last summary").
+      update app.coach_events e set alerted_at = queue_coach_emails.at_time
+       where e.coach_id = c.coach_id and e.alerted_at is null and e.occurred_at <= queue_coach_emails.at_time;
     end if;
   end loop;
 
   with due as (
-    select e.id, e.coach_id, e.kind, e.occurred_at, p.full_name
+    select e.id, e.coach_id, e.client_id, e.kind, e.occurred_at, p.full_name,
+           (queue_coach_emails.at_time at time zone cp.timezone)::date as coach_day
       from app.coach_events e
       join app.coach_email_settings s on s.coach_id = e.coach_id and s.address is not null
+      join public.profiles cp on cp.id = e.coach_id and cp.role = 'coach'
       join public.coach_clients cc on cc.coach_id = e.coach_id and cc.client_id = e.client_id
                                   and cc.status in ('active', 'paused')
       join public.profiles p on p.id = e.client_id
@@ -544,20 +620,33 @@ begin
        and e.occurred_at > queue_coach_emails.at_time - interval '1 day'
        and e.occurred_at <= queue_coach_emails.at_time
        and ((e.kind = 'first_signin' and s.on_first_signin) or (e.kind = 'setup_done' and s.on_setup_done))
+       -- One an hour: 55 minutes, so the run an hour on (they fall 15 minutes apart) is allowed.
+       and (s.last_alert_at is null or s.last_alert_at <= queue_coach_emails.at_time - interval '55 minutes')
+       and (s.alerts_day is distinct from (queue_coach_emails.at_time at time zone cp.timezone)::date
+            or s.alerts_today < 8)
+       and exists (select 1 from auth.mfa_factors f
+                    where f.user_id = e.coach_id and f.factor_type = 'totp' and f.status = 'verified')
        for update of e skip locked),
   marked as (
     update app.coach_events e set alerted_at = queue_coach_emails.at_time
       from due d where e.id = d.id
-    returning e.id)
+    returning e.id),
+  counted as (
+    update app.coach_email_settings s
+       set last_alert_at = queue_coach_emails.at_time,
+           alerts_today = case when s.alerts_day = d.coach_day then s.alerts_today + 1 else 1 end,
+           alerts_day = d.coach_day
+      from (select distinct due.coach_id, due.coach_day from due) d
+     where s.coach_id = d.coach_id
+    returning s.coach_id)
   insert into app.coach_outbox (coach_id, kind, local_date, payload)
-  select d.coach_id, 'alert', (queue_coach_emails.at_time at time zone p.timezone)::date,
-         jsonb_build_object('events', jsonb_agg(jsonb_build_object('id', d.id, 'kind', d.kind, 'full_name', d.full_name,
-                                                                   'occurred_at', d.occurred_at)
+  select d.coach_id, 'alert', d.coach_day,
+         jsonb_build_object('events', jsonb_agg(jsonb_build_object('id', d.id, 'client_id', d.client_id, 'kind', d.kind,
+                                                                   'full_name', d.full_name, 'occurred_at', d.occurred_at)
                                                 order by d.occurred_at, d.id))
     from due d
     join marked m on m.id = d.id
-    join public.profiles p on p.id = d.coach_id
-   group by d.coach_id, p.timezone;
+   group by d.coach_id, d.coach_day;
 
   select count(*)::integer into n from app.coach_outbox;
   return n;
@@ -566,8 +655,49 @@ $$;
 comment on function app.queue_coach_emails(timestamptz) is 'pg_cron: queues the coach emails due now (owner only)';
 revoke all on function app.queue_coach_emails(timestamptz) from public, anon, authenticated, service_role;
 
+-- A queued email as it may still be sent: only the clients whose link with the coach is still open
+-- (invited, active or paused; an account deleted since takes its link with it), and for a client whose
+-- health-data consent was withdrawn since, nothing about their practice (as the roster shows them: no
+-- days, no last activity). An alert keeps only the kinds still turned on. Null when nothing is left.
+create function app.coach_payload_now(coach uuid, kind text, payload jsonb, on_first_signin boolean,
+                                      on_setup_done boolean) returns jsonb
+language sql stable
+set search_path = ''
+as $$
+  with open_links as (
+    select cc.client_id::text as client_id, app.has_health_consent(cc.client_id) as consent
+      from public.coach_clients cc
+     where cc.coach_id = coach_payload_now.coach and cc.status in ('invited', 'active', 'paused')),
+  clients as (
+    select coalesce(jsonb_agg(case when l.consent then x.v
+                                   else x.v || jsonb_build_object('health_consent', false, 'sees_logs', false,
+                                                                  'days', '[]'::jsonb, 'last_active_at', null,
+                                                                  'health_updated', null) end
+                              order by x.n), '[]'::jsonb) as v
+      from jsonb_array_elements(coalesce(coach_payload_now.payload -> 'clients', '[]'::jsonb)) with ordinality x(v, n)
+      join open_links l on l.client_id = x.v ->> 'client_id'),
+  events as (
+    select coalesce(jsonb_agg(x.v order by x.n), '[]'::jsonb) as v
+      from jsonb_array_elements(coalesce(coach_payload_now.payload -> 'events', '[]'::jsonb)) with ordinality x(v, n)
+      join open_links l on l.client_id = x.v ->> 'client_id'
+     where coach_payload_now.kind = 'digest'
+        or (x.v ->> 'kind' = 'first_signin' and coach_payload_now.on_first_signin)
+        or (x.v ->> 'kind' = 'setup_done' and coach_payload_now.on_setup_done))
+  select case
+           when coach_payload_now.kind = 'digest' and jsonb_array_length(clients.v) > 0
+             then jsonb_build_object('clients', clients.v, 'events', events.v)
+           when coach_payload_now.kind = 'alert' and jsonb_array_length(events.v) > 0
+             then jsonb_build_object('events', events.v)
+         end
+    from clients, events
+$$;
+comment on function app.coach_payload_now(uuid, text, jsonb, boolean, boolean) is
+  'coach email updates: a queued email filtered by today''s links, consent and switches';
+revoke all on function app.coach_payload_now(uuid, text, jsonb, boolean, boolean) from public, anon, authenticated, service_role;
+
 -- The emails waiting, claimed: each is deleted before it is returned, so it is sent at most once. One
--- whose switch was turned off, or whose address went, since it was queued is dropped. At most
+-- queued more than 30 minutes ago, or whose switch was turned off, or whose address went, since it was
+-- queued is dropped; what is returned is filtered as it stands now (app.coach_payload_now). At most
 -- `max_rows` (1–100) a call. The service role only (coach-notify).
 create function public.claim_coach_emails(max_rows integer default 20)
 returns table (id bigint, kind text, coach_id uuid, address text, locale text, timezone text, full_name text,
@@ -585,13 +715,19 @@ begin
        for update skip locked),
   gone as (
     delete from app.coach_outbox o using picked where o.id = picked.id
-    returning o.id, o.kind, o.coach_id, o.local_date, o.payload)
-  select g.id, g.kind, g.coach_id, s.address, p.locale, p.timezone, p.full_name, g.local_date, g.payload
-    from gone g
-    join app.coach_email_settings s on s.coach_id = g.coach_id and s.address is not null
-    join public.profiles p on p.id = g.coach_id
-   where case g.kind when 'digest' then s.daily_digest else s.on_first_signin or s.on_setup_done end
-   order by g.id;
+    returning o.id, o.kind, o.coach_id, o.local_date, o.payload, o.queued_at),
+  fresh as (
+    select g.id, g.kind, g.coach_id, s.address, p.locale, p.timezone, p.full_name, g.local_date,
+           app.coach_payload_now(g.coach_id, g.kind, g.payload, s.on_first_signin, s.on_setup_done) as payload
+      from gone g
+      join app.coach_email_settings s on s.coach_id = g.coach_id and s.address is not null
+      join public.profiles p on p.id = g.coach_id
+     where g.queued_at >= now() - interval '30 minutes'
+       and case g.kind when 'digest' then s.daily_digest else s.on_first_signin or s.on_setup_done end)
+  select f.id, f.kind, f.coach_id, f.address, f.locale, f.timezone, f.full_name, f.local_date, f.payload
+    from fresh f
+   where f.payload is not null
+   order by f.id;
 end
 $$;
 comment on function public.claim_coach_emails(integer) is

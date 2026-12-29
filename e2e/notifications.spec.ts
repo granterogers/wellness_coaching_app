@@ -127,6 +127,8 @@ test.describe('notifications', () => {
 
     await page.getByRole('button', { name: 'Use my sign-in address (coach@example.com)' }).click();
     await expect(page.getByText('Done: emails will go to coach@example.com.')).toBeVisible();
+    // The button goes, so its section's heading takes the focus.
+    await expect(page.getByRole('heading', { level: 2, name: 'Where to send them' })).toBeFocused();
     await expect(page.getByText('Sending to coach@example.com.')).toBeVisible();
     // Already the address in use: the button goes.
     await expect(page.getByRole('button', { name: /Use my sign-in address/ })).toHaveCount(0);
@@ -149,7 +151,16 @@ test.describe('notifications', () => {
     await page.getByLabel('Send it at').fill('');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Choose a time, like 07:30.')).toBeVisible();
+    await expect(page.getByLabel('Send it at')).toBeFocused();
     expect(calls.rpc.length).toBe(saves);
+    // With the summary off, the time doesn't matter: the one saved before is kept.
+    await page.getByRole('checkbox', { name: 'A daily summary of your clients' }).uncheck();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
+    expect(calls.rpc.at(-1)).toEqual({
+      name: 'set_coach_email_settings',
+      body: { daily_digest: false, digest_time: '06:45', on_first_signin: true, on_setup_done: false },
+    });
   });
 
   test('another address is confirmed with its code, a wrong one first', async ({ page }) => {
@@ -188,6 +199,7 @@ test.describe('notifications', () => {
     await code.fill('654 321');
     await page.getByRole('button', { name: 'Confirm' }).click();
     await expect(page.getByText('Done: emails will go to grant.updates@example.com.')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Where to send them' })).toBeFocused();
     await expect(page.getByText('Sending to grant.updates@example.com.')).toBeVisible();
     await expect(code).toHaveCount(0);
     expect(calls.rpc.filter((c) => c.name === 'confirm_coach_email').map((c) => c.body)).toEqual([
@@ -226,10 +238,51 @@ test.describe('notifications', () => {
     await page.getByRole('textbox', { name: 'Another address' }).fill('other@example.com');
     await page.getByRole('button', { name: 'Send a code' }).click();
     await expect(
-      page
-        .getByRole('alert')
-        .filter({ hasText: 'That’s a lot of codes in an hour. Try again a little later.' }),
+      page.getByRole('alert').filter({ hasText: 'That’s a lot of codes for now. Try again later.' }),
     ).toBeVisible();
+  });
+
+  test('five wrong tries end the code, and focus goes to the section', async ({ page }) => {
+    const state: { settings: Settings } = {
+      settings: {
+        ...START,
+        address: 'coach@example.com',
+        pending_address: 'other@example.com',
+        code_expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
+      },
+    };
+    await open(page, state, {
+      confirm: () => {
+        state.settings = { ...state.settings, pending_address: null, code_expires_at: null };
+        return 'too_many';
+      },
+    });
+    await page.getByRole('textbox', { name: 'Code from the email' }).fill('123456');
+    await page.getByRole('button', { name: 'Confirm' }).click();
+    await expect(
+      page.getByRole('alert').filter({ hasText: 'Too many tries. Send a new code.' }),
+    ).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Code from the email' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 2, name: 'Where to send them' })).toBeFocused();
+  });
+
+  test('the switches follow a fresh read, but never undo a change not yet saved', async ({ page }) => {
+    const state = { settings: { ...START, address: 'coach@example.com' } };
+    await open(page, state);
+    const daily = page.getByRole('checkbox', { name: 'A daily summary of your clients' });
+    const first = page.getByRole('checkbox', { name: 'When a client signs in for the first time' });
+    await expect(daily).not.toBeChecked();
+    // Saved in another tab; coming back to this one reads the settings again.
+    state.settings = { ...state.settings, daily_digest: true, digest_time: '08:15:00' };
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })));
+    await expect(daily).toBeChecked();
+    await expect(page.getByLabel('Send it at')).toHaveValue('08:15');
+    // A change here, not saved yet, stays through the next read.
+    await first.check();
+    state.settings = { ...state.settings, digest_time: '09:00:00' };
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })));
+    await expect(page.getByLabel('Send it at')).toHaveValue('08:15');
+    await expect(first).toBeChecked();
   });
 
   test('in Spanish', async ({ page }) => {

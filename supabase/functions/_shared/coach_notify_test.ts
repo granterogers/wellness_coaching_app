@@ -145,16 +145,19 @@ Deno.test('the summary: yesterday, last active, flags, notes, sessions; first na
   assertStringIncludes(t, '- Lucía: yesterday a rest day · last active today · ');
   assertStringIncludes(t, '2 notes to hear · sessions today at 10:00 and 15:30');
   assertStringIncludes(t, 'Nuno: yesterday 2 of 3 done · last active 3 days ago · needs a look: no activity');
-  assertStringIncludes(t, 'Mei: practice not shared · needs a look: no health-data consent');
+  // Consent withdrawn: her name only, nothing about her practice or her consent.
+  assertStringIncludes(t, '\n- Mei\n');
   assertStringIncludes(t, 'Tomás (paused): yesterday 2 of 3 done');
   assertStringIncludes(t, 'Signed in, setup not finished\n- Dan: signed in 2 days ago');
   assertStringIncludes(t, 'Not signed in yet\n- Sam: invited 4 days ago');
-  // Lucía (a note waiting), Nuno, Mei and Sam (invite older than 3 days).
-  assertStringIncludes(t, '4 clients need a look.');
+  // Lucía (a note waiting), Nuno and Sam (invite older than 3 days); Mei's consent isn't counted.
+  assertStringIncludes(t, '3 clients need a look.');
+  assertStringIncludes(t, 'How each client is feeling, and anything else they share, is in the app.');
   assertStringIncludes(t, 'Open your clients: https://app.example.test/coach');
   assertStringIncludes(t, 'Change these emails: https://app.example.test/coach/notifications');
-  // The most urgent first: Mei (consent), then Lucía (note), then Nuno (no activity).
-  assert(t.indexOf('- Mei') < t.indexOf('- Lucía') && t.indexOf('- Lucía') < t.indexOf('- Nuno'));
+  // The most urgent first: Lucía (note), then Nuno (no activity), then the rest by name.
+  assert(t.indexOf('- Lucía') < t.indexOf('- Nuno') && t.indexOf('- Nuno') < t.indexOf('- Ana'));
+  assert(t.indexOf('- Ana') < t.indexOf('- Mei'));
   // First names only, never surnames.
   for (const surname of ['Hughes', 'Martín', 'Lopes', 'Chen', 'Ortega']) {
     assertFalse(t.includes(surname), surname);
@@ -163,15 +166,30 @@ Deno.test('the summary: yesterday, last active, flags, notes, sessions; first na
   assertStringIncludes(email.html, '<strong>Ana</strong>');
 });
 
-Deno.test('the summary never says anything about feelings, even when they dropped', () => {
+Deno.test('the summary never mentions mood, health answers or consent, and never counts them', () => {
   const low = days(TODAY);
   for (const d of low) Object.assign(d, { mood_sum: 5, mood_count: 1 });
   for (const d of low.slice(-7)) Object.assign(d, { mood_sum: 1, mood_count: 1 });
-  const email = digestEmail(claimed({ payload: { clients: [client({ days: low })], events: [] } }), NOW, APP);
-  assert(email);
-  // The roster's flag only, by its label: no average, no number.
-  assertStringIncludes(email.text, 'needs a look: mood dropping');
-  assertFalse(/feeling|out of 5/i.test(email.text));
+  const clients = [
+    client({ days: low }), // mood dropping on the roster
+    client({ full_name: 'Bo Health', health_updated: true }), // health info updated
+    client({ full_name: 'Cy Consent', sees_logs: false, health_consent: false, last_active_at: null }),
+  ];
+  for (const locale of ['en', 'es'] as const) {
+    const email = digestEmail(claimed({ locale, payload: { clients, events: [] } }), NOW, APP);
+    assert(email);
+    for (const body of [email.text, email.html]) {
+      assertFalse(
+        /mood|ánimo|animo|health info|health-data|datos de salud|consent|out of 5/i.test(body),
+        `${locale}: ${body}`,
+      );
+    }
+    // Three clients, none counted: their only roster flags are the ones an email leaves out.
+    assertStringIncludes(
+      email.text,
+      locale === 'en' ? 'Nobody needs a look today.' : 'Hoy nadie necesita atención.',
+    );
+  }
 });
 
 Deno.test('the summary in Spanish', () => {

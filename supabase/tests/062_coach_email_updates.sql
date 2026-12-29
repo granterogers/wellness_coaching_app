@@ -6,17 +6,21 @@
 -- local day after their time, only to a confirmed address and only with an open link, reading the
 -- roster as the coach through RLS (the same rows the coach area reads, consent respected, role and
 -- identity restored after), and one alert a run for the events of the kinds turned on; the service
--- role claims (deletes) each email once, dropping one whose switch went off. Rolls back.
+-- role claims (deletes) each email once, dropping one whose switch went off, and filters what it
+-- claims as things stand then. Caps (10 codes a day, an alert an hour, eight a day), clocks and zones,
+-- AAL1 and cross-coach refusals too. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(88);
+select plan(130);
 
 -- Coach C (London) and coach Z (Madrid, Spanish). C's clients: A active (consent and screening),
--- D active (consent withdrawn), N active (nothing answered yet), B invited (signs in below), I invited,
--- E ended, W withdrawn. Z's client K, active.
+-- D active (consent withdrawn), N active (nothing answered yet), P paused (consent and screening),
+-- B invited (signs in below), I invited, E ended, W withdrawn. Z's client K, active.
 insert into auth.users (id, email)
 select ('00000000-0000-4000-8000-0000000062' || x)::uuid, x || '@coachmail.example.test'
-  from unnest(array['c0', 'c1', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8']) x;
+  from unnest(array['c0', 'c1', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9']) x;
+-- Auth confirmed the coaches' sign-in addresses (every sign-in code does).
+update auth.users set email_confirmed_at = now() where id in ('00000000-0000-4000-8000-0000000062c0', '00000000-0000-4000-8000-0000000062c1');
 update auth.users set email = 'Coach.C@CoachMail.example.test' where id = '00000000-0000-4000-8000-0000000062c0';
 insert into public.profiles (id, role, full_name, timezone, locale)
 select ('00000000-0000-4000-8000-0000000062' || x)::uuid, r, n, tz, loc
@@ -24,7 +28,12 @@ select ('00000000-0000-4000-8000-0000000062' || x)::uuid, r, n, tz, loc
                ('a1', 'client', 'Ana One', 'Europe/London', 'en'), ('a2', 'client', 'Dee Two', 'Europe/London', 'en'),
                ('a3', 'client', 'Ned Three', 'Europe/London', 'en'), ('a4', 'client', 'Bea Four', 'Europe/London', 'en'),
                ('a5', 'client', 'Ivy Five', 'Europe/London', 'en'), ('a6', 'client', 'Eve Six', 'Europe/London', 'en'),
-               ('a7', 'client', 'Wyn Seven', 'Europe/London', 'en'), ('a8', 'client', 'Kai Eight', 'Europe/Madrid', 'es')) v(x, r, n, tz, loc);
+               ('a7', 'client', 'Wyn Seven', 'Europe/London', 'en'), ('a8', 'client', 'Kai Eight', 'Europe/Madrid', 'es'),
+               ('a9', 'client', 'Pia Nine', 'Europe/London', 'en')) v(x, r, n, tz, loc);
+-- Both coaches have their authenticator (the coach area needs it; so do the emails).
+insert into auth.mfa_factors (id, user_id, factor_type, status, created_at, updated_at)
+select gen_random_uuid(), ('00000000-0000-4000-8000-0000000062' || x)::uuid, 'totp', 'verified', now(), now()
+  from unnest(array['c0', 'c1']) x;
 create function pg_temp.id(name text) returns uuid language sql as $$
   select id from public.profiles where full_name like name || ' %' and id::text like '00000000-0000-4000-8000-0000000062%'
 $$;
@@ -45,11 +54,12 @@ select pg_temp.id(c), pg_temp.id(n), s,
        case when s = 'ended' then current_date - 2 end
   from (values ('Cora', 'Ana', 'active'), ('Cora', 'Dee', 'active'), ('Cora', 'Ned', 'active'),
                ('Cora', 'Bea', 'invited'), ('Cora', 'Ivy', 'invited'), ('Cora', 'Eve', 'ended'),
-               ('Cora', 'Wyn', 'withdrawn'), ('Zoe', 'Kai', 'active')) v(c, n, s);
+               ('Cora', 'Wyn', 'withdrawn'), ('Cora', 'Pia', 'paused'), ('Zoe', 'Kai', 'active')) v(c, n, s);
 insert into public.consents (user_id, kind, granted, policy_version)
-select pg_temp.id(n), 'health_data', g, '2026-12' from (values ('Ana', true), ('Dee', true), ('Dee', false), ('Kai', true)) v(n, g);
+select pg_temp.id(n), 'health_data', g, '2026-12'
+  from (values ('Ana', true), ('Dee', true), ('Dee', false), ('Kai', true), ('Pia', true)) v(n, g);
 insert into public.screenings (client_id, has_injury, has_condition, is_pregnant, policy_version)
-select pg_temp.id(n), false, false, false, '2026-12' from unnest(array['Ana', 'Kai']) n;
+select pg_temp.id(n), false, false, false, '2026-12' from unnest(array['Ana', 'Kai', 'Pia']) n;
 
 -- ---------------------------------------------------------------------------------------------
 -- Nobody reaches the tables; who may call what
@@ -75,7 +85,8 @@ select ok(not exists (
   'issuing a code and claiming the emails: the service role only');
 select ok(not exists (
   select 1 from unnest(array['app.coach_digest_facts(uuid,date,timestamptz)', 'app.queue_coach_emails(timestamptz)',
-                             'app.call_coach_notify()', 'app.note_setup_done(uuid)']) f,
+                             'app.call_coach_notify()', 'app.note_setup_done(uuid)', 'app.coach_digest_starts(uuid)',
+                             'app.coach_payload_now(uuid,text,jsonb,boolean,boolean)', 'app.plain_email(text)']) f,
                 unnest(array['anon', 'authenticated', 'service_role']) r
    where has_function_privilege(r, f, 'execute')),
   'the summary''s reader, the queue, the cron call and the event helper: no API role');
@@ -104,6 +115,30 @@ select pg_temp.as_('Cora', 'aal1');
 select throws_ok($$ select * from public.coach_email_settings() $$, '42501', null, 'the coach at AAL1: refused');
 select throws_ok($$ select public.set_coach_email_settings(true, time '07:00', true, true) $$, '42501', null,
   'the coach at AAL1 cannot save');
+select throws_ok($$ select public.use_sign_in_email_for_updates() $$, '42501', null, 'nor set their sign-in address');
+select throws_ok($$ select * from public.request_coach_email_code('x@example.test') $$, '42501', null,
+  'nor ask for a code');
+select throws_ok($$ select public.confirm_coach_email('123456') $$, '42501', null, 'nor confirm one');
+select throws_ok($$ select * from public.coach_test_email() $$, '42501', null, 'nor ask for a test');
+reset role;
+
+-- Turning the summary on after today's time has passed: the first comes at the next time.
+delete from app.coach_email_settings where coach_id = pg_temp.id('Cora');
+insert into app.coach_email_settings (coach_id, address, digest_time) values (pg_temp.id('Cora'), 'start@example.test', '00:00');
+select pg_temp.as_('Cora', 'aal2');
+select public.set_coach_email_settings(true, time '00:00', false, false);
+reset role;
+select is((select last_digest_on from app.coach_email_settings where coach_id = pg_temp.id('Cora')),
+          (now() at time zone 'Europe/London')::date, 'turned on after its time: today counts as done');
+update app.coach_email_settings set last_digest_on = last_digest_on - 1 where coach_id = pg_temp.id('Cora');
+select pg_temp.as_('Cora', 'aal2');
+select public.set_coach_email_settings(true, time '00:00', true, false);
+reset role;
+select is((select last_digest_on from app.coach_email_settings where coach_id = pg_temp.id('Cora')),
+          (now() at time zone 'Europe/London')::date - 1, 'changing another switch leaves the day alone');
+delete from app.coach_email_settings where coach_id = pg_temp.id('Cora');
+select pg_temp.as_('Cora', 'aal2');
+select public.set_coach_email_settings(true, time '06:45:59', true, false);
 reset role;
 select pg_temp.as_('Ana', 'aal2');
 select throws_ok($$ select * from public.coach_email_settings() $$, '42501', null, 'a client: refused');
@@ -129,6 +164,8 @@ reset role;
 select pg_temp.as_('Cora', 'aal2');
 select throws_ok($$ select * from public.request_coach_email_code('not an address') $$, '22023', null,
   'an address that isn''t one: refused');
+select throws_ok($$ select * from public.request_coach_email_code('ana@exämple.test') $$, '22023', null,
+  'nor one outside plain ASCII');
 select is((select result from public.request_coach_email_code(' COACH.C@coachmail.example.test ')), 'confirmed',
   'typing the sign-in address confirms it, without a code');
 select is((select address from public.coach_email_settings()), 'coach.c@coachmail.example.test', 'confirmed, in lower case');
@@ -157,6 +194,13 @@ select is((select count(*)::int from public.issue_coach_email_code(pg_temp.id('Z
   'nor for a coach who asked for none');
 reset role;
 
+select pg_temp.as_('Zoe', 'aal2');
+select is(public.confirm_coach_email((select code from code_1)), 'none', 'Cora''s code means nothing to Zoe');
+select is((select row(address, pending_address)::text from public.coach_email_settings()),
+          row('c1@coachmail.example.test', null::text)::text, 'and Zoe sees only her own settings');
+reset role;
+select ok((select code_hash is not null from app.coach_email_settings where coach_id = pg_temp.id('Cora')),
+  'Cora''s code still waits');
 select pg_temp.as_('Cora', 'aal2');
 select is(public.confirm_coach_email('000000' || ''), case when (select code from code_1) = '000000' then 'confirmed' else 'wrong' end,
   'a wrong code: wrong');
@@ -206,6 +250,27 @@ reset role;
 update app.coach_email_settings set codes_window_from = now() - interval '61 minutes' where coach_id = pg_temp.id('Cora');
 select pg_temp.as_('Cora', 'aal2');
 select is((select result from public.request_coach_email_code('later@example.test')), 'code', 'an hour on, codes again');
+-- A code belongs to its address: asking for another one ends it.
+select is((select result from public.request_coach_email_code('x1@example.test')), 'code', 'a code for x1');
+reset role;
+set local role service_role;
+create temp table code_x as select * from public.issue_coach_email_code(pg_temp.id('Cora'));
+reset role;
+grant select on code_x to public;
+select pg_temp.as_('Cora', 'aal2');
+select is((select result from public.request_coach_email_code('y1@example.test')), 'code', 'then one for y1');
+select is(public.confirm_coach_email((select code from code_x)), 'none', 'x1''s code confirms nothing');
+select is((select address from public.coach_email_settings()), 'other@example.test', 'and the address is unchanged');
+reset role;
+-- Ten codes a day, whatever the hour.
+update app.coach_email_settings set codes_sent = 0, codes_window_from = now(), codes_today = 10,
+       codes_day = (now() at time zone 'UTC')::date where coach_id = pg_temp.id('Cora');
+select pg_temp.as_('Cora', 'aal2');
+select is((select result from public.request_coach_email_code('z1@example.test')), 'too_many', 'ten codes a day, then too many');
+reset role;
+update app.coach_email_settings set codes_day = codes_day - 1 where coach_id = pg_temp.id('Cora');
+select pg_temp.as_('Cora', 'aal2');
+select is((select result from public.request_coach_email_code('z1@example.test')), 'code', 'the next day, codes again');
 reset role;
 
 -- Test emails: none without an address, five a day.
@@ -219,6 +284,9 @@ insert into auth.users (id, email) values ('00000000-0000-4000-8000-0000000062c2
 insert into public.profiles (id, role, full_name) values ('00000000-0000-4000-8000-0000000062c2', 'coach', 'Yan Coach');
 select pg_temp.as_('Yan', 'aal2');
 select is((select result from public.coach_test_email()), 'no_address', 'no address: no test');
+select throws_ok($$ select public.use_sign_in_email_for_updates() $$, '22023', null,
+  'a sign-in address Auth hasn''t confirmed can''t be used without a code');
+select is((select result from public.request_coach_email_code('c2@coachmail.example.test')), 'code', 'it needs a code');
 reset role;
 
 -- ---------------------------------------------------------------------------------------------
@@ -227,8 +295,8 @@ reset role;
 select is((select array_agg(p.full_name || ':' || e.kind order by p.full_name, e.kind)
              from app.coach_events e join public.profiles p on p.id = e.client_id
             where e.coach_id in (pg_temp.id('Cora'), pg_temp.id('Zoe'))),
-          array['Ana One:setup_done', 'Dee Two:setup_done', 'Kai Eight:setup_done'],
-  'setup finished: consent and a screening (Ana, Kai), or consent answered no (Dee); Ned has answered nothing');
+          array['Ana One:setup_done', 'Dee Two:setup_done', 'Kai Eight:setup_done', 'Pia Nine:setup_done'],
+  'setup finished: consent and a screening (Ana, Kai, Pia), or consent answered no (Dee); Ned has answered nothing');
 select pg_temp.as_('Bea', 'aal1');
 select public.activate_my_membership();
 reset role;
@@ -262,13 +330,14 @@ select is(current_user::text, 'postgres', 'the reader gives the role back');
 select is(current_setting('request.jwt.claims', true), '{"marker": true}', 'and the identity it had');
 select set_config('request.jwt.claims', '', true);
 select is((select array_agg(c ->> 'full_name' order by c ->> 'full_name') from facts, jsonb_array_elements(f -> 'clients') c),
-          array['Ana One', 'Bea Four', 'Dee Two', 'Ivy Five', 'Ned Three'],
+          array['Ana One', 'Bea Four', 'Dee Two', 'Ivy Five', 'Ned Three', 'Pia Nine'],
   'every open link (active, paused, invited), never an ended or withdrawn one, nor another coach''s');
 select pg_temp.as_('Cora', 'aal2');
 select is(
   (select f -> 'clients' from facts),
   (select jsonb_agg(jsonb_build_object(
-            'full_name', s.full_name, 'timezone', s.timezone, 'status', s.status, 'invited_at', s.invited_at,
+            'client_id', s.client_id, 'full_name', s.full_name, 'timezone', s.timezone, 'status', s.status,
+            'invited_at', s.invited_at,
             'started_on', s.started_on, 'today', s.today, 'programme_id', s.programme_id,
             'programme_starts_on', s.programme_starts_on, 'programme_ends_on', s.programme_ends_on,
             'health_consent', s.health_consent, 'sees_logs', s.sees_logs, 'last_active_at', s.last_active_at,
@@ -282,14 +351,15 @@ select is(
   'each client''s facts are the very row the coach reads on their roster');
 reset role;
 select is((select jsonb_object_agg(c ->> 'full_name', c -> 'setup_done') from facts, jsonb_array_elements(f -> 'clients') c),
-          '{"Ana One": true, "Bea Four": true, "Dee Two": true, "Ivy Five": false, "Ned Three": false}'::jsonb,
+          '{"Ana One": true, "Bea Four": true, "Dee Two": true, "Ivy Five": false, "Ned Three": false, "Pia Nine": true}'::jsonb,
   'setup finished as the coach can tell it; an invite never has');
 select is((select row(c -> 'sees_logs', c -> 'last_active_at', jsonb_array_length(c -> 'days'))::text
              from facts, jsonb_array_elements(f -> 'clients') c where c ->> 'full_name' = 'Dee Two'),
           row('false'::jsonb, 'null'::jsonb, 0)::text, 'consent withdrawn: no activity and no days, as on the roster');
 select is((select array_agg(e ->> 'full_name' || ':' || (e ->> 'kind') order by e ->> 'full_name', e ->> 'kind')
              from facts, jsonb_array_elements(f -> 'events') e),
-          array['Ana One:setup_done', 'Bea Four:first_signin', 'Bea Four:setup_done', 'Dee Two:setup_done'],
+          array['Ana One:setup_done', 'Bea Four:first_signin', 'Bea Four:setup_done', 'Dee Two:setup_done',
+                'Pia Nine:setup_done'],
   'the first sign-ins and finished setups since then, open links only');
 
 -- Sessions on the coach's day.
@@ -305,12 +375,23 @@ select is((select (c -> 'sessions_today')
           jsonb_build_array(pg_temp.london(time '10:00'), pg_temp.london(time '16:00')),
   'today''s scheduled sessions with each client, by the coach''s clock');
 select is(app.coach_digest_facts(pg_temp.id('Ana'), current_date, now()), null, 'nothing for someone who isn''t a coach');
+select is((select c ->> 'status' from facts, jsonb_array_elements(f -> 'clients') c where c ->> 'full_name' = 'Pia Nine'),
+          'paused', 'a paused client is in it, as paused');
+-- A read that fails gives back the role and identity too (the reader's exception path).
+revoke select on public.sessions from authenticated;
+select set_config('request.jwt.claims', '{"marker": 2}', true);
+select is(app.coach_digest_facts(pg_temp.id('Cora'), current_date, now()), null, 'a failed read: null');
+select is(current_user::text, 'postgres', 'the role given back after a failure');
+select is(current_setting('request.jwt.claims', true), '{"marker": 2}', 'and the identity');
+select set_config('request.jwt.claims', '', true);
+grant select on public.sessions to authenticated;
 
 -- ---------------------------------------------------------------------------------------------
 -- The queue
 -- ---------------------------------------------------------------------------------------------
 delete from app.coach_outbox;
 update app.coach_events set alerted_at = now() where coach_id in (pg_temp.id('Cora'), pg_temp.id('Zoe'));
+update app.coach_email_settings set last_digest_on = null where coach_id = pg_temp.id('Cora');
 -- Cora: summary at 06:45, alerts for first sign-ins only. Zoe: confirmed, summary off.
 select is(app.queue_coach_emails(pg_temp.london(time '06:40')), 0, 'before the coach''s time: nothing');
 select is(app.queue_coach_emails(pg_temp.london(time '06:46')), 1, 'after it: one email waits');
@@ -333,9 +414,50 @@ insert into auth.users (id, email) values ('00000000-0000-4000-8000-0000000062c3
 insert into public.profiles (id, role, full_name) values ('00000000-0000-4000-8000-0000000062c3', 'coach', 'Xia Coach');
 insert into app.coach_email_settings (coach_id, address, daily_digest, digest_time)
 values ('00000000-0000-4000-8000-0000000062c3', 'x@example.test', true, '00:00');
+create function pg_temp.xia_day() returns date language sql as $$
+  select last_digest_on from app.coach_email_settings where coach_id = '00000000-0000-4000-8000-0000000062c3'
+$$;
+grant execute on function pg_temp.xia_day() to public;
+select app.queue_coach_emails(pg_temp.london(time '23:59'));
+select is(pg_temp.xia_day(), null, 'a coach without a verified authenticator gets no summary');
+insert into auth.mfa_factors (id, user_id, factor_type, status, created_at, updated_at)
+values (gen_random_uuid(), '00000000-0000-4000-8000-0000000062c3', 'totp', 'verified', now(), now());
 select is(app.queue_coach_emails(pg_temp.london(time '23:59')), 2, 'a coach with no clients gets no summary (Cora''s waits)');
-select ok((select last_digest_on is not null from app.coach_email_settings where coach_id = '00000000-0000-4000-8000-0000000062c3'),
-  'but their day is done, so it isn''t worked out again every run');
+select ok(pg_temp.xia_day() is not null, 'but their day is done, so it isn''t worked out again every run');
+
+-- Clocks and zones, with Xia (no clients, so only the day done moves); Cora's summary off meanwhile.
+update app.coach_email_settings set daily_digest = false where coach_id = pg_temp.id('Cora');
+update app.coach_email_settings set digest_time = '01:30', last_digest_on = '2027-03-27'
+ where coach_id = '00000000-0000-4000-8000-0000000062c3';
+select app.queue_coach_emails('2027-03-28 00:46+00');
+select is(pg_temp.xia_day(), date '2027-03-27', 'spring forward, 01:30 doesn''t exist in London: not at 00:46 GMT');
+select app.queue_coach_emails('2027-03-28 01:01+00');
+select is(pg_temp.xia_day(), date '2027-03-28', 'it goes at the first run after, 02:01 BST');
+update app.coach_email_settings set last_digest_on = '2027-10-30' where coach_id = '00000000-0000-4000-8000-0000000062c3';
+select app.queue_coach_emails('2027-10-31 00:31+00');
+select app.queue_coach_emails('2027-10-31 01:31+00');
+select is((select row(last_digest_on, last_digest_at)::text from app.coach_email_settings
+            where coach_id = '00000000-0000-4000-8000-0000000062c3'),
+          row(date '2027-10-31', timestamptz '2027-10-31 00:31+00')::text,
+  'autumn: 01:30 comes twice in London, the summary once (01:31 BST, not 01:31 GMT)');
+update public.profiles set timezone = 'Asia/Kathmandu' where id = '00000000-0000-4000-8000-0000000062c3';
+update app.coach_email_settings set digest_time = '07:30', last_digest_on = null where coach_id = '00000000-0000-4000-8000-0000000062c3';
+select app.queue_coach_emails('2027-01-10 01:31+00');
+select is(pg_temp.xia_day(), null, 'Kathmandu (+05:45): not at 07:16');
+select app.queue_coach_emails('2027-01-10 01:46+00');
+select is(pg_temp.xia_day(), date '2027-01-10', 'at 07:31');
+update public.profiles set timezone = 'Europe/London' where id = '00000000-0000-4000-8000-0000000062c3';
+update app.coach_email_settings set last_digest_on = null where coach_id = '00000000-0000-4000-8000-0000000062c3';
+select app.queue_coach_emails('2027-01-10 07:31+00');
+update public.profiles set timezone = 'America/Los_Angeles' where id = '00000000-0000-4000-8000-0000000062c3';
+select app.queue_coach_emails('2027-01-10 15:31+00');
+select is((select last_digest_at from app.coach_email_settings where coach_id = '00000000-0000-4000-8000-0000000062c3'),
+          timestamptz '2027-01-10 07:31+00', 'moving west the same day: no second summary');
+update public.profiles set timezone = 'Pacific/Auckland' where id = '00000000-0000-4000-8000-0000000062c3';
+select app.queue_coach_emails('2027-01-10 18:31+00');
+select is(pg_temp.xia_day(), date '2027-01-11', 'moving east into the next day: that day''s summary');
+update app.coach_email_settings set daily_digest = true where coach_id = pg_temp.id('Cora');
+delete from app.coach_outbox;
 
 -- Alerts: Ned signs in for the first time (as if invited), then finishes setting up.
 delete from app.coach_outbox;
@@ -353,7 +475,22 @@ select ok((select alerted_at is not null from app.coach_events where client_id =
   'the sign-in is marked as alerted');
 select is(app.queue_coach_emails(now() + interval '2 minutes'), 1, 'the next run alerts nothing more');
 update app.coach_email_settings set on_setup_done = true where coach_id = pg_temp.id('Cora');
-select is(app.queue_coach_emails(now() + interval '3 minutes'), 2, 'turned on, the finished setup of the last day goes too');
+select is(app.queue_coach_emails(now() + interval '16 minutes'), 1, 'one alert an hour: the finished setup waits');
+select is(app.queue_coach_emails(now() + interval '61 minutes'), 2, 'an hour on, it goes');
+update app.coach_events set alerted_at = null where client_id = pg_temp.id('Ivy') and kind = 'setup_done';
+update app.coach_email_settings set last_alert_at = null, alerts_today = 8,
+       alerts_day = ((now() + interval '62 minutes') at time zone 'Europe/London')::date where coach_id = pg_temp.id('Cora');
+select is(app.queue_coach_emails(now() + interval '62 minutes'), 2, 'eight alerts a day, then they wait');
+-- What waits goes in the next summary, and no alert repeats it.
+update app.coach_email_settings set last_digest_on = (now() at time zone 'Europe/London')::date - 1,
+       last_digest_at = now() - interval '1 day' where coach_id = pg_temp.id('Cora');
+delete from app.coach_outbox;
+select is(app.queue_coach_emails(pg_temp.london(time '23:59')), 1, 'the summary is queued');
+select ok((select (o.payload -> 'events') @> jsonb_build_array(jsonb_build_object('kind', 'setup_done', 'full_name', 'Ivy Five'))
+             from app.coach_outbox o where o.kind = 'digest'), 'carrying the finished setup that waited');
+select ok((select alerted_at is not null from app.coach_events where client_id = pg_temp.id('Ivy') and kind = 'setup_done'),
+  'which is marked, so no alert repeats it');
+update app.coach_email_settings set alerts_today = 0, last_alert_at = null where coach_id = pg_temp.id('Cora');
 update app.coach_events set alerted_at = null, occurred_at = now() - interval '2 days' where client_id = pg_temp.id('Ivy');
 delete from app.coach_outbox;
 select is(app.queue_coach_emails(now() + interval '4 minutes'), 0, 'an event older than a day is never alerted');
@@ -375,6 +512,49 @@ select is((select array_agg(row(kind, address, locale, timezone, full_name)::tex
 select is((select count(*)::int from public.claim_coach_emails(10)), 0, 'claimed emails are gone: never sent twice');
 reset role;
 select is((select count(*)::int from app.coach_outbox), 0, 'the outbox is empty');
+
+-- What was queued is sent as things stand when it is claimed.
+insert into app.coach_outbox (coach_id, kind, local_date, payload, queued_at)
+values (pg_temp.id('Cora'), 'alert', current_date,
+        jsonb_build_object('events', jsonb_build_array(jsonb_build_object('client_id', pg_temp.id('Ivy'), 'kind', 'first_signin',
+                                                                         'full_name', 'Ivy Five', 'occurred_at', now()))),
+        now() - interval '31 minutes');
+set local role service_role;
+select is((select count(*)::int from public.claim_coach_emails(10)), 0, 'an email queued over 30 minutes ago is dropped');
+reset role;
+insert into app.coach_outbox (coach_id, kind, local_date, payload)
+values (pg_temp.id('Cora'), 'alert', current_date,
+        jsonb_build_object('events', jsonb_build_array(
+          jsonb_build_object('client_id', pg_temp.id('Ivy'), 'kind', 'first_signin', 'full_name', 'Ivy Five', 'occurred_at', now()),
+          jsonb_build_object('client_id', pg_temp.id('Ivy'), 'kind', 'setup_done', 'full_name', 'Ivy Five', 'occurred_at', now()))));
+update app.coach_email_settings set on_first_signin = false where coach_id = pg_temp.id('Cora');
+set local role service_role;
+select is((select array_agg(e ->> 'kind') from public.claim_coach_emails(10) c, jsonb_array_elements(c.payload -> 'events') e),
+          array['setup_done'], 'a kind turned off since it was queued is left out');
+reset role;
+update app.coach_email_settings set on_first_signin = true where coach_id = pg_temp.id('Cora');
+
+update app.coach_email_settings set last_digest_on = last_digest_on - 1 where coach_id = pg_temp.id('Cora');
+select is(app.queue_coach_emails(pg_temp.london(time '23:59')), 1, 'Cora''s summary is queued');
+insert into public.consents (user_id, kind, granted, policy_version) values (pg_temp.id('Ana'), 'health_data', false, '2026-12');
+set local role service_role;
+create temp table claimed_1 as select * from public.claim_coach_emails(10);
+reset role;
+select is((select row(c -> 'sees_logs', c -> 'last_active_at', jsonb_array_length(c -> 'days'))::text
+             from claimed_1, jsonb_array_elements(payload -> 'clients') c where c ->> 'full_name' = 'Ana One'),
+          row('false'::jsonb, 'null'::jsonb, 0)::text,
+  'consent withdrawn after the summary was queued: nothing about Ana''s practice goes');
+
+update app.coach_email_settings set last_digest_on = last_digest_on - 1 where coach_id = pg_temp.id('Cora');
+select is(app.queue_coach_emails(pg_temp.london(time '23:59')), 1, 'Cora''s summary is queued again');
+update public.coach_clients set status = 'ended', ends_on = current_date where client_id = pg_temp.id('Pia');
+delete from auth.users where id = pg_temp.id('Ana');
+set local role service_role;
+create temp table claimed_2 as select * from public.claim_coach_emails(10);
+reset role;
+select is((select count(*)::int from claimed_2), 1, 'it goes');
+select ok((select payload::text not like '%Ana One%' and payload::text not like '%Pia Nine%' from claimed_2),
+  'without an account deleted or a link ended since: no name, no line');
 
 -- ---------------------------------------------------------------------------------------------
 -- Gone with the account or the link; the usage counts

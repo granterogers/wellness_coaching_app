@@ -843,7 +843,7 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       a 6-digit code), a daily summary at the coach's time, alerts of a client's first sign-in and
       finished setup, and a test email. Off until the coach turns it on. `coach-notify` (cron every
       15 minutes and the coach's own requests), migration `20270124000000_coach_email_updates.sql`,
-      pgTAP `062_coach_email_updates.sql` (88), Deno `_shared/coach_notify_test.ts` (18) and
+      pgTAP `062_coach_email_updates.sql` (130), Deno `_shared/coach_notify_test.ts` (18) and
       `tests/coach_notify_test.ts`, unit `src/coach/notifications/data.test.ts` and
       `scripts/checks/function-copies.test.ts`, e2e `notifications.spec.ts`. No new secret.
   - [ ] The coach: re-read the privacy notice (`docs/PRIVACY.md` §5, the emails line changed), then

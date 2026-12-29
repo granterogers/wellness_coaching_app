@@ -37,8 +37,9 @@ src/
   `session-reminders` (cron secret; every 15 minutes, Postgres claims each session's 24-hour and 1-hour reminders through `claim_session_reminders`, logging each before it is sent: the client by email and, with Gentle reminders on, push; the coach by push),
   `coach-notify` (DECISIONS 2026-12-29; no JWT check at the gateway, two ways in: with the cron secret, it sends what
   pg_cron queued, every 15 minutes, in `app.coach_outbox` and claims through `claim_coach_emails`, which deletes each row as
-  it returns it, so an email goes at most once: the coach's daily summary at their time and alerts of a client's first
-  sign-in or finished setup, batched per run; with the coach's own JWT, a code for another address, which Postgres decides
+  it returns it, so an email goes at most once, and filters it as things stand then (`app.coach_payload_now`: queued
+  within 30 minutes, links still open, consent, switches): the coach's daily summary at their time and alerts of a client's
+  first sign-in or finished setup, at most one an hour and eight a day; with the coach's own JWT, a code for another address, which Postgres decides
   on through `request_coach_email_code` and the service key issues through `issue_coach_email_code`, or a test email, decided by
   `coach_test_email`). The summary's facts are read as the coach, through RLS: `app.coach_digest_facts` runs as postgres
   under pg_cron, sets the coach's claims (AAL2) and `set local role authenticated`, reads `coach_client_summary`,

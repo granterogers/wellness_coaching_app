@@ -128,6 +128,9 @@ function Address({ settings }: { settings: EmailSettings }) {
   const [said, setSaid] = useState<Answer>(null);
   const codeRef = useRef<HTMLInputElement>(null);
   const addressRef = useRef<HTMLInputElement>(null);
+  // Where focus goes when the control that had it goes away (the sign-in button once used, the code
+  // form once its code is confirmed or ended): the section's heading, which stays.
+  const headingRef = useRef<HTMLHeadingElement>(null);
   // A code is waiting while the server says so (it leaves out one that has expired; one that expires
   // while the page is open is refused when typed, and says so).
   const waiting = settings.pendingAddress !== null && settings.codeExpiresAt !== null;
@@ -144,6 +147,7 @@ function Address({ settings }: { settings: EmailSettings }) {
     setSaid(null);
     const r = await toSignInAddress();
     setBusy(null);
+    if (r === 'saved') headingRef.current?.focus();
     setSaid(
       r === 'saved'
         ? { tone: 'status', text: t('coach.notifications.confirmed', { address: settings.signInAddress }) }
@@ -195,12 +199,15 @@ function Address({ settings }: { settings: EmailSettings }) {
     if (r === 'confirmed') {
       setCode('');
       setCodeError(undefined);
+      headingRef.current?.focus();
       setSaid({ tone: 'status', text: t('coach.notifications.confirmed', { address: pending ?? '' }) });
     } else if (r === 'wrong') {
       setCodeError(t(problemKey(r)));
       codeRef.current?.select();
     } else {
       setCodeError(undefined);
+      // The code has ended (too many tries, expired, none waiting): its form goes.
+      if (r === 'too_many' || r === 'expired' || r === 'none') headingRef.current?.focus();
       setSaid({
         tone: 'alert',
         text: t(r === 'too_many' ? 'coach.notifications.tooManyTries' : problemKey(r)),
@@ -210,7 +217,7 @@ function Address({ settings }: { settings: EmailSettings }) {
 
   return (
     <section className="notify-section" aria-labelledby={`${id}-title`}>
-      <h2 id={`${id}-title`} className="notify-title">
+      <h2 id={`${id}-title`} ref={headingRef} tabIndex={-1} className="notify-title">
         {t('coach.notifications.addressTitle')}
       </h2>
       <p className="notify-current">
@@ -283,6 +290,26 @@ function Switches({ settings }: { settings: EmailSettings }) {
   const [time, setTime] = useState(settings.digestTime);
   const [firstSignin, setFirstSignin] = useState(settings.onFirstSignin);
   const [setupDone, setSetupDone] = useState(settings.onSetupDone);
+  const timeRef = useRef<HTMLInputElement>(null);
+  // The switches follow the server (a refetch, another tab's save) unless the coach has changed them
+  // here and not saved yet. Adjusted while rendering, so a save's own refetch keeps its "Saved." line.
+  const server = [
+    settings.dailyDigest,
+    settings.digestTime,
+    settings.onFirstSignin,
+    settings.onSetupDone,
+  ] as const;
+  const serverKey = server.join('|');
+  const [seen, setSeen] = useState(serverKey);
+  if (seen !== serverKey) {
+    setSeen(serverKey);
+    if ([daily, time, firstSignin, setupDone].join('|') === seen) {
+      setDaily(server[0]);
+      setTime(server[1]);
+      setFirstSignin(server[2]);
+      setSetupDone(server[3]);
+    }
+  }
   const [timeError, setTimeError] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [said, setSaid] = useState<Answer>(null);
@@ -290,8 +317,11 @@ function Switches({ settings }: { settings: EmailSettings }) {
 
   async function save(e: SyntheticEvent) {
     e.preventDefault();
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+    const timeOk = /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
+    // The time matters only with the summary on; off, an empty field keeps the time saved before.
+    if (daily && !timeOk) {
       setTimeError(t('coach.notifications.timeNeeded'));
+      timeRef.current?.focus();
       return;
     }
     setTimeError(undefined);
@@ -299,7 +329,7 @@ function Switches({ settings }: { settings: EmailSettings }) {
     setSaid(null);
     const r = await saveSwitches({
       dailyDigest: daily,
-      digestTime: time,
+      digestTime: timeOk ? time : settings.digestTime,
       onFirstSignin: firstSignin,
       onSetupDone: setupDone,
     });
@@ -338,6 +368,7 @@ function Switches({ settings }: { settings: EmailSettings }) {
         </p>
         <div className="notify-indent notify-time">
           <TextField
+            ref={timeRef}
             label={t('coach.notifications.time')}
             hint={t('coach.notifications.timeHint', { zone })}
             error={timeError}

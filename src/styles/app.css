@@ -987,6 +987,10 @@
   .notify-title {
     font-weight: 600;
   }
+  /* It takes the focus when the control that had it goes; it is not a control, so no ring. */
+  .notify-title[tabindex='-1']:focus-visible {
+    outline: none;
+  }
   .notify-current {
     overflow-wrap: anywhere;
   }

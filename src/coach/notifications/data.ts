@@ -156,8 +156,11 @@ export type Sent =
   | 'offline'
   | 'error';
 
-/** The function sends one email; after this long the coach is told to try again. */
-export const SEND_TIMEOUT_MS = 30_000;
+/**
+ * Longer than the function's own worst case (two Postgres calls of 10 s each and one email of 16 s), so
+ * a slow send is never reported as failed while it may still go.
+ */
+export const SEND_TIMEOUT_MS = 45_000;
 
 interface FunctionsErrorLike {
   name?: string;

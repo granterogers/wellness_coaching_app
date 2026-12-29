@@ -653,7 +653,7 @@
     "expiredCode": "That code has expired. Send a new one.",
     "tooManyTries": "Too many tries. Send a new code.",
     "noCode": "There’s no code waiting. Send a new one.",
-    "tooManyCodes": "That’s a lot of codes in an hour. Try again a little later.",
+    "tooManyCodes": "That’s a lot of codes for now. Try again later.",
     "notSent": "The email didn’t go. Try again in a moment.",
     "whatTitle": "What to send",
     "daily": "A daily summary of your clients",

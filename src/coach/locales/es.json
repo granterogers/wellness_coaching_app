@@ -653,7 +653,7 @@
     "expiredCode": "Ese código ha caducado. Pide uno nuevo.",
     "tooManyTries": "Demasiados intentos. Pide un código nuevo.",
     "noCode": "No hay ningún código pendiente. Pide uno nuevo.",
-    "tooManyCodes": "Son muchos códigos en una hora. Vuelve a intentarlo un poco más tarde.",
+    "tooManyCodes": "Son muchos códigos por ahora. Vuelve a intentarlo más tarde.",
     "notSent": "El correo no ha salido. Vuelve a intentarlo en un momento.",
     "whatTitle": "Qué enviar",
     "daily": "Un resumen diario de tus clientes",

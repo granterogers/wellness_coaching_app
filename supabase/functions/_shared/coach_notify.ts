@@ -199,26 +199,19 @@ export function parseClaimed(rows: unknown[]): { rows: Claimed[]; unreadable: nu
 // Words
 // ---------------------------------------------------------------------------------------------
 
-/** The roster's own labels for its flags (src/coach/locales, `roster.flag`). */
-const FLAG_LABEL: Record<Locale, Record<FlagKind, string>> = {
-  en: {
-    consent: 'No health-data consent',
-    voice: 'Voice or video note waiting',
-    inactive: 'No activity',
-    mood: 'Mood dropping',
-    week: 'Low week',
-    health: 'Health info updated',
-    invite: 'Invite not accepted',
-  },
-  es: {
-    consent: 'Sin consentimiento de datos de salud',
-    voice: 'Nota de voz o vídeo pendiente',
-    inactive: 'Sin actividad',
-    mood: 'Ánimo a la baja',
-    week: 'Semana baja',
-    health: 'Datos de salud actualizados',
-    invite: 'Invitación sin aceptar',
-  },
+/**
+ * The flags an email may carry: practice and activity only, plus the two the email gives lines of their
+ * own (notes waiting, an invite not accepted). How a client feels, their health answers and their
+ * consents never leave the app (DECISIONS 2026-12-29): those flags are dropped before anything is
+ * written, sorted or counted.
+ */
+export const EMAIL_FLAGS: ReadonlySet<FlagKind> = new Set<FlagKind>(['inactive', 'week', 'voice', 'invite']);
+const emailFlags = (flags: FlagKind[]): FlagKind[] => flags.filter((f) => EMAIL_FLAGS.has(f));
+
+/** The roster's own labels (src/coach/locales, `roster.flag`) for the flags a summary line names. */
+const FLAG_LABEL: Record<Locale, Record<'inactive' | 'week', string>> = {
+  en: { inactive: 'No activity', week: 'Low week' },
+  es: { inactive: 'Sin actividad', week: 'Semana baja' },
 };
 
 const COPY = {
@@ -243,7 +236,6 @@ const COPY = {
     yesterdayNothing: 'nothing due yesterday',
     lastActive: (when: string) => `last active ${when}`,
     neverActive: 'not active yet',
-    notShared: 'practice not shared',
     notes: (n: number) => (n === 1 ? '1 note to hear' : `${n} notes to hear`),
     sessions: (times: string[]) =>
       times.length === 1 ? `session today at ${times[0]}` : `sessions today at ${list(times, 'and')}`,
@@ -255,6 +247,7 @@ const COPY = {
     daysAgo: (n: number) => `${n} days ago`,
     open: 'Open your clients',
     change: 'Change these emails',
+    more: 'How each client is feeling, and anything else they share, is in the app.',
     privacy: 'Only first names and counts are in this email. Everything else stays in the app.',
     event: (e: CoachEvent, time: string) =>
       e.kind === 'first_signin'
@@ -300,7 +293,6 @@ const COPY = {
     yesterdayNothing: 'ayer no tenía nada previsto',
     lastActive: (when: string) => `última actividad ${when}`,
     neverActive: 'sin actividad todavía',
-    notShared: 'práctica no compartida',
     notes: (n: number) => (n === 1 ? '1 nota por escuchar' : `${n} notas por escuchar`),
     sessions: (times: string[]) =>
       times.length === 1 ? `sesión hoy a las ${times[0]}` : `sesiones hoy a las ${list(times, 'y')}`,
@@ -312,6 +304,7 @@ const COPY = {
     daysAgo: (n: number) => `hace ${n} días`,
     open: 'Abrir tus clientes',
     change: 'Cambiar estos correos',
+    more: 'Cómo se siente cada cliente, y todo lo demás que comparte, está en la app.',
     privacy: 'En este correo solo hay nombres de pila y cifras. Todo lo demás se queda en la app.',
     event: (e: CoachEvent, time: string) =>
       e.kind === 'first_signin'
@@ -478,10 +471,10 @@ function clientLine(
             )
           : copy.neverActive,
       );
-    } else facts.push(copy.notShared);
+    }
   }
-  // Notes and invites have lines of their own.
-  const shown = flags.filter((f) => f !== 'voice' && f !== 'invite');
+  // Notes and invites have lines of their own; nothing else but practice and activity is named.
+  const shown = flags.filter((f): f is 'inactive' | 'week' => f === 'inactive' || f === 'week');
   if (shown.length) facts.push(copy.flagged(shown.map((f) => FLAG_LABEL[coach.locale][f])));
   if (c.unheard_voice_notes > 0) facts.push(copy.notes(c.unheard_voice_notes));
   if (c.sessions_today.length) {
@@ -513,7 +506,11 @@ export function digestEmail(row: Claimed, nowMs: number, appUrl: string): Outgoi
 
   const coached = clients
     .filter((c) => (c.status === 'active' || c.status === 'paused') && c.setup_done)
-    .map((c) => ({ c, flags: attentionFlags(summaryFromRow(c), now), name: firstName(c.full_name ?? '') }))
+    .map((c) => ({
+      c,
+      flags: emailFlags(attentionFlags(summaryFromRow(c), now)),
+      name: firstName(c.full_name ?? ''),
+    }))
     .sort(compareByFlags);
   const notSetUp = clients
     .filter((c) => (c.status === 'active' || c.status === 'paused') && !c.setup_done)
@@ -521,10 +518,10 @@ export function digestEmail(row: Claimed, nowMs: number, appUrl: string): Outgoi
   const invited = clients
     .filter((c) => c.status === 'invited')
     .sort((x, y) => x.invited_at.localeCompare(y.invited_at));
-  // The flags the coach acts on: notes waiting count too, as on the roster.
+  // The flags the coach acts on that an email may name: practice, activity, notes waiting, invites.
   const needLook =
     coached.filter((x) => x.flags.length > 0).length +
-    invited.filter((c) => attentionFlags(summaryFromRow(c), now).length > 0).length;
+    invited.filter((c) => emailFlags(attentionFlags(summaryFromRow(c), now)).length > 0).length;
 
   const sections: Section[] = [];
   if (events.length) {
@@ -584,7 +581,7 @@ export function digestEmail(row: Claimed, nowMs: number, appUrl: string): Outgoi
       { href: `${root}/coach`, label: copy.open },
       { href: `${root}/coach/notifications`, label: copy.change },
     ],
-    foot: [copy.privacy],
+    foot: [copy.more, copy.privacy],
     // Resend keeps a key for 24 hours: one summary a coach and day.
     idempotencyKey: `coach-digest/${row.coach_id}/${row.local_date}`,
   });
