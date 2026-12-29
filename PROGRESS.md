@@ -855,8 +855,8 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
 - [ ] Profile photos, next: an avatar section in `/styleguide` (needs its own baselines PR and the
       coach's label); the coach to review the privacy notice's new line on photos.
 - [x] Coach email updates (2026-12-29; DECISIONS 2026-12-29), branch `claude/coach-email-updates`:
-      Notifications at `/coach/notifications`: the address (the sign-in address, or another proved by
-      a 6-digit code), a daily summary at the coach's time, alerts of a client's first sign-in and
+      Notifications at `/coach/notifications`: the address (proved by a 6-digit code; the sign-in
+      address needed none at first, see the follow-ups), a daily summary at the coach's time, alerts of a client's first sign-in and
       finished setup, and a test email. Off until the coach turns it on. `coach-notify` (cron every
       15 minutes and the coach's own requests), migration `20270124000000_coach_email_updates.sql`,
       pgTAP `062_coach_email_updates.sql` (130), Deno `_shared/coach_notify_test.ts` (18) and
@@ -864,6 +864,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       `scripts/checks/function-copies.test.ts`, e2e `notifications.spec.ts`. No new secret.
   - [ ] The coach: re-read the privacy notice (`docs/PRIVACY.md` §5, the emails line changed), then
         turn the updates on in Notifications and send a test email.
+- [x] Coach email updates, follow-ups (2026-12-29; DECISIONS 2026-12-29, follow-ups), branch
+      `claude/coach-email-followups`: every address needs a code (the sign-in address too; the button
+      fills it in and sends one), an email dropped for its age gives its news back to the next alert
+      and summary, and a summary's unheard notes are counted again by their consents when sent.
+      Migration `20270125000000_coach_email_followups.sql`; pgTAP 062 now 150.
 
 ## CI notes
 

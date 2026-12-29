@@ -705,3 +705,31 @@ false })` gives a client who hasn't been through it. No test or assertion change
   calls" lists the functions the app calls with `functions.invoke`; Notifications now calls
   `coach-notify` (a code for another address, a test email), so the list names it too and the smoke
   check also tests that function's preflight. Nothing removed.
+
+### 2026-12-29 · Every coach email address needs a code (DECISIONS 2026-12-29, coach email updates: follow-ups)
+
+The sign-in address shortcut (`use_sign_in_email_for_updates`) is gone: with Auth's autoconfirm on,
+`email_confirmed_at` may not prove an email change, so the sign-in address needs a code like any other.
+
+- `supabase/tests/062_coach_email_updates.sql`: the tests that used the shortcut now ask for a code and
+  confirm it (Zoe's sign-in address, and Cora's typed in upper case, which now waits for its code; a
+  `codes_sent` reset keeps the hourly-cap test counting as before). The privilege list drops the
+  removed RPC, and a `hasnt_function` test says it is gone. The refusals that called it (the coach at
+  AAL1, a client) now call `confirm_coach_email` and `set_coach_email_settings`; the unconfirmed
+  coach's refusal now checks that the sign-in address is still offered to fill in. Nothing else
+  removed; the plan grows from 130 to 150 (the new follow-up tests: re-saving ends a waiting code, no
+  news lost, unheard notes counted again).
+- `supabase/tests/030_rls_fuzz.sql`: the RPC list no longer names the removed RPC.
+- `src/coach/notifications/data.test.ts`: "a refusal (no longer at AAL2) asks to sign in again…"
+  checked the error mapping through `toSignInAddress`, now removed; the same four answers are checked
+  through `saveSwitches`. "the sign-in address is confirmed at once" is now "the address already
+  confirmed is confirmed at once" (same assertions).
+- `supabase/functions/_shared/coach_notify_test.ts`: "a code: the sign-in address needs none…" is
+  renamed "a code: the address already confirmed needs none…" (same cases).
+- `supabase/functions/tests/coach_notify_test.ts`: the clean-up no longer calls the removed RPC (the
+  coach stays on the confirmed test address, everything off); a new step checks that asking again for
+  the confirmed address sends nothing.
+- `e2e/notifications.spec.ts`: "@core the sign-in address needs no code…" is now "@core the sign-in
+  address is confirmed with a code too…": the button sends a code to the sign-in address (the request
+  checked), the code is typed and confirmed, then the same checks follow; the later "no request to
+  coach-notify" check now expects that one request. The route for the removed RPC is gone.

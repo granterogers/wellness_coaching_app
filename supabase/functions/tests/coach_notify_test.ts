@@ -3,8 +3,8 @@
 // asks, with their own JWT, for a code to confirm another address: one email carries six digits to
 // that address only, and the code confirms it through the RPC; then a test email goes there. A client
 // is refused, and a stranger. Needs `supabase start`, `supabase db reset` and
-// `supabase functions serve --env-file supabase/functions/test.env`. Leaves the coach on their sign-in
-// address, everything off.
+// `supabase functions serve --env-file supabase/functions/test.env`. Asking again for the address
+// already confirmed sends nothing. Leaves the coach on that address, everything off.
 import { assert, assertEquals, assertMatch } from 'jsr:@std/assert@1';
 import { jwt } from './_auth.ts';
 
@@ -95,13 +95,19 @@ Deno.test(
         assertEquals(sent[1]?.body.to, [OTHER]);
       });
 
+      await t.step('the address already confirmed needs no code: nothing is sent', async () => {
+        const res = await call({ action: 'code', address: OTHER }, coach);
+        assertEquals(res.status, 200, JSON.stringify(res.body));
+        assertEquals(res.body, { result: 'confirmed' });
+        assertEquals(sent.length, 2);
+      });
+
       await t.step('the cron secret runs the queue (nothing waiting)', async () => {
         const res = await call({}, undefined, { 'x-cron-secret': CRON_SECRET });
         assertEquals(res.status, 200, JSON.stringify(res.body));
         assertEquals(sent.length, 2);
       });
     } finally {
-      await rpc('use_sign_in_email_for_updates', coach, {});
       await rpc('set_coach_email_settings', coach, {
         daily_digest: false,
         digest_time: '07:30',

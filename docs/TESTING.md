@@ -155,7 +155,8 @@ video-notes.
 The coach's email updates (DECISIONS 2026-12-29) live in `app` tables no API role reaches, and the
 fuzz's RPC list names their six RPCs as the calling coach's own; `062_coach_email_updates.sql` covers
 them: privileges and RLS, each RPC for the coach at AAL2 and refused at AAL1, to a client and to anon,
-the address (plain ASCII; the sign-in address only once Auth confirmed it), the code (only its hash
+the address (plain ASCII; every one by a code, the sign-in address too, only re-saving the confirmed one
+without), the code (only its hash
 stored, issued once per request within 2 minutes, 5 tries, 15 minutes, 5 an hour and 10 a day, tied to
 its address, meaningless to another coach), test emails (5 a day), the first summary waiting for the
 next time, the first-sign-in and setup triggers, the summary's facts compared with the coach's own
@@ -165,7 +166,10 @@ local date, 23:45 at the latest, the spring gap, autumn's repeated hour, Asia/Ka
 zone changes, no address, no clients, no verified authenticator), alerts by kind, at most one an hour
 and eight a day, what waits going in the summary, and the claim (service role only, never twice,
 switched-off rows and kinds dropped, a row older than 30 minutes dropped, and consent withdrawn, a link
-ended or an account deleted between queue and claim leaving no figures or no name).
+ended or an account deleted between queue and claim leaving no figures or no name, and unheard notes
+counted again by their voice- and video-note consents), and no news lost (an email dropped for its age,
+at the claim or by the next queue run, gives its first sign-ins and finished setups back to the next
+alert, and a summary its start back to the next summary, two dropped in a row stepping back past both).
 `scripts/checks/function-copies.test.ts` fails when the roster rules copied into
 `supabase/functions/_shared/roster/` differ from `src/shared` (`pnpm exec tsx scripts/sync-function-copies.ts`
 writes them).
@@ -307,6 +311,10 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
 - `claim_coach_emails` vs itself (2026-12-29), two emails queued, the first claiming one and holding
   its transaction 4 s: the second doesn't wait (skip locked), claims the other, and each is claimed
   once; the outbox is empty after both.
+- `claim_coach_emails` vs `queue_coach_emails` (2026-12-29, follow-ups), a summary waiting past its 30
+  minutes: the claim drops it and gives its news back, holding its transaction 4 s; the queue waits
+  about 3 s for it, then finds nothing left to clear, so the coach's summary start steps back once, to
+  where it was before the dropped one. A queue first leaves the row locked, so the claim skips it.
 - `request_coach_email_code` vs `confirm_coach_email` (2026-12-29), a code waiting: a request for
   another address first makes the confirm wait for the settings row, which then answers `none` (the
   request ended the code) and the new address waits for its own; a confirm first makes the request

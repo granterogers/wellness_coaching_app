@@ -2678,14 +2678,13 @@ switched on or off in the coach area. Built as **Notifications** at `/coach/noti
 - **Off until the coach turns it on.** One row per coach (`app.coach_email_settings`): the confirmed
   address, a daily summary (default 07:30, in the coach's profile time zone), a client's first sign-in
   and a client's finished setup. No API role reaches the table; the coach at AAL2 reads and changes it
-  through `coach_email_settings`, `set_coach_email_settings`, `use_sign_in_email_for_updates`,
-  `request_coach_email_code` and `confirm_coach_email`. Turned on (or its time changed, or its first
+  through `coach_email_settings`, `set_coach_email_settings`, `request_coach_email_code` and
+  `confirm_coach_email`. Turned on (or its time changed, or its first
   address confirmed) after today's time has passed, the first summary comes at the next time, not at
   the next run.
-- **The address is proved.** The sign-in address needs no code once Auth has confirmed it
-  (`auth.users.email_confirmed_at`: every sign-in code proves the coach reads that mailbox, and the
-  coach signs in only by email code), so the coach isn't asked to prove it twice; an address Auth
-  hasn't confirmed needs a code like any other. Any other address gets a 6-digit code by email (32
+- **The address is proved.** Every address, the sign-in address too, needs a code (changed by the
+  follow-ups below: at first the sign-in address needed none once Auth had confirmed it). Only
+  re-saving the address already confirmed needs none. Each gets a 6-digit code by email (32
   bits from pgcrypto's `gen_random_bytes`), good for 15 minutes and 5 tries, at most 5 codes an hour
   and 10 a day (so at most 50 guesses a day of a million, and Resend's 100 a day stays free for the
   clients' sign-in codes); only its SHA-256 (salted with the coach's id) is stored, and the code is
@@ -2740,3 +2739,31 @@ switched on or off in the coach area. Built as **Notifications** at `/coach/noti
   an address the coach proved, only with the client's consent, and only once the coach turns it on;
   `docs/PRIVACY.md` (record of processing, Resend's row, the DPIA, the privacy notice in both
   languages) now says so. The coach should re-read the notice before turning it on.
+
+## 2026-12-29: Coach email updates: follow-ups
+
+A re-audit of the coach's email updates (above) found three gaps, closed in
+`20270125000000_coach_email_followups.sql`:
+
+- **Every address needs a code, the sign-in address too.** `auth.users.email_confirmed_at` was taken
+  as proof that the coach reads their sign-in mailbox. With Auth's autoconfirm on, an email change can
+  be confirmed without any message reaching the new address, so it proves nothing. The shortcut
+  `use_sign_in_email_for_updates` is gone; `request_coach_email_code` skips the code only when the
+  coach saves again the address already confirmed (which also ends a code waiting for another). The
+  coach area keeps its "Use my sign-in address" button: it fills the address in and sends it a code,
+  like any other address. Costs one more email (a code) once, within the caps.
+- **No news lost.** A queued email that waits more than 30 minutes is dropped unsent (at the claim, or
+  by the next queue run), but it had already marked its first sign-ins and finished setups as alerted,
+  and a summary had moved the coach's "since" forward, so that news was never told. Each queued email
+  now notes what it changed (`event_ids`, `marked_at`, `prior_digest_at` on `app.coach_outbox`), and
+  one dropped for its age gives it back (`app.coach_news_back`): its events are no longer marked as
+  alerted (unless something marked them since), so the next alert allowed carries them if their kind
+  is on; and a summary's "since" goes back to where it was (unless a later summary moved it), so the
+  next summary carries them too. The day's summary itself isn't queued again late: the next one says
+  what's new. An email dropped because its switch was turned off, or its address went, gives nothing
+  back (the coach chose that). The alert caps still count a dropped alert.
+- **Unheard notes as they stand when sent.** A summary's "notes waiting" was counted when it was
+  queued. When it is claimed, the count is now taken again by each note's own consent (voice or video,
+  given and not withdrawn since it was recorded, a video note within its 30 days), never above the
+  count queued, and none for a client whose health-data consent was withdrawn since
+  (`app.coach_payload_now`).

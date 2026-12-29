@@ -6,9 +6,10 @@
 //   email before it is returned, so a retried or overlapping run never sends one twice; one that fails
 //   is not retried (at most once, never twice).
 // - The coach area (the coach's own JWT): `{ action: 'code', address }` asks Postgres
-//   (request_coach_email_code) whether another address needs a code, then has the code made
-//   (issue_coach_email_code, service role) and emails it there; `{ action: 'test' }` sends a test email
-//   to the confirmed address (coach_test_email decides). Postgres makes every access decision.
+//   (request_coach_email_code) whether the address needs a code (all but the one already confirmed
+//   do), then has the code made (issue_coach_email_code, service role) and emails it there;
+//   `{ action: 'test' }` sends a test email to the confirmed address (coach_test_email decides).
+//   Postgres makes every access decision.
 //
 // The summary says only what the coach area would (Postgres reads it as the coach, through RLS): first
 // names, practices done yesterday, last active, the roster's own attention flags (./roster/flags.ts, a
