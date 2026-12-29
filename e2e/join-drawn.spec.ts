@@ -41,7 +41,9 @@ function problems(page: Page): string[] {
 
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 
-test.describe('sign-in, drawn ahead @core', () => {
+// Two of these run in Chromium's @core set on pull requests (whose one job is near its time limit);
+// WebKit runs them all there, with an Android browser's user agent, and releases run them all.
+test.describe('sign-in, drawn ahead', () => {
   test.use({ userAgent: ANDROID_CHROME, locale: 'en-GB' });
 
   test.beforeEach(async ({ page }) => {
@@ -51,7 +53,7 @@ test.describe('sign-in, drawn ahead @core', () => {
     );
   });
 
-  test('is on screen before any of the app’s script has run, with no launch screen over it', async ({
+  test('@core is on screen before any of the app’s script has run, with no launch screen over it', async ({
     page,
   }) => {
     await holdScript(page);
@@ -62,7 +64,9 @@ test.describe('sign-in, drawn ahead @core', () => {
     await expect(page.locator('#launch')).toBeHidden();
   });
 
-  test('is taken over in place: nothing redrawn, what was typed kept, nothing reported', async ({ page }) => {
+  test('@core is taken over in place: nothing redrawn, what was typed kept, nothing reported', async ({
+    page,
+  }) => {
     const seen = problems(page);
     const release = await holdScript(page);
     await page.goto('/join', { waitUntil: 'commit' });
