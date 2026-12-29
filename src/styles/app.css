@@ -828,9 +828,13 @@
       flex-wrap: wrap;
       row-gap: 0;
     }
+    /* Five areas: a closer gap, and a second line rather than a page that scrolls sideways when the
+       words run longer (Spanish, larger text). */
     .coach-nav {
       order: 3;
       flex-basis: 100%;
+      flex-wrap: wrap;
+      column-gap: var(--space-4);
       margin-inline-start: 0;
     }
   }
@@ -962,6 +966,68 @@
   .usage .skeleton {
     padding: 0;
     background: none;
+  }
+  /* Notifications: three parts read down the page, each flat on it with a hairline above. */
+  .notify > * {
+    max-inline-size: var(--measure);
+  }
+  .notify-head,
+  .notify-row,
+  .notify-switches {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .notify-section {
+    display: grid;
+    gap: var(--space-4);
+    padding-block-start: var(--space-6);
+    border-block-start: var(--hairline) solid var(--color-rule);
+  }
+  /* Three sizes on the page: the title, body (headings set in weight) and secondary lines. */
+  .notify-title {
+    font-weight: 600;
+  }
+  /* It takes the focus when the control that had it goes; it is not a control, so no ring. */
+  .notify-title[tabindex='-1']:focus-visible {
+    outline: none;
+  }
+  .notify-current {
+    overflow-wrap: anywhere;
+  }
+  .notify-row .btn,
+  .notify-signin {
+    justify-self: start;
+  }
+  .notify-signin {
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+  }
+  .notify-code {
+    max-inline-size: calc(var(--space-12) * 3);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: var(--tracking-label);
+  }
+  /* The time and the summary's hint sit under their switch, lined up with its words. */
+  .notify-indent {
+    margin-inline-start: calc(var(--space-6) + var(--space-3));
+  }
+  .notify-time {
+    max-inline-size: calc(var(--space-12) * 4);
+  }
+  .notify-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .notify-said {
+    overflow-wrap: anywhere;
+  }
+  .notify-said:empty {
+    position: absolute;
+  }
+  .notify-alert {
+    font-weight: 600;
   }
   .library-head {
     display: flex;

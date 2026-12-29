@@ -853,6 +853,16 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       an EXIF Orientation 6 e2e check; the restore script clears photos (not backed up).
 - [ ] Profile photos, next: an avatar section in `/styleguide` (needs its own baselines PR and the
       coach's label); the coach to review the privacy notice's new line on photos.
+- [x] Coach email updates (2026-12-29; DECISIONS 2026-12-29), branch `claude/coach-email-updates`:
+      Notifications at `/coach/notifications`: the address (the sign-in address, or another proved by
+      a 6-digit code), a daily summary at the coach's time, alerts of a client's first sign-in and
+      finished setup, and a test email. Off until the coach turns it on. `coach-notify` (cron every
+      15 minutes and the coach's own requests), migration `20270124000000_coach_email_updates.sql`,
+      pgTAP `062_coach_email_updates.sql` (130), Deno `_shared/coach_notify_test.ts` (18) and
+      `tests/coach_notify_test.ts`, unit `src/coach/notifications/data.test.ts` and
+      `scripts/checks/function-copies.test.ts`, e2e `notifications.spec.ts`. No new secret.
+  - [ ] The coach: re-read the privacy notice (`docs/PRIVACY.md` §5, the emails line changed), then
+        turn the updates on in Notifications and send a test email.
 
 ## CI notes
 

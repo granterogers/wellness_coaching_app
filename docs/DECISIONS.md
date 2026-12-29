@@ -2665,3 +2665,75 @@ The coach asked that a client can add a photo of themselves in Me, and otherwise
 
 The style guide doesn't show the avatar yet: adding a section changes its visual baselines, which
 needs its own PR and the coach's label (follow-up).
+
+## 2026-12-29: The coach's email updates
+
+The coach asked to hear by email when clients sign in and start, and for a daily check-in on what
+each client has and hasn't done, sent to an address of their choosing (their Gmail), each kind
+switched on or off in the coach area. Built as **Notifications** at `/coach/notifications`.
+
+- **Off until the coach turns it on.** One row per coach (`app.coach_email_settings`): the confirmed
+  address, a daily summary (default 07:30, in the coach's profile time zone), a client's first sign-in
+  and a client's finished setup. No API role reaches the table; the coach at AAL2 reads and changes it
+  through `coach_email_settings`, `set_coach_email_settings`, `use_sign_in_email_for_updates`,
+  `request_coach_email_code` and `confirm_coach_email`. Turned on (or its time changed, or its first
+  address confirmed) after today's time has passed, the first summary comes at the next time, not at
+  the next run.
+- **The address is proved.** The sign-in address needs no code once Auth has confirmed it
+  (`auth.users.email_confirmed_at`: every sign-in code proves the coach reads that mailbox, and the
+  coach signs in only by email code), so the coach isn't asked to prove it twice; an address Auth
+  hasn't confirmed needs a code like any other. Any other address gets a 6-digit code by email (32
+  bits from pgcrypto's `gen_random_bytes`), good for 15 minutes and 5 tries, at most 5 codes an hour
+  and 10 a day (so at most 50 guesses a day of a million, and Resend's 100 a day stays free for the
+  clients' sign-in codes); only its SHA-256 (salted with the coach's id) is stored, and the code is
+  minted by the service key only after the coach's own request, within 2 minutes of it, once. A code
+  belongs to its address: asking for another ends it. Until the new address is confirmed, the old
+  one keeps the emails. Addresses are a plain-ASCII allow-list (`app.plain_email`).
+- **What a summary says**, per client with coaching open: first name; yesterday's practices done as
+  "x of y" or a rest day; last active; the roster's practice and activity flags only ("No activity",
+  "Low week", by the roster's own rules: `src/shared/flags.ts` and `time.ts`, copied into the
+  functions by `scripts/sync-function-copies.ts`, a unit test failing when a copy is stale); voice
+  notes waiting; today's sessions; who hasn't signed in yet (and since when) or hasn't finished
+  setting up; and first sign-ins and finished setups since the last summary. **Never** how a client
+  feels (the roster's "Mood dropping"), their health answers ("Health info updated"), their consents
+  ("No health-data consent", and no "not shared" either: a client without consent is their name
+  alone), notes, reflections or any free text; those flags are dropped before anything is named,
+  sorted or counted, and a line says the rest is in the app. No summary on a day with no clients. In
+  the coach's language, with the look of the other emails, linking to `/coach`.
+- **Consent is the app's, not a copy of it.** The summary's facts are read **as the coach, through
+  RLS** (`app.coach_digest_facts`): run by pg_cron as postgres, it sets the coach's claims at AAL2 and
+  `set local role authenticated`, reads `coach_client_summary`, consents, screenings and sessions, and
+  resets both (on failure too). A `SECURITY DEFINER` read would run as postgres, which bypasses RLS,
+  and `SET ROLE` isn't allowed inside one. So a client whose health-data consent is withdrawn shows in
+  the email exactly as in the app: no figures. pgTAP compares the facts with the coach's own view rows.
+- **Queued in Postgres, sent once, as things stand when sent.** Every 15 minutes (`1,16,31,46`),
+  pg_cron's `app.queue_coach_emails` queues each coach's summary when their local time has passed
+  their summary time (once per local date; a time after 23:45 counts as 23:45, the last run before
+  midnight; the spring gap and autumn's repeated hour give one summary) and gathers the alerts not yet
+  sent into one email per coach; `app.call_coach_notify` calls the function only if something is
+  queued. The function claims through `claim_coach_emails` (service role), which deletes each row as
+  it returns it: an email goes at most once, and a failed send is not retried (the next summary
+  carries the news anyway). A claimed email is filtered as things stand then
+  (`app.coach_payload_now`): a row queued more than 30 minutes ago is dropped; each client's line goes
+  only if their link with the coach is still open (an ended link or a deleted account leaves no name);
+  a client whose health-data consent was withdrawn since keeps no figures; an alert keeps only the
+  kinds still turned on. Resend's idempotency key covers a retried request.
+- **Alerts are capped**: at most one an hour and eight a (local) day per coach. What waits goes at the
+  next run allowed or, if the summary comes first, in its "New since your last summary", and is then
+  marked so no alert repeats it.
+- **Only for a coach who can sign in.** No summary or alert is queued for a coach without a verified
+  authenticator (`auth.mfa_factors`): the coach area needs one, and the emails describe it.
+- **One function, `coach-notify`, two ways in** (a deviation from a function per path): the cron
+  secret for queued emails; the coach's own JWT, passed to PostgREST with the anon key, for a code or
+  a test email, so Postgres decides. `verify_jwt` is off at the gateway, as for the other cron
+  functions; the function itself refuses anything without the cron secret or a bearer token. At most
+  5 test emails a day. The browser waits 45 s, longer than the function's worst case (36 s).
+- **Free.** Resend Free sends 100 emails a day and 3,000 a month, shared with sign-in codes, invites
+  and reminders. A coach with every switch on adds about one summary a day plus a handful of alerts
+  (eight a day at most): ~40–60 a month in practice. Each send is counted (`note_usage`: email `coach`,
+  function `coach-notify`), so the Usage panel shows it. No new secret: the function uses the existing
+  `CRON_SECRET`, `APP_URL` and `RESEND_API_KEY`, and the Vault's `project_url` and `cron_secret`.
+- **Privacy.** The summary carries practice counts, which derive from health data. It goes only to
+  an address the coach proved, only with the client's consent, and only once the coach turns it on;
+  `docs/PRIVACY.md` (record of processing, Resend's row, the DPIA, the privacy notice in both
+  languages) now says so. The coach should re-read the notice before turning it on.

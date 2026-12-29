@@ -698,3 +698,10 @@ false })` gives a client who hasn't been through it. No test or assertion change
   beyond that one source.
 - `src/client/me/export.test.ts`, `supabase/functions/_shared/{purge_voice_notes,delete_account,retention}_test.ts`:
   new tests only.
+
+### 2026-12-29 · coach-notify is called from the browser (DECISIONS 2026-12-29, the coach's email updates)
+
+- `scripts/deploy/smoke.test.ts`: "checks the app's preflight for exactly the functions the app
+  calls" lists the functions the app calls with `functions.invoke`; Notifications now calls
+  `coach-notify` (a code for another address, a test email), so the list names it too and the smoke
+  check also tests that function's preflight. Nothing removed.

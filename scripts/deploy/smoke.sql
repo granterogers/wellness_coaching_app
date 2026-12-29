@@ -11,9 +11,9 @@ begin
 
   select string_agg(want.n, ', ') into missing
     from unnest(array['send-reminders', 'session-reminders', 'purge-voice-notes', 'retention',
-                      'sync-calendly', 'calendly-prune']) as want(n)
+                      'sync-calendly', 'calendly-prune', 'coach-notify']) as want(n)
    where not exists (select 1 from cron.job j where j.jobname = want.n and j.active);
   if missing is not null then raise exception 'scheduled jobs missing or inactive: %', missing; end if;
 end
 $$;
-select 'database: Vault secrets and the six scheduled jobs are in place';
+select 'database: Vault secrets and the seven scheduled jobs are in place';
