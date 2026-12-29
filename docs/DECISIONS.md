@@ -2585,6 +2585,9 @@ Where the browser makes an install offer (`beforeinstallprompt`: Chrome, Edge, S
 it is kept from the app's first moment (`src/client/installPrompt.ts`, imported by `main.tsx`,
 since the offer often arrives before the step) and the step shows "Install the app", which opens
 the browser's own dialog. Once installed, from that button or from the browser's menu or address
-bar (`appinstalled`), the step says so and carries on by itself after 2.5 s. Without an offer
+bar (`appinstalled`), the step says so (its heading takes the focus) and carries on by itself after
+6 s, to the reminders question if the tab is now the app's own window. The app holds the browser's
+own install bar only until onboarding is done on the device; after that the browser offers it as it
+always did. Without an offer
 (Safari, Firefox, an iPhone, or an app already installed) the step says how and its one button is
 "Continue". An iPhone still needs Safari's Share steps: it can't be installed from a page.

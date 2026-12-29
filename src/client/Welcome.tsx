@@ -24,7 +24,7 @@ import { detectPlatform, isStandalone } from './platform';
 import { canOfferInstall, offerInstall, onInstallChange, wasInstalled } from './installPrompt';
 
 /** How long "Added" shows before the walk-through carries on by itself. */
-const ADDED_PAUSE_MS = 2500;
+const ADDED_PAUSE_MS = 6000;
 
 /** A save that didn't land: offline (or no answer), or refused. */
 const SAVE_MESSAGE = { failed: 'welcome.saveFailed', refused: 'welcome.saveRefused' } as const;
@@ -76,6 +76,11 @@ export default function Welcome() {
   const later = () => {
     onboardLater();
     void navigate('/today', { replace: true });
+  };
+  // Installed from the step, this tab may now be the app's own window: it asks about reminders there.
+  const afterInstall = () => {
+    if (isStandalone() && canAskNotifications()) setStep('reminders');
+    else finish();
   };
   const next = (from: OnboardingStep) => {
     let to = nextStep(from, { standalone: isStandalone() });
@@ -138,7 +143,7 @@ export default function Welcome() {
           }}
         />
       )}
-      {step === 'install' && <Install onNext={finish} />}
+      {step === 'install' && <Install onNext={afterInstall} />}
       {step === 'reminders' && <Reminders onNext={finish} />}
     </main>
   );
@@ -498,11 +503,12 @@ function Install({ onNext }: { onNext: () => void }) {
       }),
     [],
   );
-  // Installed from the browser's own menu or address bar while this step was open: it moves on.
   const next = useRef(onNext);
   useEffect(() => {
     next.current = onNext;
   });
+  // Installed, from the button or the browser's own menu or address bar: it says so, then carries
+  // on by itself (Continue is there for anyone quicker).
   useEffect(() => {
     if (!added) return;
     const id = setTimeout(() => {
@@ -512,21 +518,31 @@ function Install({ onNext }: { onNext: () => void }) {
       clearTimeout(id);
     };
   }, [added]);
+  const carryOn = useRef<HTMLButtonElement>(null);
   const install = async () => {
     if ((await offerInstall()) === 'accepted') setAdded(true);
+    // The Install button has gone with the offer: the focus moves to the way on, never to the page.
+    else carryOn.current?.focus();
   };
   if (added) {
     return (
-      <Step title={t('welcome.installedTitle')} onSubmit={onNext}>
+      // Its own step, so its heading takes the focus and a screen reader says it.
+      <Step key="installed" title={t('welcome.installedTitle')} onSubmit={onNext}>
         <p className="text-muted">{t('welcome.installedBody')}</p>
-        <Button type="submit">{t('welcome.installContinue')}</Button>
+        <Button type="submit">{t('welcome.continue')}</Button>
       </Step>
     );
   }
   return (
-    <Step title={t('welcome.installTitle')} onSubmit={onNext}>
+    <Step key="install" title={t('welcome.installTitle')} onSubmit={onNext}>
       <p className="text-muted">{t('welcome.installWhy')}</p>
-      {ios ? (
+      {offered ? (
+        // Where the instructions were, so an offer arriving late never puts Install under a finger
+        // on its way to Continue.
+        <Button type="button" onClick={() => void install()}>
+          {t('welcome.installNow')}
+        </Button>
+      ) : ios ? (
         <ol className="join-steps">
           {(
             [
@@ -542,20 +558,11 @@ function Install({ onNext }: { onNext: () => void }) {
           ))}
         </ol>
       ) : (
-        !offered && <p>{t('welcome.installOther')}</p>
+        <p>{t('welcome.installOther')}</p>
       )}
-      {offered ? (
-        <div className="welcome-actions">
-          <Button type="button" onClick={() => void install()}>
-            {t('welcome.installNow')}
-          </Button>
-          <Button type="submit" variant="secondary">
-            {t('welcome.later')}
-          </Button>
-        </div>
-      ) : (
-        <Button type="submit">{t('welcome.installContinue')}</Button>
-      )}
+      <Button ref={carryOn} type="submit" variant={offered ? 'secondary' : 'primary'}>
+        {t(offered ? 'welcome.later' : 'welcome.continue')}
+      </Button>
     </Step>
   );
 }

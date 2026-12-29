@@ -36,13 +36,28 @@ describe('the browser’s install offer', () => {
     vi.resetModules();
     const install = await import('./installPrompt');
     const heard = vi.fn();
-    install.onInstallChange(heard);
+    const stop = install.onInstallChange(heard);
     window.dispatchEvent(fakeOffer('dismissed'));
     expect(install.wasInstalled()).toBe(false);
     window.dispatchEvent(new Event('appinstalled'));
     expect(install.wasInstalled()).toBe(true);
     expect(install.canOfferInstall()).toBe(false);
     expect(heard).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it('keeps the offer until the dialog has gone', async () => {
+    vi.resetModules();
+    const install = await import('./installPrompt');
+    const heard = vi.fn();
+    const stop = install.onInstallChange(heard);
+    window.dispatchEvent(fakeOffer('dismissed'));
+    const shown = install.offerInstall();
+    expect(install.canOfferInstall()).toBe(true);
+    expect(await shown).toBe('dismissed');
+    expect(install.canOfferInstall()).toBe(false);
+    expect(heard).toHaveBeenCalledTimes(2);
+    stop();
   });
 
   it('a dialog that fails counts as unavailable', async () => {

@@ -10,6 +10,8 @@ interface InstallPromptEvent extends Event {
 
 let offer: InstallPromptEvent | null = null;
 let installed = false;
+// Whether the app still has a use for the offer (main.tsx: until onboarding is done on this device).
+let wanted: () => boolean = () => true;
 const listeners = new Set<() => void>();
 const tell = () => {
   for (const listener of listeners) listener();
@@ -17,8 +19,9 @@ const tell = () => {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeinstallprompt', (event) => {
-    // The step shows its own button, so the browser's mini bar stays away.
-    event.preventDefault();
+    // Onboarding's step shows its own button, so the browser's mini bar stays away there; once
+    // onboarding is done here, the browser offers it its own way, as before.
+    if (wanted()) event.preventDefault();
     offer = event as InstallPromptEvent;
     tell();
   });
@@ -27,6 +30,11 @@ if (typeof window !== 'undefined') {
     offer = null;
     tell();
   });
+}
+
+/** Says whether the app will show its own install button, so the browser should hold its own. */
+export function keepInstallOfferWhile(test: () => boolean): void {
+  wanted = test;
 }
 
 /** Whether the browser will show its install dialog on a tap. */
@@ -51,13 +59,16 @@ export function onInstallChange(listener: () => void): () => void {
 export async function offerInstall(): Promise<'accepted' | 'dismissed' | 'unavailable'> {
   const event = offer;
   if (!event) return 'unavailable';
-  offer = null;
-  tell();
   try {
     await event.prompt();
     const { outcome } = await event.userChoice;
     return outcome;
   } catch {
     return 'unavailable';
+  } finally {
+    // Used once. Told only now, so the button that was tapped stays (and keeps the focus) until the
+    // dialog has gone.
+    if (offer === event) offer = null;
+    tell();
   }
 }
