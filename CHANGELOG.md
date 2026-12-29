@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.1](https://github.com/granterogers/wellness_coaching_app/compare/v1.3.0...v1.3.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **ci:** more e2e shards, so the release run fits its time limits ([#178](https://github.com/granterogers/wellness_coaching_app/issues/178)) ([49c7153](https://github.com/granterogers/wellness_coaching_app/commit/49c7153cbb8108dbb8f3c132d4fc414d80d558a5))
+
 ## [1.3.0](https://github.com/granterogers/wellness_coaching_app/compare/v1.2.1...v1.3.0) (2026-12-29)
 
 
