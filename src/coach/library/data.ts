@@ -193,11 +193,11 @@ export function useSavePractice() {
       );
       if (goneVideos.length > 0) await videos.remove(goneVideos).catch(() => undefined);
     },
-    onSettled: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: LIBRARY_KEY }),
-        queryClient.invalidateQueries({ queryKey: VIDEO_SPACE_KEY }),
-      ]),
+    onSettled: () => {
+      // The room is read again in the background: the page never waits for it.
+      void queryClient.invalidateQueries({ queryKey: VIDEO_SPACE_KEY });
+      return queryClient.invalidateQueries({ queryKey: LIBRARY_KEY });
+    },
   });
 }
 
@@ -269,7 +269,7 @@ async function videoRoom(): Promise<number> {
 
 /** How much of the coach's room for demo videos is used (practice_video_space: a coach at AAL2). */
 export function useVideoSpace() {
-  return useQuery({ queryKey: VIDEO_SPACE_KEY, queryFn: videoSpace, staleTime: 0 });
+  return useQuery({ queryKey: VIDEO_SPACE_KEY, queryFn: videoSpace, staleTime: 0, retry: 1 });
 }
 
 /** Archives a practice (no new programme can choose it) or brings it back. */
@@ -326,10 +326,10 @@ export function useDeletePractice() {
           .remove([videoPath])
           .catch(() => undefined);
     },
-    onSettled: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: LIBRARY_KEY }),
-        queryClient.invalidateQueries({ queryKey: VIDEO_SPACE_KEY }),
-      ]),
+    onSettled: () => {
+      // The room is read again in the background: the page never waits for it.
+      void queryClient.invalidateQueries({ queryKey: VIDEO_SPACE_KEY });
+      return queryClient.invalidateQueries({ queryKey: LIBRARY_KEY });
+    },
   });
 }

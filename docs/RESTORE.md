@@ -106,6 +106,12 @@ recognized`, use age's full path instead of `age`, for example `"C:\Tools\age\ag
    name on the practice); until then those practices play no recording. The orphaned rows can be
    removed in the Supabase dashboard's Storage page.
 
+   Practice demo videos (`practice-video`, DECISIONS 2026-12-29) are not backed up either, for the
+   same reason: their Storage rows come back without the bytes, so the practices' "Watch how" says the
+   video didn't load. Ask the coach to add each video again in the library (a new file, which replaces
+   the old name on the practice); the hourly purge then removes the old rows, as files no practice
+   names.
+
    Video notes (`video-notes`) are not backed up either (DECISIONS 2026-12-28): their rows and Storage
    rows come back without the bytes, so the coach's player says it can't play them, and the hourly
    purge removes each 30 days after it was sent (or remove them in the dashboard's Storage page).

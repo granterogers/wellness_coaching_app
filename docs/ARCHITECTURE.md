@@ -52,12 +52,14 @@ src/
   60 days, the webhook subscription kept alive, and the bookings the app cancelled, or a deleted account's still to come, cancelled in Calendly), `ics` (no JWT: the client's calendar feed by its token, of which Postgres keeps only the SHA-256;
   the service key only for `calendar_feed`), `purge-voice-notes` (cron
   secret; hourly, voice and video notes after a withdrawn consent, video notes 30 days after they were
-  sent, and files no note names 15 minutes after they landed: `note_files_orphaned`), `retention` (cron secret; daily, Postgres claims the
+  sent, and files no note names 15 minutes after they landed: `note_files_orphaned`; demo videos no
+  practice names, the same: `practice_video_files_orphaned`), `retention` (cron secret; daily, Postgres claims the
   export reminders through `claim_retention` and each is confirmed once Resend accepted it; the
   service key removes a departing account's voice- and video-note files, then `retention_delete` deletes the
   account under a lock; 12 months after coaching ends, the account goes 30 days after a confirmed
   reminder), `practice-audio-url` (the same for a practice's recording, by `practice_audio_to_play`: the
-  practice's coach, or a client who may read the practice), `voice-note-url` (Postgres names the file via
+  practice's coach, or a client who may read the practice; and with `kind: 'video'` for its demo
+  video, by `practice_video_to_play`), `voice-note-url` (Postgres names the file via
   `note_file_to_play` (bucket and file) with the coach's JWT; service key only to sign it, ≤ 600 s, and to count usage). The coach has
   no direct read on voice- or video-note files. Every function counts its calls (and its emails:
   invite-client, session-reminders, retention, coach-notify) through `note_usage` for the coach's usage panel (`usage_summary`, coach at AAL2).
@@ -94,7 +96,14 @@ src/
   (`app.coach_sees_photo`: active, paused or ended; never an invite's or a withdrawn invite's).
   Readers download with their own session (`no-store`; no function) and show an object URL;
   `note_files_orphaned` and purge-voice-notes take a photo no profile names; delete-account and
-  retention empty the folder.
+  retention empty the folder. Private `practice-video` bucket (DECISIONS 2026-12-29),
+  `{coach_id}/{uuid}.mp4`, 30 MiB a file, `video/mp4` only (made on the coach's computer: H.264 + AAC,
+  ≤720 px on the short side, about 1 Mbps), named by `practices.video_path`, 600 MiB per coach
+  (`practice_video_capped`, a trigger under a lock on the folder; `practice_video_space` for the
+  editor and Usage): the coach (AAL2) uploads, reads and removes their own; nobody rewrites a file. A
+  client watches through `practice-audio-url` (`kind: 'video'`, `practice_video_to_play`), and keeps
+  the file on the device (Cache Storage, `practice-video-v1`) once downloaded. Files no practice
+  names go after 15 minutes (`practice_video_files_orphaned`, purge-voice-notes); not backed up.
 
 ## Hosting and delivery
 

@@ -29,7 +29,11 @@
     to load opening after Try again (WebKit keeps a module that failed to load for the life of the
     page, even across a reload, so there the error stays until the app is reopened; checked against a
     real server on 2026-12-22, not only Playwright's routing).; emulating `prefers-reduced-transparency`
-    and forced colours (only Chromium's DevTools protocol can; `e2e/depth.spec.ts`).
+    and forced colours (only Chromium's DevTools protocol can; `e2e/depth.spec.ts`); a demo video
+    kept on the device playing offline (Playwright's WebKit, with the context offline, won't load a
+    `blob:` URL into a video at all, though Safari does; checked 2026-12-29; the same test without
+    going offline, that a second watch makes no call, runs on WebKit too;
+    `e2e/practice-video.spec.ts`).
 
 ## test-integrity
 
@@ -135,6 +139,23 @@ else read one; `practice_audio_to_play` is tried by every actor on every practic
 names the file exactly to those the oracle lets read the practice. `059_practice_guides.sql` covers
 the guided-practice columns' shapes, the bucket's rules and `practice_audio_to_play` one by one, and
 that a copied file can't become a voice note.
+
+Practice demo videos (DECISIONS 2026-12-29) are files in the `practice-video` bucket, named by
+`practices.video_path`: the fuzz gives each coach's recorded practice a video (row and file) and adds
+one file no practice names per coach; the oracle treats the bucket as it does `practice-audio` (a
+coach at AAL2 reads, adds and removes their own, never rewrites; nobody else reads one), and
+`practice_video_to_play` is tried by every actor on every practice with a video and names the file
+exactly to those the oracle lets read the practice; `practice_video_space` is listed (the calling
+coach's own folder). `064_practice_videos.sql` covers the rest: the column's shape (the coach's own
+folder, `.mp4`, never on a supplement, one practice a file), the bucket (private, 30 MiB, MP4 only,
+the type and size checked on an upload and on a copy, no rewrite, the coach at AAL2 only), watching
+for every kind of reader (the coach, a client with a published programme, a draft only, another
+coach's client, an ended link, a withdrawn invite, anon), the 600 MiB room (to the byte, signed
+uploads past RLS refused too, each coach's own, made again by a removal) and the purge list (a file
+no practice names after 15 minutes, a deleted practice's, a deleted coach account's; batches; only
+the service role). `supabase/functions/_shared/practice_audio_url_test.ts` and
+`tests/practice_video_url_test.ts` check the signing (the video's bucket only, refusals) and
+`purge_voice_notes_test.ts` the purge of videos no practice names.
 
 Profile photos (DECISIONS 2026-12-29) are files in the `profile-photos` bucket: the fuzz gives every
 client but one a photo (named by their profile) and Ana a second file no profile names, and the

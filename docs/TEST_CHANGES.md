@@ -750,3 +750,5 @@ A practice can carry a demo video (`practices.video_path`, the private `practice
   the plan grows from 36 to 39. Nothing removed.
 - `src/shared/guide.test.ts`, `src/shared/library.test.ts`, `src/client/today/Guide.test.tsx`: the
   exact guide and practice objects carry the new `video_path` / `videoPath` (null). Lines added only.
+- `e2e/library.spec.ts`: "@core adds a practice in both languages…" checks the exact row written;
+  it now carries `video_path: null`. One line added; nothing removed.

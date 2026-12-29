@@ -2767,3 +2767,71 @@ A re-audit of the coach's email updates (above) found three gaps, closed in
   given and not withdrawn since it was recorded, a video note within its 30 days), never above the
   count queued, and none for a client whose health-data consent was withdrawn since
   (`app.coach_payload_now`).
+
+## 2026-12-29: Practice demo videos
+
+The coach asked to upload, for each practice in the library, a video the client can play that shows
+the practice, clearly seen and heard, without high resolution and without filling up storage.
+
+- **Where it lives: Supabase Storage, not YouTube, Vimeo or Cloudflare Stream.** A private
+  `practice-video` bucket, `{coach id}/{uuid}.mp4`, 30 MiB a file, `video/mp4` only, named by
+  `practices.video_path` (the coach's own folder, the app's naming, never on a supplement). No third
+  party sees the coach's videos or the clients who watch them, there is no new account or contract,
+  and it costs nothing (the £0 rule): Stream bills per minute stored and delivered, and an unlisted
+  YouTube video is public to anyone with its link, with tracking and adverts around it.
+- **Made small on the coach's computer.** Choosing a clip (`accept="video/*"`: a phone's MOV or MP4,
+  portrait or landscape) makes an H.264 + AAC MP4 at once, in the browser, with WebCodecs through
+  [Mediabunny](https://mediabunny.dev) 1.66.8 (MPL-2.0, no dependencies; its Conversion API reads the
+  container, decodes, scales, encodes and writes the MP4 with its index at the front, so a video starts
+  before it has all arrived). Settings (`src/shared/demoVideo.ts`): the short side at most 720 px
+  (never scaled up; both sides even), 1 Mbps video at 720p and proportionally less for a smaller
+  picture (at least 300 kbps), 30 frames a second at most (a 60 fps phone clip is halved), a key frame
+  every 2 seconds, AAC 96 kbps (mono or stereo as the clip, 48 kHz), and no metadata (a phone clip's
+  location stays on the phone). A minute is about 8 MB (1.1 Mbps × 60 s); three minutes, the longest
+  taken, about 24 MB. Measured on 2026-12-29 with a 6-second 1080 × 1920 60 fps clip: Playwright's
+  Chromium made 720 × 1280 at 30 fps, H.264 High, 1.0 Mbps (847 KB); its WebKit 720 × 1280 at 30 fps,
+  H.264 Constrained Baseline, 0.56 Mbps (498 KB); both play in both.
+- **Sound.** Where the browser can encode AAC (Chrome and Edge on a Mac or Windows, Safari), the sound
+  is re-encoded at 96 kbps. Chromium on Linux has no AAC encoder, so there a clip whose sound is
+  already AAC (every phone's) keeps its sound as it is (a little bigger: a phone records 128 to 256
+  kbps); a clip with other sound is turned away with a plain message (Chrome or Edge on a computer, or
+  Safari), because a demo must be heard. The original is never uploaded.
+- **Turned away before any work.** A clip over 3 minutes, one estimated over 30 MB once made smaller,
+  or bigger than the room left is refused before it is encoded; the result is checked again before
+  it goes up. The editor shows the progress (a bar and a percentage) with Stop, and the file's length
+  and size once made; saving waits for it, and leaving the page stops it. A browser without WebCodecs
+  (or H.264 encoding) says so plainly. The encoder is about 200 KB compressed, loaded only when the
+  coach chooses a clip, in its own chunk (`mediabunny-*.js`), which the service worker leaves out of
+  every device's precache; the clients' first download is unchanged (164.9 KB).
+- **The room: 600 MiB per coach.** A trigger on Storage (`practice_video_capped`, under an advisory
+  lock on the coach's folder, so two uploads at once can't both pass, signed uploads included) refuses
+  a file that would take the folder over 600 MiB (about 75 minutes of video). Supabase Free stores
+  1 GB in all, for every bucket, so this leaves room for notes, recordings and photos.
+  `practice_video_space()` (the coach at AAL2) gives the room used; the editor shows "Demo videos:
+  x of 600 MB used." and Usage has a row for it. The figure is one SQL function to change.
+- **Old files.** No file is rewritten (`note_files_never_rewritten` covers the bucket) and there is no
+  update policy. A replaced or removed video's file is removed once the save is kept, a deleted
+  practice's with it, and a file left by a lost answer by the next save; `practice_video_files_orphaned`
+  lists any file no practice names 15 minutes after it landed (a deleted practice's or a deleted coach
+  account's), and the hourly `purge-voice-notes` removes it. Like practice recordings, the videos are
+  the coach's own content and are not in the backups (RESTORE.md).
+- **Watching.** The practice's sheet shows "Watch how" (a frame in the night colour with a play mark)
+  only where the coach added a video. Nothing is downloaded until it is tapped: then
+  `practice-audio-url` with `kind: 'video'` asks `practice_video_to_play` with the client's JWT (a
+  practice they may read, the same rule as recordings), signs the file for 10 minutes and counts the
+  call; the app downloads the whole file once and keeps it on the device in Cache Storage
+  (`practice-video-v1`, 120 MB, the longest kept going first, under its storage path), so it plays
+  offline from then on, and seeking needs no network. Offline and not kept, it says "The video needs a
+  connection the first time." It plays in the sheet, as wide as the screen and at most 70% of its
+  height (a portrait clip whole), with the browser's own controls and the sound on (the tap asked for
+  it); under reduced motion it waits on its first frame for Play. A recording playing pauses. Signing
+  out clears the kept videos with every other cache.
+- **No poster file.** The frame before the tap is drawn by the app, and the video's first frame shows
+  once it arrives: a stored image would be one more file per video, and a coach could otherwise copy
+  any picture they can read (a client's photo) into the bucket as a "poster" (the bucket takes only
+  `video/mp4`, checked on every way in, copies included).
+- **Egress.** Supabase Free gives 5 GB a month in all. A 3-minute video is about 24 MB, downloaded
+  once per device thanks to the cache: 100 first watches are about 2.4 GB. The usage panel doesn't
+  show egress (the Supabase dashboard does); worth a look once the coach has added videos.
+- **No captions yet.** The video shows the practice; its words are the instructions beneath it, in
+  the client's language. Captions would be a follow-up (WebVTT tracks the coach writes).
