@@ -18,7 +18,7 @@ Merging release-please's PR on `main` starts `release.yml`:
    - builds the app with that environment's Supabase project, publishable key and push key, and
      checks the bundle budget;
    - publishes it to Cloudflare Pages, noting the deployment it replaces;
-   - runs the smoke test (`scripts/deploy/smoke.ts` and `smoke.sql`): the new shell is served (three times in a row, as
+   - runs the smoke test (`scripts/deploy/smoke.ts` and `smoke.sql`): the new shell is served (eight times in a row, as
      Pages can answer with either deployment for a moment after an upload) under a
      policy naming this project, caching rules, Auth invite-only with email codes, the publishable key
      reads no rows, every function is there and refuses a stranger, the browser may call the five

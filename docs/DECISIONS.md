@@ -2775,3 +2775,11 @@ Chromium half ran out at 15. Nothing failed; the suite grew with the email updat
 photos. WebKit now runs in two halves (pull requests too, since it runs everything there) and
 Chromium's full run in three thirds; pull requests' Chromium @core stays one job. Time limits are
 unchanged, so a slow test still shows. Free: public repositories' Actions minutes cost nothing.
+
+## 2026-12-29 · The deploy waits for eight sightings of the new shell, not three
+
+1.3.1's production deploy saw the new shell three times in a row, 5 s apart, then the old one on
+the smoke check's next request, so the check failed and Pages was rolled back; the re-run went
+through. Pages (behind the domain's own Cloudflare zone since 2026-12-28) can keep answering with
+the old deployment for longer than 15 s. The wait now needs eight in a row (35 s of agreement) and
+gives up after 7 minutes, not 5. The checks still run once each: nothing is retried.
