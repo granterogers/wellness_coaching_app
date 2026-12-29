@@ -210,14 +210,15 @@ if (import.meta.url === `file://${process.argv[1] ?? ''}`) {
   };
   const dist = process.env['DIST'] ?? 'dist';
   const shell = readFileSync(join(dist, 'index.html'), 'utf8');
-  // The only wait: for Pages to serve the new deployment, three times in a row 5 s apart once it
-  // shows. The checks themselves run once.
+  // The only wait: for Pages to serve the new deployment, eight times in a row 5 s apart once it
+  // shows (three in a row then the old shell on the next request: 1.3.1's production deploy,
+  // DECISIONS 2026-12-29). The checks themselves run once.
   const seen = { count: 0 };
-  if (!(await waitForShell({ appUrl: need('APP_URL'), shell }, 300_000, 5_000, 3, seen))) {
+  if (!(await waitForShell({ appUrl: need('APP_URL'), shell }, 420_000, 5_000, 8, seen))) {
     console.log(
       seen.count
-        ? `FAIL app: the new shell was served ${String(seen.count)} times but never 3 in a row (5 minutes)`
-        : 'FAIL app: the new shell was never served (5 minutes)',
+        ? `FAIL app: the new shell was served ${String(seen.count)} times but never 8 in a row (7 minutes)`
+        : 'FAIL app: the new shell was never served (7 minutes)',
     );
     process.exit(1);
   }
