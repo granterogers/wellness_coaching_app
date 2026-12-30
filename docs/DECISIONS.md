@@ -3293,9 +3293,12 @@ reflection, a word of encouragement, a question back.
   as "Sending…" while online, and "Saved on this device. It'll send when you're online." only offline
   or once a try didn't go through, with a polite status for a screen reader ("Sent", or "Saved on this
   device" offline). Opening the screen, and each new message, scrolls the box itself into view, so
-  the page's scroll padding keeps Send clear of the floating tab bar; for the first second it holds
-  there while the screen settles (fonts, layout, WebKit pulling the scroll back), until the client's
-  own touch, wheel, key or pointer. A refusal (coaching closed meanwhile) says why ("Coaching isn't
+  the page's scroll padding keeps Send clear of the floating tab bar, and it holds there whatever
+  moves the page under it (fonts, a row landing or changing, an entrance ending, WebKit pulling the
+  scroll back) until the client scrolls away themselves: a wheel, a finger moving, a scrolling key
+  outside the box, the page's scrollbar, or focus leaving the box. Tapping Send or the box never lets
+  go (amended 2026-12-30: a one-second hold that any press ended lost the race after a send on a
+  loaded WebKit runner, Send left under the bar). A refusal (coaching closed meanwhile) says why ("Coaching isn't
   open, so this wasn't sent.") and puts the words back in the box, every refused message after
   whatever is there, a blank line apart. Refused messages wait past the two minutes other refusals
   wait, for the page load, until the screen can put them back; their words are taken only where there

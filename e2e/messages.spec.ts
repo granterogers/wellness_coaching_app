@@ -379,6 +379,48 @@ test.describe('client messages @core', () => {
     expect(state.posts.filter((p) => p.body === 'On its way.')).toHaveLength(1);
   });
 
+  test('the box stays in view as the page changes under it, until the client scrolls away themselves', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const long = Array.from({ length: 12 }, (_, i) =>
+      row(
+        10 + i,
+        i % 2 ? 'coach' : 'client',
+        `Message ${String(i + 1)}, long enough to wrap onto a second line on a phone.`,
+        new Date(Date.now() - (13 - i) * 3600_000).toISOString(),
+        { read_at: new Date().toISOString() },
+      ),
+    );
+    await open(page, '/sessions/messages', { rows: long });
+    const send = page.getByRole('button', { name: 'Send' });
+    await expect(send).toBeInViewport({ ratio: 1 });
+    // Something above the box grows (a row changing, fonts): the box is followed, with no new message.
+    // (At the thread's end, below what's on screen once scrolled up, so the browser's own scroll
+    // anchoring has nothing to keep in place.)
+    const grow = () =>
+      page.evaluate(() => {
+        const spacer = document.createElement('div');
+        spacer.style.blockSize = '160px';
+        document.querySelector('.messages-thread')?.append(spacer);
+      });
+    await grow();
+    await expect(send).toBeInViewport({ ratio: 1 });
+    // A tap on the box keeps it held.
+    await page.getByRole('textbox', { name: 'Message to your coach' }).click();
+    await grow();
+    await expect(send).toBeInViewport({ ratio: 1 });
+    // The client scrolls up themselves: a later change doesn't pull them back down.
+    const top = await page.evaluate(() => {
+      dispatchEvent(new WheelEvent('wheel', { deltaY: -600 }));
+      scrollBy(0, -600);
+      return scrollY;
+    });
+    await grow();
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(top);
+    await expect(send).not.toBeInViewport();
+  });
+
   test('too long to send: it says how far over, and Send waits', async ({ page }) => {
     await open(page, '/sessions/messages');
     const box = page.getByRole('textbox', { name: 'Message to your coach' });
