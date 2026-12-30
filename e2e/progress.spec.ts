@@ -26,13 +26,15 @@ interface Options {
   reflections?: { week_start: string; mood: number | null; text: string | null }[];
   historyFails?: boolean;
   settings?: { streak_mode: string; weekly_target: number; pause_days: number };
+  /** Days with both practices asked and neither done. */
+  missed?: string[];
 }
 
 /**
  * The history: every day from the start has two practices; most are done, every seventh day is a
  * rest day, and every fifth partly done. Nothing done yet today.
  */
-function rows(from: string, to: string, startedOn: string, today: string) {
+function rows(from: string, to: string, startedOn: string, today: string, missed: string[] = []) {
   const out = [];
   for (let d = from; d <= to; d = plusDays(d, 1)) {
     const i = Math.round((Date.parse(d) - Date.parse(startedOn)) / 86_400_000);
@@ -40,7 +42,7 @@ function rows(from: string, to: string, startedOn: string, today: string) {
     out.push({
       day: d,
       due: rest ? 0 : 2,
-      done: d >= today || rest ? 0 : i % 5 === 4 ? 1 : 2,
+      done: d >= today || rest || missed.includes(d) ? 0 : i % 5 === 4 ? 1 : 2,
       partial: 0,
       feelings: 0,
       notes: 0,
@@ -85,7 +87,10 @@ async function routeAll(page: Page, o: Options) {
   await page.route(`${BACKEND}/rest/v1/reflections*`, json(200, o.reflections ?? []));
   await page.route(`${BACKEND}/rest/v1/rpc/progress_days`, async (route) => {
     const body = route.request().postDataJSON() as { from_date: string; to_date: string };
-    await json(200, rows(body.from_date, body.to_date, startedOn ?? body.from_date, o.today))(route);
+    await json(
+      200,
+      rows(body.from_date, body.to_date, startedOn ?? body.from_date, o.today, o.missed),
+    )(route);
   });
   await page.route(`${BACKEND}/rest/v1/feedback*`, (route) =>
     o.historyFails
@@ -168,14 +173,16 @@ test.describe('Progress tab @core', () => {
     await expect(rings).toHaveCount(12);
     // The week of 28 September: coaching began on Thursday 1 October.
     await expect(rings.first()).toHaveText(/^28 Sept?Week of 28 September: practised on 4 days$/);
-    // This week: Monday partly and Tuesday wholly practised; today, as Today has it, nothing asked.
-    await expect(rings.last()).toHaveText(/This week: practised on 2 days$/);
+    // This week: Monday partly and Tuesday wholly practised; today a rest day (nothing listed on
+    // Today, so the server's rest day stands).
+    await expect(rings.last()).toHaveText(/This week: practised on 2 days, 1 rest day$/);
     const points = rings.last().locator('[data-testid="weekring-point"]');
     expect(await points.evaluateAll((els) => els.map((el) => el.getAttribute('data-done')))).toEqual([
       'partial',
       'true',
     ]);
-    await expect(rings.last().locator('.orbit-weekring-free')).toHaveCount(1);
+    await expect(rings.last().locator('[data-testid="weekring-rest"]')).toHaveCount(1);
+    await expect(rings.last().locator('.orbit-weekring-free')).toHaveCount(0);
     await expect(weeks.getByText(/^You practised on \d+ days in these twelve weeks\./)).toBeVisible();
     await expect(weeks.getByText(/And you took \d+ rest days\. Rest is practice too\./)).toBeVisible();
     // Never a count of what wasn't done.
@@ -221,8 +228,13 @@ test.describe('Progress tab @core', () => {
       'Level reached',
       'Longest streak',
     ]);
+    await expect(month.getByText('November, done. Well practised.')).toBeVisible();
     // November: 30 days, 4 of them rest days (6 Oct + 7n), so 26 practised.
     await expect(month.getByRole('definition').first()).toHaveText('26');
+    // Its level and streak stand in for the level and points card, never said twice; the twelve
+    // weeks come first after it.
+    await expect(page.getByRole('region', { name: 'Level and points' })).toHaveCount(0);
+    await expect(page.locator('main > :nth-child(3)')).toHaveClass(/progress-weeks/);
     await expect(
       month.getByText('Most often you felt: Steady. A little lighter than in October.'),
     ).toBeVisible();
@@ -241,6 +253,32 @@ test.describe('Progress tab @core', () => {
     const november = page.getByRole('region', { name: 'Past months' }).getByRole('listitem').first();
     await expect(november.getByRole('heading', { level: 3 })).toHaveText('November 2026');
     await expect(november.getByRole('definition').first()).toHaveText('26');
+  });
+
+  test('today scores the same whether Progress is opened straight away or from Today', async ({ page }) => {
+    await routeAll(page, { today: '2026-12-16' });
+    await page.goto('/progress');
+    const points = page.getByRole('region', { name: 'Level and points' }).getByRole('definition').nth(1);
+    await expect(points).toHaveText(/^\d[\d,]*$/);
+    const direct = await points.textContent();
+    await page.goto('/today');
+    await expect(page.getByText('No practices today. Rest is practice too.')).toBeVisible();
+    await tabs(page).getByRole('link', { name: 'Progress' }).click();
+    await expect(points).toHaveText(direct ?? '');
+  });
+
+  test('a best streak longer than the one standing now gets its own line', async ({ page }) => {
+    await routeAll(page, {
+      today: '2026-12-16',
+      settings: { streak_mode: 'daily', weekly_target: 5, pause_days: 2 },
+      missed: ['2026-12-10'],
+    });
+    await page.goto('/progress');
+    const facts = page.getByRole('region', { name: 'Level and points' });
+    await expect(facts.getByRole('term')).toHaveText(['Level', 'Points', 'Streak', 'Best streak']);
+    // 1 October to 9 December, rest days included; then 11 December to today, a rest day.
+    await expect(facts.getByRole('definition').nth(2)).toHaveText('6 days in a row');
+    await expect(facts.getByRole('definition').nth(3)).toHaveText('70 days in a row');
   });
 
   test('before coaching has begun, it says so kindly', async ({ page }) => {
@@ -265,19 +303,36 @@ test.describe('Progress tab @core', () => {
     await expect(page.getByRole('region', { name: 'Past months' })).toHaveCount(0);
   });
 
+  test('a client who began yesterday sees their own week, not eleven empty ones', async ({ page }) => {
+    await routeAll(page, { today: '2026-12-09', startedOn: '2026-12-08' });
+    await page.goto('/progress');
+    const weeks = page.getByRole('region', { name: 'Your weeks so far' });
+    await expect(weeks).toBeVisible();
+    const rings = weeks.getByRole('list', { name: /Your weeks since you began/ }).getByRole('listitem');
+    await expect(rings).toHaveCount(1);
+    await expect(rings.first()).toHaveText(/This week: practised on 1 day$/);
+    await expect(weeks.getByText('You practised on 1 day since you began.')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Twelve weeks' })).toHaveCount(0);
+  });
+
   test('when feelings and reflections can’t load, the rest shows, with a calm way to try again', async ({
     page,
   }) => {
     await routeAll(page, { today: '2026-12-08', historyFails: true });
     await page.goto('/progress');
     await expect(page.getByRole('region', { name: 'Level and points' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Twelve weeks' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'How you’ve felt' })).toHaveCount(0);
+    // Coaching began on 1 October, eleven weeks ago.
+    await expect(page.getByRole('region', { name: 'Your weeks so far' })).toBeVisible();
+    // In the feelings' own section, in a line at the screen's sizes, with Try again.
+    const held = page.getByRole('region', { name: 'How you’ve felt' });
+    await expect(held.getByText('Your feelings and reflections didn’t load just now.')).toBeVisible();
+    await expect(held.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await expect(page.getByText('That didn’t load')).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Your reflections' })).toHaveCount(0);
     await page.unroute(`${BACKEND}/rest/v1/feedback*`);
     await page.route(`${BACKEND}/rest/v1/feedback*`, json(200, []));
     await page.getByRole('button', { name: 'Try again' }).click();
-    await expect(page.getByRole('region', { name: 'How you’ve felt' })).toBeVisible();
+    await expect(held.getByText('The feelings you share after a practice will gather here.')).toBeVisible();
     await expect(page.getByRole('region', { name: 'Your reflections' })).toBeVisible();
   });
 
@@ -345,6 +400,7 @@ test.describe('Progress in Spanish on a 320 px phone, dark @core', () => {
       expect(boxes[i]?.left ?? 0).toBeGreaterThanOrEqual((boxes[i - 1]?.right ?? 0) - 0.5);
     // Nothing on the page is wider than the screen.
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await expectLabelsApart(page, 'Principal');
   });
 
   test('nothing fails an accessibility scan', async ({ page }) => {
@@ -363,6 +419,36 @@ test.describe('Progress in Spanish on a 320 px phone, dark @core', () => {
     await expectNoViolations(page);
   });
 });
+
+test.describe('Progress in English on a 320 px phone', () => {
+  test.use({ viewport: { width: 320, height: 640 } });
+  test('the five tab labels stand apart, each its own word', async ({ page }) => {
+    await signIn(page);
+    await routeAll(page, { today: '2026-12-08' });
+    await page.goto('/progress');
+    const links = tabs(page).getByRole('link');
+    await expect(links).toHaveText(['Today', 'Week', 'Progress', 'Sessions', 'Me']);
+    await expectLabelsApart(page, 'Main');
+  });
+});
+
+/** Neighbouring tab labels at least 8 px apart, so two never read as one phrase. */
+async function expectLabelsApart(page: Page, nav: string) {
+  const labels = await page
+    .getByRole('navigation', { name: nav })
+    .getByRole('link')
+    .evaluateAll((els) =>
+      els.map((el) => {
+        const r = (el.querySelector('span') as HTMLElement).getBoundingClientRect();
+        return { text: el.textContent, left: r.left, right: r.right };
+      }),
+    );
+  for (let i = 1; i < labels.length; i++) {
+    const before = labels[i - 1] as { text: string; right: number };
+    const after = labels[i] as { text: string; left: number };
+    expect(after.left - before.right, `${before.text} to ${after.text}`).toBeGreaterThanOrEqual(8);
+  }
+}
 
 /** Once every entrance has finished: mid-rise, text is still on its way into place. */
 async function settle(page: Page) {

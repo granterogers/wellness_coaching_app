@@ -3018,14 +3018,22 @@ The coach approved a Progress tab and a monthly summary for clients.
   account) stay on the right, Me last as on iOS. Progress sits in the middle, the thumb's easiest
   reach, and the light slides one step from Week to it. Five tabs fit a 320 px phone in Spanish
   ("Progreso", "Sesiones") with no word cut: each tab is a fifth of the bar, the light never wider
-  than its tab (e2e at 320 px checks every label inside its tab and none overlapping).
+  than its tab. Under about 340 px the floating bar comes nearer the screen's edges (`--space-2`)
+  and loses its inner padding, so neighbouring labels stay at least 8 px apart and never read as
+  one phrase (e2e at 320 px, Spanish and English: every label inside its tab, none overlapping, 8 px
+  between neighbours).
 - **Nothing shown twice.** Level, points and best streak move from Me to Progress (Me's section
   goes, and its strings with it). Today keeps its points line (what a tick just earned) and Week its
   streak line (the run this week), each where it is felt in the moment; Progress has the whole
-  picture. The best streak is shown only when it is longer than the streak standing now.
-- **Content, calm by rule:** the month just ended, from the 1st to the 7th; level, points and
-  streak; twelve weeks as twelve small orbits (each week a ring, each day a point; see
-  design-direction, "The orbit"); feelings week by week as a quiet line, the feeling given most often
+  picture. The best streak is shown only when it is longer than the streak standing now
+  (`bestToShow`). While the month just ended leads the tab (1st to 7th), its card carries the level
+  reached and the longest streak, so the level-and-points card steps aside for that week. Today's
+  milestone card names the mark reached ("8 weeks reached"), not the streak standing now, which can
+  be longer.
+- **Content, calm by rule:** the month just ended, from the 1st to the 7th, with a warm line ("November,
+  done. Well practised."); twelve weeks as twelve small orbits (each week a ring, each day a point; see
+  design-direction, "The orbit"), starting at the week coaching began when that is nearer ("Your
+  weeks so far", "since you began"), so a new client never sees empty weeks; level, points and streak; feelings week by week as a quiet line, the feeling given most often
   and whether the last four weeks were lighter, much the same or heavier than the eight before (a
   change of 0.3 or more in the average, said gently); past weekly reflections, newest first (this
   week's stays on Week); past months. No red, no "missed", no percentages; a quiet month says "A
@@ -3033,7 +3041,12 @@ The coach approved a Progress tab and a monthly summary for clients.
 - **Monthly summary:** days practised, practices done (done or partly done, never more than were
   due), rest days, the feeling given most often and the trend against the month before, the level
   reached by the month's end, and the longest the streak stood during the month (as the client saw it
-  each day, so a run that began the month before counts). It leads the tab from the 1st to the 7th,
+  each day, counting only a run that holds a day the client showed up in that month: a run carried
+  in counts once they show up, and a quiet month has no streak). Every day's streak comes from one
+  pass over the history (`streakByDay`, `src/shared/points.ts`, which matches `streakOf` day by day
+  in a property test), and the months are worked out once per month change, not on each render: a
+  two-year history's twelve months take about 20 ms on a desktop (the first cut replayed the history
+  for every day, about a second). It leads the tab from the 1st to the 7th,
   then joins the list of past months (twelve at most; three shown, then "Show earlier months").
   Pure rules in `src/shared/progressView.ts` (100% line coverage, property tests).
 - **No card on Today** for the new month: it would add to Today in the first days of every month,
@@ -3043,7 +3056,15 @@ The coach approved a Progress tab and a monthly summary for clients.
   their tick's `scheduled_for`, from 13 months back, page by page past PostgREST's 1,000 rows) and
   their `reflections`. Both queries are saved for offline use like every client query; the level,
   weeks and months show from the points' history alone, and feelings and reflections fill in (or
-  say calmly that they didn't load, with Try again).
+  say calmly, in their own section, that they didn't load, with Try again). The feelings' first day
+  comes from the points' time zone (no second profile read), and their read stays fresh for 30
+  minutes: the sync reads every client query again once a write lands.
+- **Today scores the same on every screen.** A screen reached from Today scores today from the
+  device's list (ticks waiting included); one opened straight away, before Today has loaded, from
+  the server's row. They agree on a real back end (both read the same rows) except while a tick
+  waits to send, when the device is rightly ahead, and in one case fixed here: a rest day on a day
+  with nothing listed. A rest day rides on the day's items, so with none the device can't see it;
+  `todayRow` now keeps the server's rest day when nothing is listed.
 - **Bundle:** the screen and its strings are a lazy chunk (`Progress-*.js`; strings in
   `src/client/progress/locales`, added by `src/client/progress/i18n.ts` like the calendar's), fetched
   while idle with the other tabs. The initial client JS stays at 166.0 KB of 170.

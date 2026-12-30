@@ -3557,9 +3557,14 @@
     line-height: var(--leading-secondary);
   }
   .progress-facts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-6);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4) var(--space-6);
+  }
+  @media (min-width: 30rem) {
+    .progress-facts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
   }
   .progress-facts dt {
     font-size: var(--text-secondary);
@@ -3608,12 +3613,16 @@
     gap: var(--space-4);
     padding: var(--space-6) var(--space-4);
     text-align: center;
-    border: var(--hairline) solid var(--color-rule);
+    border: var(--hairline) solid var(--color-surface-edge);
     border-radius: var(--radius-card);
     background: var(--color-surface);
   }
   .progress-month .progress-facts {
-    justify-content: center;
+    justify-self: stretch;
+    justify-items: center;
+  }
+  .progress-retry {
+    justify-self: start;
   }
   .orbit-weeks {
     display: grid;
@@ -3650,11 +3659,14 @@
   .orbit-weekring[data-current] .orbit-track {
     stroke: var(--color-rule-strong);
   }
+  /* A rest day: a dashed point that masks the track as an unlit point does (rest is never missed),
+     three dashes round it (pathLength 3), their gaps wider than the round caps take back. */
   .orbit-weekring-rest {
-    fill: none;
+    fill: var(--color-surface);
     stroke: var(--color-rule-strong);
     stroke-width: var(--orbit-sw);
-    stroke-dasharray: calc(var(--orbit-sw) * 1.5) calc(var(--orbit-sw) * 2);
+    stroke-dasharray: 0.4 0.6;
+    stroke-dashoffset: 0.2;
     stroke-linecap: round;
   }
   .orbit-weekring-free {
@@ -5246,6 +5258,14 @@
     container-type: inline-size;
     --tab-index: 0;
     --tab-dir: 1;
+  }
+  /* Under about 340 px, five labels need the bar's whole width (Spanish: "Progreso" beside
+     "Sesiones"), so they stand apart and never read as one phrase. */
+  @media (max-width: 21.25rem) {
+    .tabbar {
+      inset-inline: var(--space-2);
+      padding-inline: 0;
+    }
   }
   .tabbar:dir(rtl) {
     --tab-dir: -1;

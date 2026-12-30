@@ -809,3 +809,14 @@ A practice can carry a demo video (`practices.video_path`, the private `practice
   the sizes whose stroke token is checked. One line changed to add it; nothing removed or loosened.
 - `src/ui/Glyph.test.tsx`: the import line adds `UiGlyph` for a new test that the five tabs each have
   their own line glyph. Nothing removed.
+
+### 2026-12-30 · Progress review round (PR #194)
+
+- `e2e/points.spec.ts`, "on a first open, several marks already passed show as the latest card":
+  the milestone card's heading is now "7 days reached" (was "7 days in a row"). The card shows the
+  last mark passed, which can be shorter than the streak standing now (13 days here), so its words
+  say it is a mark reached. Same card, same check.
+- `src/shared/points.test.ts`: new tests for `streakByDay` (matches `streakOf` on every day, a daily
+  run holds exactly its days shown up) and `bestToShow`; the import list gains them. Nothing removed.
+- `src/shared/progress.test.ts`: a new test that `todayRow` keeps the server's rest day when nothing
+  is listed on Today. Nothing removed.

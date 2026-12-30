@@ -23,10 +23,14 @@
     "thisWeek": "This week",
     "days_one": "practised on {{count}} day",
     "days_other": "practised on {{count}} days",
-    "noDays": "no practice",
+    "quiet": "a quiet week",
     "rest_one": "{{count}} rest day",
     "rest_other": "{{count}} rest days",
-    "before": "before coaching began"
+    "before": "before coaching began",
+    "sinceTitle": "Your weeks so far",
+    "sinceList": "Your weeks since you began, one ring each, Monday at the top",
+    "practisedSince_one": "You practised on {{count}} day since you began.",
+    "practisedSince_other": "You practised on {{count}} days since you began."
   },
   "feelings": {
     "title": "How you’ve felt",
@@ -54,10 +58,13 @@
     "mood": "Most often you felt: {{mood}}.",
     "lighter": "A little lighter than in {{month}}.",
     "same": "Much as in {{month}}.",
-    "heavier": "A little heavier than in {{month}}. Go gently."
+    "heavier": "A little heavier than in {{month}}. Go gently.",
+    "done": "{{month}}, done. Well practised."
   },
   "months": {
     "title": "Past months",
     "more": "Show earlier months"
-  }
+  },
+  "historyError": "Your feelings and reflections didn’t load just now.",
+  "historyOffline": "Your feelings and reflections show here once you’re back online."
 }

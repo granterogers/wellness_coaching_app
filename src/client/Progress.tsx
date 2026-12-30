@@ -1,14 +1,16 @@
 import './progress/i18n';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { formatLocale } from '@/i18n';
 import type { Mood } from '@/shared/practice';
 import {
+  beganWithin,
   featuredMonth,
   feelingsInWords,
   monthDays,
-  monthSummary,
+  monthOf,
+  monthSummaries,
   pastMonths,
   previousMonth,
   twelveWeeks,
@@ -19,6 +21,7 @@ import {
   type MonthSummary,
   type WeekOrbit,
 } from '@/shared/progressView';
+import { bestToShow } from '@/shared/points';
 import { isoWeekStart, type LocalDate } from '@/shared/time';
 import { Button } from '@/ui/Button';
 import { MoodGlyph } from '@/ui/Glyph';
@@ -84,23 +87,35 @@ function ProgressLoaded({ live }: { live: LiveProgress }) {
   const lang = formatLocale(i18n.language);
   const featured = featuredMonth(data.startedOn, today);
   const months = pastMonths(data.startedOn, today).filter((m) => m !== featured);
-  const feelings = history.data?.feelings ?? null;
-  const summaryOf = (month: Month) =>
-    monthSummary({
-      month,
-      days,
+  const feelings = history.data?.feelings;
+  // Past months only: today's own row never changes them, so the server's history (a stable
+  // reference between refetches) is enough, and the work runs again only when it, the feelings or
+  // the month changes, never on the minute's re-render.
+  const month = monthOf(today);
+  const summaries = useMemo(() => {
+    const all = pastMonths(data.startedOn, monthDays(month).from);
+    const list = monthSummaries(all, {
+      days: data.days,
       reflectionWeeks: data.reflectionWeeks,
       feelings: feelings ?? [],
       startedOn: data.startedOn,
       settings: data.settings,
     });
+    return new Map(list.map((s) => [s.month, s]));
+  }, [data.days, data.reflectionWeeks, data.startedOn, data.settings, feelings, month]);
+  const summaryOf = (m: Month) => summaries.get(m) as MonthSummary;
   const thisWeek = isoWeekStart(today);
   return (
     <main className="client-page progress">
       <h1 className="font-display text-title">{t('progress.title')}</h1>
       {featured && <FeaturedMonth summary={summaryOf(featured)} lang={lang} />}
-      <Facts progress={progress} lang={lang} />
-      <Weeks weeks={twelveWeeks(days, data.startedOn, today)} lang={lang} />
+      <Weeks
+        weeks={twelveWeeks(days, data.startedOn, today)}
+        since={beganWithin(data.startedOn, today)}
+        lang={lang}
+      />
+      {/* While the month just ended leads, its card has the level and streak: never said twice. */}
+      {!featured && <Facts progress={progress} lang={lang} />}
       {history.data ? (
         <>
           <Feelings feelings={history.data.feelings} today={today} lang={lang} />
@@ -110,14 +125,17 @@ function ProgressLoaded({ live }: { live: LiveProgress }) {
           />
         </>
       ) : history.isError ? (
-        <ErrorState
-          title={t('ui.errorTitle')}
-          body={t('progress.errorBody')}
-          retryLabel={t('ui.retry')}
-          onRetry={() => void history.refetch()}
-        />
+        // In the place of the section it holds back, at the screen's own sizes.
+        <Section title={t('progress.feelings.title')} className="progress-feelings">
+          <p className="progress-line">{t('progress.historyError')}</p>
+          <Button variant="secondary" className="progress-retry" onClick={() => void history.refetch()}>
+            {t('ui.retry')}
+          </Button>
+        </Section>
       ) : waitingForConnection(history, offline) ? (
-        <EmptyState title={t('ui.offlineTitle')} body={t('progress.offlineBody')} illustration={false} />
+        <Section title={t('progress.feelings.title')} className="progress-feelings">
+          <p className="progress-line">{t('progress.historyOffline')}</p>
+        </Section>
       ) : (
         <Skeleton lines={3} label={t('progress.loading')} />
       )}
@@ -142,10 +160,10 @@ function Facts({ progress, lang }: { progress: LiveProgress['progress']; lang: s
   const { t } = useTranslation();
   const s = progress.streak;
   const now = s && s.current > 0 ? streakWords(progress, t) : null;
-  // The best only when it's longer than the streak standing now: never the same line twice.
+  const longest = bestToShow(s);
   const best =
-    s && s.best > 0 && s.best > s.current
-      ? t(s.mode === 'weekly' ? 'points.streak.weeks' : 'points.streak.days', { count: s.best })
+    s && longest !== null
+      ? t(s.mode === 'weekly' ? 'points.streak.weeks' : 'points.streak.days', { count: longest })
       : null;
   return (
     <Section title={t('progress.facts.title')}>
@@ -175,15 +193,19 @@ function Facts({ progress, lang }: { progress: LiveProgress['progress']; lang: s
   );
 }
 
-function Weeks({ weeks, lang }: { weeks: WeekOrbit[]; lang: string }) {
+/** The weeks as rings: twelve, or since the client began when that is nearer. */
+function Weeks({ weeks, since, lang }: { weeks: WeekOrbit[]; since: boolean; lang: string }) {
   const { t } = useTranslation();
   const short = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', timeZone: 'UTC' });
   const long = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'long', timeZone: 'UTC' });
   const totals = weeksTotals(weeks);
   return (
-    <Section title={t('progress.weeks.title')} className="progress-weeks">
+    <Section
+      title={t(since ? 'progress.weeks.sinceTitle' : 'progress.weeks.title')}
+      className="progress-weeks"
+    >
       <OrbitWeeks
-        label={t('progress.weeks.list')}
+        label={t(since ? 'progress.weeks.sinceList' : 'progress.weeks.list')}
         weeks={weeks.map((w) => ({
           key: w.start,
           days: w.days,
@@ -194,7 +216,9 @@ function Weeks({ weeks, lang }: { weeks: WeekOrbit[]; lang: string }) {
       />
       <p className="progress-line">
         {totals.practised > 0
-          ? t('progress.weeks.practised', { count: totals.practised })
+          ? t(since ? 'progress.weeks.practisedSince' : 'progress.weeks.practised', {
+              count: totals.practised,
+            })
           : t('progress.weeks.none')}
         {totals.rested > 0 && <> {t('progress.weeks.rested', { count: totals.rested })}</>}
       </p>
@@ -207,7 +231,7 @@ function weekLabel(w: WeekOrbit, date: string, t: TFunction): string {
   const when = w.current ? t('progress.weeks.thisWeek') : t('progress.weeks.week', { date });
   if (w.days.every((d) => d === 'before')) return `${when}: ${t('progress.weeks.before')}`;
   const parts = [
-    w.practised > 0 ? t('progress.weeks.days', { count: w.practised }) : t('progress.weeks.noDays'),
+    w.practised > 0 ? t('progress.weeks.days', { count: w.practised }) : t('progress.weeks.quiet'),
   ];
   if (w.rested > 0) parts.push(t('progress.weeks.rest', { count: w.rested }));
   return `${when}: ${parts.join(', ')}`;
@@ -297,13 +321,15 @@ function Reflections({ reflections, lang }: { reflections: PastReflection[]; lan
   );
 }
 
+const capital = (name: string, lang: string) => name.charAt(0).toLocaleUpperCase(lang) + name.slice(1);
+
 const monthName = (month: Month, lang: string, year = false) => {
   const name = new Intl.DateTimeFormat(lang, {
     month: 'long',
     ...(year ? { year: 'numeric' } : {}),
     timeZone: 'UTC',
   }).format(at(monthDays(month).from));
-  return year ? name.charAt(0).toLocaleUpperCase(lang) + name.slice(1) : name;
+  return year ? capital(name, lang) : name;
 };
 
 /** A month in a few facts and a line on how it felt. Nothing about what wasn't done. */
@@ -370,9 +396,14 @@ function FeaturedMonth({ summary, lang }: { summary: MonthSummary; lang: string 
         <circle className="milestone-halo" cx="12" cy="4" r="3.5" />
         <circle className="milestone-point" cx="12" cy="4" r="2" />
       </svg>
-      <h2 id={id} className="font-display text-title">
+      <h2 id={id} className="progress-section-title">
         {t('progress.month.title', { month: monthName(summary.month, lang) })}
       </h2>
+      {summary.daysPractised > 0 && (
+        <p className="progress-line">
+          {t('progress.month.done', { month: capital(monthName(summary.month, lang), lang) })}
+        </p>
+      )}
       <MonthBody summary={summary} lang={lang} />
     </section>
   );

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { localUserId } from '@/adapters/auth';
 import { supabase } from '@/adapters/supabase';
 import { clientKey, queryClient } from '@/app/queryClient';
+import { pointsQuery } from '../points/data';
 import { feelingsFrom, type FeelingEntry } from '@/shared/progressView';
 import { localDateIn, type LocalDate } from '@/shared/time';
 
@@ -29,20 +30,19 @@ class LoadFailed extends Error {
 /** PostgREST answers at most this many rows a request; longer lists are read page by page. */
 const PAGE = 1000;
 
+/** How long the history counts as fresh between syncs. */
+const HISTORY_STALE_MS = 30 * 60_000;
+
 /**
  * What the Progress tab adds to the points' history (src/client/points/data.ts): the feelings the
  * client gave, with the day each practice was for, and their weekly reflections. Both are the
  * client's own rows, read under their RLS; nothing new on the server.
  */
 async function loadHistory(userId: string): Promise<ProgressHistory> {
-  const sb = await supabase();
-  const profile = await sb
-    .from('profiles')
-    .select('timezone')
-    .eq('id', userId)
-    .maybeSingle<{ timezone: string }>();
-  if (profile.error || !profile.data) throw new LoadFailed('profile');
-  const from = feelingsFrom(localDateIn(new Date(), profile.data.timezone));
+  // The client's time zone from the points' history (cached, and needed by the screen anyway).
+  const [sb, points] = await Promise.all([supabase(), queryClient.query(pointsQuery())]);
+  if (!points) return { feelings: [], reflections: [] };
+  const from = feelingsFrom(localDateIn(new Date(), points.timeZone));
   const readFeelings = async () => {
     const feelings: FeelingEntry[] = [];
     for (let page = 0; ; page++) {
@@ -93,6 +93,9 @@ function historyQuery() {
       return loadHistory(userId);
     },
     enabled: userId !== null,
+    // Up to 13 months of feelings: kept fresh by the sync (every client query is read again once a
+    // write lands), so a press on the tab doesn't read it all again every 30 s.
+    staleTime: HISTORY_STALE_MS,
   };
 }
 
@@ -109,9 +112,8 @@ export function useProgressHistory() {
 export async function prefetchProgress(): Promise<void> {
   const query = historyQuery();
   if (!query.enabled) return;
-  const points = await import('../points/data');
   await Promise.all([
     queryClient.query(query).catch(() => undefined),
-    queryClient.query(points.pointsQuery()).catch(() => undefined),
+    queryClient.query(pointsQuery()).catch(() => undefined),
   ]);
 }

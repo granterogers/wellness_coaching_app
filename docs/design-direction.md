@@ -109,7 +109,9 @@ and Courier New), so the swap causes no layout shift. Fonts are self-hosted (OFL
 
 - 4 px grid: 4 / 8 / 12 / 16 / 24 / 32 / 48 / 64. Mobile gutters 20. Reading measure 640.
 - Radius: cards 20, controls 14, sheets 28. 1 px hairlines.
-- Tap targets ≥ 44 × 44. Tab bar 49, floating 12 above the home indicator (`--tabbar-foot`).
+- Tap targets ≥ 44 × 44. Tab bar 49, floating 12 above the home indicator (`--tabbar-foot`). Under
+  about 340 px wide it floats 8 from the screen's edges with no inner padding, so its five labels
+  stay at least 8 apart.
 
 ### Elevation (Depth & glow)
 
@@ -235,9 +237,12 @@ Built in `src/ui/Orbit.tsx` on the geometry in `src/shared/orbit.ts`.
   frame (a core's worth of CPU on idle Today; main: 6%), and a tap waits for what it hits to stop
   moving.
 - **Twelve weeks** (Progress, DECISIONS 2026-12-30): each week a small ring (`src/ui/OrbitWeeks.tsx`,
-  56 wide, four across a 320 px phone), each day a point on it, Monday at 12 o'clock. A day practised
-  lights and fills its slice, a day partly done half lights, a rest day is a dashed point, a day with
-  nothing asked a faint dot; a day asked and not done is an unlit point, as on Today. The current
+  56 wide, four across a 320 px phone), each day a point on it, Monday at 12 o'clock; from the week
+  coaching began when that is nearer, so a new client sees only their own weeks. A day practised
+  lights and fills its slice; a day is half lit when some, but not all, of its practices were done
+  (one partly done counts as some); a rest day is a point of three dashes that masks the track as
+  an unlit point does (it never reads as a point struck through), a day with nothing asked a faint
+  dot; a day asked and not done is an unlit point, as on Today. The current
   week has the stronger track. Feelings over the same weeks are a quiet line (one round point per
   week, over five hairlines), never a bar or a score.
 - No percentages. A weekly streak and points are shown apart from the orbit (DECISIONS 2026-12-17). One image per orbit with the plain fact as its accessible name

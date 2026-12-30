@@ -122,6 +122,14 @@ describe('todayRow', () => {
     );
     expect(todayRow(TODAY, view([], true), closed)).toEqual(row(TODAY, { due: 0, rest: true }));
   });
+
+  it('keeps the server’s rest day when nothing is listed here to carry it', () => {
+    const rested = row(TODAY, { due: 0, rest: true });
+    expect(todayRow(TODAY, view([]), rested)).toEqual(rested);
+    // With practices listed, the list says whether the day is rested.
+    expect(todayRow(TODAY, view([null]), row(TODAY, { due: 1, rest: true })).rest).toBe(false);
+    expect(todayRow(TODAY, view([]), row(D('2026-12-15'), { due: 0, rest: true })).rest).toBe(false);
+  });
 });
 
 describe('laterDay', () => {

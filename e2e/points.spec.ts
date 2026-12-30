@@ -377,7 +377,7 @@ test.describe('Points @core', () => {
     await page.clock.install();
     await routeAll(page);
     await page.goto('/today');
-    await expect(page.getByRole('heading', { name: '7 days in a row' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '7 days reached' })).toBeVisible();
     await expect(page.locator('.milestone')).toHaveCount(1);
     await scrollToEnd(page);
     await expect.poll(() => seenNow(page)).toBe(JSON.stringify({ level: 3, weekly: 0, daily: 7 }));

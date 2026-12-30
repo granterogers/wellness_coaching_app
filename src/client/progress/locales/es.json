@@ -23,10 +23,14 @@
     "thisWeek": "Esta semana",
     "days_one": "practicaste {{count}} día",
     "days_other": "practicaste {{count}} días",
-    "noDays": "sin práctica",
+    "quiet": "una semana tranquila",
     "rest_one": "{{count}} día de descanso",
     "rest_other": "{{count}} días de descanso",
-    "before": "antes de empezar el coaching"
+    "before": "antes de empezar el coaching",
+    "sinceTitle": "Tus semanas hasta ahora",
+    "sinceList": "Tus semanas desde que empezaste, un anillo cada una, con el lunes arriba",
+    "practisedSince_one": "Practicaste {{count}} día desde que empezaste.",
+    "practisedSince_other": "Practicaste {{count}} días desde que empezaste."
   },
   "feelings": {
     "title": "Cómo te has sentido",
@@ -54,10 +58,13 @@
     "mood": "Lo que más sentiste: {{mood}}.",
     "lighter": "Con algo más de ligereza que en {{month}}.",
     "same": "Como en {{month}}.",
-    "heavier": "Con algo más de peso que en {{month}}. Ve con calma."
+    "heavier": "Con algo más de peso que en {{month}}. Ve con calma.",
+    "done": "{{month}}, completado. Bien practicado."
   },
   "months": {
     "title": "Meses anteriores",
     "more": "Mostrar meses anteriores"
-  }
+  },
+  "historyError": "Tus sensaciones y reflexiones no se han cargado ahora.",
+  "historyOffline": "Tus sensaciones y reflexiones aparecerán aquí cuando vuelvas a tener conexión."
 }

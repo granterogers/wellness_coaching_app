@@ -2,6 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, levelOf, totalPoints, type GameSettings, type ProgressDay } from './points';
 import {
+  beganWithin,
   commonMood,
   dayMark,
   featuredMonth,
@@ -10,6 +11,7 @@ import {
   feelingTrend,
   monthDays,
   monthOf,
+  monthSummaries,
   monthSummary,
   moodOf,
   PAST_MONTHS,
@@ -23,7 +25,7 @@ import {
   type FeelingEntry,
   type Month,
 } from './progressView';
-import { addDays, asLocalDate, isoDayOfWeek, type LocalDate } from './time';
+import { addDays, asLocalDate, isoDayOfWeek, isoWeekStart, type LocalDate } from './time';
 
 const D = (s: string) => asLocalDate(s);
 const M = (s: string) => s as Month;
@@ -109,8 +111,25 @@ describe('twelveWeeks', () => {
     expect(weeks.at(-1)).toMatchObject({ practised: 2, rested: 1 });
     expect(weeks.at(-1)?.days.slice(0, 3)).toEqual(['done', 'rest', 'partial']);
     expect(weeksTotals(weeks)).toEqual({ practised: 3, rested: 1 });
-    // Before coaching began: nothing.
-    expect(weeks[0]?.days.every((d) => d === 'before')).toBe(true);
+    // From the week coaching began (Tuesday 1 December), its Monday before it.
+    expect(weeks).toHaveLength(5);
+    expect(weeks[0]?.start).toBe(D('2026-11-30'));
+    expect(weeks[0]?.days[0]).toBe('before');
+  });
+  it('a client who started yesterday sees this week alone, since they began', () => {
+    const today = D('2026-12-16');
+    const weeks = twelveWeeks([row(D('2026-12-15'), { done: 2 })], D('2026-12-15'), today);
+    expect(weeks).toHaveLength(1);
+    expect(weeks[0]).toMatchObject({ start: D('2026-12-14'), current: true, practised: 1 });
+    expect(beganWithin(D('2026-12-15'), today)).toBe(true);
+    // A start in the twelve weeks' first week, or before it, fills them all.
+    expect(beganWithin(weeksFrom(today), today)).toBe(false);
+    expect(beganWithin(addDays(weeksFrom(today), 6), today)).toBe(false);
+    expect(twelveWeeks([], addDays(weeksFrom(today), 6), today)).toHaveLength(PROGRESS_WEEKS);
+    expect(beganWithin(addDays(weeksFrom(today), 7), today)).toBe(true);
+    expect(twelveWeeks([], weeksFrom(today), today)).toHaveLength(PROGRESS_WEEKS);
+    // A start still to come (a date set ahead) keeps this week.
+    expect(twelveWeeks([], D('2027-01-04'), today)).toHaveLength(1);
   });
   it('property: every week starts on a Monday, a week apart, and only practice lights', () => {
     fc.assert(
@@ -122,10 +141,12 @@ describe('twelveWeeks', () => {
           const startedOn = addDays(today, startOffset);
           const days = offsets.map((o, i) => row(addDays(today, -o), { done: i % 3, partial: i % 2 }));
           const weeks = twelveWeeks(days, startedOn, today);
-          expect(weeks[0]?.start).toBe(weeksFrom(today));
+          const first = beganWithin(startedOn, today) ? isoWeekStart(startedOn) : weeksFrom(today);
+          expect(weeks[0]?.start).toBe(first < isoWeekStart(today) ? first : isoWeekStart(today));
+          expect(weeks.at(-1)?.current).toBe(true);
           weeks.forEach((w, i) => {
             expect(isoDayOfWeek(w.start)).toBe(1);
-            expect(w.start).toBe(addDays(weeksFrom(today), 7 * i));
+            expect(w.start).toBe(addDays(weeks[0]?.start as LocalDate, 7 * i));
             expect(w.days).toHaveLength(7);
             expect(w.practised).toBe(w.days.filter((d) => d === 'done' || d === 'partial').length);
           });
@@ -386,5 +407,68 @@ describe('dayMark, property', () => {
         },
       ),
     );
+  });
+});
+
+describe('a month’s streak is the month’s own', () => {
+  const startedOn = D('2026-10-01');
+  const october = span(D('2026-10-01'), D('2026-10-31'), (d) => row(d, { done: 2 }));
+  const quietNovember = span(D('2026-11-01'), D('2026-11-30'), (d) => row(d));
+  const daily: GameSettings = { ...DEFAULT_SETTINGS, streak: 'daily' };
+  const of = (days: ProgressDay[], settings: GameSettings) =>
+    monthSummary({ month: M('2026-11'), days, reflectionWeeks: [], feelings: [], startedOn, settings });
+
+  it('a quiet month after a full one shows no streak, daily or weekly', () => {
+    for (const settings of [daily, DEFAULT_SETTINGS, { ...DEFAULT_SETTINGS, streak: 'protected' as const }]) {
+      expect(of([...october, ...quietNovember], settings)).toMatchObject({ daysPractised: 0, streak: null });
+    }
+  });
+
+  it('a run carried into the month counts once the client shows up in it', () => {
+    const firstDay = [row(D('2026-11-01'), { done: 1 }), ...quietNovember.slice(1)];
+    // Daily: all of October and 1 November.
+    expect(of([...october, ...firstDay], daily).streak).toEqual({ mode: 'daily', length: 32 });
+    // Weekly: 1 November is a Sunday, so its week (and the four before, the first a short one) counts.
+    expect(of([...october, ...firstDay], DEFAULT_SETTINGS).streak).toEqual({ mode: 'weekly', length: 5 });
+  });
+
+  it('a weekly run that ends before the month’s first day shown isn’t the month’s', () => {
+    // October counted every week; November is quiet until a lone Thursday, its week not counting.
+    const lone = quietNovember.map((d) => (d.day === D('2026-11-12') ? row(d.day, { done: 1 }) : d));
+    expect(of([...october, ...lone], DEFAULT_SETTINGS).streak).toBeNull();
+  });
+
+  it('all the months at once read as each one alone', () => {
+    const days = [
+      ...october,
+      ...span(D('2026-11-01'), D('2026-12-20'), (d, i) => row(d, { done: i % 4 === 0 ? 0 : 1 })),
+    ];
+    const months = pastMonths(startedOn, D('2026-12-21'));
+    for (const settings of [daily, DEFAULT_SETTINGS]) {
+      const input = { days, reflectionWeeks: [D('2026-10-05')], feelings: [], startedOn, settings };
+      expect(monthSummaries(months, input)).toEqual(months.map((month) => monthSummary({ ...input, month })));
+    }
+  });
+
+  it('twelve months of a two-year history take one pass, not one per day', () => {
+    const from = D('2025-01-01');
+    const to = D('2026-12-30');
+    const days = span(from, to, (d, i) => row(d, { due: 3, done: i % 9 === 0 ? 0 : 2, feelings: 1 }));
+    const months = pastMonths(from, to);
+    expect(months).toHaveLength(PAST_MONTHS);
+    for (const settings of [DEFAULT_SETTINGS, { ...DEFAULT_SETTINGS, streak: 'protected' as const }, daily]) {
+      const input = { days, reflectionWeeks: [], feelings: [], startedOn: from, settings };
+      expect(monthSummaries(months, input)).toHaveLength(PAST_MONTHS); // warm up
+      // The quickest of three, so a busy machine's pause doesn't count as the work.
+      let took = Infinity;
+      for (let run = 0; run < 3; run++) {
+        const started = performance.now();
+        monthSummaries(months, input);
+        took = Math.min(took, performance.now() - started);
+      }
+      // A replay per day took about a second on a desktop; one pass takes about 20 ms (300 leaves
+      // room for a slow runner under coverage).
+      expect(took).toBeLessThan(300);
+    }
   });
 });

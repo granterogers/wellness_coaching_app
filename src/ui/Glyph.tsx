@@ -150,11 +150,14 @@ const UI = {
       <circle cx="12" cy="12" r="1.5" />
     </>
   ),
-  // Progress: an orbit's path opening outwards, turn after turn, its point where it has reached.
+  // Progress: three orbits from 12 o'clock, each reaching further round than the one inside it,
+  // the outer one's point where it has got to (Today's ring, Week's rings, then the long view).
   progress: (
     <>
-      <path d="M12.75 11.25a1.5 1.5 0 0 1 3 0a3 3 0 0 1-6 0a4.5 4.5 0 0 1 9 0a6 6 0 0 1-12 0" />
-      <circle cx="6.75" cy="11.25" r="1.5" />
+      <path d="M12 9a3 3 0 0 1 3 3" />
+      <path d="M12 6.25a5.75 5.75 0 0 1 0 11.5" />
+      <path d="M12 3.5a8.5 8.5 0 1 1-8.5 8.5" />
+      <circle cx="3.5" cy="12" r="1.5" />
     </>
   ),
   // Sessions: a calendar page.

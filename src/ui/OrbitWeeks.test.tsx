@@ -39,7 +39,7 @@ describe('OrbitWeeks', () => {
             key: 'b',
             days: Array<DayMark>(7).fill('free'),
             current: true,
-            label: 'This week: no practice',
+            label: 'This week: a quiet week',
             caption: '14 Dec',
           },
         ]}

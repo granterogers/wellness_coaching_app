@@ -922,6 +922,11 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       `Glyph.test.tsx`; e2e `progress.spec.ts` (both projects, axe light and Spanish dark at 320 px);
       `points.spec.ts` reads the facts on Progress (TEST_CHANGES). README screenshots by
       `pnpm screenshots`. Not done: a Today card for the new month (left out on purpose).
+      Review round: every day's streak in one pass (`streakByDay`; twelve months of a two-year
+      history in about 20 ms, was about a second), a quiet month has no streak, the weeks start at
+      the week coaching began, the history error sits in its own section, rest points mask the
+      track, tab labels 8 px apart at 320 px, a new Progress glyph, the milestone card says "reached",
+      and today scores the same on every screen (`todayRow` keeps the server's rest day).
 
 ## CI notes
 

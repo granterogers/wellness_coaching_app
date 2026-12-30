@@ -4,7 +4,15 @@
 // is no new table and nothing to drift. Calm by rule: a day with nothing done is simply not lit, a
 // quiet month is never "missed", and feelings are described, never judged.
 import type { Mood } from './practice';
-import { levelOf, streakOf, totalPoints, type GameSettings, type ProgressDay, type Streak } from './points';
+import {
+  levelOf,
+  streakByDay,
+  totalPoints,
+  type GameSettings,
+  type ProgressDay,
+  type Streak,
+  type StreakDay,
+} from './points';
 import { addDays, daysBetween, isoWeekStart, type LocalDate } from './time';
 
 /** Weeks the practice orbits and the feeling line cover, ending with the client's current week. */
@@ -62,7 +70,15 @@ export function weeksFrom(today: LocalDate): LocalDate {
   return addDays(isoWeekStart(today), -7 * (PROGRESS_WEEKS - 1));
 }
 
-/** Twelve weeks, oldest first, each Monday first. */
+/** Coaching began after the twelve weeks' first week: they start with its week, "since you began". */
+export function beganWithin(startedOn: LocalDate, today: LocalDate): boolean {
+  return isoWeekStart(startedOn) > weeksFrom(today);
+}
+
+/**
+ * Up to twelve weeks, oldest first, each Monday first: from the week coaching began when that is
+ * nearer (a new client sees their own weeks, not empty ones), and always this week.
+ */
 export function twelveWeeks(
   days: readonly ProgressDay[],
   startedOn: LocalDate,
@@ -70,7 +86,7 @@ export function twelveWeeks(
 ): WeekOrbit[] {
   const rows = byDay(days);
   const from = weeksFrom(today);
-  return Array.from({ length: PROGRESS_WEEKS }, (_, w) => {
+  const weeks = Array.from({ length: PROGRESS_WEEKS }, (_, w) => {
     const start = addDays(from, 7 * w);
     const marks = Array.from({ length: 7 }, (_, i) => {
       const day = addDays(start, i);
@@ -84,6 +100,7 @@ export function twelveWeeks(
       rested: marks.filter((m) => m === 'rest').length,
     };
   });
+  return weeks.filter((w) => w.current || !w.days.every((m) => m === 'before'));
 }
 
 /** Days practised and rest days taken across the weeks. */
@@ -227,69 +244,100 @@ export interface MonthSummary {
   streak: { mode: Streak['mode']; length: number } | null;
 }
 
-export function monthSummary(input: {
-  month: Month;
+/** What the month summaries are worked out from: the points' history, feelings and settings. */
+export interface MonthsInput {
   days: readonly ProgressDay[];
   reflectionWeeks: readonly LocalDate[];
   feelings: readonly FeelingEntry[];
   startedOn: LocalDate;
   settings: GameSettings;
-}): MonthSummary {
-  const { month, startedOn, settings } = input;
-  const { from, to } = monthDays(month);
-  const rows = [...byDay(input.days).values()];
-  const inMonth = rows.filter((d) => d.day >= from && d.day <= to && d.day >= startedOn);
-  let daysPractised = 0;
-  let practices = 0;
-  let restDays = 0;
-  for (const d of inMonth) {
-    const due = count(d.due);
-    const done = Math.min(count(d.done), due);
-    const partial = Math.min(count(d.partial), due - done);
-    if (done + partial > 0) daysPractised += 1;
-    practices += done + partial;
-    if (d.rest) restDays += 1;
-  }
+}
+
+export function monthSummary(input: MonthsInput & { month: Month }): MonthSummary {
+  return monthSummaries([input.month], input)[0] as MonthSummary;
+}
+
+/**
+ * Every month asked for, in order, from one pass over the history for the streak (so twelve months
+ * of a long history stay quick on a phone).
+ */
+export function monthSummaries(months: readonly Month[], input: MonthsInput): MonthSummary[] {
+  const { startedOn, settings } = input;
+  const rows = [...byDay(input.days).values()].sort((x, y) => (x.day < y.day ? -1 : 1));
+  const rowOf = new Map(rows.map((d) => [d.day, d]));
+  const last = months.reduce<LocalDate | null>((m, month) => {
+    const { to } = monthDays(month);
+    return m === null || to > m ? to : m;
+  }, null);
+  const streaks = last === null ? null : streakByDay(rows, startedOn, last, settings);
   const moodsIn = (m: Month) => {
     const r = monthDays(m);
     return input.feelings.filter((f) => f.day >= r.from && f.day <= r.to).map((f) => f.mood);
   };
-  const moods = moodsIn(month);
-  const sofar = rows.filter((d) => d.day <= to);
-  const level = levelOf(
-    totalPoints(
-      sofar,
-      input.reflectionWeeks.filter((w) => w <= to),
-    ),
-  ).level;
-  return {
-    month,
-    daysPractised,
-    practices,
-    restDays,
-    mood: commonMood(moods),
-    trend: feelingTrend(moodsIn(previousMonth(month)), moods),
-    level,
-    streak: longestIn(sofar, startedOn, from < startedOn ? startedOn : from, to, settings),
-  };
+  return months.map((month) => {
+    const { from, to } = monthDays(month);
+    let daysPractised = 0;
+    let practices = 0;
+    let restDays = 0;
+    for (const d of rows) {
+      if (d.day < from || d.day > to || d.day < startedOn) continue;
+      const due = count(d.due);
+      const done = Math.min(count(d.done), due);
+      const partial = Math.min(count(d.partial), due - done);
+      if (done + partial > 0) daysPractised += 1;
+      practices += done + partial;
+      if (d.rest) restDays += 1;
+    }
+    const moods = moodsIn(month);
+    const level = levelOf(
+      totalPoints(
+        rows.filter((d) => d.day <= to),
+        input.reflectionWeeks.filter((w) => w <= to),
+      ),
+    ).level;
+    return {
+      month,
+      daysPractised,
+      practices,
+      restDays,
+      mood: commonMood(moods),
+      trend: feelingTrend(moodsIn(previousMonth(month)), moods),
+      level,
+      streak: longestIn(streaks, rowOf, startedOn, from < startedOn ? startedOn : from, to, settings),
+    };
+  });
 }
 
+/** Showed up, as the streak counts it: something done or partly done, or a rest day taken. */
+const showedUp = (d: ProgressDay | undefined) =>
+  d !== undefined && (count(d.done) + count(d.partial) > 0 || d.rest);
+
 /**
- * The longest the streak stood on any day from `from` to `to`, as the client saw it that day. Null
- * with the streak off, or when it never got going.
+ * The longest the streak stood on any day from `from` to `to`, as the client saw it that day, among
+ * runs that hold a day they showed up in the month: a run that ended before the month began isn't
+ * the month's, so a quiet month has none. Null with the streak off, or with none to show.
  */
 function longestIn(
-  days: readonly ProgressDay[],
+  streaks: readonly StreakDay[] | null,
+  rows: ReadonlyMap<string, ProgressDay>,
   startedOn: LocalDate,
   from: LocalDate,
   to: LocalDate,
   settings: GameSettings,
 ): MonthSummary['streak'] {
-  if (settings.streak === 'none' || to < from) return null;
-  let best: MonthSummary['streak'] = null;
-  for (let day = from; day <= to; day = addDays(day, 1)) {
-    const s = streakOf(days, startedOn, day, settings);
-    if (s && s.current > (best?.length ?? 0)) best = { mode: s.mode, length: s.current };
+  if (streaks === null || settings.streak === 'none' || to < from) return null;
+  const mode = settings.streak;
+  const shown: LocalDate[] = [];
+  let best = 0;
+  for (let day = from, n = daysBetween(startedOn, from); day <= to; day = addDays(day, 1), n++) {
+    if (showedUp(rows.get(day))) shown.push(day);
+    const s = streaks[n];
+    if (!s || s.current <= best) continue;
+    // The latest day shown up that the run can reach: only days of the week in progress (or today)
+    // can be past its end, so this looks back a few steps at most.
+    let k = shown.length - 1;
+    while (k >= 0 && (shown[k] as LocalDate) > s.until) k--;
+    if (k >= 0 && (shown[k] as LocalDate) >= s.since) best = s.current;
   }
-  return best;
+  return best > 0 ? { mode, length: best } : null;
 }

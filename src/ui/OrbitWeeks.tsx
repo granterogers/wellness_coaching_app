@@ -72,6 +72,9 @@ export function WeekRing({ days, current }: { days: readonly DayMark[]; current:
               cx={pt.x}
               cy={pt.y}
               r={pointR}
+              // Three dashes round the point, whatever its size: coarse enough to read as rest,
+              // never as a point struck through.
+              pathLength={3}
               style={style}
               data-testid="weekring-rest"
             />
