@@ -91,7 +91,15 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       misplaced.push(
         `src/i18n/locales/${locale}.json has calendar strings: they go in src/client/calendar/locales`,
       );
-    return { ...app, coach, calendar };
+    // The Progress tab's strings load with its screen (src/client/progress/i18n.ts).
+    const progress = JSON.parse(
+      readFileSync(join(root, 'src/client/progress/locales', `${locale}.json`), 'utf8'),
+    ) as Tree;
+    if ('progress' in app)
+      misplaced.push(
+        `src/i18n/locales/${locale}.json has progress strings: they go in src/client/progress/locales`,
+      );
+    return { ...app, coach, calendar, progress };
   };
   const misplaced: string[] = [];
   const locales = { en: read('en'), es: read('es') };
@@ -105,5 +113,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     ...checkParity(locales, sources),
     ...coachKeysOutsideCoach(sources),
     ...lazyKeysOutside(sources, 'calendar', 'src/client/calendar/'),
+    // Progress.tsx imports them itself, so the screen and its folder may use them.
+    ...lazyKeysOutside(
+      Object.fromEntries(Object.entries(sources).filter(([f]) => f !== 'src/client/Progress.tsx')),
+      'progress',
+      'src/client/progress/',
+    ),
   ]);
 }

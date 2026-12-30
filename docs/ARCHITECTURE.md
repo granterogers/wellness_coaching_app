@@ -5,7 +5,7 @@
 ```
 src/
   app/        routes, shell, service-worker registration, styleguide
-  client/     client screens (Today, Week, Sessions, Me, Join, onboarding)
+  client/     client screens (Today, Week, Progress, Sessions, Me, Join, onboarding)
   coach/      coach screens, lazy-loaded behind role + AAL2 (never imported by client code)
   shared/     pure domain logic: dates/time zones, cadence, consistency, rest days, flags
   ui/         design-system components (orbit, glyphs, controls) shared by client and coach
@@ -20,7 +20,12 @@ src/
   `client_generated_id`, replayed on open / online / visible.
 - Import boundaries (ESLint): `src/client`, `src/shared`, `src/adapters` and `src/ui` never import
   `src/coach`; `src/shared` imports nothing from React, Supabase, adapters, app or ui.
-- Routing: React Router. `/` → `/today`. Coach and styleguide are lazy chunks; the bundle
+- Routing: React Router. `/` → `/today`. Tabs Today · Week · Progress · Sessions · Me (DECISIONS
+  2026-12-30); every tab but Today is a lazy chunk, fetched while idle, its data fetched from a press
+  on its tab (`src/client/tabs.ts`). Progress reads only what the client already reads under RLS:
+  `progress_days` (the points' history), their own `feedback` (mood, with its tick's day) and
+  `reflections`; its shared rules are `src/shared/progressView.ts` and its strings load with it
+  (`src/client/progress/locales`). Coach and styleguide are lazy chunks; the bundle
   check fails if any `src/coach/**` chunk is in the initial graph, and an e2e test asserts no
   coach chunk is requested on `/today`.
 - Sign-in arrives drawn (DECISIONS 2026-12-29): the build renders the app's first render at `/join`
