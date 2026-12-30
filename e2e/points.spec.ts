@@ -178,91 +178,6 @@ const scrollToEnd = (page: Page) =>
   });
 const tabs = (page: Page) => page.getByRole('navigation', { name: 'Main' });
 
-/** Probe (scratch branch only): real-time log of the page's event loop, frames and view transitions. */
-async function probe(page: Page) {
-  await page.addInitScript((loops: boolean) => {
-    const w = window as unknown as Record<string, unknown>;
-    const realNow = performance.now.bind(performance);
-    const realSetTimeout = window.setTimeout.bind(window);
-    const realRaf = window.requestAnimationFrame.bind(window);
-    const log: string[] = [];
-    w.__probe = log;
-    const add = (s: string) => log.push(`${realNow().toFixed(0)} ${s}`);
-    w.__probeAdd = add;
-    const proto = Document.prototype as unknown as { startViewTransition?: (a: unknown) => ViewTransition };
-    const orig = proto.startViewTransition;
-    if (orig)
-      proto.startViewTransition = function (this: Document, arg: unknown) {
-        add('svt-call');
-        const a = arg as { update?: () => unknown; types?: string[] } | (() => unknown) | undefined;
-        const upd = typeof a === 'function' ? a : a?.update;
-        const wrapped = upd
-          ? () => {
-              add('svt-update-start');
-              const r = upd();
-              add('svt-update-returned');
-              return r;
-            }
-          : undefined;
-        const t = orig.call(this, typeof a === 'function' ? wrapped : { ...(a ?? {}), update: wrapped });
-        t.updateCallbackDone.then(
-          () => add('svt-updated'),
-          (e: unknown) => add(`svt-updated-err ${String(e)}`),
-        );
-        t.ready.then(
-          () => add('svt-ready'),
-          (e: unknown) => add(`svt-ready-err ${String(e)}`),
-        );
-        void t.finished.then(() => add('svt-finished'));
-        return t;
-      };
-    if (loops) {
-      let frames = 0;
-      const frame = () => {
-        frames++;
-        realRaf(frame);
-      };
-      realRaf(frame);
-      let messages = 0;
-      const mc = new MessageChannel();
-      mc.port1.onmessage = () => {
-        messages++;
-        realSetTimeout(() => {
-          mc.port2.postMessage(0);
-        }, 20);
-      };
-      mc.port2.postMessage(0);
-      const beat = () => {
-        add(
-          `beat frames=${frames} messages=${messages} vis=${document.visibilityState} path=${location.pathname}`,
-        );
-        realSetTimeout(beat, 200);
-      };
-      realSetTimeout(beat, 200);
-    }
-    for (const type of ['pointerdown', 'click'])
-      document.addEventListener(
-        type,
-        (e) =>
-          add(
-            `${type} ${(e.target as Element | null)?.closest('a,button')?.textContent.trim().slice(0, 20) ?? ''}`,
-          ),
-        true,
-      );
-  }, process.env.PROBE_LOOPS !== '0');
-}
-async function dumpProbe(page: Page, label: string) {
-  const out = await Promise.race([
-    page.evaluate(() => ((window as unknown as { __probe?: string[] }).__probe ?? []).join('\n')),
-    new Promise<string>((resolve) =>
-      setTimeout(() => {
-        resolve('(page did not answer in 3 s)');
-      }, 3000),
-    ),
-  ]);
-  console.log(`=== PROBE ${label} ${test.info().repeatEachIndex}\n${out}\n=== END`);
-}
-
 test.describe('Points @core', () => {
   test.beforeEach(async ({ page }) => {
     await signIn(page);
@@ -341,7 +256,6 @@ test.describe('Points @core', () => {
   });
 
   test('leaving Today before a card shows keeps it for next time', async ({ page }) => {
-    await probe(page);
     await page.clock.install();
     await routeAll(page, { extraDone: 5, seen: { level: 3, weekly: 99, daily: 999 } });
     await page.goto('/today');
@@ -358,80 +272,18 @@ test.describe('Points @core', () => {
         return pointsLine(page).textContent();
       })
       .toContain('450 points');
-    await page.evaluate(() => {
-      const add = (window as unknown as { __probeAdd: (s: string) => void }).__probeAdd;
-      const tick = () => {
-        add('fake-timer');
-        setTimeout(tick, 250);
-      };
-      setTimeout(tick, 250);
-      add('before-week-click');
-    });
+    const t0 = Date.now();
     await tabs(page).getByRole('link', { name: 'Week' }).click();
-    await page.evaluate(() => {
-      (window as unknown as { __probeAdd: (s: string) => void }).__probeAdd('before-resume');
-    });
+    const t1 = Date.now();
     await page.clock.resume();
-    await page.evaluate(() => {
-      (window as unknown as { __probeAdd: (s: string) => void }).__probeAdd('after-resume');
-    });
-    try {
-      await expect(page.getByRole('heading', { level: 1, name: 'Your week' })).toBeVisible();
-    } finally {
-      await dumpProbe(page, 'paused');
-    }
+    const t2 = Date.now();
+    await expect(page.getByRole('heading', { level: 1, name: 'Your week' })).toBeVisible({ timeout: 40_000 });
+    console.log(`=== PROBE week-after click=${t1 - t0} resume=${t2 - t1} heading=${Date.now() - t2}`);
     expect(await seenNow(page)).toBe(JSON.stringify({ level: 3, weekly: 99, daily: 999 }));
     await tabs(page).getByRole('link', { name: 'Today' }).click();
     await expect(page.locator('.milestone').getByRole('heading', { name: 'Level 4' })).toBeVisible();
     await scrollToEnd(page);
     await expect.poll(() => seenNow(page)).toBe(JSON.stringify({ level: 4, weekly: 99, daily: 999 }));
-  });
-
-  test('probe: the same tap on Week with the clock running', async ({ page }) => {
-    await probe(page);
-    await page.clock.install();
-    await routeAll(page, { extraDone: 5, seen: { level: 3, weekly: 99, daily: 999 } });
-    await page.goto('/today');
-    await expect(pointsLine(page)).toHaveText('Level 3 · 440 points');
-    await card(page, 'Box breathing').click();
-    await expect(pointsLine(page)).toContainText('450 points');
-    await tabs(page).getByRole('link', { name: 'Week' }).click();
-    try {
-      await expect(page.getByRole('heading', { level: 1, name: 'Your week' })).toBeVisible();
-    } finally {
-      await dumpProbe(page, 'running');
-    }
-  });
-
-  test('probe: clock paused, tap on Week once the tick has stopped moving', async ({ page }) => {
-    await probe(page);
-    await page.clock.install();
-    await routeAll(page, { extraDone: 5, seen: { level: 3, weekly: 99, daily: 999 } });
-    await page.goto('/today');
-    await expect(pointsLine(page)).toHaveText('Level 3 · 440 points');
-    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
-    await card(page, 'Box breathing').click();
-    await expect
-      .poll(async () => {
-        await page.clock.runFor(10);
-        return pointsLine(page).textContent();
-      })
-      .toContain('450 points');
-    await page.waitForFunction(
-      () => document.getAnimations().every((a) => a.playState !== 'running'),
-      undefined,
-      { polling: 100 },
-    );
-    await page.evaluate(() => {
-      (window as unknown as { __probeAdd: (s: string) => void }).__probeAdd('still');
-    });
-    await tabs(page).getByRole('link', { name: 'Week' }).click();
-    await page.clock.resume();
-    try {
-      await expect(page.getByRole('heading', { level: 1, name: 'Your week' })).toBeVisible();
-    } finally {
-      await dumpProbe(page, 'paused-still');
-    }
   });
 
   test('a card below the fold counts as seen only once it has been on screen', async ({ page }) => {

@@ -228,7 +228,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ['full-1', 'full-2', 'probe-1', 'probe-2']
+        shard: ['1/2', '2/2', '2/2 ', '2/2  ']
     steps:
       - uses: actions/checkout@v7
       # First, so a miss fails before minutes go on browser installs.
@@ -241,14 +241,7 @@ jobs:
       - uses: ./.github/actions/playwright
         with:
           browsers: webkit
-      - env:
-          PROBE_LOOPS: '0'
-        run: |
-          if [[ "${{ matrix.shard }}" == full-* ]]; then
-            pnpm exec playwright test e2e/points.spec.ts --project=iphone-15-webkit --repeat-each 4 --reporter=list
-          else
-            pnpm exec playwright test e2e/points.spec.ts -g "leaving Today|probe:" --project=iphone-15-webkit --repeat-each 8 --reporter=list
-          fi
+      - run: pnpm exec playwright test --project=iphone-15-webkit --shard=$(echo ${{ matrix.shard }}) --reporter=list
       - name: Tests wrote no files (no snapshot or baseline updates)
         if: always()
         run: git diff --exit-code && test -z "$(git status --porcelain --untracked-files=all)"
