@@ -4,8 +4,8 @@ import { Illustration } from './Illustration';
 import { ILLUSTRATIONS, WIDE_FRAMES, type IllustrationName, type Shape } from './illustrations';
 
 /**
- * A box round a shape that holds it whole: a path's points and control points (a curve stays inside
- * them), an arc's ends widened by its radius.
+ * A box round a shape that holds it whole: a path's points, its curves traced along their length
+ * (64 steps each, finer than a stroke's width), an arc's ends widened by its radius.
  */
 function boundsOf(shape: Shape): { top: number; bottom: number; left: number; right: number } {
   const ys: number[] = [];
@@ -27,6 +27,15 @@ function boundsOf(shape: Shape): { top: number; bottom: number; left: number; ri
     let command = '';
     let i = 0;
     const next = () => Number(tokens[i++]);
+    const trace = (at: (t: number) => number[]) => {
+      for (let step = 1; step < 64; step++) {
+        const [px, py] = at(step / 64);
+        add(px ?? 0, py ?? 0);
+      }
+    };
+    // The second control point of the curve just drawn, for a smooth curve after it.
+    let lastControl: [number, number] | null = null;
+    let control: [number, number] | null = null;
     while (i < tokens.length) {
       const token = tokens[i] ?? '';
       if (/[a-zA-Z]/.test(token)) {
@@ -38,6 +47,8 @@ function boundsOf(shape: Shape): { top: number; bottom: number; left: number; ri
           continue;
         }
       }
+      lastControl = control;
+      control = null;
       const rel = command === command.toLowerCase();
       const ox = rel ? x : 0;
       const oy = rel ? y : 0;
@@ -60,17 +71,48 @@ function boundsOf(shape: Shape): { top: number; bottom: number; left: number; ri
           y = oy + next();
           break;
         case 'c':
-          add(ox + next(), oy + next());
-          add(ox + next(), oy + next());
-          x = ox + next();
-          y = oy + next();
+        case 's': {
+          // A smooth curve's first control point mirrors the last curve's second one.
+          const smooth = command.toLowerCase() === 's';
+          const c1 = smooth
+            ? lastControl
+              ? [2 * x - lastControl[0], 2 * y - lastControl[1]]
+              : [x, y]
+            : [ox + next(), oy + next()];
+          const c2 = [ox + next(), oy + next()];
+          const end = [ox + next(), oy + next()];
+          trace((t) => {
+            const u = 1 - t;
+            return [
+              u * u * u * x +
+                3 * u * u * t * (c1[0] ?? 0) +
+                3 * u * t * t * (c2[0] ?? 0) +
+                t * t * t * (end[0] ?? 0),
+              u * u * u * y +
+                3 * u * u * t * (c1[1] ?? 0) +
+                3 * u * t * t * (c2[1] ?? 0) +
+                t * t * t * (end[1] ?? 0),
+            ];
+          });
+          x = end[0] ?? 0;
+          y = end[1] ?? 0;
+          control = [c2[0] ?? 0, c2[1] ?? 0];
           break;
-        case 's':
-        case 'q':
-          add(ox + next(), oy + next());
-          x = ox + next();
-          y = oy + next();
+        }
+        case 'q': {
+          const c = [ox + next(), oy + next()];
+          const end = [ox + next(), oy + next()];
+          trace((t) => {
+            const u = 1 - t;
+            return [
+              u * u * x + 2 * u * t * (c[0] ?? 0) + t * t * (end[0] ?? 0),
+              u * u * y + 2 * u * t * (c[1] ?? 0) + t * t * (end[1] ?? 0),
+            ];
+          });
+          x = end[0] ?? 0;
+          y = end[1] ?? 0;
           break;
+        }
         case 'a': {
           const r = Math.max(next(), next());
           next();

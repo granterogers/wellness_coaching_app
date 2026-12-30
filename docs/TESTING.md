@@ -238,7 +238,12 @@ not a tag or a skip: both browsers run every test, each checking what that brows
 tests about the microphone itself (blocked, missing, Spanish) make the browser claim an AAC encoder,
 as they never encode; the one without WebCodecs removes it, on both. Playwright's WebKit leaves a
 Blob's bytes out of the request a route sees, so the uploaded file's type and first box (`ftyp`) are
-read in the page, as it is handed to Storage's client.
+read in the page, as it is handed to Storage's client. The fake microphone also carries the switches
+the failure tests throw: a recorder handed something that isn't a microphone's track (it fails to
+start), the browser's encoder throwing part-way, reading a take failing (the trim), the track ending
+as an unplugged microphone's does, and a count of the recorders' encoders (set up with a bit rate,
+unlike Mediabunny's one-off check of the encoder's delay) for the double press; the hour's stop runs
+on Playwright's clock. These record, so on Chromium they stop at `aacHere`.
 
 ## Live e2e (ticks against the real back end)
 

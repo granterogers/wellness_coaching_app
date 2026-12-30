@@ -927,6 +927,16 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       (a fake microphone: the whole flow on WebKit, which encodes AAC; Chromium on Linux shows the
       "can't" line in its place; blocked and missing microphones, Spanish, no WebCodecs). Initial JS
       unchanged (165.8 KB). The guide film's "Tap the three" cue is left to the films.
+      Review round (reviewer and design-critic): the microphone let go when a recorder fails to start
+      and before Try again asks again; one recorder at a time (Record waits while one starts); one
+      main button keeping the focus; the state announced, the running time beside it unspoken (with
+      a still warm point); quiet on its own line, 10 s while recording, 15 s once a voice was heard,
+      never while paused (the meter dimmed); an inline "throw away this take?" before Close or Record
+      again; an unplugged microphone stops and keeps the take; the trim forced to copy; the stop glyph
+      a line drawing; alerts above the buttons, empty lines taking no room; sizes in MB; trim lines
+      naming only the side trimmed. Nine new e2e tests (the hour's stop on Playwright's clock, no
+      room, a failed trim, an encoder failing part-way, Close mid-take, a recorder failing to start,
+      a double press, an unplugged microphone, the confirm), and the room fixture's shape fixed.
 
 ## CI notes
 

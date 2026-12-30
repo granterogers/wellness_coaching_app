@@ -440,8 +440,8 @@
         "opening": "Waiting for the microphone…",
         "ready": "Ready. Speak to check the level, then press Record.",
         "quiet": "No sound is reaching the microphone. Check it’s plugged in, not muted, and chosen in your computer’s sound settings.",
-        "recording": "Recording, {{time}}",
-        "paused": "Paused at {{time}}",
+        "recording": "Recording",
+        "paused": "Paused",
         "finishing": "Finishing the file…",
         "take": "Your take, {{details}}. Listen back, then keep it or record again.",
         "start": "Record",
@@ -483,7 +483,15 @@
           "level": "Speak at your guiding voice and watch the meter: it should move well into the bar but never sit at the end.",
           "pace": "Go slower than feels natural and leave room for the client to breathe. Pauses are part of the practice.",
           "test": "Record a few seconds first and listen back with headphones before the full practice."
-        }
+        },
+        "micLost": "The microphone stopped (unplugged, or taken by another app). What was recorded until then is kept.",
+        "confirmRecording": "Stop and throw away this take? It isn’t saved anywhere.",
+        "confirmTake": "Throw away this take? It isn’t saved anywhere.",
+        "goBack": "Go back",
+        "drop": "Throw it away",
+        "trimmedStart": "Trimmed {{start}} from the start.",
+        "trimmedEnd": "Trimmed {{end}} from the end.",
+        "takeSilent": "Your take, {{details}}."
       }
     },
     "drawing": {

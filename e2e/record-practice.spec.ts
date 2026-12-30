@@ -49,17 +49,27 @@ type Mic = 'tone' | 'denied' | 'missing';
 
 /**
  * Stands a tone in for the microphone: `window.__micLevel(x)` sets its loudness (0 for silence),
- * `window.__micAsked` counts the asks, and `mic` decides what the browser answers.
+ * `window.__micAsked` counts the asks, `window.__micStopped` the tracks stopped, and `mic` decides
+ * what the browser answers. Test hooks: `__micUnplug()` ends the last track as an unplugged
+ * microphone does; `__failStart` hands the recorder something that isn't a microphone's track;
+ * `__failEncode` makes the browser's encoder throw; `__failTrim` makes reading a take fail;
+ * `__encoders` counts the recorders' encoders set up.
  */
 async function fakeMicrophone(page: Page, mic: Mic) {
   await page.addInitScript((answer: Mic) => {
     const w = window as unknown as {
       __micLevel?: (x: number) => void;
+      __micUnplug?: () => void;
       __micAsked: number;
       __micStopped: number;
+      __failStart?: boolean;
+      __failEncode?: boolean;
+      __failTrim?: boolean;
+      __encoders: number;
     };
     w.__micAsked = 0;
     w.__micStopped = 0;
+    w.__encoders = 0;
     const stop = Object.getOwnPropertyDescriptor(MediaStreamTrack.prototype, 'stop')?.value as (
       this: MediaStreamTrack,
     ) => void;
@@ -67,6 +77,49 @@ async function fakeMicrophone(page: Page, mic: Mic) {
       w.__micStopped += 1;
       stop.call(this);
     };
+    const audioTracks = Object.getOwnPropertyDescriptor(MediaStream.prototype, 'getAudioTracks')?.value as (
+      this: MediaStream,
+    ) => MediaStreamTrack[];
+    MediaStream.prototype.getAudioTracks = function (this: MediaStream) {
+      if (w.__failStart) {
+        w.__failStart = false;
+        return [{} as MediaStreamTrack];
+      }
+      return audioTracks.call(this);
+    };
+    for (const name of ['arrayBuffer', 'stream', 'slice'] as const) {
+      const real = Object.getOwnPropertyDescriptor(Blob.prototype, name)?.value as (
+        this: Blob,
+        ...args: unknown[]
+      ) => unknown;
+      Object.defineProperty(Blob.prototype, name, {
+        configurable: true,
+        writable: true,
+        value(this: Blob, ...args: unknown[]) {
+          if (w.__failTrim && name !== 'slice') throw new Error('unreadable');
+          return real.apply(this, args);
+        },
+      });
+    }
+    if (typeof AudioEncoder !== 'undefined') {
+      const encode = Object.getOwnPropertyDescriptor(AudioEncoder.prototype, 'encode')?.value as (
+        this: AudioEncoder,
+        data: AudioData,
+      ) => void;
+      AudioEncoder.prototype.encode = function (this: AudioEncoder, data: AudioData) {
+        if (w.__failEncode) throw new DOMException('Encoder gone', 'EncodingError');
+        encode.call(this, data);
+      };
+      const configure = Object.getOwnPropertyDescriptor(AudioEncoder.prototype, 'configure')?.value as (
+        this: AudioEncoder,
+        config: AudioEncoderConfig,
+      ) => void;
+      AudioEncoder.prototype.configure = function (this: AudioEncoder, config: AudioEncoderConfig) {
+        // A recorder's encoder asks for a bit rate; the one-off check of the encoder's delay doesn't.
+        if (config.bitrate !== undefined) w.__encoders += 1;
+        configure.call(this, config);
+      };
+    }
     const ask = (): Promise<MediaStream> => {
       w.__micAsked += 1;
       if (answer === 'denied') return Promise.reject(new DOMException('No', 'NotAllowedError'));
@@ -81,10 +134,15 @@ async function fakeMicrophone(page: Page, mic: Mic) {
       tone.connect(gain).connect(out);
       tone.start();
       void ctx.resume();
+      const stream = out.stream;
       w.__micLevel = (x) => {
         gain.gain.setValueAtTime(x, ctx.currentTime);
       };
-      return Promise.resolve(out.stream);
+      w.__micUnplug = () => {
+        gain.gain.setValueAtTime(0, ctx.currentTime);
+        audioTracks.call(stream)[0]?.dispatchEvent(new Event('ended'));
+      };
+      return Promise.resolve(stream);
     };
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
@@ -92,6 +150,19 @@ async function fakeMicrophone(page: Page, mic: Mic) {
     });
   }, mic);
 }
+
+/** Reads one of the fake microphone's counters. */
+const counter = (page: Page, name: '__micAsked' | '__micStopped' | '__encoders') =>
+  page.evaluate((n) => (window as unknown as Record<string, number>)[n] ?? 0, name);
+/** Sets one of the fake microphone's switches. */
+const flag = (page: Page, name: '__failStart' | '__failEncode' | '__failTrim') =>
+  page.evaluate((n) => {
+    (window as unknown as Record<string, boolean>)[n] = true;
+  }, name);
+const unplug = (page: Page) =>
+  page.evaluate(() => {
+    (window as unknown as { __micUnplug: () => void }).__micUnplug();
+  });
 
 /**
  * The file in an upload, as the page hands it to Storage's client (which sends a Blob as multipart
@@ -121,7 +192,7 @@ const uploaded = (page: Page) =>
   page.evaluate(() => (window as unknown as { __uploaded?: unknown }).__uploaded ?? null);
 
 /** The editor over routed answers: the practice, the bucket's uploads (recorded with their bytes). */
-async function open(page: Page, lang: 'en' | 'es' = 'en') {
+async function open(page: Page, lang: 'en' | 'es' = 'en', roomLeft = 880_803_840) {
   const state = {
     log: [] as {
       what: string;
@@ -153,8 +224,15 @@ async function open(page: Page, lang: 'en' | 'es' = 'en') {
       },
     });
   });
+  // The room across every bucket: 840 MiB free, or `roomLeft` bytes.
+  const allCap = 891_289_600;
   await page.route(`${BACKEND}/rest/v1/rpc/practice_video_space*`, async (route) => {
-    await json(200, [{ used: 0, cap: 524_288_000, all_used: 10_485_760, all_cap: 891_289_600 }])(route);
+    await json(200, {
+      used_bytes: 0,
+      cap_bytes: 524_288_000,
+      all_used_bytes: allCap - roomLeft,
+      all_cap_bytes: allCap,
+    })(route);
   });
   await page.route(`${BACKEND}/storage/v1/object/practice-audio/**`, async (route) => {
     const req = route.request();
@@ -213,6 +291,21 @@ async function noWebCodecs(page: Page) {
 const CANT =
   'This browser can’t make the kind of file every phone plays. Record in Chrome or Edge on a Mac or Windows computer, or Safari on a Mac. You can still choose a file you recorded elsewhere.';
 
+/** Opens the panel, the microphone and starts a take (WebKit: the browser that encodes AAC here). */
+async function startTake(page: Page) {
+  await recording(page).getByRole('button', { name: 'Record here' }).click();
+  await panel(page).getByRole('button', { name: 'Use the microphone' }).click();
+  await expect(panel(page).getByRole('button', { name: 'Record' })).toBeFocused();
+  await panel(page).getByRole('button', { name: 'Record' }).click();
+  await expect(panel(page).getByRole('status')).toHaveText('Recording');
+}
+
+/** Stops the take under way and waits for it. */
+async function stopTake(page: Page) {
+  await panel(page).getByRole('button', { name: 'Stop' }).click();
+  await expect(panel(page).getByRole('status')).toHaveText(/^Your take, /, { timeout: 15_000 });
+}
+
 test.describe('Record here', () => {
   test('@core records, pauses, listens back, trims the quiet, keeps and uploads an M4A on save', async ({
     page,
@@ -241,7 +334,11 @@ test.describe('Record here', () => {
     // About 1.5 s of quiet, 2 s of tone (with a pause in it), 1.5 s of quiet.
     await level(page, 0);
     await panel(page).getByRole('button', { name: 'Record' }).click();
-    await expect(panel(page).getByRole('status')).toHaveText(/^Recording, \d+:\d\d$/);
+    await expect(panel(page).getByRole('status')).toHaveText('Recording');
+    // The focus moves with the main button; the running time is shown, never spoken.
+    await expect(panel(page).getByRole('button', { name: 'Pause' })).toBeFocused();
+    await expect(panel(page).getByTestId('record-clock')).toHaveText(/^\d+:\d\d$/);
+    await expect(panel(page).getByTestId('record-clock')).toHaveAttribute('aria-hidden', 'true');
     // Save waits for the take.
     await expect(page.getByRole('button', { name: 'Save practice' })).toBeDisabled();
     await expect(panel(page).getByText('Keep the take or close this before saving.')).toBeVisible();
@@ -249,7 +346,8 @@ test.describe('Record here', () => {
     await level(page, 0.3);
     await page.waitForTimeout(1000);
     await panel(page).getByRole('button', { name: 'Pause' }).click();
-    await expect(panel(page).getByRole('status')).toHaveText(/^Paused at \d+:\d\d$/);
+    await expect(panel(page).getByRole('status')).toHaveText('Paused');
+    await expect(panel(page).getByRole('button', { name: 'Carry on' })).toBeFocused();
     await page.waitForTimeout(800);
     await panel(page).getByRole('button', { name: 'Carry on' }).click();
     await page.waitForTimeout(1000);
@@ -258,7 +356,8 @@ test.describe('Record here', () => {
     await panel(page).getByRole('button', { name: 'Stop' }).click();
 
     // About five seconds recorded (the pause left out), plus however long the taps took.
-    const take = /^Your take, 0:(\d\d), \d+\skB\. Listen back, then keep it or record again\.$/;
+    const take =
+      /^Your take, 0:(\d\d), (?:under\s0\.1|\d+\.\d)\sMB\. Listen back, then keep it or record again\.$/;
     const lengthOf = async () =>
       Number(take.exec((await panel(page).getByRole('status').textContent()) ?? '')?.[1]);
     await expect(panel(page).getByRole('status')).toHaveText(take, { timeout: 15_000 });
@@ -308,10 +407,11 @@ test.describe('Record here', () => {
     await recording(page).getByRole('button', { name: 'Record here' }).click();
     await panel(page).getByRole('button', { name: 'Use the microphone' }).click();
     await level(page, 0);
-    // Three seconds of nothing: the panel says so.
-    await expect(panel(page).getByRole('status')).toHaveText(/No sound is reaching the microphone/, {
-      timeout: 6000,
-    });
+    // Three seconds of nothing: the panel says so, on a line of its own under the state.
+    await expect(panel(page).getByText(/No sound is reaching the microphone/)).toBeVisible({ timeout: 6000 });
+    await expect(panel(page).getByRole('status')).toHaveText(
+      'Ready. Speak to check the level, then press Record.',
+    );
     await panel(page).getByRole('button', { name: 'Record' }).click();
     await page.waitForTimeout(1200);
     await panel(page).getByRole('button', { name: 'Stop' }).click();
@@ -320,6 +420,8 @@ test.describe('Record here', () => {
     );
     await expect(panel(page).getByRole('button', { name: 'Keep this take' })).toBeDisabled();
     await expect(panel(page).getByRole('button', { name: 'Listen' })).toHaveCount(0);
+    // Nothing to listen back to, so the take's line doesn't offer it.
+    await expect(panel(page).getByRole('status')).toHaveText(/^Your take, 0:\d\d, under\s0\.1\sMB\.$/);
 
     await panel(page).getByRole('button', { name: 'Record again' }).click();
     await expect(panel(page).getByRole('status')).toHaveText(/^(Ready\.|No sound)/);
@@ -329,6 +431,194 @@ test.describe('Record here', () => {
     await expect(recording(page).getByRole('status')).toHaveText('No recording.');
     await expect(page.getByRole('button', { name: 'Save practice' })).toBeEnabled();
     expect(state.log).toEqual([]);
+  });
+
+  test('Close or Record again with a take at stake asks first; thrown away, the microphone is let go', async ({
+    page,
+    browserName,
+  }) => {
+    test.setTimeout(60_000);
+    await fakeMicrophone(page, 'tone');
+    await open(page);
+    if (!(await aacHere(page, browserName))) return;
+    await startTake(page);
+    // Paused, the quiet isn't news, however long it lasts.
+    await level(page, 0);
+    await panel(page).getByRole('button', { name: 'Pause' }).click();
+    await page.waitForTimeout(4000);
+    await expect(panel(page).getByRole('status')).toHaveText('Paused');
+    await expect(panel(page).getByText(/No sound is reaching the microphone/)).toHaveCount(0);
+    await panel(page).getByRole('button', { name: 'Carry on' }).click();
+    await level(page, 0.3);
+
+    await panel(page).getByRole('button', { name: 'Close' }).click();
+    await expect(
+      panel(page).getByText('Stop and throw away this take? It isn’t saved anywhere.'),
+    ).toBeVisible();
+    await expect(panel(page).getByRole('button', { name: 'Go back' })).toBeFocused();
+    await panel(page).getByRole('button', { name: 'Go back' }).click();
+    // Still recording, the focus back on the main button.
+    await expect(panel(page).getByRole('status')).toHaveText('Recording');
+    await expect(panel(page).getByRole('button', { name: 'Pause' })).toBeFocused();
+    expect(await counter(page, '__micStopped')).toBe(0);
+
+    await stopTake(page);
+    await panel(page).getByRole('button', { name: 'Record again' }).click();
+    await expect(panel(page).getByText('Throw away this take? It isn’t saved anywhere.')).toBeVisible();
+    await panel(page).getByRole('button', { name: 'Go back' }).click();
+    await expect(panel(page).getByRole('status')).toHaveText(/^Your take, /);
+
+    await panel(page).getByRole('button', { name: 'Close' }).click();
+    await panel(page).getByRole('button', { name: 'Throw it away' }).click();
+    await expect(panel(page)).toHaveCount(0);
+    await expect(recording(page).getByRole('status')).toHaveText('No recording.');
+  });
+
+  test('Close in the middle of a take lets go of the microphone', async ({ page, browserName }) => {
+    test.setTimeout(60_000);
+    await fakeMicrophone(page, 'tone');
+    await open(page);
+    if (!(await aacHere(page, browserName))) return;
+    await startTake(page);
+    await page.waitForTimeout(1000);
+    await panel(page).getByRole('button', { name: 'Close' }).click();
+    await panel(page).getByRole('button', { name: 'Throw it away' }).click();
+    await expect(panel(page)).toHaveCount(0);
+    await expect.poll(() => counter(page, '__micStopped')).toBeGreaterThan(0);
+    await expect(page.getByRole('button', { name: 'Save practice' })).toBeEnabled();
+  });
+
+  test('a recorder that fails to start lets go of the microphone, and Try again opens only one', async ({
+    page,
+    browserName,
+  }) => {
+    test.setTimeout(60_000);
+    await fakeMicrophone(page, 'tone');
+    await open(page);
+    if (!(await aacHere(page, browserName))) return;
+    await recording(page).getByRole('button', { name: 'Record here' }).click();
+    await panel(page).getByRole('button', { name: 'Use the microphone' }).click();
+    await expect(panel(page).getByRole('button', { name: 'Record' })).toBeFocused();
+    await flag(page, '__failStart');
+    await panel(page).getByRole('button', { name: 'Record' }).click();
+    await expect(panel(page).getByRole('alert')).toHaveText('The recording stopped unexpectedly. Try again.');
+    await expect(panel(page).getByRole('button', { name: 'Try again' })).toBeFocused();
+    expect(await counter(page, '__micStopped')).toBe(1);
+    await panel(page).getByRole('button', { name: 'Try again' }).click();
+    await expect(panel(page).getByRole('button', { name: 'Record' })).toBeFocused();
+    expect(await counter(page, '__micAsked')).toBe(2);
+    await panel(page).getByRole('button', { name: 'Close' }).click();
+    // Both microphones let go: the first when the recorder failed, the second on Close.
+    await expect.poll(() => counter(page, '__micStopped')).toBe(2);
+  });
+
+  test('a double press of Record starts one recorder', async ({ page, browserName }) => {
+    test.setTimeout(60_000);
+    await fakeMicrophone(page, 'tone');
+    await open(page);
+    if (!(await aacHere(page, browserName))) return;
+    await recording(page).getByRole('button', { name: 'Record here' }).click();
+    await panel(page).getByRole('button', { name: 'Use the microphone' }).click();
+    await expect(panel(page).getByRole('button', { name: 'Record' })).toBeFocused();
+    const before = await counter(page, '__encoders');
+    await panel(page).getByRole('button', { name: 'Record' }).dblclick();
+    await expect(panel(page).getByRole('status')).toHaveText('Recording');
+    await page.waitForTimeout(1500);
+    await expect(panel(page).getByRole('button', { name: 'Stop' })).toHaveCount(1);
+    await stopTake(page);
+    // One encoder (it is set up with the first sound, so counted once the take is made).
+    expect(await counter(page, '__encoders')).toBe(before + 1);
+  });
+
+  test('an encoder that fails part-way says so and lets go of the microphone', async ({
+    page,
+    browserName,
+  }) => {
+    test.setTimeout(60_000);
+    await fakeMicrophone(page, 'tone');
+    await open(page);
+    if (!(await aacHere(page, browserName))) return;
+    await startTake(page);
+    await page.waitForTimeout(800);
+    await flag(page, '__failEncode');
+    await expect(panel(page).getByRole('alert')).toHaveText(
+      'The recording stopped unexpectedly. Try again.',
+      {
+        timeout: 10_000,
+      },
+    );
+    await expect.poll(() => counter(page, '__micStopped')).toBeGreaterThan(0);
+    await expect(page.getByRole('button', { name: 'Save practice' })).toBeEnabled();
+  });
+
+  test('a microphone unplugged mid-take stops it and keeps what was recorded', async ({
+    page,
+    browserName,
+  }) => {
+    test.setTimeout(60_000);
+    await fakeMicrophone(page, 'tone');
+    await open(page);
+    if (!(await aacHere(page, browserName))) return;
+    await startTake(page);
+    await page.waitForTimeout(1500);
+    await unplug(page);
+    await expect(panel(page).getByRole('status')).toHaveText(/^Your take, /, { timeout: 15_000 });
+    await expect(panel(page).getByRole('alert')).toHaveText(
+      'The microphone stopped (unplugged, or taken by another app). What was recorded until then is kept.',
+    );
+    await expect(panel(page).getByRole('button', { name: 'Keep this take' })).toBeEnabled();
+  });
+
+  test('a take that doesn’t fit the room left can’t be kept, and says why', async ({ page, browserName }) => {
+    test.setTimeout(60_000);
+    await fakeMicrophone(page, 'tone');
+    await open(page, 'en', 1000);
+    if (!(await aacHere(page, browserName))) return;
+    await startTake(page);
+    await page.waitForTimeout(1500);
+    await stopTake(page);
+    await expect(panel(page).getByRole('alert')).toHaveText(
+      'There isn’t room for this take in the app’s storage. Remove a demo video or recording you no longer use, then try again.',
+    );
+    await expect(panel(page).getByRole('button', { name: 'Keep this take' })).toBeDisabled();
+  });
+
+  test('a trim that can’t be made keeps the whole take, and says so', async ({ page, browserName }) => {
+    test.setTimeout(60_000);
+    await fakeMicrophone(page, 'tone');
+    await open(page);
+    if (!(await aacHere(page, browserName))) return;
+    await recording(page).getByRole('button', { name: 'Record here' }).click();
+    await panel(page).getByRole('button', { name: 'Use the microphone' }).click();
+    await level(page, 0);
+    await panel(page).getByRole('button', { name: 'Record' }).click();
+    await expect(panel(page).getByRole('status')).toHaveText('Recording');
+    await page.waitForTimeout(1500);
+    await level(page, 0.3);
+    await page.waitForTimeout(1500);
+    await level(page, 0);
+    await page.waitForTimeout(1500);
+    await stopTake(page);
+    await flag(page, '__failTrim');
+    await panel(page).getByRole('checkbox', { name: 'Trim the quiet at the start and end' }).check();
+    await expect(
+      panel(page).getByText('That couldn’t be trimmed. You can keep the whole take.'),
+    ).toBeVisible();
+    await expect(panel(page).getByRole('button', { name: 'Keep this take' })).toBeEnabled();
+  });
+
+  test('a take stops by itself at an hour', async ({ page, browserName }) => {
+    test.setTimeout(60_000);
+    await page.clock.install();
+    await fakeMicrophone(page, 'tone');
+    await open(page);
+    if (!(await aacHere(page, browserName))) return;
+    await startTake(page);
+    await page.clock.fastForward('01:00:01');
+    await expect(panel(page).getByRole('status')).toHaveText(/^Your take, /, { timeout: 15_000 });
+    await expect(panel(page).getByRole('alert')).toHaveText(
+      'Recording stopped at one hour, the longest a take can be.',
+    );
   });
 
   test('a blocked or missing microphone says what to do, and Try again asks again', async ({ page }) => {

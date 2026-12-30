@@ -109,7 +109,7 @@ export function isIllustration(name: string | null | undefined): name is Illustr
 export const WIDE_FRAMES: Partial<Record<IllustrationName, number>> = {
   'lying-rest': 24,
   'belly-breath': 19,
-  'breath-wave': 25,
+  'breath-wave': 27,
   'cat-cow': 35,
   'childs-pose': 41,
   plank: 32,

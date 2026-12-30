@@ -230,6 +230,9 @@ export async function trimTake(take: Take, bounds: Extract<Bounds, { kind: 'soun
       input,
       output,
       trim: { start: bounds.start, end: bounds.end },
+      // Copied, never encoded again: a track that can't be copied is dropped, and with nothing
+      // left the conversion is invalid, so the whole take stays.
+      copy: { mode: 'forced' },
       tags: {},
       showWarnings: false,
     });

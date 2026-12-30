@@ -1420,6 +1420,7 @@
      hears, drawn each frame by scale only (nothing relaid out). */
   .library-record-meter {
     position: relative;
+    max-inline-size: var(--measure);
     block-size: var(--space-2);
     border-radius: var(--radius-pill);
     background: var(--color-bg-alt);
@@ -1433,19 +1434,53 @@
     transform-origin: left center;
     transform: scaleX(var(--level, 0));
   }
+  /* Before the microphone is open, and while paused: the groove rests, dimmed. */
+  .library-record-meter[data-resting] {
+    opacity: var(--disabled-opacity);
+  }
   [dir='rtl'] .library-record-meter-fill {
     transform-origin: right center;
   }
   .library-record-status {
-    min-block-size: var(--leading-body);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
   }
-  /* Stop's square, the size of a glyph's body. */
-  .library-record-stop {
-    display: inline-block;
-    inline-size: var(--space-3);
-    block-size: var(--space-3);
-    border-radius: var(--space-1);
-    background: currentColor;
+  .library-record-status p,
+  .library-record > [aria-live] > p,
+  .library-record > [role='alert'] > p {
+    margin: 0;
+  }
+  /* Recording: a still warm point, a mark beside the words (never text, never a loop). */
+  .library-record-dot {
+    inline-size: var(--space-2);
+    block-size: var(--space-2);
+    border-radius: var(--radius-pill);
+    background: var(--color-warm);
+  }
+  /* The running time, beside the state and never read aloud. */
+  .library-record-clock {
+    color: var(--color-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  /* An empty live region stays on the page (so what lands in it is announced) but out of the
+     panel's rows, so it takes no room and no gap. */
+  .library-record > [aria-live]:empty,
+  .library-record > [role='alert']:empty,
+  .library-record-status:has(> [role='status']:empty) {
+    position: absolute;
+  }
+  /* A quiet button first in a row lines its words up with the heading above. */
+  .library-record .library-actions > .btn-quiet:first-child {
+    margin-inline-start: calc(var(--space-3) * -1);
+  }
+  .library-record-confirm {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .library-record-confirm > p {
+    margin: 0;
   }
   .library-record-trim {
     justify-self: start;
@@ -4174,7 +4209,8 @@
   }
   /* A drawing lying along the ground keeps its size in a band half as tall. */
   .guide-illustration[data-frame='wide'] {
-    block-size: calc(var(--illustration) / 2);
+    inline-size: calc(var(--illustration) * 1.375);
+    block-size: calc(var(--illustration) * 1.375 / 2);
   }
   .guide-timer,
   .guide-recording {

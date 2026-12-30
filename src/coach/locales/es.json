@@ -440,12 +440,12 @@
         "opening": "Esperando al micrófono…",
         "ready": "Listo. Habla para comprobar el nivel y luego pulsa Grabar.",
         "quiet": "No llega sonido al micrófono. Comprueba que está conectado, que no está silenciado y que está elegido en los ajustes de sonido del ordenador.",
-        "recording": "Grabando, {{time}}",
-        "paused": "En pausa en {{time}}",
+        "recording": "Grabando",
+        "paused": "En pausa",
         "finishing": "Terminando el archivo…",
         "take": "Tu toma, {{details}}. Escúchala y luego quédate con ella o vuelve a grabar.",
         "start": "Grabar",
-        "pause": "Pausa",
+        "pause": "Pausar",
         "resume": "Seguir",
         "stop": "Parar",
         "keep": "Quedarme con esta toma",
@@ -483,7 +483,15 @@
           "level": "Habla con tu voz de guía y mira el medidor: debe llegar bien dentro de la barra, pero nunca quedarse al final.",
           "pace": "Ve más despacio de lo que te parece natural y deja espacio para que tu cliente respire. Las pausas son parte de la práctica.",
           "test": "Graba primero unos segundos y escúchalos con auriculares antes de la práctica completa."
-        }
+        },
+        "micLost": "El micrófono se ha detenido (desconectado, o lo está usando otra app). Se conserva lo grabado hasta ese momento.",
+        "confirmRecording": "¿Parar y descartar esta toma? No se guarda en ningún otro sitio.",
+        "confirmTake": "¿Descartar esta toma? No se guarda en ningún otro sitio.",
+        "goBack": "Volver",
+        "drop": "Descartarla",
+        "trimmedStart": "Recortados {{start}} del principio.",
+        "trimmedEnd": "Recortados {{end}} del final.",
+        "takeSilent": "Tu toma, {{details}}."
       }
     },
     "drawing": {
