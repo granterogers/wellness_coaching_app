@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { player } from '@/adapters/player';
 import { holdScreen } from '@/adapters/wakeLock';
@@ -67,9 +67,10 @@ export function WatchHow({
   }, [loading, practiceId, videoPath]);
 
   // There's none now, or none this device can play: the tapped row has gone, so the line saying so
-  // takes the focus it had. (Every state past idle comes from a tap on the row.)
+  // takes the focus it had. (Every state past idle comes from a tap on the row.) In the same commit
+  // that removes the row, so focus never drops to the page between the two, even for a frame.
   const gone = state.kind === 'none' || state.kind === 'cantPlay';
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (gone) status.current?.focus();
   }, [gone]);
 
