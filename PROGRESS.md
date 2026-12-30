@@ -916,7 +916,7 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       size (`note_download`, service role; `app.usage_counts` kind `download` with `bytes`); Usage shows
       "About x of 5 GB" with plain words on what it counts, "getting close" from 80%, and the daily
       summary adds a line from 80%. Supabase's real egress meter needs an org-wide access token: not
-      stored (the coach's call). Migration `20270129000000_download_estimate.sql`, pgTAP `067` (38),
+      stored (the coach's call). Migration `20270129000000_download_estimate.sql`, pgTAP `067` (41),
       fuzz list, Deno (`usage_test`, both signers, `coach_notify_test`, `tests/usage_test.ts`), Vitest
       `limits.test.ts`, e2e `usage.spec.ts`.
 

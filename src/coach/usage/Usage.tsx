@@ -57,12 +57,16 @@ export function Usage() {
     body = (
       <>
         {usage.fetchStatus === 'paused' && <OfflineBadge label={t('coach.usage.offlineTitle')} />}
-        <Figures figures={usage.data} downloads={downloads.data ?? (downloads.isError ? 'unknown' : null)} />
+        <Figures
+          figures={usage.data}
+          // A failed read says so, never an older figure (its place held while it is read again).
+          downloads={downloads.isError ? (downloads.isFetching ? null : 'unknown') : (downloads.data ?? null)}
+        />
         {/* The answer to "Check again" sits beside it, so nothing above moves. */}
         <div className="usage-foot">
           <Button
             variant="quiet"
-            loading={usage.isFetching}
+            loading={usage.isFetching || downloads.isFetching}
             onClick={() => {
               void usage.refetch();
               void downloads.refetch();
@@ -171,7 +175,12 @@ function Figures({
           ? t('coach.usage.downloadsUnknown')
           : downloads === null
             ? null
-            : t('coach.usage.aboutOf', { used: bytes(downloads.bytes), limit: bytes(LIMITS.downloadsBytes) }),
+            : downloads.bytes === 0
+              ? t('coach.usage.downloadsNone')
+              : t('coach.usage.aboutOf', {
+                  used: bytes(downloads.bytes),
+                  limit: bytes(LIMITS.downloadsBytes),
+                }),
       near:
         downloads !== null && downloads !== 'unknown' && isNear(downloads.bytes, LIMITS.downloadsBytes)
           ? 'nearDownloads'

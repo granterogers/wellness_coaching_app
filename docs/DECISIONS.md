@@ -312,7 +312,8 @@ else may cost money without asking first.
   - **The usage panel is project-wide** (2026-12-21, rls-auditor on the usage PR). Any coach at
     AAL2 reads the whole project's figures, so a second coach would see totals move with the first
     coach's clients' uploads, purges, invites and plays. Sizes are rounded up to whole MiB so a
-    single upload rarely shows, but counts are exact. Limit `usage_summary` to an owner coach first.
+    single upload rarely shows, but counts are exact. Limit `usage_summary` to an owner coach first,
+    and `download_summary` with it (2026-12-30: the month's downloads, whole MiB, and files signed).
   - **Withdrawn rows never expire.** They keep reading the live profile, and the "nobody else has
     the person" rule reopens once another coach's row is deleted at retention. Time-limit them, or
     delete them at retention.
@@ -3041,9 +3042,27 @@ What the estimate leaves out, said in its note or here:
 - the plan's billing cycle: the estimate counts the calendar month in UTC.
 
 Clients keep recordings and videos on the device after the first download, so a signed file is close
-to a download. With one coach the monthly figure shows nothing about a client (whole MiB, no
-per-client split, as `usage_summary`, accepted with one coach). Nothing personal is stored, so
-PRIVACY.md is unchanged. pgTAP `067_download_estimate.sql` (38) covers it; the fuzz lists
+to a download.
+
+More caveats, accepted:
+
+- **It can be inflated.** Anyone signed in who may play a file can ask for its link again and again,
+  and each ask counts the whole file. That would only make the figure look worse (a nuisance, not
+  a leak); Supabase's own meter is the one that matters for the plan.
+- **No clients, no email line.** The daily summary goes only when the coach has clients to report
+  on, so with none open the email says nothing about downloads; Usage still shows the figure.
+- **"The first download was counted on…"** is the first day a download was counted, not the day
+  counting began: a deploy in the middle of a month that nobody played anything from for days shows
+  the later day.
+- **GB.** The limit is taken as 5 GiB (5 × 1024³ bytes) and figures are shown in the app's usual
+  units (1 GB = 1024 MB). If Supabase means 5 × 10⁹ bytes, its limit is about 7% lower than shown, so
+  the 80% line comes at about 86% of the real one; the note sends the coach to Supabase's own meter.
+
+With one coach the monthly figure shows nothing about a client (whole MiB, no per-client split, as
+`usage_summary`, accepted with one coach; a second coach at AAL2 reads the same project-wide figure,
+pinned by 067 so that limiting it to an owner is a deliberate change, and listed under "Before a
+second coach account"). Nothing personal is stored, so PRIVACY.md is unchanged. pgTAP
+`067_download_estimate.sql` (41) covers it; the fuzz lists
 `download_summary`. Deno tests cover the counter, the hook in both signers and the email line, and
 `tests/usage_test.ts` covers a real signed recording being counted by its size. `e2e/usage.spec.ts`
 covers the page.

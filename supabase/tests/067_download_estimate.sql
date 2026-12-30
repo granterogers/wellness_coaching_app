@@ -4,13 +4,15 @@
 -- never which file or who. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(38);
+select plan(41);
 
 insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-0000000067c0', 'c@downloads.example.test'),
-  ('00000000-0000-4000-8000-0000000067a1', 'a@downloads.example.test');
+  ('00000000-0000-4000-8000-0000000067a1', 'a@downloads.example.test'),
+  ('00000000-0000-4000-8000-0000000067c2', 'c2@downloads.example.test');
 insert into public.profiles (id, role, full_name, timezone) values
   ('00000000-0000-4000-8000-0000000067c0', 'coach', 'C', 'Europe/London'),
+  ('00000000-0000-4000-8000-0000000067c2', 'coach', 'C Two', 'Europe/London'),
   ('00000000-0000-4000-8000-0000000067a1', 'client', 'Ada Seven', 'Europe/London');
 insert into public.coach_clients (coach_id, client_id, status, started_on) values
   ('00000000-0000-4000-8000-0000000067c0', '00000000-0000-4000-8000-0000000067a1', 'active', current_date - 3);
@@ -131,6 +133,20 @@ select is(
       3 + case when pg_temp.month() < pg_temp.utc() then 2 else 0 end::bigint,
       pg_temp.month() - 1)::text,
   'the coach reads this month''s bytes (in whole MiB, last month left out), the files, and since when');
+-- Project-wide, as accepted with one coach (DECISIONS 2026-12-30, "Before a second coach account"):
+-- another coach at AAL2, with no clients, reads the same figure. Limiting it to an owner coach has to
+-- change this test on purpose.
+reset role;
+select pg_temp.as_('00000000-0000-4000-8000-0000000067c2', 'aal2');
+select is(
+  (select row(downloads_month, files_month, counted_since)::text from public.download_summary()),
+  row(ceil((2 * 9437184 + 307200
+            + case when pg_temp.month() < pg_temp.utc() then 3 * 1048576 else 0 end) / 1048576.0)::bigint * 1048576,
+      3 + case when pg_temp.month() < pg_temp.utc() then 2 else 0 end::bigint,
+      pg_temp.month() - 1)::text,
+  'a second coach at AAL2 reads the same project-wide figure (accepted with one coach)');
+reset role;
+select pg_temp.as_('00000000-0000-4000-8000-0000000067c0', 'aal2');
 select is((select calls_today from public.usage_summary()), 7::bigint,
   'downloads aren''t counted as calls');
 reset role;
@@ -160,6 +176,10 @@ select function_privs_are('public', 'note_download', array['text', 'text'], 'ser
   'the service role can');
 select function_privs_are('public', 'download_summary', array[]::text[], 'anon', array[]::text[],
   'anon cannot read the estimate');
+select function_privs_are('public', 'download_summary', array[]::text[], 'authenticated', array['EXECUTE'],
+  'authenticated may call the estimate (the function itself asks for a coach at AAL2)');
+select function_privs_are('public', 'note_download', array['text', 'text'], 'anon', array[]::text[],
+  'anon cannot count downloads');
 select ok(not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r
                        where has_function_privilege(r, 'app.downloads_this_month()', 'execute')),
   'the month''s figure: no API role');
