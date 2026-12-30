@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { createBrowserRouter, Navigate } from 'react-router';
+import { Navigate, type RouteObject } from 'react-router';
 import { Today } from '@/client/Today';
 import { ClientShell } from '@/client/ClientShell';
 import { MeScreen, SessionsScreen, WeekScreen } from '@/client/tabs';
@@ -28,7 +28,12 @@ const Join = {
   },
 };
 
-export const router = createBrowserRouter([
+/**
+ * The app's routes. The browser's router is made from them in ./router; the build also renders
+ * /join from them ahead of time (./prerender.tsx, DECISIONS 2026-12-29), so they make no router of
+ * their own and touch nothing of the browser's as they load.
+ */
+export const routes: RouteObject[] = [
   {
     // A screen that can't load (or throws) shows a calm error with a reload, never a blank page.
     errorElement: <RouteError />,
@@ -78,4 +83,4 @@ export const router = createBrowserRouter([
       { path: '*', element: <NotFound /> },
     ],
   },
-]);
+];

@@ -52,7 +52,7 @@ describe('the Pages headers', () => {
 
   it('writes a file Pages reads: the page headers on every path, caching per path', () => {
     const rules = parseHeadersFile(headersFile({ supabaseUrl: PROD }));
-    expect([...rules.keys()]).toEqual(['/*', '/assets/*', '/', '/sw.js', '/manifest.webmanifest']);
+    expect([...rules.keys()]).toEqual(['/*', '/assets/*', '/', '/join', '/sw.js', '/manifest.webmanifest']);
     const all = rules.get('/*');
     expect(all?.get('content-security-policy')).toBe(contentSecurityPolicy({ supabaseUrl: PROD }));
     expect(all?.get('permissions-policy')).toMatch(/^microphone=\(self\), camera=\(\)/);
@@ -61,7 +61,7 @@ describe('the Pages headers', () => {
     // Cache-Control on /* would be joined with each path's own value, so only the paths carry it.
     expect(all?.has('cache-control')).toBe(false);
     expect(rules.get('/assets/*')?.get('cache-control')).toBe('public, max-age=31536000, immutable');
-    for (const path of ['/', '/sw.js', '/manifest.webmanifest']) {
+    for (const path of ['/', '/join', '/sw.js', '/manifest.webmanifest']) {
       expect(rules.get(path)?.get('cache-control')).toBe('no-cache');
     }
   });

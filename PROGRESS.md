@@ -893,6 +893,17 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
   - [ ] Follow-ups: captions (WebVTT) if the coach wants them; keep an eye on egress (5 GB a month)
         once videos are in use.
 
+- [x] Sign-in arrives drawn (2026-12-29; DECISIONS 2026-12-29), branch `claude/join-lcp` (PR #182):
+      `/join` is served as `join.html`, the app's first render there drawn at build in English
+      (`scripts/prerender.ts`, `src/app/prerender.tsx`) and adopted in place by React
+      (`src/app/drawn.ts`), shown before any script where the saved-theme script finds it right for
+      the device (English, not iOS, signed out). A submit before the app arrives is held and sent
+      once it does; if the app's code never comes, a line says so with Try again. Lighthouse /join
+      0.86–0.90 → 0.96–1.00 locally, LCP 3.6 s → 0.9 s; initial JS 164.4 → 165.2 KB. Unit
+      `drawn.test.ts`, `theme-boot.test.ts`, `prerender.test.tsx`, `UpdatePrompt.test.tsx`,
+      `scripts/prerender.test.ts`, `scripts/prerender-lang.test.ts`, smoke `/join` (wait, page,
+      caching); e2e `join-drawn.spec.ts`, `headers.spec.ts` (`/join` under the policy).
+
 ## CI notes
 
 - Mark a PR ready **before** pushing to it, not straight after: two runs started in the same second,

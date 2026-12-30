@@ -752,3 +752,19 @@ A practice can carry a demo video (`practices.video_path`, the private `practice
   exact guide and practice objects carry the new `video_path` / `videoPath` (null). Lines added only.
 - `e2e/library.spec.ts`: "@core adds a practice in both languages…" checks the exact row written;
   it now carries `video_path: null`. One line added; nothing removed.
+
+### 2026-12-29 · A reload's check asked mid-navigation (PR #182, sign-in arrives drawn)
+
+- `e2e/route-error.spec.ts`, "a screen whose code cannot load says so calmly and offers a reload":
+  the poll that waits for the reloaded page (no `before` mark) called `page.evaluate`, which throws
+  when it lands while the reload is replacing the page ("Execution context was destroyed"), and
+  `expect.poll` doesn't retry a callback that throws. It failed that way once on CI's WebKit (PR #182,
+  shard 2/2), the reload having happened. The call now counts that moment as "not reloaded yet" and
+  asks again; the test still passes only once a new page answers with no mark, on `/week`. Nothing
+  removed from what it checks.
+
+### 2026-12-29 · `/join` is revalidated on every load (PR #182, sign-in arrives drawn)
+
+- `scripts/headers.test.ts`, "writes a file Pages reads…": the exact list of `_headers` rules now
+  includes `/join` (between `/` and `/sw.js`), and `/join` joins the paths checked for
+  `Cache-Control: no-cache`. Nothing removed from what it checks.

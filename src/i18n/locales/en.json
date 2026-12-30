@@ -86,6 +86,7 @@
     "codeIncomplete": "Enter all 6 digits.",
     "resent": "New code sent.",
     "offline": "We couldn’t connect. Check your connection and try again.",
+    "notLoaded": "Sign-in didn’t finish loading. Check your connection and try again.",
     "anotherIn": "Another in {{s}} s",
     "deleted": "Your account and everything in it have been deleted.",
     "ended": "You were signed out on this device. If you still have an account, sign in again."

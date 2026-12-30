@@ -3,8 +3,10 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import type { Plugin } from 'vite';
+import { resolve } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 import { headersFile, headersHash, themeBoot } from './scripts/headers.ts';
+import { DRAWN_FILE, prerender } from './scripts/prerender.ts';
 
 /** Writes dist/.vite/chunk-modules.json (chunk file → source modules) for the bundle check. */
 function chunkModules(): Plugin {
@@ -60,6 +62,29 @@ function themeBootInline(): Plugin {
   };
 }
 
+/**
+ * Writes dist/join.html, sign-in drawn ahead (scripts/prerender.ts, DECISIONS 2026-12-29), once the
+ * app is written and before the service worker's precache is listed (which leaves it out).
+ */
+function prerenderJoin(): Plugin {
+  let outDir = '';
+  let ssr = false;
+  return {
+    name: 'gr-prerender-join',
+    apply: 'build',
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+      ssr = Boolean(config.build.ssr);
+    },
+    closeBundle: {
+      order: 'pre',
+      async handler() {
+        if (!ssr) await prerender(outDir);
+      },
+    },
+  };
+}
+
 export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   build: {
@@ -82,6 +107,7 @@ export default defineConfig({
     chunkModules(),
     pagesHeaders(),
     themeBootInline(),
+    prerenderJoin(),
     tailwindcss(),
     VitePWA({
       strategies: 'injectManifest',
@@ -92,8 +118,9 @@ export default defineConfig({
       manifest: false,
       injectManifest: {
         globPatterns: ['**/*.{js,css,html,woff2,svg,png,webmanifest}'],
-        // About 200 KB compressed that only the coach's editor loads, when a clip is chosen online.
-        globIgnores: ['**/assets/mediabunny-*.js'],
+        // Pages the service worker controls keep the app shell for /join (scripts/prerender.ts); and
+        // about 200 KB compressed that only the coach's editor loads, when a clip is chosen online.
+        globIgnores: [DRAWN_FILE, '**/assets/mediabunny-*.js'],
       },
       devOptions: { enabled: false },
     }),
