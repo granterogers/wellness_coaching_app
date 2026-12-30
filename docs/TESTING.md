@@ -254,7 +254,8 @@ capped at what is still unread). `supabase/functions/_shared/message_pushes_test
 (no words, the address each opens, the time to live) and `coach_notify_test.ts` the alert's copy;
 `e2e/messages.spec.ts` the client's screen (the dot, read on sight, sent once, offline replay, "Sending…"
 only while online, refusals given back after what is being written, an ended thread's unread never a dot,
-the box and Send above the tab bar at 390×844 and 320×568) and `e2e/client-detail.spec.ts` the coach's section (read on screen, a lost answer sent
+the box and Send above the tab bar at 390×844 and 320×568, and held there as the page changes until
+the client moves the page themselves: a wheel, a scroll with no input, Tab away, Page Up) and `e2e/client-detail.spec.ts` the coach's section (read on screen, a lost answer sent
 once, Reply from a voice note and a reflection, an ended link read-only).
 
 Supplements (DECISIONS 2026-12-23) are rows of the tables above, so the fuzz covers them as it

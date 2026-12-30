@@ -1018,6 +1018,14 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
         bar; "Sending…" online; named replies (kind and day, the client's zone for the coach); the coach
         no longer sees "Seen"; pluralised flag, "Notes waiting" column; dark and light bubble edges;
         three type sizes on the empty screens.
+  - [x] Send kept above the tab bar after a send (2026-12-30, branch `claude/messages-send-scroll`):
+        the screen held the box at the end for one second, and any press (the tap on Send among
+        them) ended the hold, so on a loaded WebKit runner a change after the new row landed left
+        Send under the bar (main's full lane, PR #193). Now the hold lasts until the client moves the
+        page themselves, follows entrances ending, and is set in a layout effect; a scroll the page
+        didn't cause (a screen reader's swipe, find in page) lets go (review of #199). New e2e: the
+        box followed as the page grows and held through a tap; let go after a wheel, a bare scroll,
+        Tab away from the box and Page Up.
   - [ ] Follow-ups: the coach's Messages section has no screenshot in the README yet; a coach-wide
         inbox (all threads) if the coach wants one.
 
