@@ -236,6 +236,8 @@ const UI = {
   retry: <path d="M18.5 12a6.5 6.5 0 1 1-1.9-4.6M17 3.8v3.6h-3.6" />,
   // Pause: two bars.
   pause: <path d="M9 6v12M15 6v12" />,
+  // Stop: a rounded square, drawn as a line like the rest.
+  stop: <rect x="7" y="7" width="10" height="10" rx="2" />,
 } satisfies Record<string, ReactNode>;
 
 export type UiGlyphName = keyof typeof UI;

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { player, stopPlayer, unlockPlayer } from '@/adapters/player';
+import { demoRoom } from '@/shared/demoVideo';
 import { clock } from '@/shared/guide';
 import {
   BREATH_LEAST,
@@ -19,8 +19,10 @@ import { Illustration } from '@/ui/Illustration';
 import { ILLUSTRATIONS } from '@/ui/illustrations';
 import { Segmented } from '@/ui/Segmented';
 import { TextField } from '@/ui/TextField';
-import { recordingUrl, type NewRecording, type NewVideo } from './data';
+import { useVideoSpace, type NewRecording, type NewVideo } from './data';
 import { DemoVideoField } from './DemoVideoField';
+import { Listen } from './Listen';
+import { RecordHere } from './RecordHere';
 
 const DRAWINGS = Object.keys(ILLUSTRATIONS);
 
@@ -43,6 +45,7 @@ export function GuideFields({
   video,
   onVideo,
   onEncoding,
+  onRecorderBusy,
 }: {
   draft: PracticeDraft;
   set: Set;
@@ -57,6 +60,8 @@ export function GuideFields({
   onVideo: (v: NewVideo | null) => void;
   /** A chosen clip is being made smaller: the form waits for it before saving. */
   onEncoding: (encoding: boolean) => void;
+  /** A recording made here is under way, or waiting to be kept: the form waits for it. */
+  onRecorderBusy: (busy: boolean) => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -140,6 +145,7 @@ export function GuideFields({
         }}
         onChoose={onRecording}
         onChecking={onChecking}
+        onRecorderBusy={onRecorderBusy}
       />
       <DemoVideoField
         stored={draft.videoPath}
@@ -327,12 +333,14 @@ function Recording({
   onRemove,
   onKeep,
   onChecking,
+  onRecorderBusy,
 }: {
   stored: string | null;
   recording: NewRecording | null;
   coachId: string | null;
   onChoose: (r: NewRecording | null) => void;
   onChecking: (checking: boolean) => void;
+  onRecorderBusy: (busy: boolean) => void;
   onRemove: () => void;
   /** Drop the new choice and keep the stored recording. */
   onKeep: () => void;
@@ -346,6 +354,16 @@ function Recording({
   const has = recording !== null || stored !== null;
   // The latest file being checked; a slower check of an earlier choice is ignored.
   const checking = useRef<File | null>(null);
+  // Record here (DECISIONS 2026-12-30): the panel, open or not, and the room it may fill.
+  const [recorder, setRecorder] = useState(false);
+  const recordButton = useRef<HTMLButtonElement>(null);
+  const space = useVideoSpace().data;
+  const roomLeft = space ? demoRoom(space.allUsed, space.allCap) : null;
+  const closeRecorder = () => {
+    setRecorder(false);
+    onRecorderBusy(false);
+    requestAnimationFrame(() => recordButton.current?.focus());
+  };
 
   // A file is taken only once it is known to be audio: its first bytes say so, and the browser can
   // read its length. Nothing is uploaded until the save, so a renamed document never leaves the device.
@@ -437,6 +455,21 @@ function Recording({
         >
           {t(has ? 'coach.library.guide.replaceRecording' : 'coach.library.guide.addRecording')}
         </Button>
+        {!recorder && (
+          <Button
+            ref={recordButton}
+            variant="secondary"
+            disabled={!coachId}
+            onClick={() => {
+              stopChecking();
+              setProblem(null);
+              setRecorder(true);
+            }}
+          >
+            <UiGlyph name="mic" />
+            {t('coach.library.guide.record.open')}
+          </Button>
+        )}
         {recording && stored && (
           <Button
             variant="quiet"
@@ -465,6 +498,19 @@ function Recording({
       <p className="field-error" role="alert">
         {problem && t(`coach.library.guide.recordingProblem.${problem}`)}
       </p>
+      {recorder && coachId && (
+        <RecordHere
+          roomLeft={roomLeft}
+          onBusy={onRecorderBusy}
+          onClose={closeRecorder}
+          onKeep={(file, seconds) => {
+            const path = `${coachId}/${crypto.randomUUID()}.m4a`;
+            setTimed({ path, seconds });
+            onChoose({ file, path, contentType: 'audio/mp4' });
+            closeRecorder();
+          }}
+        />
+      )}
     </fieldset>
   );
 }
@@ -502,67 +548,4 @@ function lengthOf(file: File): Promise<number | 'unknown' | null> {
     });
     probe.src = url;
   });
-}
-
-/** Hear the recording here: the new file from the device, or the stored one by a short link. */
-function Listen({ file, stored }: { file: File | null; stored: string | null }) {
-  const { t } = useTranslation();
-  const [state, setState] = useState<'idle' | 'loading' | 'playing' | 'failed'>('idle');
-  const url = useRef<string | null>(null);
-  useEffect(
-    () => () => {
-      stopPlayer();
-      if (url.current?.startsWith('blob:')) URL.revokeObjectURL(url.current);
-    },
-    [],
-  );
-  // A stored file's link lasts ten minutes: after a failure it is signed afresh.
-  const fail = () => {
-    if (!file) url.current = null;
-    setState('failed');
-  };
-  const play = async () => {
-    unlockPlayer();
-    const el = player();
-    if (!el) return;
-    if (!url.current) {
-      setState('loading');
-      url.current = file ? URL.createObjectURL(file) : stored ? await recordingUrl(stored) : null;
-      if (!url.current) {
-        fail();
-        return;
-      }
-    }
-    el.onended = () => {
-      setState('idle');
-    };
-    el.onerror = fail;
-    if (el.src !== url.current) el.src = url.current;
-    await el.play().then(() => {
-      setState('playing');
-    }, fail);
-  };
-  return (
-    <>
-      <Button
-        variant="secondary"
-        className="library-listen"
-        onClick={() => {
-          if (state === 'loading') return;
-          if (state === 'playing') {
-            player()?.pause();
-            setState('idle');
-          } else void play();
-        }}
-      >
-        <UiGlyph name={state === 'playing' ? 'pause' : 'play'} />
-        {t(state === 'playing' ? 'coach.library.guide.stop' : 'coach.library.guide.listen')}
-      </Button>
-      {state === 'failed' && (
-        <span className="field-error" role="alert">
-          {t('coach.library.guide.listenFailed')}
-        </span>
-      )}
-    </>
-  );
 }

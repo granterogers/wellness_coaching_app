@@ -182,6 +182,7 @@
   --pacer-rest: 0.56; /* the disc between breaths, as a share of the ring */
   --seek-track: 4px; /* the recording's track */
   --seek-thumb: 20px; /* and the point that moves along it */
+  --sheet-overdrag: 64px; /* the sheet’s colour below it: Vaul damps a drag up past the top to under 40 */
   --listen-min: 152px; /* Listen / Pause / Carry on keep one width, in either language */
   --sheet-handle-w: 36px;
   --sheet-handle-h: 4px;

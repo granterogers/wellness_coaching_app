@@ -795,6 +795,16 @@ A practice can carry a demo video (`practices.video_path`, the private `practice
   test taps a tab (DECISIONS 2026-12-30). It asserts only that the tap happened. No test's timeout,
   retry or assertion changes.
 
+### 2026-12-30 · The recording's failure line on one line (PR claude/record-practice)
+
+- `src/client/today/Guide.test.tsx`, "says why when it can’t, and tries again from the same button" and
+  "a file that won’t play says so, lets go of the screen and of the kept copy":
+  the expected status changes from "The recording didn’t load. Try again in a moment." to "The
+  recording didn’t load." The copy changed (design check of PR #151): at 390 px the longer line
+  wrapped to two and the practice's sheet grew 26 px as it failed, and the button beside it already
+  says Try again. Both checks now match the whole line (`/^…$/`), where before they matched a part
+  of it, so they are stricter, not looser. Same element, same moment.
+
 ### 2026-12-30 · The client guide film at /guide (PR claude/guide-video-invite)
 
 - `scripts/headers.test.ts`, "writes a file Pages reads…": the exact list of `_headers` rules now
