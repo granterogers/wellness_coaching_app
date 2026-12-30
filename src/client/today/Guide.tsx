@@ -182,11 +182,11 @@ export function BreathPacer({
             ? t(`guide.breath.${phase}`)
             : parts.join(' · ')}
       </p>
-      {(watch.run === 'running' || watch.run === 'paused') && (
-        <p className="guide-sub">
-          {t('guide.breathCount', { count: Math.min(moment.breaths + 1, total), total })}
-        </p>
-      )}
+      {/* Always there (empty before Start and after the end), so Start doesn't move the buttons. */}
+      <p className="guide-sub">
+        {(watch.run === 'running' || watch.run === 'paused') &&
+          t('guide.breathCount', { count: Math.min(moment.breaths + 1, total), total })}
+      </p>
       <Controls {...watch} label={t('today.startNamed', { title })} />
     </section>
   );
@@ -350,7 +350,11 @@ export function RecordingPlayer({
         : t('guide.listen');
   // Everything is there from the first frame, so nothing moves under a finger as the file arrives.
   const total = length || (minutes ?? 0) * 60;
-  const played = total > 0 ? Math.min(100, (at / total) * 100) : 0;
+  // The track, the point and the time all go by the whole second the range holds, so the fill
+  // ends under the point's centre (inset by half the point at either end, as the browser draws it)
+  // and the time beside it agrees.
+  const atSecond = Math.round(at);
+  const played = total > 0 ? Math.min(1, atSecond / Math.max(1, Math.round(total))) : 0;
   return (
     <section
       className="guide-recording"
@@ -379,7 +383,7 @@ export function RecordingPlayer({
           setState({ kind: 'loading' });
         }}
       >
-        <UiGlyph name={playing ? 'pause' : 'play'} />
+        <UiGlyph name={retry ? 'retry' : playing ? 'pause' : 'play'} />
         <span>{label}</span>
       </Button>
       <div className="guide-track">
@@ -389,11 +393,11 @@ export function RecordingPlayer({
           min={0}
           max={Math.max(1, Math.round(total))}
           step={1}
-          value={Math.round(at)}
+          value={atSecond}
           disabled={!url}
           aria-label={t('guide.position')}
-          aria-valuetext={t('guide.playedOf', { at: clock(at), total: clock(total) })}
-          style={{ ['--played' as string]: `${String(played)}%` }}
+          aria-valuetext={t('guide.playedOf', { at: clock(atSecond), total: clock(total) })}
+          style={{ ['--played' as string]: String(played) }}
           data-vaul-no-drag=""
           onChange={(e) => {
             const el = player();
@@ -402,7 +406,7 @@ export function RecordingPlayer({
           }}
         />
         <p className="guide-time" aria-hidden="true">
-          <span>{clock(at)}</span>
+          <span>{clock(atSecond)}</span>
           <span>{clock(total)}</span>
         </p>
       </div>
@@ -465,7 +469,7 @@ export function GuideTop({
     <>
       {/* A breath pacer is the picture itself: a drawing above it would push the ways to log the
           practice out of view. */}
-      {!pacer && <Illustration name={guide.illustration} className="guide-illustration" />}
+      {!pacer && <Illustration name={guide.illustration} className="guide-illustration" fit />}
       {guide.audio_path && (
         <RecordingPlayer
           practiceId={practiceId}

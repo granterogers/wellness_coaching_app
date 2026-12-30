@@ -94,7 +94,10 @@ src/
   days after they were sent, and left out of the backups. voice-note-url signs either through
   `note_file_to_play` (bucket and file); delete-account and retention empty both folders. Private
   `practice-audio` bucket (DECISIONS 2026-12-26), `{coach_id}/{uuid}.{ext}`, 50 MiB a file: the coach
-  (AAL2) uploads, reads and removes their own; nobody rewrites a file. A client reads no file directly:
+  (AAL2) uploads, reads and removes their own; nobody rewrites a file. A recording is a file the coach
+  chose, or one recorded in the practice editor (DECISIONS 2026-12-30: the microphone made AAC in an
+  M4A on the coach's computer by Mediabunny over WebCodecs, in the coach's lazy chunk; uploaded on
+  save exactly as a chosen M4A). A client reads no file directly:
   `practice-audio-url` asks `practice_audio_to_play` with their JWT (a practice they may read) and
   signs the file for ≤10 min with the service key, as `voice-note-url` does. Private `profile-photos`
   bucket (DECISIONS 2026-12-29), `{user_id}/{uuid}.jpg`, 512 KiB, JPEG only (made on the device: a

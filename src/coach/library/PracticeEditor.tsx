@@ -161,6 +161,10 @@ function PracticeForm({
   // new ones a lost answer may have named.
   const [video, setVideo] = useState<NewVideo | null>(null);
   const [encoding, setEncoding] = useState(false);
+  // A recording made in the browser (DECISIONS 2026-12-30), under way or waiting to be kept: Save
+  // waits for it as for a clip being made smaller.
+  const [recorderBusy, setRecorderBusy] = useState(false);
+  const waiting = encoding || recorderBusy;
   const [openedVideo] = useState(() => practice?.videoPath ?? null);
   const [maybeVideos, setMaybeVideos] = useState<string[]>([]);
   const typeId = useId();
@@ -175,7 +179,7 @@ function PracticeForm({
   const fixed = (d: PracticeDraft): PracticeDraft =>
     locked && practice ? { ...d, type: practice.type, duration: String(practice.durationMin) } : d;
   const draft = fixed(typed);
-  const changed = !sameDraft(draft, fixed(base)) || recording !== null || video !== null || encoding;
+  const changed = !sameDraft(draft, fixed(base)) || recording !== null || video !== null || waiting;
   const errors = tried ? checkDraft(draft) : {};
 
   useEffect(() => {
@@ -231,7 +235,7 @@ function PracticeForm({
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          if (checking || encoding) return;
+          if (checking || waiting) return;
           setTried(true);
           const row = rowOf(draft);
           if (row === null) {
@@ -459,6 +463,7 @@ function PracticeForm({
             save.reset();
           }}
           onEncoding={setEncoding}
+          onRecorderBusy={setRecorderBusy}
         />
         <label className="me-switch library-wide">
           <input
@@ -471,7 +476,7 @@ function PracticeForm({
           <span>{t('coach.library.isTemplate')}</span>
         </label>
         <div className="library-actions library-wide">
-          {encoding && !save.isPending && !checking ? (
+          {waiting && !save.isPending && !checking ? (
             // A clip is being made smaller: Save waits for it, its label still there, a spinner beside.
             <Button type="submit" disabled className="library-save-waiting">
               <span className="btn-spinner" aria-hidden="true" />

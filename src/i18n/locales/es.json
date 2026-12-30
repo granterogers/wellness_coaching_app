@@ -581,7 +581,7 @@
     "listen": "Escuchar",
     "loading": "Preparando la grabación…",
     "offline": "La grabación necesita conexión para cargarse.",
-    "failed": "La grabación no se ha cargado. Prueba de nuevo en un momento.",
+    "failed": "La grabación no se ha cargado.",
     "tryAgain": "Reintentar",
     "pacer": "Guía de respiración",
     "timer": "Temporizador",

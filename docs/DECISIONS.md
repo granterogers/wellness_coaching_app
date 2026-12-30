@@ -3064,6 +3064,81 @@ to it needs the coach's `integrity-change` label, and test-integrity doesn't cou
 leans on the copy "Main", "Week" and "Your week": if that copy changes, the setup fails and every
 WebKit test shows as not run (the job goes red, nothing is hidden), and fixing it needs the label.
 
+## 2026-12-30: Record a practice in the browser, and the player's last minors
+
+The coach asked to record a practice's audio in the practice editor rather than in another app
+(2026-12-30). **Record here** sits beside **Choose a recording**.
+
+**The file.** A practice's recording must play on every client's phone, iPhones included, so it is
+AAC in an M4A, made on the coach's computer as the coach records: the microphone's track goes to
+Mediabunny's `MediaStreamAudioTrackSource` (already in the app for demo videos, loaded only by the
+coach area, in its own chunk outside the precache), mono at 48 kHz, 64 kbps (96 where the browser's
+encoder takes nothing lower, as Windows' does), into an M4A held in memory. MediaRecorder was not used:
+Chrome records only WebM/Opus with it, which older iPhones don't play, and re-encoding afterwards would
+hold the whole recording twice. An hour is about 29 MB at 64 kbps (43 at 96), under the bucket's
+50 MiB; a take stops by itself at an hour. A take passing 50 MiB, or the room left across every
+bucket (`practice_audio_capped`, 850 MiB), can't be kept, and the panel says so before the upload.
+
+**Which browsers.** AAC encoding is the browser's own (WebCodecs' AudioEncoder). Chrome and Edge on a
+Mac or Windows and Safari 26 on a Mac have it; Chrome on Linux and Firefox don't. The panel checks
+(`canEncodeAudio`) before it asks for the microphone, and where it can't, says plainly which browsers
+can and that a file recorded elsewhere can still be chosen. Checked 2026-12-30 with Playwright's
+browsers: WebKit 26.6 encodes AAC at 64 and 96 kbps; Chromium 158 on Linux has an AudioEncoder but no
+AAC. Not checked on a real Mac or Windows computer in CI.
+
+**The microphone.** Asked for only when the coach presses **Use the microphone**, after a line on why
+and that the sound stays on the computer until the take is kept and the practice saved. Echo
+cancelling, noise suppression and automatic gain are off (they colour a voice recorded in a quiet
+room). A meter shows the level about 20 times a second (by `transform` only), dimmed and still while
+paused. Nothing reaching it is said on a line of its own under the state: after three seconds while
+getting ready, ten while recording (a guided practice is mostly silence) and fifteen once a voice has
+been heard; never while paused. Blocked, missing or busy microphones each get a plain line and Try
+again. The microphone is let go (its light goes out) once a take is stopped, a recorder fails to
+start or part-way, the panel closes or the coach leaves; Try again lets go of whatever was open
+before it asks again. A microphone unplugged (or taken by the system) mid-take stops the take and
+keeps what was recorded, with a line saying so.
+
+**Takes.** Record, Pause / Carry on, Stop; then Listen (the same player as a chosen file), Keep this
+take, Record again or Close. One main button holds its place and the focus through every step (Use
+the microphone, Record, Pause, Carry on, Keep), and Record waits while a recorder starts, so a double
+press starts one. The state ("Recording", "Paused") is announced as it changes; the running time sits
+beside it, with a still warm point while recording, and is never read aloud. Close or Record again
+with a take under way or waiting asks first, inline ("Stop and throw away this take? It isn’t saved
+anywhere." with Go back, focused, and Throw it away); a silent take is nothing to lose and isn't
+asked about. Sizes are in MB, as the field shows the kept take. While a take is under way or waiting, Save waits, as it does for a
+clip being made smaller. A kept take is the practice's new recording exactly as a chosen M4A is
+(`{coach}/{uuid}.m4a`, `audio/mp4`, its length set), uploaded when the practice is saved, so the
+bucket's rules, the cap, the purge of files no practice names and the client's player are unchanged.
+Nothing new is stored, so PRIVACY.md is unchanged.
+
+**Trim.** Optional, a checkbox after Stop. Levels are measured on the samples as they are encoded
+(RMS per 50 ms); sound is 12 dB over the room's hum (its 10th percentile), between −55 and −30 dB,
+lasting at least 0.2 s (so a key's click doesn't count); half a second is kept before the first sound
+and a second after the last, and less than 0.3 s of quiet at an end isn't cut. The cut copies the AAC
+packets between the bounds (Mediabunny's `Conversion` with `copy: { mode: 'forced' }`, so it can
+never encode again: a track that can't be copied makes the conversion fail and the whole take
+stays). The line after it names only the side trimmed, in whole words ("Trimmed 0.6 seconds from the
+start."). A silent take can't be
+kept. `src/coach/library/silence.ts` is pure and unit-tested, with a property test.
+
+**Tips.** A short panel under the recorder: a quiet, soft room; the microphone 15–30 cm away and a
+little to one side; the meter well into the bar, never at its end; slower than feels natural, with
+pauses; a few seconds' test with headphones first.
+
+**The player's minors** (design check of PR #151): the recording's failure line is one line ("The
+recording didn’t load." / "La grabación no se ha cargado."; Try again is on the button), so the sheet
+doesn't grow as it fails; the track's fill and the time beside it go by the whole second the range
+holds, the fill ending under the point's centre (inset by half the point at either end); Listen's
+glyph waits in the muted colour while the file arrives; the status line sits closer under the time;
+Try again shows the retry glyph; the breathing guide's count line is always there, so Start doesn't
+move the buttons; a sheet dragged up past its top shows its own colour beneath it, not a gap (a hard
+shadow 64 below it, outside its scroller, in place of Vaul's `::after`); and the drawings lying along
+the ground (lying rest, belly breathing, breath wave, cat–cow, child's pose, plank, glute bridge) are
+framed in a 96 × 48 band in the sheet, 1.375 times the square's width (still 2:1), without an empty
+square round them (their frames tested against the curves traced, not their control points). None of
+these is on `/today` or `/styleguide` as the visual baselines draw them. The guide film's "Tap the
+three" cue is the film's, not the app's, and is left to the films.
+
 ## 2026-12-30 · The client guide film at /guide, served from the app's own Pages site
 
 The coach approved that every new client can watch the client guide film (how the app works) from

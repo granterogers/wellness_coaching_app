@@ -911,6 +911,33 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       `pnpm build:e2e && pnpm screenshots` (`scripts/screenshots/capture.ts`: the films' demo data,
       plus stand-in photos and a demo video made with ffmpeg). Re-make them after a release.
 
+- [x] Record a practice in the browser, and the player's last minors (coach's request 2026-12-30;
+      DECISIONS 2026-12-30), branch `claude/record-practice`: **Record here** beside Choose a
+      recording in the practice editor: why the microphone is asked for, a level meter, Record,
+      Pause / Carry on, Stop, Listen, Record again, Keep this take, an optional trim of the quiet at
+      either end (AAC packets copied, no second encoding), "no sound reaching the microphone", plain
+      lines for a blocked, missing or busy microphone, and tips for a clear recording. AAC in an M4A
+      made as it records (Mediabunny over WebCodecs, coach chunk only); where a browser can't make AAC
+      (Chrome on Linux, Firefox) it says which can before asking for anything. Size and room checked
+      before the upload; an hour at most. Player: one-line failure copy, the track's fill under the
+      point's centre and the time by the same second, Listen's glyph muted while loading, a closer
+      status line, the retry glyph, the breathing count line reserved, a sheet's colour under an
+      upward over-drag, and wide drawings framed 2:1 in the sheet. Unit `silence.test.ts` (with a
+      property test), `recordAudio.test.ts`, `illustrations.test.tsx`; e2e `record-practice.spec.ts`
+      (a fake microphone: the whole flow on WebKit, which encodes AAC; Chromium on Linux shows the
+      "can't" line in its place; blocked and missing microphones, Spanish, no WebCodecs). Initial JS
+      unchanged (165.8 KB). The guide film's "Tap the three" cue is left to the films.
+      Review round (reviewer and design-critic): the microphone let go when a recorder fails to start
+      and before Try again asks again; one recorder at a time (Record waits while one starts); one
+      main button keeping the focus; the state announced, the running time beside it unspoken (with
+      a still warm point); quiet on its own line, 10 s while recording, 15 s once a voice was heard,
+      never while paused (the meter dimmed); an inline "throw away this take?" before Close or Record
+      again; an unplugged microphone stops and keeps the take; the trim forced to copy; the stop glyph
+      a line drawing; alerts above the buttons, empty lines taking no room; sizes in MB; trim lines
+      naming only the side trimmed. Nine new e2e tests (the hour's stop on Playwright's clock, no
+      room, a failed trim, an encoder failing part-way, Close mid-take, a recorder failing to start,
+      a double press, an unplugged microphone, the confirm), and the room fixture's shape fixed.
+
 - [x] Client guide film at `/guide` (2026-12-30; DECISIONS 2026-12-30), branch
       `claude/guide-video-invite`: the client film re-encoded to 720 × 1280, 9.0 MB, in
       `public/films/` (with poster and captions), served by Pages at no cost and never precached.

@@ -272,6 +272,25 @@ which 35 fail the test. The other four are the two guarded inserts above, a prac
 that the programme policies still contain, and a sessions update policy whose `USING` drops the
 open-link test, which its `WITH CHECK` still holds.
 
+## Recording in the browser (DECISIONS 2026-12-30)
+
+`e2e/record-practice.spec.ts` gives the page a fake microphone (an oscillator through a
+`MediaStreamAudioDestinationNode`, in place of `getUserMedia`, its loudness set by the test) and
+records with it. Making AAC is the browser's own: Playwright's WebKit can, its Chromium on Linux
+can't (as Chrome on Linux can't; checked 2026-12-30). So the two tests that record first pin that
+fact (`aacHere`: WebKit yes, Chromium no) and, on Chromium, check the panel's "this browser can't"
+line in place of the recording; on WebKit they record, pause, listen, trim, keep and upload. This is
+not a tag or a skip: both browsers run every test, each checking what that browser really does. The
+tests about the microphone itself (blocked, missing, Spanish) make the browser claim an AAC encoder,
+as they never encode; the one without WebCodecs removes it, on both. Playwright's WebKit leaves a
+Blob's bytes out of the request a route sees, so the uploaded file's type and first box (`ftyp`) are
+read in the page, as it is handed to Storage's client. The fake microphone also carries the switches
+the failure tests throw: a recorder handed something that isn't a microphone's track (it fails to
+start), the browser's encoder throwing part-way, reading a take failing (the trim), the track ending
+as an unplugged microphone's does, and a count of the recorders' encoders (set up with a bit rate,
+unlike Mediabunny's one-off check of the encoder's delay) for the double press; the hour's stop runs
+on Playwright's clock. These record, so on Chromium they stop at `aacHere`.
+
 ## Live e2e (ticks against the real back end)
 
 Most e2e tests route the Supabase calls they expect. `e2e/live/` instead runs the built app against
