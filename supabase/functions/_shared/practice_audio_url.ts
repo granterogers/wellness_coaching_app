@@ -8,6 +8,7 @@
 // within that time and plays it from the device. The answer is the signed path, relative to the
 // project's URL. Kept free of Deno APIs so it can be tested with fakes.
 import { corsHeaders, corsOrigin, json } from './invite.ts';
+import { noteSigned } from './usage.ts';
 
 /** The longest a signed URL lives. */
 export const MAX_EXPIRY_S = 600;
@@ -39,6 +40,11 @@ export interface HearDeps {
    * Throws on failure.
    */
   sign(path: string, expiresIn: number, bucket: string): Promise<string>;
+  /**
+   * A file was just signed for download: counted into the month's download estimate
+   * (DECISIONS 2026-12-30). Called after a successful sign only; never waited on, never fails the answer.
+   */
+  onSigned?(bucket: string, path: string): void;
   allowedOrigins: string[];
 }
 
@@ -68,5 +74,6 @@ export async function handlePracticeAudioUrl(req: Request, deps: HearDeps): Prom
 
   const signed = await deps.sign(path, MAX_EXPIRY_S, bucket);
   if (!signed.startsWith(`/object/sign/${bucket}/`)) throw new Error('unexpected signed path');
+  noteSigned(deps.onSigned, bucket, path);
   return json(200, { path: `/storage/v1${signed}`, expires_in: MAX_EXPIRY_S }, origin);
 }

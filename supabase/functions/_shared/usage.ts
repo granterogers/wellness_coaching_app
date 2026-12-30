@@ -90,3 +90,72 @@ export function countingSent<E>(
     return sent;
   };
 }
+
+// ---------------------------------------------------------------------------------------------
+// Downloads (DECISIONS 2026-12-30): the free plan includes 5 GB of egress a month, and the app can't
+// read Supabase's own meter, so each file a function signs for download is counted by its size.
+// note_download looks the size up in Storage and keeps only the day, the bucket and the bytes.
+// ---------------------------------------------------------------------------------------------
+
+export type CountDownload = (bucket: string, path: string) => Promise<void>;
+
+/** Counts a signed file through note_download (service role); logs a status only, never the path. */
+export function makeDownloadCounter(
+  env: Env,
+  fetchImpl: typeof fetch = fetch,
+  log: (m: string) => void = (m) => console.error(m),
+  timeoutMs = TIMEOUT_MS,
+): CountDownload {
+  const url = (env.get('SUPABASE_URL') ?? '').replace(/\/+$/, '');
+  const key = env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+  return async (bucket, path) => {
+    if (!url || !key) {
+      log('downloads: not configured');
+      return;
+    }
+    try {
+      const res = await fetchImpl(`${url}/rest/v1/rpc/note_download`, {
+        method: 'POST',
+        headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ bucket, path }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      await res.body?.cancel();
+      if (!res.ok) log(`downloads: ${res.status}`);
+    } catch {
+      log('downloads: unreachable');
+    }
+  };
+}
+
+/**
+ * The handlers' `onSigned`: the count runs after the answer where the runtime allows it
+ * (EdgeRuntime.waitUntil), and otherwise on its own; it never throws into the handler.
+ */
+export function downloadCounted(
+  count: CountDownload,
+  background: Background = runtimeBackground(),
+): (bucket: string, path: string) => void {
+  return (bucket, path) => {
+    let work: Promise<void>;
+    try {
+      work = count(bucket, path).catch(() => {});
+    } catch {
+      return;
+    }
+    if (background) background(work);
+  };
+}
+
+/** Calls a handler's `onSigned`, if it has one, so that nothing it does can fail the answer. */
+export function noteSigned<B extends string>(
+  onSigned: ((bucket: B, path: string) => void) | undefined,
+  bucket: B,
+  path: string,
+): void {
+  try {
+    onSigned?.(bucket, path);
+  } catch {
+    // A count is never worth a failed answer.
+  }
+}

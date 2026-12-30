@@ -9,6 +9,8 @@ import {
   type CoachDeps,
   codeEmail,
   digestEmail,
+  DOWNLOADS_LIMIT_BYTES,
+  downloadsLine,
   handleCoachNotify,
   type HandlerOptions,
   HARD_LIMIT_MS,
@@ -508,3 +510,46 @@ Deno.test('timeout rejects a slow send', async () => {
   assert(failed);
   assertEquals(await timeout(Promise.resolve(3), 50), 3);
 });
+
+Deno.test(
+  'the summary says so once downloads pass about 80% of the free plan’s 5 GB, in either language',
+  () => {
+    const GB = 1024 ** 3;
+    const below = digestEmail(
+      claimed({ payload: { clients: [client()], events: [], downloads_month: 3.9 * GB } }),
+      NOW,
+      APP,
+    );
+    assert(below);
+    assertFalse(below.text.includes('Downloads'));
+    assertFalse(below.text.includes('/coach/usage'));
+    const near = digestEmail(
+      claimed({ payload: { clients: [client()], events: [], downloads_month: 4.2 * GB } }),
+      NOW,
+      APP,
+    );
+    assert(near);
+    assertStringIncludes(
+      near.text,
+      'Downloads this month are about 4.2 GB of the 5 GB the free plan includes. Usage in your coach area has the details.',
+    );
+    assertStringIncludes(near.text, 'See usage: https://app.example.test/coach/usage');
+    assertStringIncludes(near.html, 'href="https://app.example.test/coach/usage"');
+    const es = digestEmail(
+      claimed({ locale: 'es', payload: { clients: [client()], events: [], downloads_month: 6 * GB } }),
+      NOW,
+      APP,
+    );
+    assert(es);
+    assertStringIncludes(
+      es.text,
+      'Las descargas de este mes van por unos 6 GB de los 5 GB que incluye el plan gratuito.',
+    );
+    // An email from before the estimate, or a figure that isn't one, says nothing.
+    assertFalse(digestEmail(claimed(), NOW, APP)?.text.includes('Downloads'));
+    assertEquals(downloadsLine('5000000000', 'en'), null);
+    assertEquals(downloadsLine(Number.NaN, 'en'), null);
+    assertEquals(downloadsLine(DOWNLOADS_LIMIT_BYTES * 0.8 - 1, 'en'), null);
+    assert(downloadsLine(DOWNLOADS_LIMIT_BYTES * 0.8, 'en'));
+  },
+);

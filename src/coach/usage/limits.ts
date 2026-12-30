@@ -13,6 +13,11 @@ export const LIMITS = {
   emailsMonth: 3000,
   /** Supabase Free: Edge Function calls a month. */
   callsMonth: 500_000,
+  /**
+   * Supabase Free: egress (downloads) a month, uncached (DECISIONS 2026-12-30). The coach's daily
+   * summary uses the same figure (supabase/functions/_shared/coach_notify.ts, DOWNLOADS_LIMIT_BYTES).
+   */
+  downloadsBytes: 5 * 1024 * MB,
 } as const;
 
 /** From this share of a limit on, the panel says it is getting close. */

@@ -7,6 +7,7 @@
 // the project's URL, so the app joins it to the URL it already uses. Kept free of Deno APIs so it
 // can be tested with fakes.
 import { corsHeaders, corsOrigin, json } from './invite.ts';
+import { noteSigned } from './usage.ts';
 
 /** The longest a signed URL lives (brief §15). */
 export const MAX_EXPIRY_S = 600;
@@ -29,6 +30,11 @@ export interface PlayDeps {
   pathFor(noteId: number): Promise<NoteFile | string | null | 'refused' | 'unauthorised'>;
   /** Signs the file for this many seconds: the signed path, `/object/sign/…?token=…`. Throws on failure. */
   sign(path: string, expiresIn: number, bucket: NoteBucket): Promise<string>;
+  /**
+   * A file was just signed for download: counted into the month's download estimate
+   * (DECISIONS 2026-12-30). Called after a successful sign only; never waited on, never fails the answer.
+   */
+  onSigned?(bucket: NoteBucket, path: string): void;
   allowedOrigins: string[];
 }
 
@@ -66,5 +72,6 @@ export async function handleVoiceNoteUrl(req: Request, deps: PlayDeps): Promise<
 
   const signed = await deps.sign(path, MAX_EXPIRY_S, bucket);
   if (!signed.startsWith(`/object/sign/${bucket}/`)) throw new Error('unexpected signed path');
+  noteSigned(deps.onSigned, bucket, path);
   return json(200, { path: `/storage/v1${signed}`, expires_in: MAX_EXPIRY_S }, origin);
 }

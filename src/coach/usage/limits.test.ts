@@ -37,3 +37,11 @@ describe('usage limits', () => {
     expect(formatCount(500_000, 'es')).toBe('500.000');
   });
 });
+
+describe('the download estimate’s limit', () => {
+  it('is the free plan’s 5 GB, written as such, and close from 4 GB', () => {
+    expect(formatBytes(LIMITS.downloadsBytes, 'en-GB')).toBe('5 GB');
+    expect(isNear(4 * 1024 * 1024 * 1024 - 1, LIMITS.downloadsBytes)).toBe(false);
+    expect(isNear(4 * 1024 * 1024 * 1024, LIMITS.downloadsBytes)).toBe(true);
+  });
+});

@@ -188,3 +188,44 @@ Deno.test('signs nothing but a demo video when a video is asked for, whatever co
   const { deps } = videoFakes(VIDEO, `/object/sign/practice-audio/${VIDEO}?token=abc`);
   await assertRejects(() => handlePracticeAudioUrl(post({ practice_id: ID, kind: 'video' }), deps));
 });
+
+Deno.test(
+  'each file signed is counted for the download estimate, in its bucket; refusals and failures are not',
+  async () => {
+    const counted: [string, string][] = [];
+    const onSigned = (bucket: string, path: string) => {
+      counted.push([bucket, path]);
+    };
+    const audio = fakes();
+    await handlePracticeAudioUrl(post({ practice_id: ID }), { ...audio.deps, onSigned });
+    const VIDEO = '00000000-0000-4000-8000-0000000000c1/00000000-0000-4000-8000-000000000072.mp4';
+    const video = fakes(VIDEO, `/object/sign/practice-video/${VIDEO}?token=abc`);
+    await handlePracticeAudioUrl(post({ practice_id: ID, kind: 'video' }), { ...video.deps, onSigned });
+    assertEquals(counted, [
+      ['practice-audio', FILE],
+      ['practice-video', VIDEO],
+    ]);
+    for (const answer of ['refused', null, 'unauthorised'] as const) {
+      await handlePracticeAudioUrl(post({ practice_id: ID }), { ...fakes(answer).deps, onSigned });
+    }
+    const broken = fakes();
+    broken.deps.sign = () => Promise.reject(new Error('down'));
+    await assertRejects(() =>
+      handlePracticeAudioUrl(post({ practice_id: ID }), { ...broken.deps, onSigned }),
+    );
+    const odd = fakes(FILE, '/object/sign/elsewhere/x?token=abc');
+    await assertRejects(() => handlePracticeAudioUrl(post({ practice_id: ID }), { ...odd.deps, onSigned }));
+    assertEquals(counted.length, 2);
+  },
+);
+
+Deno.test('a count that throws never fails the answer', async () => {
+  const { deps } = fakes();
+  const res = await handlePracticeAudioUrl(post({ practice_id: ID }), {
+    ...deps,
+    onSigned: () => {
+      throw new Error('count failed');
+    },
+  });
+  assertEquals(res.status, 200);
+});

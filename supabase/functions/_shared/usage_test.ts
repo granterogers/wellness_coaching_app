@@ -1,5 +1,6 @@
 import { assertEquals, assertRejects } from 'jsr:@std/assert@1';
 import { counted, countingSent, makeUsageCounter, type UsageKind } from './usage.ts';
+import { downloadCounted, makeDownloadCounter } from './usage.ts';
 
 const WAIT = null; // no runtime to keep work alive: wait for the count
 
@@ -163,4 +164,60 @@ Deno.test('a count that hangs gives up at its timeout', async () => {
   await makeUsageCounter(env(CONFIGURED), hangs, (m) => logs.push(m), 50)('function', 'voice-note-url');
   assertEquals(logs, ['usage: unreachable']);
   assertEquals(Date.now() - started < 2_000, true);
+});
+
+Deno.test(
+  'a download is one call to note_download with the service key, the bucket and the path only',
+  async () => {
+    const seen: Request[] = [];
+    const count = makeDownloadCounter(env(CONFIGURED), (input, init) => {
+      seen.push(new Request(input, init));
+      return Promise.resolve(new Response('9437184', { status: 200 }));
+    });
+    await count('practice-audio', 'c/f.m4a');
+    assertEquals(seen.length, 1);
+    const req = seen[0]!;
+    assertEquals(req.url, 'https://x.supabase.co/rest/v1/rpc/note_download');
+    assertEquals(req.headers.get('authorization'), 'Bearer service');
+    assertEquals(await req.json(), { bucket: 'practice-audio', path: 'c/f.m4a' });
+  },
+);
+
+Deno.test('a download count that fails is logged as a status, never the path, and never throws', async () => {
+  const logs: string[] = [];
+  await makeDownloadCounter(
+    env(CONFIGURED),
+    () => Promise.resolve(new Response('{}', { status: 400 })),
+    (m) => logs.push(m),
+  )('voice-notes', 'client-id/note.m4a');
+  await makeDownloadCounter(
+    env(CONFIGURED),
+    () => Promise.reject(new TypeError('offline')),
+    (m) => logs.push(m),
+  )('voice-notes', 'client-id/note.m4a');
+  await makeDownloadCounter(
+    env({}),
+    () => Promise.reject(new Error('unused')),
+    (m) => logs.push(m),
+  )('x', 'y');
+  assertEquals(logs, ['downloads: 400', 'downloads: unreachable', 'downloads: not configured']);
+  assertEquals(
+    logs.some((l) => l.includes('client-id')),
+    false,
+  );
+});
+
+Deno.test('downloadCounted hands the count to the runtime to finish, and swallows a failure', async () => {
+  const kept: Promise<void>[] = [];
+  const onSigned = downloadCounted(
+    () => Promise.reject(new Error('down')),
+    (p) => kept.push(p),
+  );
+  onSigned('practice-video', 'c/v.mp4');
+  assertEquals(kept.length, 1);
+  await kept[0]; // resolves: the failure was swallowed
+  const throwing = downloadCounted(() => {
+    throw new Error('sync');
+  }, null);
+  throwing('practice-video', 'c/v.mp4'); // no throw
 });

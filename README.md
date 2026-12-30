@@ -203,10 +203,11 @@ code), and is kept out of the client app's code: a client's phone never loads or
 - **Calendly:** bookings, reschedules and cancellations arrive by webhook and a sync every 30
   minutes; cancelling in the app cancels in Calendly.
 - **Email updates:** a daily summary at the coach's chosen time (who practised, who's been quiet,
-  notes to hear, today's sessions), and alerts when a client first signs in or finishes setting up.
-  Every address is confirmed with a code.
+  notes to hear, today's sessions, and a note when downloads near the free plan's limit), and alerts
+  when a client first signs in or finishes setting up. Every address is confirmed with a code.
 - **Usage:** database, file storage, demo videos, emails and server tasks against the free plans, so
-  the coach can see the app stays within them.
+  the coach can see the app stays within them, plus an estimate of this month's downloads against the
+  free 5 GB (the files the app hands out), with a line in the daily summary once it passes about 80%.
 - **Every part of the coach's area has its own address** ([list](docs/COACH_ADDRESSES.md)).
 
 ---

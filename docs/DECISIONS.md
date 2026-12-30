@@ -3008,3 +3008,42 @@ Known cost: `e2e/webkit-warm-up.setup.ts` is a non-spec file under `e2e/`, so on
 to it needs the coach's `integrity-change` label, and test-integrity doesn't count it as a test. It
 leans on the copy "Main", "Week" and "Your week": if that copy changes, the setup fails and every
 WebKit test shows as not run (the job goes red, nothing is hidden), and fixing it needs the label.
+
+## 2026-12-30: Downloads this month, estimated
+
+The coach asked for storage and download monitoring (2026-12-30). The Free plan includes 1 GB of
+file storage, which Usage already shows, and 5 GB of egress a month (plus 5 GB of cached egress;
+Supabase's egress guide, checked 2026-12-30), which it didn't. Demo videos and long recordings are
+what would use it.
+
+**Supabase's own figure isn't readable for free without a stored token.** The Management API has an
+organisation usage meter that includes `egress` (`GET /v2/organizations/{slug}/usage/meters/egress`,
+marked experimental and alpha on 2026-12-30). It needs a personal or scoped access token with
+billing or usage read rights over the whole organisation. Storing one would be a new secret with far
+more reach than this needs, so the app doesn't. If the coach wants the real figure later, that's the
+way, and it needs their go-ahead.
+
+**So the app estimates, and says so.** Each time `practice-audio-url` (recordings and demo videos)
+or `voice-note-url` (voice and video notes) signs a file, it calls `note_download(bucket, path)` after
+the answer (service role only). Postgres looks up the file's size in `storage.objects` and adds it to
+today's row for that bucket in `app.usage_counts`, as kind `download`, with a new `bytes` column (only
+download rows carry bytes, and each carries some). It keeps no path, practice or person. Usage shows
+"About 1.2 GB of 5 GB" under "Downloads this month" (`download_summary`: a coach at AAL2, whole MiB,
+as the other figures), with what it counts and where Supabase's real meter is. From 80% it says it is
+getting close. The coach's daily summary carries the same figure (`app.coach_payload_now`, at claim)
+and adds one line and a link to Usage from about 80%.
+
+What the estimate leaves out, said in its note or here:
+
+- the app's other traffic (database answers, sign-in, the coach's own previews in the library,
+  profile photos downloaded with the reader's session);
+- that a link signed may go unused, or a player may fetch a file twice;
+- the plan's billing cycle: the estimate counts the calendar month in UTC.
+
+Clients keep recordings and videos on the device after the first download, so a signed file is close
+to a download. With one coach the monthly figure shows nothing about a client (whole MiB, no
+per-client split, as `usage_summary`, accepted with one coach). Nothing personal is stored, so
+PRIVACY.md is unchanged. pgTAP `067_download_estimate.sql` (38) covers it; the fuzz lists
+`download_summary`. Deno tests cover the counter, the hook in both signers and the email line, and
+`tests/usage_test.ts` covers a real signed recording being counted by its size. `e2e/usage.spec.ts`
+covers the page.

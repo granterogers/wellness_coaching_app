@@ -67,6 +67,11 @@ src/
   `note_file_to_play` (bucket and file) with the coach's JWT; service key only to sign it, ≤ 600 s, and to count usage). The coach has
   no direct read on voice- or video-note files. Every function counts its calls (and its emails:
   invite-client, session-reminders, retention, coach-notify) through `note_usage` for the coach's usage panel (`usage_summary`, coach at AAL2).
+  practice-audio-url and voice-note-url also count each file they sign through `note_download` (service role: Postgres
+  looks the file's size up in `storage.objects` and keeps only the UTC day, the bucket, the files and the bytes, in
+  `app.usage_counts` as kind `download`), the month's download estimate against the free plan's 5 GB of egress
+  (`download_summary`, coach at AAL2, whole MiB; DECISIONS 2026-12-30), which the coach's daily summary also carries
+  (`app.coach_payload_now`) and names from about 80%.
 - pg_cron + pg_net drive scheduled functions; the shared secret lives in Vault.
 - Realtime: one private broadcast topic per coach, `roster:<coach id>`, carrying an empty pulse from
   triggers when something the coach may read changes (a session too, on its own coach's topic, while

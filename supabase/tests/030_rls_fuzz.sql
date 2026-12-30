@@ -1457,6 +1457,7 @@ select set_eq(
         'request_coach_email_code', 'confirm_coach_email', 'coach_test_email', -- the calling coach's own: 062
         'set_my_photo', -- the caller's own photo, a file in their own folder: 063
         'practice_video_space', -- the calling coach's own folder: 064
+        'download_summary', -- project-wide download estimate, whole MiB, accepted with one coach: 067, DECISIONS
         'usage_summary'], -- project-wide figures, sizes in whole MiB, accepted with one coach: 039, DECISIONS
   'every RPC the API roles can call is fuzzed here or acts only on the caller');
 

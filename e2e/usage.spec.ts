@@ -146,3 +146,87 @@ test.describe('usage panel', () => {
     ).toBeVisible();
   });
 });
+
+// This month's downloads, estimated from the files the app signed (DECISIONS 2026-12-30), over a
+// routed download_summary. Who may read it is pgTAP 067's business.
+test.describe('usage panel: downloads this month', () => {
+  const GB = 1024 * MB;
+  async function withDownloads(page: Page, answer: Record<string, unknown> | 'fail', lang?: 'es') {
+    if (lang) {
+      await page.addInitScript(() => {
+        localStorage.setItem('grw-prefs', JSON.stringify({ locale: 'es' }));
+      });
+    }
+    await page.clock.setFixedTime(new Date('2026-12-30T12:00:00Z'));
+    await routeCoach(page, { factors: FACTORS });
+    await page.route(`${BACKEND}/rest/v1/rpc/usage_summary*`, json(200, FIGURES));
+    const asked = { calls: 0 };
+    await page.route(`${BACKEND}/rest/v1/rpc/download_summary*`, async (route) => {
+      asked.calls++;
+      if (answer === 'fail') await json(500, { code: 'XX000', message: 'boom' })(route);
+      else await json(200, answer)(route);
+    });
+    await openSignedIn(page, coachSession('aal2', FACTORS), '/coach/usage');
+    return asked;
+  }
+
+  test('@core shows the estimate against the free 5 GB, and says plainly what it counts', async ({
+    page,
+  }) => {
+    const asked = await withDownloads(page, {
+      downloads_month: 1.2 * GB,
+      files_month: 140,
+      counted_since: '2026-11-03',
+    });
+    const downloads = row(page, 'Downloads this month');
+    await expect(downloads.locator('.usage-figure')).toHaveText('About 1.2 GB of 5 GB');
+    await expect(downloads).toContainText(
+      'An estimate from the recordings, demo videos, and voice and video notes',
+    );
+    await expect(downloads).toContainText(
+      'Supabase’s own meter counts all traffic, on your plan’s billing cycle: see Usage in the Supabase dashboard.',
+    );
+    // Counting began before this month: no "since" line.
+    await expect(downloads).not.toContainText('Counted since');
+    await expect(downloads.locator('.usage-near')).toHaveCount(0);
+    // Check again asks for the estimate afresh too.
+    const before = asked.calls;
+    await page.getByRole('button', { name: 'Check again' }).click();
+    await expect.poll(() => asked.calls).toBeGreaterThan(before);
+    await noSeriousAxeViolations(page);
+  });
+
+  test('from about 80% it says it is getting close; in the month counting began, it says since when', async ({
+    page,
+  }) => {
+    await withDownloads(page, { downloads_month: 4.25 * GB, files_month: 512, counted_since: '2026-12-15' });
+    const downloads = row(page, 'Downloads this month');
+    await expect(downloads.locator('.usage-figure')).toHaveText('About 4.3 GB of 5 GB');
+    await expect(downloads.locator('.usage-near')).toHaveText(
+      'Getting close to this month’s free 5 GB. Each client downloads a recording or video once and keeps it, so new long videos fill it fastest.',
+    );
+    await expect(downloads).toContainText('Counted since 15 December 2026.');
+  });
+
+  test('when the estimate can’t be read, it says so and the other figures stand', async ({ page }) => {
+    await withDownloads(page, 'fail');
+    await expect(row(page, 'Downloads this month').locator('.usage-figure')).toHaveText(
+      'Not available just now',
+    );
+    await expect(row(page, 'Database').locator('.usage-figure')).toHaveText('14 MB of 500 MB');
+    await expect(row(page, 'Downloads this month').locator('.usage-near')).toHaveCount(0);
+  });
+
+  test('in Spanish', async ({ page }) => {
+    await withDownloads(
+      page,
+      { downloads_month: 512 * MB, files_month: 60, counted_since: '2026-12-01' },
+      'es',
+    );
+    const downloads = row(page, 'Descargas este mes');
+    await expect(downloads.locator('.usage-figure')).toHaveText('Unos 512 MB de 5 GB');
+    await expect(downloads).toContainText('Una estimación a partir de las grabaciones');
+    // Counting began on the 1st: the month is whole.
+    await expect(downloads).not.toContainText('Contadas desde');
+  });
+});

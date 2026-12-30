@@ -144,3 +144,39 @@ Deno.test('signs a file only in a bucket that takes its kind, and only that buck
   };
   await assertRejects(() => handleVoiceNoteUrl(post({ note_id: 72 }), deps));
 });
+
+Deno.test(
+  'each note signed is counted for the download estimate, in its bucket; refusals and failures are not',
+  async () => {
+    const counted: [string, string][] = [];
+    const onSigned = (bucket: string, path: string) => {
+      counted.push([bucket, path]);
+    };
+    await handleVoiceNoteUrl(post({ note_id: 1 }), { ...fakes().deps, onSigned });
+    const VIDEO = '00000000-0000-4000-8000-0000000000a1/00000000-0000-4000-8000-000000000072.mp4';
+    const video = fakes(null, `/object/sign/video-notes/${VIDEO}?token=abc`);
+    video.deps.pathFor = () => Promise.resolve({ bucket: 'video-notes', path: VIDEO });
+    await handleVoiceNoteUrl(post({ note_id: 2 }), { ...video.deps, onSigned });
+    assertEquals(counted, [
+      ['voice-notes', FILE],
+      ['video-notes', VIDEO],
+    ]);
+    for (const answer of ['refused', null, 'unauthorised'] as const) {
+      await handleVoiceNoteUrl(post({ note_id: 3 }), { ...fakes(answer).deps, onSigned });
+    }
+    const broken = fakes();
+    broken.deps.sign = () => Promise.reject(new Error('down'));
+    await assertRejects(() => handleVoiceNoteUrl(post({ note_id: 4 }), { ...broken.deps, onSigned }));
+    assertEquals(counted.length, 2);
+  },
+);
+
+Deno.test('a count that throws never fails the answer', async () => {
+  const res = await handleVoiceNoteUrl(post({ note_id: 1 }), {
+    ...fakes().deps,
+    onSigned: () => {
+      throw new Error('count failed');
+    },
+  });
+  assertEquals(res.status, 200);
+});
