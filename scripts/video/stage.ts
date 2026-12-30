@@ -257,10 +257,30 @@ const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /**
  * What the subtitles must keep clear of, as [top, bottom] bands of the frame: the lit part, the
- * finger and what it's about to tap, a notification. They sit low (above the tab bar) by default,
+ * finger and what it's about to tap, a notification, the app's snackbar. They sit low (above the tab bar) by default,
  * high when that's in the way, else just above or below whatever is.
  */
-const clear = { glow: null, finger: null, notice: null, keep: null };
+const clear = { glow: null, finger: null, notice: null, keep: null, snackbar: null };
+/**
+ * The app's own snackbar ("Rest day removed · Undo", "Saved"): watched, as it comes and goes by
+ * itself, and kept clear like a notification. The app is on the stage's origin, so its page can be
+ * read.
+ */
+setInterval(() => {
+  let band = null;
+  try {
+    const frame = $('app');
+    const bar = frame.contentDocument && frame.contentDocument.querySelector('.snackbar');
+    if (bar) {
+      const r = bar.getBoundingClientRect();
+      const f = frame.getBoundingClientRect();
+      const k = f.width / frame.offsetWidth;
+      if (r.height > 0) band = [Math.round(f.top + r.top * k), Math.round(f.top + r.bottom * k)];
+    }
+  } catch { band = null; }
+  const was = clear.snackbar;
+  if ((was && was.join()) !== (band && band.join())) { clear.snackbar = band; placeSubs(); }
+}, 120);
 function placeSubs() {
   const subs = $('subs');
   const cue = subs.firstElementChild;

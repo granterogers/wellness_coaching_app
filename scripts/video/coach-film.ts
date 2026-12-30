@@ -123,6 +123,7 @@ export const coachFilm: Film = {
       id: '04-figures',
       say: say('04-figures'),
       act: async (d) => {
+        await from(d, '/coach', d.app.getByRole('link', { name: 'Ana Ruiz' }).first());
         const ana = d.app.getByRole('row').filter({ hasText: 'Ana Ruiz' }).first();
         const cell = (n: number) => ana.getByRole('cell').nth(n);
         await d.when('the day of their programme', -0.2);
@@ -143,6 +144,7 @@ export const coachFilm: Film = {
       id: '05-members',
       say: say('05-members'),
       act: async (d) => {
+        await from(d, '/coach', d.app.getByRole('link', { name: 'Ana Ruiz' }).first());
         await d.caption('01 · Clients', 'App members and past clients.');
         const members = d.app.getByRole('table', { name: /keep the app/ });
         await d.when('listed apart', -0.6);
@@ -157,6 +159,7 @@ export const coachFilm: Film = {
       id: '06-invite',
       say: say('06-invite'),
       act: async (d) => {
+        await from(d, '/coach', d.app.getByRole('link', { name: 'Ana Ruiz' }).first());
         await d.caption('02 · Inviting', 'A new client, in seconds.');
         const form = part(d, 'Invite a client');
         await d.inView(form);
@@ -197,6 +200,7 @@ export const coachFilm: Film = {
       id: '08-charts',
       say: say('08-charts'),
       act: async (d) => {
+        await from(d, CLIENT, part(d, /^Practice, last/));
         await d.when('The practice grid', -0.2);
         await d.glow(part(d, /^Practice, last/), { pad: 2 });
         await d.when('how they’ve been feeling', -0.3);
@@ -230,6 +234,7 @@ export const coachFilm: Film = {
       id: '10-video',
       say: say('10-video'),
       act: async (d) => {
+        await from(d, CLIENT, part(d, 'What they shared'));
         const feed = part(d, 'What they shared');
         await d.when('Click Watch', -0.3);
         await d.tap(feed.getByRole('button', { name: 'Watch' }).first(), { dwell: 150, after: 300 });
@@ -287,6 +292,7 @@ export const coachFilm: Film = {
       id: '13-points',
       say: say('13-points'),
       act: async (d) => {
+        await from(d, CLIENT, part(d, 'Points and streak'));
         await d.when('how their streak works', -0.4);
         await d.glow(part(d, 'Points and streak'), { pad: 2 });
         await d.when('how many rest days', -0.3);
@@ -323,6 +329,7 @@ export const coachFilm: Film = {
       id: '15-brief',
       say: say('15-brief'),
       act: async (d) => {
+        await from(d, CLIENT, d.app.getByRole('link', { name: 'Pre-session brief' }));
         await d.scrollTop();
         await d.when('open the pre-session brief', -0.2);
         await d.tap(d.app.getByRole('link', { name: 'Pre-session brief' }), { dwell: 150, after: 900 });
@@ -344,6 +351,7 @@ export const coachFilm: Film = {
       id: '16-coaching',
       say: say('16-coaching'),
       act: async (d) => {
+        await from(d, `${CLIENT}/brief`, d.app.getByRole('link', { name: 'Back to their page' }));
         await d.caption('04 · Coaching', 'Pause, end, or keep the app.');
         await d.tap(d.app.getByRole('link', { name: 'Back to their page' }), { dwell: 100, after: 700 });
         await d.fingerAway();
@@ -394,6 +402,7 @@ export const coachFilm: Film = {
       id: '18-add',
       say: say('18-add'),
       act: async (d) => {
+        await from(d, `${CLIENT}/programme`, d.app.getByRole('button', { name: 'Add a practice' }));
         const live = d.app.getByRole('region', { name: 'Calm and strong' });
         await d.when('Click Add a practice', -0.3);
         await d.tap(live.getByRole('button', { name: 'Add a practice' }), quick);
@@ -423,6 +432,7 @@ export const coachFilm: Film = {
       say: say('19-supplements'),
       act: async (d) => {
         const supplements = d.app.getByRole('region', { name: 'Supplements' });
+        await from(d, `${CLIENT}/programme`, supplements);
         await d.when('Supplements have their own list', -0.2);
         await d.glow(supplements, { pad: 8 });
         await d.when('amount', -0.2);
@@ -437,17 +447,24 @@ export const coachFilm: Film = {
       id: '20-next',
       say: say('20-next'),
       act: async (d) => {
-        await d.when('click Write the next programme', -0.3);
-        await d.tap(d.app.getByRole('button', { name: 'Write the next programme' }), quick);
-        await d.type(d.app.getByRole('textbox', { name: 'Title' }).last(), 'Spring reset', 50);
-        await d.tap(d.app.getByRole('button', { name: 'Create draft' }), quick);
+        await from(d, `${CLIENT}/programme`, d.app.getByRole('button', { name: 'Write the next programme' }));
+        await d.when('To plan what comes next', 0.2);
+        await d.tap(d.app.getByRole('button', { name: 'Write the next programme' }), {
+          dwell: 100,
+          after: 250,
+        });
+        // The new programme's title has the focus already.
+        await d.app
+          .getByRole('textbox', { name: 'Title' })
+          .last()
+          .pressSequentially('Spring reset', { delay: 30 });
+        await d.tap(d.app.getByRole('button', { name: 'Create draft' }), { dwell: 100, after: 400 });
         await d.fingerAway();
-        const draft = d.app.getByRole('region', { name: 'Spring reset' });
         await d.when('stays a draft', -0.3);
-        await d.glow(draft.getByText('Draft', { exact: true }).first());
+        await d.glow(d.app.getByRole('region', { name: 'Spring reset' }), { pad: 8 });
         await d.when('click Start this programme', -0.3);
         await d.glow(d.app.getByRole('button', { name: 'Start this programme' }));
-        await d.when('Start this programme', 1.4);
+        await d.wait(1500);
         await d.unglow();
       },
     },
@@ -591,6 +608,7 @@ export const coachFilm: Film = {
       id: '27-email-what',
       say: say('27-email-what'),
       act: async (d) => {
+        await from(d, '/coach/notifications', d.app.getByRole('region', { name: 'What to send' }));
         const what = d.app.getByRole('region', { name: 'What to send' });
         await d.when('a daily summary', -0.3);
         await d.tap(what.getByRole('checkbox', { name: 'A daily summary of your clients' }), quick);
@@ -609,6 +627,7 @@ export const coachFilm: Film = {
       id: '28-test',
       say: say('28-test'),
       act: async (d) => {
+        await from(d, '/coach/notifications', d.app.getByRole('region', { name: 'Check it works' }));
         const check = d.app.getByRole('region', { name: 'Check it works' });
         await d.when('click Send a test email', -0.3);
         await d.tap(check.getByRole('button', { name: 'Send a test email' }), quick);

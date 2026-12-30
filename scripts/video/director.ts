@@ -75,11 +75,15 @@ export class Director {
         scale +
         pad * scale;
     const p = pad * scale;
+    // A part taller than the window is lit only where it shows, never over what lies below it.
+    const frame = await this.page.locator('#app').boundingBox();
+    const top = Math.max(box.y - p, frame ? frame.y + 2 : -Infinity);
+    const bottom = Math.min(box.y + box.height + p, frame ? frame.y + frame.height - 2 : Infinity);
     await this.page.evaluate(
       ([x, y, w, h, rr]) => {
         window.stage.glow(x, y, w, h, rr);
       },
-      [box.x - p, box.y - p, box.width + 2 * p, box.height + 2 * p, r] as const,
+      [box.x - p, top, box.width + 2 * p, Math.max(0, bottom - top), r] as const,
     );
   }
 

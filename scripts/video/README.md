@@ -60,6 +60,9 @@ To check a few scenes without filming the whole thing, name them by the start of
 `pnpm video coach --only 17-,18-` writes `coach-en-only.mp4`. A scene filmed on its own opens its
 page first (the coach film signs in for it).
 
+Each render serves the app on port 4177; to film two at once, give one another port:
+`VIDEO_PORT=4178 pnpm video client`.
+
 ## The AI voice (client film)
 
 The client film's words are the `client-guide` script in `scripts/voice/scripts.json`, the one the

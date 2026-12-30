@@ -23,7 +23,10 @@ import { cues, type Word } from './narration.ts';
 const PYTHON = process.env.PYTHON ?? 'python3';
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const OUT = join(ROOT, 'artifacts', 'video');
-const PORT = 4177;
+/** The preview server's port: set VIDEO_PORT to film two at once. */
+const PORT = Number(process.env.VIDEO_PORT ?? 4177);
+if (!Number.isInteger(PORT) || PORT < 1024 || PORT > 65535)
+  throw new Error('VIDEO_PORT must be a port number.');
 const ORIGIN = `http://localhost:${String(PORT)}`;
 /** Breath before and after each line, in seconds. */
 const LEAD = 0.5;
@@ -193,7 +196,10 @@ async function record(
   const marks: { id: string; t: number }[] = [];
   let n = 0;
   let last = 0;
+  let stopped = false;
   cdp.on('Page.screencastFrame', (e) => {
+    // A frame can still arrive once filming has stopped and its folder is gone: it isn't wanted.
+    if (stopped) return;
     const file = join(dir, `${String(n++).padStart(6, '0')}.jpg`);
     writeFileSync(file, Buffer.from(e.data, 'base64'));
     last = e.metadata.timestamp ?? Date.now() / 1000;
@@ -211,6 +217,7 @@ async function record(
   const start = Date.now() / 1000;
   await run((id) => marks.push({ id, t: Date.now() / 1000 }));
   const end = Date.now() / 1000;
+  stopped = true;
   await cdp.send('Page.stopScreencast');
   return { frames, marks, start, end };
 }
