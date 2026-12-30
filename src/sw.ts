@@ -17,12 +17,18 @@ declare const self: ServiceWorkerGlobalScope;
 cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST);
 
-// SPA navigations fall back to the app shell; Supabase functions are never intercepted.
-registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/functions\//] }));
+// SPA navigations fall back to the app shell; Supabase functions are never intercepted, nor the
+// guide film's files (public/films), so a film opened in a tab of its own is the file, not the app.
+registerRoute(
+  new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/functions\//, /^\/films\//] }),
+);
 
 registerRoute(
   ({ request, url }) =>
     url.origin === self.location.origin &&
+    // The guide film's poster (public/films) is replaced in place on a re-render: it keeps to its
+    // own day-long cache (scripts/headers.ts), never this one's 60 days.
+    !url.pathname.startsWith('/films/') &&
     (request.destination === 'font' || request.destination === 'image'),
   new CacheFirst({
     cacheName: 'static-media',

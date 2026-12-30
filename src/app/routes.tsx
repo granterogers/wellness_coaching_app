@@ -67,6 +67,8 @@ export const routes: RouteObject[] = [
         ),
       },
       { path: '/join', ...Join },
+      // How the app works, as a film: public (the invite email links here), its own chunk.
+      { path: '/guide', lazy: () => import('@/client/AppGuide').then((m) => ({ Component: m.AppGuide })) },
       {
         path: '/coach/*',
         element: (
