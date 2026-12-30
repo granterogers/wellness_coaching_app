@@ -379,6 +379,119 @@ test.describe('client messages @core', () => {
     expect(state.posts.filter((p) => p.body === 'On its way.')).toHaveLength(1);
   });
 
+  // The box held at the end (DECISIONS 2026-12-30, amended): a long thread at 390×844, and the page
+  // grown above the box with no new message (a row changing, fonts arriving). It grows at the
+  // thread's end, below what's on screen once scrolled up, so the browser's own scroll anchoring has
+  // nothing to keep in place.
+  const openLong = async (page: Page) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const long = Array.from({ length: 12 }, (_, i) =>
+      row(
+        10 + i,
+        i % 2 ? 'coach' : 'client',
+        `Message ${String(i + 1)}, long enough to wrap onto a second line on a phone.`,
+        new Date(Date.now() - (13 - i) * 3600_000).toISOString(),
+        { read_at: new Date().toISOString() },
+      ),
+    );
+    await open(page, '/sessions/messages', { rows: long });
+    const send = page.getByRole('button', { name: 'Send' });
+    await expect(send).toBeInViewport({ ratio: 1 });
+    const grow = () =>
+      page.evaluate(() => {
+        const spacer = document.createElement('div');
+        spacer.style.blockSize = '160px';
+        document.querySelector('.messages-thread')?.append(spacer);
+      });
+    // Once the client has moved the page (and the browser's own smooth scroll, for a key, has come
+    // to rest), a later change leaves it where they put it.
+    const resting = () =>
+      page.evaluate(
+        () =>
+          new Promise<number>((resolve) => {
+            const first = scrollY;
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() => {
+                resolve(scrollY === first ? first : Number.NaN);
+              }),
+            );
+          }),
+      );
+    const staysPut = async () => {
+      await expect.poll(async () => Number.isFinite(await resting())).toBe(true);
+      const at = await page.evaluate(() => scrollY);
+      await grow();
+      await expect(send).not.toBeInViewport();
+      await expect.poll(() => page.evaluate(() => scrollY)).toBe(at);
+    };
+    // The page at rest: nothing arriving, and the moment after the last change past (the screen
+    // counts a scroll in the 300 ms after the page moved as the page's own: WebKit pulls the scroll
+    // back just after an entrance ends).
+    const settled = async () => {
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () =>
+              document
+                .getAnimations()
+                .filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity)
+                .length,
+          ),
+        )
+        .toBe(0);
+      await page.waitForTimeout(500);
+    };
+    return { send, grow, staysPut, settled };
+  };
+
+  test('the box stays in view as the page changes under it, until the client scrolls away themselves', async ({
+    page,
+  }) => {
+    const { send, grow, staysPut } = await openLong(page);
+    await grow();
+    await expect(send).toBeInViewport({ ratio: 1 });
+    // A tap on the box keeps it held.
+    await page.getByRole('textbox', { name: 'Message to your coach' }).click();
+    await grow();
+    await expect(send).toBeInViewport({ ratio: 1 });
+    // The client scrolls up with the wheel.
+    await page.evaluate(() => {
+      dispatchEvent(new WheelEvent('wheel', { deltaY: -600 }));
+      scrollBy(0, -600);
+    });
+    await staysPut();
+  });
+
+  test('a scroll with no wheel, finger or key (a screen reader’s swipe, find in page) is the client’s own too', async ({
+    page,
+  }) => {
+    const { send, grow, staysPut, settled } = await openLong(page);
+    await grow();
+    await expect(send).toBeInViewport({ ratio: 1 });
+    await settled();
+    await page.evaluate(() => {
+      scrollBy(0, -600);
+    });
+    await staysPut();
+  });
+
+  test('Tab away from the box, or Page Up on the page, lets the box go', async ({ page }) => {
+    const { send, staysPut } = await openLong(page);
+    // Back from the box to the link at the top: the page goes to it, and stays there.
+    await page.getByRole('textbox', { name: 'Message to your coach' }).focus();
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.locator('.messages-back')).toBeFocused();
+    await staysPut();
+
+    await page.reload();
+    await expect(send).toBeInViewport({ ratio: 1 });
+    await page.evaluate(() => {
+      (document.activeElement as HTMLElement | null)?.blur();
+    });
+    await page.keyboard.press('PageUp');
+    await staysPut();
+  });
+
   test('too long to send: it says how far over, and Send waits', async ({ page }) => {
     await open(page, '/sessions/messages');
     const box = page.getByRole('textbox', { name: 'Message to your coach' });
