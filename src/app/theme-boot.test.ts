@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
 import boot from './theme-boot.js?raw';
 import { PREFS_KEY, pickLocale } from '@/i18n';
@@ -53,7 +53,10 @@ function device({
   if (drawn) html.setAttribute('data-prerender', '');
   else html.removeAttribute('data-prerender');
   document.body.innerHTML = drawn
-    ? '<div id="root" data-prerendered><form><input type="email" value=""></form></div>'
+    ? '<div id="root" data-prerendered><form><input type="email" value="">' +
+      '<button type="submit" class="btn btn-primary"><span>Send me a code</span></button></form></div>' +
+      '<template id="drawn-failed"><p id="join-not-loaded" role="alert">Not loaded</p>' +
+      '<button type="button" data-reload="">Try again</button></template>'
     : '<div id="root"></div>';
 }
 
@@ -163,16 +166,91 @@ describe('sign-in drawn ahead, before the first paint', () => {
     );
   });
 
-  it('holds a submit until the app has taken the page over, then lets the app have it', () => {
+  const submit = () => {
+    const event = new Event('submit', { bubbles: true, cancelable: true });
+    document.querySelector('form')?.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const root = () => document.getElementById('root');
+  const send = () => document.querySelector<HTMLButtonElement>('button[type="submit"]');
+
+  it('holds a submit until the app has taken the page over, noting it for the app, then lets the app have it', () => {
     run({});
-    const submit = () => {
-      const event = new Event('submit', { bubbles: true, cancelable: true });
-      document.querySelector('form')?.dispatchEvent(event);
-      return event.defaultPrevented;
-    };
     expect(submit()).toBe(true);
-    document.getElementById('root')?.removeAttribute('data-prerendered');
+    // Held, not lost: the app sends it once it takes over (src/app/drawn.ts, sendHeld).
+    expect(document.querySelector('form')?.hasAttribute('data-held')).toBe(true);
+    expect(send()?.getAttribute('aria-busy')).toBe('true');
+    // Still held while the app is taking over.
+    root()?.setAttribute('data-prerendered', 'adopting');
+    expect(submit()).toBe(true);
+    root()?.removeAttribute('data-prerendered');
     expect(submit()).toBe(false);
+  });
+
+  it('says so and offers a reload if the app’s script can’t load, and sends nothing', () => {
+    run({});
+    expect(submit()).toBe(true);
+    const script = document.createElement('script');
+    document.body.append(script);
+    script.dispatchEvent(new Event('error'));
+    expect(root()?.getAttribute('data-prerendered')).toBe('failed');
+    expect(document.querySelector('#root form [role="alert"]')).toHaveTextContent('Not loaded');
+    expect(document.querySelector('#root form [data-reload]')).toHaveTextContent('Try again');
+    expect(send()).toBeDisabled();
+    expect(send()?.hasAttribute('aria-busy')).toBe(false);
+    expect(document.querySelector('form')?.hasAttribute('data-held')).toBe(false);
+    // A submit now goes nowhere, and nothing waits to send it.
+    expect(submit()).toBe(true);
+    expect(document.querySelector('form')?.hasAttribute('data-held')).toBe(false);
+    // Only once.
+    script.dispatchEvent(new Event('error'));
+    expect(document.querySelectorAll('#root form [role="alert"]')).toHaveLength(1);
+  });
+
+  it('ignores a failing image or a script failing once the app is taking over', () => {
+    run({});
+    const image = document.createElement('img');
+    document.body.append(image);
+    image.dispatchEvent(new Event('error'));
+    expect(root()?.getAttribute('data-prerendered')).toBe('');
+    root()?.setAttribute('data-prerendered', 'adopting');
+    const script = document.createElement('script');
+    document.body.append(script);
+    script.dispatchEvent(new Event('error'));
+    expect(root()?.getAttribute('data-prerendered')).toBe('adopting');
+    expect(document.querySelector('#root form [role="alert"]')).toBeNull();
+  });
+
+  /** Runs the script on `d`, and returns what it set to run 15 s on (jsdom's own timer task). */
+  const giveUpOf = (d: Device) => {
+    const later = vi.spyOn(globalThis, 'setTimeout');
+    run(d);
+    const waits = later.mock.calls.filter(([, ms]) => ms === 15000);
+    later.mockRestore();
+    return waits.map(([task]) => task as () => void);
+  };
+
+  it('gives up 15 s on if the app hasn’t started', () => {
+    const waits = giveUpOf({});
+    expect(waits).toHaveLength(1);
+    waits[0]?.();
+    expect(root()?.getAttribute('data-prerendered')).toBe('failed');
+    expect(document.querySelector('#root form [role="alert"]')).toHaveTextContent('Not loaded');
+  });
+
+  it('doesn’t give up on a page the app is taking over', () => {
+    const waits = giveUpOf({});
+    root()?.setAttribute('data-prerendered', 'adopting');
+    waits[0]?.();
+    expect(root()?.getAttribute('data-prerendered')).toBe('adopting');
+    expect(document.querySelector('#root form [role="alert"]')).toBeNull();
+  });
+
+  it('sets no wait and holds nothing where the page stays hidden', () => {
+    const listen = vi.spyOn(document, 'addEventListener');
+    expect(giveUpOf({ url: '/join?lang=es' })).toHaveLength(0);
+    expect(listen.mock.calls.map(([type]) => type)).toEqual([]);
+    listen.mockRestore();
   });
 
   it('still sets the saved theme first', () => {

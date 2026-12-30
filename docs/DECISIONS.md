@@ -2802,9 +2802,12 @@ download risked a red run.
   serve it at `/join`; every other path keeps `index.html`. When the app's script arrives, React
   adopts the page in place (`hydrateRoot`, after the router has loaded the sign-in chunk, in a
   transition so the work is spread out): the same elements, so nothing is redrawn and the sign-in
-  hero's entrance runs once. A typed address, or an Enter pressed, before then is kept: the inline
-  script holds the submit, and the app is handed what was typed once it takes over
-  (`src/app/drawn.ts`).
+  hero's entrance runs once. What was typed before then is handed to the app as it takes over
+  (`src/app/drawn.ts`). A submit (Send or Enter) pressed before then is held, not dropped: the
+  inline script stops the browser's own submit, marks the form and shows its button busy, and the
+  app sends it once it has taken over, once, with no second tap. The page is drawn as an English
+  device sees it (the build's renderer is given an English, non-iOS device whatever the build
+  machine's own language, and fails the build if the page comes out in any other).
 - **Only where it is the page the app would draw.** The drawing is the English email step. The
   saved-theme script (inline, by its hash) decides before the first paint whether to show it: not
   on an iPhone or iPad (the install guide comes first), not in Spanish (by the link, Me or the
@@ -2815,11 +2818,27 @@ download risked a red run.
   the field as the page is read. Another test renders and adopts the page and fails on any mismatch
   (`prerender.test.tsx`); e2e `join-drawn.spec.ts` covers it on the three projects.
 - **Launch screen.** Where the drawing shows, the launch screen doesn't: the sign-in hero is the
-  first frame, as the launch screen already handed over to it at once.
+  first frame, as the launch screen already handed over to it at once. Which of the two shows is set
+  by a `<style>` in join.html itself, not app.css, so it holds even if the styles don't load (the
+  CSP allows inline `<style>` elements, never inline scripts).
+- **If the app's code never comes.** The drawn form can't send a code without it. If the app's
+  script fails to load, or the app hasn't started 15 s on, a line under the form says "Sign-in
+  didn’t finish loading. Check your connection and try again." with a Try again button that
+  reloads, and Send is disabled (the line and button are drawn with the page, in a `<template>`,
+  from the copy in both languages). If the app does arrive after that, it draws sign-in afresh.
+- **Update prompt.** It now reads a waiting version once mounted, not while rendering, so the
+  browser's first render always matches the page drawn at build.
 - **Service worker.** join.html is left out of the precache (`globIgnores`), so a controlled page
   still gets the app shell from the navigation route (Workbox would otherwise serve it for
   `/join`, drawn for whichever device built it). An installed app opens on its own shell as before.
-- **Deploy.** The smoke test checks that `/join` serves the join.html just built.
+- **Deploy and caching.** `/join` is revalidated on every load (`Cache-Control: no-cache`, as `/`):
+  join.html names the build's hashed assets. The deploy's wait now needs both the new shell at
+  `/today` and the new join.html at `/join`, eight times in a row, before the smoke checks, which
+  then check `/join` is that page (or say it's "a different page") and its caching.
+- **WebKit.** Playwright's WebKit paints nothing until a page's module script has run, on this page
+  or any other (so the launch screen too), so Safari on a Mac may not see sign-in sooner; it loses
+  nothing either. The e2e test that taps Send before the app arrives is Chromium only for that
+  reason (docs/TESTING.md); the same hold by Enter runs on WebKit.
 - **Startup.** A profile of the first load found 10 ms spent formatting today's date for the fact
   of the day's check in a browser tab, where no fact is ever shown; the check now stops at the tab
   first. The launch screen's hand-over looks for the hero before reading the logo's style.

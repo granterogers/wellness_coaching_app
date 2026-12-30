@@ -5364,16 +5364,6 @@
   .launch-hero {
     grid-row: 2;
   }
-  /* Sign-in arrives drawn (join.html, DECISIONS 2026-12-29). The saved-theme script decides before
-     the first paint whether this device's first render would draw exactly that page: then it shows
-     at once, with no launch screen over it (sign-in has its own hero); otherwise it stays hidden
-     and the launch screen shows while the app draws the right one, as on every other page. */
-  html[data-prerender='on'] #launch {
-    display: none;
-  }
-  html:not([data-prerender='on']) #root[data-prerendered] {
-    display: none;
-  }
   .launch-hero::before,
   .launch .hero-track,
   .launch .launch-mark {

@@ -1,6 +1,8 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { renderToString } from 'react-dom/server';
+import { hydrateRoot, type Root } from 'react-dom/client';
 import '@/i18n';
 import { UpdatePrompt } from './UpdatePrompt';
 import { announceUpdate } from './update';
@@ -41,5 +43,33 @@ describe('UpdatePrompt', () => {
       announceUpdate(vi.fn());
     });
     expect(screen.getByRole('button', { name: /refresh|actualizar/i })).toBeVisible();
+  });
+
+  it('draws nothing on its first render, so a page drawn at build is adopted as it is, then shows a waiting version', () => {
+    // Sign-in drawn at build (DECISIONS 2026-12-29): no version was waiting there, whatever is
+    // waiting in this window (earlier tests left one).
+    announceUpdate(vi.fn());
+    const drawn = renderToString(<UpdatePrompt />);
+    expect(drawn).toBe('<div class="snackbar-slot update-slot" aria-live="polite"></div>');
+    const container = document.createElement('div');
+    container.innerHTML = drawn;
+    document.body.append(container);
+    const problems: unknown[] = [];
+    const errors = vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+      problems.push(args.map(String).join(' '));
+    });
+    let root: Root | undefined;
+    act(() => {
+      root = hydrateRoot(container, <UpdatePrompt />, {
+        onRecoverableError: (error) => problems.push(error),
+      });
+    });
+    errors.mockRestore();
+    expect(problems).toEqual([]);
+    expect(screen.getByRole('button', { name: /refresh|actualizar/i })).toBeVisible();
+    act(() => {
+      root?.unmount();
+    });
+    container.remove();
   });
 });

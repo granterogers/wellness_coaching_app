@@ -743,3 +743,9 @@ The sign-in address shortcut (`use_sign_in_email_for_updates`) is gone: with Aut
   shard 2/2), the reload having happened. The call now counts that moment as "not reloaded yet" and
   asks again; the test still passes only once a new page answers with no mark, on `/week`. Nothing
   removed from what it checks.
+
+### 2026-12-29 · `/join` is revalidated on every load (PR #182, sign-in arrives drawn)
+
+- `scripts/headers.test.ts`, "writes a file Pages reads…": the exact list of `_headers` rules now
+  includes `/join` (between `/` and `/sw.js`), and `/join` joins the paths checked for
+  `Cache-Control: no-cache`. Nothing removed from what it checks.

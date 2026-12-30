@@ -21,9 +21,16 @@
 // (src/adapters/supabase.ts keeps the session in `grw-auth`), English first (src/i18n: ?lang=, the
 // language chosen in Me, then the device's), not iOS (src/shared/join.ts: the install guide comes
 // first there), and no note from a deleted account or an ended session to show. Anywhere else
-// ("off") it stays hidden and the app draws the page itself, as on every other page (app.css).
-// An invite's address (/join#email=…, src/shared/join.ts) goes into the field as the page is read,
-// as the app would put it there. Until the app has taken the page over, a submit is held.
+// ("off") it stays hidden and the app draws the page itself, as on every other page (the page's
+// own <style>, scripts/prerender.ts). An invite's address (/join#email=…, src/shared/join.ts) goes
+// into the field as the page is read, as the app would put it there.
+//
+// `#root[data-prerendered]` says where the page stands: "" drawn and waiting for the app,
+// "adopting" once the app has started taking it over (src/main.tsx), "failed" if its code never
+// came. Until the app has it, a submit is held: the form is marked `data-held` and its button busy,
+// and the app sends it once it takes over (src/app/drawn.ts). If the app's script fails to load, or
+// hasn't started 15 s on, the form can't work: a line under it says so and offers a reload (the
+// template drawn with the page), and the app, if it does arrive, draws the page afresh.
 (function () {
   var html = document.documentElement;
   if (!html.hasAttribute('data-prerender')) return;
@@ -69,12 +76,52 @@
     };
     document.addEventListener('readystatechange', fill);
   }
+  var drawn = function () {
+    var root = document.getElementById('root');
+    return root && root.hasAttribute('data-prerendered') ? root : null;
+  };
   document.addEventListener(
     'submit',
     function (event) {
-      var root = document.getElementById('root');
-      if (root && root.hasAttribute('data-prerendered')) event.preventDefault();
+      var root = drawn();
+      if (!root) return;
+      event.preventDefault();
+      if (root.getAttribute('data-prerendered') === 'failed') return;
+      var form = event.target;
+      form.setAttribute('data-held', '');
+      var button = event.submitter || form.querySelector('[type="submit"]');
+      if (button) button.setAttribute('aria-busy', 'true');
     },
     true,
   );
+  var fail = function () {
+    var root = drawn();
+    if (!root || root.getAttribute('data-prerendered') !== '') return;
+    root.setAttribute('data-prerendered', 'failed');
+    var form = root.querySelector('form');
+    var notice = document.getElementById('drawn-failed');
+    if (!form) return;
+    var held = form.querySelectorAll('[aria-busy]');
+    for (var j = 0; j < held.length; j++) held[j].removeAttribute('aria-busy');
+    form.removeAttribute('data-held');
+    var send = form.querySelector('[type="submit"]');
+    if (send) send.disabled = true;
+    if (!notice) return;
+    form.appendChild(notice.content.cloneNode(true));
+    var again = form.querySelector('[data-reload]');
+    if (again) {
+      again.addEventListener('click', function () {
+        location.reload();
+      });
+    }
+  };
+  // A script that can't load (the app's own, or one it needs before it runs).
+  document.addEventListener(
+    'error',
+    function (event) {
+      if (event.target && event.target.tagName === 'SCRIPT') fail();
+    },
+    true,
+  );
+  setTimeout(fail, 15000);
 })();

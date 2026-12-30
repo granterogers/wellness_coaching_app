@@ -29,7 +29,11 @@
     to load opening after Try again (WebKit keeps a module that failed to load for the life of the
     page, even across a reload, so there the error stays until the app is reopened; checked against a
     real server on 2026-12-22, not only Playwright's routing).; emulating `prefers-reduced-transparency`
-    and forced colours (only Chromium's DevTools protocol can; `e2e/depth.spec.ts`).
+    and forced colours (only Chromium's DevTools protocol can; `e2e/depth.spec.ts`); a tap on sign-in
+    drawn ahead before the app's script has arrived (`e2e/join-drawn.spec.ts`): Playwright's WebKit
+    paints nothing and runs no animation frame while a page's module script is still loading (checked
+    on 2026-12-29 on `/join` and `/today`), so a click, which waits for one, can't land there; the same
+    hold by Enter runs on WebKit.
 
 ## test-integrity
 

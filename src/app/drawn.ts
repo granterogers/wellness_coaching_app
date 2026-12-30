@@ -9,10 +9,35 @@ export const DRAWN_ATTR = 'data-prerendered';
 
 export type Arrival = 'adopt' | 'discard' | 'empty';
 
-/** What to do with what the page arrived with in `root`. */
+/**
+ * What to do with what the page arrived with in `root`: adopted only where the saved-theme script
+ * showed it and it is still as drawn (not given up on as never loading: "failed").
+ */
 export function arrival(root: HTMLElement, html: HTMLElement = document.documentElement): Arrival {
   if (!root.hasAttribute(DRAWN_ATTR)) return 'empty';
-  return html.getAttribute('data-prerender') === 'on' ? 'adopt' : 'discard';
+  return html.getAttribute('data-prerender') === 'on' && root.getAttribute(DRAWN_ATTR) === ''
+    ? 'adopt'
+    : 'discard';
+}
+
+/** Marks a page drawn ahead as being taken over, so the saved-theme script won't give up on it. */
+export function adopting(root: HTMLElement): void {
+  root.setAttribute(DRAWN_ATTR, 'adopting');
+}
+
+/**
+ * A submit pressed before the app took the page over, held by the saved-theme script (the form
+ * marked `data-held`, its button busy), is sent once, as soon as the app has caught up with what
+ * was typed (replayTyping's changes are committed by the next task).
+ */
+export function sendHeld(root: HTMLElement): void {
+  const form = root.querySelector<HTMLFormElement>('form[data-held]');
+  if (!form) return;
+  form.removeAttribute('data-held');
+  for (const busy of form.querySelectorAll('[aria-busy]')) busy.removeAttribute('aria-busy');
+  setTimeout(() => {
+    if (form.isConnected) form.requestSubmit();
+  }, 0);
 }
 
 /** Empties a page drawn ahead that this device won't adopt, so the app draws into a clean root. */

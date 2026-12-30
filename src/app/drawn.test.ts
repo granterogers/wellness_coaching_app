@@ -3,7 +3,7 @@ import { createElement, useState } from 'react';
 import { renderToString } from 'react-dom/server';
 import { hydrateRoot, type Root } from 'react-dom/client';
 import { act } from '@testing-library/react';
-import { arrival, discard, DRAWN_ATTR, replayTyping, routerReady } from './drawn';
+import { adopting, arrival, discard, DRAWN_ATTR, replayTyping, routerReady, sendHeld } from './drawn';
 
 function page(drawn: boolean, gate?: 'on' | 'off') {
   const html = document.createElement('html');
@@ -28,6 +28,15 @@ describe('a page drawn ahead', () => {
     // Every other page arrives empty, whatever the script said.
     const empty = page(false, 'on');
     expect(arrival(empty.root, empty.html)).toBe('empty');
+  });
+
+  it('is not adopted once given up on as never loading, and is marked while it is being taken over', () => {
+    const failed = page(true, 'on');
+    failed.root.setAttribute(DRAWN_ATTR, 'failed');
+    expect(arrival(failed.root, failed.html)).toBe('discard');
+    const { root } = page(true, 'on');
+    adopting(root);
+    expect(root.getAttribute(DRAWN_ATTR)).toBe('adopting');
   });
 
   it('is emptied and unmarked when it is not adopted, so the app draws into a clean root', () => {
@@ -134,5 +143,55 @@ describe('typing before the app takes the page over', () => {
     });
     expect(seen).toEqual([]);
     expect(other).not.toHaveBeenCalled();
+  });
+});
+
+describe('a submit pressed before the app took the page over', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    document.body.innerHTML = '';
+  });
+
+  function held(mark: boolean) {
+    const root = document.createElement('div');
+    root.innerHTML =
+      `<form${mark ? ' data-held' : ''}><input name="email">` +
+      `<button type="submit"${mark ? ' aria-busy="true"' : ''}>Send</button></form>`;
+    document.body.append(root);
+    const form = root.querySelector('form');
+    if (!form) throw new Error('no form');
+    const sent = vi.fn((event: Event) => {
+      event.preventDefault();
+    });
+    form.addEventListener('submit', sent);
+    return { root, form, sent };
+  }
+
+  it('is sent once, on the next task (once the app has what was typed), and the button is the app’s again', () => {
+    vi.useFakeTimers();
+    const { root, form, sent } = held(true);
+    sendHeld(root);
+    expect(form.hasAttribute('data-held')).toBe(false);
+    expect(form.querySelector('button')?.hasAttribute('aria-busy')).toBe(false);
+    expect(sent).not.toHaveBeenCalled();
+    vi.runAllTimers();
+    expect(sent).toHaveBeenCalledOnce();
+    // Never twice.
+    sendHeld(root);
+    vi.runAllTimers();
+    expect(sent).toHaveBeenCalledOnce();
+  });
+
+  it('sends nothing when nothing was held, or when the form has gone by then', () => {
+    vi.useFakeTimers();
+    const quiet = held(false);
+    sendHeld(quiet.root);
+    vi.runAllTimers();
+    expect(quiet.sent).not.toHaveBeenCalled();
+    const gone = held(true);
+    sendHeld(gone.root);
+    gone.form.remove();
+    vi.runAllTimers();
+    expect(gone.sent).not.toHaveBeenCalled();
   });
 });

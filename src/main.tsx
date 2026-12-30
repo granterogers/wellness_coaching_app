@@ -7,7 +7,7 @@ import { router } from '@/app/router';
 import { registerServiceWorker } from '@/app/sw-register';
 import { fullLoadWhenStale } from '@/app/update';
 import { AppTree } from '@/app/AppTree';
-import { arrival, discard, DRAWN_ATTR, replayTyping, routerReady } from '@/app/drawn';
+import { adopting, arrival, discard, DRAWN_ATTR, replayTyping, routerReady, sendHeld } from '@/app/drawn';
 import { activateMembership, hasLocalSession } from '@/adapters/auth';
 import { onSynced, startReplaying } from '@/adapters/queue';
 import { sendWrite } from '@/adapters/sync';
@@ -65,6 +65,7 @@ if (!root) throw new Error('Missing #root');
 // saved-theme script found it right for this device, otherwise emptied and drawn as any other page.
 const arrived = arrival(root);
 if (arrived === 'discard') discard(root);
+if (arrived === 'adopt') adopting(root);
 
 // After the first language is ready: at once in English, after its small chunk in Spanish (the
 // launch screen covers the wait). If that chunk can't load, English renders instead.
@@ -82,6 +83,7 @@ const render = () => {
             onReady={() => {
               replayTyping(root);
               root.removeAttribute(DRAWN_ATTR);
+              sendHeld(root);
               appReady();
             }}
           >

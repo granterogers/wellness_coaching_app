@@ -85,16 +85,19 @@ export async function smoke(o: SmokeOptions): Promise<Check[]> {
   if (drawn !== undefined) {
     await attempt('app: sign-in arrives drawn', async () => {
       const res = await get(`${app}/join`, SHELL_REQUEST);
+      const ok = res.status === 200;
       check(
         'app: /join serves sign-in drawn ahead (join.html)',
-        res.status === 200 && (await res.text()) === drawn,
-        `HTTP ${String(res.status)}`,
+        ok && (await res.text()) === drawn,
+        ok ? 'a different page' : `HTTP ${String(res.status)}`,
       );
     });
   }
   await attempt('app: caching', async () => {
     const sw = await get(`${app}/sw.js`);
     check('app: /sw.js revalidated on every load', /no-cache/.test(sw.headers.get('cache-control') ?? ''));
+    const join = await get(`${app}/join`, SHELL_REQUEST);
+    check('app: /join revalidated on every load', /no-cache/.test(join.headers.get('cache-control') ?? ''));
     const asset = await get(`${app}/${o.asset}`);
     check(
       'app: hashed assets cached for a year',
@@ -177,13 +180,14 @@ export async function smoke(o: SmokeOptions): Promise<Check[]> {
 }
 
 /**
- * Waits until Pages serves the new shell `settle` times in a row. Just after an upload, Pages can
+ * Waits until Pages serves the new shell (and, given `drawn`, the new join.html at /join: a sighting
+ * needs both) `settle` times in a row. Just after an upload, Pages can
  * answer with either deployment for a while (1.0.4's staging deploy saw the new shell, then the old
  * one on the next request), so one sighting isn't enough. Gives up after `timeoutMs`; `seen`, if
  * given, counts every sighting, so a timeout can tell "never served" from "never settled".
  */
 export async function waitForShell(
-  o: Pick<SmokeOptions, 'appUrl' | 'shell' | 'fetch'>,
+  o: Pick<SmokeOptions, 'appUrl' | 'shell' | 'drawn' | 'fetch'>,
   timeoutMs = 300_000,
   stepMs = 10_000,
   settle = 1,
@@ -198,6 +202,11 @@ export async function waitForShell(
     try {
       const res = await get(`${trim(o.appUrl)}/today`, SHELL_REQUEST);
       fresh = res.status === 200 && (await res.text()) === o.shell;
+      // And sign-in drawn ahead, when built: the old deployment answers /join with its own page.
+      if (fresh && o.drawn !== undefined) {
+        const join = await get(`${trim(o.appUrl)}/join`, SHELL_REQUEST);
+        fresh = join.status === 200 && (await join.text()) === o.drawn;
+      }
     } catch {
       // not reachable yet
     }
@@ -225,11 +234,11 @@ if (import.meta.url === `file://${process.argv[1] ?? ''}`) {
   const dist = process.env['DIST'] ?? 'dist';
   const shell = readFileSync(join(dist, 'index.html'), 'utf8');
   const drawn = readFileSync(join(dist, 'join.html'), 'utf8');
-  // The only wait: for Pages to serve the new deployment, eight times in a row 5 s apart once it
-  // shows (three in a row then the old shell on the next request: 1.3.1's production deploy,
-  // DECISIONS 2026-12-29). The checks themselves run once.
+  // The only wait: for Pages to serve the new deployment (its shell at /today and its sign-in at
+  // /join), eight times in a row 5 s apart once it shows (three in a row then the old shell on the
+  // next request: 1.3.1's production deploy, DECISIONS 2026-12-29). The checks themselves run once.
   const seen = { count: 0 };
-  if (!(await waitForShell({ appUrl: need('APP_URL'), shell }, 420_000, 5_000, 8, seen))) {
+  if (!(await waitForShell({ appUrl: need('APP_URL'), shell, drawn }, 420_000, 5_000, 8, seen))) {
     console.log(
       seen.count
         ? `FAIL app: the new shell was served ${String(seen.count)} times but never 8 in a row (7 minutes)`

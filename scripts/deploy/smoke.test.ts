@@ -18,6 +18,9 @@ interface World {
   status: Record<string, number>;
   /** How each function answers the app's preflight: its status and allowed origin. */
   preflight?: Record<string, { status: number; origin: string | null; headers?: string; methods?: string }>;
+  /** What /join serves (join.html), and its caching. */
+  drawn?: string;
+  joinCache?: string;
 }
 
 function healthy(): World {
@@ -41,6 +44,8 @@ function fakeFetch(w: World): typeof fetch {
         return respond(w.shell, 200, { 'content-security-policy': w.csp, 'x-frame-options': 'DENY' });
       }
       if (url.pathname === '/sw.js') return respond('', 200, { 'cache-control': 'no-cache' });
+      if (url.pathname === '/join')
+        return respond(w.drawn ?? '', 200, { 'cache-control': w.joinCache ?? 'no-cache' });
       if (url.pathname.startsWith('/assets/')) {
         return respond('', 200, { 'cache-control': 'public, max-age=31536000, immutable' });
       }
@@ -305,26 +310,89 @@ describe('the deploy smoke test', () => {
       return (input, init) => {
         const url = new URL(input instanceof Request ? input.url : input.toString());
         if (url.origin === APP && url.pathname === '/join') {
-          return Promise.resolve(new Response(body, { status }));
+          return Promise.resolve(new Response(body, { status, headers: { 'cache-control': 'no-cache' } }));
         }
         return rest(input, init);
       };
     };
 
-    it('passes when Pages serves the page just built at /join', async () => {
+    it('passes when Pages serves the page just built at /join, revalidated on every load', async () => {
       const checks = await run(healthy(), { drawn: DRAWN, fetch: serving(DRAWN) });
       expect(checks.filter((c) => !c.ok)).toEqual([]);
-      expect(checks.map((c) => c.name)).toContain('app: /join serves sign-in drawn ahead (join.html)');
+      expect(checks.map((c) => c.name)).toEqual(
+        expect.arrayContaining([
+          'app: /join serves sign-in drawn ahead (join.html)',
+          'app: /join revalidated on every load',
+        ]),
+      );
     });
 
-    it('fails when /join is the bare shell (Pages fell back to index.html) or missing', async () => {
-      expect(await failed(healthy(), { drawn: DRAWN, fetch: serving(SHELL) })).toEqual([
-        'app: /join serves sign-in drawn ahead (join.html)',
+    it('fails when /join is another page (the bare shell, the old deployment’s) or missing, saying which', async () => {
+      const other = await run(healthy(), { drawn: DRAWN, fetch: serving(SHELL) });
+      expect(other.filter((c) => !c.ok)).toEqual([
+        { name: 'app: /join serves sign-in drawn ahead (join.html)', ok: false, detail: 'a different page' },
       ]);
       const missing = await run(healthy(), { drawn: DRAWN, fetch: serving('', 404) });
       expect(missing.filter((c) => !c.ok)).toEqual([
         { name: 'app: /join serves sign-in drawn ahead (join.html)', ok: false, detail: 'HTTP 404' },
       ]);
+    });
+
+    it('fails when /join may be kept by a cache without asking again', async () => {
+      expect(await failed({ ...healthy(), joinCache: 'public, max-age=3600' })).toEqual([
+        'app: /join revalidated on every load',
+      ]);
+      expect(await failed({ ...healthy(), joinCache: '' })).toEqual(['app: /join revalidated on every load']);
+    });
+
+    it('waits until both the shell and join.html are the new ones, in a row', async () => {
+      // Pages flapping between deployments: the new shell with the old /join counts as no sighting.
+      const answers: [string, string][] = [
+        [SHELL, 'old join'],
+        [SHELL, DRAWN],
+        [SHELL, 'old join'],
+        [SHELL, DRAWN],
+        [SHELL, DRAWN],
+        [SHELL, DRAWN],
+      ];
+      let round = 0;
+      const asked: string[] = [];
+      const f: typeof fetch = (input) => {
+        const path = new URL(input instanceof Request ? input.url : input.toString()).pathname;
+        asked.push(path);
+        const [today, join] = answers[Math.min(round, answers.length - 1)] ?? [SHELL, DRAWN];
+        if (path === '/join') {
+          round++;
+          return Promise.resolve(new Response(join));
+        }
+        return Promise.resolve(new Response(today));
+      };
+      expect(await waitForShell({ appUrl: APP, shell: SHELL, drawn: DRAWN, fetch: f }, 1000, 1, 3)).toBe(
+        true,
+      );
+      expect(round).toBe(6);
+      expect(asked.filter((p) => p === '/today')).toHaveLength(6);
+
+      // The old shell: /join isn't asked for that round.
+      asked.length = 0;
+      const old: typeof fetch = (input) => {
+        const path = new URL(input instanceof Request ? input.url : input.toString()).pathname;
+        asked.push(path);
+        return Promise.resolve(new Response(path === '/join' ? DRAWN : 'old'));
+      };
+      expect(await waitForShell({ appUrl: APP, shell: SHELL, drawn: DRAWN, fetch: old }, 20, 5)).toBe(false);
+      expect(asked).not.toContain('/join');
+
+      // join.html never the new one: never settled, however often the shell is.
+      const seen = { count: 0 };
+      const stale: typeof fetch = (input) => {
+        const path = new URL(input instanceof Request ? input.url : input.toString()).pathname;
+        return Promise.resolve(new Response(path === '/join' ? 'old join' : SHELL));
+      };
+      expect(
+        await waitForShell({ appUrl: APP, shell: SHELL, drawn: DRAWN, fetch: stale }, 20, 5, 2, seen),
+      ).toBe(false);
+      expect(seen.count).toBe(0);
     });
   });
 });
