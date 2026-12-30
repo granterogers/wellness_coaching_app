@@ -12,6 +12,7 @@ import { blockBackend, routeTodayReads, signIn } from './session';
 setup.use({ serviceWorkers: 'block' });
 
 setup('warm WebKit’s shader cache with one tab change', async ({ page }) => {
+  setup.setTimeout(60_000); // sign-in, a first load and a cold tab change, each allowed 30 s below
   await signIn(page);
   await blockBackend(page);
   await routeTodayReads(page);

@@ -2991,7 +2991,8 @@ request ran for 5 s, and the page woke only when Playwright took its failure scr
 - **Same test, two smaller races.** It paused the fake clock 50 ms ahead of the page's time, which a
   busy machine could overrun ("Cannot fast-forward to the past"; now 1 s, as elsewhere), and it
   resumed the clock before Today had gone, so the card's 700 ms wait could run during the
-  transition's hold (it now resumes after Week's heading, as its comment always said).
+  transition's hold (it now resumes after Week's heading, as its comment always said; until then
+  the clock moves on in 10 ms steps, so the tap's own timers still run).
 - **`points.spec.ts` "when the points can't load…"** (3 of 165 locally at six workers): its tick
   check ran after the feeling sheet had risen; the sheet is modal, so the card was out of the
   accessibility tree. The check now includes hidden elements.
@@ -3002,3 +3003,8 @@ request ran for 5 s, and the page woke only when Playwright took its failure scr
 
 Measured after the fix, locally on iPhone 15 WebKit with three cores kept busy: each of the three
 tests 30 of 30 at six workers; week, today and points three times over at six workers 166 of 166.
+
+Known cost: `e2e/webkit-warm-up.setup.ts` is a non-spec file under `e2e/`, so once on `main` an edit
+to it needs the coach's `integrity-change` label, and test-integrity doesn't count it as a test. It
+leans on the copy "Main", "Week" and "Your week": if that copy changes, the setup fails and every
+WebKit test shows as not run (the job goes red, nothing is hidden), and fixing it needs the label.

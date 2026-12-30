@@ -274,7 +274,16 @@ test.describe('Points @core', () => {
       })
       .toContain('450 points');
     await tabs(page).getByRole('link', { name: 'Week' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Your week' })).toBeVisible();
+    // The tap's own timers (its 150 ms wait for the tab's data, a query's retry) still need time to
+    // pass, so the clock moves on in the same small steps until Week is there, still far short of
+    // the card's wait (a hold in WebKit's drawing doesn't move the fake clock).
+    const week = page.getByRole('heading', { level: 1, name: 'Your week' });
+    await expect
+      .poll(async () => {
+        await page.clock.runFor(10);
+        return week.isVisible();
+      })
+      .toBe(true);
     // Only now, with Today gone, does time move on.
     await page.clock.resume();
     expect(await seenNow(page)).toBe(JSON.stringify({ level: 3, weekly: 99, daily: 999 }));
