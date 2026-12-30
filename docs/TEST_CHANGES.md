@@ -805,3 +805,7 @@ A practice can carry a demo video (`practices.video_path`, the private `practice
   "Streak" (the best streak is the streak standing now, so it is said once). The region is "Level
   and points". Same values, same assertions otherwise. A new test in `e2e/progress.spec.ts` checks
   that Me no longer shows them.
+- `scripts/checks/orbit-tokens.test.ts`: the new `weekring` size (Progress's twelve small rings) joins
+  the sizes whose stroke token is checked. One line changed to add it; nothing removed or loosened.
+- `src/ui/Glyph.test.tsx`: the import line adds `UiGlyph` for a new test that the five tabs each have
+  their own line glyph. Nothing removed.
