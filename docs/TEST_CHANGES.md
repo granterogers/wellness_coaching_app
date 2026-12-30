@@ -795,6 +795,16 @@ A practice can carry a demo video (`practices.video_path`, the private `practice
   test taps a tab (DECISIONS 2026-12-30). It asserts only that the tap happened. No test's timeout,
   retry or assertion changes.
 
+### 2026-12-30 · The client guide film at /guide (PR claude/guide-video-invite)
+
+- `scripts/headers.test.ts`, "writes a file Pages reads…": the exact list of `_headers` rules now
+  ends with `/films/*` (the guide film's day-long cache). The list is written one rule a line, so
+  the old one-line list is replaced. Nothing removed from what it checks; a new test checks the new
+  rule's value.
+- `supabase/functions/_shared/invite_email_test.ts`, "copy never guilts, and both languages have the
+  same parts": the plain-text email has 14 lines, not 12, as it gains the guide line and a blank
+  line before it, in both languages. Same assertion; new tests check the guide link and its copy.
+
 ### 2026-12-30 · Level, points and streak move from Me to Progress (DECISIONS 2026-12-30, Progress)
 
 - `e2e/points.spec.ts`: the three tests that read the facts on Me now read them on Progress, where
