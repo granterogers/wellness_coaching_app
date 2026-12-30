@@ -73,6 +73,14 @@ export default function Messages() {
   );
 }
 
+/** How soon after the page moved under the box a scroll still counts as the page's own. */
+const SETTLE_MS = 300;
+/**
+ * A scroll this small, with nothing else, is the page's own: WebKit pulls the scroll back by an
+ * entrance's rise (14) after it ends. A client's own move (a screen reader's swipe to an earlier
+ * message, find in page) goes further.
+ */
+const NUDGE_PX = 24;
 /** Keys that scroll the page when focus isn't in a field: the client moving it themselves. */
 const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
 
@@ -131,50 +139,94 @@ function Thread({ data }: { data: ThreadData }) {
   // Opens on the latest message, and follows each new one, with the box in view above the tab bar
   // (the page's scroll padding keeps what is scrolled to clear of it).
   const count = entries.length;
-  // It stays there, whatever moves the page under it (fonts arriving, a message's row landing or
-  // changing, an entrance ending, WebKit pulling the scroll back), until the client scrolls the page
-  // themselves: a wheel, a finger moving, a scrolling key outside the box, the page's own
-  // scrollbar, or focus moving out of the box. Tapping Send or the box never lets go. Each new
+  // It stays there whatever moves the page under it (fonts arriving, a message's row landing or
+  // changing, an entrance ending), until the client moves the page themselves: a wheel, a finger
+  // moving, a scrolling key outside the box, the page's own scrollbar, focus moving out of the box,
+  // selecting text on the page, or any scroll beyond a nudge that the page didn't cause (a screen
+  // reader's swipe, browse mode, find in page). Tapping Send or the box never lets go. Each new
   // message holds it again.
   useLayoutEffect(() => {
-    const toEnd = () => (compose.current ?? end.current)?.scrollIntoView({ block: 'end' });
-    toEnd();
+    const target = () => compose.current ?? end.current;
     const page = end.current?.closest('main');
+    // Where things were when the box was last put at the end: the page's height and the box's place
+    // on it (as drawn, so an entrance's `translate` counts), and the scroll it was left at.
+    let held = { layout: '', scroll: 0 };
+    const layout = () =>
+      `${String(document.documentElement.scrollHeight)}:${String(page?.offsetHeight ?? 0)}:${String(
+        Math.round((target()?.getBoundingClientRect().top ?? 0) + scrollY),
+      )}`;
+    const toEnd = () => {
+      target()?.scrollIntoView({ block: 'end' });
+      held = { layout: layout(), scroll: scrollY };
+    };
+    // When the page last moved under the box (a resize, an entrance ending).
+    let moved = performance.now();
+    const follow = () => {
+      moved = performance.now();
+      toEnd();
+    };
+    toEnd();
     if (!page) return;
-    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(toEnd);
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(follow);
     watch?.observe(page);
     watch?.observe(document.documentElement);
     if (compose.current) watch?.observe(compose.current);
     const passive = { capture: true, passive: true } as const;
+    // Something on the page still arriving: a finite animation running (an entrance), or one that
+    // ended a moment ago. WebKit moves the scroll back by an entrance's rise just after it ends, with
+    // nothing laid out anew, so a scroll then is the page's, not the client's.
+    const arriving = () =>
+      performance.now() - moved < SETTLE_MS ||
+      (typeof document.getAnimations === 'function' &&
+        document
+          .getAnimations()
+          .some((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity));
+    // A scroll after the layout moved, while things arrive, or by a nudge (WebKit's pull-back, which
+    // can come a while after the entrance that caused it), puts the box back; one that goes further,
+    // with nothing moving, is the client's own (a screen reader's swipe, find in page).
+    const onScroll = () => {
+      const by = Math.abs(scrollY - held.scroll);
+      if (by <= 1) return;
+      if (layout() !== held.layout || arriving() || by <= NUDGE_PX) toEnd();
+      else release();
+    };
     const release = () => {
       watch?.disconnect();
-      removeEventListener('scroll', toEnd, passive);
-      document.removeEventListener('animationend', toEnd, passive);
+      removeEventListener('scroll', onScroll, passive);
+      document.removeEventListener('animationend', follow, passive);
       removeEventListener('wheel', release, passive);
       removeEventListener('touchmove', release, passive);
       removeEventListener('keydown', onKey, passive);
       removeEventListener('pointerdown', onPointer, passive);
       document.removeEventListener('focusin', onFocus, passive);
+      document.removeEventListener('selectstart', onSelect, passive);
     };
+    const inBox = (t: EventTarget | null) => t instanceof Node && compose.current?.contains(t) === true;
+    // Space presses Send, and keys type in the box: neither scrolls the page.
     const onKey = (e: KeyboardEvent) => {
-      if (SCROLL_KEYS.has(e.key) && !isEditable(e.target)) release();
+      if (SCROLL_KEYS.has(e.key) && !isEditable(e.target) && !(e.key === ' ' && inBox(e.target))) release();
     };
     // A press on the page's own scrollbar lands on the root element.
     const onPointer = (e: PointerEvent) => {
       if (e.target === document.documentElement) release();
     };
-    addEventListener('scroll', toEnd, passive);
+    // Focus moving elsewhere (Tab to the back link, say) scrolls to it: that's theirs to keep.
+    const onFocus = (e: FocusEvent) => {
+      if (!inBox(e.target)) release();
+    };
+    addEventListener('scroll', onScroll, passive);
     // An entrance moves things by `translate`, which no resize reports: follow it once it ends.
-    document.addEventListener('animationend', toEnd, passive);
+    document.addEventListener('animationend', follow, passive);
     addEventListener('wheel', release, passive);
     addEventListener('touchmove', release, passive);
     addEventListener('keydown', onKey, passive);
     addEventListener('pointerdown', onPointer, passive);
-    // Focus moving elsewhere (Tab to the back link, say) scrolls to it: that's theirs to keep.
-    const onFocus = (e: FocusEvent) => {
-      if (!(e.target instanceof Node && compose.current?.contains(e.target))) release();
-    };
     document.addEventListener('focusin', onFocus, passive);
+    // Selecting text on the page (a drag can scroll it a little at a time): theirs too.
+    const onSelect = (e: Event) => {
+      if (!inBox(e.target)) release();
+    };
+    document.addEventListener('selectstart', onSelect, passive);
     return release;
   }, [count]);
 
