@@ -938,6 +938,19 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       room, a failed trim, an encoder failing part-way, Close mid-take, a recorder failing to start,
       a double press, an unplugged microphone, the confirm), and the room fixture's shape fixed.
 
+- [x] Client guide film at `/guide` (2026-12-30; DECISIONS 2026-12-30), branch
+      `claude/guide-video-invite`: the client film re-encoded to 720 × 1280, 9.0 MB, in
+      `public/films/` (with poster and captions), served by Pages at no cost and never precached.
+      `/guide` is a public lazy route (`src/client/AppGuide.tsx`) on one screen: the words ("Narrated
+      by an AI voice"; in Spanish, that the film and its subtitles are in English), the film in the
+      height left, and Open the app (from the email) or Back (from the app); a film that can't load
+      gives way to a panel with Try again. The invite email links to it in both languages
+      (`guideUrl`, from `APP_URL`, `?lang=es` in Spanish); Me has Help → "Watch how the app works".
+      Review fixes: layout, failure panel, poster from inside the film, poster out of the image
+      cache. Not on onboarding (its last step is the install guide or the reminders question).
+      Unit `AppGuide.test.tsx`, `scripts/headers.test.ts`; Deno `invite_email_test.ts`; e2e
+      `guide-film.spec.ts`, `me.spec.ts` (Help), `headers.spec.ts` (`/guide` under the policy).
+
 ## CI notes
 
 - Mark a PR ready **before** pushing to it, not straight after: two runs started in the same second,

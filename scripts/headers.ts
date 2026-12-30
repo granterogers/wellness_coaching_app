@@ -10,9 +10,9 @@
  *   (e2e/headers.spec.ts runs the app under the real policy).
  * - Network: the app's origin and its Supabase project (REST, Auth, Storage, Functions over HTTPS;
  *   Realtime over WSS). Voice notes play from Supabase's signed URLs.
- * - Images: the app and `data:` (the coach's sign-in QR code). Media: the app and Supabase. Nothing
- *   needs `blob:` (the export ZIP's blob URL is a download, which the policy doesn't govern); a
- *   recording preview would add it.
+ * - Images: the app and `data:` (the coach's sign-in QR code). Media: the app (the guide film, from
+ *   public/films) and Supabase. Nothing needs `blob:` (the export ZIP's blob URL is a download,
+ *   which the policy doesn't govern); a recording preview would add it.
  * - Calendly is reached only by links that open a new tab (and by the server), so the policy needs no
  *   Calendly origin; nothing may frame the app, and the app frames nothing.
  * - Hashed assets are cached for a year; the service worker, the manifest, the app shell (`/`;
@@ -109,6 +109,9 @@ export function headersFile(options: HeaderOptions): string {
       rule('/join', { 'Cache-Control': 'no-cache' }),
       rule('/sw.js', { 'Cache-Control': 'no-cache' }),
       rule('/manifest.webmanifest', { 'Cache-Control': 'no-cache' }),
+      // The guide film and its poster (public/films): fixed names, replaced in place when the film
+      // is re-rendered, so a day's cache at most (DECISIONS 2026-12-30).
+      rule('/films/*', { 'Cache-Control': 'public, max-age=86400' }),
     ].join('\n') + '\n'
   );
 }

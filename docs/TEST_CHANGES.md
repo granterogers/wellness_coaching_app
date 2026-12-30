@@ -804,3 +804,13 @@ A practice can carry a demo video (`practices.video_path`, the private `practice
   wrapped to two and the practice's sheet grew 26 px as it failed, and the button beside it already
   says Try again. Both checks now match the whole line (`/^…$/`), where before they matched a part
   of it, so they are stricter, not looser. Same element, same moment.
+
+### 2026-12-30 · The client guide film at /guide (PR claude/guide-video-invite)
+
+- `scripts/headers.test.ts`, "writes a file Pages reads…": the exact list of `_headers` rules now
+  ends with `/films/*` (the guide film's day-long cache). The list is written one rule a line, so
+  the old one-line list is replaced. Nothing removed from what it checks; a new test checks the new
+  rule's value.
+- `supabase/functions/_shared/invite_email_test.ts`, "copy never guilts, and both languages have the
+  same parts": the plain-text email has 14 lines, not 12, as it gains the guide line and a blank
+  line before it, in both languages. Same assertion; new tests check the guide link and its copy.

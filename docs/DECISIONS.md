@@ -3083,3 +3083,51 @@ framed in a 96 × 48 band in the sheet, 1.375 times the square's width (still 2:
 square round them (their frames tested against the curves traced, not their control points). None of
 these is on `/today` or `/styleguide` as the visual baselines draw them. The guide film's "Tap the
 three" cue is the film's, not the app's, and is left to the films.
+
+## 2026-12-30 · The client guide film at /guide, served from the app's own Pages site
+
+The coach approved that every new client can watch the client guide film (how the app works) from
+the invite email and from inside the app.
+
+- **Where it lives.** `public/films/client-guide-en.mp4` (with its poster `.jpg` and captions
+  `.vtt`), deployed with the app to Cloudflare Pages. Static files there cost nothing and carry no
+  bandwidth charge; the free plan's limits are 25 MiB a file and 20,000 files (checked on
+  2026-12-30 at developers.cloudflare.com/pages/platform/limits). No Supabase Storage (its free plan
+  meters egress), no third-party video host (no tracking, no new origin in the CSP: `media-src 'self'`
+  already allows it).
+- **Size.** The render is 1080 × 1920, 25 MB: right at the per-file limit. Re-encoded to 720 × 1280,
+  H.264 High (CRF 24, `-preset slow`), AAC 112 kbps, `+faststart` so it starts playing before it has
+  all arrived: 9.0 MB for 2 min 50 s. The subtitles are burned in and stay sharp at that size. The
+  poster is a frame from inside the film (132.2 s: Week's seven rings, points lit, no subtitle), 51
+  KB: the title card repeated the page's logo and wordmark, and its headline outsized the page's own
+  heading. Like every image it is dimmed 8% in dark (`--image-dim`, a static filter on the video).
+- **The page.** `/guide` is a lazy route of the SPA (`src/client/AppGuide.tsx`), so it has the app's
+  tokens, fonts and both languages, and costs the first load only its route entry (initial JS 166.0
+  KB). It needs no sign-in. With the words, before the film, a Spanish reader is told the film and its
+  subtitles are in English, and everyone that it is narrated by an AI voice (the film's closing card
+  says "Voice: AI"). The page is one screen: the film takes the height the words and the way on leave
+  (its stage is a size container, so it adds nothing to the page's height), down to 160 px on the
+  shortest phones, so its controls are never below the screen. The way on is "Open the app" for a
+  visitor from the email and "Back" for one from inside the app. A film that can't load (WebKit can
+  fail it before React listens, so the element's own `error` is read on mount too) is replaced by a
+  short panel on night with the reason (offline, or not loaded) and Try again, which loads it again.
+  The `.vtt` is a captions track, off by default, as the film already shows its words; its timings
+  follow the voice (checked against a local transcription, every cue within half a second).
+- **The player's bar** is the browser's own: its dark gradient can't be styled. The video's
+  background is night, so the letterbox and the panel share one colour.
+- **Never precached.** The service worker's precache lists none of `films/**` (vite.config.ts
+  `globIgnores`, besides its patterns naming no .mp4, .jpg or .vtt), its cache-first image route
+  leaves `/films/` out (so the poster keeps to the day below, not that cache's 60 days), and its
+  navigation fallback leaves `/films/` to the network, so the file opened in a tab of its own is the
+  file, not the app.
+- **Caching.** `/films/*` is `public, max-age=86400` (`scripts/headers.ts`): the names are fixed, so a
+  re-rendered film reaches every browser within a day, and Pages clears its own edge cache on each
+  deploy.
+- **The invite email** (`supabase/functions/_shared/invite_email.ts`) adds one line after the sign-in
+  step, in both languages, linking to `<APP_URL>/guide` (`?lang=es` in Spanish, so the page opens in
+  Spanish on a device that hasn't chosen yet), built from the same `APP_URL` as the join link
+  (`guideUrl`). The Spanish line says the video and its subtitles are in English.
+- **In the app:** Me has a Help section, one line and a "Watch how the app works" button. Not on onboarding's last
+  step: that step is the install guide or the reminders question, each with its own buttons, and a
+  link away from it would leave onboarding unfinished.
+- **Updating the film** after a re-render: `scripts/video/README.md` ("The film on /guide").
