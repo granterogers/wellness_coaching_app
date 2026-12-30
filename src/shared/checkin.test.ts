@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { enqueue, type QueuedWrite } from './queue';
 import { addDays, asLocalDate, type LocalDate } from './time';
-import { applyWeekSent } from './week';
+import { applyWeekSent, reflectionView } from './week';
 import {
   ANSWER_MAX,
   LABEL_MAX,
@@ -10,6 +10,7 @@ import {
   PROMPT_MAX,
   SUGGESTIONS,
   answered,
+  answersToSend,
   answersView,
   answerWrite,
   applyAnswersSent,
@@ -51,7 +52,11 @@ const ans = (
   answer: (q?.kind ?? 'scale') === 'text' ? 'Busy' : null,
   ...over,
 });
-const reflection = (id: string, day: LocalDate, answers?: AnswerWrite[]): QueuedWrite => ({
+const reflection = (
+  id: string,
+  day: LocalDate,
+  answers?: AnswerWrite[],
+): Extract<QueuedWrite, { kind: 'reflection' }> => ({
   kind: 'reflection',
   id,
   day,
@@ -303,7 +308,7 @@ describe('the coach’s view', () => {
 
 describe('the brief', () => {
   const today = addDays(mon, 30);
-  it('takes the latest week answered in the last four, each scale with the one before', () => {
+  it('takes the latest week answered in the last four, each scale with the week before’s', () => {
     const latest = addDays(mon, 28);
     const c = briefCheckin(
       [
@@ -311,6 +316,7 @@ describe('the brief', () => {
         ans(sleep, addDays(mon, 14), { scale: null, kind: 'scale' }),
         ans(word, latest, { answer: 'Tired' }),
         ans(sleep, latest, { scale: 4 }),
+        ans(sleep, addDays(latest, -7), { scale: 3 }),
         ans(null, latest, { prompt: 'Gone?', scale: 1 }),
         ans(null, mon, { prompt: 'Gone?', scale: 3 }),
         ans(sleep, addDays(today, 7), { scale: 1 }),
@@ -319,9 +325,10 @@ describe('the brief', () => {
     );
     expect(c?.weekStart).toBe(latest);
     expect(c?.rows.map((r) => [r.prompt, r.scale, r.answer, r.previous])).toEqual([
-      ['Sleep?', 4, null, 2],
+      ['Sleep?', 4, null, 3],
       ['Anything?', null, 'Tired', null],
-      ['Gone?', 1, null, 3],
+      // Its earlier answer was four weeks before: not the week before.
+      ['Gone?', 1, null, null],
     ]);
   });
 
@@ -331,11 +338,92 @@ describe('the brief', () => {
   });
 });
 
-describe('the week once an answers-only reflection is sent', () => {
-  it('holds no reflection: no mood and no words', () => {
-    const data = { weekStart: mon, items: [], reflection: { mood: 3, text: 'x' } };
+describe('the week once a reflection with answers is sent', () => {
+  const data = { weekStart: mon, items: [], reflection: { mood: 3, text: 'x' } };
+  it('holds no reflection once its mood and words were emptied', () => {
     expect(
       applyWeekSent(data, reflection('r', mon, [{ question: 1, scale: 2, text: null }])).reflection,
     ).toBeNull();
+  });
+
+  it('keeps the reflection as it was when only answers changed', () => {
+    const only: QueuedWrite = {
+      ...reflection('r', mon, [{ question: 1, scale: 2, text: null }]),
+      answersOnly: true,
+    };
+    expect(applyWeekSent(data, only).reflection).toEqual({ mood: 3, text: 'x' });
+    // Waiting, it leaves the reflection shown as it is, and counts as waiting.
+    expect(reflectionView({ mood: 3, text: 'x' }, [only], mon)).toEqual({
+      mood: 3,
+      text: 'x',
+      saved: true,
+      queued: true,
+    });
+    expect(reflectionView(null, [only], mon)).toMatchObject({ saved: false, queued: true });
+    // An emptied one, waiting, shows none.
+    expect(reflectionView({ mood: 3, text: 'x' }, [reflection('e', mon)], mon)).toMatchObject({
+      mood: null,
+      saved: false,
+    });
+  });
+});
+
+describe('answers the coach changed after they were given', () => {
+  const reworded: CheckinQuestion = { ...sleep, prompt: 'Did you sleep well?' };
+  const nowText: CheckinQuestion = { ...sleep, kind: 'text', lowLabel: null, highLabel: null };
+
+  it('aren’t shown on the form, so a save never sends them back or clears them', () => {
+    for (const q of [reworded, nowText]) {
+      const stored = [ans(sleep, mon, { scale: 2 })];
+      const shown = answersView([q, word], stored, [], mon);
+      expect(shown[q.id]).toBeUndefined();
+      // The client changes only the other answer: only that one is sent.
+      const drafts = { ...shown, [word.id]: { scale: null, text: 'Busy week' } };
+      expect(answersToSend([q, word], drafts, shown)).toEqual([
+        { question: word.id, scale: null, text: 'Busy week' },
+      ]);
+    }
+  });
+
+  it('a stored answer to the question as it still reads is shown and left alone unless changed', () => {
+    const stored = [ans(sleep, mon, { scale: 2 }), ans(word, mon, { answer: 'Fine' })];
+    const shown = answersView(questions, stored, [], mon);
+    expect(answersToSend(questions, shown, shown)).toEqual([]);
+    expect(answersToSend(questions, { ...shown, [sleep.id]: { scale: 4, text: '' } }, shown)).toEqual([
+      { question: sleep.id, scale: 4, text: null },
+    ]);
+    expect(answersToSend(questions, { ...shown, [word.id]: { scale: null, text: '  ' } }, shown)).toEqual([
+      { question: word.id, scale: null, text: null },
+    ]);
+  });
+});
+
+describe('folding an answers-only reflection', () => {
+  const only = (id: string, answers: AnswerWrite[]): QueuedWrite => ({
+    ...reflection(id, mon, answers),
+    answersOnly: true,
+  });
+  it('into a waiting reflection keeps that one’s mood and words, and sends them', () => {
+    const was: QueuedWrite = { ...reflection('a', mon), mood: 4, text: 'Good' };
+    const [w] = enqueue([was], only('b', [{ question: 1, scale: 2, text: null }]));
+    expect(w).toEqual({
+      kind: 'reflection',
+      id: 'b',
+      day: mon,
+      mood: 4,
+      text: 'Good',
+      answers: [{ question: 1, scale: 2, text: null }],
+    });
+  });
+
+  it('into another answers-only one stays answers-only; a whole one after it replaces it', () => {
+    const [w] = enqueue(
+      [only('a', [{ question: 1, scale: 2, text: null }])],
+      only('b', [{ question: 2, scale: null, text: 'x' }]),
+    );
+    expect(w).toMatchObject({ id: 'b', answersOnly: true, answers: [{ question: 1 }, { question: 2 }] });
+    const [v] = enqueue([w as QueuedWrite], { ...reflection('c', mon), mood: 3 });
+    expect(v).toMatchObject({ id: 'c', mood: 3, answers: [{ question: 1 }, { question: 2 }] });
+    expect(v).not.toHaveProperty('answersOnly');
   });
 });

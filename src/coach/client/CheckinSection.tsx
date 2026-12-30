@@ -14,7 +14,7 @@ import {
   type CheckinSeries,
 } from '@/shared/checkin';
 import type { LinkStatus } from '@/shared/flags';
-import type { LocalDate } from '@/shared/time';
+import { daysBetween, isoWeekStart, type LocalDate } from '@/shared/time';
 import { Button } from '@/ui/Button';
 import { Segmented } from '@/ui/Segmented';
 import { Skeleton } from '@/ui/States';
@@ -46,12 +46,15 @@ export function CheckinSection({
   status,
   seesLogs,
   since,
+  today,
 }: {
   clientId: string;
   status: LinkStatus;
   seesLogs: boolean;
   /** The first day of the page's twelve weeks. */
   since: LocalDate;
+  /** Their last day (today, or the day coaching ended). */
+  today: LocalDate;
 }) {
   const { t } = useTranslation();
   const titleId = useId();
@@ -90,6 +93,7 @@ export function CheckinSection({
             : t('coach.checkin.readOnly')}
         </p>
         {questions.length === 0 && !open && <p className="client-sub">{t('coach.checkin.none')}</p>}
+        {series.length > 0 && !seesLogs && <p className="client-sub">{t('coach.checkin.notShared')}</p>}
         {series.length > 0 && (
           <ul className="checkin-list">
             {series.map((s) =>
@@ -111,6 +115,7 @@ export function CheckinSection({
                   clientId={clientId}
                   open={open && editing === null}
                   seesLogs={seesLogs}
+                  window={{ from: since, to: today }}
                   heading={heading}
                   onEdit={() => {
                     setEditing(s.questionId);
@@ -163,6 +168,7 @@ function SeriesItem({
   clientId,
   open,
   seesLogs,
+  window,
   heading,
   onEdit,
 }: {
@@ -170,6 +176,7 @@ function SeriesItem({
   clientId: string;
   open: boolean;
   seesLogs: boolean;
+  window: { from: LocalDate; to: LocalDate };
   heading: React.RefObject<HTMLHeadingElement | null>;
   onEdit: () => void;
 }) {
@@ -213,8 +220,12 @@ function SeriesItem({
         )}
       </div>
       {asked && confirming && (
-        <div className="client-notes-actions" role="group" aria-label={t('coach.checkin.removeAsk')}>
-          <span>{t('coach.checkin.removeAsk')}</span>
+        <div
+          className="client-notes-actions checkin-confirm"
+          role="group"
+          aria-label={t('coach.checkin.removeAsk')}
+        >
+          <p className="checkin-confirm-ask">{t('coach.checkin.removeAsk')}</p>
           <Button
             variant="quiet"
             loading={remove.isPending}
@@ -247,7 +258,7 @@ function SeriesItem({
         (series.weeks.length === 0 ? (
           <p className="client-sub">{t('coach.checkin.noAnswers')}</p>
         ) : series.kind === 'scale' ? (
-          <ScaleAnswers series={series} />
+          <ScaleAnswers series={series} window={window} />
         ) : (
           <TextAnswers series={series} />
         ))}
@@ -259,16 +270,38 @@ const TREND_W = 220;
 const TREND_H = 44;
 const TREND_PAD = 6;
 
-/** A scale's answers: the latest and the average in words, and a quiet line over the weeks. */
-function ScaleAnswers({ series }: { series: CheckinSeries }) {
+/**
+ * A scale's answers: the latest and the average in words, and a quiet line over the page's weeks,
+ * each answer at its own week, so a week not answered is a gap; the first and last weeks beneath.
+ */
+function ScaleAnswers({
+  series,
+  window,
+}: {
+  series: CheckinSeries;
+  window: { from: LocalDate; to: LocalDate };
+}) {
   const { t, i18n } = useTranslation();
   const locale = formatLocale(i18n.language);
   const week = dayFormat(locale, { day: 'numeric', month: 'short' });
   const s = scaleSummary(series);
-  const points = series.weeks.filter((w) => w.scale !== null);
-  const step = points.length > 1 ? (TREND_W - 2 * TREND_PAD) / (points.length - 1) : 0;
+  const first = isoWeekStart(window.from);
+  const last = isoWeekStart(window.to);
+  const span = Math.max(1, daysBetween(first, last) / 7);
+  const at = (w: LocalDate) => daysBetween(first, w) / 7;
+  const points = series.weeks.filter(
+    (w): w is typeof w & { scale: number } => w.scale !== null && w.weekStart >= first && w.weekStart <= last,
+  );
+  const x = (w: LocalDate) => TREND_PAD + (at(w) / span) * (TREND_W - 2 * TREND_PAD);
   const y = (v: number) => TREND_PAD + ((5 - v) / 4) * (TREND_H - 2 * TREND_PAD);
-  const xy = points.map((p, i) => [TREND_PAD + i * step, y(p.scale ?? 0)] as const);
+  // Runs of answers in weeks one after another; a week between them not answered breaks the line.
+  const runs: (typeof points)[] = [];
+  for (const p of points) {
+    const run = runs.at(-1);
+    const prev = run?.at(-1);
+    if (run && prev && at(p.weekStart) - at(prev.weekStart) === 1) run.push(p);
+    else runs.push([p]);
+  }
   const avg = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
   const fact =
     s.latest === null
@@ -279,32 +312,46 @@ function ScaleAnswers({ series }: { series: CheckinSeries }) {
               word: s.latest === 1 ? series.lowLabel : series.highLabel,
             })
           : t('coach.checkin.latest', { n: s.latest })) +
-        (s.average !== null && points.length > 1
-          ? ` ${t('coach.checkin.average', { avg: avg.format(s.average), count: points.length })}`
+        (s.average !== null && series.weeks.filter((w) => w.scale !== null).length > 1
+          ? ` ${t('coach.checkin.average', {
+              avg: avg.format(s.average),
+              count: series.weeks.filter((w) => w.scale !== null).length,
+            })}`
           : '');
   return (
     <div className="checkin-trend">
       <p>{fact}</p>
       {points.length > 1 && (
-        <svg
-          className="checkin-svg"
-          viewBox={`0 0 ${String(TREND_W)} ${String(TREND_H)}`}
-          role="img"
-          aria-label={t('coach.checkin.trendLabel', {
-            list: points
-              .map((p) => t('coach.checkin.trendPoint', { week: week(p.weekStart), n: p.scale }))
-              .join(', '),
-          })}
-        >
-          <line className="mood-grid" x1={0} x2={TREND_W} y1={y(3)} y2={y(3)} />
-          <polyline
-            className="mood-line"
-            points={xy.map(([x, yy]) => `${String(x)},${String(yy)}`).join(' ')}
-          />
-          {xy.map(([x, yy], i) => (
-            <circle key={points[i]?.weekStart} className="mood-point" cx={x} cy={yy} r={2.5} />
-          ))}
-        </svg>
+        <div className="checkin-chart">
+          <svg
+            className="checkin-svg"
+            viewBox={`0 0 ${String(TREND_W)} ${String(TREND_H)}`}
+            role="img"
+            aria-label={t('coach.checkin.trendLabel', {
+              list: points
+                .map((p) => t('coach.checkin.trendPoint', { week: week(p.weekStart), n: p.scale }))
+                .join(', '),
+            })}
+          >
+            <line className="mood-grid" x1={0} x2={TREND_W} y1={y(3)} y2={y(3)} />
+            {runs.map((r) =>
+              r.length > 1 ? (
+                <polyline
+                  key={r[0]?.weekStart}
+                  className="mood-line"
+                  points={r.map((p) => `${String(x(p.weekStart))},${String(y(p.scale))}`).join(' ')}
+                />
+              ) : null,
+            )}
+            {points.map((p) => (
+              <circle key={p.weekStart} className="mood-point" cx={x(p.weekStart)} cy={y(p.scale)} r={2.5} />
+            ))}
+          </svg>
+          <p className="mood-ticks" aria-hidden="true">
+            <span>{week(first)}</span>
+            <span>{week(last)}</span>
+          </p>
+        </div>
       )}
     </div>
   );

@@ -7,7 +7,7 @@ import { MOODS, type Mood } from '@/shared/practice';
 import {
   answered,
   answersView,
-  answerWrite,
+  answersToSend,
   sameAnswers,
   type AnswerDraft,
   type AnswerWrite,
@@ -383,10 +383,16 @@ function ClosedReflection({
       )}
       {shown?.text && <p className="week-kept">{shown.text}</p>}
       {answers.map((a) => (
-        <p key={a.prompt} className="week-kept">
-          <span className="field-hint">{a.prompt}</span>{' '}
-          {a.scale !== null ? t('week.checkin.scaleAnswer', { n: a.scale }) : a.text}
-        </p>
+        <div key={a.id} className="week-kept-answer">
+          <p className="field-hint">{a.prompt}</p>
+          <p className="week-kept">
+            {a.scale === null
+              ? a.text
+              : a.word
+                ? t('week.checkin.scaleAnswerWord', { n: a.scale, word: a.word })
+                : t('week.checkin.scaleAnswer', { n: a.scale })}
+          </p>
+        </div>
       ))}
       {line}
     </section>
@@ -398,20 +404,42 @@ function ClosedReflection({
  * (`kept`), else those saved before; each with its question's words.
  */
 interface KeptAnswer {
+  /** The question's id (a refused save's) or the answer's (one saved). */
+  id: number;
   prompt: string;
   scale: number | null;
+  /** The end word, for a 1 or a 5. */
+  word: string | null;
   text: string | null;
 }
+const endWord = (scale: number | null, low: string | null, high: string | null) =>
+  scale === 1 ? low : scale === 5 ? high : null;
 function keptAnswers(data: WeekData, kept: Kept | null): KeptAnswer[] {
   const questions = data.questions ?? [];
   const lines: KeptAnswer[] = kept?.answers
     ? kept.answers.flatMap((a) => {
         const q = questions.find((x) => x.id === a.question);
-        return q ? [{ prompt: q.prompt, scale: a.scale, text: a.text }] : [];
+        return q
+          ? [
+              {
+                id: q.id,
+                prompt: q.prompt,
+                scale: a.scale,
+                word: endWord(a.scale, q.lowLabel, q.highLabel),
+                text: a.text,
+              },
+            ]
+          : [];
       })
     : (data.answers ?? [])
         .filter((a) => a.weekStart === data.weekStart)
-        .map((a) => ({ prompt: a.prompt, scale: a.scale, text: a.answer }));
+        .map((a) => ({
+          id: a.id,
+          prompt: a.prompt,
+          scale: a.scale,
+          word: endWord(a.scale, a.lowLabel, a.highLabel),
+          text: a.answer,
+        }));
   return lines.filter((l) => l.scale !== null || l.text);
 }
 
@@ -483,9 +511,13 @@ function ReflectionForm({
   const titleId = useId();
   const textId = useId();
   const trimmed = text.trim();
-  const changed =
-    mood !== shown.mood || (trimmed || null) !== shown.text || !sameAnswers(questions, answers, shownAnswers);
+  const reflectionChanged = mood !== shown.mood || (trimmed || null) !== shown.text;
+  const changed = reflectionChanged || !sameAnswers(questions, answers, shownAnswers);
   const something = mood !== null || trimmed !== '' || questions.some((q) => answered(q, answers[q.id]));
+  const answersSaved = Object.keys(shownAnswers).length > 0;
+  // Nothing left to save is a save only where answers were saved: taking them back clears them
+  // (and a reflection emptied with them). Without, the form is as it always was.
+  const canSave = changed && (something || answersSaved);
   const edit = (next: { mood: Mood | null; text: string; answers: Record<number, AnswerDraft> }) => {
     setDraft(next);
     setSubmitted(null);
@@ -503,7 +535,7 @@ function ReflectionForm({
   );
   const status =
     submitted === null ? '' : shown.queued ? t('ui.queued') : landed ? t('week.reflectSaved') : '';
-  const saved = shown.saved || Object.keys(shownAnswers).length > 0;
+  const saved = shown.saved || answersSaved;
 
   return (
     <section className="week-reflection" aria-labelledby={titleId}>
@@ -515,7 +547,7 @@ function ReflectionForm({
         className="sheet-note"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!something) return;
+          if (!canSave) return;
           const next = { mood, text: trimmed || null, answers };
           save({
             kind: 'reflection',
@@ -523,13 +555,13 @@ function ReflectionForm({
             day: data.weekStart,
             mood: next.mood,
             text: next.text,
-            // Only with questions: without, the write is as it always was. Each answer given, and
-            // each one saved before and now taken back; a question left unanswered sends nothing.
+            // Only with questions: without, the write is as it always was. Only the answers that
+            // changed (given, changed or taken back), so nothing stored is rewritten; with the mood
+            // and words as they were, the reflection is left alone (another device's included).
             ...(questions.length
               ? {
-                  answers: questions
-                    .filter((q) => answered(q, answers[q.id]) || q.id in shownAnswers)
-                    .map((q) => answerWrite(q, answers[q.id])),
+                  answers: answersToSend(questions, answers, shownAnswers),
+                  ...(reflectionChanged ? {} : { answersOnly: true as const }),
                 }
               : {}),
           });
@@ -575,7 +607,7 @@ function ReflectionForm({
             edit({ mood, text, answers: { ...answers, [question]: next } });
           }}
         />
-        <Button type="submit" variant="secondary" disabled={!something || !changed}>
+        <Button type="submit" variant="secondary" disabled={!canSave}>
           {saved ? t('week.reflectUpdate') : t('week.reflectSave')}
         </Button>
         <p className="field-hint" role="status">

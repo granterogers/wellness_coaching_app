@@ -84,7 +84,9 @@ const draftOf = (a: { scale: number | null; text: string | null }): AnswerDraft 
 
 /**
  * This week's answer to each question: a waiting reflection's (the latest that carried answers for
- * the week), else the server's. Only for the questions asked now; nothing for one not answered.
+ * the week), else the server's. Only for the questions asked now; nothing for one not answered. A
+ * stored answer to a question that has since changed its kind or words answered something else: it
+ * isn't shown, so the form never sends it back over the words it answered, or clears it.
  */
 export function answersView(
   questions: readonly CheckinQuestion[],
@@ -93,9 +95,12 @@ export function answersView(
   weekStart: LocalDate,
 ): Record<number, AnswerDraft> {
   const shown = new Map<number, AnswerDraft>();
-  for (const a of server)
-    if (a.weekStart === weekStart && a.questionId !== null)
-      shown.set(a.questionId, draftOf({ scale: a.scale, text: a.answer }));
+  const asked = new Map(questions.map((q) => [q.id, q]));
+  for (const a of server) {
+    const q = a.questionId === null ? undefined : asked.get(a.questionId);
+    if (a.weekStart === weekStart && q && q.kind === a.kind && q.prompt === a.prompt)
+      shown.set(q.id, draftOf({ scale: a.scale, text: a.answer }));
+  }
   for (const w of queue) {
     if (w.kind !== 'reflection' || w.day !== weekStart || !w.answers) continue;
     for (const a of w.answers) {
@@ -116,6 +121,22 @@ export function answerWrite(question: CheckinQuestion, draft: AnswerDraft | unde
   if (question.kind === 'scale') return { question: question.id, scale: draft?.scale ?? null, text: null };
   const text = (draft?.text ?? '').trim();
   return { question: question.id, scale: null, text: text ? text : null };
+}
+
+/**
+ * The answers a save sends: each one that differs from what's shown as saved (given, changed, or
+ * taken back). A question left as it was sends nothing, so nothing stored is rewritten.
+ */
+export function answersToSend(
+  questions: readonly CheckinQuestion[],
+  drafts: Record<number, AnswerDraft>,
+  saved: Record<number, AnswerDraft>,
+): AnswerWrite[] {
+  return questions.flatMap((q) => {
+    const now = answerWrite(q, drafts[q.id]);
+    const was = answerWrite(q, saved[q.id]);
+    return now.scale === was.scale && now.text === was.text ? [] : [now];
+  });
 }
 
 /** Whether a draft answers its question at all. */
@@ -253,13 +274,15 @@ export function scaleSummary(series: Pick<CheckinSeries, 'weeks'>): {
 export interface BriefCheckin {
   weekStart: LocalDate;
   rows: {
+    /** The answer's id. */
+    id: number;
     kind: CheckinKind;
     prompt: string;
     lowLabel: string | null;
     highLabel: string | null;
     scale: number | null;
     answer: string | null;
-    /** The same question's scale answer in an earlier week, for comparison. */
+    /** The same question's scale answer the week before, for comparison. */
     previous: number | null;
   }[];
 }
@@ -267,7 +290,7 @@ export interface BriefCheckin {
 /**
  * The pre-session brief's check-in: the answers of the latest week with any, among the weeks that
  * overlap the last four (as the brief's reflection), the questions in the order they were asked;
- * each scale with the same question's previous answer. Null with none.
+ * each scale with the same question's answer the week before, if there was one. Null with none.
  */
 export function briefCheckin(answers: readonly CheckinAnswer[], today: LocalDate): BriefCheckin | null {
   const from = addDays(today, -27 - 6);
@@ -281,17 +304,19 @@ export function briefCheckin(answers: readonly CheckinAnswer[], today: LocalDate
     .filter((a) => a.weekStart === weekStart)
     .sort((a, b) => (a.questionId ?? Infinity) - (b.questionId ?? Infinity) || a.id - b.id)
     .map((a) => {
+      const before = addDays(weekStart, -7);
       const earlier = answers
         .filter(
           (b) =>
-            b.weekStart < weekStart &&
+            b.weekStart === before &&
             b.scale !== null &&
             (a.questionId !== null
               ? b.questionId === a.questionId
               : b.questionId === null && b.prompt === a.prompt),
         )
-        .sort((x, y) => y.weekStart.localeCompare(x.weekStart))[0];
+        .at(0);
       return {
+        id: a.id,
         kind: a.kind,
         prompt: a.prompt,
         lowLabel: a.lowLabel,

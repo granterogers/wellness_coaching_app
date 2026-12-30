@@ -56,7 +56,8 @@ export type QueuedWrite = Retry &
       }
     /**
      * The weekly reflection; `day` is the Monday of the week it is about. With the coach's check-in
-     * questions, their answers too (DECISIONS 2026-12-30); a mood and words both empty then clear it.
+     * questions, the answers that changed too (DECISIONS 2026-12-30): a mood and words both emptied
+     * then remove the reflection, and `answersOnly` (only answers changed) leaves it as it is.
      */
     | {
         kind: 'reflection';
@@ -65,6 +66,7 @@ export type QueuedWrite = Retry &
         mood: number | null;
         text: string | null;
         answers?: AnswerWrite[];
+        answersOnly?: true;
       }
   );
 
@@ -149,9 +151,13 @@ export function enqueue(
       const at = latest((w) => w.kind === 'reflection' && w.day === write.day);
       const was = queue[at];
       if (was?.kind !== 'reflection') return [...queue, write];
-      // Answers to questions the new one doesn't name are still to be sent.
+      // Answers to questions the new one doesn't name are still to be sent, and so is a waiting
+      // mood or words when the new one changes only answers.
       const kept = (was.answers ?? []).filter((a) => !write.answers?.some((b) => b.question === a.question));
-      return put(at, kept.length ? { ...write, answers: [...kept, ...(write.answers ?? [])] } : write);
+      const { answersOnly: _, ...whole } = write;
+      const merged =
+        write.answersOnly && !was.answersOnly ? { ...whole, mood: was.mood, text: was.text } : write;
+      return put(at, kept.length ? { ...merged, answers: [...kept, ...(write.answers ?? [])] } : merged);
     }
     case 'rest':
     case 'unrest': {
@@ -214,6 +220,11 @@ export interface Answer {
   code?: string | null;
   /** The server's error message, when there is one (only to tell refusals apart, never logged). */
   message?: string | null;
+  /**
+   * The write landed, but not all of it: a reflection whose check-in answer was refused because the
+   * coach removed or changed that question meanwhile.
+   */
+  partial?: boolean;
 }
 
 /** How long a write the server keeps failing on may hold up the queue before it is dropped. */
@@ -266,14 +277,18 @@ export function outcome(answer: Answer, retry: Retry = {}, now: Date = new Date(
  * - `programme-changed`: the practice isn't in the client's programme on that day any more (the
  *   programme ended, with coaching or replaced by another, or the practice was revised; the
  *   completion and feedback guards, 23514);
+ * - `question-changed`: a reflection landed, but an answer to a check-in question didn't (the
+ *   coach removed or changed the question meanwhile; an `Answer` that is `partial`);
  * - `other`: anything else (a day out of range, a server that kept failing for days, feedback
  *   whose tick never landed).
  * Guard errors share 23514, so they are told apart by the guards' messages (the migrations'
  * `raise exception` texts, pinned in the tests).
  */
-export type Refusal = 'rest-allowance' | 'logging-closed' | 'programme-changed' | 'other';
+export type Refusal =
+  'rest-allowance' | 'logging-closed' | 'programme-changed' | 'question-changed' | 'other';
 
-export function refusalOf(write: QueuedWrite, { code, message }: Answer): Refusal {
+export function refusalOf(write: QueuedWrite, { code, message, partial }: Answer): Refusal {
+  if (partial) return 'question-changed';
   if (code === '42501') return 'logging-closed';
   if (code !== '23514' || !message) return 'other';
   if (write.kind === 'rest' && message.includes('rest days for that week are used')) return 'rest-allowance';

@@ -47,39 +47,54 @@ function Scale({
 }) {
   const { t } = useTranslation();
   const value = draft?.scale ?? null;
-  const ends = useId();
+  const name = useId();
+  const low = useId();
+  const high = useId();
+  // One choice of five: native radios (arrow keys move the choice, as the system's do), each drawn
+  // as a point of the row. Taking the answer back is its own control, shown once there is one.
   return (
-    <fieldset className="checkin-question" aria-describedby={ends}>
+    <fieldset className="checkin-question" aria-describedby={`${low} ${high}`}>
       <legend className="checkin-prompt">{question.prompt}</legend>
       <div className="moods checkin-scale">
         {POINTS.map((n) => (
-          <button
-            key={n}
-            type="button"
-            className="mood checkin-point"
-            aria-pressed={value === n}
-            aria-label={
-              n === 1
-                ? t('week.checkin.pointEnd', { n, word: question.lowLabel })
-                : n === 5
-                  ? t('week.checkin.pointEnd', { n, word: question.highLabel })
-                  : t('week.checkin.point', { n })
-            }
-            onClick={() => {
-              // Tapping the chosen one again clears it, as the week's feeling does.
-              onChange(question.id, { scale: value === n ? null : n, text: '' });
-            }}
-          >
+          <label key={n} className="mood checkin-point press">
+            <input
+              type="radio"
+              className="segment-input"
+              name={name}
+              value={n}
+              checked={value === n}
+              aria-label={
+                n === 1
+                  ? t('week.checkin.pointEnd', { n, word: question.lowLabel })
+                  : n === 5
+                    ? t('week.checkin.pointEnd', { n, word: question.highLabel })
+                    : t('week.checkin.point', { n })
+              }
+              onChange={() => {
+                onChange(question.id, { scale: n, text: '' });
+              }}
+            />
             <span className="checkin-num" aria-hidden="true">
               {n}
             </span>
-          </button>
+          </label>
         ))}
       </div>
-      <p id={ends} className="checkin-ends">
-        <span>{t('week.checkin.low', { word: question.lowLabel })}</span>
-        <span>{t('week.checkin.high', { word: question.highLabel })}</span>
-      </p>
+      <div className="checkin-ends">
+        <span id={low}>{t('week.checkin.low', { word: question.lowLabel })}</span>
+        <button
+          type="button"
+          className="btn btn-quiet checkin-clear"
+          data-shown={value !== null}
+          onClick={() => {
+            onChange(question.id, { scale: null, text: '' });
+          }}
+        >
+          {t('week.checkin.clear')}
+        </button>
+        <span id={high}>{t('week.checkin.high', { word: question.highLabel })}</span>
+      </div>
     </fieldset>
   );
 }

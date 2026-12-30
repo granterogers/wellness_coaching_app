@@ -3,10 +3,10 @@
 -- the client's answers, health data as reflections are (written while they may log, for this week
 -- or last; the coach reads them with consent, within an ended link's window), each keeping the
 -- question's words as it was answered; the roster's pulse; the link and the account taking what is
--- theirs; the export; and the weekly reflection reminder counting an answered week. Rolls back.
+-- theirs; the export; and the Sunday reflection reminder counting an answered week. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(66);
+select plan(85);
 
 -- Coach C with A (active), P (paused), I (invited, no consent yet), E (ended 10 days ago), N (active,
 -- health-data consent withdrawn), R (active, answers nothing) and W (a withdrawn invite); coach D with
@@ -107,6 +107,11 @@ select set_eq(
   'a client writes an answer''s week, question and answer, never the question''s words or the times');
 select ok(not has_table_privilege('service_role', 'public.checkin_questions', 'select, insert, update, delete'),
   'the questions are the coach''s: no service-role access');
+select ok(has_table_privilege('service_role', 'public.checkin_answers', 'select, delete')
+          and not has_table_privilege('service_role', 'public.checkin_answers', 'insert')
+          and not has_table_privilege('service_role', 'public.checkin_answers', 'update')
+          and not has_any_column_privilege('service_role', 'public.checkin_answers', 'insert, update'),
+  'server code reads and deletes answers, never writes one');
 
 -- ------------------------------------------------------------------------------ coach C at AAL2
 select pg_temp.as_('C', 'aal2');
@@ -146,6 +151,11 @@ select throws_ok($$ insert into public.checkin_questions (coach_id, client_id, k
 select throws_ok(format($$ insert into public.checkin_questions (coach_id, client_id, kind, prompt)
   values (pg_temp.id('C'), pg_temp.id('P'), 'text', %L) $$, repeat('a', 141)), '23514', null,
   'and runs to 140 characters at most');
+select throws_ok($$ insert into public.checkin_questions (coach_id, client_id, kind, prompt)
+  select pg_temp.id('C'), pg_temp.id('R'), 'text', 'Question ' || n from generate_series(1, 4) n $$,
+  '23514', 'three questions at most', 'four in one statement: refused');
+select is((select count(*) from public.checkin_questions where client_id = pg_temp.id('R')), 0::bigint,
+  'and none of them lands');
 select lives_ok($$ insert into public.checkin_questions (coach_id, client_id, kind, prompt, low_label, high_label)
   values (pg_temp.id('C'), pg_temp.id('A'), 'scale', 'How stressed?', 'Calm', 'Very') $$,
   'a third question');
@@ -238,11 +248,65 @@ select results_eq($$ select prompt, low_label from public.checkin_answers
                       where week_start = date_trunc('week', current_date)::date
                         and question_id = (select id from q where prompt = 'How stressed did you feel?') $$,
   $$ values ('How tense were you?'::text, 'Relaxed'::text) $$, 'takes the words as they read now');
+-- The coach rewords the sleep question, then makes it a short-answer one: the same answer sent again
+-- (Week saving the reflection) keeps the words it answered; a scale answer to it now is refused.
+select pg_temp.as_('C', 'aal2');
+select lives_ok($$ update public.checkin_questions set prompt = 'Did you sleep well?'
+  where id = (select id from q where prompt = 'How well did you sleep?') $$, 'the coach rewords another question');
+select pg_temp.as_('A', 'aal1');
+select lives_ok($$ insert into public.checkin_answers (client_id, week_start, question_id, scale)
+  values (pg_temp.id('A'), date_trunc('week', current_date)::date, (select id from q where prompt = 'How well did you sleep?'), 2)
+  on conflict (client_id, week_start, question_id) do update set scale = excluded.scale, answer = excluded.answer $$,
+  'the client sends the same answer again');
+select results_eq($$ select kind, prompt, scale from public.checkin_answers
+                      where question_id = (select id from q where prompt = 'How well did you sleep?') $$,
+  $$ values ('scale'::text, 'How well did you sleep?'::text, 2::smallint) $$,
+  'which keeps the words it answered: the reworded question doesn''t rewrite it');
+select pg_temp.as_('C', 'aal2');
+select lives_ok($$ update public.checkin_questions set kind = 'text', low_label = null, high_label = null
+  where id = (select id from q where prompt = 'How well did you sleep?') $$, 'the coach makes it a short-answer question');
+select pg_temp.as_('A', 'aal1');
+select lives_ok($$ update public.checkin_answers set scale = 2
+  where question_id = (select id from q where prompt = 'How well did you sleep?') $$,
+  'the same scale answer sent again');
+select results_eq($$ select kind, prompt, low_label, scale from public.checkin_answers
+                      where question_id = (select id from q where prompt = 'How well did you sleep?') $$,
+  $$ values ('scale'::text, 'How well did you sleep?'::text, 'Poorly'::text, 2::smallint) $$,
+  'stays the scale answer it was, with its words');
+select throws_ok($$ update public.checkin_answers set scale = 3
+  where question_id = (select id from q where prompt = 'How well did you sleep?') $$, '23514', null,
+  'but a new scale answer to what is now a short-answer question is refused');
+select pg_temp.as_('C', 'aal2');
+select lives_ok($$ update public.checkin_questions set kind = 'scale', prompt = 'How well did you sleep?',
+  low_label = 'Poorly', high_label = 'Very well' where id = (select id from q where prompt = 'How well did you sleep?') $$,
+  'the coach puts it back');
+select pg_temp.as_('A', 'aal1');
 select throws_ok($$ update public.checkin_answers set week_start = week_start - 7
   where week_start = date_trunc('week', current_date)::date and scale = 2 $$, '23514', 'an answer stays with its week and question',
   'an answer stays with its week');
 select throws_ok($$ update public.checkin_answers set question_id = null where scale = 2 $$, '23514',
   'an answer stays with its week and question', 'and its question: a client never unties it');
+
+-- An answer from four weeks back (recorded then) is the past: not changed now, but the client may
+-- remove it.
+reset role;
+insert into public.checkin_answers (client_id, week_start, question_id, answer)
+values (pg_temp.id('A'), date_trunc('week', current_date)::date - 28, (select id from q where prompt = 'What got in the way?'), 'Old.');
+select pg_temp.as_('A', 'aal1');
+select throws_ok($$ update public.checkin_answers set answer = 'Rewritten.' where answer = 'Old.' $$, '23514',
+  'an answer is for this week or last', 'an answer from four weeks back isn''t changed');
+select is(pg_temp.affected($$ delete from public.checkin_answers where answer = 'Old.' $$), 1::bigint,
+  'but the client can remove it');
+
+-- The coach can't write an answer for the client.
+select pg_temp.as_('C', 'aal2');
+select throws_ok($$ insert into public.checkin_answers (client_id, week_start, question_id, answer)
+  values (pg_temp.id('A'), date_trunc('week', current_date)::date - 7, (select id from q where prompt = 'What got in the way?'), 'By C.') $$,
+  '42501', null, 'the coach writes no answer');
+select is(pg_temp.affected($$ update public.checkin_answers set scale = 1 where client_id = pg_temp.id('A') $$), 0::bigint,
+  'changes none');
+select is(pg_temp.affected($$ delete from public.checkin_answers where client_id = pg_temp.id('A') $$), 0::bigint,
+  'and removes none');
 
 -- The coach takes the stress question away: both answers stay, with their words and their times.
 reset role;
@@ -291,6 +355,11 @@ select pg_temp.as_('C', 'aal1');
 select is(pg_temp.seen_as('public.checkin_answers'), '', 'nothing at AAL1');
 select pg_temp.as_('D', 'aal2');
 select is(pg_temp.seen_as('public.checkin_answers'), 'X', 'another coach reads only their own client''s');
+reset role;
+insert into public.consents (user_id, kind, granted, policy_version) values (pg_temp.id('N'), 'health_data', true, '2026-12');
+select pg_temp.as_('C', 'aal2');
+select is((select string_agg(answer, ' ') from public.checkin_answers where client_id = pg_temp.id('N')), 'Mine.',
+  'consent given again: the coach reads the answers again');
 
 -- ---------------------------------------------------------------------------- pulse and export
 reset role;
@@ -338,6 +407,21 @@ select is(
     where p.id::text like '00000000-0000-4000-8000-0000000065%'),
   'R reflection',
   'on Sunday evening a client who answered the week''s questions (and wrote nothing else) isn''t reminded to reflect');
+reset role;
+
+-- ---------------------------------------------------------------- a new coach for the client
+-- E, whose coaching with C ended, starts with D: as with reflections, D reads E's earlier answers,
+-- with C's words.
+reset role;
+insert into public.coach_clients (coach_id, client_id, status, invited_at, started_on)
+values (pg_temp.id('D'), pg_temp.id('E'), 'active', now() - interval '2 days', current_date - 1);
+select pg_temp.as_('D', 'aal2');
+select is((select string_agg(prompt || ' ' || answer, '; ' order by answer desc) from public.checkin_answers
+            where client_id = pg_temp.id('E')),
+  'How was the week? While coaching.; How was the week? After it ended.',
+  'a client''s new coach reads their earlier answers, with the earlier coach''s question words');
+select is((select count(*) from public.checkin_questions where client_id = pg_temp.id('E')), 0::bigint,
+  'but not the earlier coach''s questions');
 reset role;
 
 -- ------------------------------------------------------------------------- links and accounts

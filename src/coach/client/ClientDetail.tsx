@@ -177,6 +177,7 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
       status={status}
       seesLogs={summary.seesLogs}
       since={window.from}
+      today={window.to}
     />
   );
   // Under the points and streak: the client's rest days, while coaching is open.
@@ -297,8 +298,8 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
               />
             </div>
             <div className="client-side">
-              {/* Their health answers first, then sessions and the coach's own notes; what they sent sits
-                  under their charts, so the two columns end near each other. */}
+              {/* Their health answers first, then sessions, check-in and the coach's own notes; what
+                  they sent sits under their charts, so the two columns end near each other. */}
               <HealthSection
                 key={clientId}
                 clientId={clientId}
@@ -306,8 +307,8 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
                 timeZone={summary.timeZone}
                 showEarlier
               />
-              {checkin}
               {sessions}
+              {checkin}
               {notes}
               {manage}
             </div>

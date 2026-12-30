@@ -155,8 +155,8 @@ export function onSent(listener: SentListener): () => void {
 
 /**
  * Called in this tab when a write is dropped for good (the server refused it, or kept failing on
- * it for days), once it has left the queue, with the server's answer, so the screen that made it
- * can say why its change didn't stay.
+ * it for days), or landed only in part (`answer.partial`), once it has left the queue, with the
+ * server's answer, so the screen that made it can say why its change didn't stay.
  */
 export function onDropped(listener: DroppedListener): () => void {
   droppedListeners.add(listener);
@@ -266,7 +266,8 @@ async function drain(send: Sender, userId: string): Promise<ReplayResult> {
       return { writes, sending: null };
     });
     if (!settled) break; // signed out meanwhile
-    if (next === 'drop')
+    // A write that landed only in part (a check-in answer refused) tells the screen as a refusal.
+    if (next === 'drop' || (next === 'sent' && answer.partial))
       for (const l of droppedListeners) {
         try {
           l(head, answer, userId);

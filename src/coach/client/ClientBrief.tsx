@@ -164,6 +164,9 @@ function Brief({ data, clientId }: { data: ClientDetailData; clientId: string })
             </ul>
           </section>
 
+          {/* The coach's weekly questions next to the fortnight's figures: short, so the page holds. */}
+          <BriefCheckin clientId={clientId} since={window.from} today={window.to} />
+
           <section className="brief-section" aria-labelledby="brief-ask">
             <h2 id="brief-ask" className="client-label">
               {t('coach.brief.ask')}
@@ -219,7 +222,6 @@ function Brief({ data, clientId }: { data: ClientDetailData; clientId: string })
               <p className="brief-quote">{excerpt(b.reflection.text ?? '', EXCERPT_LONG)}</p>
             </section>
           )}
-          <BriefCheckin clientId={clientId} since={window.from} today={window.to} />
         </>
       )}
     </>
@@ -286,21 +288,24 @@ function BriefCheckin({ clientId, since, today }: { clientId: string; since: Loc
       <h2 id="brief-checkin" className="client-label">
         {t('coach.checkin.brief', { week: short(c.weekStart) })}
       </h2>
-      <ul className="brief-quotes">
+      <ul className="brief-list">
         {c.rows.map((r) => (
-          <li key={r.prompt}>
-            <p className="brief-meta">{r.prompt}</p>
-            <p className="brief-quote">
-              {r.scale !== null
-                ? [
-                    t('coach.checkin.briefScale', { n: r.scale }),
-                    r.scale === 1 ? `(${r.lowLabel ?? ''})` : r.scale === 5 ? `(${r.highLabel ?? ''})` : '',
-                    r.previous !== null ? t('coach.checkin.briefBefore', { n: r.previous }) : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' ')
-                : excerpt(r.answer ?? '', EXCERPT_SHORT)}
-            </p>
+          // One line each: the question, muted, then the answer (words cut short, as quotes are).
+          <li key={r.id} className="brief-checkin">
+            <span className="brief-meta">{r.prompt}</span>{' '}
+            {r.scale !== null
+              ? [
+                  r.scale === 1 || r.scale === 5
+                    ? t('coach.checkin.briefScaleWord', {
+                        n: r.scale,
+                        word: r.scale === 1 ? r.lowLabel : r.highLabel,
+                      })
+                    : t('coach.checkin.briefScale', { n: r.scale }),
+                  r.previous !== null ? t('coach.checkin.briefBefore', { n: r.previous }) : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
+              : excerpt(r.answer ?? '', EXCERPT_SHORT)}
           </li>
         ))}
       </ul>

@@ -12,15 +12,16 @@
 --              and with either account.
 --   answers    public.checkin_answers: the client's, one per question and ISO week, belonging to
 --              that week's reflection (the same Monday). Each keeps the question as it was answered
---              (kind, words and end words, copied from the question by the database whenever the
---              client writes it), so the coach editing or removing a question never rewrites
---              history. Health data, exactly as reflections: written only while the client may log
+--              (kind, words and end words, copied from the question by the database when the client
+--              gives the answer or changes it), so the coach editing or removing a question never
+--              rewrites history. Health data, exactly as reflections: written only while the client may log
 --              (coaching open, health-data consent), for this week or last; read by the client
 --              always, and by the coach with health-data consent, within an ended link's window
---              (when the answer last changed, as for reflections); in the export, gone with the
---              account. The roster pulses when one changes.
+--              (when the answer last changed, as for reflections), the client's earlier answers
+--              included (to another coach's questions, with their words), as for reflections; in the
+--              export, gone with the account. The roster pulses when one changes.
 --
--- The weekly reflection reminder (claim_reminders) now counts a week answered as a week written,
+-- The Sunday reflection reminder (claim_reminders) now counts a week answered as a week written,
 -- so a client who answered only the questions isn't reminded.
 
 -- ---------------------------------------------------------------------------------------------
@@ -78,12 +79,24 @@ create index checkin_answers_client_updated_idx on public.checkin_answers (clien
 
 -- Questions: at most three for a client from one coach (queued per coach and client, so two tabs
 -- can't both add the third); whose they are and whom they're for never change; stamped by the
--- database.
+-- database. A coach's write holds their open link (share lock, app.lock_open_link, as sessions and
+-- notes do) until it commits, so it can't race the link ending: an ending waits for it, and a write
+-- after an ending is refused.
 create function app.checkin_questions_guard() returns trigger
 language plpgsql
 set search_path = ''
 as $$
+declare
+  r public.checkin_questions := case when tg_op = 'DELETE' then old else new end;
 begin
+  -- Only for the coach writing their own question: for anyone else RLS refuses the row.
+  if current_user = 'authenticated' and r.coach_id = (select auth.uid()) and app.is_coach()
+     and not app.lock_open_link(r.coach_id, r.client_id) then
+    raise exception 'coaching with this client isn''t open' using errcode = '42501';
+  end if;
+  if tg_op = 'DELETE' then
+    return old;
+  end if;
   if tg_op = 'UPDATE' then
     if (new.coach_id, new.client_id) is distinct from (old.coach_id, old.client_id) then
       raise exception 'a question stays with its client' using errcode = '23514';
@@ -110,7 +123,7 @@ begin
   return new;
 end
 $$;
-create trigger checkin_questions_guard before insert or update on public.checkin_questions
+create trigger checkin_questions_guard before insert or update or delete on public.checkin_questions
   for each row execute function app.checkin_questions_guard();
 
 -- Answers (SECURITY INVOKER: it reads the question through the caller's own RLS, so a client can
@@ -118,9 +131,10 @@ create trigger checkin_questions_guard before insert or update on public.checkin
 -- the database's for the API's writes (the coach's window reads updated_at); owner contexts
 -- (migrations, seed, tests) may set up any state the constraints allow.
 --   insert  for this week or last (as reflections); the question's words copied in
---   update  the week and the question never change; a client's change copies the question's words
---           again (they answered it as it reads now); the question being removed (its id cleared by
---           the foreign key, as the table's owner) changes nothing else
+--   update  for this week or last; the week and the question never change; a client's change of
+--           the answer copies the question's words again (they answered it as it reads now), and a
+--           write that leaves the answer as it was keeps the words and the time; the question being
+--           removed (its id cleared by the foreign key, as the table's owner) changes nothing else
 create function app.checkin_answers_guard() returns trigger
 language plpgsql
 set search_path = ''
@@ -140,6 +154,19 @@ begin
       if api then
         raise exception 'an answer stays with its week and question' using errcode = '23514';
       end if;
+      return new;
+    end if;
+    if api and old.week_start < current_date - 13 then
+      raise exception 'an answer is for this week or last' using errcode = '23514';
+    end if;
+    if api and (new.scale, new.answer) is not distinct from (old.scale, old.answer) then
+      -- The same answer sent again (an upsert of what's there): the words it answered stay.
+      new.kind := old.kind;
+      new.prompt := old.prompt;
+      new.low_label := old.low_label;
+      new.high_label := old.high_label;
+      new.created_at := old.created_at;
+      new.updated_at := old.updated_at;
       return new;
     end if;
     if api then
@@ -200,7 +227,8 @@ create trigger checkin_questions_follow_link after delete on public.coach_client
 
 -- ---------------------------------------------------------------------------------------------
 -- Privileges (row privileges only; no TRUNCATE). No service-role access to the questions: they are
--- the coach's (server code never needs them); the answers as reflections.
+-- the coach's (server code never needs them). Server code only reads and deletes answers (the guard
+-- reads a question through the caller's RLS, so the service role couldn't write one anyway).
 -- ---------------------------------------------------------------------------------------------
 
 revoke all on public.checkin_questions, public.checkin_answers from anon, authenticated, service_role;
@@ -212,7 +240,7 @@ grant update (kind, prompt, low_label, high_label) on public.checkin_questions t
 grant select, delete on public.checkin_answers to authenticated;
 grant insert (client_id, week_start, question_id, scale, answer) on public.checkin_answers to authenticated;
 grant update (client_id, week_start, question_id, scale, answer) on public.checkin_answers to authenticated;
-grant select, insert, update, delete on public.checkin_answers to service_role;
+grant select, delete on public.checkin_answers to service_role;
 revoke all on sequence public.checkin_questions_id_seq, public.checkin_answers_id_seq
   from anon, authenticated, service_role;
 
