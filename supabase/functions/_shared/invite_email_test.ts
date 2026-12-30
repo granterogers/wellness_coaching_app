@@ -78,7 +78,9 @@ Deno.test('both languages link to the guide film, built from the app origin give
     const m = buildInviteEmail({ locale, fullName: 'Sam', email: 's@example.com', appUrl: staging });
     assertStringIncludes(m.text, `${staging}/guide`, locale);
     assertStringIncludes(m.html, `href="${staging}/guide"`, locale);
-    assert(!m.text.includes(APP), `${locale}: no hard-coded origin`);
+    // Every link in the email is on the origin given: nothing is hard-coded.
+    const origins = [...m.text.matchAll(/https?:\/\/\S+/g)].map((u) => new URL(u[0]).origin);
+    assertEquals(new Set(origins), new Set([staging]), locale);
     // The guide sits after the sign-in step, before the "not expecting this?" line.
     const lines = m.text.split('\n');
     const at = lines.findIndex((l) => l.includes('/guide'));
