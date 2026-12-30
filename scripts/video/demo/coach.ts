@@ -10,9 +10,18 @@
  * programme change, an app member, a voice note heard) land and the screens update.
  *
  * Routes only (`page.route` / `page.routeWebSocket`) and init scripts: nothing here navigates, so the
- * film can load the app's paths into a same-origin iframe.
+ * film can load the app's paths into a same-origin iframe. The coach starts signed out: the film
+ * signs in with an email code and then the authenticator's code, as the coach does.
+ *
+ * The pictures and sounds (profile photos, a video note, a practice's recording and the clip the
+ * film adds as a demo video) are made here with ffmpeg in the app's own tints: placeholders, no
+ * real person in any of them.
  */
 import type { Page, Route, WebSocketRoute } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { COACH_ID, type Factor } from '../../../e2e/coach';
 import { AUTH_STORAGE_KEY, BACKEND, blockBackend, fakeSession } from '../../../e2e/session';
 
@@ -87,6 +96,16 @@ interface PracticeRow {
   archived_at: string | null;
   amount_en: string | null;
   amount_es: string | null;
+  // The guide (DECISIONS 2026-12-26) and the demo video (2026-12-29).
+  illustration: string | null;
+  daypart: string | null;
+  timer: string | null;
+  breath_pattern: number[] | null;
+  benefits_en: string;
+  benefits_es: string;
+  research: { title: string; url: string }[];
+  audio_path: string | null;
+  video_path: string | null;
 }
 
 const practice = (
@@ -109,6 +128,15 @@ const practice = (
   archived_at: null,
   amount_en: null,
   amount_es: null,
+  illustration: null,
+  daypart: null,
+  timer: null,
+  breath_pattern: null,
+  benefits_en: '',
+  benefits_es: '',
+  research: [],
+  audio_path: null,
+  video_path: null,
   ...over,
 });
 
@@ -166,6 +194,20 @@ const PRACTICES: PracticeRow[] = [
   practice(P.box, 'breathwork', 'Box breathing', 'Respiración cuadrada', 5, {
     instructions_en: 'In for four, hold for four, out for four, hold for four.',
     instructions_es: 'Inhala en cuatro, sostén cuatro, exhala en cuatro, sostén cuatro.',
+    // As the starter technique has it (src/coach/library/starter.ts).
+    illustration: 'box-breathing',
+    timer: 'breath',
+    breath_pattern: [4, 4, 4, 4],
+    benefits_en:
+      'Box breathing gives a busy mind something steady to follow. Small studies suggest it may ease stress and anxiety in the moment.',
+    benefits_es:
+      'La respiración cuadrada le da a una mente inquieta algo estable que seguir. Algunos estudios pequeños sugieren que puede aliviar el estrés y la ansiedad en el momento.',
+    research: [
+      {
+        title: 'Brief structured respiration practices enhance mood and reduce physiological arousal',
+        url: 'https://pubmed.ncbi.nlm.nih.gov/36630953/',
+      },
+    ],
   }),
   practice(P.breath478, 'breathwork', '4-7-8 breathing', 'Respiración 4-7-8', 5, { is_template: true }),
   practice(P.bridge, 'strength', 'Glute bridges', 'Puente de glúteos', 10, {
@@ -173,9 +215,26 @@ const PRACTICES: PracticeRow[] = [
     instructions_es: 'Tres series de doce, con una pausa arriba.',
   }),
   practice(P.hamstring, 'stretching', 'Hamstring stretch', 'Estiramiento de isquiotibiales', 8),
+  // The practice the film opens in the editor: a guide already written; the film adds a recording
+  // and a demo video.
   practice(P.scan, 'meditation', 'Body scan', 'Escaneo corporal', 15, {
     instructions_en: 'Lie down and move your attention slowly from your feet to the crown of your head.',
     instructions_es: 'Túmbate y lleva la atención despacio desde los pies hasta la coronilla.',
+    illustration: 'lying-rest',
+    daypart: 'night',
+    timer: 'countdown',
+    // As the starter technique Yoga Nidra has it (src/coach/library/starter.ts).
+    benefits_en:
+      'A guided rest, lying down, that moves your attention through the body. Studies suggest regular practice may ease stress and anxiety.',
+    benefits_es:
+      'Un descanso guiado, tumbado, que va llevando la atención por el cuerpo. Los estudios sugieren que practicarlo con regularidad puede aliviar el estrés y la ansiedad.',
+    research: [
+      {
+        title:
+          'Effects of Yoga Nidra on Stress, Anxiety, and Depression: A Systematic Review and Meta-Analysis',
+        url: 'https://pubmed.ncbi.nlm.nih.gov/41327816/',
+      },
+    ],
   }),
   practice(P.nidra, 'meditation', 'Yoga nidra', 'Yoga nidra', 25, { archived_at: '2026-11-02T10:00:00Z' }),
   supplement(
@@ -325,6 +384,10 @@ function anaStatus(practiceId: string, offset: number): 'done' | 'partial' | nul
   if (offset > 0 || offset === ANA_REST_DAY) return null;
   if (offset === 0) return practiceId === P.sun ? 'done' : null;
   const n = noise(PRACTICES.findIndex((p) => p.id === practiceId) + 1, offset + 500);
+  // Hip circles have slipped this month (the pre-session brief asks about them), though she did
+  // them on the days she wrote about them.
+  if (practiceId === P.hip && offset >= -27 && !(`${String(offset)} ${practiceId}` in NOTES))
+    return n < 0.4 ? 'done' : n < 0.5 ? 'partial' : null;
   return n < 0.9 ? 'done' : n < 0.95 ? 'partial' : null;
 }
 
@@ -452,6 +515,8 @@ interface SummaryRow {
   health_updated: boolean;
   ended_at: string | null;
   member_since: string | null;
+  /** Their profile photo in the profile-photos bucket, or null (their initial shows). */
+  avatar_path: string | null;
 }
 
 /** 28 days ending today, `due` practices a day, done as `done(offset)` says, a feeling most days. */
@@ -486,8 +551,18 @@ const base = (over: Partial<SummaryRow> & Pick<SummaryRow, 'client_id' | 'full_n
   health_updated: false,
   ended_at: null,
   member_since: null,
+  avatar_path: null,
   ...over,
 });
+
+/** Who has added a photo, its file, and the tints its placeholder is drawn in. */
+const PHOTOS: Record<string, { file: string; tints: [number, number, number] }> = {
+  [ID.ana]: { file: `${ID.ana}/0a1b2c3d-1111-4a00-8000-00000000f0a1.jpg`, tints: [2, 3, 5] },
+  [ID.lucia]: { file: `${ID.lucia}/0a1b2c3d-2222-4a00-8000-00000000f0a2.jpg`, tints: [4, 1, 6] },
+  [ID.kwame]: { file: `${ID.kwame}/0a1b2c3d-3333-4a00-8000-00000000f0a3.jpg`, tints: [7, 4, 7] },
+  [ID.aiko]: { file: `${ID.aiko}/0a1b2c3d-4444-4a00-8000-00000000f0a4.jpg`, tints: [6, 2, 1] },
+};
+const photoPath = (id: string): string | null => PHOTOS[id]?.file ?? null;
 
 function anaSummaryDays(programmes: ProgrammeRow[], items: ItemRow[]): SummaryDay[] {
   return Array.from({ length: 28 }, (_, i) => {
@@ -503,6 +578,7 @@ function initialRoster(): SummaryRow[] {
     base({
       client_id: ID.ana,
       full_name: 'Ana Ruiz',
+      avatar_path: photoPath(ID.ana),
       invited_at: at(-110, '09:00'),
       started_on: date(-109),
       programme_id: PROG.live,
@@ -510,7 +586,7 @@ function initialRoster(): SummaryRow[] {
       programme_ends_on: date(60),
       last_active_at: at(0, '08:06'),
       days: anaSummaryDays(PROGRAMMES, ITEMS),
-      unheard_voice_notes: 1,
+      unheard_voice_notes: 2,
       health_updated: true,
     }),
     // Quiet for four days, and the week before that felt harder: inactive, mood and week flags.
@@ -572,6 +648,7 @@ function initialRoster(): SummaryRow[] {
     base({
       client_id: ID.lucia,
       full_name: 'Lucía Marín',
+      avatar_path: photoPath(ID.lucia),
       timezone: 'Europe/Madrid',
       programme_id: 'd0c1b2a3-0006-4e00-9000-0000000000f6',
       programme_starts_on: date(-52),
@@ -582,6 +659,7 @@ function initialRoster(): SummaryRow[] {
     base({
       client_id: ID.kwame,
       full_name: 'Kwame Mensah',
+      avatar_path: photoPath(ID.kwame),
       programme_id: 'd0c1b2a3-0007-4e00-9000-0000000000f7',
       programme_starts_on: date(-9),
       programme_ends_on: date(75),
@@ -597,6 +675,7 @@ function initialRoster(): SummaryRow[] {
     base({
       client_id: ID.aiko,
       full_name: 'Aiko Tanaka',
+      avatar_path: photoPath(ID.aiko),
       invited_at: at(-260, '10:00'),
       started_on: date(-259),
       programme_id: 'd0c1b2a3-0008-4e00-9000-0000000000f8',
@@ -773,6 +852,16 @@ function initialVoice(): VoiceRow[] {
       heard_by_coach_at: null,
       created_at: at(0, '08:06'),
     },
+    // A video note from yesterday evening (DECISIONS 2026-12-28): seen rather than heard.
+    {
+      id: 72,
+      client_id: ID.ana,
+      feedback_id: null,
+      duration_sec: 18,
+      mime_type: 'video/webm',
+      heard_by_coach_at: null,
+      created_at: at(-1, '19:42'),
+    },
     {
       id: 70,
       client_id: ID.ana,
@@ -869,6 +958,142 @@ function softTone(seconds: number): Buffer {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Pictures and sounds, made once per machine with ffmpeg in the app's tints (src/styles/tokens.css)
+
+const ROOT = resolve(import.meta.dirname, '..', '..', '..');
+const MEDIA = join(tmpdir(), 'grw-coach-film-media-v1');
+
+function tint(n: number): string {
+  const tokens = readFileSync(join(ROOT, 'src/styles/tokens.css'), 'utf8');
+  const hex = new RegExp(`--tint-${String(n)}: #([0-9a-f]{6})`).exec(tokens)?.[1];
+  if (!hex) throw new Error(`tokens.css has no --tint-${String(n)}.`);
+  return hex;
+}
+
+/** A file in the media folder, made by `make` the first time it's asked for. */
+function made(name: string, make: (file: string) => string[]): string {
+  mkdirSync(MEDIA, { recursive: true });
+  const file = join(MEDIA, name);
+  if (!existsSync(file)) execFileSync('ffmpeg', ['-v', 'error', '-y', ...make(file)]);
+  return file;
+}
+
+/**
+ * A profile photo's placeholder: a soft head-and-shoulders shape on a gradient of two tints, as a
+ * 512 px JPEG. No one's face: the film's people are fictional.
+ */
+function photo(name: string, top: number, bottom: number, figure: number): Buffer {
+  const [a, b, f] = [tint(top), tint(bottom), tint(figure)];
+  const ch = (hex: string, i: number) => Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  const shape = 'lt(hypot(X-256,Y-214),96)+lt(hypot((X-256)/188,(Y-560)/196),1)';
+  const channel = (i: number) => {
+    // The figure a little darker than its tint, so it reads against the gradient.
+    const fig = Math.round(ch(f, i) * 0.72);
+    return `if(${shape},${String(fig)},${String(ch(a, i))}+(${String(ch(b, i) - ch(a, i))})*Y/512)`;
+  };
+  const file = made(`photo-${name}.jpg`, (out) => [
+    '-f',
+    'lavfi',
+    '-i',
+    'color=s=512x512:d=1',
+    '-vf',
+    `format=rgb24,geq=r='${channel(0)}':g='${channel(1)}':b='${channel(2)}',gblur=sigma=2.5,format=yuvj420p`,
+    '-frames:v',
+    '1',
+    '-q:v',
+    '3',
+    out,
+  ]);
+  return readFileSync(file);
+}
+
+/** A video note: 18 seconds of a soft, drifting blur, as a phone's camera films before it focuses. */
+function videoNote(): Buffer {
+  const c = [tint(3), tint(6), tint(5), tint(4)].map((h) => `0x${h}`);
+  return readFileSync(
+    made('video-note.webm', (out) => [
+      '-f',
+      'lavfi',
+      '-i',
+      `gradients=s=360x480:c0=${c[0]}:c1=${c[1]}:c2=${c[2]}:c3=${c[3]}:n=4:speed=0.012:d=18:r=24,gblur=sigma=18,vignette=PI/5`,
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=f=220:d=18,volume=0.05',
+      '-c:v',
+      'libvpx-vp9',
+      '-b:v',
+      '400k',
+      '-c:a',
+      'libopus',
+      '-shortest',
+      out,
+    ]),
+  );
+}
+
+/** The recording the film adds to a practice: 20 seconds of a soft tone, as an MP3. */
+export function demoRecording(): string {
+  return made('Body scan.mp3', (out) => [
+    '-f',
+    'lavfi',
+    '-i',
+    'sine=f=196:d=20',
+    '-f',
+    'lavfi',
+    '-i',
+    'sine=f=294:d=20',
+    '-filter_complex',
+    '[0][1]amix=inputs=2,tremolo=f=0.25:d=0.4,afade=t=in:d=2,afade=t=out:st=17:d=3,volume=0.5',
+    '-ac',
+    '1',
+    '-c:a',
+    'libmp3lame',
+    '-b:a',
+    '48k',
+    out,
+  ]);
+}
+
+/**
+ * The clip the film adds as a demo video: ten seconds, full HD, a circle breathing in and out on
+ * the app's sage, with a soft tone, as a phone or camera would hand it over (H.264 and AAC). The
+ * app makes it smaller in the browser.
+ */
+export function demoClip(): string {
+  const bg = tint(1);
+  const ring = tint(6);
+  const ch = (hex: string, i: number) => Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  const r = '(62+16*sin(2*PI*T/5))';
+  const channel = (i: number) =>
+    `if(lt(hypot(X-240,Y-135),${r}),${String(Math.round(ch(ring, i) * 0.8))},${String(ch(bg, i))}-14*hypot(X-240,Y-135)/280)`;
+  return made('body-scan-demo.mp4', (out) => [
+    '-f',
+    'lavfi',
+    '-i',
+    'color=s=480x270:d=10:r=30',
+    '-f',
+    'lavfi',
+    '-i',
+    'sine=f=196:d=10,volume=0.2',
+    '-vf',
+    `format=rgb24,geq=r='${channel(0)}':g='${channel(1)}':b='${channel(2)}',scale=1920:1080:flags=bicubic,gblur=sigma=6,format=yuv420p`,
+    '-c:v',
+    'libx264',
+    '-preset',
+    'veryfast',
+    '-crf',
+    '20',
+    '-c:a',
+    'aac',
+    '-b:a',
+    '128k',
+    '-shortest',
+    out,
+  ]);
+}
+
+// ---------------------------------------------------------------------------------------------
 // HTTP helpers
 
 const CORS = {
@@ -905,16 +1130,19 @@ const postData = <T>(route: Route): T => route.request().postDataJSON() as T;
 
 const b64url = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
-/** A coach session at AAL2 with a verified authenticator, valid for a week of the film's clock. */
-function demoSession() {
+/**
+ * A coach session with a verified authenticator, valid for a week of the film's clock: at AAL1 after
+ * the email code, at AAL2 once the authenticator's code is in.
+ */
+function demoSession(aal: 'aal1' | 'aal2' = 'aal2') {
   const user = fakeSession(COACH_ID).user;
   const exp = Math.floor(DEMO_NOW / 1000) + 7 * 86_400;
   const amr = [
     { method: 'otp', timestamp: exp - 7 * 86_400 },
-    { method: 'totp', timestamp: exp - 7 * 86_400 + 60 },
+    ...(aal === 'aal2' ? [{ method: 'totp', timestamp: exp - 7 * 86_400 + 60 }] : []),
   ];
   return {
-    access_token: `${b64url({ alg: 'HS256', typ: 'JWT' })}.${b64url({ sub: COACH_ID, exp, role: 'authenticated', aal: 'aal2', amr })}.demo`,
+    access_token: `${b64url({ alg: 'HS256', typ: 'JWT' })}.${b64url({ sub: COACH_ID, exp, role: 'authenticated', aal, amr })}.demo`,
     token_type: 'bearer',
     expires_in: 7 * 86_400,
     expires_at: exp,
@@ -976,6 +1204,11 @@ function fakeRealtime() {
   return { handler, pulse };
 }
 
+/** The stored session at AAL2, for a scene filmed on its own (`pnpm video coach --only …`). */
+export function signedIn(): Record<string, string> {
+  return { [AUTH_STORAGE_KEY]: JSON.stringify(demoSession()) };
+}
+
 // ---------------------------------------------------------------------------------------------
 // setupCoach
 
@@ -991,9 +1224,9 @@ export async function setupCoach(page: Page, lang: string): Promise<void> {
   const pageNow = () => new Date(DEMO_NOW + (Date.now() - startedReal));
 
   const session = demoSession();
+  // Signed out at first: the film signs in (signedIn() skips that for a scene filmed on its own).
   await page.addInitScript(
-    ([key, value, locale]) => {
-      localStorage.setItem(key, value);
+    ([locale]) => {
       let prefs: Record<string, unknown> = {};
       try {
         const raw: unknown = JSON.parse(localStorage.getItem('grw-prefs') ?? '{}');
@@ -1003,7 +1236,7 @@ export async function setupCoach(page: Page, lang: string): Promise<void> {
       }
       localStorage.setItem('grw-prefs', JSON.stringify({ ...prefs, locale }));
     },
-    [AUTH_STORAGE_KEY, JSON.stringify(session), lang.startsWith('es') ? 'es' : 'en'] as const,
+    [lang.startsWith('es') ? 'es' : 'en'] as const,
   );
 
   // The in-memory database.
@@ -1023,6 +1256,18 @@ export async function setupCoach(page: Page, lang: string): Promise<void> {
     voice: initialVoice(),
     healthSeen: false,
     game: { streak_mode: 'weekly', weekly_target: 5, pause_days: 2 },
+    restDays: 1,
+    email: {
+      address: null as string | null,
+      sign_in_address: 'coach@example.com',
+      pending_address: null as string | null,
+      code_expires_at: null as string | null,
+      daily_digest: false,
+      digest_time: '07:30:00',
+      on_first_signin: false,
+      on_setup_done: false,
+      timezone: 'Europe/London',
+    },
     bookingUrl: 'https://calendly.com/wellness-demo/coaching-session' as string | null,
   };
   const realtime = fakeRealtime();
@@ -1045,6 +1290,14 @@ export async function setupCoach(page: Page, lang: string): Promise<void> {
   await page.route(`${BACKEND}/auth/v1/factors*`, (route) => send(route, 200, FACTORS));
   await page.route(`${BACKEND}/auth/v1/token*`, (route) => send(route, 200, session));
   await page.route(`${BACKEND}/auth/v1/logout*`, (route) => send(route, 204));
+  // Signing in: the email code (AAL1), then the authenticator's code (AAL2).
+  await page.route(`${BACKEND}/auth/v1/otp*`, (route) => send(route, 200, {}));
+  await page.route(`${BACKEND}/auth/v1/verify*`, (route) => send(route, 200, demoSession('aal1')));
+  const factor = FACTORS[0]?.id ?? '';
+  await page.route(`${BACKEND}/auth/v1/factors/${factor}/challenge`, (route) =>
+    send(route, 200, { id: 'demo-challenge', type: 'totp', expires_at: Math.floor(DEMO_NOW / 1000) + 300 }),
+  );
+  await page.route(`${BACKEND}/auth/v1/factors/${factor}/verify`, (route) => send(route, 200, session));
   await page.route(`${BACKEND}/rest/v1/profiles*`, (route) =>
     send(route, 200, [{ role: 'coach', full_name: 'Coach', timezone: 'Europe/London' }]),
   );
@@ -1353,7 +1606,17 @@ export async function setupCoach(page: Page, lang: string): Promise<void> {
           })),
     );
   });
-  await page.route(`${BACKEND}/rest/v1/client_settings*`, (route) => send(route, 200, [db.game]));
+  // The game settings and the rest-day allowance; the allowance is read with maybeSingle, which
+  // asks for one object, not a list.
+  await page.route(`${BACKEND}/rest/v1/client_settings*`, (route) => {
+    const row = { ...db.game, rest_days_per_week: db.restDays };
+    const one = (route.request().headers().accept ?? '').includes('vnd.pgrst.object');
+    return send(route, 200, one ? row : [row]);
+  });
+  await page.route(`${BACKEND}/rest/v1/rpc/set_rest_allowance`, async (route) => {
+    db.restDays = postData<{ days: number }>(route).days;
+    await send(route, 204);
+  });
   await page.route(`${BACKEND}/rest/v1/rpc/set_game_settings`, async (route) => {
     const b = postData<{ mode: string; target: number; pauses: number }>(route);
     db.game = { streak_mode: b.mode, weekly_target: b.target, pause_days: b.pauses };
@@ -1398,10 +1661,30 @@ export async function setupCoach(page: Page, lang: string): Promise<void> {
     const { note_id } = postData<{ note_id: number }>(route);
     const note = db.voice.find((v) => v.id === note_id);
     if (!note) return send(route, 403, { error: 'not_allowed' });
+    const video = note.mime_type.startsWith('video/');
     await send(route, 200, {
-      path: `/storage/v1/object/sign/voice-notes/${note.client_id}/${String(note.id)}.m4a?token=demo`,
+      path: video
+        ? `/storage/v1/object/sign/video-notes/${note.client_id}/${String(note.id)}.webm?token=demo`
+        : `/storage/v1/object/sign/voice-notes/${note.client_id}/${String(note.id)}.m4a?token=demo`,
       expires_in: 600,
     });
+  });
+  const clip = videoNote();
+  await page.route(`${BACKEND}/storage/v1/object/sign/video-notes/**`, (route) =>
+    route.fulfill({ status: 200, headers: CORS, contentType: 'video/webm', body: clip }),
+  );
+  // Profile photos, downloaded with the coach's own session.
+  const photos = new Map(
+    Object.values(PHOTOS).map((p, i) => [p.file, photo(String(i), p.tints[0], p.tints[1], p.tints[2])]),
+  );
+  await page.route(`${BACKEND}/storage/v1/object/profile-photos/**`, (route) => {
+    const path = decodeURIComponent(
+      new URL(route.request().url()).pathname.replace('/storage/v1/object/profile-photos/', ''),
+    );
+    const body = photos.get(path);
+    return body
+      ? route.fulfill({ status: 200, headers: CORS, contentType: 'image/jpeg', body })
+      : send(route, 400, { statusCode: '404', error: 'not_found', message: 'Object not found' });
   });
   const tone = softTone(24);
   await page.route(`${BACKEND}/storage/v1/object/sign/voice-notes/**`, (route) =>
@@ -1672,6 +1955,88 @@ export async function setupCoach(page: Page, lang: string): Promise<void> {
     return counted(route, before - db.practices.length);
   });
 
+  // A practice's recording and demo video: uploaded, then named by the practice; listened to or
+  // watched through a short-lived link.
+  const MiB = 1024 * 1024;
+  const files = new Map<string, Buffer>();
+  for (const bucket of ['practice-audio', 'practice-video'] as const) {
+    await page.route(`${BACKEND}/storage/v1/object/${bucket}/**`, async (route) => {
+      const req = route.request();
+      const path = decodeURIComponent(
+        new URL(req.url()).pathname.replace(`/storage/v1/object/${bucket}/`, ''),
+      );
+      if (req.method() === 'POST' || req.method() === 'PUT') {
+        files.set(`${bucket}/${path}`, req.postDataBuffer() ?? Buffer.alloc(0));
+        return send(route, 200, { Key: `${bucket}/${path}`, Id: path });
+      }
+      return send(route, 400, { statusCode: '404', error: 'not_found', message: 'Object not found' });
+    });
+    await page.route(`${BACKEND}/storage/v1/object/${bucket}`, (route) =>
+      // Removing old files (a DELETE with their names).
+      send(route, 200, []),
+    );
+    await page.route(`${BACKEND}/storage/v1/object/sign/${bucket}/**`, async (route) => {
+      const req = route.request();
+      const file = new URL(req.url()).pathname.replace(`/storage/v1/object/sign/${bucket}/`, '');
+      if (req.method() === 'POST')
+        return send(route, 200, { signedURL: `/object/sign/${bucket}/${file}?token=demo` });
+      return route.fulfill({
+        status: 200,
+        headers: CORS,
+        contentType: bucket === 'practice-audio' ? 'audio/mpeg' : 'video/mp4',
+        body: readFileSync(bucket === 'practice-audio' ? demoRecording() : demoClip()),
+      });
+    });
+  }
+  const videoBytes = () =>
+    [...files.entries()]
+      .filter(([k]) => k.startsWith('practice-video/'))
+      .reduce((n, [, b]) => n + b.length, 0);
+  await page.route(`${BACKEND}/rest/v1/rpc/practice_video_space*`, (route) =>
+    send(route, 200, {
+      used_bytes: 38 * MiB + videoBytes(),
+      cap_bytes: 500 * MiB,
+      all_used_bytes: 64 * MiB + videoBytes(),
+      all_cap_bytes: 850 * MiB,
+    }),
+  );
+
+  // --- Email updates (DECISIONS 2026-12-29) --------------------------------------------------------
+  await page.route(`${BACKEND}/rest/v1/rpc/coach_email_settings*`, (route) => send(route, 200, db.email));
+  await page.route(`${BACKEND}/rest/v1/rpc/set_coach_email_settings*`, async (route) => {
+    const b = postData<{
+      daily_digest: boolean;
+      digest_time: string;
+      on_first_signin: boolean;
+      on_setup_done: boolean;
+    }>(route);
+    db.email = { ...db.email, ...b, digest_time: `${b.digest_time}:00` };
+    await send(route, 204);
+  });
+  await page.route(`${BACKEND}/rest/v1/rpc/confirm_coach_email*`, async (route) => {
+    if (db.email.pending_address === null) return send(route, 200, 'none');
+    db.email = {
+      ...db.email,
+      address: db.email.pending_address,
+      pending_address: null,
+      code_expires_at: null,
+    };
+    await send(route, 200, 'confirmed');
+  });
+  await page.route(`${BACKEND}/functions/v1/coach-notify`, async (route) => {
+    if (route.request().method() === 'OPTIONS') return send(route, 204);
+    const body = postData<{ action: 'code'; address: string } | { action: 'test' }>(route);
+    if (body.action === 'code') {
+      if (body.address === db.email.address) return send(route, 200, { result: 'confirmed' });
+      db.email = {
+        ...db.email,
+        pending_address: body.address,
+        code_expires_at: new Date(pageNow().getTime() + 15 * 60_000).toISOString(),
+      };
+    }
+    await send(route, 200, { result: 'sent' });
+  });
+
   // --- Bookings ---------------------------------------------------------------------------------
   await page.route(`${BACKEND}/rest/v1/rpc/coach_booking_link*`, (route) =>
     send(route, 200, [
@@ -1714,7 +2079,7 @@ export async function setupCoach(page: Page, lang: string): Promise<void> {
   await page.route(`${BACKEND}/rest/v1/rpc/usage_summary*`, (route) =>
     send(route, 200, {
       database_bytes: 18 * MB,
-      storage_bytes: 46 * MB,
+      storage_bytes: 64 * MB + videoBytes(),
       emails_today: 2,
       emails_month: 17,
       calls_today: 42,

@@ -235,6 +235,20 @@ export class Director {
     await this.wait(after);
   }
 
+  /**
+   * Taps a button that opens the computer's file picker, and picks `file` there, as a person
+   * choosing a recording or a clip would (the picker itself isn't filmed).
+   */
+  async choose(
+    target: Locator,
+    file: string | { name: string; mimeType: string; buffer: Buffer },
+    opts: { dwell?: number; after?: number } = {},
+  ): Promise<void> {
+    const chooser = this.page.waitForEvent('filechooser', { timeout: 15_000 });
+    await this.tap(target, opts);
+    await (await chooser).setFiles(file);
+  }
+
   /** Types into a field at a calm pace, after tapping it. */
   async type(target: Locator, text: string, delay = 70): Promise<void> {
     await this.tap(target, { after: 250 });
@@ -246,6 +260,8 @@ export class Director {
     await this.page.evaluate(() => {
       window.stage.fingerHide();
     });
+    // The real pointer goes too, so nothing it last touched stays lit as if hovered.
+    await this.page.mouse.move(1, 1);
     await this.wait(300);
   }
 

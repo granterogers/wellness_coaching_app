@@ -15,8 +15,13 @@ notification would be under them (`placeSubs` in `stage.ts`; a scene can also ke
 without lighting it, `Director.keep`). The stand-in camera films a soft blur in the app's own tints,
 so a video note records as on a phone.
 
-- **coach**: the roster, inviting a client, a client's page, their programme, the library, bookings
-  and usage (desktop).
+- **coach** (desktop, about seven minutes): signing in with the authenticator code, the client list
+  and its flags, inviting, a client's page (charts, voice and video notes, consent, health answers,
+  private notes, points and rest days, sessions, the pre-session brief, pausing, ending or app
+  membership), their programme (editing a practice, adding one, supplements, the next programme), the
+  library (a practice's words, guide and studies, a recording, a demo video made smaller on the
+  computer), bookings, email updates (address and code, what to send, a test email) and usage. Its
+  subtitles sit on their own line between the window and the chapter, so they never cover the app.
 
 They record the real app, built for tests and answered by demo data (fictional people, nothing from
 the real back end), so they stay true to the app as it changes: re-render after a release.
@@ -51,6 +56,10 @@ PYTHON=artifacts/video/venv/bin/python pnpm video coach
 The films land in `artifacts/video/` as `client-en.mp4` (1080 × 1920) and `coach-en.mp4`
 (1920 × 1080), each with captions beside it (`.vtt`). `artifacts/` is never committed.
 
+To check a few scenes without filming the whole thing, name them by the start of their ids:
+`pnpm video coach --only 17-,18-` writes `coach-en-only.mp4`. A scene filmed on its own opens its
+page first (the coach film signs in for it).
+
 ## The AI voice (client film)
 
 The client film's words are the `client-guide` script in `scripts/voice/scripts.json`, the one the
@@ -80,10 +89,19 @@ is used only while its line still reads the same in `scripts.json`: after editin
 falls back to Piper for it (and says so) until the voice workflow and `video:narrate` run again.
 The closing card says "Voice: AI" only when an AI clip was used.
 
+The coach film works the same way with the `coach-guide` script: `coach-film.ts` reads each scene's
+line from `scripts.json` (`coach-film.test.ts` checks every phrase it waits for), and
+
+```bash
+PYTHON=artifacts/video/venv/bin/python pnpm video:narrate coach-guide path/to/coach-guide.wav
+```
+
+writes its clips to `artifacts/video/voice/coach-en-ai/`.
+
 ## Your own voice
 
-Every scene has an id and a line: in `scripts/voice/scripts.json` for the client film (its scene
-ids are the line ids), in `scripts/video/coach-film.ts` for the coach's. To narrate a scene yourself, record its line and save it as
+Every scene has an id and a line, in `scripts/voice/scripts.json` (`client-guide` for the client
+film, `coach-guide` for the coach's; the scene ids are the line ids). To narrate a scene yourself, record its line and save it as
 
 ```
 artifacts/video/voice/client-en/<scene id>.m4a     (or .wav or .mp3)
@@ -109,6 +127,9 @@ melody.
 Client film voice: Google Gemini text-to-speech, voice "Sulafat", labelled "Voice: AI" on the
 closing card (`scripts/voice/README.md`). Subtitle timing: faster-whisper (MIT) with OpenAI's
 Whisper `small.en` model (MIT), run on this machine; nothing is sent anywhere.
-Coach film voice: Piper (piper-tts, GPL-3.0; used as a tool, nothing of it is in the films or the app),
-voice "Cori", trained on a public-domain LibriVox reading. Music: original,
+Coach film voice: the same, Google Gemini text-to-speech, voice "Sulafat", labelled "Voice: AI".
+Fallback voice for a line with no AI clip: Piper (piper-tts, GPL-3.0; used as a tool, nothing of it
+is in the films or the app), voice "Cori", trained on a public-domain LibriVox reading. The coach
+film's demo photos, video note, recording and demo clip are drawn by ffmpeg (shapes and tones, no
+real person). Music: original,
 made by `music.py`. Fonts: the app's own (SIL Open Font License).
