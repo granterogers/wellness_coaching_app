@@ -177,36 +177,3 @@ export function streakWords(progress: Progress, t: TFunction): string | null {
   if (phrase.kind === 'fresh') return t(phrase.weekly ? 'points.streak.freshWeek' : 'points.streak.freshDay');
   return t(phrase.weekly ? 'points.streak.weeks' : 'points.streak.days', { count: phrase.current });
 }
-
-/** Level, points and the best streak, for Me: facts, set as data. */
-export function ProgressFacts({ progress }: { progress: Progress }) {
-  const { t, i18n } = useTranslation();
-  const s = progress.streak;
-  const best =
-    s && s.best > 0
-      ? t(s.mode === 'weekly' ? 'points.streak.weeks' : 'points.streak.days', { count: s.best })
-      : null;
-  return (
-    <section className="me-section" aria-labelledby="me-progress">
-      <h2 id="me-progress" className="me-section-title">
-        {t('points.me.title')}
-      </h2>
-      <dl className="progress-facts">
-        <div>
-          <dt>{t('points.me.level')}</dt>
-          <dd>{progress.level.level}</dd>
-        </div>
-        <div>
-          <dt>{t('points.me.points')}</dt>
-          <dd>{new Intl.NumberFormat(i18n.language).format(progress.points)}</dd>
-        </div>
-        {best && (
-          <div>
-            <dt>{t('points.me.streak')}</dt>
-            <dd>{best}</dd>
-          </div>
-        )}
-      </dl>
-    </section>
-  );
-}

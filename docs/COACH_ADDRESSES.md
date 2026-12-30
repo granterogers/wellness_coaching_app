@@ -21,6 +21,7 @@ the page opens at that part, its heading focused (DECISIONS 2026-12-28). Product
 | `/coach/clients/<client>/health`     | Their health answers                                    |
 | `/coach/clients/<client>/sessions`   | Sessions with them                                      |
 | `/coach/clients/<client>/notes`      | Your private notes on them                              |
+| `/coach/clients/<client>/checkin`    | Weekly questions and their answers                      |
 | `/coach/clients/<client>/manage`     | Pause, resume, end, app membership                      |
 | `/coach/clients/<client>/brief`      | The one-page brief before a session                     |
 | `/coach/clients/<client>/programme`  | Their programme editor                                  |

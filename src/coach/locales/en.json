@@ -223,6 +223,84 @@
     "deleteNo": "Keep it",
     "deleteFailed": "Couldn’t delete the note. Try again."
   },
+  "checkin": {
+    "title": "Weekly questions",
+    "intro": "Asked in their weekly reflection, from Friday. They use the app in {{language}}, so write your questions in {{language}}.",
+    "readOnly": "Coaching has ended, so these are read-only.",
+    "none": "No weekly questions.",
+    "loading": "Loading weekly questions",
+    "loadFailed": "Weekly questions couldn’t load just now.",
+    "language": {
+      "en": "English",
+      "es": "Spanish"
+    },
+    "add": "Add a question",
+    "addTitle": "New question",
+    "editTitle": "Change question",
+    "editHint": "Answers already given keep the words they answered.",
+    "full_one": "That’s the most: {{count}} question.",
+    "full_other": "That’s the most: {{count}} questions.",
+    "suggestLabel": "Start from",
+    "suggest": {
+      "sleep": {
+        "name": "Sleep",
+        "prompt": "How well did you sleep this week?",
+        "low": "Poorly",
+        "high": "Very well"
+      },
+      "stress": {
+        "name": "Stress",
+        "prompt": "How stressed did you feel this week?",
+        "low": "Calm",
+        "high": "Very stressed"
+      },
+      "energy": {
+        "name": "Energy",
+        "prompt": "How was your energy this week?",
+        "low": "Very low",
+        "high": "Very high"
+      },
+      "win": {
+        "name": "A win",
+        "prompt": "What went well this week?"
+      },
+      "hard": {
+        "name": "What got in the way",
+        "prompt": "What got in the way of practising, if anything?"
+      }
+    },
+    "kindLabel": "Kind of answer",
+    "kindScale": "1 to 5",
+    "kindText": "Short answer",
+    "promptLabel": "Question, in {{language}}",
+    "lowLabel": "Word for 1",
+    "highLabel": "Word for 5",
+    "save": "Save question",
+    "cancel": "Cancel",
+    "saveFailed": "Couldn’t save the question. Check the connection and try again.",
+    "scaleEnds": "1\u00a0{{low}} to 5\u00a0{{high}}",
+    "removed": "no longer asked",
+    "edit": "Change",
+    "remove": "Remove",
+    "removeAsk": "Remove this question? Their answers stay.",
+    "removeYes": "Remove question",
+    "removeNo": "Keep it",
+    "removeFailed": "Couldn’t remove the question. Try again.",
+    "noAnswers": "No answers yet.",
+    "notShared": "Answers show once they share their health data.",
+    "latest": "Latest: {{n}} of 5.",
+    "latestWord": "Latest: {{n}} of 5 ({{word}}).",
+    "average_one": "Average {{avg}} over {{count}} week.",
+    "average_other": "Average {{avg}} over {{count}} weeks.",
+    "trendLabel": "Answers by week: {{list}}",
+    "trendPoint": "week of {{week}}, {{n}}",
+    "week": "Week of {{week}}",
+    "askedAs": "asked as “{{prompt}}”",
+    "brief": "Weekly questions, week of {{week}}",
+    "briefScale": "{{n}} of 5",
+    "briefScaleWord": "{{n}} of 5, {{word}}",
+    "briefBefore": "{{n}} the week before"
+  },
   "brief": {
     "open": "Pre-session brief",
     "back": "Back to their page",

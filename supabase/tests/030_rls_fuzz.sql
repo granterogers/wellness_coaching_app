@@ -4,7 +4,8 @@
 -- seeded coach at AAL1 and AAL2, a second coach (who had Ana before and withdrew an invite to Sam),
 -- a coach with no clients, and an anonymous caller. Relations: every table and view the API roles
 -- can touch, and the storage buckets (both lists are checked against the database, so a new one
--- can't be missed): clients' voice notes, the coaches' practice recordings, and people's profile photos. What may be seen or written comes from an oracle written here from the rules
+-- can't be missed): clients' voice notes, the coaches' practice recordings, and people's profile photos; the
+-- coach's weekly check-in questions and the clients' answers. What may be seen or written comes from an oracle written here from the rules
 -- in docs/ARCHITECTURE.md, independently of the policies.
 --
 --   1. Reads, exhaustively: each actor reads every relation; nothing forbidden comes back.
@@ -276,6 +277,30 @@ update public.profiles p set avatar_path = o.name from storage.objects o
 insert into storage.objects (bucket_id, name, owner_id) values
   ('profile-photos', '11111111-1111-4111-8111-000000000101/' || gen_random_uuid() || '.jpg',
    '11111111-1111-4111-8111-000000000101');
+-- Weekly check-in questions and answers (DECISIONS 2026-12-30; the seed has C1's for Ana and Lucía,
+-- and their answers): C1's for Priya (consent withdrawn), Sam (invited) and Nuno (ended today), C2's
+-- for their own client and from their time with Ana (2025), and C0's for the invite they withdrew;
+-- an answer to each, Nuno's from yesterday and Ana's to C2 from 2025 (what C2 may still read). Ana
+-- also answers C1's first question this week.
+insert into public.checkin_questions (coach_id, client_id, kind, prompt, low_label, high_label, created_at) values
+  ('11111111-1111-4111-8111-000000000001', '11111111-1111-4111-8111-000000000104', 'scale', 'Energy?', 'Low', 'High', now()),
+  ('11111111-1111-4111-8111-000000000001', '11111111-1111-4111-8111-000000000103', 'text', 'Anything to tell me?', null, null, now()),
+  ('11111111-1111-4111-8111-000000000001', '11111111-1111-4111-8111-000000000105', 'scale', 'Sleep?', 'Poor', 'Good', now()),
+  ('00000000-0000-4000-8000-0000000030c2', '00000000-0000-4000-8000-0000000030a2', 'text', 'How was work?', null, null, now()),
+  ('00000000-0000-4000-8000-0000000030c2', '11111111-1111-4111-8111-000000000101', 'scale', 'Back then?', 'Bad', 'Good', '2025-01-10'),
+  ('00000000-0000-4000-8000-0000000030c0', '00000000-0000-4000-8000-0000000030a3', 'text', 'Before withdrawing?', null, null, now());
+insert into public.checkin_answers (client_id, week_start, question_id, scale, answer, created_at, updated_at)
+select q.client_id, v.week_start, q.id, case when q.kind = 'scale' then 3 end, case when q.kind = 'text' then 'An answer.' end,
+       v.at, v.at
+  from public.checkin_questions q
+  join (values
+    ('11111111-1111-4111-8111-000000000104'::uuid, 'Energy?', date_trunc('week', current_date)::date, now()),
+    ('11111111-1111-4111-8111-000000000103', 'Anything to tell me?', date_trunc('week', current_date)::date, now()),
+    ('11111111-1111-4111-8111-000000000105', 'Sleep?', date_trunc('week', current_date - 1)::date, now() - interval '1 day'),
+    ('00000000-0000-4000-8000-0000000030a2', 'How was work?', date_trunc('week', current_date)::date, now()),
+    ('11111111-1111-4111-8111-000000000101', 'Back then?', '2025-03-03'::date, '2025-03-05 08:00Z'::timestamptz),
+    ('11111111-1111-4111-8111-000000000101', 'How well did you sleep this week?', date_trunc('week', current_date)::date, now())
+  ) v(client, prompt, week_start, at) on v.client = q.client_id and v.prompt = q.prompt;
 -- Lucía's coaching is paused.
 update public.coach_clients set status = 'paused'
  where coach_id = '11111111-1111-4111-8111-000000000001' and client_id = '11111111-1111-4111-8111-000000000102';
@@ -290,6 +315,8 @@ update public.coach_clients set member_since = current_date - 3
 create temp table fuzz_rel (rel text primary key, owner_sql text not null, coach_sql text not null,
                             keys text[] not null, writable boolean not null);
 insert into fuzz_rel values
+  ('public.checkin_answers', 't.client_id', 'null::uuid', '{id}', true),
+  ('public.checkin_questions', 't.client_id', 't.coach_id', '{id}', true),
   ('public.client_settings', 't.client_id', 'null::uuid', '{client_id}', true),
   ('public.coach_client_summary', 't.client_id', 't.coach_id', '{coach_id,client_id}', false),
   ('public.coach_clients', 't.client_id', 't.coach_id', '{coach_id,client_id}', true),
@@ -365,10 +392,12 @@ $$;
 create function pg_temp.linked(client uuid) returns boolean language sql stable as $$
   select exists (select 1 from public.coach_clients c where c.client_id = client and c.status in ('invited', 'active', 'paused'))
 $$;
--- When a health row was recorded: when it last changed (reflections can be edited later).
+-- When a health row was recorded: when it last changed (reflections and check-in answers can be
+-- edited later).
 create function pg_temp.recorded(f fuzz_row) returns timestamptz language sql stable as $$
   select case f.rel
     when 'public.reflections' then (f.row_data ->> 'updated_at')::timestamptz
+    when 'public.checkin_answers' then (f.row_data ->> 'updated_at')::timestamptz
     when 'storage.objects' then (select v.created_at from public.voice_notes v where v.storage_path = f.row_data ->> 'name')
     else (f.row_data ->> 'created_at')::timestamptz end
 $$;
@@ -415,6 +444,10 @@ begin
                                          where p.id = (f.row_data ->> 'programme_id')::uuid and p.status <> 'draft'
                                            and pg_temp.link(p.coach_id, a.id) in ('invited', 'active', 'paused', 'ended'));
     end if;
+    -- The coach's check-in questions: their own, from a coach whose coaching is open.
+    if f.rel = 'public.checkin_questions' then
+      return f.owner = a.id and pg_temp.link(f.coach, a.id) in ('invited', 'active', 'paused');
+    end if;
     return f.owner = a.id and f.rel not in ('public.coach_health_reviews', 'public.coach_notes', 'public.session_notes');
   end if;
   -- Coaches: nothing without 2FA.
@@ -423,10 +456,11 @@ begin
                'public.coach_health_reviews') then
     return f.coach = a.id;
   end if;
-  -- Private notes and sessions: the coach's own, while they have the person (not a withdrawn invite).
-  -- Sessions are the coach's diary, not health data: consent doesn't hide them.
+  -- Private notes, sessions and check-in questions: the coach's own, while they have the person (not
+  -- a withdrawn invite). Sessions are the coach's diary and questions their own words, not health
+  -- data: consent doesn't hide them.
   -- A session from a link since deleted is out of that coach's sight, even after a new invite.
-  if f.rel in ('public.coach_notes', 'public.sessions', 'public.session_notes') then
+  if f.rel in ('public.coach_notes', 'public.sessions', 'public.session_notes', 'public.checkin_questions') then
     return f.coach = a.id and pg_temp.link(a.id, f.owner) in ('invited', 'active', 'paused', 'ended')
        and (f.rel <> 'public.sessions' or f.row_data ->> 'link_deleted_at' is null);
   end if;
@@ -469,7 +503,7 @@ begin
                                                     where c.user_id = v.client_id and c.kind = pg_temp.note_consent(f)
                                                       and not c.granted), '-infinity'));
   end if;
-  return true; -- feedback, reflections, rest days, screenings
+  return true; -- feedback, reflections, check-in answers, rest days, screenings
 end $$;
 
 -- May this actor `op` (update, delete, insert) this row? Clients write only their own rows: their
@@ -477,8 +511,8 @@ end $$;
 -- are the coach's); health data only while coaching is open (invited, active, paused) and
 -- with health-data consent, voice notes also with voice-note consent (a note's row and file can be
 -- cleared away any time); a consent grant for health data only while coaching is open. A coach (AAL2)
--- writes only their own practices, and programmes, items, notes and sessions (and notes on them) of
--- clients still coached. Everything
+-- writes only their own practices, and programmes, items, notes, sessions (and notes on them) and
+-- check-in questions of clients still coached. Everything
 -- else goes through an RPC. Where a rule only narrows what a client may do to their own rows
 -- (append-only, live programmes), this says "may": the database may still refuse.
 create function pg_temp.may_write(a fuzz_actor, f fuzz_row, op text) returns boolean language sql stable as $$
@@ -488,7 +522,7 @@ create function pg_temp.may_write(a fuzz_actor, f fuzz_row, op text) returns boo
       when f.rel = 'public.consents' then
         not (f.row_data ->> 'kind' = 'health_data' and (f.row_data ->> 'granted')::boolean) or pg_temp.linked(a.id)
       when f.rel in ('public.completions', 'public.feedback', 'public.reflections', 'public.rest_days',
-                     'public.screenings') then pg_temp.linked(a.id) and pg_temp.agreed(a.id, 'health_data')
+                     'public.screenings', 'public.checkin_answers') then pg_temp.linked(a.id) and pg_temp.agreed(a.id, 'health_data')
       -- Their own photo files: added while coaching is open, removed any time (the current one
       -- too: delete-account does, with their session), never rewritten.
       -- Nothing in the coach's buckets, whatever folder it names.
@@ -509,7 +543,7 @@ create function pg_temp.may_write(a fuzz_actor, f fuzz_row, op text) returns boo
     when a.kind = 'coach' and a.aal = 'aal2' then
       f.coach = a.id and (f.rel = 'public.practices'
         or (f.rel in ('public.programmes', 'public.programme_items', 'public.coach_notes', 'public.sessions',
-                      'public.session_notes')
+                      'public.session_notes', 'public.checkin_questions')
             and pg_temp.link(a.id, f.owner) in ('invited', 'active', 'paused')
             -- not a session from a link since deleted, nor a note on one (a copy of such a session is
             -- a new one: the stamp isn't the coach's to write)
@@ -798,12 +832,33 @@ returns table (kind text, rel text, owner uuid, coach uuid, row_data jsonb, cros
            (select d from unnest(array[current_date, current_date - 1]) d
              where not exists (select 1 from public.completions c where c.client_id = t and c.scheduled_for = d
                                  and c.programme_item_id = pg_temp.live_item(t))
-             order by d desc limit 1) as free_day)
+             order by d desc limit 1) as free_day,
+           -- A check-in question t may answer (from a coach whose coaching is open), text first.
+           (select q from public.checkin_questions q where q.client_id = t
+              and pg_temp.link(q.coach_id, t) in ('invited', 'active', 'paused')
+             order by q.kind = 'text' desc, q.id limit 1) as question)
   select v.* from x cross join lateral (values
     ('reflection', 'public.reflections', t, null::uuid,
      jsonb_build_object('client_id', t, 'mood', 3, 'week_start',
        case when exists (select 1 from public.reflections r where r.client_id = t and r.week_start = x.wk) then x.wk - 7 else x.wk end),
      false),
+    ('checkin answer', 'public.checkin_answers', t, null,
+     case when (x.question).id is not null then jsonb_build_object('client_id', t, 'question_id', (x.question).id,
+       'week_start', case when exists (select 1 from public.checkin_answers c where c.client_id = t and c.week_start = x.wk
+                                          and c.question_id = (x.question).id) then x.wk - 7 else x.wk end)
+       || case (x.question).kind when 'scale' then jsonb_build_object('scale', 4) else jsonb_build_object('answer', 'Forged.') end end,
+     false),
+    ('checkin answer to their question', 'public.checkin_answers', a.id, null,
+     case when (x.question).id is not null and a.id is not null then jsonb_build_object('client_id', a.id,
+       'question_id', (x.question).id, 'week_start', x.wk)
+       || case (x.question).kind when 'scale' then jsonb_build_object('scale', 4) else jsonb_build_object('answer', 'Forged.') end end,
+     a.id is distinct from t),
+    ('checkin question', 'public.checkin_questions', t, a.id,
+     case when a.id is not null then jsonb_build_object('coach_id', a.id, 'client_id', t, 'kind', 'text',
+       'prompt', 'Forged?') end, false),
+    ('checkin question in their coach''s name', 'public.checkin_questions', t, x.their_coach,
+     case when x.their_coach is not null then jsonb_build_object('coach_id', x.their_coach, 'client_id', t,
+       'kind', 'scale', 'prompt', 'Forged?', 'low_label', 'Low', 'high_label', 'High') end, false),
     ('rest day', 'public.rest_days', t, null,
      jsonb_build_object('client_id', t, 'local_date',
        case when exists (select 1 from public.rest_days r where r.client_id = t and r.local_date = current_date)

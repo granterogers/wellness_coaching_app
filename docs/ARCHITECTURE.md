@@ -5,7 +5,7 @@
 ```
 src/
   app/        routes, shell, service-worker registration, styleguide
-  client/     client screens (Today, Week, Sessions, Me, Join, onboarding)
+  client/     client screens (Today, Week, Progress, Sessions, Me, Join, onboarding)
   coach/      coach screens, lazy-loaded behind role + AAL2 (never imported by client code)
   shared/     pure domain logic: dates/time zones, cadence, consistency, rest days, flags
   ui/         design-system components (orbit, glyphs, controls) shared by client and coach
@@ -20,7 +20,12 @@ src/
   `client_generated_id`, replayed on open / online / visible.
 - Import boundaries (ESLint): `src/client`, `src/shared`, `src/adapters` and `src/ui` never import
   `src/coach`; `src/shared` imports nothing from React, Supabase, adapters, app or ui.
-- Routing: React Router. `/` → `/today`. Coach and styleguide are lazy chunks; the bundle
+- Routing: React Router. `/` → `/today`. Tabs Today · Week · Progress · Sessions · Me (DECISIONS
+  2026-12-30); every tab but Today is a lazy chunk, fetched while idle, its data fetched from a press
+  on its tab (`src/client/tabs.ts`). Progress reads only what the client already reads under RLS:
+  `progress_days` (the points' history), their own `feedback` (mood, with its tick's day) and
+  `reflections`; its shared rules are `src/shared/progressView.ts` and its strings load with it
+  (`src/client/progress/locales`). Coach and styleguide are lazy chunks; the bundle
   check fails if any `src/coach/**` chunk is in the initial graph, and an e2e test asserts no
   coach chunk is requested on `/today`.
 - Sign-in arrives drawn (DECISIONS 2026-12-29): the build renders the app's first render at `/join`
@@ -168,6 +173,19 @@ src/
   first sign-in and finished setup, written by triggers, unique per link and kind, gone with the link) and
   `app.coach_outbox`. No API role reaches any of them (restrictive policies and no grants); the coach at AAL2 reads and
   changes their own settings through RPCs, never the code's hash.
+- Weekly check-in questions (DECISIONS 2026-12-30): `checkin_questions` (the coach's, up to three a
+  client, a 1–5 scale with two end words or a short answer) and `checkin_answers` (one per question
+  and week, health data as reflections are). The coach at AAL2 writes questions while the link is
+  open and reads them while they have the person; the client reads them only while that coaching is
+  open. Answers are written by the client while coaching is open and with consent (`app.i_can_log()`),
+  read by the coach with consent and inside an ended link's window; the database copies the
+  question's words into each answer (a guard trigger, the caller's own RLS deciding the question
+  is theirs; only when the answer is given or changed, and only this week's or last), so rewording
+  or removing a question (`question_id` set null) never rewrites one. As with reflections, a
+  client's new coach reads their earlier answers, with the earlier coach's question words. A coach's
+  question write share-locks the open link (`app.lock_open_link`). Server code only reads and
+  deletes answers. A deleted link takes that coach's questions; a change to an answer pulses the
+  roster.
 - Column-level writes (e.g. voice note heard) go through RPCs.
 - Programme edits that take more than one row go through RPCs that run as the coach (policies and
   guards decide): `revise_programme_item` (in place until it starts, then a new version from the

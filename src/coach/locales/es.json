@@ -223,6 +223,84 @@
     "deleteNo": "Conservarla",
     "deleteFailed": "No se ha podido borrar la nota. Inténtalo de nuevo."
   },
+  "checkin": {
+    "title": "Preguntas semanales",
+    "intro": "Se hacen en su reflexión semanal, desde el viernes. Usa la app en {{language}}, así que escribe las preguntas en {{language}}.",
+    "readOnly": "El coaching ha terminado, así que son de solo lectura.",
+    "none": "No hay preguntas semanales.",
+    "loading": "Cargando las preguntas semanales",
+    "loadFailed": "Las preguntas semanales no han podido cargarse ahora.",
+    "language": {
+      "en": "inglés",
+      "es": "español"
+    },
+    "add": "Añadir una pregunta",
+    "addTitle": "Nueva pregunta",
+    "editTitle": "Cambiar la pregunta",
+    "editHint": "Las respuestas ya dadas conservan las palabras a las que respondieron.",
+    "full_one": "Es el máximo: {{count}} pregunta.",
+    "full_other": "Es el máximo: {{count}} preguntas.",
+    "suggestLabel": "Empezar desde",
+    "suggest": {
+      "sleep": {
+        "name": "Sueño",
+        "prompt": "¿Qué tal has dormido esta semana?",
+        "low": "Mal",
+        "high": "Muy bien"
+      },
+      "stress": {
+        "name": "Estrés",
+        "prompt": "¿Cuánto estrés has sentido esta semana?",
+        "low": "Calma",
+        "high": "Mucho estrés"
+      },
+      "energy": {
+        "name": "Energía",
+        "prompt": "¿Qué tal tu energía esta semana?",
+        "low": "Muy poca",
+        "high": "Mucha"
+      },
+      "win": {
+        "name": "Un logro",
+        "prompt": "¿Qué ha ido bien esta semana?"
+      },
+      "hard": {
+        "name": "Lo que lo dificultó",
+        "prompt": "¿Hubo algo que te dificultara practicar?"
+      }
+    },
+    "kindLabel": "Tipo de respuesta",
+    "kindScale": "Del 1 al 5",
+    "kindText": "Respuesta corta",
+    "promptLabel": "Pregunta, en {{language}}",
+    "lowLabel": "Palabra para el 1",
+    "highLabel": "Palabra para el 5",
+    "save": "Guardar pregunta",
+    "cancel": "Cancelar",
+    "saveFailed": "No se ha podido guardar la pregunta. Revisa la conexión e inténtalo de nuevo.",
+    "scaleEnds": "1\u00a0{{low}} a 5\u00a0{{high}}",
+    "removed": "ya no se pregunta",
+    "edit": "Cambiar",
+    "remove": "Quitar",
+    "removeAsk": "¿Quitar esta pregunta? Sus respuestas se quedan.",
+    "removeYes": "Quitar pregunta",
+    "removeNo": "Mantenerla",
+    "removeFailed": "No se ha podido quitar la pregunta. Inténtalo de nuevo.",
+    "noAnswers": "Todavía no hay respuestas.",
+    "notShared": "Las respuestas aparecen cuando comparte sus datos de salud.",
+    "latest": "Última: {{n}} de 5.",
+    "latestWord": "Última: {{n}} de 5 ({{word}}).",
+    "average_one": "Media de {{avg}} en {{count}} semana.",
+    "average_other": "Media de {{avg}} en {{count}} semanas.",
+    "trendLabel": "Respuestas por semana: {{list}}",
+    "trendPoint": "semana del {{week}}, {{n}}",
+    "week": "Semana del {{week}}",
+    "askedAs": "preguntada como «{{prompt}}»",
+    "brief": "Preguntas semanales, semana del {{week}}",
+    "briefScale": "{{n}} de 5",
+    "briefScaleWord": "{{n}} de 5, {{word}}",
+    "briefBefore": "{{n}} la semana anterior"
+  },
   "brief": {
     "open": "Resumen previo a la sesión",
     "back": "Volver a su página",
