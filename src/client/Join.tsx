@@ -62,6 +62,9 @@ export function Join() {
   // Offline on the code step: not a fault in the code, so it never marks the code invalid.
   const [codeNotice, setCodeNotice] = useState<string>();
   const [sending, setSending] = useState(false);
+  // Set at once, before React re-renders: a second submit in the same moment (the drawn page's held
+  // Send replayed while hydration already handled one) must not ask for a second code.
+  const sendingRef = useRef(false);
   const [verifying, setVerifying] = useState(false);
   const busy = sending || verifying;
   const [sentAt, setSentAt] = useState<number | null>(null);
@@ -114,6 +117,8 @@ export function Join() {
 
   async function requestCode({ resend }: { resend: boolean }) {
     const address = normaliseEmail(email);
+    if (sendingRef.current) return;
+    sendingRef.current = true;
     setSending(true);
     // Empty the live regions first, so a second "New code sent." or offline message is a change and
     // gets announced; and an earlier "code didn't work" never hides what this resend reports.
@@ -125,6 +130,7 @@ export function Join() {
     // Same outcome whatever the server says, so nobody can find out who is a client (brief §5);
     // only a request that never left the device is reported, and nothing is pretended sent.
     const result = await sendCode(address);
+    sendingRef.current = false;
     setSending(false);
     if (result === 'offline') {
       if (resend) setCodeNotice(t('join.offline'));
