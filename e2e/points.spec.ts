@@ -1,6 +1,14 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { AUTH_STORAGE_KEY, BACKEND, blockBackend, fakeSession, signIn, TEST_USER_ID } from './session';
+import {
+  AUTH_STORAGE_KEY,
+  BACKEND,
+  blockBackend,
+  fakeSession,
+  routeTodayReads,
+  signIn,
+  TEST_USER_ID,
+} from './session';
 
 // Points, levels and the streak on the client's screens (DECISIONS 2026-12-17), against routed
 // Supabase answers: the history from progress_days, the coach's settings, a tick that earns points
@@ -479,16 +487,27 @@ test.describe('zz hold', () => {
           document.head.append(s);
         });
     };
-    const variants: Record<string, string> = {
-      app: '',
-      noglass: '*{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}',
-      noshadow: '*{box-shadow:none!important;filter:none!important}',
-      noname: '.client-screen{view-transition-name:none!important}',
-      plain:
-        '*{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important;filter:none!important;background-image:none!important}',
+    const variants: Record<string, string> = { cold: '', warm: '', cold2: '', warm2: '' };
+    const warmUp = async (env: Record<string, string | undefined>) => {
+      const b = await playwright.webkit.launch({ env });
+      const c = await b.newContext({ ...info.project.use, baseURL: base, serviceWorkers: 'block' });
+      const p = await c.newPage();
+      await p.addInitScript(hook, '');
+      await signIn(p);
+      await blockBackend(p);
+      await routeTodayReads(p);
+      await p.goto('/today');
+      await expect(p.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 30_000 });
+      await tabs(p).getByRole('link', { name: 'Week' }).click({ timeout: 30_000 });
+      await expect(p.getByRole('heading', { level: 1, name: 'Your week' })).toBeVisible({ timeout: 30_000 });
+      const held = await p.evaluate(() => (window as unknown as { __hold: number[] }).__hold);
+      await b.close();
+      return held;
     };
     for (const [name, css] of Object.entries(variants)) {
-      const browser = await playwright.webkit.launch();
+      const env = { ...process.env, XDG_CACHE_HOME: `${info.outputDir}/cache-${name}-${Date.now()}` };
+      const warmHold = name.startsWith('warm') ? await warmUp(env) : [];
+      const browser = await playwright.webkit.launch({ env });
       const t = Date.now();
       const context = await browser.newContext({
         ...info.project.use,
@@ -517,7 +536,7 @@ test.describe('zz hold', () => {
       }
       const hold = await page.evaluate(() => (window as unknown as { __hold: number[] }).__hold);
       console.log(
-        `=== HOLD ${name} hold=${JSON.stringify(hold)} tap=${JSON.stringify(marks)} total=${Date.now() - t}`,
+        `=== HOLD ${name} warm=${JSON.stringify(warmHold)} hold=${JSON.stringify(hold)} tap=${JSON.stringify(marks)} total=${Date.now() - t}`,
       );
       await browser.close();
     }
