@@ -351,6 +351,127 @@ async function clientPage(
   return page;
 }
 
+/**
+ * Progress needs months behind it, and the films' client started two weeks ago: for the README's
+ * Progress shots the same client started in mid-September, on 3 December (so "Your November" leads
+ * the tab), with a feeling on most days, drifting from Steady towards Light, and five past weekly
+ * reflections in the client's language. Fictional, like all the films' data.
+ */
+const PROGRESS_TODAY = '2026-12-03';
+const PROGRESS_START = '2026-09-14';
+
+function dayFrom(day: string, offset: number): string {
+  const [y, m, d] = day.split('-').map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d + offset)).toISOString().slice(0, 10);
+}
+
+async function progressDemo(page: Page, lang: 'en' | 'es'): Promise<void> {
+  await page.clock.setSystemTime(new Date(`${PROGRESS_TODAY}T09:10:00Z`));
+  await page.route(`${BACKEND}/rest/v1/coach_clients*`, (route) => {
+    const select = new URL(route.request().url()).searchParams.get('select') ?? '';
+    if (route.request().method() !== 'GET' || !select.includes('started_on')) return route.fallback();
+    return sendJson(route, { started_on: PROGRESS_START });
+  });
+  await page.route(`${BACKEND}/rest/v1/rpc/progress_days`, (route) => {
+    const b = route.request().postDataJSON() as { from_date: string; to_date: string };
+    const rows: Record<string, unknown>[] = [];
+    for (let d = b.from_date; d <= b.to_date; d = dayFrom(d, 1)) {
+      const n = Math.round((Date.parse(d) - Date.parse(PROGRESS_START)) / 86_400_000);
+      if (d > PROGRESS_TODAY || n < 0) continue;
+      const rest = n % 14 === 13;
+      const missed = n % 11 === 7;
+      const part = n % 5 === 4;
+      const done = d === PROGRESS_TODAY ? 1 : rest || missed ? 0 : part ? 2 : 3;
+      rows.push({
+        day: d,
+        due: rest ? 0 : 3,
+        done,
+        partial: part && !rest && !missed ? 1 : 0,
+        feelings: done > 0 ? 1 : 0,
+        notes: n % 9 === 2 ? 1 : 0,
+        rest,
+      });
+    }
+    return sendJson(route, rows);
+  });
+  const feelings: { id: number; mood: number; completions: { scheduled_for: string } }[] = [];
+  for (let i = 79; i >= 1; i--) {
+    if (i % 3 === 0 || (i > 44 && i < 52)) continue;
+    const mood = i > 50 ? (i % 4 === 0 ? 2 : 3) : i > 21 ? (i % 5 === 0 ? 4 : 3) : i % 2 === 0 ? 4 : 5;
+    feelings.push({
+      id: feelings.length + 1,
+      mood,
+      completions: { scheduled_for: dayFrom(PROGRESS_TODAY, -i) },
+    });
+  }
+  await page.route(`${BACKEND}/rest/v1/feedback*`, (route) => {
+    const req = route.request();
+    if (req.method() !== 'GET' || !req.url().includes('completions')) return route.fallback();
+    return sendJson(route, feelings);
+  });
+  const texts =
+    lang === 'es'
+      ? [
+          'Las mañanas fueron más fáciles.',
+          'Semana intensa, pero mantuve la respiración.',
+          null,
+          'Dormí mejor.',
+          'Más paciencia conmigo.',
+        ]
+      : [
+          'Mornings felt easier.',
+          'A busy week, but I kept the breathing.',
+          null,
+          'Slept better.',
+          'More patient with myself.',
+        ];
+  const reflections = texts.map((text, k) => ({
+    week_start: dayFrom(PROGRESS_TODAY, -10 - 7 * k),
+    mood: k === 1 ? null : [4, 3, 3, 4, 3][k],
+    text,
+  }));
+  await page.route(`${BACKEND}/rest/v1/reflections*`, (route) => {
+    const req = route.request();
+    if (req.method() !== 'GET') return route.fallback();
+    const select = new URL(req.url()).searchParams.get('select') ?? '';
+    // Progress reads their words; the points count the weeks.
+    if (select === 'week_start,mood,text') return sendJson(route, reflections);
+    if (select === 'week_start')
+      return sendJson(
+        route,
+        reflections.map((r) => ({ week_start: r.week_start })),
+      );
+    return route.fallback();
+  });
+}
+
+/** Scrolls a section's heading to the top of the screen. */
+async function toHeading(page: Page, name: string): Promise<void> {
+  await page.getByRole('heading', { name }).evaluate((el) => {
+    window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 24);
+  });
+}
+
+/** Progress: the month just ended on top, then the twelve weeks and how they've felt. */
+async function progressShots(browser: Browser, theme: Theme, files: Files, lang: 'en' | 'es'): Promise<void> {
+  const context = await phone(browser, theme, lang);
+  const page = await clientPage(context, files, lang, signedIn(true));
+  await progressDemo(page, lang);
+  await page.goto('/progress');
+  if (lang === 'es') {
+    await page.getByRole('region', { name: 'Cómo te has sentido' }).waitFor({ timeout: 15_000 });
+    await toHeading(page, 'Cómo te has sentido');
+    await shoot(page, `client-progress-es-${theme}`);
+  } else {
+    await page.getByRole('region', { name: 'How you’ve felt' }).waitFor({ timeout: 15_000 });
+    await scrollTop(page);
+    await shoot(page, `client-progress-${theme}`);
+    await toHeading(page, 'Twelve weeks');
+    await shoot(page, `client-progress-weeks-${theme}`);
+  }
+  await context.close();
+}
+
 async function clientShots(browser: Browser, theme: Theme, files: Files): Promise<void> {
   const t = (name: string) => `client-${name}-${theme}`;
 
@@ -618,6 +739,9 @@ async function main(): Promise<void> {
     }
     console.log('Client, Spanish');
     await spanishShots(browser, files);
+    console.log('Progress');
+    for (const theme of ['light', 'dark'] as const) await progressShots(browser, theme, files, 'en');
+    await progressShots(browser, 'light', files, 'es');
     for (const theme of ['light', 'dark'] as const) {
       console.log(`Coach, ${theme}`);
       await coachShots(browser, theme, files);

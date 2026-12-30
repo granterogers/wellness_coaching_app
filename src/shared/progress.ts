@@ -60,7 +60,9 @@ export function todayRow(day: LocalDate, view: TodayView, server: ProgressDay | 
     partial: view.cards.filter((c) => c.status === 'partial').length,
     feelings: server?.feelings ?? 0,
     notes: server?.notes ?? 0,
-    rest: view.rest,
+    // Nothing listed here: the device can't see a rest day the server holds (a rest day rides on
+    // the day's items), so the server's stands, and the day scores the same on every screen.
+    rest: view.rest || (view.cards.length === 0 && server?.day === day && server.rest),
   };
 }
 
@@ -105,7 +107,7 @@ export function glowOf(progress: Progress): number {
 
 /**
  * What Week says of the streak: the run as it stands, never what was missed or a longer one gone
- * (the best is on Me). Null when it's turned off.
+ * (the best is on Progress). Null when it's turned off.
  */
 export type StreakPhrase =
   { kind: 'fresh'; weekly: boolean } | { kind: 'run'; weekly: boolean; current: number };
