@@ -904,6 +904,13 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       `scripts/prerender.test.ts`, `scripts/prerender-lang.test.ts`, smoke `/join` (wait, page,
       caching); e2e `join-drawn.spec.ts`, `headers.spec.ts` (`/join` under the policy).
 
+- [x] README with screenshots (2026-12-30), branch `claude/readme`: a root `README.md` for a
+      non-technical reader first (what it is, client and coach features with screenshots, privacy
+      in plain words, look and feel), then the stack (Mermaid), test lanes and counts, commands,
+      releases and a docs index. 40 WebP screenshots in `docs/screenshots/` (about 1.5 MB), made by
+      `pnpm build:e2e && pnpm screenshots` (`scripts/screenshots/capture.ts`: the films' demo data,
+      plus stand-in photos and a demo video made with ffmpeg). Re-make them after a release.
+
 ## CI notes
 
 - Mark a PR ready **before** pushing to it, not straight after: two runs started in the same second,

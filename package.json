@@ -22,6 +22,7 @@
     "check:tokens": "tsx scripts/checks/no-raw-tokens.ts",
     "check:bundle": "tsx scripts/checks/bundle-budget.ts",
     "video": "tsx scripts/video/render.ts",
+    "screenshots": "tsx scripts/screenshots/capture.ts",
     "test:fast": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm check:i18n && pnpm check:tokens && pnpm test:coverage",
     "test:e2e": "playwright test",
     "test:mutation": "stryker run",
