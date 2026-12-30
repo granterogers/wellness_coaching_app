@@ -2857,3 +2857,9 @@ being evaluated. A throttled browser (4× CPU, 1.6 Mbps, 150 ms) showed sign-in'
 instead of 2.65 s, and a signed-in client's Today no slower (its heading at 4.43 s against 4.49 s,
 seven runs each). Initial client JS: 164.4 → 165.1 KB compressed (the shared provider tree and the
 adoption code).
+
+## 2026-12-29 · Pull requests' Chromium @core run in two halves
+
+The pull-request Chromium job (@core on two projects) took 13-14 of its 15 minutes on every branch
+and one run was cut off. It now runs in two halves, as releases already run in thirds. The time limit
+is unchanged. Free: public repositories' Actions minutes cost nothing.
