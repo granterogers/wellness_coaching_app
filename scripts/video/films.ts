@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { parseScripts } from '../voice/gemini.ts';
 import type { Director } from './director';
 import type { Device } from './stage';
-import { installed, setupClient, signedOut } from './demo/client';
+import { installed, offersInstall, photoFile, setupClient, signedOut } from './demo/client';
 import { coachFilm } from './coach-film';
 
 export type Scene = {
@@ -55,8 +55,8 @@ const client: Film = {
       id: '01-hello',
       say: say('01-hello'),
       act: async (d) => {
-        // Ana's phone, the app already on its Home Screen (so joining skips the step that asks to add it).
-        await d.storage({ ...signedOut(), ...installed() });
+        // Ana's Android phone, in the browser, which offers to install the app (onboarding's last step).
+        await d.storage({ ...signedOut(), ...offersInstall() });
         await d.card(BRAND, 'Small steps, every day.', 'Your guide to the app');
         await d.when('how to use the app', 0.6);
         await d.open('/join', (app) => app.getByRole('textbox', { name: 'Email' }), 600);
@@ -107,8 +107,19 @@ const client: Film = {
         await d.tap(ask(/health condition/).getByText('No', { exact: true }), quick);
         await d.tap(ask(/pregnant/).getByText('No', { exact: true }), quick);
         await d.tap(d.app.getByRole('button', { name: 'I understand' }), { ...quick, after: 350 });
-        const later = d.app.getByRole('button', { name: 'Not now' });
-        if (await later.isVisible()) await d.tap(later, { ...quick, after: 250 });
+        // Last, the app on the Home Screen: the browser's own offer, one tap.
+        const install = d.app.getByRole('button', { name: 'Install the app' });
+        await install.waitFor({ timeout: 5000 });
+        await d.when('add the app', -0.3);
+        await d.glow(d.app.getByRole('heading', { name: 'Add the app to your Home Screen' }), { pad: 4 });
+        await d.tap(install, { dwell: 150, after: 300 });
+        await d.unglow();
+        const installedTitle = d.app.getByRole('heading', { name: 'The app is on your device' });
+        await installedTitle.waitFor({ timeout: 5000 });
+        await d.glow(installedTitle, { pad: 4 });
+        await d.wait(900);
+        await d.unglow();
+        await d.tap(d.app.getByRole('button', { name: 'Continue' }), { dwell: 100, after: 300 });
         await d.fingerAway();
       },
     },
@@ -184,6 +195,34 @@ const client: Film = {
         await d.when('breathing guide', -0.3);
         await d.glow(sheet.getByRole('region', { name: 'Breathing guide' }), { pad: 6 });
         await d.when('through it', 0.6);
+        await d.unglow();
+        const close = sheet.getByRole('button', { name: 'Close' }).last();
+        await d.reveal(close);
+        await d.tap(close, { dwell: 100, after: 400 });
+        await d.fingerAway();
+      },
+    },
+    {
+      id: '07-watch',
+      say: say('07-watch'),
+      act: async (d) => {
+        await d.when('Some practices', -0.2);
+        await d.tap(d.app.locator('.practice-open', { hasText: 'Hip and spine mobility' }), {
+          dwell: 200,
+          after: 600,
+        });
+        const sheet = d.app.getByRole('dialog', { name: 'Hip and spine mobility' });
+        const watch = sheet.getByRole('button', { name: 'Watch how: Hip and spine mobility' });
+        await d.reveal(watch);
+        await d.when('Tap Watch how', -0.3);
+        await d.tap(watch, { dwell: 150, after: 200 });
+        await d.fingerAway();
+        // It downloads once (the row's ring fills), then plays in the sheet, kept on the phone.
+        const video = sheet.locator('video.guide-video-player');
+        await video.waitFor({ timeout: 10_000 });
+        await d.reveal(video);
+        await d.glow(video, { pad: 6 });
+        await d.wait(2200);
         await d.unglow();
         const close = sheet.getByRole('button', { name: 'Close' }).last();
         await d.reveal(close);
@@ -374,6 +413,15 @@ const client: Film = {
       id: '18-me',
       say: say('18-me'),
       act: async (d) => {
+        // Her photo, from the phone's library (the picker is the phone's, so it isn't filmed).
+        await d.when('add a photo', -0.3);
+        const chooser = d.page.waitForEvent('filechooser');
+        await d.tap(d.app.getByRole('button', { name: 'Add a photo' }), { dwell: 150, after: 100 });
+        await (await chooser).setFiles(photoFile());
+        await d.app.getByRole('button', { name: 'Change photo' }).waitFor({ timeout: 10_000 });
+        await d.fingerAway();
+        await d.glow(d.app.locator('.me-profile'), { pad: 6 });
+        await d.wait(1200);
         await d.when('reminder time', -0.2);
         await d.glow(d.app.getByLabel('Daily reminder'));
         await d.when('language', -0.1);

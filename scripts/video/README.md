@@ -2,12 +2,21 @@
 
 Two short films that show the app in use, with narration and soft music:
 
-- **client**: signing in, getting started, the fact of the day as the installed app opens, Today (a
-  practice opened, Start with its breathing guide, the round tick, how it felt, a voice note and a
-  video note, supplements, points and streak, a rest day), the reminder, Week and its reflection,
-  Sessions and Me. Portrait and full screen (1080 × 1920), as the client sees it on their own phone,
-  with subtitles and a warm glow on each part of the screen as the voice names it. A plain,
-  instructional script: what to tap and what happens.
+- **client**: signing in, getting started (ending on the install step, the browser's own offer
+  taken with one tap), the fact of the day as the installed app opens, Today (a practice opened,
+  Start with its breathing guide, Watch how on a practice with the coach's demo video, the round
+  tick, how it felt, a voice note and a video note, supplements, points and streak, a rest day), the
+  reminder, Week and its reflection, Sessions (Join, Add to calendar, Book another session) and Me
+  (a profile photo added, settings, the theme, Download my data). Portrait and full screen
+  (1080 × 1920), as the client sees it on their own phone, with subtitles and a warm glow on each
+  part of the screen as the voice names it. A plain, instructional script: what to tap and what
+  happens.
+
+The client's demo video and photo are stand-ins made on this machine at render time
+(`demo/client.ts`, into `artifacts/video/demo/`): cat–cow as the practice's own line drawing,
+arching and dipping on its tint, and a sunrise over hills for the photo, so no one is filmed or
+pictured. The phone's photo picker and the browser's install dialog aren't part of the page, so the
+film goes straight past them.
 
 The subtitles never cover what they describe: they sit low, above the tab bar, and move to the top
 (or just above or below it) whenever the lit part, the finger and what it is about to tap, or a
