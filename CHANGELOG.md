@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.4.0](https://github.com/granterogers/wellness_coaching_app/compare/v1.3.1...v1.4.0) (2026-12-30)
+
+
+### Features
+
+* practice demo videos, made small on the coach's computer, watched on the practice's sheet ([#177](https://github.com/granterogers/wellness_coaching_app/issues/177)) ([0c333db](https://github.com/granterogers/wellness_coaching_app/commit/0c333db5d117189f5fdff8332a682636083cb582))
+
+
+### Bug Fixes
+
+* **deploy:** wait for eight sightings of the new shell before the smoke checks ([#181](https://github.com/granterogers/wellness_coaching_app/issues/181)) ([98fcc50](https://github.com/granterogers/wellness_coaching_app/commit/98fcc50da20e8922424a63ac4de0adc7e618b074))
+
+
+### Performance Improvements
+
+* **join:** serve sign-in drawn ahead and adopt it in place ([#182](https://github.com/granterogers/wellness_coaching_app/issues/182)) ([f601fa9](https://github.com/granterogers/wellness_coaching_app/commit/f601fa9c8365f4ceaf3690238d99f5607c0e9778))
+
 ## [1.3.1](https://github.com/granterogers/wellness_coaching_app/compare/v1.3.0...v1.3.1) (2026-12-29)
 
 
