@@ -911,6 +911,18 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       `pnpm build:e2e && pnpm screenshots` (`scripts/screenshots/capture.ts`: the films' demo data,
       plus stand-in photos and a demo video made with ffmpeg). Re-make them after a release.
 
+- [x] Progress tab and monthly summary (2026-12-30), branch `claude/progress-tab` (coach approved;
+      DECISIONS 2026-12-30): a fifth tab, Today · Week · Progress · Sessions · Me, a lazy chunk with
+      its own strings. Level, points and streak moved from Me; twelve weeks as twelve small orbits
+      (`src/ui/OrbitWeeks.tsx`); feelings week by week as a line with the most common feeling and a
+      gentle trend; past weekly reflections; "Your November" from the 1st to the 7th, then a list of
+      past months. Reads only `progress_days`, the client's `feedback` and `reflections` under RLS; no
+      new table. Rules in `src/shared/progressView.ts` (100% lines, property tests). Five tabs fit at
+      320 px in Spanish. Initial JS 166.0 KB. Unit `progressView.test.ts`, `OrbitWeeks.test.tsx`,
+      `Glyph.test.tsx`; e2e `progress.spec.ts` (both projects, axe light and Spanish dark at 320 px);
+      `points.spec.ts` reads the facts on Progress (TEST_CHANGES). README screenshots by
+      `pnpm screenshots`. Not done: a Today card for the new month (left out on purpose).
+
 ## CI notes
 
 - Mark a PR ready **before** pushing to it, not straight after: two runs started in the same second,

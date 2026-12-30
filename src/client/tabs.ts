@@ -6,6 +6,7 @@ import { createElement, use, type ComponentType } from 'react';
  * service worker has saved the app (a first visit), and without a wait on a slow connection.
  */
 export const loadWeek = () => import('./Week');
+export const loadProgress = () => import('./Progress');
 export const loadSessions = () => import('./Sessions');
 export const loadMe = () => import('./Me');
 
@@ -17,6 +18,7 @@ export const loadMe = () => import('./Me');
  */
 const prefetch: Record<string, () => Promise<void>> = {
   '/week': () => import('./week/data').then((m) => m.prefetchWeek()),
+  '/progress': () => import('./progress/data').then((m) => m.prefetchProgress()),
   '/sessions': () => import('./sessions/data').then((m) => m.prefetchSessions()),
 };
 
@@ -80,10 +82,12 @@ function tabScreen<M>(load: () => Promise<M>, pick: (module: M) => ComponentType
 
 const screens = {
   '/week': tabScreen(loadWeek, (m) => m.Week),
+  '/progress': tabScreen(loadProgress, (m) => m.Progress),
   '/sessions': tabScreen(loadSessions, (m) => m.Sessions),
   '/me': tabScreen(loadMe, (m) => m.Me),
 };
 export const WeekScreen = screens['/week'].Screen;
+export const ProgressScreen = screens['/progress'].Screen;
 export const SessionsScreen = screens['/sessions'].Screen;
 export const MeScreen = screens['/me'].Screen;
 

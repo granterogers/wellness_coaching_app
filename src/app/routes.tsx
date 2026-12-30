@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react';
 import { Navigate, type RouteObject } from 'react-router';
 import { Today } from '@/client/Today';
 import { ClientShell } from '@/client/ClientShell';
-import { MeScreen, SessionsScreen, WeekScreen } from '@/client/tabs';
+import { MeScreen, ProgressScreen, SessionsScreen, WeekScreen } from '@/client/tabs';
 import { NotFound } from '@/app/NotFound';
 import { Loading } from '@/app/Loading';
 import { RouteError } from '@/app/RouteError';
@@ -49,6 +49,7 @@ export const routes: RouteObject[] = [
         children: [
           { path: '/today', element: <Today /> },
           { path: '/week', element: <WeekScreen /> },
+          { path: '/progress', element: <ProgressScreen /> },
           { path: '/sessions', element: <SessionsScreen /> },
           { path: '/me', element: <MeScreen /> },
         ],

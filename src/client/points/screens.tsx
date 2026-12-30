@@ -1,15 +1,16 @@
-// The points parts of Today, Week and Me, loaded after the first paint so the rules and their
+// The points parts of Today, Week and Progress, loaded after the first paint so the rules and their
 // copy stay out of the initial bundle. Each renders nothing until the history has loaded.
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { glowOf, laterDay, progressOf, todayRow, type Progress } from '@/shared/progress';
+import type { ProgressDay } from '@/shared/points';
 import { localDateIn, type LocalDate } from '@/shared/time';
 import { todayView, type TodayView } from '@/shared/today';
 import { useSavedToday, useWaitingWrites } from '../today/data';
 import { useNow } from '../useNow';
-import { usePoints } from './data';
+import { usePoints, type PointsData } from './data';
 import { saveGlow } from './glow';
-import { MilestoneCard, PointsLine, ProgressFacts, streakWords } from './Points';
+import { MilestoneCard, PointsLine, streakWords } from './Points';
 
 /** Today's list as Today shows it: passed in by Today itself, else read from this device. */
 interface Live {
@@ -17,12 +18,22 @@ interface Live {
   view: TodayView;
 }
 
+/** The history as this device sees it: the server's days, with today's row as it stands here. */
+export interface LiveProgress {
+  data: PointsData;
+  /** The day the screens score as today. */
+  today: LocalDate;
+  /** One row per day, today's from this device (ticks waiting to be sent count straight away). */
+  days: ProgressDay[];
+  progress: Progress;
+}
+
 /**
  * Points, level and streak, with today's row as it stands on this device (ticks waiting to be sent
  * count straight away) on every screen. After midnight the history is read again; meanwhile the
  * new day is scored from what this device has.
  */
-function useProgress(live?: Live): Progress | null {
+export function useLiveProgress(live?: Live): LiveProgress | null {
   const { i18n } = useTranslation();
   const query = usePoints();
   const saved = useSavedToday().data;
@@ -50,7 +61,16 @@ function useProgress(live?: Live): Progress | null {
         data.days.find((d) => d.day === today),
       )
     : undefined;
-  return progressOf(data.days, data.reflectionWeeks, data.startedOn, today, data.settings, row);
+  return {
+    data,
+    today,
+    days: row ? [...data.days.filter((d) => d.day !== today), row] : data.days,
+    progress: progressOf(data.days, data.reflectionWeeks, data.startedOn, today, data.settings, row),
+  };
+}
+
+function useProgress(live?: Live): Progress | null {
+  return useLiveProgress(live)?.progress ?? null;
 }
 
 /** Under Today's orbit: level and points. */
@@ -89,10 +109,4 @@ export function WeekStreak() {
   const progress = useProgress();
   const words = progress ? streakWords(progress, t) : null;
   return words ? <p className="week-streak">{words}</p> : null;
-}
-
-/** Level, points and best streak, on Me. */
-export function MeProgress() {
-  const progress = useProgress();
-  return progress ? <ProgressFacts progress={progress} /> : null;
 }

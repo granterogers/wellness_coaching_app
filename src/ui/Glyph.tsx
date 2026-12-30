@@ -150,6 +150,13 @@ const UI = {
       <circle cx="12" cy="12" r="1.5" />
     </>
   ),
+  // Progress: an orbit's path opening outwards, turn after turn, its point where it has reached.
+  progress: (
+    <>
+      <path d="M12.75 11.25a1.5 1.5 0 0 1 3 0a3 3 0 0 1-6 0a4.5 4.5 0 0 1 9 0a6 6 0 0 1-12 0" />
+      <circle cx="6.75" cy="11.25" r="1.5" />
+    </>
+  ),
   // Sessions: a calendar page.
   sessions: (
     <>

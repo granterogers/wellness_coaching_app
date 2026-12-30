@@ -234,6 +234,12 @@ Built in `src/ui/Orbit.tsx` on the geometry in `src/shared/orbit.ts`.
   it. An idle loop, however cheap on a phone's GPU, kept a software-rendered WebKit drawing every
   frame (a core's worth of CPU on idle Today; main: 6%), and a tap waits for what it hits to stop
   moving.
+- **Twelve weeks** (Progress, DECISIONS 2026-12-30): each week a small ring (`src/ui/OrbitWeeks.tsx`,
+  56 wide, four across a 320 px phone), each day a point on it, Monday at 12 o'clock. A day practised
+  lights and fills its slice, a day partly done half lights, a rest day is a dashed point, a day with
+  nothing asked a faint dot; a day asked and not done is an unlit point, as on Today. The current
+  week has the stronger track. Feelings over the same weeks are a quiet line (one round point per
+  week, over five hairlines), never a bar or a score.
 - No percentages. A weekly streak and points are shown apart from the orbit (DECISIONS 2026-12-17). One image per orbit with the plain fact as its accessible name
   ("2 of 3 practices done today"), written by the screen in the user's language.
 

@@ -105,7 +105,7 @@ export function glowOf(progress: Progress): number {
 
 /**
  * What Week says of the streak: the run as it stands, never what was missed or a longer one gone
- * (the best is on Me). Null when it's turned off.
+ * (the best is on Progress). Null when it's turned off.
  */
 export type StreakPhrase =
   { kind: 'fresh'; weekly: boolean } | { kind: 'run'; weekly: boolean; current: number };

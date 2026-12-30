@@ -215,6 +215,7 @@
     "label": "Principal",
     "today": "Hoy",
     "week": "Semana",
+    "progress": "Progreso",
     "sessions": "Sesiones",
     "me": "Yo"
   },
@@ -491,12 +492,6 @@
       "days_other": "{{count}} días seguidos",
       "freshWeek": "Cada semana es un nuevo comienzo",
       "freshDay": "Cada día es un nuevo comienzo"
-    },
-    "me": {
-      "title": "Tu progreso",
-      "level": "Nivel",
-      "points": "Puntos",
-      "streak": "Mejor racha"
     }
   },
   "supplements": {

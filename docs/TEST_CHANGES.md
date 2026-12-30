@@ -794,3 +794,14 @@ A practice can carry a demo video (`practices.video_path`, the private `practice
   on, one tab change in a browser of its own so Mesa compiles its view-transition shaders before any
   test taps a tab (DECISIONS 2026-12-30). It asserts only that the tap happened. No test's timeout,
   retry or assertion changes.
+
+### 2026-12-30 · Level, points and streak move from Me to Progress (DECISIONS 2026-12-30, Progress)
+
+- `e2e/points.spec.ts`: the three tests that read the facts on Me now read them on Progress, where
+  they moved (Me no longer shows them, so nothing is shown twice). "a tick made offline counts at
+  once, on Today and on Progress" waits for Progress's code instead of Me's and opens the Progress
+  tab; "no streak on Week when the coach turned it off" opens `/progress` first instead of `/me`;
+  "Progress lists the level, points and streak" reads the same three values, and the third term is
+  "Streak" (the best streak is the streak standing now, so it is said once). The region is "Level
+  and points". Same values, same assertions otherwise. A new test in `e2e/progress.spec.ts` checks
+  that Me no longer shows them.

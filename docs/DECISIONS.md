@@ -3008,3 +3008,45 @@ Known cost: `e2e/webkit-warm-up.setup.ts` is a non-spec file under `e2e/`, so on
 to it needs the coach's `integrity-change` label, and test-integrity doesn't count it as a test. It
 leans on the copy "Main", "Week" and "Your week": if that copy changes, the setup fails and every
 WebKit test shows as not run (the job goes red, nothing is hidden), and fixing it needs the label.
+
+## 2026-12-30 · Progress, a fifth tab, and a monthly summary
+
+The coach approved a Progress tab and a monthly summary for clients.
+
+- **Order: Today · Week · Progress · Sessions · Me.** The client's own time zooms out from the
+  left: the day, its week, then the months behind it. Sessions (time with the coach) and Me (the
+  account) stay on the right, Me last as on iOS. Progress sits in the middle, the thumb's easiest
+  reach, and the light slides one step from Week to it. Five tabs fit a 320 px phone in Spanish
+  ("Progreso", "Sesiones") with no word cut: each tab is a fifth of the bar, the light never wider
+  than its tab (e2e at 320 px checks every label inside its tab and none overlapping).
+- **Nothing shown twice.** Level, points and best streak move from Me to Progress (Me's section
+  goes, and its strings with it). Today keeps its points line (what a tick just earned) and Week its
+  streak line (the run this week), each where it is felt in the moment; Progress has the whole
+  picture. The best streak is shown only when it is longer than the streak standing now.
+- **Content, calm by rule:** the month just ended, from the 1st to the 7th; level, points and
+  streak; twelve weeks as twelve small orbits (each week a ring, each day a point; see
+  design-direction, "The orbit"); feelings week by week as a quiet line, the feeling given most often
+  and whether the last four weeks were lighter, much the same or heavier than the eight before (a
+  change of 0.3 or more in the average, said gently); past weekly reflections, newest first (this
+  week's stays on Week); past months. No red, no "missed", no percentages; a quiet month says "A
+  quiet month. Rest is part of practice too." and shows only the level reached.
+- **Monthly summary:** days practised, practices done (done or partly done, never more than were
+  due), rest days, the feeling given most often and the trend against the month before, the level
+  reached by the month's end, and the longest the streak stood during the month (as the client saw it
+  each day, so a run that began the month before counts). It leads the tab from the 1st to the 7th,
+  then joins the list of past months (twelve at most; three shown, then "Show earlier months").
+  Pure rules in `src/shared/progressView.ts` (100% line coverage, property tests).
+- **No card on Today** for the new month: it would add to Today in the first days of every month,
+  and Progress is one tap away. Revisit if clients miss it.
+- **No new table or function.** Progress reads only what the client already reads under RLS: the
+  points' history (`progress_days`, already loaded for points), their own `feedback` rows (mood, with
+  their tick's `scheduled_for`, from 13 months back, page by page past PostgREST's 1,000 rows) and
+  their `reflections`. Both queries are saved for offline use like every client query; the level,
+  weeks and months show from the points' history alone, and feelings and reflections fill in (or
+  say calmly that they didn't load, with Try again).
+- **Bundle:** the screen and its strings are a lazy chunk (`Progress-*.js`; strings in
+  `src/client/progress/locales`, added by `src/client/progress/i18n.ts` like the calendar's), fetched
+  while idle with the other tabs. The initial client JS stays at 166.0 KB of 170.
+- **Visual baselines:** none exist on `main` yet (no `e2e/visual.spec.ts`, no `e2e/__baselines__/`, no
+  baselines workflow), so the tab bar's change needs no declared redesign; when the first baselines
+  land they will show five tabs.

@@ -4,7 +4,7 @@ import { AUTH_STORAGE_KEY, BACKEND, blockBackend, fakeSession, signIn, TEST_USER
 
 // Points, levels and the streak on the client's screens (DECISIONS 2026-12-17), against routed
 // Supabase answers: the history from progress_days, the coach's settings, a tick that earns points
-// on the spot, milestone cards shown once, the streak on Week and the facts on Me.
+// on the spot, milestone cards shown once, the streak on Week and the facts on Progress.
 
 test.use({ serviceWorkers: 'block' });
 
@@ -311,16 +311,16 @@ test.describe('Points @core', () => {
     await expect.poll(() => seenNow(page)).toBe(JSON.stringify({ level: 4, weekly: 99, daily: 999 }));
   });
 
-  test('a tick made offline counts at once, on Today and on Me', async ({ page, context }) => {
+  test('a tick made offline counts at once, on Today and on Progress', async ({ page, context }) => {
     await routeAll(page, { seen: NONE_TO_SHOW });
     await page.goto('/today');
     await expect(pointsLine(page)).toHaveText('Level 3 · 390 points');
-    // Me's code arrives once Today is idle (on a device the service worker keeps it; Playwright's
-    // WebKit has none): it is there before going offline, as in route-error.spec.ts.
+    // Progress's code arrives once Today is idle (on a device the service worker keeps it;
+    // Playwright's WebKit has none): it is there before going offline, as in route-error.spec.ts.
     await expect
       .poll(() =>
         page.evaluate(() =>
-          performance.getEntriesByType('resource').some((e) => /\/assets\/Me-[^/]+\.js$/.test(e.name)),
+          performance.getEntriesByType('resource').some((e) => /\/assets\/Progress-[^/]+\.js$/.test(e.name)),
         ),
       )
       .toBe(true);
@@ -329,8 +329,8 @@ test.describe('Points @core', () => {
     await expect(page.locator('.points-gained')).toHaveText('+10');
     await expect(pointsLine(page)).toContainText('400 points');
     await page.getByRole('dialog', { name: 'How do you feel?' }).press('Escape');
-    await tabs(page).getByRole('link', { name: 'Me' }).click();
-    const facts = page.getByRole('region', { name: 'Your progress' });
+    await tabs(page).getByRole('link', { name: 'Progress' }).click();
+    const facts = page.getByRole('region', { name: 'Level and points' });
     await expect(facts.getByRole('definition').nth(1)).toHaveText('400');
   });
 
@@ -399,10 +399,10 @@ test.describe('Points @core', () => {
       seen: NONE_TO_SHOW,
       settings: { streak_mode: 'none', weekly_target: 5, pause_days: 2 },
     });
-    // Me first: its facts show the points have loaded (and no best streak), so Week renders from
+    // Progress first: its facts show the points have loaded (and no streak), so Week renders from
     // them at once.
-    await page.goto('/me');
-    const facts = page.getByRole('region', { name: 'Your progress' });
+    await page.goto('/progress');
+    const facts = page.getByRole('region', { name: 'Level and points' });
     await expect(facts.getByRole('term')).toHaveText(['Level', 'Points']);
     await tabs(page).getByRole('link', { name: 'Week' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Your week' })).toBeVisible();
@@ -419,12 +419,13 @@ test.describe('Points @core', () => {
     await expect(page.locator('.week-streak')).toHaveText('Every week is a fresh start');
   });
 
-  test('Me lists the level, points and best streak', async ({ page }) => {
+  test('Progress lists the level, points and streak', async ({ page }) => {
     await routeAll(page, { seen: NONE_TO_SHOW });
-    await page.goto('/me');
-    const facts = page.getByRole('region', { name: 'Your progress' });
+    await page.goto('/progress');
+    const facts = page.getByRole('region', { name: 'Level and points' });
     await expect(facts.getByRole('definition')).toHaveText(['3', '390', '13 days in a row']);
-    await expect(facts.getByRole('term')).toHaveText(['Level', 'Points', 'Best streak']);
+    // The best is the streak standing now, so it isn't said twice.
+    await expect(facts.getByRole('term')).toHaveText(['Level', 'Points', 'Streak']);
   });
 
   test('when the points can’t load, Today works as before and says nothing about them', async ({ page }) => {
