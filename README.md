@@ -64,6 +64,10 @@ The client app is built for a phone first, and installs to the Home Screen like 
 |                      **Sign in with a code**, sent by email                      |                     **A two-minute welcome** with their name                     |                **Clear consent**, each kind asked for on its own                 |
 
 - **Invite, then a code.** No account to create and no password. The code lasts ten minutes.
+- **A short film of how the app works** (under three minutes, narrated by an AI voice, with
+  subtitles) at `/guide`: linked from the invite email, so a new client can watch it before signing
+  in, and from Me (Help). It needs no sign-in, and is served from the app's own site at no cost.
+  A Spanish reader is told the film and its subtitles are in English.
 - **Onboarding in about two minutes:** their name, language and daily reminder time, consent to
   health data (and, separately, to voice notes), a short health screening, gentle reminders, and an
   offer to install the app.
@@ -118,7 +122,7 @@ The client app is built for a phone first, and installs to the Home Screen like 
   24 hours and 1 hour before, by email and push.
 - **Me:** a **profile photo** (made small on the phone, with no location data), English or Spanish,
   Light, Dark or Device appearance, time zone, reminder time, consents to review or withdraw,
-  **Download my data** (a ZIP) and **Delete my account**.
+  **Download my data** (a ZIP), **Delete my account**, and the guide film under Help.
 - **Fact of the day:** the installed app's first open each day shows a finding from published
   research, with its source.
 - **Works offline:** screens load from the phone, ticks queue and send themselves later, and a
@@ -398,9 +402,10 @@ Staging can also be deployed by hand to try a fix; production is deployed only b
   answered by fictional demo data, on an iPhone-sized phone (light and dark, English and Spanish)
   and a 1440 × 900 desktop. Re-make them after a release with `pnpm build:e2e && pnpm screenshots`.
 - **Guide films:** two narrated walkthroughs recorded from the real app with the same demo data: one
-  for clients (portrait, with subtitles) and one for the coach (desktop). They aren't kept in the
-  repository; render them with `pnpm video client` and `pnpm video coach` as described in
-  [scripts/video/README.md](scripts/video/README.md).
+  for clients (portrait, with subtitles) and one for the coach (desktop). Render them with
+  `pnpm video client` and `pnpm video coach` as described in
+  [scripts/video/README.md](scripts/video/README.md). The client film, made smaller, is the one
+  kept in the repository (`public/films/`), shown to clients at `/guide`.
 
 ## Documentation
 

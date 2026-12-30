@@ -170,6 +170,25 @@ test.describe('under the deployed headers', () => {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     expect(await violations()).toEqual([]);
   });
+
+  test('the guide film page (/guide) loads its film, poster and captions with no violation @core', async ({
+    page,
+  }) => {
+    const violations = await underPolicy(page);
+    await page.goto('/guide');
+    await expect(page.getByRole('heading', { level: 1, name: 'How the app works' })).toBeVisible();
+    const video = page.locator('video.film-video');
+    await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.readyState > 0)).toBe(true);
+    // The captions track is read under media-src too, once shown.
+    await video.evaluate((el: HTMLVideoElement) => {
+      const track = el.textTracks[0];
+      if (track) track.mode = 'hidden';
+    });
+    await expect
+      .poll(() => video.evaluate((el: HTMLVideoElement) => el.textTracks[0]?.cues?.length ?? 0))
+      .toBeGreaterThan(0);
+    expect(await violations()).toEqual([]);
+  });
 });
 
 test.describe('sign-in drawn ahead, under the deployed headers', () => {
