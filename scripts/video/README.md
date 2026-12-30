@@ -128,6 +128,31 @@ quiet room is enough; leave a second of silence at each end.
 To change what is said, edit the line and render again (re-record that scene if you had). A
 recording of your own has no word timings, so its subtitles are timed evenly over it.
 
+## The film on /guide
+
+The client film is shown to clients at `/guide`, linked from the invite email and from Me
+(DECISIONS 2026-12-30). A smaller copy is kept in `public/films/` and deployed with the app (Pages
+takes at most 25 MiB a file). After a re-render, from the repository:
+
+```bash
+ffmpeg -y -i artifacts/video/client-en.mp4 -vf scale=720:1280:flags=lanczos -c:v libx264 -preset slow -crf 24 -profile:v high -level 4.0 -pix_fmt yuv420p -c:a aac -b:a 112k -ac 2 -movflags +faststart -map_metadata -1 public/films/client-guide-en.mp4
+```
+
+```bash
+ffmpeg -y -ss 132.2 -i artifacts/video/client-en.mp4 -frames:v 1 -vf scale=720:1280:flags=lanczos -q:v 4 -map_metadata -1 public/films/client-guide-en.jpg
+```
+
+```bash
+cp artifacts/video/client-en.vtt public/films/client-guide-en.vtt
+```
+
+Aim for 8 to 12 MB (raise the CRF by one or two if it grows past that), check a frame with
+subtitles is still sharp, and check the poster: a frame from inside the film with no logo,
+wordmark, headline or subtitle (132.2 s is Week's rings; pick another second if the film changes). Keep the names: the page, the service worker's exclusions and
+`e2e/guide-film.spec.ts` use them, and browsers pick up the new film within a day
+(`/films/*` caches for 86400 s). If the film's length moves outside 2½ to 3 minutes, update the
+page's and the email's "under three minutes" and the e2e check of its duration.
+
 ## Music
 
 `scripts/video/music.py` composes the music each time (original, so no licence is needed). It is a
