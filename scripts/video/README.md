@@ -72,6 +72,13 @@ page first (the coach film signs in for it).
 Each render serves the app on port 4177; to film two at once, give one another port:
 `VIDEO_PORT=4178 pnpm video client`.
 
+Each frame of the picture is placed at the moment Chromium drew it, and each scene's narration and
+subtitles start when the page gets to the scene, so the picture stays on the voice
+(`scripts/video/timeline.ts`; DECISIONS 2026-12-30). The render stops if any frame is more than
+0.3 s off, and prints the worst offset as `Picture against narration: worst … s`. Film on a quiet
+machine: a busy one is still in sync, but its scenes take longer than their lines, which leaves
+silences between them (a render at a load of 20 on four cores ran 4 min 35 s instead of 2 min 50 s).
+
 ## The AI voice (client film)
 
 The client film's words are the `client-guide` script in `scripts/voice/scripts.json`, the one the
@@ -139,7 +146,7 @@ ffmpeg -y -i artifacts/video/client-en.mp4 -vf scale=720:1280:flags=lanczos -c:v
 ```
 
 ```bash
-ffmpeg -y -ss 132.2 -i artifacts/video/client-en.mp4 -frames:v 1 -vf scale=720:1280:flags=lanczos -q:v 4 -map_metadata -1 public/films/client-guide-en.jpg
+ffmpeg -y -ss 123.1 -i artifacts/video/client-en.mp4 -frames:v 1 -vf scale=720:1280:flags=lanczos -q:v 4 -map_metadata -1 public/films/client-guide-en.jpg
 ```
 
 ```bash
@@ -148,7 +155,7 @@ cp artifacts/video/client-en.vtt public/films/client-guide-en.vtt
 
 Aim for 8 to 12 MB (raise the CRF by one or two if it grows past that), check a frame with
 subtitles is still sharp, and check the poster: a frame from inside the film with no logo,
-wordmark, headline or subtitle (132.2 s is Week's rings; pick another second if the film changes). Keep the names: the page, the service worker's exclusions and
+wordmark, headline or subtitle (123.1 s is Week's rings, just before its line; pick another second if the film changes). Keep the names: the page, the service worker's exclusions and
 `e2e/guide-film.spec.ts` use them, and browsers pick up the new film within a day
 (`/films/*` caches for 86400 s). If the film's length moves outside 2½ to 3 minutes, update the
 page's and the email's "under three minutes" and the e2e check of its duration.

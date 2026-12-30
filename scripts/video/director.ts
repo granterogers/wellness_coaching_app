@@ -46,10 +46,10 @@ export class Director {
     this.app = page.frameLocator('#app');
   }
 
-  /** Called as each scene begins: its words, and how long after now its narration starts. */
-  beginScene(words: Word[], leadSeconds: number): void {
+  /** Called as each scene begins: its words, and when its narration starts (ms, Date.now). */
+  beginScene(words: Word[], speechAt: number): void {
     this.words = words;
-    this.speechAt = Date.now() + leadSeconds * 1000;
+    this.speechAt = speechAt;
   }
 
   /** Waits until the narration reaches a phrase of the scene's line (at once if it already has). */

@@ -3056,3 +3056,52 @@ the invite email and from inside the app.
   step: that step is the install guide or the reminders question, each with its own buttons, and a
   link away from it would leave onboarding unfinished.
 - **Updating the film** after a re-render: `scripts/video/README.md` ("The film on /guide").
+
+## 2026-12-30 · The guide films' picture on the narration's clock
+
+The coach noticed the films' picture running behind their sound: the burned-in subtitles and what
+happens on screen trailed the voice by about 0.8 s at 0:08, 2.7 s at 1:15 and 3 to 4 s by 2:30 in
+the client film (measured against a local transcription; the `.vtt` captions were right, as they
+follow the voice).
+
+- **Why.** The renderer (`scripts/video/render.ts`) films the stage with Chromium's screencast, which
+  sends a frame only when something changes, stamped with the moment it was drawn. The stamps don't
+  always arrive in order: 72 times in the first 76 s of the client film a frame came 50 to 80 ms
+  older than the one before it. The frames were laid end to end in arrival order, each held until the
+  next one's stamp (at least 1 ms), so each late frame added the time it stepped back, and the
+  picture fell further behind with every one: the first 76 s of picture lasted 81 s. The narration
+  is placed on the system clock, so nothing pulled the two back together.
+- **The fix.** `scripts/video/timeline.ts` places every frame at its own stamp, in stamp order, to
+  the microsecond (the concat demuxer's unit, so rounding adds nothing up): the picture at any moment
+  is the last frame drawn by then, and the film is exactly as long as the recording.
+- **Each scene starts when the page gets to it.** On a busy machine the page can take a second or
+  more to get to a scene; its subtitles then started late against a narration placed from when the
+  renderer asked. Now the renderer starts the scene's subtitles first and takes the moment the page
+  answers as the scene's start, for the narration and the director's cues too (the page's own clock
+  is the demo's fixed date, so the renderer reads the time as the call returns).
+- **Subtitles drawn by the compositor.** The burned-in subtitles were switched cue by cue and word
+  by word from a timer, and the page's timers wait while its main thread is busy: Week's entrance
+  held the cue and its lit word about half a second behind the voice, even in a quiet render. Now
+  every cue and word of a line is made at once and shown by animations of opacity and transform from
+  one start time (Web Animations on `document.timeline`, which the demo's installed clock doesn't
+  touch), so the compositor draws each on time while the page is busy. Each word's lit and said
+  colours are copies laid over it, faded in turn.
+- **Words timed from when they're said.** The recogniser that times the AI voice's clips hangs the
+  pause after a comma or a full stop on the next word ("Past" over 1.06 s after a full stop, "and"
+  over 0.66 s after a comma), so the subtitles lit those words up to a second early (3 times in the
+  coach film by a second, 20 times in both films by 0.2 to 0.4 s). A line's first word, or one after
+  punctuation, lasting more than 0.2 s beyond what its letters take to say (0.15 s and 0.07 s a
+  letter) now starts that long before its end (`whenSaid` in `scripts/video/narration.ts`); a long
+  word in mid-phrase ("M4A") is said slowly and keeps its time.
+- **The check.** Each render measures every frame's place in the encoded list against its stamp,
+  and the encoded picture's length against the recording's, and stops with the worst scenes named
+  if any is off by more than 0.3 s (`MAX_DRIFT`; `scripts/video/timeline.test.ts` shows the old
+  arrival-order list failing it). It logs the worst offset of each render.
+- **Re-rendered and checked.** Both films were filmed again on a quiet machine: the client film is
+  now 2 min 42 s (it was 2 min 50 s; scenes that ran past their lines left silences), the coach film
+  5 min 33 s. The renderer's own check put every frame within 0.05 s of its stamp. Against a local
+  transcription (faster-whisper), every scene's first subtitle arrives within 0.1 s of its words in
+  the picture (the subtitle pill's first frame against the captions' cue), and the captions' cues sit
+  where the voice says them (client: worst 0.30 s, median 0.01 s; coach: median 0.00 s, worst
+  0.55 s, at the few pauses where the two recognisers disagree). `public/films/client-guide-en.*`
+  replaced (8.96 MB; the poster is now 123.1 s, Week's rings just before its line).

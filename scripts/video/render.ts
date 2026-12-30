@@ -17,7 +17,8 @@ import { join, resolve } from 'node:path';
 import { films, type Film, type Scene } from './films';
 import { Director } from './director';
 import { CUE_LENGTH, STAGE_SIZE, stageHtml } from './stage';
-import { cues, type Word } from './narration.ts';
+import { cues, whenSaid, type Word } from './narration.ts';
+import { concatList, drift, MAX_DRIFT, shots, type Frame } from './timeline.ts';
 
 /** The Python with numpy and piper-tts: the venv's the README sets up, or the system's. */
 const PYTHON = process.env.PYTHON ?? 'python3';
@@ -82,7 +83,7 @@ function narration(
   if (existsSync(clip) && words) {
     if (sameWords(words, scene.say)) {
       execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', clip, '-ac', '1', '-ar', '44100', wav]);
-      return { file: wav, words };
+      return { file: wav, words: whenSaid(words) };
     }
     console.warn(
       `"${scene.id}" has changed since the AI voice read it: using Piper (run the voice workflow and video:narrate again).`,
@@ -183,13 +184,11 @@ function evenWords(text: string, seconds: number): Word[] {
   });
 }
 
-type Frame = { t: number; file: string };
-
 async function record(
   page: Page,
   dir: string,
   size: { width: number; height: number },
-  run: (mark: (id: string) => void) => Promise<void>,
+  run: (mark: (id: string, t: number) => void) => Promise<void>,
 ) {
   const cdp = await page.context().newCDPSession(page);
   const frames: Frame[] = [];
@@ -215,26 +214,21 @@ async function record(
     everyNthFrame: 1,
   });
   const start = Date.now() / 1000;
-  await run((id) => marks.push({ id, t: Date.now() / 1000 }));
+  await run((id, t) => marks.push({ id, t }));
   const end = Date.now() / 1000;
   stopped = true;
   await cdp.send('Page.stopScreencast');
   return { frames, marks, start, end };
 }
 
-/** Frames arrive only when something changes: hold each until the next, as a 30 fps film. */
+/**
+ * Frames arrive only when something changes: each is held until the next one's stamp, as a 30 fps
+ * film exactly as long as the recording (scripts/video/timeline.ts).
+ */
 function encodeVideo(frames: Frame[], start: number, end: number, file: string, dir: string) {
-  const list: string[] = [];
-  const first = frames[0];
-  if (!first) throw new Error('No frames were recorded.');
-  list.push(`file '${first.file}'`, `duration ${(first.t - start + 0.001).toFixed(4)}`);
-  frames.forEach((f, i) => {
-    const next = frames[i + 1]?.t ?? end;
-    list.push(`file '${f.file}'`, `duration ${Math.max(0.001, next - f.t).toFixed(4)}`);
-  });
-  list.push(`file '${frames.at(-1)?.file ?? first.file}'`);
+  const list = shots(frames, start, end);
   const txt = join(dir, 'frames.txt');
-  writeFileSync(txt, list.join('\n'));
+  writeFileSync(txt, concatList(list));
   execFileSync('ffmpeg', [
     '-v',
     'error',
@@ -257,6 +251,47 @@ function encodeVideo(frames: Frame[], start: number, end: number, file: string, 
     '+faststart',
     file,
   ]);
+  return list;
+}
+
+/**
+ * Stops the render when any frame of the picture is more than MAX_DRIFT from its place on the
+ * narration's clock, or the encoded picture is not as long as the recording; logs the worst.
+ */
+function checkSync(
+  list: ReturnType<typeof shots>,
+  frames: Frame[],
+  start: number,
+  end: number,
+  marks: { id: string; t: number }[],
+  video: string,
+) {
+  const encoded = Number(
+    execFileSync('ffprobe', [
+      '-v',
+      'error',
+      '-select_streams',
+      'v:0',
+      '-show_entries',
+      'stream=duration',
+      '-of',
+      'csv=p=0',
+      video,
+    ])
+      .toString()
+      .trim(),
+  );
+  const found = drift(list, frames, start, end, marks, encoded);
+  const worst = found.reduce((a, b) => (Math.abs(b.drift) > Math.abs(a.drift) ? b : a));
+  console.log(`Picture against narration: worst ${worst.drift.toFixed(3)} s (${worst.scene}).`);
+  const off = found.filter((d) => Math.abs(d.drift) > MAX_DRIFT);
+  if (off.length > 0) {
+    throw new Error(
+      `The picture is off its narration by more than ${String(MAX_DRIFT)} s: ${off
+        .map((d) => `${d.scene} ${d.drift.toFixed(2)} s`)
+        .join(', ')}`,
+    );
+  }
 }
 
 function encodeAudio(lines: { file: string; at: number }[], seconds: number, dir: string, out: string) {
@@ -398,16 +433,22 @@ async function main() {
 
     const { frames, marks, start, end } = await record(page, join(work, 'frames'), size, async (mark) => {
       for (const { scene, seconds, words } of lines) {
+        // The scene starts when the page gets to it: on a busy machine that can be a second or two
+        // after this loop asks, and the narration and the director's cues start from then, as the
+        // subtitles do (the page's own clock is the demo's, so it is read here, as the call returns).
+        const subtitles = film.subtitles && words.length > 0 ? cues(words, CUE_LENGTH[film.device]) : null;
+        const asked = Date.now();
+        await page.evaluate(
+          ([c, lead]) => {
+            if (c) window.stage.subtitles(c, lead);
+          },
+          [subtitles, LEAD] as const,
+        );
         const began = Date.now();
-        mark(scene.id);
-        director.beginScene(words, LEAD);
-        if (film.subtitles && words.length > 0) {
-          await page.evaluate(
-            ([c, lead]) => {
-              window.stage.subtitles(c, lead);
-            },
-            [cues(words, CUE_LENGTH[film.device]), LEAD] as const,
-          );
+        mark(scene.id, began / 1000);
+        director.beginScene(words, began + LEAD * 1000);
+        if (began - asked > 250) {
+          console.log(`${scene.id}: the page began ${String(began - asked)} ms after it was asked.`);
         }
         const speaking = (LEAD + seconds + TAIL) * 1000;
         try {
@@ -434,7 +475,8 @@ async function main() {
     });
     const video = join(work, 'video.mp4');
     const audio = join(work, 'audio.m4a');
-    encodeVideo(frames, start, end, video, work);
+    const list = encodeVideo(frames, start, end, video, work);
+    checkSync(list, frames, start, end, marks, video);
     encodeAudio(placed, seconds, work, audio);
     const file = join(OUT, `${stem}.mp4`);
     execFileSync('ffmpeg', [
