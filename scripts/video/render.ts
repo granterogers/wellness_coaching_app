@@ -281,6 +281,7 @@ function checkSync(
       .toString()
       .trim(),
   );
+  if (!Number.isFinite(encoded)) throw new Error(`ffprobe gave no video duration for ${video}`);
   const found = drift(list, frames, start, end, marks, encoded);
   const worst = found.reduce((a, b) => (Math.abs(b.drift) > Math.abs(a.drift) ? b : a));
   console.log(`Picture against narration: worst ${worst.drift.toFixed(3)} s (${worst.scene}).`);
