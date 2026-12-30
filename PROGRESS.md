@@ -963,6 +963,28 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       track, tab labels 8 px apart at 320 px, a new Progress glyph, the milestone card says "reached",
       and today scores the same on every screen (`todayRow` keeps the server's rest day).
 
+- [x] Messages between the coach and each client (2026-12-30; DECISIONS 2026-12-30), branch
+      `claude/messages`: `public.messages` (one thread per link, plain text ≤ 2,000 characters, written
+      while the link is open, read-only after, never edited; read through `mark_messages_read`;
+      correspondence, so consent doesn't hide it), in the roster (`unread_messages`, "Message
+      waiting"), the export, deletion and retention by cascade. Client `/sessions/messages` (lazy,
+      offline queue kind `message`, a dot on Sessions only while unread, from an embedded count in the
+      existing coaching read); coach section on the client's page (`…/messages`) with Reply from a voice
+      note or reflection. Pushes on the session-reminders run (`claim_message_pushes`), the coach's
+      email alert on its own switch (`set_coach_message_alerts`). Initial JS 167.0 KB. pgTAP
+      `065_messages.sql` (127) and the fuzz (plan 40), Deno `message_pushes_test.ts` and
+      `coach_notify_test.ts`, unit `messages.test.ts`, `queue.test.ts`, `flags.test.ts`, e2e
+      `messages.spec.ts` and `client-detail.spec.ts`. Races with ending the link checked by hand.
+  - [x] Review rounds (reviewer, rls-auditor, design-critic): unread only while the link is open; a
+        message written just before an ending stays in the coach's window (ending trigger); a withdrawn
+        invite's own messages in the export; live logs and polite "Sent"; client push "Message from
+        your coach"; refused words appended and kept for the page load; the box and Send above the tab
+        bar; "Sending…" online; named replies (kind and day, the client's zone for the coach); the coach
+        no longer sees "Seen"; pluralised flag, "Notes waiting" column; dark and light bubble edges;
+        three type sizes on the empty screens.
+  - [ ] Follow-ups: the coach's Messages section has no screenshot in the README yet; a coach-wide
+        inbox (all threads) if the coach wants one.
+
 ## CI notes
 
 - Mark a PR ready **before** pushing to it, not straight after: two runs started in the same second,

@@ -84,6 +84,20 @@ async function send(
           .eq('scheduled_for', write.day)
           .abortSignal(signal),
       );
+    case 'message':
+      // Once: a replay of a message the server has is a duplicate key (23505), which counts as sent.
+      return answer(
+        await sb
+          .from('messages')
+          .insert({
+            coach_id: write.coachId,
+            client_id: userId,
+            sender: 'client',
+            client_generated_id: write.id,
+            body: write.body,
+          })
+          .abortSignal(signal),
+      );
     case 'rest':
       return answer(
         await sb.from('rest_days').insert({ client_id: userId, local_date: write.day }).abortSignal(signal),

@@ -13,6 +13,8 @@ const CoachApp = lazy(() => import('@/coach/CoachApp'));
 const Styleguide = lazy(() => import('@/app/Styleguide'));
 // Onboarding shows once per client, so it loads only when needed.
 const Welcome = lazy(() => import('@/client/Welcome'));
+// Messages with the coach open from Sessions (DECISIONS 2026-12-30), so they load when opened.
+const Messages = lazy(() => import('@/client/messages/Messages'));
 // Today is the first screen, so it ships with the app; the other tabs and sign-in load when opened
 // (and are saved on the device by the service worker, so they open offline too).
 const Join = {
@@ -51,6 +53,7 @@ export const routes: RouteObject[] = [
           { path: '/week', element: <WeekScreen /> },
           { path: '/progress', element: <ProgressScreen /> },
           { path: '/sessions', element: <SessionsScreen /> },
+          { path: '/sessions/messages', element: <Messages /> },
           { path: '/me', element: <MeScreen /> },
         ],
       },

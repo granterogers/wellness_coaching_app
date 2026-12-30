@@ -47,7 +47,7 @@
     "colNext": "Próxima sesión",
     "nextFailed": "No se ha podido cargar",
     "nextUnderWay": "(en curso)",
-    "colVoice": "Pendientes",
+    "colVoice": "Notas pendientes",
     "unnamed": "Sin nombre aún",
     "status": {
       "invited": "Invitación enviada",
@@ -71,7 +71,9 @@
       "mood": "Ánimo a la baja",
       "week": "Semana baja",
       "health": "Datos de salud actualizados",
-      "invite": "Invitación sin aceptar"
+      "invite": "Invitación sin aceptar",
+      "message_one": "Mensaje sin leer",
+      "message_other": "{{count}} mensajes sin leer"
     },
     "sparkNothingDue": "Nada previsto en los últimos {{days}} días",
     "sparkMood": "Ánimo medio {{mood}} de 5 en los últimos {{days}} días",
@@ -788,7 +790,9 @@
     "signedOut": "Tu sesión ha terminado. Vuelve a iniciar sesión para continuar.",
     "offline": "Estás sin conexión. Vuelve a intentarlo cuando tengas conexión.",
     "failed": "Algo ha fallado. Vuelve a intentarlo.",
-    "privacy": "Los correos solo llevan nombres de pila y cifras: nunca cómo se sienten, notas ni respuestas de salud. Todo lo demás se queda en la app."
+    "privacy": "Los correos solo llevan nombres de pila y cifras: nunca cómo se sienten, notas ni respuestas de salud. Todo lo demás se queda en la app.",
+    "onMessage": "Cuando un cliente te envía un mensaje",
+    "onMessageHint": "Solo su nombre, nunca lo que escribió."
   },
   "sessions": {
     "title": "Sesiones",
@@ -939,5 +943,38 @@
     "loading": "Cargando suplementos",
     "amountEsHint": "Como la lee el cliente en español: 1000 UI, 1 cápsula.",
     "libraryButton": "Suplementos"
+  },
+  "messages": {
+    "title": "Mensajes",
+    "sub": "Solo tú y {{name}} los leen. No son datos de salud: se ven aunque no se compartan los datos de salud.",
+    "readOnly": "El coaching con {{name}} ha terminado, así que son de solo lectura.",
+    "loading": "Cargando los mensajes",
+    "loadFailed": "Los mensajes no se cargaron.",
+    "empty": "Aún no hay mensajes.",
+    "listLabel": "Mensajes con {{name}}",
+    "you": "Tú",
+    "new": "Nuevo",
+    "aboutNote": "Sobre su nota grabada",
+    "aboutVoiceAt": "Sobre su nota de voz, {{when}}",
+    "aboutVideoAt": "Sobre su nota de vídeo, {{when}}",
+    "aboutReflection": "Sobre su reflexión semanal",
+    "newLabel": "Mensaje para {{name}}",
+    "send": "Enviar",
+    "sent": "Enviado",
+    "sendFailed": "No se envió. Revisa tu conexión e inténtalo de nuevo.",
+    "left_one": "Queda {{count}} carácter",
+    "left_other": "Quedan {{count}} caracteres",
+    "over_one": "{{count}} carácter de más",
+    "over_other": "{{count}} caracteres de más",
+    "tooLong": "El mensaje es demasiado largo para enviarlo.",
+    "reply": "Responder",
+    "replyVoice": "Responder a esta nota de voz",
+    "replyVideo": "Responder a esta nota de vídeo",
+    "replyReflection": "Responder a esta reflexión",
+    "replyingNote": "Respondiendo a su nota grabada",
+    "replyingVoice": "Respondiendo a su nota de voz, {{when}}",
+    "replyingVideo": "Respondiendo a su nota de vídeo, {{when}}",
+    "replyingReflection": "Respondiendo a su reflexión semanal",
+    "cancelReply": "No es una respuesta"
   }
 }

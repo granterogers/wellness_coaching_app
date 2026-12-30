@@ -235,6 +235,7 @@ export function applyWeekSent<
           }
         : data;
     case 'feedback':
+    case 'message':
       return data;
     case 'tick':
     case 'untick':

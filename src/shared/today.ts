@@ -146,6 +146,7 @@ export function undoOf(
       return { kind: 'rest', id, day: write.day };
     case 'feedback':
     case 'reflection':
+    case 'message':
       return null;
   }
 }
@@ -159,7 +160,7 @@ export function applySent<T extends { day: LocalDate; items: readonly TodayItem[
   data: T,
   write: QueuedWrite,
 ): T {
-  if (write.day !== data.day) return data;
+  if (write.kind === 'message' || write.day !== data.day) return data;
   const items = data.items.map((item): TodayItem => {
     switch (write.kind) {
       case 'tick':

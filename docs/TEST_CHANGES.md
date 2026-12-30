@@ -858,3 +858,15 @@ A practice can carry a demo video (`practices.video_path`, the private `practice
   run holds exactly its days shown up) and `bestToShow`; the import list gains them. Nothing removed.
 - `src/shared/progress.test.ts`: a new test that `todayRow` keeps the server's rest day when nothing
   is listed on Today. Nothing removed.
+
+- 2026-12-30 · Messages (DECISIONS 2026-12-30, branch `claude/messages`). Lines changed in existing
+  tests so they cover the new table and write kind; nothing they checked was removed:
+  - `supabase/tests/020_today.sql`: the export's list of keys gains `messages`.
+  - `supabase/tests/030_rls_fuzz.sql`: plan 39 → 40 (one more check: a control that the roster's
+    unread counts were compared where there are some), and the write-RPC list line gains `read`
+    (`mark_messages_read`); everything else is added.
+  - `src/shared/queue.test.ts`: the property test's write generator can now make a `message` write,
+    and its key function names a message's thread; the property itself is unchanged.
+  - `supabase/tests/062_coach_email_updates.sql`: one added line. The summary's facts are compared
+    with the coach's own `coach_client_summary` rows column by column, and the view gains
+    `unread_messages`, so the comparison names it too; nothing removed.

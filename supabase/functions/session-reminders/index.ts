@@ -4,9 +4,12 @@
 // what's due (public.claim_session_reminders), deletes devices the push service says are gone and notes
 // successes; emails go through Resend (RESEND_API_KEY), each counted for the usage panel. The VAPID
 // private key comes from VAPID_KEYS_JWK; without it the emails still go and each push counts as
-// failed. See ../_shared/session_reminders.ts.
+// failed. After the reminders, the same run sends the message pushes due
+// (public.claim_message_pushes; ../_shared/message_pushes.ts, DECISIONS 2026-12-30). See
+// ../_shared/session_reminders.ts.
 import type { ExportedVapidKeys } from 'jsr:@negrel/webpush@0.5.0';
 import { makeResendSender } from '../_shared/resend.ts';
+import { type MessageDeps, parseMessagePushes } from '../_shared/message_pushes.ts';
 import { isLocalSupabase } from '../_shared/selftest_gate.ts';
 import type { Device } from '../_shared/send_reminders.ts';
 import {
@@ -118,6 +121,20 @@ async function onDevices(ids: string[], init: RequestInit, step: string): Promis
 
 const sendEmail = countingSent('session', countUsage, makeResendSender(env));
 
+async function claimMessages(max: number) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/claim_message_pushes`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ max_rows: max }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok || !Array.isArray(body)) throw new Error(`claim messages ${res.status}`);
+  const { rows, unreadable } = parseMessagePushes(body);
+  if (unreadable) console.error(`session-reminders: ${unreadable} message rows unreadable`);
+  return rows;
+}
+
 const deps = (vapid: ExportedVapidKeys | null): SessionDeps => ({
   claim,
   sendEmail,
@@ -141,12 +158,18 @@ const deps = (vapid: ExportedVapidKeys | null): SessionDeps => ({
   now: () => Date.now(),
 });
 
+const messageDeps = (vapid: ExportedVapidKeys | null): MessageDeps => {
+  const { send, forget, noteSuccess, now } = deps(vapid);
+  return { claim: claimMessages, send, forget, noteSuccess, now };
+};
+
 Deno.serve(
   counted('session-reminders', countUsage, (req) =>
     handleSessionReminders(req, {
       secret: CRON_SECRET,
       appUrl: APP_URL ?? '',
       deps: APP_URL ? deps(VAPID) : null,
+      messages: APP_URL ? messageDeps(VAPID) : undefined,
     }),
   ),
 );

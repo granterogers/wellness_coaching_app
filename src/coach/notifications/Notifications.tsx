@@ -7,6 +7,7 @@ import { TextField } from '@/ui/TextField';
 import {
   askForCode,
   confirmCode,
+  saveMessageAlerts,
   saveSwitches,
   sendTestEmail,
   useEmailSettings,
@@ -289,6 +290,7 @@ function Switches({ settings }: { settings: EmailSettings }) {
   const [time, setTime] = useState(settings.digestTime);
   const [firstSignin, setFirstSignin] = useState(settings.onFirstSignin);
   const [setupDone, setSetupDone] = useState(settings.onSetupDone);
+  const [onMessage, setOnMessage] = useState(settings.onMessage ?? false);
   const timeRef = useRef<HTMLInputElement>(null);
   // The switches follow the server (a refetch, another tab's save) unless the coach has changed them
   // here and not saved yet. Adjusted while rendering, so a save's own refetch keeps its "Saved." line.
@@ -297,16 +299,18 @@ function Switches({ settings }: { settings: EmailSettings }) {
     settings.digestTime,
     settings.onFirstSignin,
     settings.onSetupDone,
+    settings.onMessage ?? false,
   ] as const;
   const serverKey = server.join('|');
   const [seen, setSeen] = useState(serverKey);
   if (seen !== serverKey) {
     setSeen(serverKey);
-    if ([daily, time, firstSignin, setupDone].join('|') === seen) {
+    if ([daily, time, firstSignin, setupDone, onMessage].join('|') === seen) {
       setDaily(server[0]);
       setTime(server[1]);
       setFirstSignin(server[2]);
       setSetupDone(server[3]);
+      setOnMessage(server[4]);
     }
   }
   const [timeError, setTimeError] = useState<string>();
@@ -326,15 +330,17 @@ function Switches({ settings }: { settings: EmailSettings }) {
     setTimeError(undefined);
     setSaving(true);
     setSaid(null);
-    const r = await saveSwitches({
+    let r = await saveSwitches({
       dailyDigest: daily,
       digestTime: timeOk ? time : settings.digestTime,
       onFirstSignin: firstSignin,
       onSetupDone: setupDone,
     });
+    // The message alert has its own switch on the server, saved only when it changed.
+    if (r === 'saved' && onMessage !== (settings.onMessage ?? false)) r = await saveMessageAlerts(onMessage);
     setSaving(false);
     if (r === 'saved') {
-      const anyOn = daily || firstSignin || setupDone;
+      const anyOn = daily || firstSignin || setupDone || onMessage;
       setSaid({
         tone: 'status',
         text: t(
@@ -405,6 +411,21 @@ function Switches({ settings }: { settings: EmailSettings }) {
           />
           <span>{t('coach.notifications.setupDone')}</span>
         </label>
+        <label className="me-switch">
+          <input
+            type="checkbox"
+            checked={onMessage}
+            aria-describedby={`${id}-message ${id}-alerts`}
+            onChange={(e) => {
+              setOnMessage(e.target.checked);
+              setSaid(null);
+            }}
+          />
+          <span>{t('coach.notifications.onMessage')}</span>
+        </label>
+        <p id={`${id}-message`} className="field-hint notify-indent">
+          {t('coach.notifications.onMessageHint')}
+        </p>
         <p id={`${id}-alerts`} className="field-hint">
           {t('coach.notifications.alertsHint')}
         </p>

@@ -68,6 +68,8 @@ export type QueuedWrite = Retry &
         answers?: AnswerWrite[];
         answersOnly?: true;
       }
+    /** A message to the client's coach (DECISIONS 2026-12-30): written once, sent in the order written. */
+    | { kind: 'message'; id: string; coachId: string; body: string; sentAt: string }
   );
 
 export type TickWrite = Extract<QueuedWrite, { kind: 'tick' }>;
@@ -87,7 +89,8 @@ const sameTick = (a: QueuedWrite, itemId: string, day: LocalDate) =>
  * - feedback replaces earlier waiting feedback for the same tick, where it stands (keeping that a
  *   voice or video note went with it);
  * - a reflection replaces an earlier waiting one for the same week, where it stands (keeping the
- *   earlier one's answers to check-in questions the new one doesn't name).
+ *   earlier one's answers to check-in questions the new one doesn't name);
+ * - a message is always added: each is its own, never folded into another.
  * `sending` is the write on its way to the server right now: it counts as sent, so nothing folds
  * into it or removes it. Writes are never reordered here; when sending, a write may only pass a
  * held one about something else (nextToSend), so nothing overtakes a write it depends on.
@@ -161,6 +164,9 @@ export function enqueue(
       }
       return put(at, kept.length ? { ...merged, answers: [...kept, ...(write.answers ?? [])] } : merged);
     }
+    case 'message':
+      // A message written twice (a retry of the same tap) is still one.
+      return queue.some((w) => w.id === write.id) ? [...queue] : [...queue, write];
     case 'rest':
     case 'unrest': {
       const at = latest((w) => (w.kind === 'rest' || w.kind === 'unrest') && w.day === write.day);
@@ -174,10 +180,14 @@ export function enqueue(
   }
 }
 
-/** What a write is about: a practice's day, a day's rest or a week's reflection. One key keeps order. */
+/**
+ * What a write is about: a practice's day, a day's rest, a week's reflection or a thread. One key
+ * keeps order.
+ */
 function keyOf(w: QueuedWrite): string {
   if (w.kind === 'rest' || w.kind === 'unrest') return `rest:${w.day}`;
   if (w.kind === 'reflection') return `reflection:${w.day}`;
+  if (w.kind === 'message') return `message:${w.coachId}`;
   return `item:${w.itemId}:${w.day}`;
 }
 

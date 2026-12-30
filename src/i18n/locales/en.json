@@ -229,7 +229,8 @@
     "week": "Week",
     "progress": "Progress",
     "sessions": "Sessions",
-    "me": "Me"
+    "me": "Me",
+    "unread": "New messages"
   },
   "week": {
     "title": "Your week",
@@ -301,7 +302,11 @@
     "book": "Book a session",
     "bookAnother": "Book another session",
     "opensNewTab": "(opens in a new tab)",
-    "changeHint": "To move or cancel this session, use the link in your Calendly email."
+    "changeHint": "To move or cancel this session, use the link in your Calendly email.",
+    "messages": "Messages",
+    "messagesHint": "Write to your coach",
+    "messagesUnread_one": "{{count}} new message",
+    "messagesUnread_other": "{{count}} new messages"
   },
   "me": {
     "title": "Me",

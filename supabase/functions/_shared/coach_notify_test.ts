@@ -508,3 +508,75 @@ Deno.test('timeout rejects a slow send', async () => {
   assert(failed);
   assertEquals(await timeout(Promise.resolve(3), 50), 3);
 });
+
+Deno.test('an alert for a message names who wrote, never what they wrote', () => {
+  const one = alertEmail(
+    claimed({
+      kind: 'alert',
+      payload: {
+        events: [{ id: 11, kind: 'message', full_name: 'Ana Hughes', occurred_at: '2027-01-14T07:22:00Z' }],
+      },
+    }),
+    APP,
+  );
+  assert(one);
+  assertEquals(one.subject, 'Ana sent you a message');
+  assertStringIncludes(one.text, '- Ana sent you a message (07:22).');
+  const es = alertEmail(
+    claimed({
+      kind: 'alert',
+      locale: 'es',
+      payload: {
+        events: [
+          { id: 12, kind: 'message', full_name: 'Ana Hughes', occurred_at: '2027-01-14T07:22:00Z' },
+          { id: 13, kind: 'setup_done', full_name: 'Ben Ng', occurred_at: '2027-01-14T07:25:00Z' },
+        ],
+      },
+    }),
+    APP,
+  );
+  assert(es);
+  assertEquals(es.subject, '2 novedades de tus clientes');
+  assertStringIncludes(es.text, 'Ana te ha enviado un mensaje (07:22).');
+  const alone = alertEmail(
+    claimed({
+      kind: 'alert',
+      locale: 'es',
+      payload: {
+        events: [{ id: 14, kind: 'message', full_name: 'Ana Hughes', occurred_at: '2027-01-14T07:22:00Z' }],
+      },
+    }),
+    APP,
+  );
+  assertEquals(alone?.subject, 'Ana te ha enviado un mensaje');
+});
+
+Deno.test('the summary counts unread messages (and flags them), in both languages', () => {
+  const en = digestEmail(
+    claimed({ payload: { clients: [client({ unread_messages: 2 })], events: [] } }),
+    NOW,
+    APP,
+  );
+  assert(en);
+  assertStringIncludes(en.text, '2 unread messages');
+  assertStringIncludes(en.text, '1 client needs a look.');
+  const one = digestEmail(
+    claimed({ payload: { clients: [client({ unread_messages: 1 })], events: [] } }),
+    NOW,
+    APP,
+  );
+  assertStringIncludes(one?.text ?? '', '1 unread message');
+  const es = digestEmail(
+    claimed({ locale: 'es', payload: { clients: [client({ unread_messages: 3 })], events: [] } }),
+    NOW,
+    APP,
+  );
+  assertStringIncludes(es?.text ?? '', '3 mensajes sin leer');
+  const none = digestEmail(
+    claimed({ payload: { clients: [client({ unread_messages: 0 })], events: [] } }),
+    NOW,
+    APP,
+  );
+  assertFalse((none?.text ?? '').includes('unread'));
+  assert(parseClient(client({ unread_messages: 'two' })) === null, 'a count that isn’t one is refused');
+});

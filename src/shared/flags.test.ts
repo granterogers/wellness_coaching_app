@@ -472,3 +472,75 @@ function rowOf(s: ClientSummary) {
     health_updated: s.healthUpdated,
   };
 }
+
+describe('messages waiting (DECISIONS 2026-12-30)', () => {
+  it('flags a client whose message the coach hasn’t read, after a voice note', () => {
+    expect(flags({ unreadMessages: 1 })).toEqual(['message']);
+    expect(flags({ unreadMessages: 2, unheardVoiceNotes: 1 })).toEqual(['voice', 'message']);
+    expect(flags({ unreadMessages: 0 })).toEqual([]);
+  });
+
+  it('shows it whatever the consent: messages are correspondence, not health data', () => {
+    expect(flags({ unreadMessages: 1, healthConsent: false, seesLogs: false })).toEqual([
+      'consent',
+      'message',
+    ]);
+    expect(flags({ status: 'paused', unreadMessages: 3 })).toContain('message');
+    expect(flags({ status: 'invited', unreadMessages: 1 })).toContain('message');
+  });
+
+  it('never on an ended link: its thread is read-only, so the message can no longer be read', () => {
+    expect(flags({ status: 'ended', unreadMessages: 2 })).not.toContain('message');
+    expect(flags({ status: 'ended', member: true, unreadMessages: 1 })).not.toContain('message');
+    expect(flags({ status: 'withdrawn', unreadMessages: 1 })).not.toContain('message');
+  });
+
+  it('asks for an app member too, with a voice note or alone', () => {
+    expect(flags({ member: true, unreadMessages: 1 })).toEqual(['message']);
+    expect(flags({ member: true, unreadMessages: 1, unheardVoiceNotes: 1 })).toEqual(['voice', 'message']);
+    expect(flags({ member: true, status: 'paused', unreadMessages: 1, healthUpdated: true })).toEqual([
+      'message',
+    ]);
+  });
+
+  it('reads the count from the view row only when some wait', () => {
+    const row = {
+      client_id: 'c',
+      full_name: 'C',
+      timezone: 'Europe/London',
+      status: 'active' as const,
+      invited_at: '2026-11-01T09:00:00Z',
+      started_on: '2026-11-02',
+      today: '2026-12-16',
+      programme_id: null,
+      programme_starts_on: null,
+      programme_ends_on: null,
+      health_consent: true,
+      sees_logs: true,
+      last_active_at: null,
+      days: [],
+      unheard_voice_notes: 0,
+      health_updated: false,
+    };
+    expect(summaryFromRow(row).unreadMessages).toBeUndefined();
+    expect(summaryFromRow({ ...row, unread_messages: 0 }).unreadMessages).toBeUndefined();
+    expect(summaryFromRow({ ...row, unread_messages: 2 }).unreadMessages).toBe(2);
+  });
+
+  it('a member never carries a flag beyond a voice note or a message (property)', () => {
+    fc.assert(
+      fc.property(arbSummary, fc.nat({ max: 5 }), (s, unread) => {
+        const open = s.status === 'active' || s.status === 'paused';
+        const got = attentionFlags({ ...s, member: true, unreadMessages: unread }, NOW);
+        if (open) {
+          expect(got).toEqual(
+            FLAG_ORDER.filter(
+              (f) => (f === 'voice' && s.unheardVoiceNotes > 0) || (f === 'message' && unread > 0),
+            ),
+          );
+        }
+        expect(got.includes('message')).toBe(unread > 0 && (open || s.status === 'invited'));
+      }),
+    );
+  });
+});

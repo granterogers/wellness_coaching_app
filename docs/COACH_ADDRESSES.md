@@ -20,6 +20,7 @@ the page opens at that part, its heading focused (DECISIONS 2026-12-28). Product
 | `/coach/clients/<client>/sent`       | What they sent: voice and video notes, reflections      |
 | `/coach/clients/<client>/health`     | Their health answers                                    |
 | `/coach/clients/<client>/sessions`   | Sessions with them                                      |
+| `/coach/clients/<client>/messages`   | Your messages with them, and a reply                    |
 | `/coach/clients/<client>/notes`      | Your private notes on them                              |
 | `/coach/clients/<client>/checkin`    | Weekly questions and their answers                      |
 | `/coach/clients/<client>/manage`     | Pause, resume, end, app membership                      |
@@ -40,9 +41,10 @@ nothing yet) opens the page from the top. An unknown part is the "wandered off" 
 
 ## Client (one app, a tab each)
 
-| Address     | Opens at                                   |
-| ----------- | ------------------------------------------ |
-| `/today`    | Today: the orbit and today's practices     |
-| `/week`     | The week                                   |
-| `/sessions` | Sessions with the coach, and Book          |
-| `/me`       | Me: settings, privacy, download and delete |
+| Address              | Opens at                                   |
+| -------------------- | ------------------------------------------ |
+| `/today`             | Today: the orbit and today's practices     |
+| `/week`              | The week                                   |
+| `/sessions`          | Sessions with the coach, and Book          |
+| `/sessions/messages` | Messages with the coach (under Sessions)   |
+| `/me`                | Me: settings, privacy, download and delete |

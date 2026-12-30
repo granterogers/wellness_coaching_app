@@ -1120,6 +1120,10 @@
   .notify-indent {
     margin-inline-start: calc(var(--space-6) + var(--space-3));
   }
+  /* The group's own hint stands apart from the last switch's. */
+  .notify-indent + .field-hint:not(.notify-indent) {
+    margin-block-start: var(--space-4);
+  }
   .notify-time {
     max-inline-size: calc(var(--space-12) * 4);
   }
@@ -3077,6 +3081,76 @@
   .feed-error {
     color: var(--color-ink);
   }
+  /* Reply with a message (DECISIONS 2026-12-30): quiet, its text in line with the words above. */
+  .feed-reply {
+    justify-self: start;
+    min-block-size: var(--tap-min);
+    margin-inline-start: calc(var(--space-3) * -1);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  /* Messages with the client: the thread scrolls on its own, newest at the foot, the box beneath. */
+  .client-messages-list {
+    display: grid;
+    gap: var(--space-3);
+    max-block-size: calc(var(--space-16) * 6);
+    margin-block-start: var(--space-2);
+    padding: var(--space-1);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: var(--radius-control);
+  }
+  .client-messages-list:focus-visible {
+    outline: var(--focus-ring) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+  .client-message {
+    display: grid;
+    gap: var(--space-1);
+    max-inline-size: 90%;
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-control);
+  }
+  .client-message[data-from='client'] {
+    justify-self: start;
+    border: var(--hairline) solid var(--color-surface-edge);
+    background: var(--color-surface);
+  }
+  .client-message[data-from='coach'] {
+    justify-self: end;
+    /* Edged too: in dark the alternate band is the panel's own colour. */
+    border: var(--hairline) solid var(--color-surface-edge);
+    background: var(--color-bg-alt);
+  }
+  .client-message-who {
+    font-weight: 600;
+  }
+  .client-message-time,
+  .client-message-about {
+    color: var(--color-muted);
+  }
+  .client-message-new {
+    font-weight: 600;
+  }
+  .client-message-body {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .client-messages-replying {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    color: var(--color-ink);
+  }
+  .client-messages .btn {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .client-messages .client-points-error > .btn-quiet,
+  .client-messages-replying > .btn-quiet {
+    margin-inline-start: calc(var(--space-3) * -1);
+  }
   /* The player sits in the voice-note line: its buttons' padding is their tap area. */
   .voice-player {
     display: inline-flex;
@@ -4191,6 +4265,146 @@
     margin-inline-start: calc(-1 * var(--space-3));
   }
 
+  /* The way to Messages, at the top of Sessions (DECISIONS 2026-12-30): a flat row, a dot while
+     the coach's words wait unread. */
+  .sessions-messages {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-block-size: var(--tap-min);
+    padding: var(--space-4) var(--space-6);
+    border: var(--hairline) solid var(--color-surface-edge);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    color: var(--color-ink);
+    text-decoration: none;
+  }
+  .sessions-messages:focus-visible {
+    outline: var(--focus-ring) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+  .sessions-messages-text {
+    display: grid;
+    flex: 1 1 auto;
+    gap: var(--space-1);
+  }
+  .sessions-messages-hint {
+    color: var(--color-muted);
+  }
+  .sessions-messages .glyph {
+    flex: none;
+    rotate: -90deg;
+    color: var(--color-muted);
+  }
+  .sessions-messages .glyph:dir(rtl) {
+    rotate: 90deg;
+  }
+
+  /* Messages (client): one thread with the coach, oldest first, the box beneath. */
+  .messages-back {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    gap: var(--space-1);
+    min-block-size: var(--tap-min);
+    margin-block: calc(-1 * var(--space-4)) calc(-1 * var(--space-2));
+    margin-inline-start: calc(-1 * var(--space-2));
+    padding-inline-end: var(--space-2);
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .messages-back .glyph {
+    rotate: 90deg;
+  }
+  .messages-back .glyph:dir(rtl) {
+    rotate: -90deg;
+  }
+  .messages-back:focus-visible {
+    outline: var(--focus-ring) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+  .messages-intro {
+    color: var(--color-muted);
+  }
+  /* The empty thread's title at the body size: three sizes on the screen. */
+  .messages .state-title {
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+  }
+  .messages-thread {
+    display: grid;
+    gap: var(--space-6);
+  }
+  .messages-day {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .messages-date {
+    justify-self: center;
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    font-weight: 400;
+    color: var(--color-muted);
+  }
+  .messages-list {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .message {
+    display: grid;
+    gap: var(--space-1);
+    max-inline-size: 85%;
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-card);
+  }
+  /* The coach's on the page's lifted surface, edged; the client's own on the alternate band. */
+  .message[data-from='coach'] {
+    justify-self: start;
+    border: var(--hairline) solid var(--color-surface-edge);
+    border-end-start-radius: var(--radius-check);
+    background: var(--color-surface);
+  }
+  .message[data-from='client'] {
+    justify-self: end;
+    border: var(--hairline) solid var(--color-surface-edge);
+    border-end-end-radius: var(--radius-check);
+    background: var(--color-bg-alt);
+  }
+  .message-body {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .message-meta {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    color: var(--color-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .message[data-waiting] {
+    border: var(--hairline) dashed var(--color-rule-strong);
+  }
+  .messages-compose {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .messages-input {
+    min-inline-size: 0;
+    inline-size: 100%;
+    padding-block: var(--space-3);
+    resize: vertical;
+  }
+  .messages-send {
+    display: grid;
+    justify-items: end;
+    margin-block-start: var(--space-2);
+  }
+  @media (max-width: 40rem) {
+    .messages-send {
+      justify-items: stretch;
+    }
+  }
+
   /* Week */
   .week .orbit-week {
     justify-self: center;
@@ -5013,6 +5227,28 @@
   .tab:focus-visible {
     outline: var(--focus-ring) solid var(--color-focus);
     outline-offset: calc(-1 * var(--focus-ring));
+  }
+  /* A message from the coach waits unread (DECISIONS 2026-12-30): a dot by the glyph, only then. */
+  .tab-dot {
+    position: absolute;
+    inset-block-start: var(--space-2);
+    inset-inline-start: calc(50% + var(--space-3));
+    inline-size: var(--space-2);
+    block-size: var(--space-2);
+    border-radius: var(--radius-pill);
+    background: var(--color-accent);
+    /* A ring in the bar's own glass, so it stands clear of the glyph. */
+    box-shadow: 0 0 0 var(--focus-ring) var(--color-glass);
+  }
+  /* Not on the current tab: its light is the same honey in dark, and the screen itself says it. */
+  [aria-current='page'] > .tab-dot {
+    display: none;
+  }
+  @media (forced-colors: active) {
+    .tab-dot {
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
   }
 
   .state {

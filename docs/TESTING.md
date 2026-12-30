@@ -229,6 +229,34 @@ link's window, a client's new coach reading their earlier answers with the earli
 the pulse, export, the reflection reminder counting answers, and a deleted invite or account taking
 what it should.
 
+Messages (DECISIONS 2026-12-30) are rows of `public.messages`: the fuzz adds threads for every
+kind of link (C1 and Ana both ways, with C1's replies to her latest voice note and a reflection; C1 to
+Sam's invite; Lucía (paused), Priya (no health-data consent) and B0 to C1, unread; Nuno's before his
+coaching ended; C2 and Ana in 2025, one after that link ended; C2 and their own client; C2 to Sam and
+C0 to W0 before withdrawing). The oracle lets the client read their threads but a withdrawn invite's,
+the coach theirs at AAL2 while the link is open and an ended link's written before it ended, whatever
+the consent; nobody updates or deletes one (pinned as RPC-only). `mark_messages_read` is a write RPC
+tried by every actor on every client and on every coach (a client marks their coach's words read); forged messages (to a client's coach in their name, from that
+coach, in the actor's own name, replying to their own client's voice note or another client's) land
+only where the oracle allows; and the roster's figures add the unread count, with a control that it
+was compared where there are some.
+`065_messages.sql` covers their own rules: privileges, the shapes (empty, too long, a client's reply,
+two targets, a reply to a note consent hides, a video note past its 30 days), the guard (not security
+definer; stamped with the clock after the link's lock; nothing written on a link that ended, which
+never reopens), the ending trigger (a message written just before the end stays inside the coach's
+window), each reader by link state and AAL, the read RPC for each side, the pulse, the export (a
+withdrawn invite's thread: the client's own words, no write ids), cascades, the roster's count and flag
+(unread only while the link is open: an ended thread's unread count is 0), `claim_message_pushes`
+(service role only, once, the client's Gentle reminders, devices, a day at most, never for an ended or
+withdrawn thread) and the coach's alerts (the
+switch, one waiting event per thread, the hourly and daily caps, news given back, the summary's count
+capped at what is still unread). `supabase/functions/_shared/message_pushes_test.ts` checks the pushes
+(no words, the address each opens, the time to live) and `coach_notify_test.ts` the alert's copy;
+`e2e/messages.spec.ts` the client's screen (the dot, read on sight, sent once, offline replay, "Sending…"
+only while online, refusals given back after what is being written, an ended thread's unread never a dot,
+the box and Send above the tab bar at 390×844 and 320×568) and `e2e/client-detail.spec.ts` the coach's section (read on screen, a lost answer sent
+once, Reply from a voice note and a reflection, an ended link read-only).
+
 Supplements (DECISIONS 2026-12-23) are rows of the tables above, so the fuzz covers them as it
 does practices; its fixtures add a supplement in an ended link's programme with a tick, the read RPCs
 include `supplement_days` (nothing about a client to anyone not coaching them, and `taken` null when
@@ -389,6 +417,10 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
   as the fourth (23514) after a commit, or went in after a rollback.
 - A coach's check-in question write vs a change to the link (2026-12-30): the question's insert
   share-locks the open link, so an update of the link (pausing it, here) waited about 2.5 s for it.
+- A client's message vs ending the link (2026-12-30): the message's guard share-locks the open link
+  (after the client's profile), so a message first, holding its transaction 3 s, makes the ending wait
+  until it commits, and the message stays, written before the end; an ending first, held 3 s, makes the
+  message wait, then refuses it ("this conversation isn't open"), and nothing is written.
 - `invite_client` (resend) vs the client's first sign-in (2026-12-15): the sign-in waits for the
   resend, then activates; a resend after that returns `active`.
 

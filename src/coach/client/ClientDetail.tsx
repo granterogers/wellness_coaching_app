@@ -35,6 +35,8 @@ import { ClientNotFound, useClientDetail, useMarkHeard, type ClientDetailData } 
 import { HealthSection } from './HealthSection';
 import { ManageSection } from './ManageSection';
 import { manageState } from './manage';
+import { MessagesSection } from './MessagesSection';
+import { startReply } from './messages';
 import { NotesSection } from './NotesSection';
 import { CheckinSection } from './CheckinSection';
 import { PointsSection } from './PointsSection';
@@ -55,6 +57,7 @@ export const CLIENT_PARTS = {
   sent: '.client-feed',
   health: '.client-health',
   sessions: '.client-sessions',
+  messages: '.client-messages',
   notes: '.client-notes',
   checkin: '.client-checkin',
   manage: '.client-manage',
@@ -160,6 +163,17 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
   const notes = (
     <NotesSection key={clientId} clientId={clientId} status={status} programmeId={summary.programmeId} />
   );
+  // Correspondence, not health data (DECISIONS 2026-12-30): shown whatever the client consents to.
+  const messages = (
+    <MessagesSection
+      key={`messages-${clientId}`}
+      clientId={clientId}
+      status={status}
+      name={entry.name ?? t('coach.programme.theClient')}
+      timeZone={summary.timeZone}
+    />
+  );
+  const canReply = status === 'invited' || status === 'active' || status === 'paused';
   const sessions = (
     <SessionsSection
       key={`sessions-${clientId}`}
@@ -223,7 +237,7 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
         {entry.flags.length > 0 && (
           <div className="client-attention">
             <h2 className="client-label">{t('coach.roster.flagsLabel')}</h2>
-            <FlagList flags={entry.flags} />
+            <FlagList flags={entry.flags} unread={entry.summary.unreadMessages} />
           </div>
         )}
       </section>
@@ -245,6 +259,7 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
               {rest}
             </div>
             <div className="client-side">
+              {messages}
               {sessions}
               {checkin}
               {notes}
@@ -295,6 +310,7 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
                 )}
                 timeZone={summary.timeZone}
                 clientId={clientId}
+                canReply={canReply}
               />
             </div>
             <div className="client-side">
@@ -307,6 +323,7 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
                 timeZone={summary.timeZone}
                 showEarlier
               />
+              {messages}
               {sessions}
               {checkin}
               {notes}
@@ -611,7 +628,18 @@ function RatesSection({ rates }: { rates: PracticeRate[] }) {
   );
 }
 
-function FeedSection({ days, timeZone, clientId }: { days: FeedDay[]; timeZone: string; clientId: string }) {
+function FeedSection({
+  days,
+  timeZone,
+  clientId,
+  canReply,
+}: {
+  days: FeedDay[];
+  timeZone: string;
+  clientId: string;
+  /** Coaching is open: a recorded note or a reflection can be answered with a message. */
+  canReply: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const locale = formatLocale(i18n.language);
   const long = dayFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' });
@@ -633,7 +661,7 @@ function FeedSection({ days, timeZone, clientId }: { days: FeedDay[]; timeZone: 
               <ol className="feed-events">
                 {d.events.map((e) => (
                   <li key={eventKey(e)} className="feed-event">
-                    <Event event={e} timeZone={timeZone} clientId={clientId} />
+                    <Event event={e} timeZone={timeZone} clientId={clientId} canReply={canReply} />
                   </li>
                 ))}
               </ol>
@@ -654,7 +682,17 @@ const eventKey = (e: FeedEvent) =>
         ? `r${String(e.reflection.id)}`
         : `d${e.day}`;
 
-function Event({ event: e, timeZone, clientId }: { event: FeedEvent; timeZone: string; clientId: string }) {
+function Event({
+  event: e,
+  timeZone,
+  clientId,
+  canReply,
+}: {
+  event: FeedEvent;
+  timeZone: string;
+  clientId: string;
+  canReply: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const locale = formatLocale(i18n.language);
   const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', timeZone }).format(
@@ -685,7 +723,14 @@ function Event({ event: e, timeZone, clientId }: { event: FeedEvent; timeZone: s
             </p>
             {f.note && <p className="feed-note">{f.note}</p>}
             {e.voice.map((v) => (
-              <Voice key={v.id} note={v} clientId={clientId} time={time} locale={locale} />
+              <Voice
+                key={v.id}
+                note={v}
+                clientId={clientId}
+                time={time}
+                locale={locale}
+                canReply={canReply}
+              />
             ))}
           </div>
         </>
@@ -696,7 +741,7 @@ function Event({ event: e, timeZone, clientId }: { event: FeedEvent; timeZone: s
         <>
           {when}
           <div className="feed-body">
-            <Voice note={e.voice} clientId={clientId} time={time} locale={locale} />
+            <Voice note={e.voice} clientId={clientId} time={time} locale={locale} canReply={canReply} />
           </div>
         </>
       );
@@ -713,6 +758,14 @@ function Event({ event: e, timeZone, clientId }: { event: FeedEvent; timeZone: s
               </span>
             </p>
             {r.text && <p className="feed-note">{r.text}</p>}
+            {canReply && (
+              <ReplyButton
+                label={t('coach.messages.replyReflection')}
+                onReply={() => {
+                  startReply(clientId, { kind: 'reflection', id: r.id });
+                }}
+              />
+            )}
           </div>
         </>
       );
@@ -729,16 +782,28 @@ function Event({ event: e, timeZone, clientId }: { event: FeedEvent; timeZone: s
   }
 }
 
+/** Answers something in the feed with a message: the messages box opens on it (DECISIONS 2026-12-30). */
+function ReplyButton({ label, onReply }: { label: string; onReply: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <button type="button" className="btn btn-quiet feed-reply" aria-label={label} onClick={onReply}>
+      {t('coach.messages.reply')}
+    </button>
+  );
+}
+
 function Voice({
   note,
   clientId,
   time,
   locale,
+  canReply,
 }: {
   note: VoiceNote;
   clientId: string;
   time: string;
   locale: string;
+  canReply: boolean;
 }) {
   const { t } = useTranslation();
   // A video note (DECISIONS 2026-12-28) is seen rather than heard, and goes after 30 days.
@@ -782,6 +847,14 @@ function Voice({
             date: new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(keptUntil),
           })}
         </span>
+      )}
+      {canReply && (
+        <ReplyButton
+          label={t(video ? 'coach.messages.replyVideo' : 'coach.messages.replyVoice')}
+          onReply={() => {
+            startReply(clientId, { kind: 'voice', id: note.id, video, at: note.createdAt });
+          }}
+        />
       )}
       {mark.isError && (
         <span role="alert" className="feed-error">
