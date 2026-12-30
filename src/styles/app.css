@@ -1120,6 +1120,10 @@
   .notify-indent {
     margin-inline-start: calc(var(--space-6) + var(--space-3));
   }
+  /* The group's own hint stands apart from the last switch's. */
+  .notify-indent + .field-hint:not(.notify-indent) {
+    margin-block-start: var(--space-4);
+  }
   .notify-time {
     max-inline-size: calc(var(--space-12) * 4);
   }
@@ -2522,9 +2526,101 @@
     align-items: center;
     gap: var(--space-3);
   }
-  .client-notes .btn {
+  .client-notes .btn,
+  .client-checkin .btn {
     font-size: var(--text-secondary);
     line-height: var(--leading-secondary);
+  }
+  /* Check-in questions (DECISIONS 2026-12-30): each question a row like a note, its answers under
+     it; a scale as a quiet line, short answers as a list. */
+  .checkin-list {
+    display: grid;
+    gap: var(--space-4);
+    margin-block: var(--space-2) var(--space-4);
+  }
+  .checkin-item {
+    display: grid;
+    gap: var(--space-2);
+    padding-block-start: var(--space-4);
+    border-block-start: var(--hairline) solid var(--color-rule);
+  }
+  .checkin-q {
+    flex: 1 1 14rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .checkin-kind {
+    font-weight: 400;
+  }
+  .checkin-actions {
+    display: flex;
+    gap: var(--space-1);
+  }
+  .checkin-trend {
+    display: grid;
+    gap: var(--space-2);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  /* The line and its first and last weeks beneath, as wide as the line. */
+  .checkin-chart {
+    display: grid;
+    gap: var(--space-1);
+    inline-size: var(--checkin-trend-w);
+    max-inline-size: 100%;
+  }
+  .checkin-chart > .mood-ticks {
+    grid-column: auto;
+  }
+  .checkin-svg {
+    display: block;
+    inline-size: 100%;
+    block-size: var(--checkin-trend-h);
+    overflow: visible;
+  }
+  .checkin-answers {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .checkin-form {
+    display: grid;
+    gap: var(--space-2);
+    max-inline-size: var(--measure);
+    margin-block-start: var(--space-2);
+  }
+  .checkin-form > h3 {
+    margin: 0;
+  }
+  /* The suggestions and a removal's confirmation: the words a full first line, the quiet buttons
+     beneath, reaching into the margin by their own padding so their words line up with the text
+     (as .join-actions). */
+  .checkin-suggest {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--space-1);
+  }
+  .checkin-suggest,
+  .checkin-confirm {
+    margin-inline-start: calc(-1 * var(--space-3));
+  }
+  .checkin-suggest > .client-sub,
+  .checkin-confirm-ask {
+    flex-basis: 100%;
+    margin: 0;
+    padding-inline-start: var(--space-3);
+  }
+  .checkin-ends-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    gap: var(--space-3);
+  }
+  .checkin-ends-fields > *,
+  .checkin-ends-fields .field-input {
+    min-inline-size: 0;
+  }
+  .checkin-ends-fields .field-input {
+    inline-size: 100%;
   }
   .client-health-answers {
     display: grid;
@@ -2984,6 +3080,76 @@
   }
   .feed-error {
     color: var(--color-ink);
+  }
+  /* Reply with a message (DECISIONS 2026-12-30): quiet, its text in line with the words above. */
+  .feed-reply {
+    justify-self: start;
+    min-block-size: var(--tap-min);
+    margin-inline-start: calc(var(--space-3) * -1);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  /* Messages with the client: the thread scrolls on its own, newest at the foot, the box beneath. */
+  .client-messages-list {
+    display: grid;
+    gap: var(--space-3);
+    max-block-size: calc(var(--space-16) * 6);
+    margin-block-start: var(--space-2);
+    padding: var(--space-1);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: var(--radius-control);
+  }
+  .client-messages-list:focus-visible {
+    outline: var(--focus-ring) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+  .client-message {
+    display: grid;
+    gap: var(--space-1);
+    max-inline-size: 90%;
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-control);
+  }
+  .client-message[data-from='client'] {
+    justify-self: start;
+    border: var(--hairline) solid var(--color-surface-edge);
+    background: var(--color-surface);
+  }
+  .client-message[data-from='coach'] {
+    justify-self: end;
+    /* Edged too: in dark the alternate band is the panel's own colour. */
+    border: var(--hairline) solid var(--color-surface-edge);
+    background: var(--color-bg-alt);
+  }
+  .client-message-who {
+    font-weight: 600;
+  }
+  .client-message-time,
+  .client-message-about {
+    color: var(--color-muted);
+  }
+  .client-message-new {
+    font-weight: 600;
+  }
+  .client-message-body {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .client-messages-replying {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    color: var(--color-ink);
+  }
+  .client-messages .btn {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .client-messages .client-points-error > .btn-quiet,
+  .client-messages-replying > .btn-quiet {
+    margin-inline-start: calc(var(--space-3) * -1);
   }
   /* The player sits in the voice-note line: its buttons' padding is their tap area. */
   .voice-player {
@@ -3635,9 +3801,14 @@
     line-height: var(--leading-secondary);
   }
   .progress-facts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-6);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4) var(--space-6);
+  }
+  @media (min-width: 30rem) {
+    .progress-facts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
   }
   .progress-facts dt {
     font-size: var(--text-secondary);
@@ -3646,6 +3817,182 @@
   }
   .progress-facts dd {
     font-variant-numeric: tabular-nums;
+  }
+
+  /* Progress (DECISIONS 2026-12-30): flat sections on the page, as Me's are; three type sizes
+     (the title, body, secondary). */
+  .progress-section {
+    display: grid;
+    gap: var(--space-4);
+    padding: var(--space-6) var(--space-4);
+    border: var(--hairline) solid var(--color-surface-edge);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+  }
+  @media (min-width: 30rem) {
+    .progress-section {
+      padding: var(--space-6);
+    }
+  }
+  .progress-section-title {
+    font-family: var(--font-display);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    font-weight: 500;
+    letter-spacing: var(--tracking-display);
+  }
+  .progress-line {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    text-wrap: pretty;
+  }
+  .progress-facts dd {
+    overflow-wrap: anywhere;
+  }
+  /* The month just ended, with the milestone's mark: a card that says well done (flat, as the
+     milestone card is: only what is touched casts a shadow). */
+  .progress-month {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-4);
+    padding: var(--space-6) var(--space-4);
+    text-align: center;
+    border: var(--hairline) solid var(--color-surface-edge);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+  }
+  .progress-month .progress-facts {
+    justify-self: stretch;
+    justify-items: center;
+  }
+  .progress-retry {
+    justify-self: start;
+  }
+  .orbit-weeks {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-4) var(--space-2);
+    list-style: none;
+  }
+  @media (min-width: 30rem) {
+    .orbit-weeks {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+  }
+  .orbit-weeks-item {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-1);
+  }
+  .orbit-weeks-caption {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    color: var(--color-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .orbit-weeks-item[data-current] .orbit-weeks-caption {
+    color: var(--color-ink);
+  }
+  .orbit-weekring {
+    inline-size: min(var(--orbit-weekring), 100%);
+    block-size: auto;
+    aspect-ratio: 1;
+    --orbit-sw: var(--orbit-sw-weekring);
+  }
+  .orbit-weekring[data-current] .orbit-track {
+    stroke: var(--color-rule-strong);
+  }
+  /* A rest day: a dashed point that masks the track as an unlit point does (rest is never missed),
+     three dashes round it (pathLength 3), their gaps wider than the round caps take back. */
+  .orbit-weekring-rest {
+    fill: var(--color-surface);
+    stroke: var(--color-rule-strong);
+    stroke-width: var(--orbit-sw);
+    stroke-dasharray: 0.4 0.6;
+    stroke-dashoffset: 0.2;
+    stroke-linecap: round;
+  }
+  .orbit-weekring-free {
+    fill: var(--color-rule);
+  }
+  .feel-line {
+    display: grid;
+  }
+  .feel-line-chart {
+    display: grid;
+    grid-template-columns: var(--glyph) minmax(0, 1fr);
+    gap: var(--space-2);
+    color: var(--color-muted);
+  }
+  .feel-line-scale {
+    display: grid;
+    align-content: space-between;
+  }
+  .feel-line-chart > svg {
+    display: block;
+    inline-size: 100%;
+    block-size: var(--feel-chart);
+    overflow: visible;
+  }
+  .feel-guide {
+    stroke: var(--color-rule);
+    stroke-width: var(--hairline);
+    vector-effect: non-scaling-stroke;
+  }
+  .feel-path {
+    fill: none;
+    stroke: var(--color-accent);
+    stroke-width: var(--orbit-stroke);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .feel-point {
+    fill: none;
+    stroke: var(--color-accent-fill);
+    stroke-width: var(--feel-dot);
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .progress-list {
+    display: grid;
+    gap: var(--space-4);
+    list-style: none;
+  }
+  .progress-list > li {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .progress-list > li + li {
+    padding-block-start: var(--space-4);
+    border-block-start: var(--hairline) solid var(--color-rule);
+  }
+  .progress-list > li:focus-visible {
+    outline: var(--focus-ring) solid var(--color-focus);
+    outline-offset: var(--space-1);
+  }
+  .progress-when {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    color: var(--color-muted);
+  }
+  h3.progress-when {
+    font-weight: 600;
+    color: var(--color-ink);
+  }
+  .progress-mood {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .progress-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .progress-more {
+    justify-self: start;
+    margin-inline-start: calc(-1 * var(--space-3));
   }
   @keyframes points-rise {
     from {
@@ -3918,6 +4265,146 @@
     margin-inline-start: calc(-1 * var(--space-3));
   }
 
+  /* The way to Messages, at the top of Sessions (DECISIONS 2026-12-30): a flat row, a dot while
+     the coach's words wait unread. */
+  .sessions-messages {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-block-size: var(--tap-min);
+    padding: var(--space-4) var(--space-6);
+    border: var(--hairline) solid var(--color-surface-edge);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    color: var(--color-ink);
+    text-decoration: none;
+  }
+  .sessions-messages:focus-visible {
+    outline: var(--focus-ring) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+  .sessions-messages-text {
+    display: grid;
+    flex: 1 1 auto;
+    gap: var(--space-1);
+  }
+  .sessions-messages-hint {
+    color: var(--color-muted);
+  }
+  .sessions-messages .glyph {
+    flex: none;
+    rotate: -90deg;
+    color: var(--color-muted);
+  }
+  .sessions-messages .glyph:dir(rtl) {
+    rotate: 90deg;
+  }
+
+  /* Messages (client): one thread with the coach, oldest first, the box beneath. */
+  .messages-back {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    gap: var(--space-1);
+    min-block-size: var(--tap-min);
+    margin-block: calc(-1 * var(--space-4)) calc(-1 * var(--space-2));
+    margin-inline-start: calc(-1 * var(--space-2));
+    padding-inline-end: var(--space-2);
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .messages-back .glyph {
+    rotate: 90deg;
+  }
+  .messages-back .glyph:dir(rtl) {
+    rotate: -90deg;
+  }
+  .messages-back:focus-visible {
+    outline: var(--focus-ring) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+  .messages-intro {
+    color: var(--color-muted);
+  }
+  /* The empty thread's title at the body size: three sizes on the screen. */
+  .messages .state-title {
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+  }
+  .messages-thread {
+    display: grid;
+    gap: var(--space-6);
+  }
+  .messages-day {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .messages-date {
+    justify-self: center;
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    font-weight: 400;
+    color: var(--color-muted);
+  }
+  .messages-list {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .message {
+    display: grid;
+    gap: var(--space-1);
+    max-inline-size: 85%;
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-card);
+  }
+  /* The coach's on the page's lifted surface, edged; the client's own on the alternate band. */
+  .message[data-from='coach'] {
+    justify-self: start;
+    border: var(--hairline) solid var(--color-surface-edge);
+    border-end-start-radius: var(--radius-check);
+    background: var(--color-surface);
+  }
+  .message[data-from='client'] {
+    justify-self: end;
+    border: var(--hairline) solid var(--color-surface-edge);
+    border-end-end-radius: var(--radius-check);
+    background: var(--color-bg-alt);
+  }
+  .message-body {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .message-meta {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    color: var(--color-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .message[data-waiting] {
+    border: var(--hairline) dashed var(--color-rule-strong);
+  }
+  .messages-compose {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .messages-input {
+    min-inline-size: 0;
+    inline-size: 100%;
+    padding-block: var(--space-3);
+    resize: vertical;
+  }
+  .messages-send {
+    display: grid;
+    justify-items: end;
+    margin-block-start: var(--space-2);
+  }
+  @media (max-width: 40rem) {
+    .messages-send {
+      justify-items: stretch;
+    }
+  }
+
   /* Week */
   .week .orbit-week {
     justify-self: center;
@@ -4017,10 +4504,93 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+  /* A check-in answer kept while the form isn't offered: its question, then the answer beneath. */
+  .week-kept-answer {
+    display: grid;
+    gap: var(--space-1);
+  }
   .week-reflection fieldset {
     border: 0;
     padding: 0;
     margin: 0;
+  }
+  /* The coach's check-in questions, under the reflection's words (DECISIONS 2026-12-30): each a
+     row of five like the week's feeling, its end words beneath, or a short answer. */
+  .checkin {
+    display: grid;
+    gap: var(--space-4);
+    padding-block-start: var(--space-3);
+    border-block-start: var(--hairline) solid var(--color-rule);
+  }
+  .checkin-title {
+    margin: 0;
+    color: var(--color-muted);
+  }
+  .checkin-question {
+    display: grid;
+    gap: var(--space-2);
+  }
+  /* A legend isn't a grid item: its space below is its own. */
+  .checkin-question > legend {
+    margin-block-end: var(--space-2);
+  }
+  .checkin-prompt {
+    padding: 0;
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  /* Numbers alone don't look tappable: each point keeps a control outline until chosen. Each is a
+     native radio's label (the radio over it, unseen, as a segment's). */
+  .checkin-point {
+    position: relative;
+    align-content: center;
+    cursor: pointer;
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
+  }
+  .checkin-point:has(> .segment-input:focus-visible) {
+    outline: var(--focus-ring) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+  /* The chosen point is filled, so it reads at a glance among five alike. */
+  .checkin-scale .checkin-point:has(> .segment-input:checked) {
+    background: var(--color-accent-fill);
+    color: var(--color-on-accent);
+  }
+  @media (forced-colors: active) {
+    .checkin-scale .checkin-point:has(> .segment-input:checked) {
+      outline: var(--focus-ring) solid Highlight;
+      outline-offset: calc(-1 * var(--focus-ring));
+    }
+  }
+  .checkin-num {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+  /* The end words at either side, and between them the way to take the answer back: kept in its
+     place while hidden, so nothing moves when it shows; a full tap target over the caption line. */
+  .checkin-ends {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-3);
+    color: var(--color-muted);
+    font-size: var(--text-caption);
+    line-height: var(--leading-caption);
+  }
+  .checkin-ends span:last-child {
+    text-align: end;
+  }
+  .checkin-clear {
+    margin-block: calc((var(--leading-caption) - var(--tap-min)) / 2);
+    font-size: var(--text-caption);
+    line-height: var(--leading-caption);
+    font-weight: 400;
+  }
+  .checkin-clear[data-shown='false'] {
+    visibility: hidden;
   }
 
   /* Snackbar */
@@ -4632,7 +5202,8 @@
     inset-inline: 0;
     inset-block-end: 0;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    /* Today · Week · Progress · Sessions · Me (DECISIONS 2026-12-30). */
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     padding-block-end: env(safe-area-inset-bottom);
     background: var(--color-surface);
     border-block-start: var(--hairline) solid var(--color-rule);
@@ -4643,10 +5214,12 @@
     align-content: center;
     gap: var(--space-1);
     min-block-size: max(var(--tab-bar), var(--tap-min));
+    min-inline-size: 0;
     color: var(--color-muted);
     font-size: var(--text-caption);
     line-height: var(--leading-caption);
     text-decoration: none;
+    white-space: nowrap;
   }
   .tab[aria-current='page'] {
     color: var(--color-ink);
@@ -4654,6 +5227,28 @@
   .tab:focus-visible {
     outline: var(--focus-ring) solid var(--color-focus);
     outline-offset: calc(-1 * var(--focus-ring));
+  }
+  /* A message from the coach waits unread (DECISIONS 2026-12-30): a dot by the glyph, only then. */
+  .tab-dot {
+    position: absolute;
+    inset-block-start: var(--space-2);
+    inset-inline-start: calc(50% + var(--space-3));
+    inline-size: var(--space-2);
+    block-size: var(--space-2);
+    border-radius: var(--radius-pill);
+    background: var(--color-accent);
+    /* A ring in the bar's own glass, so it stands clear of the glyph. */
+    box-shadow: 0 0 0 var(--focus-ring) var(--color-glass);
+  }
+  /* Not on the current tab: its light is the same honey in dark, and the screen itself says it. */
+  [aria-current='page'] > .tab-dot {
+    display: none;
+  }
+  @media (forced-colors: active) {
+    .tab-dot {
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
   }
 
   .state {
@@ -4938,6 +5533,11 @@
       gap: 0;
       margin-inline: calc(-1 * var(--space-3));
     }
+    /* A check-in scale's numbers are short: its outlined points stay inside the card, apart. */
+    .week-reflection .moods.checkin-scale {
+      gap: var(--space-1);
+      margin-inline: 0;
+    }
   }
   .skeleton {
     box-shadow: var(--shadow-1);
@@ -5154,6 +5754,14 @@
     --tab-index: 0;
     --tab-dir: 1;
   }
+  /* Under about 340 px, five labels need the bar's whole width (Spanish: "Progreso" beside
+     "Sesiones"), so they stand apart and never read as one phrase. */
+  @media (max-width: 21.25rem) {
+    .tabbar {
+      inset-inline: var(--space-2);
+      padding-inline: 0;
+    }
+  }
   .tabbar:dir(rtl) {
     --tab-dir: -1;
   }
@@ -5166,6 +5774,9 @@
   .tabbar:has(> .tab:nth-child(4)[aria-current='page']) {
     --tab-index: 3;
   }
+  .tabbar:has(> .tab:nth-child(5)[aria-current='page']) {
+    --tab-index: 4;
+  }
   .tabbar::before {
     content: '';
     position: absolute;
@@ -5175,15 +5786,17 @@
         (max(var(--tab-bar), var(--tap-min)) - var(--glyph) - var(--space-1) - var(--leading-caption)) / 2 +
         (var(--glyph) - var(--tab-pill-h)) / 2
     );
-    inset-inline-start: calc(var(--space-1) + 12.5cqi - var(--tab-pill-w) / 2);
-    inline-size: var(--tab-pill-w);
+    /* Five tabs, a fifth of the bar each; the light never wider than its tab (a 320 px phone). */
+    --tab-pill-fit: min(var(--tab-pill-w), 20cqi - var(--space-1));
+    inset-inline-start: calc(var(--space-1) + 10cqi - var(--tab-pill-fit) / 2);
+    inline-size: var(--tab-pill-fit);
     block-size: var(--tab-pill-h);
     border-radius: var(--radius-pill);
     background: color-mix(in oklab, var(--color-accent) var(--tab-pill-mix), var(--color-surface));
     box-shadow:
       inset 0 0 0 var(--hairline) color-mix(in oklab, var(--color-accent) var(--tab-pill-edge), transparent),
       0 0 var(--space-4) 0 color-mix(in oklab, var(--color-warm) var(--tab-pill-glow), transparent);
-    translate: calc(var(--tab-dir) * var(--tab-index) * 25cqi) 0;
+    translate: calc(var(--tab-dir) * var(--tab-index) * 20cqi) 0;
     transition: translate var(--dur-gentle) var(--ease-spring);
     pointer-events: none;
   }

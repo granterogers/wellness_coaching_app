@@ -19,14 +19,19 @@ import { useOnboarding } from './onboarding/data';
 import { prefetchTab, preloadTabs, tabCodeReady, tabDataReady } from './tabs';
 import { webHaptics } from '@/adapters/haptics';
 import { coachingClosed } from '@/shared/coaching';
-import { useCoaching } from './coaching/data';
+import { useCoaching, useUnreadMessages } from './coaching/data';
 
 // Only a client whose coaching has ended needs it, so it stays out of the first load.
 const CoachingEnded = lazy(() => import('./CoachingEnded').then((m) => ({ default: m.CoachingEnded })));
 
-const TABS: { path: string; key: 'today' | 'week' | 'sessions' | 'me'; glyph: UiGlyphName }[] = [
+/**
+ * Today · Week · Progress · Sessions · Me (DECISIONS 2026-12-30): the client's own time zooms out
+ * from the left (a day, its week, the months behind it), then their coach and their account.
+ */
+const TABS: { path: string; key: 'today' | 'week' | 'progress' | 'sessions' | 'me'; glyph: UiGlyphName }[] = [
   { path: '/today', key: 'today', glyph: 'today' },
   { path: '/week', key: 'week', glyph: 'week' },
+  { path: '/progress', key: 'progress', glyph: 'progress' },
   { path: '/sessions', key: 'sessions', glyph: 'sessions' },
   { path: '/me', key: 'me', glyph: 'me' },
 ];
@@ -37,13 +42,14 @@ const TAB_SLIDE = { 'tab-forward': 'tab-forward', 'tab-back': 'tab-back', defaul
 /** How long a client screen waits to learn whether onboarding comes first. */
 const GATE_WAIT_MS = 2000;
 
-/** The client app: one screen at a time above the bottom tabs Today · Week · Sessions · Me (brief §8). */
+/** The client app: one screen at a time above the bottom tabs Today · Week · Progress · Sessions · Me (brief §8). */
 export function ClientShell() {
   const { t } = useTranslation();
   usePreferences();
   const onboarding = useOnboarding();
   const coaching = useCoaching();
   const refreshing = useMe().isFetching;
+  const unread = useUnreadMessages();
   const { pathname } = useLocation();
   const current = TABS.findIndex((tab) => pathname.startsWith(tab.path));
   const navigate = useNavigate();
@@ -172,6 +178,13 @@ export function ClientShell() {
           >
             <UiGlyph name={tab.glyph} />
             <span>{t(`tabs.${tab.key}`)}</span>
+            {/* A message from the coach waits unread (DECISIONS 2026-12-30): a dot, only then. */}
+            {tab.key === 'sessions' && unread > 0 && (
+              <>
+                <span className="tab-dot" aria-hidden="true" />
+                <span className="sr-only">{t('tabs.unread')}</span>
+              </>
+            )}
           </NavLink>
         ))}
       </nav>

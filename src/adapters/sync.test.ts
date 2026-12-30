@@ -192,4 +192,22 @@ describe('sendWrite', () => {
     const limit = calls.find((c) => c[0] === 'abortSignal');
     expect(limit?.[1]).toBeInstanceOf(AbortSignal);
   });
+
+  it('sends a message to the coach once, in the client’s own name, with its write id', async () => {
+    const { client, calls } = fake([
+      { error: null, status: 201 },
+      { error: { code: '23505' }, status: 409 },
+    ]);
+    const m = { kind: 'message' as const, id: 'm1', coachId: 'c9', body: 'Thank you', sentAt: 'T' };
+    expect(await sendWrite(m, 'u1', client)).toEqual({ status: 201, code: null });
+    expect(calls.slice(0, 2)).toEqual([
+      ['from', 'messages'],
+      [
+        'insert',
+        { coach_id: 'c9', client_id: 'u1', sender: 'client', client_generated_id: 'm1', body: 'Thank you' },
+      ],
+    ]);
+    // A replay the server already has.
+    expect(await sendWrite(m, 'u1', client)).toEqual({ status: 409, code: '23505' });
+  });
 });

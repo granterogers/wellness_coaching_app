@@ -115,7 +115,9 @@ interface Undo {
 const aboutOf = (w: QueuedWrite) =>
   w.kind === 'tick' || w.kind === 'untick' || w.kind === 'feedback'
     ? `item:${w.itemId}:${w.day}`
-    : `rest:${w.day}`;
+    : w.kind === 'message'
+      ? `message:${w.id}`
+      : `rest:${w.day}`;
 
 /**
  * How long a held untick may wait while its offer is paused (a sheet open, the offer focused):

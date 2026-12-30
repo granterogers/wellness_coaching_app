@@ -139,6 +139,14 @@ export interface Streak {
   todayCounts: boolean;
 }
 
+/**
+ * The best streak worth its own line: only when it is longer than the streak standing now, so the
+ * same run is never said twice. Null otherwise, or with the streak off.
+ */
+export function bestToShow(streak: Streak | null): number | null {
+  return streak && streak.best > streak.current ? streak.best : null;
+}
+
 type DayKind = 'shown' | 'free' | 'missed';
 
 /**
@@ -278,6 +286,134 @@ function dailyStreak(
     best = Math.max(best, shown);
   }
   return { mode, current: shown, best, todayCounts: kinds.get(today) === 'shown' };
+}
+
+/**
+ * The streak as the client saw it on one day: `streakOf(days, startedOn, day, settings).current`, and
+ * the days its run covers (`since` to `until`), when it is more than nothing.
+ */
+export interface StreakDay {
+  day: LocalDate;
+  current: number;
+  since: LocalDate;
+  until: LocalDate;
+}
+
+/**
+ * The streak as it stood on every day from `startedOn` to `to`, each as `streakOf` gives it with that
+ * day as today, in one pass over the history (so a year of months costs one pass, not one per day).
+ * Null only when the coach turned the streak off.
+ */
+export function streakByDay(
+  days: readonly ProgressDay[],
+  startedOn: LocalDate,
+  to: LocalDate,
+  settings: GameSettings,
+): StreakDay[] | null {
+  if (settings.streak === 'none') return null;
+  if (to < startedOn) return [];
+  const rows = byDay(days);
+  const dayAt: LocalDate[] = [];
+  const kindAt: DayKind[] = [];
+  for (let day = startedOn; day <= to; day = addDays(day, 1)) {
+    dayAt.push(day);
+    kindAt.push(kindOf(rows.get(day)));
+  }
+  if (settings.streak === 'weekly') {
+    const target = clamp(settings.weeklyTarget, WEEKLY_TARGET_RANGE, DEFAULT_SETTINGS.weeklyTarget);
+    return weeklyByDay(dayAt, kindAt, startedOn, target);
+  }
+  const pauses =
+    settings.streak === 'protected'
+      ? clamp(settings.pauseDays, PAUSE_DAYS_RANGE, DEFAULT_SETTINGS.pauseDays)
+      : 0;
+  return dailyByDay(dayAt, kindAt, pauses);
+}
+
+/**
+ * Weekly, as `weeklyStreak` counts it: on each day, the weeks already counted in a row, plus the
+ * week in progress once it counts with the days so far.
+ */
+function weeklyByDay(
+  dayAt: readonly LocalDate[],
+  kindAt: readonly DayKind[],
+  startedOn: LocalDate,
+  target: number,
+): StreakDay[] {
+  const out: StreakDay[] = [];
+  const firstWeek = isoWeekStart(startedOn);
+  // Days of the first week before the first day: the week turns every 7 days from there.
+  const before = daysBetween(firstWeek, startedOn);
+  let run = 0; // weeks counted in a row, before this one
+  let runSince = startedOn;
+  let since = startedOn; // where this week's part of a run starts
+  let beforeWeek = addDays(startedOn, -1); // the day before this week (a run's end if it doesn't count)
+  let shown = 0;
+  let free = 0;
+  let asked = Math.ceil((target * (7 - before)) / 7);
+  for (let n = 0; n < dayAt.length; n++) {
+    const day = dayAt[n] as LocalDate;
+    if (n > 0 && (n + before) % 7 === 0) {
+      // A new week: the one before is done.
+      if (shown > 0 && shown + free >= asked) {
+        if (run === 0) runSince = since;
+        run += 1;
+      } else run = 0;
+      since = day;
+      beforeWeek = dayAt[n - 1] as LocalDate;
+      shown = 0;
+      free = 0;
+      asked = target;
+    }
+    const kind = kindAt[n];
+    if (kind === 'shown') shown += 1;
+    if (kind === 'free') free += 1;
+    const counts = shown > 0 && shown + free >= asked;
+    out.push({
+      day,
+      current: run + (counts ? 1 : 0),
+      since: run > 0 ? runSince : since,
+      until: counts ? day : beforeWeek,
+    });
+  }
+  return out;
+}
+
+/**
+ * Daily and protected, as `dailyStreak` counts it: the same sliding window, read on each day with
+ * that day's own miss waiting (not done yet is never a miss), then taken as a miss for the days after.
+ */
+function dailyByDay(dayAt: readonly LocalDate[], kindAt: readonly DayKind[], pauseDays: number): StreakDay[] {
+  const out: StreakDay[] = [];
+  const missesIn = new Map<string, number>();
+  let from = 0;
+  let shown = 0;
+  for (let to = 0; to < dayAt.length; to++) {
+    const day = dayAt[to] as LocalDate;
+    const kind = kindAt[to];
+    if (kind === 'missed') {
+      // As seen that day: the miss waits, so the run stands as it was.
+      out.push({ day, current: shown, since: dayAt[from] as LocalDate, until: addDays(day, -1) });
+      const month = day.slice(0, 7);
+      let inMonth = (missesIn.get(month) ?? 0) + 1;
+      missesIn.set(month, inMonth);
+      while (inMonth > pauseDays) {
+        const leaving = kindAt[from];
+        if (leaving === 'shown') shown -= 1;
+        if (leaving === 'missed') {
+          const m = (dayAt[from] as LocalDate).slice(0, 7);
+          const left = (missesIn.get(m) as number) - 1;
+          missesIn.set(m, left);
+          if (m === month) inMonth = left;
+        }
+        from += 1;
+      }
+      continue;
+    }
+    if (kind === 'shown') shown += 1;
+    out.push({ day, current: shown, since: dayAt[from] as LocalDate, until: day });
+  }
+  return out;
 }
 
 /** Streak lengths worth a card: a few early ones, then every so often. */

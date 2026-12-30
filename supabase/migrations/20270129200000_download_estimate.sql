@@ -98,16 +98,21 @@ revoke all on function public.download_summary() from public, anon, authenticate
 grant execute on function public.download_summary() to authenticated;
 
 -- The coach's daily summary carries the month's estimate too (as the claim finds it), so the email
--- can say so once it passes about 80% of the plan's 5 GB. Otherwise as before (20270125000000).
+-- can say so once it passes about 80% of the plan's 5 GB. Otherwise exactly as
+-- 20270129100000_messages.sql left it (message alerts, unread figures); only `downloads_month` is new.
 create or replace function app.coach_payload_now(coach uuid, kind text, payload jsonb, on_first_signin boolean,
                                                  on_setup_done boolean) returns jsonb
 language sql stable
 set search_path = ''
 as $$
   with open_links as (
-    select cc.client_id, app.has_health_consent(cc.client_id) as consent
+    select cc.client_id, app.has_health_consent(cc.client_id) as consent,
+           app.unread_from(cc.coach_id, cc.client_id) as unread
       from public.coach_clients cc
      where cc.coach_id = coach_payload_now.coach and cc.status in ('invited', 'active', 'paused')),
+  switch as (
+    select coalesce((select s.on_message from app.coach_email_settings s where s.coach_id = coach_payload_now.coach),
+                    false) as on_message),
   clients as (
     select coalesce(jsonb_agg(case when l.consent
                                    then x.v || jsonb_build_object('unheard_voice_notes',
@@ -115,6 +120,8 @@ as $$
                                    else x.v || jsonb_build_object('health_consent', false, 'sees_logs', false,
                                                                   'days', '[]'::jsonb, 'last_active_at', null,
                                                                   'health_updated', null, 'unheard_voice_notes', 0) end
+                              || jsonb_build_object('unread_messages',
+                                   least(coalesce((x.v ->> 'unread_messages')::integer, 0), l.unread))
                               order by x.n), '[]'::jsonb) as v
       from jsonb_array_elements(coalesce(coach_payload_now.payload -> 'clients', '[]'::jsonb)) with ordinality x(v, n)
       join open_links l on l.client_id::text = x.v ->> 'client_id'
@@ -129,9 +136,11 @@ as $$
     select coalesce(jsonb_agg(x.v order by x.n), '[]'::jsonb) as v
       from jsonb_array_elements(coalesce(coach_payload_now.payload -> 'events', '[]'::jsonb)) with ordinality x(v, n)
       join open_links l on l.client_id::text = x.v ->> 'client_id'
-     where coach_payload_now.kind = 'digest'
+      cross join switch
+     where (coach_payload_now.kind = 'digest' and x.v ->> 'kind' <> 'message')
         or (x.v ->> 'kind' = 'first_signin' and coach_payload_now.on_first_signin)
-        or (x.v ->> 'kind' = 'setup_done' and coach_payload_now.on_setup_done))
+        or (x.v ->> 'kind' = 'setup_done' and coach_payload_now.on_setup_done)
+        or (coach_payload_now.kind = 'alert' and x.v ->> 'kind' = 'message' and switch.on_message and l.unread > 0))
   select case
            when coach_payload_now.kind = 'digest' and jsonb_array_length(clients.v) > 0
              then jsonb_build_object('clients', clients.v, 'events', events.v,
@@ -142,5 +151,5 @@ as $$
     from clients, events
 $$;
 comment on function app.coach_payload_now(uuid, text, jsonb, boolean, boolean) is
-  'coach email updates: a queued email filtered by today''s links, consents and switches, plus the download estimate';
+  'coach email updates: a queued email filtered by today''s links, consents, unread messages and switches, plus the download estimate';
 revoke all on function app.coach_payload_now(uuid, text, jsonb, boolean, boolean) from public, anon, authenticated, service_role;

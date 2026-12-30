@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { localUserId, signOut } from '@/adapters/auth';
@@ -19,7 +19,6 @@ import { QuietBoundary } from '@/ui/QuietBoundary';
 import { useOffline, waitingForConnection } from './useOffline';
 import { calendarFeedLoaded, LoadedCalendarFeed, loadCalendarFeed } from './calendar/load';
 
-const MeProgress = lazy(() => import('./points/screens').then((m) => ({ default: m.MeProgress })));
 // How long Me waits for the calendar section's code before showing without it (it would arrive
 // later and move what's under a tap).
 const FEED_WAIT_MS = 1500;
@@ -88,12 +87,6 @@ export function Me() {
       ) : (
         <Skeleton lines={4} label={t('me.loading')} />
       )}
-      {/* After the settings and the calendar, so nothing above them moves when it loads. */}
-      <QuietBoundary>
-        <Suspense fallback={null}>
-          <MeProgress />
-        </Suspense>
-      </QuietBoundary>
       <Help />
       <SignOut />
       <DeleteAccount />

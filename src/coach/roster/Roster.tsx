@@ -158,7 +158,11 @@ function Row({ entry: e, next }: { entry: RosterEntry; next: ReactNode }) {
       </th>
       <td>
         {showStatus && <span className="roster-status">{t(`coach.roster.status.${status}`)}</span>}
-        {e.flags.length > 0 ? <FlagList flags={e.flags} /> : !showStatus && <Dash />}
+        {e.flags.length > 0 ? (
+          <FlagList flags={e.flags} unread={e.summary.unreadMessages} />
+        ) : (
+          !showStatus && <Dash />
+        )}
       </td>
       <td>
         <Programme entry={e} />
@@ -264,13 +268,15 @@ export function NextSession({ at, now }: { at: string; now: Date }) {
   );
 }
 
-export function FlagList({ flags }: { flags: readonly FlagKind[] }) {
+export function FlagList({ flags, unread }: { flags: readonly FlagKind[]; unread?: number | undefined }) {
   const { t } = useTranslation();
   return (
     <ul className="roster-flags">
       {flags.map((f) => (
         <li key={f} className="roster-flag">
-          {t(`coach.roster.flag.${f}`)}
+          {f === 'message'
+            ? t('coach.roster.flag.message', { count: Math.max(1, unread ?? 1) })
+            : t(`coach.roster.flag.${f}`)}
         </li>
       ))}
     </ul>

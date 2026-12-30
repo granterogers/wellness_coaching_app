@@ -195,6 +195,7 @@
       "restAllowance": "You’ve used this week’s rest days. This one wasn’t saved.",
       "loggingClosed": "You can’t add anything new right now, so this wasn’t saved.",
       "programmeChanged": "This practice isn’t in your programme any more, so it wasn’t saved.",
+      "questionChanged": "The rest is saved. Your coach changed a question meanwhile, so that answer wasn’t kept.",
       "other": "Something changed, so this wasn’t saved."
     }
   },
@@ -226,8 +227,10 @@
     "label": "Main",
     "today": "Today",
     "week": "Week",
+    "progress": "Progress",
     "sessions": "Sessions",
-    "me": "Me"
+    "me": "Me",
+    "unread": "New messages"
   },
   "week": {
     "title": "Your week",
@@ -257,7 +260,17 @@
     "reflectLabel": "Your reflection",
     "reflectSave": "Save reflection",
     "reflectUpdate": "Update reflection",
-    "reflectSaved": "Saved"
+    "reflectSaved": "Saved",
+    "checkin": {
+      "title": "Your coach’s questions",
+      "point": "{{n}} of 5",
+      "pointEnd": "{{n}} of 5: {{word}}",
+      "low": "1\u00a0·\u00a0{{word}}",
+      "high": "5\u00a0·\u00a0{{word}}",
+      "clear": "Clear",
+      "scaleAnswer": "{{n}} of 5",
+      "scaleAnswerWord": "{{n}} of 5 ({{word}})"
+    }
   },
   "sessions": {
     "title": "Sessions",
@@ -289,7 +302,11 @@
     "book": "Book a session",
     "bookAnother": "Book another session",
     "opensNewTab": "(opens in a new tab)",
-    "changeHint": "To move or cancel this session, use the link in your Calendly email."
+    "changeHint": "To move or cancel this session, use the link in your Calendly email.",
+    "messages": "Messages",
+    "messagesHint": "Write to your coach",
+    "messagesUnread_one": "{{count}} new message",
+    "messagesUnread_other": "{{count}} new messages"
   },
   "me": {
     "title": "Me",
@@ -490,11 +507,11 @@
       "levelBody1": "Your practice is taking shape.",
       "levelBody2": "This is becoming yours.",
       "levelBody3": "Quietly, steadily, it adds up.",
-      "weeks_one": "{{count}} week in a row",
-      "weeks_other": "{{count}} weeks in a row",
+      "weeks_one": "{{count}} week reached",
+      "weeks_other": "{{count}} weeks reached",
       "weeksBody": "Steady weeks add up.",
-      "days_one": "{{count}} day in a row",
-      "days_other": "{{count}} days in a row",
+      "days_one": "{{count}} day reached",
+      "days_other": "{{count}} days reached",
       "daysBody": "One day at a time.",
       "close": "Thanks"
     },
@@ -505,12 +522,6 @@
       "days_other": "{{count}} days in a row",
       "freshWeek": "Every week is a fresh start",
       "freshDay": "Every day is a fresh start"
-    },
-    "me": {
-      "title": "Your progress",
-      "level": "Level",
-      "points": "Points",
-      "streak": "Best streak"
     }
   },
   "supplements": {

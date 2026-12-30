@@ -8,6 +8,7 @@
 import { COLOURS, escapeHtml, firstName } from './invite_email.ts';
 import type { OutgoingEmail } from './invite.ts';
 import { MIN_SECRET_LENGTH, secretMatches } from './purge_voice_notes.ts';
+import { type MessageDeps, sendMessagePushes } from './message_pushes.ts';
 import { appUrlFrom, type Device, pool, type Sent, timeout } from './send_reminders.ts';
 import { buildPushPayload } from './webpush.ts';
 
@@ -347,10 +348,18 @@ const reply = (status: number, body: unknown) =>
     headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
   });
 
-/** The request handler: the shared secret, then one run. Answers and logs counts only. */
+/**
+ * The request handler: the shared secret, then one run (and, given `messages`, the message pushes
+ * after it: DECISIONS 2026-12-30). Answers and logs counts only.
+ */
 export async function handleSessionReminders(
   req: Request,
-  { secret, appUrl, deps }: { secret: string; appUrl: string; deps: SessionDeps | null },
+  {
+    secret,
+    appUrl,
+    deps,
+    messages,
+  }: { secret: string; appUrl: string; deps: SessionDeps | null; messages?: MessageDeps },
 ): Promise<Response> {
   if (secret.length < MIN_SECRET_LENGTH || deps === null) return reply(503, { error: 'not_configured' });
   if (req.method !== 'POST') return reply(405, { error: 'method_not_allowed' });
@@ -363,9 +372,17 @@ export async function handleSessionReminders(
           `emails sent ${r.emailed}, failed ${r.emailFailed}; expired ${r.expired}`,
       );
     }
-    return reply(200, r);
+    if (!messages) return reply(200, r);
+    const m = await sendMessagePushes(messages, appUrl);
+    if (m.claimed > 0) {
+      console.log(
+        `session-reminders: ${m.claimed} message pushes; devices sent ${m.sent}, gone ${m.gone}, ` +
+          `failed ${m.failed}; expired ${m.expired}`,
+      );
+    }
+    return reply(200, { ...r, messages: m });
   } catch (e) {
-    const own = e instanceof Error && /^(claim|forget|note) \d{3}$/.test(e.message);
+    const own = e instanceof Error && /^(claim|claim messages|forget|note) \d{3}$/.test(e.message);
     console.error(`session-reminders: ${own ? e.message : e instanceof Error ? e.name : 'error'}`);
     return reply(500, { error: 'try_again' });
   }

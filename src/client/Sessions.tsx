@@ -11,9 +11,12 @@ import {
 } from '@/shared/sessions';
 import { localDateIn } from '@/shared/time';
 import { sameZone } from '@/shared/zones';
+import { Link } from 'react-router';
 import { Button } from '@/ui/Button';
+import { UiGlyph } from '@/ui/Glyph';
 import { EmptyState, ErrorState, Skeleton } from '@/ui/States';
 import { useSessions, type SessionsData } from './sessions/data';
+import { useUnreadMessages } from './coaching/data';
 import { useNow } from './useNow';
 import { useOffline, waitingForConnection } from './useOffline';
 
@@ -30,6 +33,7 @@ export function Sessions() {
   return (
     <main className="client-page">
       <h1 className="font-display text-title">{t('sessions.title')}</h1>
+      <MessagesLink />
       {query.isError ? (
         <ErrorState
           title={t('ui.errorTitle')}
@@ -111,6 +115,7 @@ function SessionsLoaded({ data }: { data: SessionsData }) {
   return (
     <main className="client-page sessions">
       <h1 className="font-display text-title">{t('sessions.title')}</h1>
+      <MessagesLink />
       {!next && zoneHint}
       {next ? (
         <NextSession
@@ -141,6 +146,23 @@ function SessionsLoaded({ data }: { data: SessionsData }) {
       {data.bookUrl && next && <BookSession url={data.bookUrl} first={false} />}
       {past.length > 0 && <PastList sessions={past} data={data} now={now} />}
     </main>
+  );
+}
+
+/** The way to the client's messages with their coach (DECISIONS 2026-12-30), with what waits unread. */
+function MessagesLink() {
+  const { t } = useTranslation();
+  const unread = useUnreadMessages();
+  return (
+    <Link to="/sessions/messages" className="sessions-messages">
+      <span className="sessions-messages-text">
+        <span className="sessions-heading">{t('sessions.messages')}</span>
+        <span className="sessions-messages-hint">
+          {unread > 0 ? t('sessions.messagesUnread', { count: unread }) : t('sessions.messagesHint')}
+        </span>
+      </span>
+      <UiGlyph name="chevron" />
+    </Link>
   );
 }
 

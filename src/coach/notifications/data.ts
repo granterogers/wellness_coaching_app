@@ -25,6 +25,8 @@ export interface EmailSettings {
   digestTime: string;
   onFirstSignin: boolean;
   onSetupDone: boolean;
+  /** An alert when a client sends a message (DECISIONS 2026-12-30); missing reads as off. */
+  onMessage?: boolean;
   /** The coach's time zone (their profile's). */
   timezone: string;
 }
@@ -38,6 +40,8 @@ interface Row {
   digest_time: string;
   on_first_signin: boolean;
   on_setup_done: boolean;
+  /** Missing from a server older than messages: off. */
+  on_message?: boolean;
   timezone: string;
 }
 
@@ -58,6 +62,7 @@ export function fromRow(row: Row): EmailSettings {
     digestTime: row.digest_time.slice(0, 5),
     onFirstSignin: row.on_first_signin,
     onSetupDone: row.on_setup_done,
+    ...(row.on_message === undefined ? {} : { onMessage: row.on_message }),
     timezone: row.timezone,
   };
 }
@@ -105,6 +110,19 @@ export async function saveSwitches(s: Switches): Promise<Saved> {
       on_first_signin: s.onFirstSignin,
       on_setup_done: s.onSetupDone,
     });
+    if (error) return failure(error, error.code);
+    await refreshSettings();
+    return 'saved';
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+/** The alert for a client's message, on or off (its own RPC, so the summary's settings are unchanged). */
+export async function saveMessageAlerts(on: boolean): Promise<Saved> {
+  try {
+    const sb = await supabase();
+    const { error } = await sb.rpc('set_coach_message_alerts', { on_message: on });
     if (error) return failure(error, error.code);
     await refreshSettings();
     return 'saved';

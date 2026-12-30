@@ -4,7 +4,7 @@
 -- never which file or who. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(41);
+select plan(42);
 
 insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-0000000067c0', 'c@downloads.example.test'),
@@ -158,6 +158,14 @@ select is(
                           'client_id', '00000000-0000-4000-8000-0000000067a1', 'full_name', 'Ada Seven')),
                           'events', '[]'::jsonb), true, true) -> 'downloads_month',
   to_jsonb((select app.downloads_this_month())), 'the summary carries the month''s estimate');
+-- The same summary still carries what 20270129100000_messages.sql added (unread figures per client):
+-- this migration redefines the function after it, so a lost redefinition shows here.
+select is(
+  app.coach_payload_now('00000000-0000-4000-8000-0000000067c0', 'digest',
+                        jsonb_build_object('clients', jsonb_build_array(jsonb_build_object(
+                          'client_id', '00000000-0000-4000-8000-0000000067a1', 'full_name', 'Ada Seven')),
+                          'events', '[]'::jsonb), true, true) -> 'clients' -> 0 -> 'unread_messages',
+  '0'::jsonb, 'and each client''s unread messages, as the messages migration left it');
 select is(app.downloads_this_month() % 1048576, 0::bigint, 'in whole MiB');
 select ok(
   not (app.coach_payload_now('00000000-0000-4000-8000-0000000067c0', 'alert',

@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react';
 import { Navigate, type RouteObject } from 'react-router';
 import { Today } from '@/client/Today';
 import { ClientShell } from '@/client/ClientShell';
-import { MeScreen, SessionsScreen, WeekScreen } from '@/client/tabs';
+import { MeScreen, ProgressScreen, SessionsScreen, WeekScreen } from '@/client/tabs';
 import { NotFound } from '@/app/NotFound';
 import { Loading } from '@/app/Loading';
 import { RouteError } from '@/app/RouteError';
@@ -13,6 +13,8 @@ const CoachApp = lazy(() => import('@/coach/CoachApp'));
 const Styleguide = lazy(() => import('@/app/Styleguide'));
 // Onboarding shows once per client, so it loads only when needed.
 const Welcome = lazy(() => import('@/client/Welcome'));
+// Messages with the coach open from Sessions (DECISIONS 2026-12-30), so they load when opened.
+const Messages = lazy(() => import('@/client/messages/Messages'));
 // Today is the first screen, so it ships with the app; the other tabs and sign-in load when opened
 // (and are saved on the device by the service worker, so they open offline too).
 const Join = {
@@ -49,7 +51,9 @@ export const routes: RouteObject[] = [
         children: [
           { path: '/today', element: <Today /> },
           { path: '/week', element: <WeekScreen /> },
+          { path: '/progress', element: <ProgressScreen /> },
           { path: '/sessions', element: <SessionsScreen /> },
+          { path: '/sessions/messages', element: <Messages /> },
           { path: '/me', element: <MeScreen /> },
         ],
       },

@@ -166,6 +166,8 @@
   --heat-key-inset-most: 2px;
   --mood-chart-h: 96px;
   --mood-point: 5px; /* the client detail feeling line */
+  --checkin-trend-w: 220px; /* a check-in scale's quiet line on the client page */
+  --checkin-trend-h: 44px;
   --practice-min: 80px;
   --point: 14px;
   /* The practice card's tick (DECISIONS 2026-12-26): a round target, checked when done. */
@@ -217,11 +219,15 @@
   --week-dash: 10px;
   --week-dash-h: 2px;
   --orbit-mini: 40px;
+  --feel-chart: 104px; /* the feeling line's height on Progress, at any width */
+  --feel-dot: 8px; /* a week's point on it */
+  --orbit-weekring: 56px; /* one week on Progress (4 across a 320 px phone, 6 from 480 px) */
   /* Orbit stroke in viewBox units (100 wide) so it renders at --orbit-stroke (1.25) at each size
      above: 1.25 × 100 / size. Change a size and its stroke here together (brand-consistency test). */
   --orbit-sw-day: calc(1.25 * 100 / 184);
   --orbit-sw-week: calc(1.25 * 100 / 288);
   --orbit-sw-mini: calc(1.25 * 100 / 40);
+  --orbit-sw-weekring: calc(1.25 * 100 / 56);
 
   /* Motion */
   --dur-instant: 90ms;

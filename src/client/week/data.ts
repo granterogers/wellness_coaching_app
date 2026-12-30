@@ -3,8 +3,9 @@ import { localUserId } from '@/adapters/auth';
 import { onSent } from '@/adapters/queue';
 import { supabase } from '@/adapters/supabase';
 import { clientKey, queryClient } from '@/app/queryClient';
-import { addDays, localDateIn, type LocalDate } from '@/shared/time';
+import { addDays, asLocalDate, localDateIn, type LocalDate } from '@/shared/time';
 import { applySupplementSent, type SupplementDay } from '@/shared/supplements';
+import { applyAnswersSent, type CheckinAnswer, type CheckinQuestion } from '@/shared/checkin';
 import { applyWeekSent, gapToCheck, weekDays, type Reflection, type WeekItem } from '@/shared/week';
 
 export interface Consistency {
@@ -29,6 +30,27 @@ export interface WeekData {
    * from a week saved on this device before supplements existed.
    */
   supplements?: SupplementDay[];
+  /**
+   * The coach's check-in questions, asked in the reflection, and this week's answers (DECISIONS
+   * 2026-12-30). Missing from a week saved before they existed.
+   */
+  questions?: CheckinQuestion[];
+  answers?: CheckinAnswer[];
+}
+
+interface QuestionRow {
+  id: number;
+  kind: CheckinQuestion['kind'];
+  prompt: string;
+  low_label: string | null;
+  high_label: string | null;
+}
+interface AnswerRow extends Omit<QuestionRow, 'id'> {
+  id: number;
+  question_id: number | null;
+  week_start: string;
+  scale: number | null;
+  answer: string | null;
 }
 
 class LoadFailed extends Error {
@@ -57,39 +79,55 @@ async function loadWeek(userId: string): Promise<WeekData> {
   const days = weekDays(today);
   const weekStart = days[0] as LocalDate;
   const monthStart = `${today.slice(0, 8)}01` as LocalDate;
-  const [items, lastSeven, month, reflection, last, rests, supplements] = await Promise.all([
-    sb.rpc('week_items', { client: userId, from_date: weekStart, to_date: days[6] }),
-    sb
-      .rpc('consistency', { client: userId, from_date: addDays(today, -6), to_date: today })
-      .maybeSingle<Consistency>(),
-    sb
-      .rpc('consistency', { client: userId, from_date: monthStart, to_date: today })
-      .maybeSingle<Consistency>(),
-    sb
-      .from('reflections')
-      .select('mood, text')
-      .eq('client_id', userId)
-      .eq('week_start', weekStart)
-      .maybeSingle<Reflection>(),
-    // The last day practised: a supplement taken is not practice.
-    sb
-      .from('completions')
-      .select('scheduled_for, programme_items!inner(practices!inner(type))')
-      .eq('client_id', userId)
-      .neq('programme_items.practices.type', 'supplement')
-      .lt('scheduled_for', today)
-      .order('scheduled_for', { ascending: false })
-      .limit(1)
-      .maybeSingle<{ scheduled_for: LocalDate }>(),
-    sb
-      .from('rest_days')
-      .select('local_date')
-      .eq('client_id', userId)
-      .gte('local_date', weekStart)
-      .lte('local_date', days[6] as LocalDate)
-      .overrideTypes<{ local_date: LocalDate }[], { merge: false }>(),
-    sb.rpc('supplement_days', { client: userId, from_date: weekStart, to_date: days[6] }),
-  ]);
+  const [items, lastSeven, month, reflection, last, rests, supplements, questions, answers] =
+    await Promise.all([
+      sb.rpc('week_items', { client: userId, from_date: weekStart, to_date: days[6] }),
+      sb
+        .rpc('consistency', { client: userId, from_date: addDays(today, -6), to_date: today })
+        .maybeSingle<Consistency>(),
+      sb
+        .rpc('consistency', { client: userId, from_date: monthStart, to_date: today })
+        .maybeSingle<Consistency>(),
+      sb
+        .from('reflections')
+        .select('mood, text')
+        .eq('client_id', userId)
+        .eq('week_start', weekStart)
+        .maybeSingle<Reflection>(),
+      // The last day practised: a supplement taken is not practice.
+      sb
+        .from('completions')
+        .select('scheduled_for, programme_items!inner(practices!inner(type))')
+        .eq('client_id', userId)
+        .neq('programme_items.practices.type', 'supplement')
+        .lt('scheduled_for', today)
+        .order('scheduled_for', { ascending: false })
+        .limit(1)
+        .maybeSingle<{ scheduled_for: LocalDate }>(),
+      sb
+        .from('rest_days')
+        .select('local_date')
+        .eq('client_id', userId)
+        .gte('local_date', weekStart)
+        .lte('local_date', days[6] as LocalDate)
+        .overrideTypes<{ local_date: LocalDate }[], { merge: false }>(),
+      sb.rpc('supplement_days', { client: userId, from_date: weekStart, to_date: days[6] }),
+      // RLS gives the questions of a coach whose coaching is open, in the order they were asked.
+      sb
+        .from('checkin_questions')
+        .select('id, kind, prompt, low_label, high_label')
+        .order('id')
+        // Quiet extras (below): asked once, so a failure never holds the week back.
+        .retry(false)
+        .overrideTypes<QuestionRow[], { merge: false }>(),
+      sb
+        .from('checkin_answers')
+        .select('id, question_id, week_start, kind, prompt, low_label, high_label, scale, answer')
+        .eq('client_id', userId)
+        .eq('week_start', weekStart)
+        .retry(false)
+        .overrideTypes<AnswerRow[], { merge: false }>(),
+    ]);
   if (items.error) throw new LoadFailed('practices');
   if (lastSeven.error || month.error) throw new LoadFailed('consistency');
   if (reflection.error) throw new LoadFailed('reflection');
@@ -106,6 +144,8 @@ async function loadWeek(userId: string): Promise<WeekData> {
     if (missed.error) throw new LoadFailed('consistency');
     missedDays = missed.data?.scheduled_days ?? 0;
   }
+  // Quiet extras too: if they can't be read, the reflection opens with what this device saved.
+  const saved = queryClient.getQueryData<WeekData>(['client', userId, 'week']);
   return {
     timeZone,
     today,
@@ -120,6 +160,30 @@ async function loadWeek(userId: string): Promise<WeekData> {
     supplements: supplements.error
       ? (queryClient.getQueryData<WeekData>(['client', userId, 'week'])?.supplements ?? [])
       : ((supplements.data ?? []) as SupplementDay[]),
+    questions: questions.error
+      ? (saved?.questions ?? [])
+      : questions.data.map((q) => ({
+          id: q.id,
+          kind: q.kind,
+          prompt: q.prompt,
+          lowLabel: q.low_label,
+          highLabel: q.high_label,
+        })),
+    answers: answers.error
+      ? saved?.weekStart === weekStart
+        ? (saved.answers ?? [])
+        : []
+      : answers.data.map((a) => ({
+          id: a.id,
+          questionId: a.question_id,
+          weekStart: asLocalDate(a.week_start),
+          kind: a.kind,
+          prompt: a.prompt,
+          lowLabel: a.low_label,
+          highLabel: a.high_label,
+          scale: a.scale,
+          answer: a.answer,
+        })),
   };
 }
 
@@ -133,6 +197,7 @@ onSent(async (write, userId) => {
       data && {
         ...applyWeekSent(data, write),
         supplements: applySupplementSent(data.supplements ?? [], write),
+        answers: applyAnswersSent(data.answers ?? [], data.questions ?? [], write, data.weekStart),
       },
   );
 });
