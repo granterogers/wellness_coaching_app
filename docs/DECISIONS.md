@@ -2965,6 +2965,48 @@ The pull-request Chromium job (@core on two projects) took 13-14 of its 15 minut
 and one run was cut off. It now runs in two halves, as releases already run in thirds. The time limit
 is unchanged. Free: public repositories' Actions minutes cost nothing.
 
+## 2026-12-30: Weekly check-in questions
+
+The coach asked to choose, per client, a few questions asked every week (sleep, stress, energy, or
+anything), answered in the weekly reflection, so they have better information before sessions.
+
+- **Up to three a client, each a 1–5 scale or a short answer.** A scale has a word for each end
+  (at most 30 characters each, "Poorly" / "Very well"); a short answer at most 500 characters; a
+  question at most 140. Three keeps the reflection short enough to stay a habit (the reflection's
+  own words and feeling come first, the questions under them), and two kinds cover what the coach
+  listed: a number to follow over weeks, or a few words. The database holds the limit (a trigger,
+  under a lock per coach and client, so two saves at once can't make four).
+- **Written in the client's language.** The coach writes each question as the client will read
+  it; the editor says which language the client uses the app in (their profile's `locale`) and its
+  five suggestions (sleep, stress, energy, a win, what got in the way) fill in, in that language.
+  Nothing is translated: a question has one wording.
+- **Questions are the coach's, answers are health data.** `checkin_questions` (coach, client, kind,
+  words) is like `coach_notes`: the coach at AAL2 writes them while coaching is open (invited,
+  active or paused) and reads them while they have the person, an ended link's read-only; they go
+  with the link when an invite is deleted (`app.checkin_questions_follow_link`) and with the client's
+  account. The client reads their questions only while that coaching is open. `checkin_answers`
+  is a reflection's: one per question and week (a Monday, this week or last), written by the client
+  only while coaching is open and with health-data consent (`app.i_can_log()`), read by the coach
+  as reflections are (consent, an ended link's window by `updated_at`), in export and deletion, and
+  gone with the account and retention. A change pulses the coach's roster channel.
+- **An answer keeps the words it answered.** The database copies the question's kind and words
+  into the answer on insert (the client can't send their own); rewording a question later, or
+  removing it, never changes an answer already given. A removed question's answers stay with the
+  client (`question_id` set null by the foreign key, which only the key's own action may do) and
+  show on the coach's page under the words they answered, "no longer asked".
+- **On the client's side, the reflection is as it was without questions.** With questions, they sit
+  under the reflection's words as rows of five like the week's feeling (end words beneath) or a text
+  box, and one Save keeps it all: the queued reflection write carries the answers (`answers`, only
+  those given or taken back), the same write queued offline and replayed. An answer alone can be
+  saved (a reflection with no feeling and no words is then no row at all). The daily reminder's
+  "your reflection is open" counts the week done when it has answers.
+- **On the coach's side:** a "Check-in questions" part on the client's page
+  (`/coach/clients/<id>/checkin`): the questions with Change and Remove, Add (up to three), and
+  each question's answers over the page's twelve weeks, a scale as a quiet line with the latest and
+  the average in words, short answers as a list, latest first. The pre-session brief (and its print)
+  carries the latest week answered in the last four, each scale beside the answer before it.
+- No new service, no cost.
+
 ## 2026-12-30 · Why points.spec's "leaving Today" failed on CI WebKit, and the other WebKit flakes
 
 `e2e/points.spec.ts` "leaving Today before a card shows keeps it for next time" failed on CI's WebKit

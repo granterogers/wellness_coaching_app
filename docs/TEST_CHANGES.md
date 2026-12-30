@@ -794,3 +794,15 @@ A practice can carry a demo video (`practices.video_path`, the private `practice
   on, one tab change in a browser of its own so Mesa compiles its view-transition shaders before any
   test taps a tab (DECISIONS 2026-12-30). It asserts only that the tap happened. No test's timeout,
   retry or assertion changes.
+
+### 2026-12-30 · Weekly check-in questions (PR claude/checkin-questions)
+
+- `supabase/tests/020_today.sql`: the pinned list of the export's sections gains `checkin_answers`
+  and `checkin_questions` (one changed line).
+- `supabase/tests/030_rls_fuzz.sql`: the oracle learns the two new tables. Three of its lines change
+  rather than grow: the coach's rule for their own rows (`coach_notes`, `sessions`, `session_notes`)
+  names `checkin_questions` too, with its comment; the client's health-data write list names
+  `checkin_answers`; the coach's open-link write list names `checkin_questions`; the forged-insert
+  fixture's `free_day` subquery gains a sibling column (`question`), so its closing line moves; the
+  comment "feedback, reflections, rest days, screenings" names check-in answers. Nothing an existing
+  rule allowed or refused changes.

@@ -246,7 +246,18 @@ interface Options {
   restStatus?: number;
   /** How many reads of the client's rest days fail before one answers. */
   restLoadsDown?: number;
+  /** Weekly check-in questions (DECISIONS 2026-12-30): the questions, answers and client's language. */
+  checkin?: { questions?: CheckinRow[]; answers?: Record<string, unknown>[]; locale?: 'en' | 'es' };
 }
+
+type CheckinRow = {
+  id: number;
+  client_id: string;
+  kind: 'scale' | 'text';
+  prompt: string;
+  low_label: string | null;
+  high_label: string | null;
+};
 
 /**
  * Sessions around the fixed now (Wednesday 16 December, 12:00 UTC), for Ana unless named: one to
@@ -786,6 +797,60 @@ async function openDetail(page: Page, path = '/coach', options: Options = {}) {
       await json(200, [])(route);
     }),
   );
+  // Weekly check-in questions: the coach's for the client asked, written through RLS (here: up to 3).
+  const checkin = {
+    questions: (options.checkin?.questions ?? []).map((q) => ({ ...q })),
+    answers: options.checkin?.answers ?? [],
+    writes: [] as { method: string; query: string; body: unknown }[],
+  };
+  await page.route(
+    `${BACKEND}/rest/v1/checkin_questions*`,
+    record(async (route) => {
+      const req = route.request();
+      const url = new URL(req.url());
+      const client = url.searchParams.get('client_id')?.replace('eq.', '');
+      const id = Number(url.searchParams.get('id')?.replace('eq.', ''));
+      if (req.method() === 'GET') {
+        await json(
+          200,
+          checkin.questions.filter((q) => q.client_id === client),
+        )(route);
+        return;
+      }
+      const body: unknown = req.method() === 'DELETE' ? null : req.postDataJSON();
+      checkin.writes.push({ method: req.method(), query: decodeURIComponent(url.search), body });
+      if (req.method() === 'POST') {
+        const row = body as Omit<CheckinRow, 'id'>;
+        if (checkin.questions.filter((q) => q.client_id === row.client_id).length >= 3) {
+          await json(400, { code: '23514', message: 'three questions at most' })(route);
+          return;
+        }
+        checkin.questions.push({ ...row, id: 500 + checkin.writes.length });
+        await route.fulfill({ status: 201 });
+        return;
+      }
+      const found = checkin.questions.some((q) => q.id === id);
+      if (req.method() === 'PATCH')
+        checkin.questions = checkin.questions.map((q) => (q.id === id ? { ...q, ...(body as object) } : q));
+      else checkin.questions = checkin.questions.filter((q) => q.id !== id);
+      await route.fulfill({ status: 204, headers: { 'content-range': `*/${found ? '1' : '0'}` } });
+    }),
+  );
+  await page.route(
+    `${BACKEND}/rest/v1/checkin_answers*`,
+    record(async (route) => {
+      const client = new URL(route.request().url()).searchParams.get('client_id')?.replace('eq.', '');
+      await json(
+        200,
+        checkin.answers.filter((a) => a.client_id === client),
+      )(route);
+    }),
+  );
+  await page.route(`${BACKEND}/rest/v1/profiles*`, async (route) => {
+    if (new URL(route.request().url()).searchParams.get('select') === 'locale')
+      await json(200, { locale: options.checkin?.locale ?? 'en' })(route);
+    else await route.fallback();
+  });
   const realtime = fakeRealtime();
   await page.routeWebSocket(/\/realtime\/v1\/websocket/, realtime.handler);
   await openSignedIn(page, coachSession('aal2', FACTORS), path);
@@ -803,6 +868,7 @@ async function openDetail(page: Page, path = '/coach', options: Options = {}) {
     notes,
     health,
     sessions,
+    checkin,
   };
 }
 
@@ -2766,5 +2832,179 @@ test.describe('client detail: each part has its own address', () => {
     await page.goto(`/coach/clients/${ANA}/nowhere`);
     await expect(page.getByRole('heading', { level: 1, name: 'This page has wandered off.' })).toBeVisible();
     expect(asked.slice(before).filter((url) => url.includes(ANA))).toEqual([]);
+  });
+});
+
+test.describe('client detail: weekly check-in questions', () => {
+  // DECISIONS 2026-12-30: up to three questions the coach asks a client in their weekly reflection,
+  // written in the client's language; answers week by week, and in the pre-session brief.
+  const week = (n: number) => date(-2 - 7 * n); // Mondays: TODAY is a Wednesday
+  const SLEEP: CheckinRow = {
+    id: 1,
+    client_id: ANA,
+    kind: 'scale',
+    prompt: 'How well did you sleep this week?',
+    low_label: 'Poorly',
+    high_label: 'Very well',
+  };
+  const WAY: CheckinRow = {
+    id: 2,
+    client_id: ANA,
+    kind: 'text',
+    prompt: 'What got in the way?',
+    low_label: null,
+    high_label: null,
+  };
+  const answer = (q: CheckinRow | null, n: number, over: Record<string, unknown>) => ({
+    id: 100 + n * 10 + (q?.id ?? 9),
+    client_id: ANA,
+    question_id: q?.id ?? null,
+    week_start: week(n),
+    kind: q?.kind ?? 'scale',
+    prompt: q?.prompt ?? 'Energy?',
+    low_label: q?.low_label ?? 'Low',
+    high_label: q?.high_label ?? 'High',
+    scale: null,
+    answer: null,
+    ...over,
+  });
+  const ANSWERS = [
+    answer(SLEEP, 3, { scale: 2, prompt: 'How did you sleep?' }),
+    answer(SLEEP, 2, { scale: 3 }),
+    answer(SLEEP, 1, { scale: 5 }),
+    answer(WAY, 1, { answer: 'Late nights at work.' }),
+    answer(WAY, 2, { answer: 'A cold.' }),
+    answer(null, 4, { scale: 1 }),
+  ];
+
+  test('answers week by week: a scale as a quiet line, short answers as a list @core', async ({ page }) => {
+    await openDetail(page, `/coach/clients/${ANA}/checkin`, {
+      checkin: { questions: [SLEEP, WAY], answers: ANSWERS },
+    });
+    // Its own address (docs/COACH_ADDRESSES.md): the page opens at the part, its heading focused.
+    const section = page.getByRole('region', { name: 'Check-in questions' });
+    await expect(section.getByRole('heading', { level: 2 })).toBeFocused();
+    await expect(section.getByRole('heading', { level: 2 })).toBeInViewport();
+    await expect(
+      section.getByText(
+        'Asked in their weekly reflection, from Friday. They use the app in English, so write your questions in English.',
+      ),
+    ).toBeVisible();
+    const items = section.getByRole('listitem').filter({ has: page.locator('.checkin-q') });
+    await expect(items).toHaveCount(3);
+    const sleep = items.nth(0);
+    await expect(sleep).toContainText('How well did you sleep this week? 1 Poorly to 5 Very well');
+    await expect(sleep.getByText('Latest: 5 of 5 (Very well). Average 3.3 over 3 weeks.')).toBeVisible();
+    await expect(
+      sleep.getByRole('img', { name: /^Answers by week: week of .+, 2, week of .+, 3, week of .+, 5$/ }),
+    ).toBeVisible();
+    const way = items.nth(1);
+    // Latest first, each under its week.
+    await expect(way.locator('.client-note-body')).toHaveText(['Late nights at work.', 'A cold.']);
+    // A removed question keeps its answers, titled by the words they answered.
+    await expect(items.nth(2)).toContainText('Energy?');
+    await expect(items.nth(2)).toContainText('no longer asked');
+    await expect(items.nth(2).getByRole('button')).toHaveCount(0);
+    await noSeriousAxeViolations(page);
+  });
+
+  test('adding a question from a suggestion, in the client’s language; changing and removing one', async ({
+    page,
+  }) => {
+    const { checkin } = await openDetail(page, `/coach/clients/${ANA}`, {
+      checkin: { questions: [WAY], locale: 'es' },
+    });
+    const section = page.getByRole('region', { name: 'Check-in questions' });
+    await expect(
+      section.getByText(/They use the app in Spanish, so write your questions in Spanish\./),
+    ).toBeVisible();
+    await section.getByRole('button', { name: 'Add a question' }).click();
+    const form = section.getByRole('form', { name: 'New question' });
+    await expect(form.getByLabel('Question, in Spanish')).toBeFocused();
+    await form.getByRole('button', { name: 'Sleep' }).click();
+    await expect(form.getByLabel('Question, in Spanish')).toHaveValue('¿Qué tal has dormido esta semana?');
+    await expect(form.getByLabel('Word for 1')).toHaveValue('Mal');
+    await expect(form.getByLabel('Word for 5')).toHaveValue('Muy bien');
+    await noSeriousAxeViolations(page);
+    // A scale needs both end words.
+    await form.getByLabel('Word for 5').fill(' ');
+    await expect(form.getByRole('button', { name: 'Save question' })).toBeDisabled();
+    await form.getByLabel('Word for 5').fill('Genial');
+    await form.getByRole('button', { name: 'Save question' }).click();
+    await expect(form).toHaveCount(0);
+    expect(checkin.writes[0]).toMatchObject({
+      method: 'POST',
+      body: {
+        coach_id: COACH_ID,
+        client_id: ANA,
+        kind: 'scale',
+        prompt: '¿Qué tal has dormido esta semana?',
+        low_label: 'Mal',
+        high_label: 'Genial',
+      },
+    });
+    await expect(section.getByText('¿Qué tal has dormido esta semana?')).toBeVisible();
+
+    // Change the text question into a scale.
+    const way = section.getByRole('listitem').filter({ hasText: 'What got in the way?' });
+    await way.getByRole('button', { name: 'Change' }).click();
+    const edit = section.getByRole('form', { name: 'Change question' });
+    await expect(edit.getByText('Answers already given keep the words they answered.')).toBeVisible();
+    await edit.getByRole('radio', { name: '1 to 5' }).check();
+    await edit.getByLabel('Question, in Spanish').fill('¿Cuánto estrés?');
+    await edit.getByLabel('Word for 1').fill('Calma');
+    await edit.getByLabel('Word for 5').fill('Mucho');
+    await edit.getByRole('button', { name: 'Save question' }).click();
+    await expect(edit).toHaveCount(0);
+    expect(checkin.writes[1]).toMatchObject({
+      method: 'PATCH',
+      query: '?id=eq.2',
+      body: { kind: 'scale', prompt: '¿Cuánto estrés?', low_label: 'Calma', high_label: 'Mucho' },
+    });
+
+    const stress = section.getByRole('listitem').filter({ hasText: '¿Cuánto estrés?' });
+    await stress.getByRole('button', { name: 'Remove' }).click();
+    await expect(stress.getByRole('button', { name: 'Keep it' })).toBeFocused();
+    await stress.getByRole('button', { name: 'Remove question' }).click();
+    await expect(section.getByText('¿Cuánto estrés?')).toHaveCount(0);
+    await expect(section.getByRole('heading', { level: 2 })).toBeFocused();
+    expect(checkin.writes[2]).toMatchObject({ method: 'DELETE', query: '?id=eq.2' });
+  });
+
+  test('three questions at most', async ({ page }) => {
+    await openDetail(page, `/coach/clients/${ANA}`, {
+      checkin: {
+        questions: [SLEEP, WAY, { ...WAY, id: 3, prompt: 'Anything else?' }],
+      },
+    });
+    const section = page.getByRole('region', { name: 'Check-in questions' });
+    await expect(section.getByText('That’s the most: 3 questions.')).toBeVisible();
+    await expect(section.getByRole('button', { name: 'Add a question' })).toHaveCount(0);
+  });
+
+  test('an ended link’s questions are read-only; without consent, no answers', async ({ page }) => {
+    await openDetail(page, `/coach/clients/${LEO}`, {
+      checkin: { questions: [{ ...SLEEP, client_id: LEO }] },
+    });
+    const section = page.getByRole('region', { name: 'Check-in questions' });
+    await expect(section.getByText('Coaching has ended, so these are read-only.')).toBeVisible();
+    await expect(section.getByRole('button')).toHaveCount(0);
+
+    await page.goto(`/coach/clients/${MEI}`);
+    const mei = page.getByRole('region', { name: 'Check-in questions' });
+    await expect(mei.getByRole('button', { name: 'Add a question' })).toBeVisible();
+    await expect(mei.getByText('No answers yet.')).toHaveCount(0);
+  });
+
+  test('the pre-session brief carries the latest week’s answers', async ({ page }) => {
+    await openDetail(page, `/coach/clients/${ANA}/brief`, {
+      checkin: { questions: [SLEEP, WAY], answers: ANSWERS },
+    });
+    const brief = page.getByRole('region', { name: /^Check-in, week of / });
+    await expect(brief.getByText('How well did you sleep this week?')).toBeVisible();
+    await expect(brief.getByText('5 of 5 (Very well) (before: 3)')).toBeVisible();
+    await expect(brief.getByText('Late nights at work.')).toBeVisible();
+    await page.emulateMedia({ media: 'print' });
+    await expect(brief).toBeVisible();
   });
 });

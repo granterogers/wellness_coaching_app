@@ -3,6 +3,7 @@
 // visible. This module is pure: what a new write does to the queue, what an answer from the server
 // means, and what the screen should show while writes are waiting. src/adapters/queue.ts stores
 // the queue and sends it.
+import type { AnswerWrite } from './checkin';
 import type { LocalDate } from './time';
 
 export type TickStatus = 'done' | 'partial';
@@ -53,8 +54,18 @@ export type QueuedWrite = Retry &
         /** A voice or video note was sent from the feeling's sheet (DECISIONS 2026-12-28). */
         spoken?: boolean;
       }
-    /** The weekly reflection; `day` is the Monday of the week it is about. */
-    | { kind: 'reflection'; id: string; day: LocalDate; mood: number | null; text: string | null }
+    /**
+     * The weekly reflection; `day` is the Monday of the week it is about. With the coach's check-in
+     * questions, their answers too (DECISIONS 2026-12-30); a mood and words both empty then clear it.
+     */
+    | {
+        kind: 'reflection';
+        id: string;
+        day: LocalDate;
+        mood: number | null;
+        text: string | null;
+        answers?: AnswerWrite[];
+      }
   );
 
 export type TickWrite = Extract<QueuedWrite, { kind: 'tick' }>;
@@ -73,7 +84,8 @@ const sameTick = (a: QueuedWrite, itemId: string, day: LocalDate) =>
  *   that hasn't been sent removes it;
  * - feedback replaces earlier waiting feedback for the same tick, where it stands (keeping that a
  *   voice or video note went with it);
- * - a reflection replaces an earlier waiting one for the same week, where it stands.
+ * - a reflection replaces an earlier waiting one for the same week, where it stands (keeping the
+ *   earlier one's answers to check-in questions the new one doesn't name).
  * `sending` is the write on its way to the server right now: it counts as sent, so nothing folds
  * into it or removes it. Writes are never reordered here; when sending, a write may only pass a
  * held one about something else (nextToSend), so nothing overtakes a write it depends on.
@@ -135,7 +147,11 @@ export function enqueue(
     }
     case 'reflection': {
       const at = latest((w) => w.kind === 'reflection' && w.day === write.day);
-      return at === -1 ? [...queue, write] : put(at, write);
+      const was = queue[at];
+      if (was?.kind !== 'reflection') return [...queue, write];
+      // Answers to questions the new one doesn't name are still to be sent.
+      const kept = (was.answers ?? []).filter((a) => !write.answers?.some((b) => b.question === a.question));
+      return put(at, kept.length ? { ...write, answers: [...kept, ...(write.answers ?? [])] } : write);
     }
     case 'rest':
     case 'unrest': {

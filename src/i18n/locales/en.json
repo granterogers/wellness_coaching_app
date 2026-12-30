@@ -246,7 +246,15 @@
     "reflectLabel": "Your reflection",
     "reflectSave": "Save reflection",
     "reflectUpdate": "Update reflection",
-    "reflectSaved": "Saved"
+    "reflectSaved": "Saved",
+    "checkin": {
+      "title": "Your coach’s questions",
+      "point": "{{n}} of 5",
+      "pointEnd": "{{n}} of 5: {{word}}",
+      "low": "1 · {{word}}",
+      "high": "5 · {{word}}",
+      "scaleAnswer": "{{n}} of 5"
+    }
   },
   "sessions": {
     "title": "Sessions",

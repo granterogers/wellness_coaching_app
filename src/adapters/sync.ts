@@ -91,25 +91,9 @@ async function send(
     case 'unrest':
       return answer(await sb.from('rest_days').delete().eq('local_date', write.day).abortSignal(signal));
     case 'reflection': {
-      // One per week: change the week's reflection if there is one, otherwise add it. A second
-      // device adding it meanwhile (23505) means it exists now: change that one.
-      const fields = { mood: write.mood, text: write.text };
-      const change = () =>
-        sb
-          .from('reflections')
-          .update(fields)
-          .eq('client_id', userId)
-          .eq('week_start', write.day)
-          .select('id')
-          .abortSignal(signal);
-      const changed = await change();
-      if (changed.error || changed.data.length > 0) return answer(changed);
-      const added = await sb
-        .from('reflections')
-        .insert({ client_id: userId, week_start: write.day, ...fields })
-        .abortSignal(signal);
-      if (added.error?.code !== '23505') return answer(added);
-      return answer(await change());
+      const done = await sendReflection(sb, write, userId, signal);
+      if (!write.answers?.length || done.status < 200 || done.status >= 300) return done;
+      return sendAnswers(sb, write.answers, write.day, userId, signal);
     }
     case 'feedback': {
       const found = await sb
@@ -145,4 +129,85 @@ async function send(
       );
     }
   }
+}
+
+type ReflectionWrite = Extract<QueuedWrite, { kind: 'reflection' }>;
+
+/**
+ * One per week: change the week's reflection if there is one, otherwise add it. A second device
+ * adding it meanwhile (23505) means it exists now: change that one. No mood and no words (only
+ * check-in answers) means no reflection: any there was goes.
+ */
+async function sendReflection(
+  sb: SupabaseClient,
+  write: ReflectionWrite,
+  userId: string,
+  signal: AbortSignal,
+): Promise<Answer> {
+  if (write.mood === null && write.text === null)
+    return answer(
+      await sb
+        .from('reflections')
+        .delete()
+        .eq('client_id', userId)
+        .eq('week_start', write.day)
+        .abortSignal(signal),
+    );
+  const fields = { mood: write.mood, text: write.text };
+  const change = () =>
+    sb
+      .from('reflections')
+      .update(fields)
+      .eq('client_id', userId)
+      .eq('week_start', write.day)
+      .select('id')
+      .abortSignal(signal);
+  const changed = await change();
+  if (changed.error || changed.data.length > 0) return answer(changed);
+  const added = await sb
+    .from('reflections')
+    .insert({ client_id: userId, week_start: write.day, ...fields })
+    .abortSignal(signal);
+  if (added.error?.code !== '23505') return answer(added);
+  return answer(await change());
+}
+
+/**
+ * The week's check-in answers (DECISIONS 2026-12-30): those given in one upsert (the database copies
+ * each question's words), then those cleared removed. Both can be sent again safely.
+ */
+async function sendAnswers(
+  sb: SupabaseClient,
+  answers: NonNullable<ReflectionWrite['answers']>,
+  week: string,
+  userId: string,
+  signal: AbortSignal,
+): Promise<Answer> {
+  const given = answers.filter((a) => a.scale !== null || a.text !== null);
+  const cleared = answers.filter((a) => a.scale === null && a.text === null).map((a) => a.question);
+  if (given.length) {
+    const up = await sb
+      .from('checkin_answers')
+      .upsert(
+        given.map((a) => ({
+          client_id: userId,
+          week_start: week,
+          question_id: a.question,
+          scale: a.scale,
+          answer: a.text,
+        })),
+        { onConflict: 'client_id,week_start,question_id' },
+      )
+      .abortSignal(signal);
+    if (up.error || !cleared.length) return answer(up);
+  }
+  return answer(
+    await sb
+      .from('checkin_answers')
+      .delete()
+      .eq('client_id', userId)
+      .eq('week_start', week)
+      .in('question_id', cleared)
+      .abortSignal(signal),
+  );
 }

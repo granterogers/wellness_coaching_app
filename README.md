@@ -101,6 +101,9 @@ The client app is built for a phone first, and installs to the Home Screen like 
 | <img src="docs/screenshots/client-week-light.webp" width="240" alt="Week"> | <img src="docs/screenshots/client-reflection-light.webp" width="240" alt="Weekly reflection"> | <img src="docs/screenshots/client-week-es-light.webp" width="240" alt="Week in Spanish"> |
 |    **Seven rings**, Monday innermost, a day-by-day grid and the streak     |                 **A weekly reflection** for the coach, and supplements taken                  |                             **Every screen in Spanish** too                              |
 
+- **Weekly check-in questions:** the coach's own questions (a 1–5 scale or a short answer) asked in the
+  reflection, answered in a tap, saved offline too.
+
 ### Sessions and Me
 
 |                                                                                    |                                                                        |
@@ -174,7 +177,9 @@ code), and is kept out of the client app's code: a client's phone never loads or
 - **Private notes** on the client and on each session, seen only by the coach.
 - **Sessions:** Calendly bookings appear by themselves; add others by hand.
 - **Coaching:** pause, resume or end it, set rest days a week, or make them an app member.
-- **A printable one-page brief** to read before a session.
+- **Weekly check-in questions:** up to three per client (sleep, stress, energy, anything), written in
+  the client's language; answers week by week, a scale as a quiet line.
+- **A printable one-page brief** to read before a session, with the latest check-in answers.
 
 ### Programmes, library and supplements
 

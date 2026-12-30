@@ -12,6 +12,9 @@ import { HealthSection } from './HealthSection';
 import { ClientNotFound, useClientDetail, type ClientDetailData } from './data';
 import { manageState } from './manage';
 import { useCoachNotes } from './notes';
+import { useCheckin } from './checkin';
+import { briefCheckin } from '@/shared/checkin';
+import type { LocalDate } from '@/shared/time';
 
 /** The coach's own notes the brief carries, newest first. */
 const BRIEF_COACH_NOTES = 3;
@@ -216,6 +219,7 @@ function Brief({ data, clientId }: { data: ClientDetailData; clientId: string })
               <p className="brief-quote">{excerpt(b.reflection.text ?? '', EXCERPT_LONG)}</p>
             </section>
           )}
+          <BriefCheckin clientId={clientId} since={window.from} today={window.to} />
         </>
       )}
     </>
@@ -263,6 +267,43 @@ function CoachNotes({ clientId }: { clientId: string }) {
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+/**
+ * The latest week's answers to the coach's check-in questions (DECISIONS 2026-12-30), each scale
+ * with the answer before it. Nothing when there are none in the last four weeks.
+ */
+function BriefCheckin({ clientId, since, today }: { clientId: string; since: LocalDate; today: LocalDate }) {
+  const { t, i18n } = useTranslation();
+  const checkin = useCheckin(clientId, since);
+  const short = dayFormat(formatLocale(i18n.language), { day: 'numeric', month: 'short' });
+  const c = checkin.data ? briefCheckin(checkin.data.answers, today) : null;
+  if (c === null) return null;
+  return (
+    <section className="brief-section" aria-labelledby="brief-checkin">
+      <h2 id="brief-checkin" className="client-label">
+        {t('coach.checkin.brief', { week: short(c.weekStart) })}
+      </h2>
+      <ul className="brief-quotes">
+        {c.rows.map((r) => (
+          <li key={r.prompt}>
+            <p className="brief-meta">{r.prompt}</p>
+            <p className="brief-quote">
+              {r.scale !== null
+                ? [
+                    t('coach.checkin.briefScale', { n: r.scale }),
+                    r.scale === 1 ? `(${r.lowLabel ?? ''})` : r.scale === 5 ? `(${r.highLabel ?? ''})` : '',
+                    r.previous !== null ? t('coach.checkin.briefBefore', { n: r.previous }) : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')
+                : excerpt(r.answer ?? '', EXCERPT_SHORT)}
+            </p>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

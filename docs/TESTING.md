@@ -211,6 +211,19 @@ alert, and a summary its start back to the next summary, two dropped in a row st
 `supabase/functions/_shared/roster/` differ from `src/shared` (`pnpm exec tsx scripts/sync-function-copies.ts`
 writes them).
 
+Weekly check-in questions (DECISIONS 2026-12-30): the fuzz adds questions from each coach (an open
+link, a paused one, an ended one, a withdrawn invite, C2's time with Ana) and answers to them (one
+from the day before Nuno's coaching ended, one from C2's time with Ana); the oracle treats questions
+as the coach's own rows (read while they have the person, written while the link is open) that the
+client reads only while that coaching is open, and answers as health data the client writes with
+consent; forged inserts answer a crossed client's question and add a question in another client's
+or coach's name. `065_checkin_questions.sql` covers the rest: privileges, the three-question cap,
+words and shapes, AAL, every link state for both sides, the answer's copied words (a forged prompt
+or kind refused), the week rule (this week or last), a question that isn't the client's, upsert,
+rewording and removal keeping history, no answer moved between weeks or questions, consent withdrawn,
+an ended link's window, the pulse, export, the reflection reminder counting answers, and a deleted
+invite or account taking what it should.
+
 Supplements (DECISIONS 2026-12-23) are rows of the tables above, so the fuzz covers them as it
 does practices; its fixtures add a supplement in an ended link's programme with a tick, the read RPCs
 include `supplement_days` (nothing about a client to anyone not coaching them, and `taken` null when

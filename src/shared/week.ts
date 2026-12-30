@@ -217,8 +217,13 @@ export function applyWeekSent<
 >(data: T, write: QueuedWrite): T {
   switch (write.kind) {
     case 'reflection':
+      // No mood and no words (only check-in answers, DECISIONS 2026-12-30) leaves no reflection.
       return write.day === data.weekStart
-        ? { ...data, reflection: { mood: write.mood, text: write.text } }
+        ? {
+            ...data,
+            reflection:
+              write.mood === null && write.text === null ? null : { mood: write.mood, text: write.text },
+          }
         : data;
     case 'feedback':
       return data;

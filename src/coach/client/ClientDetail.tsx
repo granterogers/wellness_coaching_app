@@ -36,6 +36,7 @@ import { HealthSection } from './HealthSection';
 import { ManageSection } from './ManageSection';
 import { manageState } from './manage';
 import { NotesSection } from './NotesSection';
+import { CheckinSection } from './CheckinSection';
 import { PointsSection } from './PointsSection';
 import { SessionsSection } from './SessionsSection';
 import { VideoPlayer } from './VideoPlayer';
@@ -55,6 +56,7 @@ export const CLIENT_PARTS = {
   health: '.client-health',
   sessions: '.client-sessions',
   notes: '.client-notes',
+  checkin: '.client-checkin',
   manage: '.client-manage',
 } as const;
 export type ClientPart = keyof typeof CLIENT_PARTS;
@@ -167,6 +169,16 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
       clientTimeZone={summary.timeZone}
     />
   );
+  // The coach's weekly check-in questions and the answers (DECISIONS 2026-12-30).
+  const checkin = (
+    <CheckinSection
+      key={`checkin-${clientId}`}
+      clientId={clientId}
+      status={status}
+      seesLogs={summary.seesLogs}
+      since={window.from}
+    />
+  );
   // Under the points and streak: the client's rest days, while coaching is open.
   const rest = (
     <RestSection
@@ -233,6 +245,7 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
             </div>
             <div className="client-side">
               {sessions}
+              {checkin}
               {notes}
               {manage}
             </div>
@@ -293,6 +306,7 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
                 timeZone={summary.timeZone}
                 showEarlier
               />
+              {checkin}
               {sessions}
               {notes}
               {manage}

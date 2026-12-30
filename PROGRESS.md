@@ -911,6 +911,22 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       `pnpm build:e2e && pnpm screenshots` (`scripts/screenshots/capture.ts`: the films' demo data,
       plus stand-in photos and a demo video made with ffmpeg). Re-make them after a release.
 
+- [x] Weekly check-in questions (coach's request 2026-12-30; DECISIONS 2026-12-30), branch
+      `claude/checkin-questions`: on a client's page ("Check-in questions",
+      `/coach/clients/<id>/checkin`) the coach sets up to three questions, each a 1–5 scale with two
+      end words or a short answer, written in the client's language (the editor names it; five
+      suggestions fill in in that language); changed or removed while coaching is open. The client
+      answers them in Week's reflection under their own words, offline too (the queued reflection
+      carries the answers). The coach sees each question's answers over twelve weeks (a scale as a
+      quiet line with the latest and the average, short answers as a list); the brief and its print
+      carry the latest week. Answers keep the words they answered. Migration
+      `20270128300000_checkin_questions.sql` (two tables, guards, export, the reflection reminder),
+      pgTAP `065` (66), fuzzed (030), seed (Ana and Lucía), Vitest (`src/shared/checkin.test.ts`,
+      `src/adapters/sync-checkin.test.ts`), e2e `week-checkin.spec.ts` and `client-detail.spec.ts`
+      ("weekly check-in questions"). Initial client JS 166.1 KB.
+  - [ ] Follow-ups: the questions in the coach's email summary, if wanted; a styleguide section for
+        the scale row (needs its own baselines PR).
+
 ## CI notes
 
 - Mark a PR ready **before** pushing to it, not straight after: two runs started in the same second,
