@@ -33,7 +33,15 @@
     drawn ahead before the app's script has arrived (`e2e/join-drawn.spec.ts`): Playwright's WebKit
     paints nothing and runs no animation frame while a page's module script is still loading (checked
     on 2026-12-29 on `/join` and `/today`), so a click, which waits for one, can't land there; the same
-    hold by Enter runs on WebKit.
+    hold by Enter runs on WebKit; a demo video
+    kept on the device playing offline (`e2e/practice-video.spec.ts`). Evidence, reproduced locally
+    on 2026-12-29 with the tag taken off: after `context.setOffline(true)`, Playwright's WebKit
+    (Linux) fires `error` on the video as soon as it is given the `blob:` URL of the kept file, and
+    the sheet shows "The video didn’t load"; online, the same kept file, read from Cache Storage with
+    no call, plays in the same test's second watch, which runs on WebKit (`@core Watch how…`), and the
+    offline test passes on Chromium. So the kept copy is read offline on both; only WebKit's media
+    loader under Playwright's offline emulation refuses a `blob:` URL. Not checked on a real iPhone
+    offline (no device in CI).
 
 ## test-integrity
 
@@ -139,6 +147,31 @@ else read one; `practice_audio_to_play` is tried by every actor on every practic
 names the file exactly to those the oracle lets read the practice. `059_practice_guides.sql` covers
 the guided-practice columns' shapes, the bucket's rules and `practice_audio_to_play` one by one, and
 that a copied file can't become a voice note.
+
+Practice demo videos (DECISIONS 2026-12-29) are files in the `practice-video` bucket, named by
+`practices.video_path`: the fuzz gives each coach's recorded practice a video (row and file) and adds
+one file no practice names per coach; the oracle treats the bucket as it does `practice-audio` (a
+coach at AAL2 reads, adds and removes their own, never rewrites; nobody else reads one), and
+`practice_video_to_play` is tried by every actor on every practice with a video and names the file
+exactly to those the oracle lets read the practice; `practice_video_space` is listed (the calling
+coach's own folder). `064_practice_videos.sql` covers the rest: the column's shape (the coach's own
+folder, `.mp4`, never on a supplement, one practice a file), the bucket (private, 30 MiB, MP4 only,
+the type and size checked on an upload, a copy's type only a label, no rewrite, the coach at AAL2
+only), naming a file (only one in the coach's folder that landed in the last 10 minutes: a
+20-minute-old or missing file refused with 22023, a 9-minute-old one taken, an older name kept),
+watching for every kind of reader (the coach, a client with a published programme, a draft only,
+another coach's client, an ended link, a withdrawn invite, anon), the 500 MiB room (to the byte,
+signed uploads past RLS refused too, each coach's own, made again by a removal, a re-upload of a name
+already there failing on the name, 23505, not the room), the 850 MiB across every bucket (a byte
+over refused, even past RLS, for a video and for a recording; a client's voice note and photo still
+landing; every bucket's figure rounded up to whole MiB) and the purge list (a file
+no practice names after 15 minutes, a deleted practice's, a deleted coach account's; batches; only
+the service role). `supabase/functions/_shared/practice_audio_url_test.ts` and
+`tests/practice_video_url_test.ts` check the signing (the video's bucket only, refusals),
+`purge_voice_notes_test.ts` the purge of videos no practice names, and `tests/storage_copy_test.ts`
+pins, through the real Storage API, that a copy can give a file any content type (a demo video
+copied into practice-audio as `audio/mp4`, a recording into practice-video as `video/mp4`), so no
+rule leans on a type.
 
 Profile photos (DECISIONS 2026-12-29) are files in the `profile-photos` bucket: the fuzz gives every
 client but one a photo (named by their profile) and Ana a second file no profile names, and the
@@ -323,6 +356,14 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
   another address first makes the confirm wait for the settings row, which then answers `none` (the
   request ended the code) and the new address waits for its own; a confirm first makes the request
   wait, then go through: the first address confirmed, the second waiting for its code.
+- `practice_video_capped` vs itself, two demo videos uploaded at once (2026-12-29, run on a
+  throwaway Postgres container restored from the local schema, the shared database untouched): the
+  coach's folder at 500 MiB − 101 bytes, two 100-byte uploads (each fits alone, not both), the first
+  holding its transaction open for 3 s. The second waited for the first's lock, then, once it
+  committed, was refused ("no room for this video", 42501); with the first rolled back instead, the
+  second waited about 2.3 s and then went in. The lock is one key for every video upload, so the
+  check across every bucket (850 MiB) is serialised the same way, recordings included
+  (`practice_audio_capped` takes the same key; same code path, not raced separately).
 - `invite_client` (resend) vs the client's first sign-in (2026-12-15): the sign-in waits for the
   resend, then activates; a resend after that returns `active`.
 

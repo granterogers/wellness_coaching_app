@@ -222,6 +222,8 @@ const UI = {
   moon: <path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5Z" />,
   // Play: a triangle, for a recording.
   play: <path d="M8.5 5.5v13l10-6.5z" />,
+  // Try again: a turn back round to the start.
+  retry: <path d="M18.5 12a6.5 6.5 0 1 1-1.9-4.6M17 3.8v3.6h-3.6" />,
   // Pause: two bars.
   pause: <path d="M9 6v12M15 6v12" />,
 } satisfies Record<string, ReactNode>;

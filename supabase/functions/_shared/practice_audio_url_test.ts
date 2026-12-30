@@ -109,3 +109,82 @@ Deno.test('signs nothing but a recording, whatever comes back', async () => {
   const { deps } = fakes(FILE, '/object/sign/other/x?token=abc');
   await assertRejects(() => handlePracticeAudioUrl(post({ practice_id: ID }), deps));
 });
+
+// Demo videos (DECISIONS 2026-12-29): the same function, asked for `"kind": "video"`.
+const VIDEO = '00000000-0000-4000-8000-0000000000c1/00000000-0000-4000-8000-000000000072.mp4';
+
+function videoFakes(path: string | null | 'refused' | 'unauthorised' = VIDEO, signed?: string) {
+  const calls = { asked: [] as [string, string][], signed: [] as [string, number, string][] };
+  const deps: HearDeps = {
+    pathFor: (id, kind) => {
+      calls.asked.push([id, kind]);
+      return Promise.resolve(path);
+    },
+    sign: (p, s, bucket) => {
+      calls.signed.push([p, s, bucket]);
+      return Promise.resolve(signed ?? `/object/sign/${bucket}/${p}?token=abc`);
+    },
+    allowedOrigins: [ORIGIN],
+  };
+  return { deps, calls };
+}
+
+Deno.test('a demo video: asks Postgres for the video and signs it in its own bucket, for 600 s', async () => {
+  const { deps, calls } = videoFakes();
+  const res = await handlePracticeAudioUrl(post({ practice_id: ID, kind: 'video' }), deps);
+  assertEquals(res.status, 200);
+  assertEquals(await res.json(), {
+    path: `/storage/v1/object/sign/practice-video/${VIDEO}?token=abc`,
+    expires_in: MAX_EXPIRY_S,
+  });
+  assertEquals(calls.asked, [[ID, 'video']]);
+  assertEquals(calls.signed, [[VIDEO, 600, 'practice-video']]);
+  assertEquals(res.headers.get('cache-control'), 'no-store');
+});
+
+Deno.test('no kind, or kind audio, is still the recording', async () => {
+  for (const body of [{ practice_id: ID }, { practice_id: ID, kind: 'audio' }]) {
+    const { deps, calls } = videoFakes(FILE);
+    const res = await handlePracticeAudioUrl(post(body), deps);
+    assertEquals(res.status, 200);
+    assertEquals((await res.json()).path, `/storage/v1/object/sign/practice-audio/${FILE}?token=abc`);
+    assertEquals(calls.asked, [[ID, 'audio']]);
+    assertEquals(calls.signed, [[FILE, 600, 'practice-audio']]);
+  }
+});
+
+Deno.test('a demo video: refused, none, or an unknown kind, and nothing is signed', async () => {
+  for (const [path, status, error] of [
+    ['refused', 403, 'not_allowed'],
+    [null, 404, 'no_video'],
+    ['unauthorised', 401, 'unauthorised'],
+  ] as const) {
+    const { deps, calls } = videoFakes(path);
+    const res = await handlePracticeAudioUrl(post({ practice_id: ID, kind: 'video' }), deps);
+    assertEquals([res.status, await res.json()], [status, { error }]);
+    assertEquals(calls.signed, []);
+  }
+  for (const kind of ['poster', 'VIDEO', 5, null]) {
+    const { deps, calls } = videoFakes();
+    const res = await handlePracticeAudioUrl(post({ practice_id: ID, kind }), deps);
+    assertEquals([res.status, await res.json()], [400, { error: 'invalid_request' }]);
+    assertEquals(calls.asked, []);
+  }
+});
+
+Deno.test('signs nothing but a demo video when a video is asked for, whatever comes back', async () => {
+  for (const path of [
+    FILE, // a recording is not a video
+    VIDEO.replace('.mp4', '.jpg'),
+    `${VIDEO}/../../x.mp4`,
+    'other-bucket/x.mp4',
+    `${VIDEO}.exe`,
+  ]) {
+    const { deps, calls } = videoFakes(path);
+    await assertRejects(() => handlePracticeAudioUrl(post({ practice_id: ID, kind: 'video' }), deps));
+    assertEquals(calls.signed, []);
+  }
+  // Signed in another bucket than the video's: refused.
+  const { deps } = videoFakes(VIDEO, `/object/sign/practice-audio/${VIDEO}?token=abc`);
+  await assertRejects(() => handlePracticeAudioUrl(post({ practice_id: ID, kind: 'video' }), deps));
+});

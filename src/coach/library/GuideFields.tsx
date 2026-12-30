@@ -19,7 +19,8 @@ import { Illustration } from '@/ui/Illustration';
 import { ILLUSTRATIONS } from '@/ui/illustrations';
 import { Segmented } from '@/ui/Segmented';
 import { TextField } from '@/ui/TextField';
-import { recordingUrl, type NewRecording } from './data';
+import { recordingUrl, type NewRecording, type NewVideo } from './data';
+import { DemoVideoField } from './DemoVideoField';
 
 const DRAWINGS = Object.keys(ILLUSTRATIONS);
 
@@ -28,7 +29,7 @@ type Set = <K extends keyof PracticeDraft>(field: K, value: PracticeDraft[K]) =>
 /**
  * What a practice carries beyond its words (DECISIONS 2026-12-26), as the coach sets it: a drawing,
  * when it suits best, a timer (the pacer with its four counts), the studies behind it and a
- * recording. "Why it helps" sits with each language's words, in the language fieldsets.
+ * recording, and a demo video (DECISIONS 2026-12-29). "Why it helps" sits with each language's words, in the language fieldsets.
  */
 export function GuideFields({
   draft,
@@ -39,6 +40,9 @@ export function GuideFields({
   recording,
   onRecording,
   onChecking,
+  video,
+  onVideo,
+  onEncoding,
 }: {
   draft: PracticeDraft;
   set: Set;
@@ -49,6 +53,10 @@ export function GuideFields({
   onRecording: (r: NewRecording | null) => void;
   /** A chosen file is being checked: the form waits for it before saving. */
   onChecking: (checking: boolean) => void;
+  video: NewVideo | null;
+  onVideo: (v: NewVideo | null) => void;
+  /** A chosen clip is being made smaller: the form waits for it before saving. */
+  onEncoding: (encoding: boolean) => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -132,6 +140,20 @@ export function GuideFields({
         }}
         onChoose={onRecording}
         onChecking={onChecking}
+      />
+      <DemoVideoField
+        stored={draft.videoPath}
+        video={video}
+        coachId={coachId}
+        onRemove={() => {
+          set('videoPath', null);
+          onVideo(null);
+        }}
+        onKeep={() => {
+          onVideo(null);
+        }}
+        onChoose={onVideo}
+        onEncoding={onEncoding}
       />
     </>
   );

@@ -41,6 +41,8 @@ export type Practice = {
   research: Study[];
   /** Its recording in the practice-audio bucket, or null. */
   audioPath: string | null;
+  /** Its demo video in the practice-video bucket (DECISIONS 2026-12-29), or null. */
+  videoPath: string | null;
   /** In a programme the client can see (not a draft): its type and length are fixed. */
   inUse: boolean;
   /** In any programme, drafts included: it can be archived but not deleted. */
@@ -69,6 +71,8 @@ export type PracticeDraft = {
   research: readonly Study[];
   /** The recording kept, or null (none, or taken away). A new file is the form's, not the draft's. */
   audioPath: string | null;
+  /** The demo video kept, or null (none, or taken away). A new one is the form's, as a recording. */
+  videoPath: string | null;
 };
 
 export type DraftField =
@@ -103,6 +107,7 @@ export type PracticeRow = {
   benefits_es: string;
   research: Study[];
   audio_path: string | null;
+  video_path: string | null;
 };
 
 /** A practice as the library reads it: its guide checked as Today checks it (`toGuide`). */
@@ -110,7 +115,15 @@ export function guideOf(
   row: Record<string, unknown>,
 ): Pick<
   Practice,
-  'illustration' | 'daypart' | 'timer' | 'breath' | 'benefitsEn' | 'benefitsEs' | 'research' | 'audioPath'
+  | 'illustration'
+  | 'daypart'
+  | 'timer'
+  | 'breath'
+  | 'benefitsEn'
+  | 'benefitsEs'
+  | 'research'
+  | 'audioPath'
+  | 'videoPath'
 > {
   const g = toGuide(row);
   return {
@@ -122,6 +135,7 @@ export function guideOf(
     benefitsEs: g.benefits_es,
     research: g.research,
     audioPath: g.audio_path,
+    videoPath: g.video_path,
   };
 }
 
@@ -143,6 +157,7 @@ export function emptyDraft(type: PracticeType = 'yoga'): PracticeDraft {
     benefitsEs: '',
     research: [],
     audioPath: null,
+    videoPath: null,
   };
 }
 
@@ -170,6 +185,8 @@ export function draftOf(p: Practice, { copy = false } = {}): PracticeDraft {
     // A copy starts without the template's recording: a recording is one practice's file, removed
     // with it, so two practices never share one.
     audioPath: copy ? null : p.audioPath,
+    // Likewise its demo video.
+    videoPath: copy ? null : p.videoPath,
   };
 }
 
@@ -248,6 +265,7 @@ export function rowOf(d: PracticeDraft): PracticeRow | null {
     benefits_es: d.benefitsEs.trim(),
     research: studiesOf(d.research).map(({ title, url: link }) => ({ title, url: link })),
     audio_path: d.audioPath,
+    video_path: d.videoPath,
   };
 }
 
@@ -301,7 +319,8 @@ export function sameDraft(a: PracticeDraft, b: PracticeDraft): boolean {
     a.benefitsEs.trim() === b.benefitsEs.trim() &&
     JSON.stringify(studiesOf(a.research).map(({ title, url }) => [title, url])) ===
       JSON.stringify(studiesOf(b.research).map(({ title, url }) => [title, url])) &&
-    a.audioPath === b.audioPath
+    a.audioPath === b.audioPath &&
+    a.videoPath === b.videoPath
   );
 }
 

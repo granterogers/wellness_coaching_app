@@ -272,6 +272,7 @@ describe('Benefits', () => {
     benefits_es: '',
     research: [{ title: 'A study', url: 'https://example.test/s' }],
     audio_path: null,
+    video_path: null,
   };
 
   it('says why it helps and links each study in a new tab', () => {

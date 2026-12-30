@@ -734,6 +734,25 @@ The sign-in address shortcut (`use_sign_in_email_for_updates`) is gone: with Aut
   checked), the code is typed and confirmed, then the same checks follow; the later "no request to
   coach-notify" check now expects that one request. The route for the removed RPC is gone.
 
+### 2026-12-29 · Practice demo videos (DECISIONS 2026-12-29, practice demo videos)
+
+A practice can carry a demo video (`practices.video_path`, the private `practice-video` bucket).
+
+- `supabase/tests/019_logging.sql`: the pinned list of storage policies names the three demo-video
+  policies (insert, read and remove, the coach's own folder at AAL2), and its description says so.
+  Names added only; none removed.
+- `supabase/tests/057_supplement_amounts.sql`: both pinned lists of the columns a coach may write on
+  `practices` name `video_path`. Names added only; none removed.
+- `supabase/tests/030_rls_fuzz.sql`: the fixtures give each coach's recorded practices a demo video
+  (row and file) and one file no practice names; the oracle reads and writes `practice-video` as it
+  does `practice-audio`; the bucket list, the forged rows, the controls and the RPC list gain the
+  demo videos, `practice_video_to_play` is tried by every actor on every practice with a video, and
+  the plan grows from 36 to 39. Nothing removed.
+- `src/shared/guide.test.ts`, `src/shared/library.test.ts`, `src/client/today/Guide.test.tsx`: the
+  exact guide and practice objects carry the new `video_path` / `videoPath` (null). Lines added only.
+- `e2e/library.spec.ts`: "@core adds a practice in both languages…" checks the exact row written;
+  it now carries `video_path: null`. One line added; nothing removed.
+
 ### 2026-12-29 · A reload's check asked mid-navigation (PR #182, sign-in arrives drawn)
 
 - `e2e/route-error.spec.ts`, "a screen whose code cannot load says so calmly and offers a reload":

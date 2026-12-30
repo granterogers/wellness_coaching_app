@@ -31,6 +31,7 @@ import {
   usePractices,
   useSavePractice,
   type NewRecording,
+  type NewVideo,
 } from './data';
 import { GuideFields } from './GuideFields';
 import { starterByKey, starterDraft } from './starter';
@@ -45,6 +46,10 @@ const SAVE_FAILED = {
   network: 'coach.library.saveFailed',
   used: 'coach.library.saveRefused',
   upload: 'coach.library.saveUpload',
+  videoUpload: 'coach.library.saveVideoUpload',
+  room: 'coach.library.saveRoom',
+  recordingRoom: 'coach.library.saveRecordingRoom',
+  videoLate: 'coach.library.saveVideoLate',
 } as const;
 
 /**
@@ -151,6 +156,13 @@ function PracticeForm({
   const [opened] = useState(() => practice?.audioPath ?? null);
   // New files a save whose answer was lost may have named: removed by the next kept save that doesn't.
   const [maybe, setMaybe] = useState<string[]>([]);
+  // The same for the demo video (DECISIONS 2026-12-29): a new clip, made smaller on the device and
+  // sent with the next save; whether one is still being made; the one the form opened with; and
+  // new ones a lost answer may have named.
+  const [video, setVideo] = useState<NewVideo | null>(null);
+  const [encoding, setEncoding] = useState(false);
+  const [openedVideo] = useState(() => practice?.videoPath ?? null);
+  const [maybeVideos, setMaybeVideos] = useState<string[]>([]);
   const typeId = useId();
   const templateId = useId();
   const replaceId = useId();
@@ -163,7 +175,7 @@ function PracticeForm({
   const fixed = (d: PracticeDraft): PracticeDraft =>
     locked && practice ? { ...d, type: practice.type, duration: String(practice.durationMin) } : d;
   const draft = fixed(typed);
-  const changed = !sameDraft(draft, fixed(base)) || recording !== null;
+  const changed = !sameDraft(draft, fixed(base)) || recording !== null || video !== null || encoding;
   const errors = tried ? checkDraft(draft) : {};
 
   useEffect(() => {
@@ -183,6 +195,7 @@ function PracticeForm({
     setTried(false);
     setReplacing(null);
     setRecording(null);
+    setVideo(null);
     save.reset();
   };
   const message = (field: DraftField) => {
@@ -218,7 +231,7 @@ function PracticeForm({
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          if (checking) return;
+          if (checking || encoding) return;
           setTried(true);
           const row = rowOf(draft);
           if (row === null) {
@@ -238,12 +251,23 @@ function PracticeForm({
               changesFixed,
               recording,
               storedAudio: [opened, practice?.audioPath ?? null, ...maybe],
+              video,
+              storedVideo: [openedVideo, practice?.videoPath ?? null, ...maybeVideos],
             },
             {
               onError: (e) => {
+                const lost = e instanceof LibraryFailed && e.reason === 'network';
                 const path = recording?.path;
-                if (path && e instanceof LibraryFailed && e.reason === 'network')
-                  setMaybe((m) => (m.includes(path) ? m : [...m, path]));
+                if (path && lost) setMaybe((m) => (m.includes(path) ? m : [...m, path]));
+                const clip = video?.path;
+                if (clip && lost) setMaybeVideos((m) => (m.includes(clip) ? m : [...m, clip]));
+                // The new video's file waited too long to be named (the purge may be taking it): the
+                // next save sends it again under a new name, and the old file goes with the save
+                // after (no practice names it) or with the purge.
+                if (video && clip && e instanceof LibraryFailed && e.reason === 'videoLate') {
+                  setMaybeVideos((m) => (m.includes(clip) ? m : [...m, clip]));
+                  setVideo({ ...video, path: `${clip.split('/')[0] ?? ''}/${crypto.randomUUID()}.mp4` });
+                }
               },
               onSuccess: () => {
                 back({
@@ -429,6 +453,12 @@ function PracticeForm({
             save.reset();
           }}
           onChecking={setChecking}
+          video={video}
+          onVideo={(v) => {
+            setVideo(v);
+            save.reset();
+          }}
+          onEncoding={setEncoding}
         />
         <label className="me-switch library-wide">
           <input
@@ -441,9 +471,17 @@ function PracticeForm({
           <span>{t('coach.library.isTemplate')}</span>
         </label>
         <div className="library-actions library-wide">
-          <Button type="submit" loading={save.isPending || checking}>
-            {t('coach.library.save')}
-          </Button>
+          {encoding && !save.isPending && !checking ? (
+            // A clip is being made smaller: Save waits for it, its label still there, a spinner beside.
+            <Button type="submit" disabled className="library-save-waiting">
+              <span className="btn-spinner" aria-hidden="true" />
+              {t('coach.library.save')}
+            </Button>
+          ) : (
+            <Button type="submit" loading={save.isPending || checking}>
+              {t('coach.library.save')}
+            </Button>
+          )}
           <span role="alert" className="client-points-alert">
             {save.isError &&
               t(
@@ -658,7 +696,7 @@ function Lifecycle({
               disabled={changed}
               onClick={() => {
                 remove.mutate(
-                  { id: practice.id, audioPath: practice.audioPath },
+                  { id: practice.id, audioPath: practice.audioPath, videoPath: practice.videoPath },
                   {
                     onSuccess: () => {
                       onDone({ notice: 'deleted', title: name });

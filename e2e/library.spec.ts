@@ -296,6 +296,7 @@ test.describe('practice library', () => {
       benefits_es: '',
       research: [],
       audio_path: null,
+      video_path: null,
     });
     await expect(rowTitles(page)).toContainText(['Coherent breathing']);
     // The notice was taken out of history: a reload doesn't say it again.

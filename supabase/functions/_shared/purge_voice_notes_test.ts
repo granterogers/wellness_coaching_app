@@ -8,6 +8,7 @@ import {
   purge,
   type PurgeDeps,
   secretMatches,
+  VIDEO_BUCKET,
 } from './purge_voice_notes.ts';
 
 const SECRET = 'a-shared-secret-of-at-least-thirty-two-characters';
@@ -224,4 +225,80 @@ Deno.test('due notes are removed from the note buckets only, never from profile 
     f.calls.filter((c) => c.startsWith('profile-photos')),
     [],
   );
+});
+
+// Demo videos no practice names (DECISIONS 2026-12-29), after the person's files.
+const video = (n: number) =>
+  `00000000-0000-4000-8000-0000000000c1/${String(n).padStart(8, '0')}-0000-4000-8000-000000000000.mp4`;
+
+/** `fakes`, with a list of demo videos no practice names that removing empties. */
+function withVideos(f: ReturnType<typeof fakes>, list: string[]) {
+  let videos = [...list];
+  const remove = f.deps.removeFiles;
+  f.deps.listVideoOrphans = (max) => {
+    f.calls.push(`videos ${max}`);
+    return Promise.resolve(videos.slice(0, max));
+  };
+  f.deps.removeFiles = async (paths, bucket) => {
+    await remove(paths, bucket);
+    if (bucket === VIDEO_BUCKET) videos = videos.filter((v) => !paths.includes(v));
+  };
+  return { ...f, videosLeft: () => videos.length };
+}
+
+Deno.test('demo videos no practice names go from practice-video, after the notes and photos', async () => {
+  const f = withVideos(fakes(1, { orphans: [orphan('profile-photos', 1)] }), [video(1), video(2)]);
+  assertEquals(await purge(f.deps), { removed: 1, orphans: 3, more: false });
+  assertEquals(f.calls, [
+    `list ${BATCH}`,
+    'voice-notes 1',
+    'video-notes 1',
+    'rows 1',
+    `orphans ${BATCH}`,
+    'profile-photos 1',
+    `videos ${BATCH}`,
+    `${VIDEO_BUCKET} 2`,
+  ]);
+  assertEquals(f.videosLeft(), 0);
+});
+
+Deno.test('demo videos go batch by batch', async () => {
+  const f = withVideos(
+    fakes(0),
+    Array.from({ length: BATCH + 3 }, (_, i) => video(i + 1)),
+  );
+  assertEquals(await purge(f.deps), { removed: 0, orphans: BATCH + 3, more: false });
+  assertEquals(f.calls, [
+    `list ${BATCH}`,
+    `orphans ${BATCH}`,
+    `videos ${BATCH}`,
+    `${VIDEO_BUCKET} ${BATCH}`,
+    `videos ${BATCH}`,
+    `${VIDEO_BUCKET} 3`,
+  ]);
+});
+
+Deno.test(
+  "only a demo video's name is ever removed from practice-video, whatever the list says",
+  async () => {
+    const f = withVideos(fakes(0), [
+      '../secrets.txt',
+      video(1).replace('.mp4', '.mp3'),
+      `${video(1)}/../x.mp4`,
+      video(2),
+    ]);
+    assertEquals(await purge(f.deps), { removed: 0, orphans: 1, more: false });
+    assertEquals(f.calls, [`list ${BATCH}`, `orphans ${BATCH}`, `videos ${BATCH}`, `${VIDEO_BUCKET} 1`]);
+  },
+);
+
+Deno.test('no video sweep once the time budget is spent', async () => {
+  const f = withVideos(fakes(0, { clockStep: BUDGET_MS }), [video(1)]);
+  assertEquals(await purge(f.deps), { removed: 0, orphans: 0, more: true });
+  assertEquals(f.calls.includes(`videos ${BATCH}`), false);
+});
+
+Deno.test('a Storage failure on a video stops the run', async () => {
+  const f = withVideos(fakes(0, { removeFails: true }), [video(1)]);
+  await assertRejects(() => purge(f.deps), Error, 'remove 503');
 });

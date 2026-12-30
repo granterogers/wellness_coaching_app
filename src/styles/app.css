@@ -838,6 +838,12 @@
       margin-inline-start: 0;
     }
   }
+  /* A phone's width: closer still, so the five fit on one line in English at 390. */
+  @media (max-width: 26rem) {
+    .coach-nav {
+      column-gap: var(--space-3);
+    }
+  }
   .coach-nav-link:hover {
     color: var(--color-ink);
     text-decoration-color: var(--color-rule-strong);
@@ -948,6 +954,31 @@
   .usage-figure {
     font-weight: 600;
     font-variant-numeric: tabular-nums;
+  }
+  /* Demo videos: part of file storage, indented under it on a hairline, at the secondary size (the
+     page's third: title, body, secondary). */
+  .usage-row:has(+ .usage-sub) {
+    padding-block-end: 0;
+    border-block-end: 0;
+  }
+  .usage-sub {
+    /* Close up to the row above (the list's own gap undone), so the hairline runs unbroken. */
+    margin-block-start: calc(-1 * var(--space-6));
+    padding-block-start: var(--space-3);
+    padding-inline-start: var(--space-4);
+    box-shadow: inset var(--hairline) 0 0 var(--color-rule);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .usage-sub:has(+ .usage-sub) {
+    padding-block-end: 0;
+    border-block-end: 0;
+  }
+  /* Waiting for its figure: a line of skeleton, the figure's own line height kept round it. */
+  .usage-figure .usage-figure-wait {
+    display: block;
+    inline-size: 8em;
+    margin-block: calc((1lh - var(--skeleton-line)) / 2);
   }
   .usage-near {
     font-weight: 600;
@@ -1360,6 +1391,79 @@
     margin-block-start: var(--space-2);
   }
   .library-recording-now {
+    margin: 0;
+  }
+  /* A demo video at about the size a phone's sheet shows it (as wide as the sheet, at most 70% of
+     the screen's height), the whole picture, portrait or landscape, on night. */
+  .library-video-player {
+    display: block;
+    inline-size: 100%;
+    max-inline-size: var(--demo-video-max);
+    max-block-size: var(--demo-video-tall);
+    border-radius: var(--radius-control);
+    background: var(--color-night);
+    object-fit: contain;
+  }
+  .library-video-busy {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    max-inline-size: var(--demo-video-max);
+  }
+  .library-video-percent {
+    min-inline-size: 4ch;
+    color: var(--color-muted);
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
+  /* The palette's own bar, not the browser's: a groove with a hairline, filled in the accent fill,
+     fully rounded (accent-color is ignored once a bar has a height). */
+  .library-video-progress {
+    appearance: none;
+    flex: 1;
+    inline-size: 100%;
+    block-size: var(--space-2);
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--color-bg-alt);
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
+    overflow: hidden;
+  }
+  .library-video-progress::-webkit-progress-bar {
+    border-radius: var(--radius-pill);
+    background: var(--color-bg-alt);
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
+  }
+  .library-video-progress::-webkit-progress-value {
+    border-radius: var(--radius-pill);
+    background: var(--color-accent-fill);
+  }
+  .library-video-progress::-moz-progress-bar {
+    border-radius: var(--radius-pill);
+    background: var(--color-accent-fill);
+  }
+  /* Reading the clip: no share yet, so the groove breathes. */
+  .library-video-progress:indeterminate {
+    animation: breathe-fade var(--dur-shimmer) var(--ease-breath) infinite alternate;
+  }
+  .library-video-progress:indeterminate::-webkit-progress-bar {
+    background: var(--color-bg-alt);
+  }
+  .library-video-progress:indeterminate::-moz-progress-bar {
+    background: transparent;
+  }
+  /* Hints keep to the reading measure on a wide form. */
+  .library-wide .field-hint {
+    max-inline-size: var(--measure);
+  }
+  /* Save waits for a clip being made smaller: its label stays, a spinner beside it. */
+  .library-save-waiting > span {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .library-save-waiting .btn-spinner {
+    position: static;
     margin: 0;
   }
   .library-recording .btn > span,
@@ -4006,6 +4110,80 @@
   }
   .guide-recording .guide-status {
     min-block-size: var(--leading-body);
+  }
+  /* The coach's demo video (DECISIONS 2026-12-29): a frame in the restful night colour, as wide as
+     the sheet, with a play mark until it is asked for; then the video itself in the same place,
+     its whole picture shown (a portrait clip as tall as the screen allows), its controls in view. */
+  .guide-video {
+    display: grid;
+    gap: var(--space-2);
+  }
+  /* Before it is tapped, a quiet secondary row (the sheet's one accent is its Done button); the
+     night frame appears only once the video is ready. */
+  .guide-video-start {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    inline-size: 100%;
+    min-block-size: var(--tap-min);
+    padding: var(--space-2) var(--space-4);
+    border: 0;
+    border-radius: var(--radius-control);
+    background: var(--color-bg-alt);
+    box-shadow:
+      inset 0 0 0 var(--hairline) var(--color-rule-strong),
+      inset 0 var(--hairline) 0 var(--color-glass-edge);
+    color: var(--color-ink);
+    font: inherit;
+    font-weight: 600;
+    text-align: start;
+    cursor: pointer;
+  }
+  .guide-video-start[aria-disabled='true'] {
+    cursor: progress;
+  }
+  .guide-video-mark {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: var(--space-8);
+    block-size: var(--space-8);
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 var(--hairline) currentColor;
+  }
+  .guide-video-mark svg {
+    inline-size: var(--space-4);
+    block-size: var(--space-4);
+  }
+  /* While it downloads, the ring itself fills (ink on a rule track); unknown, the track breathes. */
+  .guide-video-mark:has(.guide-video-ring) {
+    box-shadow: none;
+  }
+  .guide-video-mark svg.guide-video-ring {
+    inline-size: var(--space-8);
+    block-size: var(--space-8);
+    transform: rotate(-90deg);
+    fill: none;
+    stroke-width: 1.5;
+  }
+  .guide-video-ring-track {
+    stroke: var(--color-rule-strong);
+  }
+  .guide-video-ring[data-unknown] .guide-video-ring-track {
+    animation: breathe-fade var(--dur-shimmer) var(--ease-breath) infinite alternate;
+  }
+  .guide-video-ring-fill {
+    stroke: currentColor;
+    stroke-linecap: round;
+    transition: stroke-dashoffset var(--dur-quick) linear;
+  }
+  .guide-video-player {
+    display: block;
+    inline-size: 100%;
+    max-block-size: var(--demo-video-tall);
+    border-radius: var(--radius-control);
+    background: var(--color-night);
+    object-fit: contain;
   }
   /* The track in the palette, not the browser's grey: a hairline groove, the part played in the
      accent fill (a hard stop at --played), and a point that catches the light. */

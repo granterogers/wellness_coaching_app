@@ -3,12 +3,14 @@ import { useTranslation } from 'react-i18next';
 import { formatLocale } from '@/i18n';
 import { Button } from '@/ui/Button';
 import { EmptyState, ErrorState, OfflineBadge, Skeleton } from '@/ui/States';
+import { useVideoSpace } from '../library/data';
 import { useUsage, type Usage as UsageFigures } from './data';
 import { formatBytes, formatCount, isNear, LIMITS } from './limits';
 
 /**
  * How close the app is to its free plans' limits (brief §10, §16): database and file storage,
- * emails sent and Edge Function calls. Project-wide; nothing about a client.
+ * emails sent and Edge Function calls, and the coach's room for demo videos (DECISIONS 2026-12-29).
+ * Nothing about a client.
  */
 export function Usage() {
   const { t } = useTranslation();
@@ -84,6 +86,8 @@ function Figures({ figures }: { figures: UsageFigures }) {
   const lang = formatLocale(i18n.language);
   const bytes = (n: number) => formatBytes(n, lang);
   const count = (n: number) => formatCount(n, lang);
+  // The demo videos' room is the database's own figure (practice_video_space); shown once it loads.
+  const videos = useVideoSpace().data;
   const rows = [
     {
       key: 'database',
@@ -98,6 +102,24 @@ function Figures({ figures }: { figures: UsageFigures }) {
       limit: bytes(LIMITS.storageBytes),
       near: isNear(figures.storageBytes, LIMITS.storageBytes) ? 'near' : null,
       note: t('coach.usage.storageNote'),
+    },
+    // Demo videos are part of file storage: two indented lines under it, their height kept while
+    // the database's own figures (practice_video_space) load, so nothing moves when they arrive.
+    {
+      key: 'videos',
+      sub: true,
+      used: videos ? bytes(videos.used) : null,
+      limit: videos ? bytes(videos.cap) : null,
+      near: videos && isNear(videos.used, videos.cap) ? 'near' : null,
+      note: t('coach.usage.videosNote'),
+    },
+    {
+      key: 'videosAll',
+      sub: true,
+      used: videos ? bytes(videos.allUsed) : null,
+      limit: videos ? bytes(videos.allCap) : null,
+      near: videos && isNear(videos.allUsed, videos.allCap) ? 'near' : null,
+      note: t('coach.usage.videosAllNote'),
     },
     {
       key: 'emails',
@@ -124,9 +146,15 @@ function Figures({ figures }: { figures: UsageFigures }) {
   return (
     <dl className="usage-dl">
       {rows.map((r) => (
-        <div key={r.key} className="usage-row">
+        <div key={r.key} className={'sub' in r ? 'usage-row usage-sub' : 'usage-row'}>
           <dt className="client-label">{t(`coach.usage.${r.key}`)}</dt>
-          <dd className="usage-figure">{t('coach.usage.of', { used: r.used, limit: r.limit })}</dd>
+          <dd className="usage-figure" aria-busy={r.used === null || undefined}>
+            {r.used === null ? (
+              <span className="skeleton-block usage-figure-wait" />
+            ) : (
+              t('coach.usage.of', { used: r.used, limit: r.limit })
+            )}
+          </dd>
           <dd className="client-sub">{r.note}</dd>
           {r.near && <dd className="usage-near">{t(`coach.usage.${r.near}`)}</dd>}
         </div>

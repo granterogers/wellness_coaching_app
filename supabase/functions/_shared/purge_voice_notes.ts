@@ -6,7 +6,8 @@
 // failure in between leaves rows that are found again next hour (hidden from the coach meanwhile,
 // by the same rule in RLS). Then the files no note names (public.note_files_orphaned: a signed
 // upload that landed after its row, or its account, went), and the profile photos no profile names
-// (DECISIONS 2026-12-29), are removed from their buckets. Logs counts only.
+// (DECISIONS 2026-12-29), are removed from their buckets; then the practices' demo videos no
+// practice names (DECISIONS 2026-12-29: public.practice_video_files_orphaned). Logs counts only.
 import { NOTE_BUCKETS, PERSON_BUCKETS, type PersonBucket } from './note_buckets.ts';
 
 export interface DueNote {
@@ -14,6 +15,11 @@ export interface DueNote {
   client_id: string;
   storage_path: string;
 }
+
+/** The coach's demo videos (DECISIONS 2026-12-29): `{coach id}/{uuid}.mp4`. */
+export const VIDEO_BUCKET = 'practice-video';
+const VIDEO_FILE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.mp4$/;
 
 export interface OrphanFile {
   bucket: PersonBucket;
@@ -24,8 +30,13 @@ export interface PurgeDeps {
   listDue(max: number): Promise<DueNote[]>;
   /** Up to `max` files no note names, 15 minutes after they landed. */
   listOrphans(max: number): Promise<OrphanFile[]>;
+  /**
+   * Up to `max` demo videos no practice names, 15 minutes after they landed (their paths). Optional:
+   * without it, no video is looked at.
+   */
+  listVideoOrphans?(max: number): Promise<string[]>;
   /** Removes these files from this bucket (missing ones are fine); throws when Storage fails. */
-  removeFiles(paths: string[], bucket: PersonBucket): Promise<void>;
+  removeFiles(paths: string[], bucket: PersonBucket | typeof VIDEO_BUCKET): Promise<void>;
   /** Deletes these rows; resolves to how many went. */
   deleteRows(ids: number[]): Promise<number>;
   now(): number;
@@ -39,7 +50,7 @@ export const MIN_SECRET_LENGTH = 32;
 
 /**
  * Removes due notes batch by batch until none are left or the time budget is spent, then the
- * files no note names, likewise.
+ * files no note names, likewise, then the demo videos no practice names.
  */
 export async function purge(deps: PurgeDeps): Promise<{ removed: number; orphans: number; more: boolean }> {
   const started = deps.now();
@@ -61,13 +72,23 @@ export async function purge(deps: PurgeDeps): Promise<{ removed: number; orphans
   for (;;) {
     if (late()) return { removed, orphans, more: true };
     const found = await deps.listOrphans(BATCH);
-    if (found.length === 0) return { removed, orphans, more: false };
+    if (found.length === 0) break;
     // Only ever from a bucket of people's own files, whatever the list says.
     for (const bucket of PERSON_BUCKETS) {
       const paths = found.filter((f) => f.bucket === bucket).map((f) => f.path);
       if (paths.length > 0) await deps.removeFiles(paths, bucket);
       orphans += paths.length;
     }
+    if (found.length < BATCH) break;
+  }
+  if (!deps.listVideoOrphans) return { removed, orphans, more: false };
+  for (;;) {
+    if (late()) return { removed, orphans, more: true };
+    const found = await deps.listVideoOrphans(BATCH);
+    // Only ever a demo video's name, whatever the list says.
+    const paths = found.filter((p) => VIDEO_FILE.test(p));
+    if (paths.length > 0) await deps.removeFiles(paths, VIDEO_BUCKET);
+    orphans += paths.length;
     if (found.length < BATCH) return { removed, orphans, more: false };
   }
 }

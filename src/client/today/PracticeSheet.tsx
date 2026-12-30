@@ -7,10 +7,12 @@ import type { Guide } from '@/shared/guide';
 import { Button } from '@/ui/Button';
 import { webHaptics } from '@/adapters/haptics';
 import { Benefits, GuideTop } from './Guide';
+import { WatchHow } from './WatchHow';
 
 /**
  * A practice, opened from its card (option B, DECISIONS 2026-12-26): its drawing, its recording or
- * timer (already running when it was opened with Start), how to do it, why it helps and the
+ * timer (already running when it was opened with Start), the coach's demo video (DECISIONS
+ * 2026-12-29, fetched only when asked for), how to do it, why it helps and the
  * research, and the ways to log it: done, partly done, or not done yet. While logging is closed,
  * `closedNote` says why in their place.
  */
@@ -71,6 +73,14 @@ export function PracticeSheet({
                   minutes={shown.item.duration_min}
                   title={shown.title}
                   autostart={autostart}
+                />
+              )}
+              {shownGuide?.video_path && card && (
+                <WatchHow
+                  key={`${shown.item.practice_id}:${shownGuide.video_path}`}
+                  practiceId={shown.item.practice_id}
+                  videoPath={shownGuide.video_path}
+                  title={shown.title}
                 />
               )}
               {shown.instructions && (

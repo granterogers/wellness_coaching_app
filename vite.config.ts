@@ -87,7 +87,21 @@ function prerenderJoin(): Plugin {
 
 export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
-  build: { sourcemap: false, target: 'es2022', manifest: true },
+  build: {
+    sourcemap: false,
+    target: 'es2022',
+    manifest: true,
+    rolldownOptions: {
+      output: {
+        // The coach's video encoder (DECISIONS 2026-12-29) under a name of its own, so the service
+        // worker can leave it out of every device's precache (below).
+        chunkFileNames: (chunk) =>
+          chunk.moduleIds.some((id) => id.includes('/node_modules/mediabunny/'))
+            ? 'assets/mediabunny-[hash].js'
+            : 'assets/[name]-[hash].js',
+      },
+    },
+  },
   plugins: [
     react(),
     chunkModules(),
@@ -104,8 +118,9 @@ export default defineConfig({
       manifest: false,
       injectManifest: {
         globPatterns: ['**/*.{js,css,html,woff2,svg,png,webmanifest}'],
-        // Pages the service worker controls keep the app shell for /join (scripts/prerender.ts).
-        globIgnores: [DRAWN_FILE],
+        // Pages the service worker controls keep the app shell for /join (scripts/prerender.ts); and
+        // about 200 KB compressed that only the coach's editor loads, when a clip is chosen online.
+        globIgnores: [DRAWN_FILE, '**/assets/mediabunny-*.js'],
       },
       devOptions: { enabled: false },
     }),

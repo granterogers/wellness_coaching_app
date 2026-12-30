@@ -50,6 +50,7 @@ function practice(id: string, over: Partial<Practice> = {}): Practice {
     benefitsEs: '',
     research: [],
     audioPath: null,
+    videoPath: null,
     inUse: false,
     used: false,
     ...over,
@@ -116,6 +117,7 @@ describe('rowOf', () => {
       benefits_es: '',
       research: [],
       audio_path: null,
+      video_path: null,
     });
   });
 
@@ -389,6 +391,7 @@ describe('the guide', () => {
       benefitsEs: '',
       research: [{ title: 'U', url: 'https://x' }],
       audioPath: null,
+      videoPath: null,
     });
   });
 });

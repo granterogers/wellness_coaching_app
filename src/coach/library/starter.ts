@@ -657,6 +657,7 @@ export function starterDraft(s: StarterTechnique): PracticeDraft {
     benefitsEs: s.benefitsEs,
     research: s.research.map((r) => ({ ...r })),
     audioPath: null,
+    videoPath: null,
   };
 }
 

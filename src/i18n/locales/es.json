@@ -561,6 +561,15 @@
     "pacer": "Guía de respiración",
     "timer": "Temporizador",
     "position": "Dónde vas en la grabación",
-    "playedOf": "{{at}} de {{total}}"
+    "playedOf": "{{at}} de {{total}}",
+    "video": "Vídeo de demostración",
+    "watch": "Ver cómo se hace",
+    "watchNamed": "Ver cómo se hace: {{title}}",
+    "videoNamed": "{{title}}: cómo se hace",
+    "videoLoading": "Preparando el vídeo…",
+    "videoOffline": "El vídeo necesita conexión la primera vez.",
+    "videoFailed": "El vídeo no se cargó. Inténtalo de nuevo en un momento.",
+    "videoCantPlay": "Este dispositivo no puede reproducir el vídeo. Los pasos están abajo.",
+    "videoNone": "Ahora esta práctica no tiene vídeo."
   }
 }
