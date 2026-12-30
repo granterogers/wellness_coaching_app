@@ -20,6 +20,11 @@
           "note": "Reassuring and quick."
         },
         {
+          "id": "03-install",
+          "text": "Then add the app to your Home Screen.",
+          "note": "Light and clear."
+        },
+        {
           "id": "04-launch",
           "text": "Each morning, the app opens with a fact of the day from research. Tap to carry on.",
           "note": "Light and clear."
@@ -38,6 +43,11 @@
           "id": "07-start",
           "text": "Press Start to begin. A recording, a timer or a breathing guide takes you through it.",
           "note": "Calm and clear."
+        },
+        {
+          "id": "07-watch",
+          "text": "Some practices have a short video from your coach. Tap Watch how to see it.",
+          "note": "Plain and helpful."
         },
         {
           "id": "08-tick",
@@ -93,7 +103,7 @@
         },
         {
           "id": "18-me",
-          "text": "In Me, set your reminder time, language and theme, and download your data at any time.",
+          "text": "In Me, add a photo, set your reminder time, language and theme, and download your data at any time.",
           "note": "Relaxed and clear.",
           "pause": "long"
         },

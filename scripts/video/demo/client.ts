@@ -4,7 +4,103 @@
  * stays lit and a theme change sticks, as they would against the real one.
  */
 import type { Page, Route } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { AUTH_STORAGE_KEY, BACKEND, blockBackend, fakeSession, TEST_USER_ID } from '../../../e2e/session';
+
+const ROOT = resolve(import.meta.dirname, '..', '..', '..');
+const FILES = join(ROOT, 'artifacts', 'video', 'demo');
+
+/** A colour from the app's own tokens (src/styles/tokens.css, light theme), as `#rrggbb`. */
+function token(name: string): string {
+  const tokens = readFileSync(join(ROOT, 'src/styles/tokens.css'), 'utf8');
+  const hex = new RegExp(`--${name}: (#[0-9a-f]{6})`).exec(tokens)?.[1];
+  if (!hex) throw new Error(`tokens.css has no --${name}.`);
+  return hex;
+}
+
+/**
+ * The coach's demo video of cat–cow, a stand-in: the practice's own line drawing (src/ui/
+ * illustrations.ts) arching and dipping on the breath, on its oat tint. H.264 + AAC (silent) in MP4,
+ * as the coach's computer makes them; drawn by librsvg in ffmpeg, so nothing is filmed.
+ */
+function demoVideo(): string {
+  const file = join(FILES, 'cat-cow.mp4');
+  if (existsSync(file)) return file;
+  const frames = join(FILES, 'cat-cow-frames');
+  rmSync(frames, { recursive: true, force: true });
+  mkdirSync(frames, { recursive: true });
+  const [ink, oat, warm] = [token('color-ink'), token('tint-3'), token('color-warm')];
+  const FPS = 15;
+  const SECONDS = 12;
+  const r = (n: number) => n.toFixed(2);
+  for (let i = 0; i < FPS * SECONDS; i++) {
+    // One slow round every four seconds: cat (back rounded up, head down), then cow (back down, head up).
+    const s = Math.sin((i / FPS / 4) * 2 * Math.PI);
+    const back = 52 - 10 * s; // the back's highest (or lowest) control point
+    const headY = 53 + 7 * s;
+    const headX = 19 + s;
+    // The neck, from the head's edge to the shoulders.
+    const toShoulder = Math.atan2(52 - headY, 26 - headX);
+    const neckX = headX + 5 * Math.cos(toShoulder);
+    const neckY = headY + 5 * Math.sin(toShoulder);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="-12 33 120 67.5">
+<defs><radialGradient id="g" cx="50%" cy="30%" r="70%"><stop offset="0" stop-color="${warm}" stop-opacity="0.22"/><stop offset="1" stop-color="${warm}" stop-opacity="0"/></radialGradient></defs>
+<rect x="-12" y="33" width="120" height="67.5" fill="${oat}"/><rect x="-12" y="33" width="120" height="67.5" fill="url(#g)"/>
+<g fill="none" stroke="${ink}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="${r(headX)}" cy="${r(headY)}" r="5"/>
+<path d="M${r(neckX)} ${r(neckY)}L26 52"/>
+<path d="M26 52C34 ${r(back)} 58 ${r(back)} 66 52"/>
+<path d="M28 54l-2 22M66 52v24h16"/>
+<path d="M12 76h76"/>
+</g></svg>`;
+    writeFileSync(join(frames, `${String(i).padStart(4, '0')}.svg`), svg);
+  }
+  execFileSync('ffmpeg', [
+    ...['-v', 'error', '-y', '-framerate', String(FPS), '-i', join(frames, '%04d.svg')],
+    ...['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=mono', '-shortest'],
+    ...['-c:v', 'libx264', '-profile:v', 'main', '-pix_fmt', 'yuv420p', '-crf', '18', '-tune', 'animation'],
+    ...['-c:a', 'aac', '-b:a', '48k', '-movflags', '+faststart', '-map_metadata', '-1', file],
+  ]);
+  rmSync(frames, { recursive: true, force: true });
+  return file;
+}
+
+/**
+ * The picture Ana picks for her photo: a stand-in, no one's face (a sunrise over hills, in the app's
+ * tints). A JPEG, as a phone's library offers; the app makes it a small square on the device.
+ */
+function demoPhoto(): string {
+  const file = join(FILES, 'photo.jpg');
+  if (existsSync(file)) return file;
+  mkdirSync(FILES, { recursive: true });
+  const svgFile = join(FILES, 'photo.svg');
+  const [sky, sun, far, near, dusk] = [
+    token('tint-2'),
+    token('color-warm'),
+    token('tint-1'),
+    token('tint-6'),
+    token('tint-7'),
+  ];
+  writeFileSync(
+    svgFile,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 90 90">
+<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${dusk}"/><stop offset="0.7" stop-color="${sky}"/></linearGradient>
+<radialGradient id="l" cx="50%" cy="55%" r="45%"><stop offset="0" stop-color="${sun}" stop-opacity="0.55"/><stop offset="1" stop-color="${sun}" stop-opacity="0"/></radialGradient></defs>
+<rect width="90" height="90" fill="url(#s)"/><circle cx="52" cy="50" r="32" fill="url(#l)"/><circle cx="52" cy="52" r="11" fill="${sun}"/>
+<path d="M0 58C18 46 34 48 50 56S78 60 90 52V90H0z" fill="${far}"/>
+<path d="M0 70C20 60 40 62 56 70S80 76 90 68V90H0z" fill="${near}"/>
+</svg>`,
+  );
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', svgFile, '-q:v', '3', file]);
+  return file;
+}
+
+/** The demo's photo and video, made once on this machine (artifacts/, never committed). */
+export function demoFiles(): { photo: string; video: string } {
+  return { photo: demoPhoto(), video: demoVideo() };
+}
 
 /** A Friday morning in London: Week's reflection opens on Fridays. */
 export const NOW = new Date('2026-12-18T08:40:00Z');
@@ -107,6 +203,9 @@ const SUPPLEMENTS: Supplement[] = [
   },
 ];
 
+/** The coach's folder in the practice-video bucket (a fictional id). */
+const VIDEO_PATH = '9c0a1d2e-3f40-4a51-8b62-7c83d94ea5f6/0d1e2f30-4a5b-4c6d-8e7f-901a2b3c4d5e.mp4';
+
 /**
  * Each practice's guide (DECISIONS 2026-12-26): its drawing, day or night, its timer, and why it
  * helps with the research (box breathing's words and studies are the starter set's).
@@ -136,7 +235,8 @@ const GUIDES = [
     audio_path: null,
   },
   { id: 'pr-yoga', illustration: 'standing-reach', daypart: 'day', timer: 'countdown' },
-  { id: 'pr-mobility', illustration: 'cat-cow', daypart: null, timer: 'countdown' },
+  // The coach's demo video (DECISIONS 2026-12-29): Watch how on the sheet.
+  { id: 'pr-mobility', illustration: 'cat-cow', daypart: null, timer: 'countdown', video_path: VIDEO_PATH },
   { id: 'pr-scan', illustration: 'lying-rest', daypart: 'night', timer: 'countdown' },
 ].map((g) => ({
   breath_pattern: null,
@@ -144,6 +244,7 @@ const GUIDES = [
   benefits_es: '',
   research: [],
   audio_path: null,
+  video_path: null,
   ...g,
 }));
 
@@ -169,14 +270,28 @@ const SESSIONS = [
 
 export type ClientDemo = { signedIn: boolean; onboarded: boolean };
 
+/** The picture Ana chooses for her photo in Me. */
+export function photoFile(): string {
+  return demoFiles().photo;
+}
+
 const INSTALLED_KEY = 'film-installed';
+const OFFER_KEY = 'film-install-offer';
 
 /**
  * The app opened afresh from the Home Screen, for `Director.storage` (and a fresh window: see
  * `Director.newWindow`): installed, with today's fact not yet seen.
  */
 export function installed(): Record<string, string | null> {
-  return { [INSTALLED_KEY]: '1', 'grw-quote-day': null };
+  return { [INSTALLED_KEY]: '1', [OFFER_KEY]: null, 'grw-quote-day': null };
+}
+
+/**
+ * A phone browser that offers to install the app (Chrome on Android), for `Director.storage`:
+ * onboarding's install step shows its Install button, and a tap is accepted.
+ */
+export function offersInstall(): Record<string, string | null> {
+  return { [INSTALLED_KEY]: null, [OFFER_KEY]: '1' };
 }
 
 /** Routes every back-end call the client screens make. Call before the stage loads. */
@@ -188,7 +303,10 @@ export async function setupClient(page: Page, lang: string): Promise<void> {
     timezone: 'Europe/London',
     reminder_time: '08:00:00',
     role: 'client',
+    avatar_path: null,
   };
+  const files = demoFiles();
+  const photos = new Map<string, Buffer>();
   const settings: Record<string, unknown> = {
     reminders_enabled: true,
     theme: 'system',
@@ -224,6 +342,19 @@ export async function setupClient(page: Page, lang: string): Promise<void> {
           ? standalone
           : real(q);
       };
+    })();`,
+  });
+  // The browser's install offer (`offersInstall`), as Chrome sends it soon after the page loads; the
+  // tap on Install is accepted (the browser's own dialog isn't part of the page, so it isn't filmed).
+  await page.addInitScript({
+    content: `(() => {
+      if (localStorage.getItem(${JSON.stringify(OFFER_KEY)}) !== '1') return;
+      addEventListener('load', () => setTimeout(() => {
+        const offer = new Event('beforeinstallprompt', { cancelable: true });
+        offer.prompt = () => Promise.resolve();
+        offer.userChoice = Promise.resolve({ outcome: 'accepted' });
+        dispatchEvent(offer);
+      }, 300));
     })();`,
   });
 
@@ -337,6 +468,37 @@ export async function setupClient(page: Page, lang: string): Promise<void> {
     return route.fulfill({ status: 201 });
   });
   await page.route(`${BACKEND}/storage/v1/object/**`, (route) => json({ Key: 'notes/x', Id: 'x' })(route));
+  // Her photo: the upload, then `set_my_photo` names it (the app shows it from the device, and
+  // downloads it only on another).
+  await page.route(`${BACKEND}/storage/v1/object/profile-photos/**`, (route) => {
+    const req = route.request();
+    const path = decodeURIComponent(
+      new URL(req.url()).pathname.replace('/storage/v1/object/profile-photos/', ''),
+    );
+    if (req.method() === 'POST') {
+      photos.set(path, req.postDataBuffer() ?? Buffer.alloc(0));
+      return json({ Key: `profile-photos/${path}`, Id: 'x' })(route);
+    }
+    const photo = photos.get(path);
+    if (!photo)
+      return json({ statusCode: '404', error: 'not_found', message: 'Object not found' }, 400)(route);
+    return route.fulfill({ status: 200, contentType: 'image/jpeg', body: photo });
+  });
+  await page.route(`${BACKEND}/rest/v1/rpc/set_my_photo`, (route) => {
+    const { path } = route.request().postDataJSON() as { path: string | null };
+    const before = profile.avatar_path ?? null;
+    profile.avatar_path = path;
+    return json(before)(route);
+  });
+  // The demo video: signed by practice-audio-url, then downloaded once (a moment's wait, so the row
+  // shows it coming) and kept on the device.
+  await page.route(`${BACKEND}/functions/v1/practice-audio-url`, (route) =>
+    json({ path: `/storage/v1/object/sign/practice-video/${VIDEO_PATH}?token=film`, expires_in: 600 })(route),
+  );
+  await page.route(`${BACKEND}/storage/v1/object/sign/practice-video/**`, async (route) => {
+    await new Promise((done) => setTimeout(done, 700));
+    await route.fulfill({ status: 200, contentType: 'video/mp4', body: readFileSync(files.video) });
+  });
   await page.route(`${BACKEND}/rest/v1/reflections*`, (route) =>
     route.request().method() === 'GET' ? json([])(route) : json([{ id: 1 }])(route),
   );
