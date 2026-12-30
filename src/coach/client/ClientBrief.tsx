@@ -164,9 +164,6 @@ function Brief({ data, clientId }: { data: ClientDetailData; clientId: string })
             </ul>
           </section>
 
-          {/* The coach's weekly questions next to the fortnight's figures: short, so the page holds. */}
-          <BriefCheckin clientId={clientId} since={window.from} today={window.to} />
-
           <section className="brief-section" aria-labelledby="brief-ask">
             <h2 id="brief-ask" className="client-label">
               {t('coach.brief.ask')}
@@ -214,14 +211,7 @@ function Brief({ data, clientId }: { data: ClientDetailData; clientId: string })
             )}
           </section>
 
-          {b.reflection && (
-            <section className="brief-section" aria-labelledby="brief-reflection">
-              <h2 id="brief-reflection" className="client-label">
-                {t('coach.client.reflection', { week: short(b.reflection.weekStart) })}
-              </h2>
-              <p className="brief-quote">{excerpt(b.reflection.text ?? '', EXCERPT_LONG)}</p>
-            </section>
-          )}
+          <BriefWeek clientId={clientId} since={window.from} today={window.to} reflection={b.reflection} />
         </>
       )}
     </>
@@ -274,41 +264,68 @@ function CoachNotes({ clientId }: { clientId: string }) {
 }
 
 /**
- * The latest week's answers to the coach's check-in questions (DECISIONS 2026-12-30), each scale
- * with the answer before it. Nothing when there are none in the last four weeks.
+ * The latest weekly reflection, and the latest week's answers to the coach's weekly questions
+ * (DECISIONS 2026-12-30), each scale with the week before's. The same week: one section, the
+ * answers under the reflection's words, so the page holds; otherwise each its own.
  */
-function BriefCheckin({ clientId, since, today }: { clientId: string; since: LocalDate; today: LocalDate }) {
+function BriefWeek({
+  clientId,
+  since,
+  today,
+  reflection,
+}: {
+  clientId: string;
+  since: LocalDate;
+  today: LocalDate;
+  reflection: { weekStart: LocalDate; text: string | null } | null;
+}) {
   const { t, i18n } = useTranslation();
   const checkin = useCheckin(clientId, since);
   const short = dayFormat(formatLocale(i18n.language), { day: 'numeric', month: 'short' });
   const c = checkin.data ? briefCheckin(checkin.data.answers, today) : null;
-  if (c === null) return null;
+  const answers = c && (
+    <ul className="brief-list">
+      {c.rows.map((r) => (
+        // One line each: the question, muted, then the answer (words cut short, as quotes are).
+        <li key={r.id}>
+          <span className="brief-meta">{r.prompt}</span>{' '}
+          {r.scale !== null
+            ? [
+                r.scale === 1 || r.scale === 5
+                  ? t('coach.checkin.briefScaleWord', {
+                      n: r.scale,
+                      word: r.scale === 1 ? r.lowLabel : r.highLabel,
+                    })
+                  : t('coach.checkin.briefScale', { n: r.scale }),
+                r.previous !== null ? t('coach.checkin.briefBefore', { n: r.previous }) : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')
+            : excerpt(r.answer ?? '', EXCERPT_SHORT)}
+        </li>
+      ))}
+    </ul>
+  );
+  const together = reflection !== null && c !== null && c.weekStart === reflection.weekStart;
   return (
-    <section className="brief-section" aria-labelledby="brief-checkin">
-      <h2 id="brief-checkin" className="client-label">
-        {t('coach.checkin.brief', { week: short(c.weekStart) })}
-      </h2>
-      <ul className="brief-list">
-        {c.rows.map((r) => (
-          // One line each: the question, muted, then the answer (words cut short, as quotes are).
-          <li key={r.id} className="brief-checkin">
-            <span className="brief-meta">{r.prompt}</span>{' '}
-            {r.scale !== null
-              ? [
-                  r.scale === 1 || r.scale === 5
-                    ? t('coach.checkin.briefScaleWord', {
-                        n: r.scale,
-                        word: r.scale === 1 ? r.lowLabel : r.highLabel,
-                      })
-                    : t('coach.checkin.briefScale', { n: r.scale }),
-                  r.previous !== null ? t('coach.checkin.briefBefore', { n: r.previous }) : '',
-                ]
-                  .filter(Boolean)
-                  .join(' · ')
-              : excerpt(r.answer ?? '', EXCERPT_SHORT)}
-          </li>
-        ))}
-      </ul>
-    </section>
+    <>
+      {reflection && (
+        <section className="brief-section" aria-labelledby="brief-reflection">
+          <h2 id="brief-reflection" className="client-label">
+            {t('coach.client.reflection', { week: short(reflection.weekStart) })}
+          </h2>
+          <p className="brief-quote">{excerpt(reflection.text ?? '', EXCERPT_LONG)}</p>
+          {together && answers}
+        </section>
+      )}
+      {c && !together && (
+        <section className="brief-section" aria-labelledby="brief-checkin">
+          <h2 id="brief-checkin" className="client-label">
+            {t('coach.checkin.brief', { week: short(c.weekStart) })}
+          </h2>
+          {answers}
+        </section>
+      )}
+    </>
   );
 }

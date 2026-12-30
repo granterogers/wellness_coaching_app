@@ -2975,7 +2975,9 @@ anything), answered in the weekly reflection, so they have better information be
   question at most 140. Three keeps the reflection short enough to stay a habit (the reflection's
   own words and feeling come first, the questions under them), and two kinds cover what the coach
   listed: a number to follow over weeks, or a few words. The database holds the limit (a trigger,
-  under a lock per coach and client, so two saves at once can't make four).
+  under a lock per coach and client, so two saves at once can't make four). A coach's write to a
+  question share-locks the open link (`app.lock_open_link`, as sessions and notes do), so it can't
+  race the link ending.
 - **Written in the client's language.** The coach writes each question as the client will read
   it; the editor says which language the client uses the app in (their profile's `locale`) and its
   five suggestions (sleep, stress, energy, a win, what got in the way) fill in, in that language.
@@ -2988,23 +2990,34 @@ anything), answered in the weekly reflection, so they have better information be
   is a reflection's: one per question and week (a Monday, this week or last), written by the client
   only while coaching is open and with health-data consent (`app.i_can_log()`), read by the coach
   as reflections are (consent, an ended link's window by `updated_at`), in export and deletion, and
-  gone with the account and retention. A change pulses the coach's roster channel.
+  gone with the account and retention. A change pulses the coach's roster channel. As with
+  reflections, a client's new coach reads their earlier answers too, the earlier coach's question
+  words included (never that coach's questions themselves). Server code only reads and deletes
+  answers (the guard reads a question through the caller's RLS).
 - **An answer keeps the words it answered.** The database copies the question's kind and words
-  into the answer on insert (the client can't send their own); rewording a question later, or
-  removing it, never changes an answer already given. A removed question's answers stay with the
+  into the answer when it is given or changed (the client can't send their own); the same answer
+  sent again keeps its words and time, and an answer from before last week isn't changed. Rewording
+  a question later, or removing it, never changes an answer already given; the client's form shows a
+  stored answer only while its question still reads as it did, so a save never sends it back. A removed question's answers stay with the
   client (`question_id` set null by the foreign key, which only the key's own action may do) and
   show on the coach's page under the words they answered, "no longer asked".
 - **On the client's side, the reflection is as it was without questions.** With questions, they sit
   under the reflection's words as rows of five like the week's feeling (end words beneath) or a text
-  box, and one Save keeps it all: the queued reflection write carries the answers (`answers`, only
-  those given or taken back), the same write queued offline and replayed. An answer alone can be
-  saved (a reflection with no feeling and no words is then no row at all). The daily reminder's
-  "your reflection is open" counts the week done when it has answers.
-- **On the coach's side:** a "Check-in questions" part on the client's page
-  (`/coach/clients/<id>/checkin`): the questions with Change and Remove, Add (up to three), and
-  each question's answers over the page's twelve weeks, a scale as a quiet line with the latest and
-  the average in words, short answers as a list, latest first. The pre-session brief (and its print)
-  carries the latest week answered in the last four, each scale beside the answer before it.
+  box (one choice of five: native radios, a separate Clear), and one Save keeps it all: the queued
+  reflection write carries the answers that changed (`answers`), the same write queued offline and
+  replayed. With only answers changed it says so (`answersOnly`) and leaves the reflection alone, a
+  reflection written on another device included; it removes the reflection only when the client
+  emptied the feeling and words they had. Each answer is sent on its own: one refused because the
+  coach removed or changed its question meanwhile is skipped, the rest land, and Week says so
+  calmly. Answers alone can be saved, and cleared. The Sunday reflection reminder counts the week
+  done when it has answers.
+- **On the coach's side:** a "Weekly questions" part on the client's page
+  (`/coach/clients/<id>/checkin`), under Sessions: the questions with Change and Remove, Add (up to
+  three), and each question's answers over the page's twelve weeks, a scale as a quiet line with each
+  answer at its week (a week not answered is a gap) and the latest and the average in words, short
+  answers as a list, latest first; without health-data consent, a line saying answers show once it is
+  given. The pre-session brief (and its print) carries the latest week answered in the last four,
+  right after the fortnight, one line an answer, each scale beside the week before's.
 - No new service, no cost.
 
 ## 2026-12-30 · Why points.spec's "leaving Today" failed on CI WebKit, and the other WebKit flakes

@@ -2882,7 +2882,7 @@ test.describe('client detail: weekly check-in questions', () => {
       checkin: { questions: [SLEEP, WAY], answers: ANSWERS },
     });
     // Its own address (docs/COACH_ADDRESSES.md): the page opens at the part, its heading focused.
-    const section = page.getByRole('region', { name: 'Check-in questions' });
+    const section = page.getByRole('region', { name: 'Weekly questions' });
     await expect(section.getByRole('heading', { level: 2 })).toBeFocused();
     await expect(section.getByRole('heading', { level: 2 })).toBeInViewport();
     await expect(
@@ -2893,7 +2893,7 @@ test.describe('client detail: weekly check-in questions', () => {
     const items = section.getByRole('listitem').filter({ has: page.locator('.checkin-q') });
     await expect(items).toHaveCount(3);
     const sleep = items.nth(0);
-    await expect(sleep).toContainText('How well did you sleep this week? 1 Poorly to 5 Very well');
+    await expect(sleep).toContainText(/How well did you sleep this week\? 1\sPoorly to 5\sVery well/);
     await expect(sleep.getByText('Latest: 5 of 5 (Very well). Average 3.3 over 3 weeks.')).toBeVisible();
     await expect(
       sleep.getByRole('img', { name: /^Answers by week: week of .+, 2, week of .+, 3, week of .+, 5$/ }),
@@ -2905,6 +2905,13 @@ test.describe('client detail: weekly check-in questions', () => {
     await expect(items.nth(2)).toContainText('Energy?');
     await expect(items.nth(2)).toContainText('no longer asked');
     await expect(items.nth(2).getByRole('button')).toHaveCount(0);
+    // Below Sessions in the side column, as without consent.
+    const side = await page
+      .locator('.client-side > section')
+      .evaluateAll((els: Element[]): string[] => els.map((e) => e.classList.value));
+    expect(side.findIndex((c) => c.includes('client-checkin'))).toBeGreaterThan(
+      side.findIndex((c) => c.includes('client-sessions')),
+    );
     await noSeriousAxeViolations(page);
   });
 
@@ -2914,7 +2921,7 @@ test.describe('client detail: weekly check-in questions', () => {
     const { checkin } = await openDetail(page, `/coach/clients/${ANA}`, {
       checkin: { questions: [WAY], locale: 'es' },
     });
-    const section = page.getByRole('region', { name: 'Check-in questions' });
+    const section = page.getByRole('region', { name: 'Weekly questions' });
     await expect(
       section.getByText(/They use the app in Spanish, so write your questions in Spanish\./),
     ).toBeVisible();
@@ -2977,7 +2984,7 @@ test.describe('client detail: weekly check-in questions', () => {
         questions: [SLEEP, WAY, { ...WAY, id: 3, prompt: 'Anything else?' }],
       },
     });
-    const section = page.getByRole('region', { name: 'Check-in questions' });
+    const section = page.getByRole('region', { name: 'Weekly questions' });
     await expect(section.getByText('That’s the most: 3 questions.')).toBeVisible();
     await expect(section.getByRole('button', { name: 'Add a question' })).toHaveCount(0);
   });
@@ -2986,25 +2993,65 @@ test.describe('client detail: weekly check-in questions', () => {
     await openDetail(page, `/coach/clients/${LEO}`, {
       checkin: { questions: [{ ...SLEEP, client_id: LEO }] },
     });
-    const section = page.getByRole('region', { name: 'Check-in questions' });
+    const section = page.getByRole('region', { name: 'Weekly questions' });
     await expect(section.getByText('Coaching has ended, so these are read-only.')).toBeVisible();
     await expect(section.getByRole('button')).toHaveCount(0);
 
     await page.goto(`/coach/clients/${MEI}`);
-    const mei = page.getByRole('region', { name: 'Check-in questions' });
+    const mei = page.getByRole('region', { name: 'Weekly questions' });
     await expect(mei.getByRole('button', { name: 'Add a question' })).toBeVisible();
     await expect(mei.getByText('No answers yet.')).toHaveCount(0);
   });
 
-  test('the pre-session brief carries the latest week’s answers', async ({ page }) => {
+  test('the pre-session brief carries the latest week’s answers, and still fits one page', async ({
+    page,
+  }) => {
     await openDetail(page, `/coach/clients/${ANA}/brief`, {
       checkin: { questions: [SLEEP, WAY], answers: ANSWERS },
     });
-    const brief = page.getByRole('region', { name: /^Check-in, week of / });
-    await expect(brief.getByText('How well did you sleep this week?')).toBeVisible();
-    await expect(brief.getByText('5 of 5 (Very well) (before: 3)')).toBeVisible();
-    await expect(brief.getByText('Late nights at work.')).toBeVisible();
+    // The same week as the latest reflection: under its words, one line an answer.
+    const week = page.getByRole('region', { name: /^Weekly reflection, week of / });
+    await expect(week.getByText('A good week, slept better.')).toBeVisible();
+    await expect(week.getByRole('listitem')).toHaveText([
+      'How well did you sleep this week? 5 of 5, Very well · 3 the week before',
+      'What got in the way? Late nights at work.',
+    ]);
+    await expect(page.getByRole('region', { name: /^Weekly questions, week of / })).toHaveCount(0);
     await page.emulateMedia({ media: 'print' });
-    await expect(brief).toBeVisible();
+    await expect(week).toBeVisible();
+    // On an A4 page (Chrome's default margins: 190 × 277 mm, 718 × 1047 CSS px), in both languages.
+    await page.setViewportSize({ width: 718, height: 1047 });
+    const tall = () => page.evaluate(() => document.documentElement.scrollHeight);
+    expect(await tall()).toBeLessThanOrEqual(1047);
+    await page.evaluate(() => {
+      localStorage.setItem('grw-prefs', JSON.stringify({ locale: 'es' }));
+    });
+    await page.reload();
+    await expect(page.getByRole('region', { name: /^Reflexión semanal, semana del / })).toContainText(
+      // The end words are the question's own, in the client's language.
+      '5 de 5, Very well · 3 la semana anterior',
+    );
+    expect(await tall()).toBeLessThanOrEqual(1047);
+  });
+
+  test('in the brief, answers from a week with no reflection have their own part', async ({ page }) => {
+    await openDetail(page, `/coach/clients/${ANA}/brief`, {
+      checkin: {
+        questions: [SLEEP, WAY],
+        answers: [...ANSWERS, answer(SLEEP, 0, { scale: 1 })],
+      },
+    });
+    const part = page.getByRole('region', { name: /^Weekly questions, week of / });
+    await expect(part.getByRole('listitem')).toHaveText([
+      'How well did you sleep this week? 1 of 5, Poorly · 5 the week before',
+    ]);
+  });
+
+  test('without health-data consent, a line says why no answers show', async ({ page }) => {
+    await openDetail(page, `/coach/clients/${MEI}`, {
+      checkin: { questions: [{ ...SLEEP, client_id: MEI }] },
+    });
+    const mei = page.getByRole('region', { name: 'Weekly questions' });
+    await expect(mei.getByText('Answers show once they share their health data.')).toBeVisible();
   });
 });

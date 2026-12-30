@@ -154,9 +154,11 @@ export function enqueue(
       // Answers to questions the new one doesn't name are still to be sent, and so is a waiting
       // mood or words when the new one changes only answers.
       const kept = (was.answers ?? []).filter((a) => !write.answers?.some((b) => b.question === a.question));
-      const { answersOnly: _, ...whole } = write;
-      const merged =
-        write.answersOnly && !was.answersOnly ? { ...whole, mood: was.mood, text: was.text } : write;
+      let merged = write;
+      if (write.answersOnly && !was.answersOnly) {
+        merged = { ...write, mood: was.mood, text: was.text };
+        delete merged.answersOnly;
+      }
       return put(at, kept.length ? { ...merged, answers: [...kept, ...(write.answers ?? [])] } : merged);
     }
     case 'rest':

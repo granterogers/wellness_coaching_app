@@ -2558,10 +2558,19 @@
     font-size: var(--text-secondary);
     line-height: var(--leading-secondary);
   }
-  .checkin-svg {
-    display: block;
+  /* The line and its first and last weeks beneath, as wide as the line. */
+  .checkin-chart {
+    display: grid;
+    gap: var(--space-1);
     inline-size: var(--checkin-trend-w);
     max-inline-size: 100%;
+  }
+  .checkin-chart > .mood-ticks {
+    grid-column: auto;
+  }
+  .checkin-svg {
+    display: block;
+    inline-size: 100%;
     block-size: var(--checkin-trend-h);
     overflow: visible;
   }

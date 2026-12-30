@@ -172,8 +172,12 @@ src/
   open. Answers are written by the client while coaching is open and with consent (`app.i_can_log()`),
   read by the coach with consent and inside an ended link's window; the database copies the
   question's words into each answer (a guard trigger, the caller's own RLS deciding the question
-  is theirs), so rewording or removing a question (`question_id` set null) never rewrites one. A
-  deleted link takes that coach's questions; a change to an answer pulses the roster.
+  is theirs; only when the answer is given or changed, and only this week's or last), so rewording
+  or removing a question (`question_id` set null) never rewrites one. As with reflections, a
+  client's new coach reads their earlier answers, with the earlier coach's question words. A coach's
+  question write share-locks the open link (`app.lock_open_link`). Server code only reads and
+  deletes answers. A deleted link takes that coach's questions; a change to an answer pulses the
+  roster.
 - Column-level writes (e.g. voice note heard) go through RPCs.
 - Programme edits that take more than one row go through RPCs that run as the coach (policies and
   guards decide): `revise_programme_item` (in place until it starts, then a new version from the
