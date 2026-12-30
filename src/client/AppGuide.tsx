@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Brand } from '@/ui/Brand';
@@ -20,6 +20,12 @@ export const GUIDE_CAPTIONS = '/films/client-guide-en.vtt';
 export function AppGuide() {
   const { t, i18n } = useTranslation();
   const [failed, setFailed] = useState(false);
+  const video = useRef<HTMLVideoElement>(null);
+  // WebKit can fail a load (a 404, no connection) before React has listened for its error event:
+  // what the element already holds is read once it is on the page, and later errors by the event.
+  useEffect(() => {
+    if (video.current?.error) setFailed(true);
+  }, []);
   const title = t('appGuide.title');
   useEffect(() => {
     const before = document.title;
@@ -38,6 +44,7 @@ export function AppGuide() {
         {i18n.language.startsWith('es') && <p>{t('appGuide.inEnglish')}</p>}
       </div>
       <video
+        ref={video}
         className="film-video"
         src={GUIDE_FILM}
         poster={GUIDE_POSTER}

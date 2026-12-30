@@ -69,4 +69,20 @@ describe('the guide film page (/guide)', () => {
       'The video didn’t load. Check your connection and try again.',
     );
   });
+
+  it('says so too when the load failed before the page listened (WebKit can be that quick)', () => {
+    const had = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'error');
+    Object.defineProperty(HTMLMediaElement.prototype, 'error', {
+      configurable: true,
+      get: () => ({ code: 4, message: 'not found' }),
+    });
+    try {
+      show();
+      expect(screen.getByRole('status').textContent).toBe(
+        'The video didn’t load. Check your connection and try again.',
+      );
+    } finally {
+      if (had) Object.defineProperty(HTMLMediaElement.prototype, 'error', had);
+    }
+  });
 });
