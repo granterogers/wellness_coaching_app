@@ -222,6 +222,8 @@ test.describe('client messages @core', () => {
     await expect(items).toHaveCount(4);
     await expect(items.nth(3)).toContainText('Thank you, I’ll try it tonight.');
     await expect(items.nth(3)).not.toContainText('Saved on this device');
+    // The message shows at once; its send follows.
+    await expect.poll(() => state.posts.length).toBe(1);
     expect(state.posts).toEqual([
       {
         coach_id: COACH,
@@ -254,7 +256,7 @@ test.describe('client messages @core', () => {
     await context.setOffline(false);
     await expect(items.nth(3)).not.toContainText('Saved on this device');
     await expect(items).toHaveCount(4);
-    expect(state.rows.filter((r) => r.body === 'Sent from the train.')).toHaveLength(1);
+    await expect.poll(() => state.rows.filter((r) => r.body === 'Sent from the train.').length).toBe(1);
     expect(state.posts.filter((p) => p.body === 'Sent from the train.')).toHaveLength(1);
   });
 
