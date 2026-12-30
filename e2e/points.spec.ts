@@ -273,27 +273,8 @@ test.describe('Points @core', () => {
         return pointsLine(page).textContent();
       })
       .toContain('450 points');
-    // The tick's light runs on the real clock: the tap waits for it to settle. On WebKit a view
-    // transition holds the page while it draws its snapshot of the screen, and a screen still
-    // blooming is the slowest to draw (DECISIONS 2026-12-30).
-    const s0 = Date.now();
-    if (process.env.SETTLE !== '0')
-      await expect
-        .poll(() =>
-          page
-            .locator('main')
-            .evaluate(
-              (el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length,
-            ),
-        )
-        .toBe(0);
-    const t0 = Date.now();
     await tabs(page).getByRole('link', { name: 'Week' }).click();
-    const t1 = Date.now();
-    await expect(page.getByRole('heading', { level: 1, name: 'Your week' })).toBeVisible({ timeout: 40_000 });
-    console.log(
-      `=== PROBE settle=${process.env.SETTLE} settle=${t0 - s0} click=${t1 - t0} heading=${Date.now() - t1}`,
-    );
+    await expect(page.getByRole('heading', { level: 1, name: 'Your week' })).toBeVisible();
     // Only now, with Today gone, does time move on.
     await page.clock.resume();
     expect(await seenNow(page)).toBe(JSON.stringify({ level: 3, weekly: 99, daily: 999 }));
@@ -468,5 +449,77 @@ test.describe('Points @core', () => {
       .analyze();
     const bad = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
     expect(bad.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+  });
+});
+
+test.describe('zz hold', () => {
+  test('zz first view transition in a fresh browser', async ({ playwright }, info) => {
+    test.setTimeout(240_000);
+    const base = info.project.use.baseURL ?? process.env.E2E_BASE_URL ?? 'http://localhost:4173';
+    const hook = (css: string) => {
+      const w = window as unknown as { __hold: number[] };
+      w.__hold = [];
+      const proto = Document.prototype as unknown as { startViewTransition: (a: unknown) => ViewTransition };
+      const orig = proto.startViewTransition;
+      proto.startViewTransition = function (this: Document, arg: unknown) {
+        const a = (typeof arg === 'function' ? { update: arg } : arg) as { update: () => unknown };
+        const t0 = performance.now();
+        return orig.call(this, {
+          ...a,
+          update: () => {
+            w.__hold.push(Math.round(performance.now() - t0));
+            return a.update();
+          },
+        });
+      };
+      if (css)
+        document.addEventListener('DOMContentLoaded', () => {
+          const s = document.createElement('style');
+          s.textContent = css;
+          document.head.append(s);
+        });
+    };
+    const variants: Record<string, string> = {
+      app: '',
+      noglass: '*{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}',
+      noshadow: '*{box-shadow:none!important;filter:none!important}',
+      noname: '.client-screen{view-transition-name:none!important}',
+      plain:
+        '*{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important;filter:none!important;background-image:none!important}',
+    };
+    for (const [name, css] of Object.entries(variants)) {
+      const browser = await playwright.webkit.launch();
+      const t = Date.now();
+      const context = await browser.newContext({
+        ...info.project.use,
+        baseURL: base,
+        serviceWorkers: 'block',
+      });
+      const page = await context.newPage();
+      await page.addInitScript(hook, css);
+      await signIn(page);
+      await routeAll(page, { seen: NONE_TO_SHOW });
+      await page.goto('/today');
+      await expect(pointsLine(page)).toHaveText('Level 3 · 390 points', { timeout: 30_000 });
+      await page.waitForTimeout(1500);
+      const marks: number[] = [];
+      for (const [tab, check] of [
+        ['Week', page.getByRole('heading', { level: 1, name: 'Your week' })],
+        ['Today', pointsLine(page)],
+        ['Week', page.getByRole('heading', { level: 1, name: 'Your week' })],
+        ['Today', pointsLine(page)],
+      ] as const) {
+        const s = Date.now();
+        await tabs(page).getByRole('link', { name: tab }).click({ timeout: 30_000 });
+        await expect(check).toBeVisible({ timeout: 30_000 });
+        marks.push(Date.now() - s);
+        await page.waitForTimeout(800);
+      }
+      const hold = await page.evaluate(() => (window as unknown as { __hold: number[] }).__hold);
+      console.log(
+        `=== HOLD ${name} hold=${JSON.stringify(hold)} tap=${JSON.stringify(marks)} total=${Date.now() - t}`,
+      );
+      await browser.close();
+    }
   });
 });
