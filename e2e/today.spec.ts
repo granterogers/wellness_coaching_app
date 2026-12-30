@@ -272,7 +272,10 @@ test.describe('Today @core', () => {
       .getByRole('button', { name: 'Mark as partly done' })
       .click();
     const feel = page.getByRole('dialog', { name: 'How do you feel?' });
-    await expect(feel).toBeVisible();
+    // Risen into view, as a person sees it before closing it. It counts as visible from the frame it
+    // is added, still below the screen, and until it has registered as the topmost sheet (a few
+    // renders later) an Escape goes to the practice's details, still on their way out.
+    await expect(feel).toBeInViewport({ ratio: 1 });
     await feel.press('Escape');
     await expect(feel).toBeHidden(); // the page is back in the accessibility tree
     // Not "1 of 2 done": partly done is its own state, in the name and in the shape.

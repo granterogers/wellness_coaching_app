@@ -147,8 +147,8 @@ async function routeAll(page: Page, o: Options = {}) {
   return { today, startedOn, asked };
 }
 
-const card = (page: Page, name: string) =>
-  page.locator('.practice', { hasText: name }).getByRole('button', { name: /^Done: / });
+const card = (page: Page, name: string, { includeHidden = false } = {}) =>
+  page.locator('.practice', { hasText: name }).getByRole('button', { name: /^Done: /, includeHidden });
 const pointsLine = (page: Page) => page.locator('.points-line');
 const NONE_TO_SHOW = { level: 99, weekly: 99, daily: 999 };
 const seenNow = (page: Page) =>
@@ -261,8 +261,9 @@ test.describe('Points @core', () => {
     await page.goto('/today');
     await expect(pointsLine(page)).toHaveText('Level 3 · 440 points');
     // Time stands still from the tick until Today has gone: the card's wait never ends there, so
-    // it was never seen and isn't recorded.
-    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 50);
+    // it was never seen and isn't recorded. (A second ahead, as stillClock in voice.spec.ts: a busy
+    // machine can take longer than a few ms to get from reading the clock to pausing it.)
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
     await card(page, 'Box breathing').click();
     // The total updates on timers too, so the stopped clock moves on in small steps until it
     // shows, far short of the card's wait.
@@ -273,8 +274,9 @@ test.describe('Points @core', () => {
       })
       .toContain('450 points');
     await tabs(page).getByRole('link', { name: 'Week' }).click();
-    await page.clock.resume();
     await expect(page.getByRole('heading', { level: 1, name: 'Your week' })).toBeVisible();
+    // Only now, with Today gone, does time move on.
+    await page.clock.resume();
     expect(await seenNow(page)).toBe(JSON.stringify({ level: 3, weekly: 99, daily: 999 }));
     await tabs(page).getByRole('link', { name: 'Today' }).click();
     await expect(page.locator('.milestone').getByRole('heading', { name: 'Level 4' })).toBeVisible();
@@ -423,7 +425,12 @@ test.describe('Points @core', () => {
     await expect.poll(() => asked.length).toBe(2);
     await expect(card(page, 'Box breathing')).toBeVisible();
     await card(page, 'Box breathing').click();
-    await expect(card(page, 'Box breathing')).toHaveAttribute('aria-pressed', 'true');
+    // The feeling sheet rises 150 ms after the tick and takes the page out of the accessibility tree
+    // (it is modal), so the tick is looked for there too.
+    await expect(card(page, 'Box breathing', { includeHidden: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await expect(pointsLine(page)).toHaveCount(0);
   });
 

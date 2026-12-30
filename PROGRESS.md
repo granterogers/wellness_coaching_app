@@ -925,6 +925,12 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       A refresh that fails offline keeps the session. The app's own sign-out and account deletion
       are not mistaken for it. e2e `session-ended.spec.ts`
 
+- WebKit e2e flakes (2026-12-30): the first view transition on a fresh CI runner compiled Mesa's
+  shaders and held the page for seconds, so whichever test tapped a tab first could miss its 5 s
+  (points.spec "leaving Today…"). A `webkit-warm-up` setup project now makes one tab change first.
+  Also fixed: a 50 ms clock margin, a tick check hidden by the modal feeling sheet, and an Escape
+  pressed before the feeling sheet had registered (DECISIONS 2026-12-30, TEST_CHANGES).
+
 ## Diagnoses (failures after 3 attempts)
 
 None yet.

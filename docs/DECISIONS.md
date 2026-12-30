@@ -2964,3 +2964,41 @@ adoption code).
 The pull-request Chromium job (@core on two projects) took 13-14 of its 15 minutes on every branch
 and one run was cut off. It now runs in two halves, as releases already run in thirds. The time limit
 is unchanged. Free: public repositories' Actions minutes cost nothing.
+
+## 2026-12-30 · Why points.spec's "leaving Today" failed on CI WebKit, and the other WebKit flakes
+
+`e2e/points.spec.ts` "leaving Today before a card shows keeps it for next time" failed on CI's WebKit
+shard 2/2 eight times from 2026-12-29 21:16 (all at "Your week" never appearing within 5 s), never
+locally. Its trace shows the page frozen mid view transition: `.client-screen` already carried
+`view-transition-name: tab-screen` and the forward class, the DOM was still Today, no timer, frame or
+request ran for 5 s, and the page woke only when Playwright took its failure screenshot.
+
+- **Cause.** Playwright's WebKit on Linux draws in software through Mesa (llvmpipe). The first view
+  transition any browser on the machine draws compiles Mesa's shaders for it, and they are kept in
+  Mesa's disk cache (`~/.cache/mesa_shader_cache`). WebKit holds the page's main thread from
+  `startViewTransition` until it has captured the old screen. Measured on CI runners, two browsers at
+  once as in the e2e job: the first Today → Week tap in a fresh browser held the page 2.0–3.7 s and
+  showed Week 2.7–7.7 s after the tap with a cold cache; after one tab change in another browser on
+  the same machine, 0.7–1.3 s and 0.8–1.6 s. Locally (warm cache) 0.1–0.2 s; with an empty cache
+  directory about 0.6 s. Inside the shard the test was the first to tap a tab in its job, after the
+  WebKit run was split in two (PR #178), so it paid the compile; before that, earlier tests had.
+  Neither glass nor shadows cause the one-off cost (the variant drawn first always paid it), though
+  shadows add about 0.6 s to every transition on CI's runners. A phone draws with its GPU and its
+  shaders built in, so this is a CI cost, not an app bug: the app's state and bookkeeping were right
+  in every failed run.
+- **Fix.** A Playwright setup project, `webkit-warm-up`, makes one tab change in a browser of its own
+  before the WebKit tests, in every shard, so no test pays the compile. No test's waits change.
+- **Same test, two smaller races.** It paused the fake clock 50 ms ahead of the page's time, which a
+  busy machine could overrun ("Cannot fast-forward to the past"; now 1 s, as elsewhere), and it
+  resumed the clock before Today had gone, so the card's 700 ms wait could run during the
+  transition's hold (it now resumes after Week's heading, as its comment always said).
+- **`points.spec.ts` "when the points can't load…"** (3 of 165 locally at six workers): its tick
+  check ran after the feeling sheet had risen; the sheet is modal, so the card was out of the
+  accessibility tree. The check now includes hidden elements.
+- **`today.spec.ts` "a practice partly done…"** (once on CI WebKit): Escape was pressed in the
+  sheet's first frames, before Radix had registered it as the topmost layer, so it went to the
+  details sheet that was closing. A person can't press a key that fast (16 ms later it works); the
+  test now waits for the sheet to have risen into view.
+
+Measured after the fix, locally on iPhone 15 WebKit with three cores kept busy: each of the three
+tests 30 of 30 at six workers; week, today and points three times over at six workers 166 of 166.
