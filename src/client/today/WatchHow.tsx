@@ -75,7 +75,9 @@ export function WatchHow({
   }, [gone]);
 
   const url = state.kind === 'ready' ? state.url : null;
-  useEffect(() => {
+  // In the commit that adds the video, so it never exists without its listeners (a play can't slip
+  // past them) and the focus moves from the row as the row goes.
+  useLayoutEffect(() => {
     const el = video.current;
     if (!url || !el) return;
     let release: (() => void) | null = null;
