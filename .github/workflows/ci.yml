@@ -149,9 +149,10 @@ jobs:
       is_release: ${{ inputs.release == true }}
 
   db:
+    # probe branch only
     name: db + functions
     needs: static
-    if: needs.static.outputs.full == 'true'
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -227,7 +228,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ['1/2', '2/2']
+        shard: ['full-1', 'full-2', 'probe-1', 'probe-2']
     steps:
       - uses: actions/checkout@v7
       # First, so a miss fails before minutes go on browser installs.
@@ -240,7 +241,12 @@ jobs:
       - uses: ./.github/actions/playwright
         with:
           browsers: webkit
-      - run: pnpm exec playwright test --project=iphone-15-webkit --shard=${{ matrix.shard }}
+      - run: |
+          if [[ "${{ matrix.shard }}" == full-* ]]; then
+            pnpm exec playwright test e2e/points.spec.ts --project=iphone-15-webkit --repeat-each 4 --reporter=list
+          else
+            pnpm exec playwright test e2e/points.spec.ts -g "leaving Today|probe:" --project=iphone-15-webkit --repeat-each 8 --reporter=list
+          fi
       - name: Tests wrote no files (no snapshot or baseline updates)
         if: always()
         run: git diff --exit-code && test -z "$(git status --porcelain --untracked-files=all)"
@@ -255,9 +261,10 @@ jobs:
           if-no-files-found: ignore
 
   e2e-chromium:
+    # probe branch only
     name: e2e Pixel 7 + desktop Chromium (${{ matrix.shard }})
     needs: static
-    if: needs.static.outputs.full == 'true'
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -298,9 +305,10 @@ jobs:
           if-no-files-found: ignore
 
   e2e-live:
+    # probe branch only
     name: e2e live (ticks against local Supabase)
     needs: static
-    if: needs.static.outputs.full == 'true'
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -346,9 +354,10 @@ jobs:
           if-no-files-found: ignore
 
   lighthouse:
+    # probe branch only
     name: Lighthouse
     needs: static
-    if: needs.static.outputs.full == 'true'
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
