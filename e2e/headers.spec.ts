@@ -172,6 +172,40 @@ test.describe('under the deployed headers', () => {
   });
 });
 
+test.describe('sign-in drawn ahead, under the deployed headers', () => {
+  // A signed-out visitor on an English, non-iOS browser: the page shows before the app's script.
+  test.use({
+    serviceWorkers: 'block',
+    locale: 'en-GB',
+    userAgent:
+      'Mozilla/5.0 (Linux; Android 15; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+  });
+
+  test('shows before the app’s script, and is taken over, with no violation @core', async ({ page }) => {
+    const violations = await underPolicy(page);
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // Falls back to the policy's route once let go, so the script gets the headers too.
+    await page.route(/\/assets\/.+\.js$/, async (route) => {
+      await held;
+      await route.fallback();
+    });
+    await page.goto('/join', { waitUntil: 'commit' });
+    await expect(page.getByRole('heading', { level: 1, name: 'Welcome' })).toBeVisible();
+    // The saved-theme script ran (allowed by its hash) and showed the page; the page's own <style> holds.
+    expect(await page.evaluate(() => document.documentElement.dataset['prerender'])).toBe('on');
+    await expect(page.locator('#launch')).toBeHidden();
+    expect(await violations()).toEqual([]);
+    release();
+    await expect(page.locator('#root')).not.toHaveAttribute('data-prerendered');
+    await expect(page.getByRole('heading', { level: 1, name: 'Welcome' })).toBeVisible();
+    expect(await violations()).toEqual([]);
+    expect(await inlineScriptRuns(page)).toBe(false);
+  });
+});
+
 test.describe('with the service worker', () => {
   test('the page the service worker serves runs under the policy too @core @chromium-only', async ({
     page,

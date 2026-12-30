@@ -15,8 +15,9 @@
  *   recording preview would add it.
  * - Calendly is reached only by links that open a new tab (and by the server), so the policy needs no
  *   Calendly origin; nothing may frame the app, and the app frames nothing.
- * - Hashed assets are cached for a year; the service worker, the manifest and the app shell (`/`;
- *   Pages redirects `/index.html` there) are revalidated on every load.
+ * - Hashed assets are cached for a year; the service worker, the manifest, the app shell (`/`;
+ *   Pages redirects `/index.html` there) and sign-in drawn ahead (`/join`, join.html: it names the
+ *   build's hashed assets too; DECISIONS 2026-12-29) are revalidated on every load.
  * - The service worker serves the shell from its precache, headers and all, and updates only when
  *   index.html or sw.js changes. So index.html carries a hash of this file (`headersHash`): a change
  *   to the headers alone still reaches installed apps.
@@ -105,6 +106,7 @@ export function headersFile(options: HeaderOptions): string {
       }),
       rule('/assets/*', { 'Cache-Control': 'public, max-age=31536000, immutable' }),
       rule('/', { 'Cache-Control': 'no-cache' }),
+      rule('/join', { 'Cache-Control': 'no-cache' }),
       rule('/sw.js', { 'Cache-Control': 'no-cache' }),
       rule('/manifest.webmanifest', { 'Cache-Control': 'no-cache' }),
     ].join('\n') + '\n'

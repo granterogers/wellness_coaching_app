@@ -86,6 +86,7 @@
     "codeIncomplete": "Escribe los 6 dígitos.",
     "resent": "Nuevo código enviado.",
     "offline": "No hemos podido conectar. Revisa tu conexión e inténtalo de nuevo.",
+    "notLoaded": "El inicio de sesión no ha terminado de cargar. Revisa tu conexión e inténtalo de nuevo.",
     "anotherIn": "Otro en {{s}} s",
     "deleted": "Tu cuenta y todo su contenido se han eliminado.",
     "ended": "Se cerró tu sesión en este dispositivo. Si aún tienes cuenta, vuelve a iniciar sesión."

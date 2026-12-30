@@ -62,8 +62,9 @@ export function leaveLaunch(quoted = false): void {
   const el = document.getElementById('launch');
   if (!el) return;
   // Nothing drawn yet (a quick start), or a screen with its own hero next (sign-in, onboarding):
-  // gone at once, so no half-drawn logo or second hero shows through a fade.
-  if (!quoted && (!drawnIn() || document.querySelector('#root .hero'))) {
+  // gone at once, so no half-drawn logo or second hero shows through a fade. (The hero first: it
+  // needs no style worked out, which reading the logo's opacity does.)
+  if (!quoted && (document.querySelector('#root .hero') || !drawnIn())) {
     el.remove();
     return;
   }
