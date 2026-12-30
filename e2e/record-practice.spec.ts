@@ -614,6 +614,10 @@ test.describe('Record here', () => {
     await open(page);
     if (!(await aacHere(page, browserName))) return;
     await startTake(page);
+    // Sound reaching the encoder first (it is set up with the first samples), so the hour isn't
+    // an empty take on a slow computer.
+    await expect.poll(() => counter(page, '__encoders'), { timeout: 15_000 }).toBeGreaterThan(0);
+    await page.waitForTimeout(500);
     await page.clock.fastForward('01:00:01');
     await expect(panel(page).getByRole('status')).toHaveText(/^Your take, /, { timeout: 15_000 });
     await expect(panel(page).getByRole('alert')).toHaveText(
