@@ -768,3 +768,29 @@ A practice can carry a demo video (`practices.video_path`, the private `practice
 - `scripts/headers.test.ts`, "writes a file Pages reads…": the exact list of `_headers` rules now
   includes `/join` (between `/` and `/sw.js`), and `/join` joins the paths checked for
   `Cache-Control: no-cache`. Nothing removed from what it checks.
+
+### 2026-12-30 · WebKit e2e flakes: first view transition, a clock race, a hidden tick, an early Escape (PR claude/points-leave-flake)
+
+- `e2e/points.spec.ts`, "leaving Today before a card shows keeps it for next time": the clock is
+  paused a second ahead (`pauseAt(now + 1000)`, as `voice.spec.ts` does) instead of 50 ms: on a
+  busy machine reading the page's clock and pausing it took longer than 50 ms and Playwright refused
+  with "Cannot fast-forward to the past" (12 of 30 and 9 of 40 runs locally with two to four cores kept busy). The pause is
+  still before the tick. And the clock now resumes once Week's heading is up rather than right after
+  the tap, as the test's own comment says ("time stands still from the tick until Today has gone"):
+  resuming first let the card's 700 ms wait run while WebKit held the page for its view transition,
+  racing Today's unmounting. Nothing removed; the same assertions in the same order.
+- `e2e/points.spec.ts`, "when the points can't load, Today works as before…": the check that the tick
+  landed (`aria-pressed`) now looks in the hidden part of the accessibility tree too (`includeHidden`).
+  The feeling sheet rises 150 ms after the tick and is modal, so when the check came later than that
+  (12 of 20 runs at six workers locally) the card was out of the tree and the check found nothing.
+  Same card, same attribute.
+- `e2e/today.spec.ts`, "a practice partly done…": Escape is pressed once the feeling sheet has risen
+  fully into view (`toBeInViewport({ ratio: 1 })`), not as soon as it counts as visible. It is visible
+  from the frame it is added, still below the screen, and until it has registered as the topmost
+  layer (its effects, a few renders later) Escape goes to the practice's details, already closing;
+  on a slow CI WebKit run the Escape was lost that way and the sheet stayed. A key sent in the frame
+  the sheet is added is lost locally too; 16 ms later it closes it. One wait added; nothing removed.
+- `playwright.config.ts`, new `e2e/webkit-warm-up.setup.ts`: a setup project the WebKit project depends
+  on, one tab change in a browser of its own so Mesa compiles its view-transition shaders before any
+  test taps a tab (DECISIONS 2026-12-30). It asserts only that the tap happened. No test's timeout,
+  retry or assertion changes.

@@ -27,9 +27,13 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
+    // One tab change in a browser of its own before the WebKit tests, so Mesa's shaders for view
+    // transitions are compiled before any test taps a tab (e2e/webkit-warm-up.setup.ts).
+    { name: 'webkit-warm-up', testMatch: /webkit-warm-up\.setup\.ts$/, use: { ...devices['iPhone 15'] } },
     {
       name: 'iphone-15-webkit',
       use: { ...devices['iPhone 15'] },
+      dependencies: ['webkit-warm-up'],
       testIgnore: LIVE_TESTS,
       // Platform limits only, each listed in docs/TESTING.md. Not a way to hide failures.
       grepInvert: /@chromium-only/,
