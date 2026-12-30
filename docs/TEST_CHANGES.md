@@ -774,7 +774,7 @@ A practice can carry a demo video (`practices.video_path`, the private `practice
 - `e2e/points.spec.ts`, "leaving Today before a card shows keeps it for next time": the clock is
   paused a second ahead (`pauseAt(now + 1000)`, as `voice.spec.ts` does) instead of 50 ms: on a
   busy machine reading the page's clock and pausing it took longer than 50 ms and Playwright refused
-  with "Cannot fast-forward to the past" (12 of 30 runs with three busy cores locally). The pause is
+  with "Cannot fast-forward to the past" (12 of 30 and 9 of 40 runs locally with two to four cores kept busy). The pause is
   still before the tick. And the clock now resumes once Week's heading is up rather than right after
   the tap, as the test's own comment says ("time stands still from the tick until Today has gone"):
   resuming first let the card's 700 ms wait run while WebKit held the page for its view transition,
