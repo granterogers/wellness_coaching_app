@@ -28,7 +28,8 @@ src/
   saved-theme script finds it right for the device, then adopted in place (`hydrateRoot`,
   `src/app/drawn.ts`). Every other path, and every other device, gets the empty shell.
 - Service worker: precache shell (not join.html, nor the guide film), SPA navigation fallback (deny
-  `/functions/` and `/films/`), cache-first fonts/images, never caches Supabase API responses. `registerType: 'prompt'` + update toast.
+  `/functions/` and `/films/`), cache-first fonts/images (not `/films/`), never caches Supabase API
+  responses. `registerType: 'prompt'` + update toast.
 
 ## Back end (Supabase Free, London)
 
@@ -118,8 +119,8 @@ src/
   project, security headers, and caching per path.
 - The client guide film (DECISIONS 2026-12-30) is a static file of the Pages site,
   `public/films/client-guide-en.mp4` (9 MB, with poster and captions), shown at `/guide`, a public
-  lazy route that needs no sign-in. Never precached; the service worker's navigation fallback leaves
-  `/films/` alone; cached a day (`/films/*`).
+  lazy route that needs no sign-in. Never precached nor in the worker's image cache; the service
+  worker's navigation fallback leaves `/films/` alone; cached a day (`/films/*`).
 - PR previews: `wrangler pages deploy dist --branch=pr-<n>` against the **staging** project.
 - Releases: release-please → same run re-runs full + heavy lanes → `deploy.yml` for staging, then
   production: backup (prod), migrations, secrets, Auth, functions, Pages, smoke → Pages rollback on

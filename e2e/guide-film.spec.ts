@@ -35,7 +35,7 @@ test.describe('the guide film', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'How the app works' })).toBeVisible();
     // Nobody is sent to sign in first.
     await expect(page).toHaveURL(/\/guide$/);
-    await expect(page.getByText('The narration is an AI voice.')).toBeVisible();
+    await expect(page.getByText('Narrated by an AI voice.')).toBeVisible();
 
     const film = await filmState(page);
     expect(film.error).toBeNull();
@@ -88,22 +88,38 @@ test.describe('the guide film', () => {
     await expect(page).toHaveURL(/\/join/);
   });
 
-  test('in Spanish, says plainly that the film is in English, with English subtitles', async ({ page }) => {
+  test('in Spanish, says plainly that the film and its subtitles are in English', async ({ page }) => {
     await blockBackend(page);
     await page.goto('/guide?lang=es');
     await expect(page.getByRole('heading', { level: 1, name: 'Cómo funciona la app' })).toBeVisible();
-    await expect(page.getByText('El vídeo está en inglés, con subtítulos en inglés.')).toBeVisible();
-    await expect(page.getByText('La narración es una voz de IA.')).toBeVisible();
+    await expect(page.getByText('El vídeo y sus subtítulos están en inglés.')).toBeVisible();
+    await expect(page.getByText('Narrado por una voz de IA.')).toBeVisible();
     expect((await filmState(page)).src).toMatch(FILM);
   });
 
-  test('a film that can’t load says so calmly', async ({ page }) => {
+  test('a film that can’t load says so calmly, in its place, and Try again brings it back', async ({
+    page,
+  }) => {
     await blockBackend(page);
-    await page.route('**/films/*.mp4', (route) => route.abort('internetdisconnected'));
+    // The first request fails; every one after it goes through.
+    let refused = false;
+    await page.route('**/films/*.mp4', async (route) => {
+      if (refused) return route.continue();
+      refused = true;
+      await route.abort('internetdisconnected');
+    });
     await page.goto('/guide');
     await expect(page.getByRole('status')).toHaveText(
       'The video didn’t load. Check your connection and try again.',
     );
+    // The panel stands in the film's place: no dead player beside it.
+    await expect(page.locator('video.film-video')).toBeHidden();
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.locator('video.film-video')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+    const film = await filmState(page);
+    expect(film.error).toBeNull();
+    expect(film.duration).toBeGreaterThan(150);
   });
 
   test('the whole film fits on a phone screen, under the words', async ({ page }) => {
@@ -121,8 +137,55 @@ test.describe('the guide film', () => {
   });
 });
 
+test.describe('the guide film on one screen', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  for (const [width, height] of [
+    [390, 844],
+    [375, 667],
+  ] as const) {
+    for (const lang of ['en', 'es'] as const) {
+      test(`@core at ${String(width)} x ${String(height)} in ${lang}, the film, its controls and the AI-voice note are all in view`, async ({
+        page,
+      }) => {
+        await blockBackend(page);
+        await page.setViewportSize({ width, height });
+        await page.goto(`/guide?lang=${lang}`);
+        const voice = page.getByText(
+          lang === 'es' ? 'Narrado por una voz de IA.' : 'Narrated by an AI voice.',
+        );
+        await expect(voice).toBeVisible();
+        await filmState(page);
+        // The entrance has settled (the words rise into place).
+        await page.waitForTimeout(800);
+        const video = await page.locator('video.film-video').boundingBox();
+        const note = await voice.boundingBox();
+        expect(video).not.toBeNull();
+        expect(note).not.toBeNull();
+        if (!video || !note) return;
+        expect(video.y + video.height).toBeLessThanOrEqual(height);
+        expect(note.y + note.height).toBeLessThanOrEqual(height);
+        // Read before the film: the note sits above it.
+        expect(note.y + note.height).toBeLessThanOrEqual(video.y);
+        // Within the gutters, and still a film worth watching.
+        expect(video.x).toBeGreaterThanOrEqual(20);
+        expect(video.x + video.width).toBeLessThanOrEqual(width - 20);
+        expect(video.height).toBeGreaterThanOrEqual(150);
+        // The way on is in view too, and nothing scrolls.
+        const way = await page
+          .getByRole('link', { name: lang === 'es' ? 'Abrir la app' : 'Open the app' })
+          .boundingBox();
+        expect(way && way.y + way.height).toBeLessThanOrEqual(height);
+        expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(height);
+      });
+    }
+  }
+});
+
 test.describe('with the service worker', () => {
-  test('@chromium-only the film opened in a tab of its own is the file, never the app', async ({ page }) => {
+  test('@core @chromium-only the film opened in a tab of its own is the file, never the app', async ({
+    page,
+  }) => {
     await blockBackend(page);
     await page.goto('/guide');
     await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));

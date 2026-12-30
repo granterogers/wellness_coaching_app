@@ -76,8 +76,9 @@ Deno.test('both languages link to the guide film, built from the app origin give
   const staging = 'https://staging.example.test';
   for (const locale of ['en', 'es'] as const) {
     const m = buildInviteEmail({ locale, fullName: 'Sam', email: 's@example.com', appUrl: staging });
-    assertStringIncludes(m.text, `${staging}/guide`, locale);
-    assertStringIncludes(m.html, `href="${staging}/guide"`, locale);
+    const guide = locale === 'es' ? `${staging}/guide?lang=es` : `${staging}/guide`;
+    assertStringIncludes(m.text, guide, locale);
+    assertStringIncludes(m.html, `href="${escapeHtml(guide)}"`, locale);
     // Every link in the email is on the origin given: nothing is hard-coded.
     const origins = [...m.text.matchAll(/https?:\/\/\S+/g)].map((u) => new URL(u[0]).origin);
     assertEquals(new Set(origins), new Set([staging]), locale);
@@ -98,7 +99,17 @@ Deno.test('the guide line: warm in English, and plain in Spanish that the video 
   );
   assertStringIncludes(en.html, `<a href="${APP}/guide" style="color:${COLOURS.accent}">Watch the video</a>`);
   const es = buildInviteEmail({ locale: 'es', fullName: 'Lucía', email: 'l@example.com', appUrl: APP });
-  assertStringIncludes(es.text, 'Está en inglés, con subtítulos en inglés.');
-  assertStringIncludes(es.text, `Ver el vídeo: ${APP}/guide`);
+  assertStringIncludes(es.text, 'El vídeo y sus subtítulos están en inglés.');
+  assertStringIncludes(es.text, `Ver el vídeo: ${APP}/guide?lang=es`);
   assertStringIncludes(es.html, '>Ver el vídeo</a>');
+});
+
+Deno.test('in Spanish the guide opens in Spanish: /guide?lang=es', () => {
+  assertEquals(guideUrl(APP, 'es'), `${APP}/guide?lang=es`);
+  assertEquals(guideUrl(`${APP}/`, 'es'), `${APP}/guide?lang=es`);
+  assertEquals(guideUrl(APP, 'en'), `${APP}/guide`);
+  const es = buildInviteEmail({ locale: 'es', fullName: 'Lucía', email: 'l@example.com', appUrl: APP });
+  assertStringIncludes(es.html, `href="${APP}/guide?lang=es"`);
+  const en = buildInviteEmail({ locale: 'en', fullName: 'Ana', email: 'a@example.com', appUrl: APP });
+  assert(!en.text.includes('lang='), en.text);
 });

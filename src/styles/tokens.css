@@ -145,7 +145,7 @@
   --video-frame-max: 52dvh; /* the video recorder's picture: tall enough to see, Send still in view */
   --demo-video-max: 480px; /* a practice's demo video in the coach's editor: big enough to judge, a phone's view */
   --demo-video-tall: 70dvh; /* a demo video on a client's sheet: a portrait clip and its controls in view */
-  --film-tall: 72dvh; /* the guide film (/guide): portrait, its controls and the words above in view */
+  --film-least: 160px; /* the guide film (/guide) at its smallest, on the shortest phones */
   --join-top-desktop: 96px; /* /join on wide screens: a fixed top, so steps don't shift */
   --qr-size: 192px; /* coach authenticator QR code */
   --qr-quiet: 16px; /* the light margin a QR reader needs around the code */

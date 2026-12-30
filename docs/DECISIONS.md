@@ -3023,24 +3023,36 @@ the invite email and from inside the app.
 - **Size.** The render is 1080 × 1920, 25 MB: right at the per-file limit. Re-encoded to 720 × 1280,
   H.264 High (CRF 24, `-preset slow`), AAC 112 kbps, `+faststart` so it starts playing before it has
   all arrived: 9.0 MB for 2 min 50 s. The subtitles are burned in and stay sharp at that size. The
-  poster is the film's title card (6 s in), 36 KB.
+  poster is a frame from inside the film (132.2 s: Week's seven rings, points lit, no subtitle), 51
+  KB: the title card repeated the page's logo and wordmark, and its headline outsized the page's own
+  heading. Like every image it is dimmed 8% in dark (`--image-dim`, a static filter on the video).
 - **The page.** `/guide` is a lazy route of the SPA (`src/client/AppGuide.tsx`), so it has the app's
-  tokens, fonts and both languages, and costs the first load only its route entry (initial JS 165.9
-  KB, unchanged within rounding). It needs no sign-in. A Spanish reader is told the film is in
-  English, with English subtitles; everyone is told the narration is an AI voice (the film's closing
-  card says "Voice: AI"). The `.vtt` is a captions track, off by default, as the film already shows
-  its words.
+  tokens, fonts and both languages, and costs the first load only its route entry (initial JS 166.0
+  KB). It needs no sign-in. With the words, before the film, a Spanish reader is told the film and its
+  subtitles are in English, and everyone that it is narrated by an AI voice (the film's closing card
+  says "Voice: AI"). The page is one screen: the film takes the height the words and the way on leave
+  (its stage is a size container, so it adds nothing to the page's height), down to 160 px on the
+  shortest phones, so its controls are never below the screen. The way on is "Open the app" for a
+  visitor from the email and "Back" for one from inside the app. A film that can't load (WebKit can
+  fail it before React listens, so the element's own `error` is read on mount too) is replaced by a
+  short panel on night with the reason (offline, or not loaded) and Try again, which loads it again.
+  The `.vtt` is a captions track, off by default, as the film already shows its words; its timings
+  follow the voice (checked against a local transcription, every cue within half a second).
+- **The player's bar** is the browser's own: its dark gradient can't be styled. The video's
+  background is night, so the letterbox and the panel share one colour.
 - **Never precached.** The service worker's precache lists none of `films/**` (vite.config.ts
-  `globIgnores`, besides its patterns naming no .mp4, .jpg or .vtt), and its navigation fallback
-  leaves `/films/` to the network, so the file opened in a tab of its own is the file, not the app.
-  The poster, an image, goes into the worker's image cache like any other.
+  `globIgnores`, besides its patterns naming no .mp4, .jpg or .vtt), its cache-first image route
+  leaves `/films/` out (so the poster keeps to the day below, not that cache's 60 days), and its
+  navigation fallback leaves `/films/` to the network, so the file opened in a tab of its own is the
+  file, not the app.
 - **Caching.** `/films/*` is `public, max-age=86400` (`scripts/headers.ts`): the names are fixed, so a
   re-rendered film reaches every browser within a day, and Pages clears its own edge cache on each
   deploy.
 - **The invite email** (`supabase/functions/_shared/invite_email.ts`) adds one line after the sign-in
-  step, in both languages, linking to `<APP_URL>/guide`, built from the same `APP_URL` as the join
-  link (`guideUrl`). The Spanish line says the video is in English, with English subtitles.
-- **In the app:** Me has a Help section with "Watch how the app works". Not on onboarding's last
+  step, in both languages, linking to `<APP_URL>/guide` (`?lang=es` in Spanish, so the page opens in
+  Spanish on a device that hasn't chosen yet), built from the same `APP_URL` as the join link
+  (`guideUrl`). The Spanish line says the video and its subtitles are in English.
+- **In the app:** Me has a Help section, one line and a "Watch how the app works" button. Not on onboarding's last
   step: that step is the install guide or the reminders question, each with its own buttons, and a
   link away from it would leave onboarding unfinished.
 - **Updating the film** after a re-render: `scripts/video/README.md` ("The film on /guide").

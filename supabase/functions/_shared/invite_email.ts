@@ -45,7 +45,7 @@ const COPY = {
     iphone: 'En un iPhone, abre primero el enlace en Safari y añade la app a tu pantalla de inicio.',
     signIn: 'Inicia sesión con este correo y te enviaremos un código de 6 dígitos.',
     guide:
-      '¿Quieres echar un vistazo antes? Un vídeo corto te enseña cómo funciona la app en menos de tres minutos. Está en inglés, con subtítulos en inglés.',
+      '¿Quieres echar un vistazo antes? Un vídeo corto te enseña cómo funciona la app en menos de tres minutos. El vídeo y sus subtítulos están en inglés.',
     guideLink: 'Ver el vídeo',
     ignore: '¿No esperabas este mensaje? Puedes ignorarlo; no pasa nada a menos que inicies sesión.',
     linkLabel: 'O copia este enlace:',
@@ -71,9 +71,12 @@ export function joinUrl(appUrl: string, email: string): string {
   return `${appUrl.replace(/\/+$/, '')}/join#email=${encodeURIComponent(email)}`;
 }
 
-/** `${appUrl}/guide`: how the app works, as a film; public, no sign-in. */
-export function guideUrl(appUrl: string): string {
-  return `${appUrl.replace(/\/+$/, '')}/guide`;
+/**
+ * `${appUrl}/guide`: how the app works, as a film; public, no sign-in. In Spanish, `?lang=es`, so the
+ * page opens in Spanish on a device that hasn't chosen a language yet.
+ */
+export function guideUrl(appUrl: string, locale: Locale = 'en'): string {
+  return `${appUrl.replace(/\/+$/, '')}/guide${locale === 'es' ? '?lang=es' : ''}`;
 }
 
 export function buildInviteEmail(opts: {
@@ -85,7 +88,7 @@ export function buildInviteEmail(opts: {
   const c = COPY[opts.locale];
   const name = firstName(opts.fullName);
   const link = joinUrl(opts.appUrl, opts.email);
-  const guide = guideUrl(opts.appUrl);
+  const guide = guideUrl(opts.appUrl, opts.locale);
   const text = [
     c.greeting(name),
     '',

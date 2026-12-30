@@ -26,6 +26,9 @@ registerRoute(
 registerRoute(
   ({ request, url }) =>
     url.origin === self.location.origin &&
+    // The guide film's poster (public/films) is replaced in place on a re-render: it keeps to its
+    // own day-long cache (scripts/headers.ts), never this one's 60 days.
+    !url.pathname.startsWith('/films/') &&
     (request.destination === 'font' || request.destination === 'image'),
   new CacheFirst({
     cacheName: 'static-media',

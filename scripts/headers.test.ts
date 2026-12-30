@@ -77,8 +77,10 @@ describe('the Pages headers', () => {
   it('caches the guide film for a day at most: it is replaced in place when re-rendered', () => {
     const rules = parseHeadersFile(headersFile({ supabaseUrl: PROD }));
     expect(rules.get('/films/*')?.get('cache-control')).toBe('public, max-age=86400');
-    // The page's own headers still reach the film's files (Pages joins every matching rule).
+    // The film plays from the app's own origin, which the policy's media-src allows.
     expect(contentSecurityPolicy({ supabaseUrl: PROD })).toMatch(/media-src 'self' /);
+    // It carries no Cache-Control of its own on /*, so the film's rule is the only one that applies.
+    expect(rules.get('/*')?.has('cache-control')).toBe(false);
   });
 
   it("changes the shell's hash whenever the headers change", () => {

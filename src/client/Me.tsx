@@ -436,7 +436,8 @@ function Help() {
       <h2 id={id} className="me-section-title">
         {t('me.help')}
       </h2>
-      <Link to="/guide" className="btn btn-quiet me-help-link">
+      <p className="sheet-body">{t('me.appGuideBody')}</p>
+      <Link to="/guide" className="btn btn-secondary me-help-link">
         {t('me.appGuide')}
       </Link>
     </section>

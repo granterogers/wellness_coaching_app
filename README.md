@@ -67,6 +67,7 @@ The client app is built for a phone first, and installs to the Home Screen like 
 - **A short film of how the app works** (under three minutes, narrated by an AI voice, with
   subtitles) at `/guide`: linked from the invite email, so a new client can watch it before signing
   in, and from Me (Help). It needs no sign-in, and is served from the app's own site at no cost.
+  A Spanish reader is told the film and its subtitles are in English.
 - **Onboarding in about two minutes:** their name, language and daily reminder time, consent to
   health data (and, separately, to voice notes), a short health screening, gentle reminders, and an
   offer to install the app.

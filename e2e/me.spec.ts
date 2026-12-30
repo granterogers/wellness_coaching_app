@@ -907,8 +907,10 @@ test.describe('Me: help', () => {
     await expect(page).toHaveURL(/\/guide$/);
     await expect(page.getByRole('heading', { level: 1, name: 'How the app works' })).toBeVisible();
     await expect(page.locator('video.film-video')).toHaveAttribute('src', '/films/client-guide-en.mp4');
-    // Back in the app, Me is where it was.
-    await page.getByRole('link', { name: 'Open the app' }).click();
-    await expect(page).toHaveURL(/\/today$/);
+    // Arrived from Me, Back returns to Me.
+    await expect(page.getByRole('link', { name: 'Open the app' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Back' }).click();
+    await expect(page).toHaveURL(/\/me$/);
+    await expect(page.getByRole('region', { name: 'Help' })).toBeVisible();
   });
 });
