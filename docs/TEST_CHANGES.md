@@ -794,3 +794,11 @@ A practice can carry a demo video (`practices.video_path`, the private `practice
   on, one tab change in a browser of its own so Mesa compiles its view-transition shaders before any
   test taps a tab (DECISIONS 2026-12-30). It asserts only that the tap happened. No test's timeout,
   retry or assertion changes.
+- 2026-12-30 · Messages (DECISIONS 2026-12-30, branch `claude/messages`). Lines changed in existing
+  tests so they cover the new table and write kind; nothing they checked was removed:
+  - `supabase/tests/020_today.sql`: the export's list of keys gains `messages`.
+  - `supabase/tests/030_rls_fuzz.sql`: plan 39 → 40 (one more check: a control that the roster's
+    unread counts were compared where there are some), and the write-RPC list line gains `read`
+    (`mark_messages_read`); everything else is added.
+  - `src/shared/queue.test.ts`: the property test's write generator can now make a `message` write,
+    and its key function names a message's thread; the property itself is unchanged.

@@ -29,7 +29,7 @@ import {
 import { addDays, asLocalDate, daysBetween, isLocalDate, localDateIn } from './roster/time.ts';
 
 export type Locale = 'en' | 'es';
-export type EventKind = 'first_signin' | 'setup_done';
+export type EventKind = 'first_signin' | 'setup_done' | 'message';
 
 export interface CoachEvent {
   kind: EventKind;
@@ -150,6 +150,7 @@ export function parseClient(v: unknown): DigestClient | null {
     Array.isArray(v.days) &&
     v.days.every(isDay) &&
     typeof v.unheard_voice_notes === 'number' &&
+    (v.unread_messages === undefined || typeof v.unread_messages === 'number') &&
     (v.health_updated === null || typeof v.health_updated === 'boolean') &&
     isDateOrNull(v.member_since ?? null) &&
     typeof v.setup_done === 'boolean' &&
@@ -161,7 +162,7 @@ export function parseClient(v: unknown): DigestClient | null {
 
 function parseEvent(v: unknown): CoachEvent | null {
   if (!isObject(v) || !isText(v.full_name) || !isText(v.occurred_at)) return null;
-  if (v.kind !== 'first_signin' && v.kind !== 'setup_done') return null;
+  if (v.kind !== 'first_signin' && v.kind !== 'setup_done' && v.kind !== 'message') return null;
   return { kind: v.kind, full_name: v.full_name, occurred_at: v.occurred_at };
 }
 
@@ -206,7 +207,13 @@ export function parseClaimed(rows: unknown[]): { rows: Claimed[]; unreadable: nu
  * consents never leave the app (DECISIONS 2026-12-29): those flags are dropped before anything is
  * written, sorted or counted.
  */
-export const EMAIL_FLAGS: ReadonlySet<FlagKind> = new Set<FlagKind>(['inactive', 'week', 'voice', 'invite']);
+export const EMAIL_FLAGS: ReadonlySet<FlagKind> = new Set<FlagKind>([
+  'inactive',
+  'week',
+  'voice',
+  'message',
+  'invite',
+]);
 const emailFlags = (flags: FlagKind[]): FlagKind[] => flags.filter((f) => EMAIL_FLAGS.has(f));
 
 /** The roster's own labels (src/coach/locales, `roster.flag`) for the flags a summary line names. */
@@ -238,6 +245,7 @@ const COPY = {
     lastActive: (when: string) => `last active ${when}`,
     neverActive: 'not active yet',
     notes: (n: number) => (n === 1 ? '1 note to hear' : `${n} notes to hear`),
+    messages: (n: number) => (n === 1 ? '1 unread message' : `${n} unread messages`),
     sessions: (times: string[]) =>
       times.length === 1 ? `session today at ${times[0]}` : `sessions today at ${list(times, 'and')}`,
     flagged: (labels: string[]) => `needs a look: ${labels.join(', ').toLowerCase()}`,
@@ -253,13 +261,17 @@ const COPY = {
     event: (e: CoachEvent, time: string) =>
       e.kind === 'first_signin'
         ? `${firstName(e.full_name)} signed in for the first time (${time}).`
-        : `${firstName(e.full_name)} finished setting up (${time}).`,
+        : e.kind === 'message'
+          ? `${firstName(e.full_name)} sent you a message (${time}).`
+          : `${firstName(e.full_name)} finished setting up (${time}).`,
     alertSubject: (events: CoachEvent[]) => {
       const [only] = events;
       if (events.length === 1 && only) {
         return only.kind === 'first_signin'
           ? `${firstName(only.full_name)} signed in for the first time`
-          : `${firstName(only.full_name)} finished setting up`;
+          : only.kind === 'message'
+            ? `${firstName(only.full_name)} sent you a message`
+            : `${firstName(only.full_name)} finished setting up`;
       }
       return `${events.length} updates from your clients`;
     },
@@ -295,6 +307,7 @@ const COPY = {
     lastActive: (when: string) => `última actividad ${when}`,
     neverActive: 'sin actividad todavía',
     notes: (n: number) => (n === 1 ? '1 nota por escuchar' : `${n} notas por escuchar`),
+    messages: (n: number) => (n === 1 ? '1 mensaje sin leer' : `${n} mensajes sin leer`),
     sessions: (times: string[]) =>
       times.length === 1 ? `sesión hoy a las ${times[0]}` : `sesiones hoy a las ${list(times, 'y')}`,
     flagged: (labels: string[]) => `necesita atención: ${labels.join(', ').toLowerCase()}`,
@@ -310,13 +323,17 @@ const COPY = {
     event: (e: CoachEvent, time: string) =>
       e.kind === 'first_signin'
         ? `${firstName(e.full_name)} ha entrado por primera vez (${time}).`
-        : `${firstName(e.full_name)} ha terminado de configurar la app (${time}).`,
+        : e.kind === 'message'
+          ? `${firstName(e.full_name)} te ha enviado un mensaje (${time}).`
+          : `${firstName(e.full_name)} ha terminado de configurar la app (${time}).`,
     alertSubject: (events: CoachEvent[]) => {
       const [only] = events;
       if (events.length === 1 && only) {
         return only.kind === 'first_signin'
           ? `${firstName(only.full_name)} ha entrado por primera vez`
-          : `${firstName(only.full_name)} ha terminado de configurar la app`;
+          : only.kind === 'message'
+            ? `${firstName(only.full_name)} te ha enviado un mensaje`
+            : `${firstName(only.full_name)} ha terminado de configurar la app`;
       }
       return `${events.length} novedades de tus clientes`;
     },
@@ -478,6 +495,8 @@ function clientLine(
   const shown = flags.filter((f): f is 'inactive' | 'week' => f === 'inactive' || f === 'week');
   if (shown.length) facts.push(copy.flagged(shown.map((f) => FLAG_LABEL[coach.locale][f])));
   if (c.unheard_voice_notes > 0) facts.push(copy.notes(c.unheard_voice_notes));
+  // How many are waiting, never what they say.
+  if ((c.unread_messages ?? 0) > 0) facts.push(copy.messages(c.unread_messages ?? 0));
   if (c.sessions_today.length) {
     facts.push(copy.sessions(c.sessions_today.map((s) => clock(s, coach.timezone, coach.locale))));
   }
@@ -588,7 +607,7 @@ export function digestEmail(row: Claimed, nowMs: number, appUrl: string): Outgoi
   });
 }
 
-/** An alert: the first sign-ins and finished setups since the last run, in one email. */
+/** An alert: the first sign-ins, finished setups and messages since the last run, in one email. */
 export function alertEmail(row: Claimed, appUrl: string): OutgoingEmail | null {
   const payload = row.payload as Record<string, unknown>;
   const raw = Array.isArray(payload.events) ? payload.events : [];

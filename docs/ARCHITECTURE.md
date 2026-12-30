@@ -38,13 +38,14 @@ src/
 - Edge Functions: `invite-client` (Postgres decides via `invite_client` with the coach's JWT;
   service key only for creating the sign-in account, and for counting usage), `delete-account`, `send-reminders` (cron secret; every 15 minutes, Postgres claims what's due through
   `claim_reminders`, logging each before it is sent),
-  `session-reminders` (cron secret; every 15 minutes, Postgres claims each session's 24-hour and 1-hour reminders through `claim_session_reminders`, logging each before it is sent: the client by email and, with Gentle reminders on, push; the coach by push),
+  `session-reminders` (cron secret; every 15 minutes, Postgres claims each session's 24-hour and 1-hour reminders through `claim_session_reminders`, logging each before it is sent: the client by email and, with Gentle reminders on, push; the coach by push; then the pushes for new messages, claimed and logged through `claim_message_pushes`: one per reader and thread, never the words, the client only with Gentle reminders on, DECISIONS 2026-12-30),
   `coach-notify` (DECISIONS 2026-12-29; no JWT check at the gateway, two ways in: with the cron secret, it sends what
   pg_cron queued, every 15 minutes, in `app.coach_outbox` and claims through `claim_coach_emails`, which deletes each row as
   it returns it, so an email goes at most once, and filters it as things stand then (`app.coach_payload_now`: queued
   within 30 minutes, else dropped and its news given back to the next email by `app.coach_news_back`; links still open,
   consents, switches): the coach's daily summary at their time and alerts of a client's
-  first sign-in or finished setup, at most one an hour and eight a day; with the coach's own JWT, a code for an address (every one but the one already confirmed), which Postgres decides
+  first sign-in, finished setup or new message (`on_message`, its own switch through `set_coach_message_alerts`; a message alert
+  only while the client's messages wait unread), at most one an hour and eight a day; with the coach's own JWT, a code for an address (every one but the one already confirmed), which Postgres decides
   on through `request_coach_email_code` and the service key issues through `issue_coach_email_code`, or a test email, decided by
   `coach_test_email`). The summary's facts are read as the coach, through RLS: `app.coach_digest_facts` runs as postgres
   under pg_cron, sets the coach's claims (AAL2) and `set local role authenticated`, reads `coach_client_summary`,
@@ -160,7 +161,21 @@ src/
   first sign-in and finished setup, written by triggers, unique per link and kind, gone with the link) and
   `app.coach_outbox`. No API role reaches any of them (restrictive policies and no grants); the coach at AAL2 reads and
   changes their own settings through RPCs, never the code's hash.
-- Column-level writes (e.g. voice note heard) go through RPCs.
+- Messages (DECISIONS 2026-12-30): `public.messages`, one thread per coaching link (coach, client),
+  plain text of at most 2,000 characters, written by the client or by their coach at AAL2 while the
+  link is open (a guard stamps the time, share-locks the open link after the client's profile, as
+  `lock_open_link` does, and checks that what a coach's message answers, a voice note or a
+  reflection, is the client's and readable by that coach through RLS). Never updated or deleted by
+  the API roles (only `read_at`, through `mark_messages_read`, by the reader: a client on the coach's,
+  a coach at AAL2 on the client's, while the link is open); gone with the link or the account. The
+  client reads their threads with any coach but a withdrawn invite's; the coach reads theirs while
+  the link is invited, active or paused, and an ended link's written before it ended. Correspondence,
+  not health data: consent doesn't hide it. Inserts and reads pulse the roster; the roster and the
+  coach's summary count the client's unread (`unread_messages`, the "Message waiting" flag); the
+  client's links read counts the coach's unread in the same request (an embedded count), for the
+  Sessions tab's dot. In the export; the client's unsent messages wait in the offline queue (kind
+  `message`).
+- Column-level writes (e.g. voice note heard, a message read) go through RPCs.
 - Programme edits that take more than one row go through RPCs that run as the coach (policies and
   guards decide): `revise_programme_item` (in place until it starts, then a new version from the
   day after the latest date on earth), `end_programme_item`, and `start_programme` (ends the live

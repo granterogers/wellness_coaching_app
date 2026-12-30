@@ -911,6 +911,21 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       `pnpm build:e2e && pnpm screenshots` (`scripts/screenshots/capture.ts`: the films' demo data,
       plus stand-in photos and a demo video made with ffmpeg). Re-make them after a release.
 
+- [x] Messages between the coach and each client (2026-12-30; DECISIONS 2026-12-30), branch
+      `claude/messages`: `public.messages` (one thread per link, plain text ≤ 2,000 characters, written
+      while the link is open, read-only after, never edited; read through `mark_messages_read`;
+      correspondence, so consent doesn't hide it), in the roster (`unread_messages`, "Message
+      waiting"), the export, deletion and retention by cascade. Client `/sessions/messages` (lazy,
+      offline queue kind `message`, a dot on Sessions only while unread, from an embedded count in the
+      existing coaching read); coach section on the client's page (`…/messages`) with Reply from a voice
+      note or reflection. Pushes on the session-reminders run (`claim_message_pushes`), the coach's
+      email alert on its own switch (`set_coach_message_alerts`). Initial JS 166.2 KB. pgTAP
+      `065_messages.sql` (113) and the fuzz (plan 40), Deno `message_pushes_test.ts` and
+      `coach_notify_test.ts`, unit `messages.test.ts`, `queue.test.ts`, `flags.test.ts`, e2e
+      `messages.spec.ts` and `client-detail.spec.ts`. Races with ending the link checked by hand.
+  - [ ] Follow-ups: the coach's Messages section has no screenshot in the README yet; a coach-wide
+        inbox (all threads) if the coach wants one.
+
 ## CI notes
 
 - Mark a PR ready **before** pushing to it, not straight after: two runs started in the same second,

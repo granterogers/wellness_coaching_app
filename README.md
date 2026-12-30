@@ -111,6 +111,9 @@ The client app is built for a phone first, and installs to the Home Screen like 
 - **Sessions with the coach:** the next session with a countdown and a Join button, what's coming
   up, past sessions, **Add to calendar**, a private **calendar feed** to subscribe to, and **Book
   another session** through the coach's Calendly.
+- **Messages with the coach,** from the top of Sessions: one written thread, a dot on the Sessions
+  tab only when the coach's words wait unread, "Seen" once the coach has read yours. Written offline,
+  a message waits on the phone and sends itself later. A push says a message came, never its words.
 - **Reminders:** a gentle daily push notification on days with practices left, and session reminders
   24 hours and 1 hour before, by email and push.
 - **Me:** a **profile photo** (made small on the phone, with no location data), English or Spanish,
@@ -148,8 +151,8 @@ code), and is kept out of the client app's code: a client's phone never loads or
 
 <img src="docs/screenshots/coach-roster-light.webp" alt="The client list, with attention flags">
 
-- **Attention flags in plain words:** a voice or video note waiting, mood dropping, a low week, no
-  activity, health info updated, an invite not accepted. Whoever needs the coach most comes first.
+- **Attention flags in plain words:** a voice or video note waiting, a message waiting, mood
+  dropping, a low week, no activity, health info updated, an invite not accepted. Whoever needs the coach most comes first.
 - **Each row at a glance:** day of the programme, the last two weeks of practice, a feelings
   sparkline, last active, the next session and notes waiting. It updates live.
 - **Invite a client** with their name, email and language. **App members** (clients who keep the app
@@ -171,6 +174,8 @@ code), and is kept out of the client app's code: a client's phone never loads or
 - **Practice heatmap**, a feelings chart, completion per practice, and points and streak settings.
 - **Health information** with every earlier version, marked when read.
 - **Voice and video notes** played through short-lived private links, then marked heard.
+- **Messages:** the written thread with the client and a reply box; **Reply** on a voice note or a
+  reflection answers it in a message. Read once on screen; read-only once coaching ends.
 - **Private notes** on the client and on each session, seen only by the coach.
 - **Sessions:** Calendly bookings appear by themselves; add others by hand.
 - **Coaching:** pause, resume or end it, set rest days a week, or make them an app member.
@@ -203,7 +208,8 @@ code), and is kept out of the client app's code: a client's phone never loads or
 - **Calendly:** bookings, reschedules and cancellations arrive by webhook and a sync every 30
   minutes; cancelling in the app cancels in Calendly.
 - **Email updates:** a daily summary at the coach's chosen time (who practised, who's been quiet,
-  notes to hear, today's sessions), and alerts when a client first signs in or finishes setting up.
+  notes to hear, today's sessions), and alerts when a client first signs in, finishes setting up or
+  sends a message (their first name only, never what they wrote).
   Every address is confirmed with a code.
 - **Usage:** database, file storage, demo videos, emails and server tasks against the free plans, so
   the coach can see the app stays within them.

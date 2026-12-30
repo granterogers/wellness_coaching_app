@@ -71,7 +71,8 @@
       "mood": "Mood dropping",
       "week": "Low week",
       "health": "Health info updated",
-      "invite": "Invite not accepted"
+      "invite": "Invite not accepted",
+      "message": "Message waiting"
     },
     "sparkNothingDue": "Nothing due in the last {{days}} days",
     "sparkMood": "Average feeling {{mood}} out of 5 in the last {{days}} days",
@@ -710,7 +711,9 @@
     "signedOut": "Your session has ended. Sign in again to carry on.",
     "offline": "You’re offline. Try again when you’re back online.",
     "failed": "Something went wrong. Try again.",
-    "privacy": "The emails hold first names and counts only: never feelings, notes or health answers. Everything else stays in the app."
+    "privacy": "The emails hold first names and counts only: never feelings, notes or health answers. Everything else stays in the app.",
+    "onMessage": "When a client sends you a message",
+    "onMessageHint": "Their first name only, never what they wrote."
   },
   "sessions": {
     "title": "Sessions",
@@ -861,5 +864,34 @@
     "loading": "Loading supplements",
     "amountEsHint": "As the client reads it in Spanish: 1000 UI, 1 cápsula.",
     "libraryButton": "Supplements"
+  },
+  "messages": {
+    "title": "Messages",
+    "sub": "Only you and {{name}} read these. They aren’t health data, so they show even when {{name}} doesn’t share their logs.",
+    "readOnly": "Coaching with {{name}} has ended, so these are read-only.",
+    "loading": "Loading messages",
+    "loadFailed": "The messages didn’t load.",
+    "empty": "No messages yet.",
+    "listLabel": "Messages with {{name}}",
+    "you": "You",
+    "new": "New",
+    "seen": "Seen",
+    "aboutNote": "About their recorded note",
+    "aboutReflection": "About their weekly reflection",
+    "newLabel": "Message to {{name}}",
+    "send": "Send",
+    "sendFailed": "That didn’t send. Check your connection and try again.",
+    "left_one": "{{count}} character left",
+    "left_other": "{{count}} characters left",
+    "over_one": "{{count}} character too long",
+    "over_other": "{{count}} characters too long",
+    "tooLong": "The message is too long to send.",
+    "reply": "Reply",
+    "replyVoice": "Reply to this voice note",
+    "replyVideo": "Reply to this video note",
+    "replyReflection": "Reply to this reflection",
+    "replyingNote": "Replying to their recorded note",
+    "replyingReflection": "Replying to their weekly reflection",
+    "cancelReply": "Not a reply"
   }
 }

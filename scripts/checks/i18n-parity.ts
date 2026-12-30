@@ -91,7 +91,15 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       misplaced.push(
         `src/i18n/locales/${locale}.json has calendar strings: they go in src/client/calendar/locales`,
       );
-    return { ...app, coach, calendar };
+    // The Messages screen's strings load with it (src/client/messages/i18n.ts).
+    const messages = JSON.parse(
+      readFileSync(join(root, 'src/client/messages/locales', `${locale}.json`), 'utf8'),
+    ) as Tree;
+    if ('messages' in app)
+      misplaced.push(
+        `src/i18n/locales/${locale}.json has messages strings: they go in src/client/messages/locales`,
+      );
+    return { ...app, coach, calendar, messages };
   };
   const misplaced: string[] = [];
   const locales = { en: read('en'), es: read('es') };
@@ -105,5 +113,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     ...checkParity(locales, sources),
     ...coachKeysOutsideCoach(sources),
     ...lazyKeysOutside(sources, 'calendar', 'src/client/calendar/'),
+    ...lazyKeysOutside(sources, 'messages', 'src/client/messages/'),
   ]);
 }

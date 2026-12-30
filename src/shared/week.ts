@@ -221,6 +221,7 @@ export function applyWeekSent<
         ? { ...data, reflection: { mood: write.mood, text: write.text } }
         : data;
     case 'feedback':
+    case 'message':
       return data;
     case 'tick':
     case 'untick':

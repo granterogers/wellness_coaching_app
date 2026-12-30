@@ -216,7 +216,8 @@
     "today": "Hoy",
     "week": "Semana",
     "sessions": "Sesiones",
-    "me": "Yo"
+    "me": "Yo",
+    "unread": "Mensajes nuevos"
   },
   "week": {
     "title": "Tu semana",
@@ -278,7 +279,11 @@
     "book": "Reservar una sesión",
     "bookAnother": "Reservar otra sesión",
     "opensNewTab": "(se abre en una pestaña nueva)",
-    "changeHint": "Para cambiar o cancelar esta sesión, usa el enlace de tu correo de Calendly."
+    "changeHint": "Para cambiar o cancelar esta sesión, usa el enlace de tu correo de Calendly.",
+    "messages": "Mensajes",
+    "messagesHint": "Escríbele a tu coach",
+    "messagesUnread_one": "{{count}} mensaje nuevo",
+    "messagesUnread_other": "{{count}} mensajes nuevos"
   },
   "me": {
     "title": "Yo",

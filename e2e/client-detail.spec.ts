@@ -246,7 +246,48 @@ interface Options {
   restStatus?: number;
   /** How many reads of the client's rest days fail before one answers. */
   restLoadsDown?: number;
+  /** The answers to sending messages, one per send (then 201): `lost` commits, then the answer is lost. */
+  messageSaves?: (201 | 403 | 'lost')[];
 }
+
+/** A message row as the coach reads it (DECISIONS 2026-12-30). */
+interface MessageRow {
+  id: string;
+  client_id: string;
+  sender: 'coach' | 'client';
+  body: string;
+  created_at: string;
+  read_at: string | null;
+  client_generated_id: string;
+  reply_to_voice_note: number | null;
+  reply_to_reflection: number | null;
+}
+
+/** Ana's thread: the coach's welcome (read), then her answer, not yet read. */
+const messageThread = (): MessageRow[] => [
+  {
+    id: 'm0000000-0000-4000-8000-000000000001',
+    client_id: ANA,
+    sender: 'coach',
+    body: 'Welcome, Ana. Write here any time.',
+    created_at: `${date(-3)}T09:00:00Z`,
+    read_at: `${date(-3)}T10:00:00Z`,
+    client_generated_id: 'w0000000-0000-4000-8000-000000000001',
+    reply_to_voice_note: null,
+    reply_to_reflection: null,
+  },
+  {
+    id: 'm0000000-0000-4000-8000-000000000002',
+    client_id: ANA,
+    sender: 'client',
+    body: 'Thank you! The evening practice is helping.',
+    created_at: `${date(-1)}T19:30:00Z`,
+    read_at: null,
+    client_generated_id: 'w0000000-0000-4000-8000-000000000002',
+    reply_to_voice_note: null,
+    reply_to_reflection: null,
+  },
+];
 
 /**
  * Sessions around the fixed now (Wednesday 16 December, 12:00 UTC), for Ana unless named: one to
@@ -786,10 +827,76 @@ async function openDetail(page: Page, path = '/coach', options: Options = {}) {
       await json(200, [])(route);
     }),
   );
+  // Messages (DECISIONS 2026-12-30): the coach's threads, sending (one write id per draft) and
+  // marking the client's read.
+  const messages = {
+    rows: messageThread(),
+    posts: [] as Record<string, unknown>[],
+    reads: [] as { other: string; up_to: string }[],
+    saves: [...(options.messageSaves ?? [])],
+  };
+  await page.route(
+    `${BACKEND}/rest/v1/messages*`,
+    record(async (route) => {
+      const req = route.request();
+      if (req.method() === 'POST') {
+        const body = req.postDataJSON() as Record<string, unknown> & { client_generated_id: string };
+        messages.posts.push(body);
+        const answer = messages.saves.shift() ?? 201;
+        if (answer === 403) {
+          await json(403, { code: '42501', message: 'new row violates row-level security policy' })(route);
+          return;
+        }
+        if (messages.rows.some((r) => r.client_generated_id === body.client_generated_id)) {
+          await json(409, { code: '23505', message: 'duplicate key value' })(route);
+          return;
+        }
+        messages.rows.push({
+          id: `m-${String(messages.rows.length + 1)}`,
+          client_id: String(body.client_id),
+          sender: 'coach',
+          body: String(body.body),
+          created_at: new Date().toISOString(),
+          read_at: null,
+          client_generated_id: body.client_generated_id,
+          reply_to_voice_note: (body.reply_to_voice_note as number | undefined) ?? null,
+          reply_to_reflection: (body.reply_to_reflection as number | undefined) ?? null,
+        });
+        if (answer === 'lost') await route.abort('failed');
+        else await route.fulfill({ status: 201, body: '' });
+        return;
+      }
+      const id = new URL(req.url()).searchParams.get('client_id')?.replace('eq.', '');
+      const rows = messages.rows
+        .filter((r) => r.client_id === id)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at));
+      await json(200, rows)(route);
+    }),
+  );
+  await page.route(
+    `${BACKEND}/rest/v1/rpc/mark_messages_read`,
+    record(async (route) => {
+      const body = route.request().postDataJSON() as { other: string; up_to: string };
+      messages.reads.push(body);
+      let marked = 0;
+      for (const r of messages.rows)
+        if (
+          r.client_id === body.other &&
+          r.sender === 'client' &&
+          r.read_at === null &&
+          r.created_at <= body.up_to
+        ) {
+          r.read_at = new Date().toISOString();
+          marked += 1;
+        }
+      await json(200, marked)(route);
+    }),
+  );
   const realtime = fakeRealtime();
   await page.routeWebSocket(/\/realtime\/v1\/websocket/, realtime.handler);
   await openSignedIn(page, coachSession('aal2', FACTORS), path);
   return {
+    messages,
     attempted,
     asked,
     weeks,
@@ -2668,6 +2775,7 @@ test.describe('client detail: each part has its own address', () => {
     ['sent', '.client-feed'],
     ['health', '.client-health'],
     ['sessions', '.client-sessions'],
+    ['messages', '.client-messages'],
     ['notes', '.client-notes'],
     ['manage', '.client-manage'],
   ];
@@ -2766,5 +2874,101 @@ test.describe('client detail: each part has its own address', () => {
     await page.goto(`/coach/clients/${ANA}/nowhere`);
     await expect(page.getByRole('heading', { level: 1, name: 'This page has wandered off.' })).toBeVisible();
     expect(asked.slice(before).filter((url) => url.includes(ANA))).toEqual([]);
+  });
+});
+
+test.describe('client detail: messages (DECISIONS 2026-12-30)', () => {
+  test('the thread, read once on screen, and a reply sent once', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const { messages, attempted } = await openDetail(page, `/coach/clients/${ANA}/messages`);
+    const section = page.locator('.client-messages');
+    await expect(section.getByRole('heading', { level: 2, name: 'Messages' })).toBeFocused();
+    const list = section.getByRole('list', { name: 'Messages with Ana Ruiz' });
+    await expect(list.getByRole('listitem')).toHaveCount(2);
+    await expect(list.getByRole('listitem').nth(0)).toContainText('Welcome, Ana. Write here any time.');
+    await expect(list.getByRole('listitem').nth(1)).toContainText(
+      'Thank you! The evening practice is helping.',
+    );
+    // On screen: Ana's message is marked read, up to the latest of hers shown.
+    await expect.poll(() => messages.reads).toEqual([{ other: ANA, up_to: `${date(-1)}T19:30:00Z` }]);
+
+    const box = section.getByRole('textbox', { name: 'Message to Ana Ruiz' });
+    await box.fill('  Lovely to hear. Keep going gently.  ');
+    await section.getByRole('button', { name: 'Send' }).click();
+    await expect(list.getByRole('listitem')).toHaveCount(3);
+    await expect(list.getByRole('listitem').nth(2)).toContainText('Lovely to hear. Keep going gently.');
+    await expect(box).toHaveValue('');
+    expect(messages.posts).toHaveLength(1);
+    expect(messages.posts[0]).toMatchObject({
+      client_id: ANA,
+      sender: 'coach',
+      body: 'Lovely to hear. Keep going gently.',
+    });
+    expect(messages.posts[0]).not.toHaveProperty('reply_to_voice_note');
+    expect(messages.posts[0]).not.toHaveProperty('reply_to_reflection');
+    expect(String(messages.posts[0]?.client_generated_id)).toMatch(/^[0-9a-f-]{36}$/);
+    expect(attempted).toEqual([]);
+    await noSeriousAxeViolations(page);
+  });
+
+  test('a send whose answer was lost lands once when tried again', async ({ page }) => {
+    const { messages } = await openDetail(page, `/coach/clients/${ANA}/messages`, { messageSaves: ['lost'] });
+    const section = page.locator('.client-messages');
+    await section.getByRole('textbox', { name: 'Message to Ana Ruiz' }).fill('See you Thursday.');
+    await section.getByRole('button', { name: 'Send' }).click();
+    await expect(section.getByRole('alert')).toHaveText(
+      'That didn’t send. Check your connection and try again.',
+    );
+    await section.getByRole('button', { name: 'Send' }).click();
+    await expect(section.getByRole('alert')).toHaveCount(0);
+    await expect(section.getByRole('textbox', { name: 'Message to Ana Ruiz' })).toHaveValue('');
+    // The same write id both times; the second was a duplicate, which means sent.
+    expect(messages.posts).toHaveLength(2);
+    expect(messages.posts[1]?.client_generated_id).toBe(messages.posts[0]?.client_generated_id);
+    expect(messages.rows.filter((r) => r.body === 'See you Thursday.')).toHaveLength(1);
+  });
+
+  test('a voice note or a reflection is answered from the feed', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const { messages } = await openDetail(page, `/coach/clients/${ANA}`);
+    const feed = page.locator('.client-feed');
+    await feed.getByRole('button', { name: 'Reply to this voice note' }).first().click();
+    const section = page.locator('.client-messages');
+    const box = section.getByRole('textbox', { name: 'Message to Ana Ruiz' });
+    await expect(box).toBeFocused();
+    await expect(section.getByText('Replying to their recorded note')).toBeVisible();
+    await expect(box).toHaveAccessibleDescription(/Replying to their recorded note/);
+    await box.fill('Your voice sounded calmer today.');
+    await section.getByRole('button', { name: 'Send' }).click();
+    await expect.poll(() => messages.posts.length).toBe(1);
+    expect(messages.posts[0]).toMatchObject({ reply_to_voice_note: 71, client_id: ANA });
+    await expect(section.getByText('Replying to their recorded note')).toHaveCount(0);
+    await expect(section.getByText('About their recorded note')).toBeVisible();
+
+    // A reflection, then put aside: the message goes as a plain one.
+    await feed.getByRole('button', { name: 'Reply to this reflection' }).click();
+    await expect(section.getByText('Replying to their weekly reflection')).toBeVisible();
+    await section.getByRole('button', { name: 'Not a reply' }).click();
+    await expect(section.getByText('Replying to their weekly reflection')).toHaveCount(0);
+    await expect(box).toBeFocused();
+    await feed.getByRole('button', { name: 'Reply to this reflection' }).click();
+    await box.fill('A good week indeed.');
+    await section.getByRole('button', { name: 'Send' }).click();
+    await expect.poll(() => messages.posts.length).toBe(2);
+    expect(messages.posts[1]).toMatchObject({ reply_to_reflection: 5 });
+    expect(messages.posts[1]).not.toHaveProperty('reply_to_voice_note');
+  });
+
+  test('an ended link: the thread is read-only, with nothing to reply from', async ({ page }) => {
+    const { messages } = await openDetail(page, `/coach/clients/${LEO}/messages`);
+    const section = page.locator('.client-messages');
+    await expect(section.getByRole('heading', { level: 2, name: 'Messages' })).toBeFocused();
+    await expect(
+      section.getByText('Coaching with Leo Park has ended, so these are read-only.'),
+    ).toBeVisible();
+    await expect(section.getByText('No messages yet.')).toBeVisible();
+    await expect(section.getByRole('textbox')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Reply to this/ })).toHaveCount(0);
+    expect(messages.reads).toEqual([]);
   });
 });

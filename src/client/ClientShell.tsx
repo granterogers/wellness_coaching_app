@@ -19,7 +19,7 @@ import { useOnboarding } from './onboarding/data';
 import { prefetchTab, preloadTabs, tabCodeReady, tabDataReady } from './tabs';
 import { webHaptics } from '@/adapters/haptics';
 import { coachingClosed } from '@/shared/coaching';
-import { useCoaching } from './coaching/data';
+import { useCoaching, useUnreadMessages } from './coaching/data';
 
 // Only a client whose coaching has ended needs it, so it stays out of the first load.
 const CoachingEnded = lazy(() => import('./CoachingEnded').then((m) => ({ default: m.CoachingEnded })));
@@ -44,6 +44,7 @@ export function ClientShell() {
   const onboarding = useOnboarding();
   const coaching = useCoaching();
   const refreshing = useMe().isFetching;
+  const unread = useUnreadMessages();
   const { pathname } = useLocation();
   const current = TABS.findIndex((tab) => pathname.startsWith(tab.path));
   const navigate = useNavigate();
@@ -172,6 +173,13 @@ export function ClientShell() {
           >
             <UiGlyph name={tab.glyph} />
             <span>{t(`tabs.${tab.key}`)}</span>
+            {/* A message from the coach waits unread (DECISIONS 2026-12-30): a dot, only then. */}
+            {tab.key === 'sessions' && unread > 0 && (
+              <>
+                <span className="tab-dot" aria-hidden="true" />
+                <span className="sr-only">{t('tabs.unread')}</span>
+              </>
+            )}
           </NavLink>
         ))}
       </nav>

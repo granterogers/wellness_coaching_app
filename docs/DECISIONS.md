@@ -3008,3 +3008,47 @@ Known cost: `e2e/webkit-warm-up.setup.ts` is a non-spec file under `e2e/`, so on
 to it needs the coach's `integrity-change` label, and test-integrity doesn't count it as a test. It
 leans on the copy "Main", "Week" and "Your week": if that copy changes, the setup fails and every
 WebKit test shows as not run (the job goes red, nothing is hidden), and fixing it needs the label.
+
+## 2026-12-30: Messages between the coach and each client
+
+The coach agreed to written messages, so the loop closes in the app: a reply to a voice note or a
+reflection, a word of encouragement, a question back.
+
+- **One thread per coaching link,** `public.messages` (`supabase/migrations/20270128000000_messages.sql`).
+  The client and their coach (AAL2) write while the link is open (invited, active or paused); once it
+  ends the thread is read-only, the client reading all of it, the coach what was written before it
+  ended. A withdrawn invite's thread is nobody's. Gone with the link (a deleted invite, retention) or
+  either account. Plain text, 1 to 2,000 characters (counted in code points after trimming; the box
+  counts down from 1,800 left), never edited or deleted by anyone. "Read" changes only through
+  `mark_messages_read(other, up_to)`: the reader marks the other side's messages up to what their
+  screen showed, so a message that arrives meanwhile stays unread.
+- **Correspondence, not health data.** Withdrawn health-data consent doesn't hide messages, as it
+  doesn't hide sessions or programmes; `docs/PRIVACY.md` lists them (contract; health details a
+  client volunteers are a bracket for the coach to confirm with advice, as for notes). A coach's
+  message may name the voice note or reflection it answers, but only one that coach can read through
+  RLS when writing (consent, an ended link's window), so a reply never reveals what consent hides.
+- **Unread, with no new request on the client's start.** The client's links read (the coaching query
+  every screen already makes) embeds the count of the coach's unread messages
+  (`unread:messages(count)` filtered by sender and `read_at`, checked against the local stack), so
+  the Sessions tab's dot costs nothing on Today; the dot shows only while something is unread, so
+  `/today`'s baseline is unchanged. The coach's roster and summary gain `unread_messages` and a
+  "Message waiting" flag, after voice notes.
+- **Client screen** at `/sessions/messages`, reached from the top of Sessions, lazy-loaded with its
+  own strings (`src/client/messages/`, `addStrings`, as the calendar's): the client's first download
+  stays 166.2 KB of 170. A message is written into the offline queue (kind `message`, its id the
+  `client_generated_id`, unique per thread, so a replay or a lost answer lands once) and shows at once
+  as waiting; a refusal (coaching closed meanwhile) puts the words back in the box. The screen asks
+  again every 20 s while open and shows the latest 300 messages. The copy never names the coach.
+- **Coach section** on `/coach/clients/<client>`, with its own address `…/messages`: the thread (the
+  client's messages marked read once they are on screen), a reply box, and **Reply** on a voice note
+  or a reflection in What they shared. Marking read changes the cached thread in place and lets the
+  roster's pulse refetch the rest, so nothing else on the page reloads under the coach.
+- **Notifications, at no cost.** No new cron job or service: message pushes ride on the
+  session-reminders run every 15 minutes (`claim_message_pushes`, service role only, logged in
+  `notification_log` before sending, so one push per message at most): the client only with Gentle
+  reminders on, the coach on any device they saved; unread messages of the last day; never the words,
+  only the writer's first name and how many. The coach's email alert "a client sent a message" goes
+  through coach-notify inside the existing caps (one an hour, eight a day), on its own switch on
+  `/coach/notifications` (off until turned on), set through its own RPC
+  (`set_coach_message_alerts`) so the existing settings RPC keeps its signature. An alert waiting when
+  the messages have been read is dropped; the email never carries the words either.
