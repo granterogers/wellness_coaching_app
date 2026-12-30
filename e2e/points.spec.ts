@@ -180,7 +180,7 @@ const tabs = (page: Page) => page.getByRole('navigation', { name: 'Main' });
 
 /** Probe (scratch branch only): real-time log of the page's event loop, frames and view transitions. */
 async function probe(page: Page) {
-  await page.addInitScript(() => {
+  await page.addInitScript((loops: boolean) => {
     const w = window as unknown as Record<string, unknown>;
     const realNow = performance.now.bind(performance);
     const realSetTimeout = window.setTimeout.bind(window);
@@ -216,28 +216,30 @@ async function probe(page: Page) {
         void t.finished.then(() => add('svt-finished'));
         return t;
       };
-    let frames = 0;
-    const frame = () => {
-      frames++;
+    if (loops) {
+      let frames = 0;
+      const frame = () => {
+        frames++;
+        realRaf(frame);
+      };
       realRaf(frame);
-    };
-    realRaf(frame);
-    let messages = 0;
-    const mc = new MessageChannel();
-    mc.port1.onmessage = () => {
-      messages++;
-      realSetTimeout(() => {
-        mc.port2.postMessage(0);
-      }, 20);
-    };
-    mc.port2.postMessage(0);
-    const beat = () => {
-      add(
-        `beat frames=${frames} messages=${messages} vis=${document.visibilityState} path=${location.pathname}`,
-      );
+      let messages = 0;
+      const mc = new MessageChannel();
+      mc.port1.onmessage = () => {
+        messages++;
+        realSetTimeout(() => {
+          mc.port2.postMessage(0);
+        }, 20);
+      };
+      mc.port2.postMessage(0);
+      const beat = () => {
+        add(
+          `beat frames=${frames} messages=${messages} vis=${document.visibilityState} path=${location.pathname}`,
+        );
+        realSetTimeout(beat, 200);
+      };
       realSetTimeout(beat, 200);
-    };
-    realSetTimeout(beat, 200);
+    }
     for (const type of ['pointerdown', 'click'])
       document.addEventListener(
         type,
@@ -247,7 +249,7 @@ async function probe(page: Page) {
           ),
         true,
       );
-  });
+  }, process.env.PROBE_LOOPS !== '0');
 }
 async function dumpProbe(page: Page, label: string) {
   const out = await Promise.race([

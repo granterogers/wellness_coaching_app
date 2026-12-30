@@ -241,7 +241,9 @@ jobs:
       - uses: ./.github/actions/playwright
         with:
           browsers: webkit
-      - run: |
+      - env:
+          PROBE_LOOPS: '0'
+        run: |
           if [[ "${{ matrix.shard }}" == full-* ]]; then
             pnpm exec playwright test e2e/points.spec.ts --project=iphone-15-webkit --repeat-each 4 --reporter=list
           else
