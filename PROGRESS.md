@@ -931,7 +931,7 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       compositor animations, so a busy page can't hold them back; words after a pause start when
       they're said (`whenSaid`). Every render stops if a frame is more than 0.3 s off. Both films
       re-rendered; `public/films/client-guide-en.*` replaced. Unit `timeline.test.ts`,
-      `narration.test.ts` (`whenSaid`).
+      `when-said.test.ts`.
 
 ## CI notes
 
