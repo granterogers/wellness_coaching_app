@@ -911,6 +911,33 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       `pnpm build:e2e && pnpm screenshots` (`scripts/screenshots/capture.ts`: the films' demo data,
       plus stand-in photos and a demo video made with ffmpeg). Re-make them after a release.
 
+- [x] Record a practice in the browser, and the player's last minors (coach's request 2026-12-30;
+      DECISIONS 2026-12-30), branch `claude/record-practice`: **Record here** beside Choose a
+      recording in the practice editor: why the microphone is asked for, a level meter, Record,
+      Pause / Carry on, Stop, Listen, Record again, Keep this take, an optional trim of the quiet at
+      either end (AAC packets copied, no second encoding), "no sound reaching the microphone", plain
+      lines for a blocked, missing or busy microphone, and tips for a clear recording. AAC in an M4A
+      made as it records (Mediabunny over WebCodecs, coach chunk only); where a browser can't make AAC
+      (Chrome on Linux, Firefox) it says which can before asking for anything. Size and room checked
+      before the upload; an hour at most. Player: one-line failure copy, the track's fill under the
+      point's centre and the time by the same second, Listen's glyph muted while loading, a closer
+      status line, the retry glyph, the breathing count line reserved, a sheet's colour under an
+      upward over-drag, and wide drawings framed 2:1 in the sheet. Unit `silence.test.ts` (with a
+      property test), `recordAudio.test.ts`, `illustrations.test.tsx`; e2e `record-practice.spec.ts`
+      (a fake microphone: the whole flow on WebKit, which encodes AAC; Chromium on Linux shows the
+      "can't" line in its place; blocked and missing microphones, Spanish, no WebCodecs). Initial JS
+      unchanged (165.8 KB). The guide film's "Tap the three" cue is left to the films.
+      Review round (reviewer and design-critic): the microphone let go when a recorder fails to start
+      and before Try again asks again; one recorder at a time (Record waits while one starts); one
+      main button keeping the focus; the state announced, the running time beside it unspoken (with
+      a still warm point); quiet on its own line, 10 s while recording, 15 s once a voice was heard,
+      never while paused (the meter dimmed); an inline "throw away this take?" before Close or Record
+      again; an unplugged microphone stops and keeps the take; the trim forced to copy; the stop glyph
+      a line drawing; alerts above the buttons, empty lines taking no room; sizes in MB; trim lines
+      naming only the side trimmed. Nine new e2e tests (the hour's stop on Playwright's clock, no
+      room, a failed trim, an encoder failing part-way, Close mid-take, a recorder failing to start,
+      a double press, an unplugged microphone, the confirm), and the room fixture's shape fixed.
+
 - [x] Client guide film at `/guide` (2026-12-30; DECISIONS 2026-12-30), branch
       `claude/guide-video-invite`: the client film re-encoded to 720 × 1280, 9.0 MB, in
       `public/films/` (with poster and captions), served by Pages at no cost and never precached.
@@ -923,6 +950,67 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       cache. Not on onboarding (its last step is the install guide or the reminders question).
       Unit `AppGuide.test.tsx`, `scripts/headers.test.ts`; Deno `invite_email_test.ts`; e2e
       `guide-film.spec.ts`, `me.spec.ts` (Help), `headers.spec.ts` (`/guide` under the policy).
+
+- [x] Weekly check-in questions (coach's request 2026-12-30; DECISIONS 2026-12-30), branch
+      `claude/checkin-questions`: on a client's page ("Weekly questions",
+      `/coach/clients/<id>/checkin`) the coach sets up to three questions, each a 1–5 scale with two
+      end words or a short answer, written in the client's language (the editor names it; five
+      suggestions fill in in that language); changed or removed while coaching is open. The client
+      answers them in Week's reflection under their own words, offline too (the queued reflection
+      carries the answers). The coach sees each question's answers over twelve weeks (a scale as a
+      quiet line with the latest and the average, short answers as a list); the brief and its print
+      carry the latest week. Answers keep the words they answered. Review round (reviewer,
+      rls-auditor, design-critic): a save sends only the answers that changed, leaves the
+      reflection alone when only answers changed, and sends each answer on its own (one refused as
+      its question changed is skipped, with a calm note); the scale is native radios with its own
+      Clear; the week rule on updates too; a question write share-locks the open link; the service
+      role only reads and deletes answers; 320 px, legend spacing, the coach's end-word fields, the
+      brief's place (after the fortnight, one line an answer), week-placed trend points. Migration
+      `20270128300000_checkin_questions.sql` (two tables, guards, export, the reflection reminder),
+      pgTAP `065` (85), fuzzed (030), seed (Ana and Lucía), Vitest (`src/shared/checkin.test.ts`,
+      `src/adapters/sync-checkin.test.ts`), e2e `week-checkin.spec.ts` and `client-detail.spec.ts`
+      ("weekly check-in questions"). Initial client JS 166.1 KB.
+  - [ ] Follow-ups: the questions in the coach's email summary, if wanted; a styleguide section for
+        the scale row (needs its own baselines PR).
+
+- [x] Progress tab and monthly summary (2026-12-30), branch `claude/progress-tab` (coach approved;
+      DECISIONS 2026-12-30): a fifth tab, Today · Week · Progress · Sessions · Me, a lazy chunk with
+      its own strings. Level, points and streak moved from Me; twelve weeks as twelve small orbits
+      (`src/ui/OrbitWeeks.tsx`); feelings week by week as a line with the most common feeling and a
+      gentle trend; past weekly reflections; "Your November" from the 1st to the 7th, then a list of
+      past months. Reads only `progress_days`, the client's `feedback` and `reflections` under RLS; no
+      new table. Rules in `src/shared/progressView.ts` (100% lines, property tests). Five tabs fit at
+      320 px in Spanish. Initial JS 166.0 KB. Unit `progressView.test.ts`, `OrbitWeeks.test.tsx`,
+      `Glyph.test.tsx`; e2e `progress.spec.ts` (both projects, axe light and Spanish dark at 320 px);
+      `points.spec.ts` reads the facts on Progress (TEST_CHANGES). README screenshots by
+      `pnpm screenshots`. Not done: a Today card for the new month (left out on purpose).
+      Review round: every day's streak in one pass (`streakByDay`; twelve months of a two-year
+      history in about 20 ms, was about a second), a quiet month has no streak, the weeks start at
+      the week coaching began, the history error sits in its own section, rest points mask the
+      track, tab labels 8 px apart at 320 px, a new Progress glyph, the milestone card says "reached",
+      and today scores the same on every screen (`todayRow` keeps the server's rest day).
+
+- [x] Messages between the coach and each client (2026-12-30; DECISIONS 2026-12-30), branch
+      `claude/messages`: `public.messages` (one thread per link, plain text ≤ 2,000 characters, written
+      while the link is open, read-only after, never edited; read through `mark_messages_read`;
+      correspondence, so consent doesn't hide it), in the roster (`unread_messages`, "Message
+      waiting"), the export, deletion and retention by cascade. Client `/sessions/messages` (lazy,
+      offline queue kind `message`, a dot on Sessions only while unread, from an embedded count in the
+      existing coaching read); coach section on the client's page (`…/messages`) with Reply from a voice
+      note or reflection. Pushes on the session-reminders run (`claim_message_pushes`), the coach's
+      email alert on its own switch (`set_coach_message_alerts`). Initial JS 167.0 KB. pgTAP
+      `065_messages.sql` (127) and the fuzz (plan 40), Deno `message_pushes_test.ts` and
+      `coach_notify_test.ts`, unit `messages.test.ts`, `queue.test.ts`, `flags.test.ts`, e2e
+      `messages.spec.ts` and `client-detail.spec.ts`. Races with ending the link checked by hand.
+  - [x] Review rounds (reviewer, rls-auditor, design-critic): unread only while the link is open; a
+        message written just before an ending stays in the coach's window (ending trigger); a withdrawn
+        invite's own messages in the export; live logs and polite "Sent"; client push "Message from
+        your coach"; refused words appended and kept for the page load; the box and Send above the tab
+        bar; "Sending…" online; named replies (kind and day, the client's zone for the coach); the coach
+        no longer sees "Seen"; pluralised flag, "Notes waiting" column; dark and light bubble edges;
+        three type sizes on the empty screens.
+  - [ ] Follow-ups: the coach's Messages section has no screenshot in the README yet; a coach-wide
+        inbox (all threads) if the coach wants one.
 
 - [x] Guide films' picture on their sound (2026-12-30; DECISIONS 2026-12-30), branch
       `claude/film-av-sync`: the picture trailed the voice by up to 4 s because screencast frames

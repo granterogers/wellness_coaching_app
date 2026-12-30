@@ -94,7 +94,8 @@ The client app is built for a phone first, and installs to the Home Screen like 
   ticked as taken, and never counted against the day.
 - **Rest days:** "Take a rest day" turns the ring into a calm dashed circle. Rest is practice too.
 - **Points, levels and streaks** that only ever reward: points for practices, feelings and notes,
-  a level that warms the ring, and a daily or weekly streak with pause days.
+  a level that warms the ring, and a daily or weekly streak with pause days. The whole picture is on
+  **Progress**.
 
 <p align="center"><img src="docs/screenshots/client-level-light.webp" width="240" alt="A level reached"><br><sub>A new level, celebrated quietly.</sub></p>
 
@@ -104,6 +105,26 @@ The client app is built for a phone first, and installs to the Home Screen like 
 | :------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------: | :--------------------------------------------------------------------------------------: |
 | <img src="docs/screenshots/client-week-light.webp" width="240" alt="Week"> | <img src="docs/screenshots/client-reflection-light.webp" width="240" alt="Weekly reflection"> | <img src="docs/screenshots/client-week-es-light.webp" width="240" alt="Week in Spanish"> |
 |    **Seven rings**, Monday innermost, a day-by-day grid and the streak     |                 **A weekly reflection** for the coach, and supplements taken                  |                             **Every screen in Spanish** too                              |
+
+- **Weekly questions:** the coach's own questions (a 1–5 scale or a short answer) asked in the
+  reflection, answered in a tap, saved offline too.
+
+### Progress: the months behind you
+
+|                                                                                                          |                                                                                                           |                                                                                                  |
+| :------------------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------: |
+| <img src="docs/screenshots/client-progress-light.webp" width="240" alt="Progress, the month just ended"> | <img src="docs/screenshots/client-progress-weeks-light.webp" width="240" alt="Twelve weeks and feelings"> | <img src="docs/screenshots/client-progress-es-light.webp" width="240" alt="Progress in Spanish"> |
+|                    **"Your November"**: the month just ended, from the 1st to the 7th                    |                    **Twelve weeks** in the orbit's language, and **how they've felt**                     |                               **Past reflections** and past months                               |
+
+- **A tab of its own,** between Week and Sessions: level, points and streak (moved here from Me), so
+  nothing is shown twice.
+- **Twelve weeks as twelve small orbits:** each week a ring, each day a point that lights when
+  practised (half lit when partly done), a dashed point for a rest day. Nothing missed is counted.
+- **How they've felt:** their own feelings week by week, the one given most often, and whether
+  lately has been lighter or heavier, said gently.
+- **Their weekly reflections,** newest first, and a **monthly summary**: days practised, practices
+  done, rest days, the level reached, the longest streak and the month's feelings in words. It leads
+  the tab for the first week of a month, then joins the list of past months.
 
 ### Sessions and Me
 
@@ -115,6 +136,9 @@ The client app is built for a phone first, and installs to the Home Screen like 
 - **Sessions with the coach:** the next session with a countdown and a Join button, what's coming
   up, past sessions, **Add to calendar**, a private **calendar feed** to subscribe to, and **Book
   another session** through the coach's Calendly.
+- **Messages with the coach,** from the top of Sessions: one written thread, a dot on the Sessions
+  tab only when the coach's words wait unread, "Seen" once the coach has read yours. Written offline,
+  a message waits on the phone and sends itself later. A push says a message came, never its words.
 - **Reminders:** a gentle daily push notification on days with practices left, and session reminders
   24 hours and 1 hour before, by email and push.
 - **Me:** a **profile photo** (made small on the phone, with no location data), English or Spanish,
@@ -131,13 +155,14 @@ The client app is built for a phone first, and installs to the Home Screen like 
 <summary><b>Every client screen in dark mode</b></summary>
 <br>
 
-|                                                                                           |                                                                                         |                                                                                                       |
-| :---------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------: |
-|   <img src="docs/screenshots/client-sign-in-dark.webp" width="240" alt="Sign-in, dark">   |  <img src="docs/screenshots/client-welcome-dark.webp" width="240" alt="Welcome, dark">  |         <img src="docs/screenshots/client-consent-dark.webp" width="240" alt="Consent, dark">         |
-|     <img src="docs/screenshots/client-today-dark.webp" width="240" alt="Today, dark">     | <img src="docs/screenshots/client-practice-dark.webp" width="240" alt="Practice, dark"> | <img src="docs/screenshots/client-breathing-guide-dark.webp" width="240" alt="Breathing guide, dark"> |
-| <img src="docs/screenshots/client-watch-how-dark.webp" width="240" alt="Watch how, dark"> |  <img src="docs/screenshots/client-feeling-dark.webp" width="240" alt="Feeling, dark">  |     <img src="docs/screenshots/client-supplements-dark.webp" width="240" alt="Supplements, dark">     |
-|     <img src="docs/screenshots/client-level-dark.webp" width="240" alt="Level, dark">     |     <img src="docs/screenshots/client-week-dark.webp" width="240" alt="Week, dark">     |      <img src="docs/screenshots/client-reflection-dark.webp" width="240" alt="Reflection, dark">      |
-|  <img src="docs/screenshots/client-sessions-dark.webp" width="240" alt="Sessions, dark">  |       <img src="docs/screenshots/client-me-dark.webp" width="240" alt="Me, dark">       |      <img src="docs/screenshots/client-today-es-light.webp" width="240" alt="Today in Spanish">       |
+|                                                                                           |                                                                                                   |                                                                                                       |
+| :---------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------: |
+|   <img src="docs/screenshots/client-sign-in-dark.webp" width="240" alt="Sign-in, dark">   |       <img src="docs/screenshots/client-welcome-dark.webp" width="240" alt="Welcome, dark">       |         <img src="docs/screenshots/client-consent-dark.webp" width="240" alt="Consent, dark">         |
+|     <img src="docs/screenshots/client-today-dark.webp" width="240" alt="Today, dark">     |      <img src="docs/screenshots/client-practice-dark.webp" width="240" alt="Practice, dark">      | <img src="docs/screenshots/client-breathing-guide-dark.webp" width="240" alt="Breathing guide, dark"> |
+| <img src="docs/screenshots/client-watch-how-dark.webp" width="240" alt="Watch how, dark"> |       <img src="docs/screenshots/client-feeling-dark.webp" width="240" alt="Feeling, dark">       |     <img src="docs/screenshots/client-supplements-dark.webp" width="240" alt="Supplements, dark">     |
+|     <img src="docs/screenshots/client-level-dark.webp" width="240" alt="Level, dark">     |          <img src="docs/screenshots/client-week-dark.webp" width="240" alt="Week, dark">          |      <img src="docs/screenshots/client-reflection-dark.webp" width="240" alt="Reflection, dark">      |
+|  <img src="docs/screenshots/client-sessions-dark.webp" width="240" alt="Sessions, dark">  |            <img src="docs/screenshots/client-me-dark.webp" width="240" alt="Me, dark">            |      <img src="docs/screenshots/client-today-es-light.webp" width="240" alt="Today in Spanish">       |
+|  <img src="docs/screenshots/client-progress-dark.webp" width="240" alt="Progress, dark">  | <img src="docs/screenshots/client-progress-weeks-dark.webp" width="240" alt="Twelve weeks, dark"> |                                                                                                       |
 
 </details>
 
@@ -152,8 +177,8 @@ code), and is kept out of the client app's code: a client's phone never loads or
 
 <img src="docs/screenshots/coach-roster-light.webp" alt="The client list, with attention flags">
 
-- **Attention flags in plain words:** a voice or video note waiting, mood dropping, a low week, no
-  activity, health info updated, an invite not accepted. Whoever needs the coach most comes first.
+- **Attention flags in plain words:** a voice or video note waiting, a message waiting, mood
+  dropping, a low week, no activity, health info updated, an invite not accepted. Whoever needs the coach most comes first.
 - **Each row at a glance:** day of the programme, the last two weeks of practice, a feelings
   sparkline, last active, the next session and notes waiting. It updates live.
 - **Invite a client** with their name, email and language. **App members** (clients who keep the app
@@ -175,10 +200,14 @@ code), and is kept out of the client app's code: a client's phone never loads or
 - **Practice heatmap**, a feelings chart, completion per practice, and points and streak settings.
 - **Health information** with every earlier version, marked when read.
 - **Voice and video notes** played through short-lived private links, then marked heard.
+- **Messages:** the written thread with the client and a reply box; **Reply** on a voice note or a
+  reflection answers it in a message. Read once on screen; read-only once coaching ends.
 - **Private notes** on the client and on each session, seen only by the coach.
 - **Sessions:** Calendly bookings appear by themselves; add others by hand.
 - **Coaching:** pause, resume or end it, set rest days a week, or make them an app member.
-- **A printable one-page brief** to read before a session.
+- **Weekly questions:** up to three per client (sleep, stress, energy, anything), written in
+  the client's language; answers week by week, a scale as a quiet line.
+- **A printable one-page brief** to read before a session, with the latest answers to the weekly questions.
 
 ### Programmes, library and supplements
 
@@ -193,8 +222,11 @@ code), and is kept out of the client app's code: a client's phone never loads or
   day, drag to reorder, supplements with amounts. An edit to a practice that has started applies from
   tomorrow, so history never changes.
 - **Practice library:** written in both languages, with a drawing, day or night, a timer or
-  breathing pattern, "why it helps" and research links, the coach's **audio recording**, and a
-  **demo video** (made small on the coach's computer before upload: 720p, about 8 MB a minute).
+  breathing pattern, "why it helps" and research links, the coach's **audio recording** (a file, or
+  **recorded right there** in the browser: a level meter, pause, listen back, record again, an
+  optional trim of the quiet at either end, and tips for a clear recording; made an M4A on the
+  coach's computer), and a **demo video** (made small on the coach's computer before upload: 720p,
+  about 8 MB a minute).
 - **Starter techniques** to review and add, and a **supplement library**.
 
 ### Bookings, email updates and usage
@@ -207,7 +239,8 @@ code), and is kept out of the client app's code: a client's phone never loads or
 - **Calendly:** bookings, reschedules and cancellations arrive by webhook and a sync every 30
   minutes; cancelling in the app cancels in Calendly.
 - **Email updates:** a daily summary at the coach's chosen time (who practised, who's been quiet,
-  notes to hear, today's sessions), and alerts when a client first signs in or finishes setting up.
+  notes to hear, today's sessions), and alerts when a client first signs in, finishes setting up or
+  sends a message (their first name only, never what they wrote).
   Every address is confirmed with a code.
 - **Usage:** database, file storage, demo videos, emails and server tasks against the free plans, so
   the coach can see the app stays within them.
@@ -306,7 +339,7 @@ flowchart LR
 ```
 src/
   app/        routes, shell, service worker registration, styleguide
-  client/     client screens (Today, Week, Sessions, Me, sign-in, onboarding)
+  client/     client screens (Today, Week, Progress, Sessions, Me, sign-in, onboarding)
   coach/      coach screens, lazy-loaded behind role + AAL2
   shared/     pure domain logic: dates and time zones, cadence, consistency, rest days, flags
   ui/         the design system: orbit, glyphs, controls

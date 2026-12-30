@@ -19,7 +19,7 @@ const token = (name: string): string => {
 const px = (name: string) => Number(/^([\d.]+)px$/.exec(token(name))?.[1] ?? NaN);
 
 describe('orbit stroke tokens', () => {
-  it.each(['day', 'week', 'mini'])(
+  it.each(['day', 'week', 'mini', 'weekring'])(
     '--orbit-sw-%s renders at --orbit-stroke on a 100-unit viewBox',
     (size) => {
       const m = /^calc\(([\d.]+) \* 100 \/ ([\d.]+)\)$/.exec(token(`--orbit-sw-${size}`));

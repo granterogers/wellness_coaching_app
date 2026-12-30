@@ -396,7 +396,7 @@ describe('held writes', () => {
     const days = [day1, day2];
     const write = fc
       .record({
-        kind: fc.constantFrom('tick', 'untick', 'feedback', 'rest', 'unrest', 'reflection'),
+        kind: fc.constantFrom('tick', 'untick', 'feedback', 'rest', 'unrest', 'reflection', 'message'),
         item: fc.constantFrom('a', 'b'),
         day: fc.constantFrom(...days),
         hold: fc.constantFrom<string | undefined>(undefined, later, past),
@@ -408,6 +408,15 @@ describe('held writes', () => {
         if (kind === 'untick') return { kind, itemId: item, ...base };
         if (kind === 'feedback') return { kind, itemId: item, mood: 3, note: null, ...base };
         if (kind === 'reflection') return { kind, mood: 4, text: null, ...base };
+        if (kind === 'message')
+          return {
+            kind,
+            id: base.id,
+            coachId: item,
+            body: 'Hello',
+            sentAt: now.toISOString(),
+            ...(hold ? { holdUntil: hold } : {}),
+          };
         return { kind, ...base };
       });
     // Written apart from the module's own key, so a key that forgets the day or a kind fails here.
@@ -416,7 +425,9 @@ describe('held writes', () => {
         ? `rest/${w.day}`
         : w.kind === 'reflection'
           ? `week/${w.day}`
-          : `${w.itemId}/${w.day}`;
+          : w.kind === 'message'
+            ? `thread/${w.coachId}`
+            : `${w.itemId}/${w.day}`;
     const heldNow = (w: QueuedWrite) => w.holdUntil === later;
     fc.assert(
       fc.property(fc.array(write, { maxLength: 10 }), (queue) => {
@@ -467,5 +478,46 @@ describe('reflections in the queue', () => {
     const queue = [reflection('r', day1, 2)];
     expect(tickView(null, queue, 'a', day1)).toEqual({ status: null, queued: false });
     expect(restView(false, queue, day1)).toEqual({ rest: false, queued: false });
+  });
+});
+
+describe('messages in the queue (DECISIONS 2026-12-30)', () => {
+  const message = (id: string, coachId = 'c1', holdUntil?: string): QueuedWrite => ({
+    kind: 'message',
+    id,
+    coachId,
+    body: `Hello ${id}`,
+    sentAt: '2026-11-03T09:00:00Z',
+    ...(holdUntil ? { holdUntil } : {}),
+  });
+  const now = new Date('2026-11-03T09:00:00Z');
+
+  it('keeps every message, in the order written, never folding one into another', () => {
+    let q: QueuedWrite[] = [];
+    q = enqueue(q, message('m1'));
+    q = enqueue(q, tick('t', 'i1', day1));
+    q = enqueue(q, message('m2'));
+    q = enqueue(q, message('m3'));
+    expect(q.map((w) => w.id)).toEqual(['m1', 't', 'm2', 'm3']);
+  });
+
+  it('adds the same message once, even while it is on its way', () => {
+    const q = enqueue([message('m1')], message('m1'));
+    expect(q.map((w) => w.id)).toEqual(['m1']);
+    expect(enqueue([message('m1')], message('m1'), 'm1').map((w) => w.id)).toEqual(['m1']);
+  });
+
+  it('sends a thread’s messages in order: none passes a held one to the same coach', () => {
+    const later = '2026-11-03T09:00:05Z';
+    expect(nextToSend([message('m1', 'c1', later), message('m2', 'c1')], now)).toBeUndefined();
+    expect(nextToSend([message('m1', 'c1', later), message('m2', 'c2')], now)?.id).toBe('m2');
+    expect(nextToSend([message('m1', 'c1', later), tick('t', 'i1', day1)], now)?.id).toBe('t');
+  });
+
+  it('counts a replay the server already has as sent, and a closed conversation as refused', () => {
+    expect(outcome({ status: 201 })).toBe('sent');
+    expect(outcome({ status: 409, code: '23505' })).toBe('sent');
+    expect(outcome({ status: 403, code: '42501' })).toBe('drop');
+    expect(outcome({ status: 0 })).toBe('later');
   });
 });

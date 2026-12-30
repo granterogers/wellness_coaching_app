@@ -2965,6 +2965,61 @@ The pull-request Chromium job (@core on two projects) took 13-14 of its 15 minut
 and one run was cut off. It now runs in two halves, as releases already run in thirds. The time limit
 is unchanged. Free: public repositories' Actions minutes cost nothing.
 
+## 2026-12-30: Weekly check-in questions
+
+The coach asked to choose, per client, a few questions asked every week (sleep, stress, energy, or
+anything), answered in the weekly reflection, so they have better information before sessions.
+
+- **Up to three a client, each a 1–5 scale or a short answer.** A scale has a word for each end
+  (at most 30 characters each, "Poorly" / "Very well"); a short answer at most 500 characters; a
+  question at most 140. Three keeps the reflection short enough to stay a habit (the reflection's
+  own words and feeling come first, the questions under them), and two kinds cover what the coach
+  listed: a number to follow over weeks, or a few words. The database holds the limit (a trigger,
+  under a lock per coach and client, so two saves at once can't make four). A coach's write to a
+  question share-locks the open link (`app.lock_open_link`, as sessions and notes do), so it can't
+  race the link ending.
+- **Written in the client's language.** The coach writes each question as the client will read
+  it; the editor says which language the client uses the app in (their profile's `locale`) and its
+  five suggestions (sleep, stress, energy, a win, what got in the way) fill in, in that language.
+  Nothing is translated: a question has one wording.
+- **Questions are the coach's, answers are health data.** `checkin_questions` (coach, client, kind,
+  words) is like `coach_notes`: the coach at AAL2 writes them while coaching is open (invited,
+  active or paused) and reads them while they have the person, an ended link's read-only; they go
+  with the link when an invite is deleted (`app.checkin_questions_follow_link`) and with the client's
+  account. The client reads their questions only while that coaching is open. `checkin_answers`
+  is a reflection's: one per question and week (a Monday, this week or last), written by the client
+  only while coaching is open and with health-data consent (`app.i_can_log()`), read by the coach
+  as reflections are (consent, an ended link's window by `updated_at`), in export and deletion, and
+  gone with the account and retention. A change pulses the coach's roster channel. As with
+  reflections, a client's new coach reads their earlier answers too, the earlier coach's question
+  words included (never that coach's questions themselves). Server code only reads and deletes
+  answers (the guard reads a question through the caller's RLS).
+- **An answer keeps the words it answered.** The database copies the question's kind and words
+  into the answer when it is given or changed (the client can't send their own); the same answer
+  sent again keeps its words and time, and an answer from before last week isn't changed. Rewording
+  a question later, or removing it, never changes an answer already given; the client's form shows a
+  stored answer only while its question still reads as it did, so a save never sends it back. A removed question's answers stay with the
+  client (`question_id` set null by the foreign key, which only the key's own action may do) and
+  show on the coach's page under the words they answered, "no longer asked".
+- **On the client's side, the reflection is as it was without questions.** With questions, they sit
+  under the reflection's words as rows of five like the week's feeling (end words beneath) or a text
+  box (one choice of five: native radios, a separate Clear), and one Save keeps it all: the queued
+  reflection write carries the answers that changed (`answers`), the same write queued offline and
+  replayed. With only answers changed it says so (`answersOnly`) and leaves the reflection alone, a
+  reflection written on another device included; it removes the reflection only when the client
+  emptied the feeling and words they had. Each answer is sent on its own: one refused because the
+  coach removed or changed its question meanwhile is skipped, the rest land, and Week says so
+  calmly. Answers alone can be saved, and cleared. The Sunday reflection reminder counts the week
+  done when it has answers.
+- **On the coach's side:** a "Weekly questions" part on the client's page
+  (`/coach/clients/<id>/checkin`), under Sessions: the questions with Change and Remove, Add (up to
+  three), and each question's answers over the page's twelve weeks, a scale as a quiet line with each
+  answer at its week (a week not answered is a gap) and the latest and the average in words, short
+  answers as a list, latest first; without health-data consent, a line saying answers show once it is
+  given. The pre-session brief (and its print) carries the latest week answered in the last four,
+  right after the fortnight, one line an answer, each scale beside the week before's.
+- No new service, no cost.
+
 ## 2026-12-30 · Why points.spec's "leaving Today" failed on CI WebKit, and the other WebKit flakes
 
 `e2e/points.spec.ts` "leaving Today before a card shows keeps it for next time" failed on CI's WebKit
@@ -3008,6 +3063,81 @@ Known cost: `e2e/webkit-warm-up.setup.ts` is a non-spec file under `e2e/`, so on
 to it needs the coach's `integrity-change` label, and test-integrity doesn't count it as a test. It
 leans on the copy "Main", "Week" and "Your week": if that copy changes, the setup fails and every
 WebKit test shows as not run (the job goes red, nothing is hidden), and fixing it needs the label.
+
+## 2026-12-30: Record a practice in the browser, and the player's last minors
+
+The coach asked to record a practice's audio in the practice editor rather than in another app
+(2026-12-30). **Record here** sits beside **Choose a recording**.
+
+**The file.** A practice's recording must play on every client's phone, iPhones included, so it is
+AAC in an M4A, made on the coach's computer as the coach records: the microphone's track goes to
+Mediabunny's `MediaStreamAudioTrackSource` (already in the app for demo videos, loaded only by the
+coach area, in its own chunk outside the precache), mono at 48 kHz, 64 kbps (96 where the browser's
+encoder takes nothing lower, as Windows' does), into an M4A held in memory. MediaRecorder was not used:
+Chrome records only WebM/Opus with it, which older iPhones don't play, and re-encoding afterwards would
+hold the whole recording twice. An hour is about 29 MB at 64 kbps (43 at 96), under the bucket's
+50 MiB; a take stops by itself at an hour. A take passing 50 MiB, or the room left across every
+bucket (`practice_audio_capped`, 850 MiB), can't be kept, and the panel says so before the upload.
+
+**Which browsers.** AAC encoding is the browser's own (WebCodecs' AudioEncoder). Chrome and Edge on a
+Mac or Windows and Safari 26 on a Mac have it; Chrome on Linux and Firefox don't. The panel checks
+(`canEncodeAudio`) before it asks for the microphone, and where it can't, says plainly which browsers
+can and that a file recorded elsewhere can still be chosen. Checked 2026-12-30 with Playwright's
+browsers: WebKit 26.6 encodes AAC at 64 and 96 kbps; Chromium 158 on Linux has an AudioEncoder but no
+AAC. Not checked on a real Mac or Windows computer in CI.
+
+**The microphone.** Asked for only when the coach presses **Use the microphone**, after a line on why
+and that the sound stays on the computer until the take is kept and the practice saved. Echo
+cancelling, noise suppression and automatic gain are off (they colour a voice recorded in a quiet
+room). A meter shows the level about 20 times a second (by `transform` only), dimmed and still while
+paused. Nothing reaching it is said on a line of its own under the state: after three seconds while
+getting ready, ten while recording (a guided practice is mostly silence) and fifteen once a voice has
+been heard; never while paused. Blocked, missing or busy microphones each get a plain line and Try
+again. The microphone is let go (its light goes out) once a take is stopped, a recorder fails to
+start or part-way, the panel closes or the coach leaves; Try again lets go of whatever was open
+before it asks again. A microphone unplugged (or taken by the system) mid-take stops the take and
+keeps what was recorded, with a line saying so.
+
+**Takes.** Record, Pause / Carry on, Stop; then Listen (the same player as a chosen file), Keep this
+take, Record again or Close. One main button holds its place and the focus through every step (Use
+the microphone, Record, Pause, Carry on, Keep), and Record waits while a recorder starts, so a double
+press starts one. The state ("Recording", "Paused") is announced as it changes; the running time sits
+beside it, with a still warm point while recording, and is never read aloud. Close or Record again
+with a take under way or waiting asks first, inline ("Stop and throw away this take? It isn’t saved
+anywhere." with Go back, focused, and Throw it away); a silent take is nothing to lose and isn't
+asked about. Sizes are in MB, as the field shows the kept take. While a take is under way or waiting, Save waits, as it does for a
+clip being made smaller. A kept take is the practice's new recording exactly as a chosen M4A is
+(`{coach}/{uuid}.m4a`, `audio/mp4`, its length set), uploaded when the practice is saved, so the
+bucket's rules, the cap, the purge of files no practice names and the client's player are unchanged.
+Nothing new is stored, so PRIVACY.md is unchanged.
+
+**Trim.** Optional, a checkbox after Stop. Levels are measured on the samples as they are encoded
+(RMS per 50 ms); sound is 12 dB over the room's hum (its 10th percentile), between −55 and −30 dB,
+lasting at least 0.2 s (so a key's click doesn't count); half a second is kept before the first sound
+and a second after the last, and less than 0.3 s of quiet at an end isn't cut. The cut copies the AAC
+packets between the bounds (Mediabunny's `Conversion` with `copy: { mode: 'forced' }`, so it can
+never encode again: a track that can't be copied makes the conversion fail and the whole take
+stays). The line after it names only the side trimmed, in whole words ("Trimmed 0.6 seconds from the
+start."). A silent take can't be
+kept. `src/coach/library/silence.ts` is pure and unit-tested, with a property test.
+
+**Tips.** A short panel under the recorder: a quiet, soft room; the microphone 15–30 cm away and a
+little to one side; the meter well into the bar, never at its end; slower than feels natural, with
+pauses; a few seconds' test with headphones first.
+
+**The player's minors** (design check of PR #151): the recording's failure line is one line ("The
+recording didn’t load." / "La grabación no se ha cargado."; Try again is on the button), so the sheet
+doesn't grow as it fails; the track's fill and the time beside it go by the whole second the range
+holds, the fill ending under the point's centre (inset by half the point at either end); Listen's
+glyph waits in the muted colour while the file arrives; the status line sits closer under the time;
+Try again shows the retry glyph; the breathing guide's count line is always there, so Start doesn't
+move the buttons; a sheet dragged up past its top shows its own colour beneath it, not a gap (a hard
+shadow 64 below it, outside its scroller, in place of Vaul's `::after`); and the drawings lying along
+the ground (lying rest, belly breathing, breath wave, cat–cow, child's pose, plank, glute bridge) are
+framed in a 96 × 48 band in the sheet, 1.375 times the square's width (still 2:1), without an empty
+square round them (their frames tested against the curves traced, not their control points). None of
+these is on `/today` or `/styleguide` as the visual baselines draw them. The guide film's "Tap the
+three" cue is the film's, not the app's, and is left to the films.
 
 ## 2026-12-30 · The client guide film at /guide, served from the app's own Pages site
 
@@ -3056,6 +3186,145 @@ the invite email and from inside the app.
   step: that step is the install guide or the reminders question, each with its own buttons, and a
   link away from it would leave onboarding unfinished.
 - **Updating the film** after a re-render: `scripts/video/README.md` ("The film on /guide").
+
+## 2026-12-30 · Progress, a fifth tab, and a monthly summary
+
+The coach approved a Progress tab and a monthly summary for clients.
+
+- **Order: Today · Week · Progress · Sessions · Me.** The client's own time zooms out from the
+  left: the day, its week, then the months behind it. Sessions (time with the coach) and Me (the
+  account) stay on the right, Me last as on iOS. Progress sits in the middle, the thumb's easiest
+  reach, and the light slides one step from Week to it. Five tabs fit a 320 px phone in Spanish
+  ("Progreso", "Sesiones") with no word cut: each tab is a fifth of the bar, the light never wider
+  than its tab. Under about 340 px the floating bar comes nearer the screen's edges (`--space-2`)
+  and loses its inner padding, so neighbouring labels stay at least 8 px apart and never read as
+  one phrase (e2e at 320 px, Spanish and English: every label inside its tab, none overlapping, 8 px
+  between neighbours).
+- **Nothing shown twice.** Level, points and best streak move from Me to Progress (Me's section
+  goes, and its strings with it). Today keeps its points line (what a tick just earned) and Week its
+  streak line (the run this week), each where it is felt in the moment; Progress has the whole
+  picture. The best streak is shown only when it is longer than the streak standing now
+  (`bestToShow`). While the month just ended leads the tab (1st to 7th), its card carries the level
+  reached and the longest streak, so the level-and-points card steps aside for that week. Today's
+  milestone card names the mark reached ("8 weeks reached"), not the streak standing now, which can
+  be longer.
+- **Content, calm by rule:** the month just ended, from the 1st to the 7th, with a warm line ("November,
+  done. Well practised."); twelve weeks as twelve small orbits (each week a ring, each day a point; see
+  design-direction, "The orbit"), starting at the week coaching began when that is nearer ("Your
+  weeks so far", "since you began"), so a new client never sees empty weeks; level, points and streak; feelings week by week as a quiet line, the feeling given most often
+  and whether the last four weeks were lighter, much the same or heavier than the eight before (a
+  change of 0.3 or more in the average, said gently); past weekly reflections, newest first (this
+  week's stays on Week); past months. No red, no "missed", no percentages; a quiet month says "A
+  quiet month. Rest is part of practice too." and shows only the level reached.
+- **Monthly summary:** days practised, practices done (done or partly done, never more than were
+  due), rest days, the feeling given most often and the trend against the month before, the level
+  reached by the month's end, and the longest the streak stood during the month (as the client saw it
+  each day, counting only a run that holds a day the client showed up in that month: a run carried
+  in counts once they show up, and a quiet month has no streak). Every day's streak comes from one
+  pass over the history (`streakByDay`, `src/shared/points.ts`, which matches `streakOf` day by day
+  in a property test), and the months are worked out once per month change, not on each render: a
+  two-year history's twelve months take about 20 ms on a desktop (the first cut replayed the history
+  for every day, about a second). It leads the tab from the 1st to the 7th,
+  then joins the list of past months (twelve at most; three shown, then "Show earlier months").
+  Pure rules in `src/shared/progressView.ts` (100% line coverage, property tests).
+- **No card on Today** for the new month: it would add to Today in the first days of every month,
+  and Progress is one tap away. Revisit if clients miss it.
+- **No new table or function.** Progress reads only what the client already reads under RLS: the
+  points' history (`progress_days`, already loaded for points), their own `feedback` rows (mood, with
+  their tick's `scheduled_for`, from 13 months back, page by page past PostgREST's 1,000 rows) and
+  their `reflections`. Both queries are saved for offline use like every client query; the level,
+  weeks and months show from the points' history alone, and feelings and reflections fill in (or
+  say calmly, in their own section, that they didn't load, with Try again). The feelings' first day
+  comes from the points' time zone (no second profile read), and their read stays fresh for 30
+  minutes: the sync reads every client query again once a write lands.
+- **Today scores the same on every screen.** A screen reached from Today scores today from the
+  device's list (ticks waiting included); one opened straight away, before Today has loaded, from
+  the server's row. They agree on a real back end (both read the same rows) except while a tick
+  waits to send, when the device is rightly ahead, and in one case fixed here: a rest day on a day
+  with nothing listed. A rest day rides on the day's items, so with none the device can't see it;
+  `todayRow` now keeps the server's rest day when nothing is listed.
+- **Bundle:** the screen and its strings are a lazy chunk (`Progress-*.js`; strings in
+  `src/client/progress/locales`, added by `src/client/progress/i18n.ts` like the calendar's), fetched
+  while idle with the other tabs. The initial client JS stays at 166.0 KB of 170.
+- **Visual baselines:** none exist on `main` yet (no `e2e/visual.spec.ts`, no `e2e/__baselines__/`, no
+  baselines workflow), so the tab bar's change needs no declared redesign; when the first baselines
+  land they will show five tabs.
+
+## 2026-12-30: Messages between the coach and each client
+
+The coach agreed to written messages, so the loop closes in the app: a reply to a voice note or a
+reflection, a word of encouragement, a question back.
+
+- **One thread per coaching link,** `public.messages` (`supabase/migrations/20270129100000_messages.sql`).
+  The client and their coach (AAL2) write while the link is open (invited, active or paused); once it
+  ends the thread is read-only, the client reading all of it, the coach what was written before it
+  ended. A withdrawn invite's thread is nobody's to read, but the client's own messages in it are in
+  their Download my data (the right of access: they wrote them; `app.my_withdrawn_messages`). An
+  invite sent again after a withdrawal is the same link, so its thread opens again for both. Gone with
+  the link (a deleted invite, retention) or either account. Plain text, 1 to 2,000 characters
+  (counted in code points after trimming; the box counts down from 1,800 left), never edited or
+  deleted by anyone. "Read" changes only through `mark_messages_read(other, up_to)`: the reader marks
+  the other side's messages up to what their screen showed, so a message that arrives meanwhile stays
+  unread.
+- **No message lands after the end.** The guard holds the open link before it stamps the time, on
+  the clock (`clock_timestamp()`, not the transaction's start), and an ending moves `ended_at` just
+  past the thread's latest message (a microsecond; `coach_clients_ended_messages`), because the end is
+  stamped with the ending transaction's start, which can come before a message that held the link
+  while the ending waited. So the coach reads every message written while coaching was open. Read
+  times are on the clock too, so a message is never read before it was written.
+- **Correspondence, not health data.** Withdrawn health-data consent doesn't hide messages, as it
+  doesn't hide sessions or programmes; `docs/PRIVACY.md` lists them (contract; health details a
+  client volunteers are a bracket for the coach to confirm with advice, as for notes). A coach's
+  message may name the voice note or reflection it answers, but only one that coach can read through
+  RLS when writing (consent, an ended link's window), so a reply never reveals what consent hides.
+- **Unread, with no new request on the client's start.** The client's links read (the coaching query
+  every screen already makes) embeds the count of the coach's unread messages
+  (`unread:messages(count)` filtered by sender and `read_at`, checked against the local stack), so
+  the Sessions tab's dot costs nothing on Today; the dot shows only while something is unread, so
+  `/today`'s baseline is unchanged; the dot carries a ring in the bar's glass and hides while Sessions
+  is the current tab (its screen says it). The coach's roster and summary gain `unread_messages` and a
+  "Message waiting" / "2 messages waiting" flag, after voice notes; the roster's Waiting column keeps
+  its meaning (voice and video notes to hear) and is now called "Notes waiting". Unread counts only while coaching is open (the view, the
+  flag, the dot): an ended thread is read-only, so a message left unread there could never be cleared.
+- **Client screen** at `/sessions/messages`, reached from the top of Sessions, lazy-loaded with its
+  own strings (`src/client/messages/`, `addStrings`, as the calendar's): the client's first download
+  stays 166.2 KB of 170. A message is written into the offline queue (kind `message`, its id the
+  `client_generated_id`, unique per thread, so a replay or a lost answer lands once) and shows at once
+  as "Sending…" while online, and "Saved on this device. It'll send when you're online." only offline
+  or once a try didn't go through, with a polite status for a screen reader ("Sent", or "Saved on this
+  device" offline). Opening the screen, and each new message, scrolls the box itself into view, so
+  the page's scroll padding keeps Send clear of the floating tab bar; for the first second it holds
+  there while the screen settles (fonts, layout, WebKit pulling the scroll back), until the client's
+  own touch, wheel, key or pointer. A refusal (coaching closed meanwhile) says why ("Coaching isn't
+  open, so this wasn't sent.") and puts the words back in the box, every refused message after
+  whatever is there, a blank line apart. Refused messages wait past the two minutes other refusals
+  wait, for the page load, until the screen can put them back; their words are taken only where there
+  is a box, so the screen never says "back in the box" when they aren't (the simpler of the two
+  options; showing them on the farewell was the other). The thread is a live log (`role="log"`, each
+  message keyed by its write id, so one that lands isn't read out again). A coach's reply names what it
+  answers: "About your video note from Tue 15 Dec" (the note's kind and day, embedded with the row,
+  only where the client can read the note). The screen asks again every
+  20 s while open and shows the latest 300 messages. The copy never names the coach.
+- **Only the open coaching's thread in the app.** Once coaching has ended, the farewell takes the
+  tabs' place (DECISIONS 2026-12-24), so an ended thread is read in Download my data, not on screen.
+- **Coach section** on `/coach/clients/<client>`, with its own address `…/messages`: the thread (the
+  client's messages marked read once they are on screen), a reply box, and **Reply** on a voice note
+  or a reflection in What they shared. Marking read changes the cached thread in place and lets the
+  roster's pulse refetch the rest, so nothing else on the page reloads under the coach. The thread is
+  a live log too, and a sent reply says "Sent" politely. Times are in the client's zone, said as What
+  they shared says it; a reply being written names its note ("Replying to their video note, Tue 15
+  Dec 20:10") above the box's label. The client sees when the coach has read theirs ("Seen"); the
+  coach isn't shown whether the client read the coach's, so nothing presses the client to answer.
+- **Notifications, at no cost.** No new cron job or service: message pushes ride on the
+  session-reminders run every 15 minutes (`claim_message_pushes`, service role only, logged in
+  `notification_log` before sending, so one push per message at most): the client only with Gentle
+  reminders on, the coach on any device they saved; unread messages of the last day, in open threads;
+  never the words. The client's says "Message from your coach" (never the coach by name, DECISIONS
+  2026-12-25); the coach's names the client by first name; both say how many. The coach's email alert "a client sent a message" goes
+  through coach-notify inside the existing caps (one an hour, eight a day), on its own switch on
+  `/coach/notifications` (off until turned on), set through its own RPC
+  (`set_coach_message_alerts`) so the existing settings RPC keeps its signature. An alert waiting when
+  the messages have been read is dropped; the email never carries the words either.
 
 ## 2026-12-30 · The guide films' picture on the narration's clock
 

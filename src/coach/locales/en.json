@@ -47,7 +47,7 @@
     "colNext": "Next session",
     "nextFailed": "Couldn’t load",
     "nextUnderWay": "(under way)",
-    "colVoice": "Waiting",
+    "colVoice": "Notes waiting",
     "unnamed": "No name yet",
     "status": {
       "invited": "Invited",
@@ -71,7 +71,9 @@
       "mood": "Mood dropping",
       "week": "Low week",
       "health": "Health info updated",
-      "invite": "Invite not accepted"
+      "invite": "Invite not accepted",
+      "message_one": "Message waiting",
+      "message_other": "{{count}} messages waiting"
     },
     "sparkNothingDue": "Nothing due in the last {{days}} days",
     "sparkMood": "Average feeling {{mood}} out of 5 in the last {{days}} days",
@@ -222,6 +224,84 @@
     "deleteYes": "Delete note",
     "deleteNo": "Keep it",
     "deleteFailed": "Couldn’t delete the note. Try again."
+  },
+  "checkin": {
+    "title": "Weekly questions",
+    "intro": "Asked in their weekly reflection, from Friday. They use the app in {{language}}, so write your questions in {{language}}.",
+    "readOnly": "Coaching has ended, so these are read-only.",
+    "none": "No weekly questions.",
+    "loading": "Loading weekly questions",
+    "loadFailed": "Weekly questions couldn’t load just now.",
+    "language": {
+      "en": "English",
+      "es": "Spanish"
+    },
+    "add": "Add a question",
+    "addTitle": "New question",
+    "editTitle": "Change question",
+    "editHint": "Answers already given keep the words they answered.",
+    "full_one": "That’s the most: {{count}} question.",
+    "full_other": "That’s the most: {{count}} questions.",
+    "suggestLabel": "Start from",
+    "suggest": {
+      "sleep": {
+        "name": "Sleep",
+        "prompt": "How well did you sleep this week?",
+        "low": "Poorly",
+        "high": "Very well"
+      },
+      "stress": {
+        "name": "Stress",
+        "prompt": "How stressed did you feel this week?",
+        "low": "Calm",
+        "high": "Very stressed"
+      },
+      "energy": {
+        "name": "Energy",
+        "prompt": "How was your energy this week?",
+        "low": "Very low",
+        "high": "Very high"
+      },
+      "win": {
+        "name": "A win",
+        "prompt": "What went well this week?"
+      },
+      "hard": {
+        "name": "What got in the way",
+        "prompt": "What got in the way of practising, if anything?"
+      }
+    },
+    "kindLabel": "Kind of answer",
+    "kindScale": "1 to 5",
+    "kindText": "Short answer",
+    "promptLabel": "Question, in {{language}}",
+    "lowLabel": "Word for 1",
+    "highLabel": "Word for 5",
+    "save": "Save question",
+    "cancel": "Cancel",
+    "saveFailed": "Couldn’t save the question. Check the connection and try again.",
+    "scaleEnds": "1\u00a0{{low}} to 5\u00a0{{high}}",
+    "removed": "no longer asked",
+    "edit": "Change",
+    "remove": "Remove",
+    "removeAsk": "Remove this question? Their answers stay.",
+    "removeYes": "Remove question",
+    "removeNo": "Keep it",
+    "removeFailed": "Couldn’t remove the question. Try again.",
+    "noAnswers": "No answers yet.",
+    "notShared": "Answers show once they share their health data.",
+    "latest": "Latest: {{n}} of 5.",
+    "latestWord": "Latest: {{n}} of 5 ({{word}}).",
+    "average_one": "Average {{avg}} over {{count}} week.",
+    "average_other": "Average {{avg}} over {{count}} weeks.",
+    "trendLabel": "Answers by week: {{list}}",
+    "trendPoint": "week of {{week}}, {{n}}",
+    "week": "Week of {{week}}",
+    "askedAs": "asked as “{{prompt}}”",
+    "brief": "Weekly questions, week of {{week}}",
+    "briefScale": "{{n}} of 5",
+    "briefScaleWord": "{{n}} of 5, {{word}}",
+    "briefBefore": "{{n}} the week before"
   },
   "brief": {
     "open": "Pre-session brief",
@@ -430,6 +510,68 @@
         "tooBig": "Even made smaller, that clip would be over 30 MB. Try a shorter one.",
         "noRoom": "There isn’t room for that clip. Remove a demo video you no longer use, or choose a shorter one.",
         "failed": "Making the video smaller didn’t work. Try again, or try a shorter clip."
+      },
+      "record": {
+        "open": "Record here",
+        "title": "Record here",
+        "ask": "Your browser will ask to use the microphone. The sound stays on this computer until you keep the take and save the practice.",
+        "allow": "Use the microphone",
+        "checking": "Checking this browser can record…",
+        "opening": "Waiting for the microphone…",
+        "ready": "Ready. Speak to check the level, then press Record.",
+        "quiet": "No sound is reaching the microphone. Check it’s plugged in, not muted, and chosen in your computer’s sound settings.",
+        "recording": "Recording",
+        "paused": "Paused",
+        "finishing": "Finishing the file…",
+        "take": "Your take, {{details}}. Listen back, then keep it or record again.",
+        "start": "Record",
+        "pause": "Pause",
+        "resume": "Carry on",
+        "stop": "Stop",
+        "keep": "Keep this take",
+        "again": "Record again",
+        "close": "Close",
+        "tryAgain": "Try again",
+        "trim": "Trim the quiet at the start and end",
+        "trimming": "Trimming…",
+        "trimmed": "Trimmed {{start}} from the start and {{end}} from the end.",
+        "nothingToTrim": "There’s no quiet worth trimming.",
+        "trimFailed": "That couldn’t be trimmed. You can keep the whole take.",
+        "keepFirst": "Keep the take or close this before saving.",
+        "fileName": "Recording",
+        "failed": "The recording stopped unexpectedly. Try again.",
+        "empty": "Nothing was recorded. Try again.",
+        "silent": "This take is silent. Check the microphone, then record again.",
+        "tooBig": "This take is over 50 MB. Record a shorter one.",
+        "noRoom": "There isn’t room for this take in the app’s storage. Remove a demo video or recording you no longer use, then try again.",
+        "maxReached": "Recording stopped at one hour, the longest a take can be.",
+        "unsupported": {
+          "no-aac": "This browser can’t make the kind of file every phone plays. Record in Chrome or Edge on a Mac or Windows computer, or Safari on a Mac. You can still choose a file you recorded elsewhere.",
+          "no-mic": "This browser can’t use a microphone here. Record in Chrome or Edge on a Mac or Windows computer, or Safari on a Mac. You can still choose a file you recorded elsewhere.",
+          "load": "The recorder didn’t load. Check your connection, then close this and open it again."
+        },
+        "blocked": {
+          "denied": "The microphone is blocked for this site. Allow it from the icon in the address bar, then try again.",
+          "missing": "No microphone was found. Plug one in or turn it on, then try again.",
+          "busy": "Another app is using the microphone. Close it, then try again.",
+          "failed": "The microphone didn’t start. Try again."
+        },
+        "tipsTitle": "Tips for a clear recording",
+        "tips": {
+          "room": "A quiet, soft room sounds best: curtains, a sofa or a rug take away echo. Turn off fans and notifications.",
+          "distance": "Keep the microphone about a hand’s width to a forearm’s length away (15–30 cm), a little to one side so breaths don’t pop.",
+          "level": "Speak at your guiding voice and watch the meter: it should move well into the bar but never sit at the end.",
+          "pace": "Go slower than feels natural and leave room for the client to breathe. Pauses are part of the practice.",
+          "test": "Record a few seconds first and listen back with headphones before the full practice."
+        },
+        "micLost": "The microphone stopped (unplugged, or taken by another app). What was recorded until then is kept.",
+        "confirmRecording": "Stop and throw away this take? It isn’t saved anywhere.",
+        "confirmTake": "Throw away this take? It isn’t saved anywhere.",
+        "goBack": "Go back",
+        "drop": "Throw it away",
+        "trimmedStart": "Trimmed {{start}} from the start.",
+        "trimmedEnd": "Trimmed {{end}} from the end.",
+        "takeSilent": "Your take, {{details}}."
       }
     },
     "drawing": {
@@ -710,7 +852,9 @@
     "signedOut": "Your session has ended. Sign in again to carry on.",
     "offline": "You’re offline. Try again when you’re back online.",
     "failed": "Something went wrong. Try again.",
-    "privacy": "The emails hold first names and counts only: never feelings, notes or health answers. Everything else stays in the app."
+    "privacy": "The emails hold first names and counts only: never feelings, notes or health answers. Everything else stays in the app.",
+    "onMessage": "When a client sends you a message",
+    "onMessageHint": "Their first name only, never what they wrote."
   },
   "sessions": {
     "title": "Sessions",
@@ -861,5 +1005,38 @@
     "loading": "Loading supplements",
     "amountEsHint": "As the client reads it in Spanish: 1000 UI, 1 cápsula.",
     "libraryButton": "Supplements"
+  },
+  "messages": {
+    "title": "Messages",
+    "sub": "Only you and {{name}} read these. They aren’t health data, so they show even when health data isn’t shared.",
+    "readOnly": "Coaching with {{name}} has ended, so these are read-only.",
+    "loading": "Loading messages",
+    "loadFailed": "The messages didn’t load.",
+    "empty": "No messages yet.",
+    "listLabel": "Messages with {{name}}",
+    "you": "You",
+    "new": "New",
+    "aboutNote": "About their recorded note",
+    "aboutVoiceAt": "About their voice note, {{when}}",
+    "aboutVideoAt": "About their video note, {{when}}",
+    "aboutReflection": "About their weekly reflection",
+    "newLabel": "Message to {{name}}",
+    "send": "Send",
+    "sent": "Sent",
+    "sendFailed": "That didn’t send. Check your connection and try again.",
+    "left_one": "{{count}} character left",
+    "left_other": "{{count}} characters left",
+    "over_one": "{{count}} character too long",
+    "over_other": "{{count}} characters too long",
+    "tooLong": "The message is too long to send.",
+    "reply": "Reply",
+    "replyVoice": "Reply to this voice note",
+    "replyVideo": "Reply to this video note",
+    "replyReflection": "Reply to this reflection",
+    "replyingNote": "Replying to their recorded note",
+    "replyingVoice": "Replying to their voice note, {{when}}",
+    "replyingVideo": "Replying to their video note, {{when}}",
+    "replyingReflection": "Replying to their weekly reflection",
+    "cancelReply": "Not a reply"
   }
 }

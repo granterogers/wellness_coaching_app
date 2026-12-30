@@ -17,6 +17,7 @@ import {
  * - `consent`: health-data consent withdrawn while coaching is open (the client's data is hidden,
  *   logging paused). Not on an ended link: there is nothing left to act on.
  * - `voice`: a voice note not yet heard.
+ * - `message`: a message from the client not yet read, while coaching is open (DECISIONS 2026-12-30).
  * - `inactive`: no activity (a tick, a feeling, a voice note, a rest day or a reflection) for 2 or
  *   more of the client's local days, while coaching is active with a live programme.
  * - `mood`: the 7-day mood average is more than 1.0 below the 28-day average, with at least 3
@@ -29,12 +30,13 @@ import {
  * Data flags (`inactive`, `mood`, `week`) need the client's data: none of them shows while the coach
  * can't read it (consent withdrawn), and `health` follows the same rule.
  */
-export type FlagKind = 'consent' | 'voice' | 'inactive' | 'mood' | 'week' | 'invite' | 'health';
+export type FlagKind = 'consent' | 'voice' | 'message' | 'inactive' | 'mood' | 'week' | 'invite' | 'health';
 
 /** Most urgent first: the order flags are listed in, and the roster's sort. */
 export const FLAG_ORDER: readonly FlagKind[] = [
   'consent',
   'voice',
+  'message',
   'inactive',
   'mood',
   'week',
@@ -75,6 +77,8 @@ export interface ClientSummary {
   /** The last 28 local days, oldest first, ending today. */
   days: readonly SummaryDay[];
   unheardVoiceNotes: number;
+  /** The client's messages not yet read (only carried when there are some). */
+  unreadMessages?: number;
   healthUpdated: boolean;
   /** An app member: keeps the app after coaching, listed apart (DECISIONS 2026-12-24). */
   member?: boolean;
@@ -131,14 +135,21 @@ export function programmeLive(s: ClientSummary): boolean {
 }
 
 export function attentionFlags(s: ClientSummary, now: Date): FlagKind[] {
-  // An app member isn't being coached: only a voice note waiting to be heard asks for the coach.
+  // Only while coaching is open: an ended thread is read-only, so its unread messages can't be read.
+  const unread =
+    (s.unreadMessages ?? 0) > 0 && (s.status === 'invited' || s.status === 'active' || s.status === 'paused');
+  // An app member isn't being coached: only a voice note waiting to be heard, or a message waiting
+  // to be read, asks for the coach.
   if (s.member === true && (s.status === 'active' || s.status === 'paused'))
-    return s.unheardVoiceNotes > 0 ? ['voice'] : [];
+    return FLAG_ORDER.filter(
+      (f) => (f === 'voice' && s.unheardVoiceNotes > 0) || (f === 'message' && unread),
+    );
   const flags = new Set<FlagKind>();
   const open = s.status === 'active' || s.status === 'paused';
   const coached = open || s.status === 'ended';
   if (open && !s.healthConsent) flags.add('consent');
   if (s.unheardVoiceNotes > 0) flags.add('voice');
+  if (unread) flags.add('message');
   if (s.status === 'invited' && now.getTime() - new Date(s.invitedAt).getTime() >= INVITE_STALE_DAYS * DAY_MS)
     flags.add('invite');
   if (coached && s.seesLogs && s.healthUpdated) flags.add('health');
@@ -201,6 +212,8 @@ export interface SummaryRow {
   last_active_at: string | null;
   days: { day: string; due: number; done: number; rest: boolean; mood_sum: number; mood_count: number }[];
   unheard_voice_notes: number;
+  /** The client's messages not yet read, in this link (DECISIONS 2026-12-30). */
+  unread_messages?: number;
   /** Null for anyone but the coach (it is the coach's own review state). */
   health_updated: boolean | null;
   /** When the client became an app member (their local date), or null while coached. */
@@ -232,6 +245,8 @@ export function summaryFromRow(row: SummaryRow): ClientSummary {
       moodCount: d.mood_count,
     })),
     unheardVoiceNotes: row.unheard_voice_notes,
+    // Only carried when some wait, so a summary without any is as it always was.
+    ...(row.unread_messages != null && row.unread_messages > 0 && { unreadMessages: row.unread_messages }),
     healthUpdated: row.health_updated === true,
     // Only members carry the field, so a coached client's summary is as it always was.
     ...(row.member_since != null && { member: true }),

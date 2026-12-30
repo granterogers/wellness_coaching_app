@@ -28,6 +28,14 @@ type Kind = QueuedWrite['kind'];
 /** A refusal no screen has shown by then is dropped: later, it would come without context. */
 export const REFUSAL_TTL_MS = 2 * 60 * 1000;
 
+/**
+ * Kinds whose refusals wait past that, for this page load: a message's words are the client's own,
+ * so they wait until the Messages screen can put them back in its box (DECISIONS 2026-12-30).
+ */
+const KEPT_KINDS: ReadonlySet<Kind> = new Set<Kind>(['message']);
+
+const fresh = (r: Refused, now: number) => KEPT_KINDS.has(r.write.kind) || now - r.at < REFUSAL_TTL_MS;
+
 let owner: string | null = null;
 let waiting: Refused[] = [];
 let closedAt: number | null = null;
@@ -86,11 +94,18 @@ onDropped((write, answer, userId) => {
  */
 export function takeRefused(kinds: readonly Kind[], now: number = Date.now()): Refused | null {
   forAccount(localUserId());
-  waiting = waiting.filter((r) => now - r.at < REFUSAL_TTL_MS);
-  const mine = waiting.filter((r) => kinds.includes(r.write.kind));
+  const mine = takeEveryRefused(kinds, now);
   if (mine.length === 0) return null;
-  waiting = waiting.filter((r) => !kinds.includes(r.write.kind));
   return mine.findLast((r) => r.reason !== 'other') ?? (mine.at(-1) as Refused);
+}
+
+/** Takes every waiting refusal of these kinds, oldest first (none: an empty list). */
+export function takeEveryRefused(kinds: readonly Kind[], now: number = Date.now()): Refused[] {
+  forAccount(localUserId());
+  waiting = waiting.filter((r) => fresh(r, now));
+  const mine = waiting.filter((r) => kinds.includes(r.write.kind));
+  if (mine.length > 0) waiting = waiting.filter((r) => !kinds.includes(r.write.kind));
+  return mine;
 }
 
 /** When this account's logging was last refused as closed on this page load, if it was. */
@@ -126,14 +141,39 @@ export function useLoggingClosed(): Closed {
  * it happens. `kinds` should be a constant.
  */
 export function useRefused(kinds: readonly Kind[], handle: (refused: Refused) => void): void {
-  const latest = useRef(handle);
+  useRefusedWith(
+    kinds,
+    (k) => {
+      const refused = takeRefused(k);
+      return refused ? [refused] : [];
+    },
+    (list) => {
+      handle(list[0] as Refused);
+    },
+  );
+}
+
+/**
+ * Calls `handle` with every refusal of these kinds, oldest first: those waiting when the screen
+ * opens, then each batch as it happens. `kinds` should be a constant.
+ */
+export function useEveryRefused(kinds: readonly Kind[], handle: (refused: Refused[]) => void): void {
+  useRefusedWith(kinds, (k) => takeEveryRefused(k), handle);
+}
+
+function useRefusedWith(
+  kinds: readonly Kind[],
+  take: (kinds: readonly Kind[]) => Refused[],
+  handle: (refused: Refused[]) => void,
+): void {
+  const latest = useRef({ take, handle });
   useEffect(() => {
-    latest.current = handle;
+    latest.current = { take, handle };
   });
   useEffect(() => {
     const check = () => {
-      const refused = takeRefused(kinds);
-      if (refused) latest.current(refused);
+      const list = latest.current.take(kinds);
+      if (list.length > 0) latest.current.handle(list);
     };
     check();
     return subscribe(check);
@@ -145,6 +185,7 @@ export const REFUSED_COPY = {
   'rest-allowance': 'ui.refused.restAllowance',
   'logging-closed': 'ui.refused.loggingClosed',
   'programme-changed': 'ui.refused.programmeChanged',
+  'question-changed': 'ui.refused.questionChanged',
   other: 'ui.refused.other',
 } as const satisfies Record<Refusal, string>;
 

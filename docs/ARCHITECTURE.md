@@ -5,7 +5,7 @@
 ```
 src/
   app/        routes, shell, service-worker registration, styleguide
-  client/     client screens (Today, Week, Sessions, Me, Join, onboarding)
+  client/     client screens (Today, Week, Progress, Sessions, Me, Join, onboarding)
   coach/      coach screens, lazy-loaded behind role + AAL2 (never imported by client code)
   shared/     pure domain logic: dates/time zones, cadence, consistency, rest days, flags
   ui/         design-system components (orbit, glyphs, controls) shared by client and coach
@@ -20,7 +20,12 @@ src/
   `client_generated_id`, replayed on open / online / visible.
 - Import boundaries (ESLint): `src/client`, `src/shared`, `src/adapters` and `src/ui` never import
   `src/coach`; `src/shared` imports nothing from React, Supabase, adapters, app or ui.
-- Routing: React Router. `/` → `/today`. Coach and styleguide are lazy chunks; the bundle
+- Routing: React Router. `/` → `/today`. Tabs Today · Week · Progress · Sessions · Me (DECISIONS
+  2026-12-30); every tab but Today is a lazy chunk, fetched while idle, its data fetched from a press
+  on its tab (`src/client/tabs.ts`). Progress reads only what the client already reads under RLS:
+  `progress_days` (the points' history), their own `feedback` (mood, with its tick's day) and
+  `reflections`; its shared rules are `src/shared/progressView.ts` and its strings load with it
+  (`src/client/progress/locales`). Coach and styleguide are lazy chunks; the bundle
   check fails if any `src/coach/**` chunk is in the initial graph, and an e2e test asserts no
   coach chunk is requested on `/today`.
 - Sign-in arrives drawn (DECISIONS 2026-12-29): the build renders the app's first render at `/join`
@@ -39,13 +44,14 @@ src/
 - Edge Functions: `invite-client` (Postgres decides via `invite_client` with the coach's JWT;
   service key only for creating the sign-in account, and for counting usage), `delete-account`, `send-reminders` (cron secret; every 15 minutes, Postgres claims what's due through
   `claim_reminders`, logging each before it is sent),
-  `session-reminders` (cron secret; every 15 minutes, Postgres claims each session's 24-hour and 1-hour reminders through `claim_session_reminders`, logging each before it is sent: the client by email and, with Gentle reminders on, push; the coach by push),
+  `session-reminders` (cron secret; every 15 minutes, Postgres claims each session's 24-hour and 1-hour reminders through `claim_session_reminders`, logging each before it is sent: the client by email and, with Gentle reminders on, push; the coach by push; then the pushes for new messages, claimed and logged through `claim_message_pushes`: one per reader and thread, never the words, the client only with Gentle reminders on, DECISIONS 2026-12-30),
   `coach-notify` (DECISIONS 2026-12-29; no JWT check at the gateway, two ways in: with the cron secret, it sends what
   pg_cron queued, every 15 minutes, in `app.coach_outbox` and claims through `claim_coach_emails`, which deletes each row as
   it returns it, so an email goes at most once, and filters it as things stand then (`app.coach_payload_now`: queued
   within 30 minutes, else dropped and its news given back to the next email by `app.coach_news_back`; links still open,
   consents, switches): the coach's daily summary at their time and alerts of a client's
-  first sign-in or finished setup, at most one an hour and eight a day; with the coach's own JWT, a code for an address (every one but the one already confirmed), which Postgres decides
+  first sign-in, finished setup or new message (`on_message`, its own switch through `set_coach_message_alerts`; a message alert
+  only while the client's messages wait unread), at most one an hour and eight a day; with the coach's own JWT, a code for an address (every one but the one already confirmed), which Postgres decides
   on through `request_coach_email_code` and the service key issues through `issue_coach_email_code`, or a test email, decided by
   `coach_test_email`). The summary's facts are read as the coach, through RLS: `app.coach_digest_facts` runs as postgres
   under pg_cron, sets the coach's claims (AAL2) and `set local role authenticated`, reads `coach_client_summary`,
@@ -88,7 +94,10 @@ src/
   days after they were sent, and left out of the backups. voice-note-url signs either through
   `note_file_to_play` (bucket and file); delete-account and retention empty both folders. Private
   `practice-audio` bucket (DECISIONS 2026-12-26), `{coach_id}/{uuid}.{ext}`, 50 MiB a file: the coach
-  (AAL2) uploads, reads and removes their own; nobody rewrites a file. A client reads no file directly:
+  (AAL2) uploads, reads and removes their own; nobody rewrites a file. A recording is a file the coach
+  chose, or one recorded in the practice editor (DECISIONS 2026-12-30: the microphone made AAC in an
+  M4A on the coach's computer by Mediabunny over WebCodecs, in the coach's lazy chunk; uploaded on
+  save exactly as a chosen M4A). A client reads no file directly:
   `practice-audio-url` asks `practice_audio_to_play` with their JWT (a practice they may read) and
   signs the file for ≤10 min with the service key, as `voice-note-url` does. Private `profile-photos`
   bucket (DECISIONS 2026-12-29), `{user_id}/{uuid}.jpg`, 512 KiB, JPEG only (made on the device: a
@@ -131,8 +140,8 @@ src/
 - Clients: full access to their own rows except coach-only tables. Programmes, their items and
   practices are the coach's: a client reads their published ones only from a coach they have or had
   (invited, active, paused or ended; not a withdrawn invite's, nor a deleted link's).
-- Coach: linked clients by status — invited or withdrawn (profile + status only; withdrawn only
-  while no other coach has the person), active, paused, ended (read-only until retention, and no health data recorded after the link ended (`ended_at`, fixed when it ends); of the client's consents and settings, only the health-data, voice-note and video-note consents (whenever made) and the game settings kept on the link as it ended; a client who deletes their account takes it all with them). Writes programmes, items, practices, sessions and private notes (`coach_notes`: read only by the coach who wrote them, written while the link is open).
+- Coach: linked clients by status — invited or withdrawn (profile + status only, and an invite's
+  message thread; withdrawn only while no other coach has the person), active, paused, ended (read-only until retention, and no health data recorded after the link ended (`ended_at`, fixed when it ends); of the client's consents and settings, only the health-data, voice-note and video-note consents (whenever made) and the game settings kept on the link as it ended; a client who deletes their account takes it all with them). Writes programmes, items, practices, sessions and private notes (`coach_notes`: read only by the coach who wrote them, written while the link is open).
 - Sessions (`sessions`): the coach's diary, not health data (consent doesn't hide them). The client
   reads their own; the coach reads theirs while they have the person (not a withdrawn invite), adds
   and changes manual ones while the link is open, and marks a Calendly booking completed (anything
@@ -165,7 +174,43 @@ src/
   first sign-in and finished setup, written by triggers, unique per link and kind, gone with the link) and
   `app.coach_outbox`. No API role reaches any of them (restrictive policies and no grants); the coach at AAL2 reads and
   changes their own settings through RPCs, never the code's hash.
-- Column-level writes (e.g. voice note heard) go through RPCs.
+- Weekly check-in questions (DECISIONS 2026-12-30): `checkin_questions` (the coach's, up to three a
+  client, a 1–5 scale with two end words or a short answer) and `checkin_answers` (one per question
+  and week, health data as reflections are). The coach at AAL2 writes questions while the link is
+  open and reads them while they have the person; the client reads them only while that coaching is
+  open. Answers are written by the client while coaching is open and with consent (`app.i_can_log()`),
+  read by the coach with consent and inside an ended link's window; the database copies the
+  question's words into each answer (a guard trigger, the caller's own RLS deciding the question
+  is theirs; only when the answer is given or changed, and only this week's or last), so rewording
+  or removing a question (`question_id` set null) never rewrites one. As with reflections, a
+  client's new coach reads their earlier answers, with the earlier coach's question words. A coach's
+  question write share-locks the open link (`app.lock_open_link`). Server code only reads and
+  deletes answers. A deleted link takes that coach's questions; a change to an answer pulses the
+  roster.
+- Messages (DECISIONS 2026-12-30): `public.messages`, one thread per coaching link (coach, client),
+  plain text of at most 2,000 characters, written by the client or by their coach at AAL2 while the
+  link is open (a guard, running as the writer, share-locks the open link after the client's
+  profile, as `lock_open_link` does, then stamps the time on the clock, and checks that what a coach's
+  message answers, a voice note or a reflection, is the client's and readable by that coach through
+  their own RLS; an ending moves `ended_at` just past the thread's latest message,
+  `coach_clients_ended_messages`, so a message that held the link while the ending waited is still
+  before it). Never updated or deleted by the API roles (only `read_at`, through
+  `mark_messages_read`, by the reader: a client on the coach's, a coach at AAL2 on the client's,
+  while the link is open); gone with the link or the account. The client reads their threads with
+  any coach but a withdrawn invite's; the coach reads theirs while the link is invited, active or
+  paused, and an ended link's written before it ended. A withdrawn invite sent again
+  (`invite_client`) is the same link, so its thread opens again for both. Correspondence, not health
+  data: consent doesn't hide it. Inserts and reads pulse the roster; the roster and the coach's
+  summary count the client's unread while coaching is open (`unread_messages`, the "Message waiting"
+  flag; an ended thread is read-only, so it counts none); the client's links read counts the coach's
+  unread in the same request (an embedded count), for the Sessions tab's dot, open coaching only. In
+  the app the client reads only the open coaching's thread: once coaching has ended the farewell
+  takes the tabs' place, and an ended thread is read in Download my data. The export has every thread
+  the client may read, and their own messages in a withdrawn invite's thread
+  (`app.my_withdrawn_messages`, the right of access). The client's unsent messages wait in the
+  offline queue (kind `message`); one the server refuses waits, for that page load, until the
+  Messages screen puts its words back in the box.
+- Column-level writes (e.g. voice note heard, a message read) go through RPCs.
 - Programme edits that take more than one row go through RPCs that run as the coach (policies and
   guards decide): `revise_programme_item` (in place until it starts, then a new version from the
   day after the latest date on earth), `end_programme_item`, and `start_programme` (ends the live

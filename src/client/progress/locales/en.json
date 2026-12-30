@@ -1,0 +1,70 @@
+{
+  "title": "Your progress",
+  "loading": "Loading your progress",
+  "offlineBody": "Your progress shows here once you’re back online.",
+  "errorBody": "Your progress didn’t load just now. Check your connection and try again.",
+  "notStarted": "Your progress begins with your first day of coaching.",
+  "facts": {
+    "title": "Level and points",
+    "level": "Level",
+    "points": "Points",
+    "streak": "Streak",
+    "best": "Best streak"
+  },
+  "weeks": {
+    "title": "Twelve weeks",
+    "list": "Your last twelve weeks, one ring each, Monday at the top",
+    "practised_one": "You practised on {{count}} day in these twelve weeks.",
+    "practised_other": "You practised on {{count}} days in these twelve weeks.",
+    "rested_one": "And you took {{count}} rest day. Rest is practice too.",
+    "rested_other": "And you took {{count}} rest days. Rest is practice too.",
+    "none": "Each day you practise lights a point here.",
+    "week": "Week of {{date}}",
+    "thisWeek": "This week",
+    "days_one": "practised on {{count}} day",
+    "days_other": "practised on {{count}} days",
+    "quiet": "a quiet week",
+    "rest_one": "{{count}} rest day",
+    "rest_other": "{{count}} rest days",
+    "before": "before coaching began",
+    "sinceTitle": "Your weeks so far",
+    "sinceList": "Your weeks since you began, one ring each, Monday at the top",
+    "practisedSince_one": "You practised on {{count}} day since you began.",
+    "practisedSince_other": "You practised on {{count}} days since you began."
+  },
+  "feelings": {
+    "title": "How you’ve felt",
+    "chart": "Your feelings, week by week, over twelve weeks",
+    "mostly": "Most often: {{mood}}.",
+    "lighter": "Lately a little lighter than before.",
+    "same": "Lately much as before.",
+    "heavier": "Lately a little heavier than before. Go gently.",
+    "none": "The feelings you share after a practice will gather here."
+  },
+  "reflections": {
+    "title": "Your reflections",
+    "week": "Week of {{date}}",
+    "none": "Your weekly reflections will gather here.",
+    "more": "Show earlier reflections"
+  },
+  "month": {
+    "title": "Your {{month}}",
+    "days": "Days practised",
+    "practices": "Practices done",
+    "rest": "Rest days",
+    "level": "Level reached",
+    "streak": "Longest streak",
+    "quiet": "A quiet month. Rest is part of practice too.",
+    "mood": "Most often you felt: {{mood}}.",
+    "lighter": "A little lighter than in {{month}}.",
+    "same": "Much as in {{month}}.",
+    "heavier": "A little heavier than in {{month}}. Go gently.",
+    "done": "{{month}}, done. Well practised."
+  },
+  "months": {
+    "title": "Past months",
+    "more": "Show earlier months"
+  },
+  "historyError": "Your feelings and reflections didn’t load just now.",
+  "historyOffline": "Your feelings and reflections show here once you’re back online."
+}

@@ -148,3 +148,34 @@ describe('the RPCs', () => {
     expect(rpc).toHaveBeenCalledWith('confirm_coach_email', { code: '123456' });
   });
 });
+
+describe('the message alert (DECISIONS 2026-12-30)', () => {
+  it('reads the switch when the server has it', () => {
+    expect(
+      fromRow({
+        address: 'coach@example.com',
+        sign_in_address: 'coach@example.com',
+        pending_address: null,
+        code_expires_at: null,
+        daily_digest: false,
+        digest_time: '07:30:00',
+        on_first_signin: false,
+        on_setup_done: false,
+        on_message: true,
+        timezone: 'Europe/London',
+      }).onMessage,
+    ).toBe(true);
+  });
+
+  it('saves the switch through its own RPC, and says why not', async () => {
+    const { saveMessageAlerts } = await import('./data');
+    rpc.mockResolvedValueOnce({ data: null, error: null });
+    expect(await saveMessageAlerts(true)).toBe('saved');
+    expect(rpc).toHaveBeenCalledWith('set_coach_message_alerts', { on_message: true });
+    expect(invalidate).toHaveBeenCalled();
+    rpc.mockResolvedValueOnce({ data: null, error: { code: '42501', message: 'not allowed' } });
+    expect(await saveMessageAlerts(false)).toBe('signed-out');
+    rpc.mockResolvedValueOnce({ data: null, error: { code: '22023', message: 'say' } });
+    expect(await saveMessageAlerts(false)).toBe('error');
+  });
+});

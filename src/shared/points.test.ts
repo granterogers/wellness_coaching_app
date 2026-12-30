@@ -2,6 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_SETTINGS,
+  bestToShow,
   MAX_POINTS,
   NOTHING_SEEN,
   POINTS,
@@ -10,6 +11,7 @@ import {
   levelOf,
   newMilestones,
   pointsGained,
+  streakByDay,
   streakOf,
   totalPoints,
   withFeedback,
@@ -17,6 +19,7 @@ import {
   type GameSettings,
   type ProgressDay,
   type Streak,
+  type StreakDay,
 } from './points';
 import type { TickStatus } from './queue';
 import { addDays, asLocalDate, isoWeekStart, type LocalDate } from './time';
@@ -627,5 +630,67 @@ describe('points as a practice is ticked', () => {
         },
       ),
     );
+  });
+});
+
+describe('streak on every day', () => {
+  const start = asLocalDate('2026-10-07'); // a Wednesday: the first week is a short one
+  const LENGTH = 70;
+  const end = addDays(start, LENGTH - 1);
+  const modes: GameSettings[] = [
+    weekly(5),
+    weekly(2),
+    weekly(7),
+    daily,
+    protectedTwo,
+    { ...protectedTwo, pauseDays: 0 },
+  ];
+
+  it('property: each day reads as streakOf with that day as today, in one pass', () => {
+    fc.assert(
+      fc.property(arbHistory(start, LENGTH), fc.constantFrom(...modes), (history, settings) => {
+        const all = streakByDay(history, start, end, settings) as StreakDay[];
+        expect(all).toHaveLength(LENGTH);
+        all.forEach((s, i) => {
+          const on = addDays(start, i);
+          expect(s.day).toBe(on);
+          expect(s.current).toBe(streakOf(history, start, on, settings)?.current);
+          if (s.current > 0) {
+            expect(s.since >= start && s.since <= s.until && s.until <= on).toBe(true);
+          }
+        });
+      }),
+    );
+  });
+
+  it('property: a daily run holds exactly its days shown up', () => {
+    fc.assert(
+      fc.property(arbHistory(start, LENGTH), fc.constantFrom(daily, protectedTwo), (history, settings) => {
+        const rows = new Map(history.map((d) => [d.day, d]));
+        for (const s of streakByDay(history, start, end, settings) as StreakDay[]) {
+          if (s.current === 0) continue;
+          let shown = 0;
+          for (let d = s.since; d <= s.until; d = addDays(d, 1))
+            if (reference.kind(rows.get(d)) === 'shown') shown += 1;
+          expect(shown).toBe(s.current);
+        }
+      }),
+    );
+  });
+
+  it('is nothing before the first day, and null with the streak off', () => {
+    expect(streakByDay([], start, addDays(start, -1), daily)).toEqual([]);
+    expect(streakByDay([], start, end, { ...DEFAULT_SETTINGS, streak: 'none' })).toBeNull();
+  });
+});
+
+describe('the best streak worth its own line', () => {
+  const s = (current: number, best: number): Streak => ({ mode: 'daily', current, best, todayCounts: false });
+  it('shows the best only when it is longer than the streak standing now', () => {
+    expect(bestToShow(s(3, 9))).toBe(9);
+    expect(bestToShow(s(0, 4))).toBe(4);
+    expect(bestToShow(s(9, 9))).toBeNull();
+    expect(bestToShow(s(0, 0))).toBeNull();
+    expect(bestToShow(null)).toBeNull();
   });
 });

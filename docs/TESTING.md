@@ -211,6 +211,52 @@ alert, and a summary its start back to the next summary, two dropped in a row st
 `supabase/functions/_shared/roster/` differ from `src/shared` (`pnpm exec tsx scripts/sync-function-copies.ts`
 writes them).
 
+Weekly check-in questions (DECISIONS 2026-12-30): the fuzz adds questions from each coach (an open
+link, a paused one, an ended one, a withdrawn invite, C2's time with Ana) and answers to them (one
+from the day before Nuno's coaching ended, one from C2's time with Ana); the oracle treats questions
+as the coach's own rows (read while they have the person, written while the link is open) that the
+client reads only while that coaching is open, and answers as health data the client writes with
+consent; forged inserts answer a crossed client's question and add a question in another client's
+or coach's name. `065_checkin_questions.sql` covers the rest: privileges (the service role only
+reads and deletes answers), the three-question cap (four in one statement too), words and shapes,
+AAL, every link state for both sides, the answer's copied words (a forged prompt or kind refused),
+the week rule (this week or last, on insert and on update: a four-week-old answer isn't changed), a
+question that isn't the client's, upsert, rewording and removal keeping history (the same answer
+sent again after a rewording, or after a scale became a short answer, keeps the words it answered;
+a new scale answer to a short-answer question refused), no answer moved between weeks or questions,
+the coach writing, changing or removing no answer, consent withdrawn and given again, an ended
+link's window, a client's new coach reading their earlier answers with the earlier coach's words,
+the pulse, export, the reflection reminder counting answers, and a deleted invite or account taking
+what it should.
+
+Messages (DECISIONS 2026-12-30) are rows of `public.messages`: the fuzz adds threads for every
+kind of link (C1 and Ana both ways, with C1's replies to her latest voice note and a reflection; C1 to
+Sam's invite; Lucía (paused), Priya (no health-data consent) and B0 to C1, unread; Nuno's before his
+coaching ended; C2 and Ana in 2025, one after that link ended; C2 and their own client; C2 to Sam and
+C0 to W0 before withdrawing). The oracle lets the client read their threads but a withdrawn invite's,
+the coach theirs at AAL2 while the link is open and an ended link's written before it ended, whatever
+the consent; nobody updates or deletes one (pinned as RPC-only). `mark_messages_read` is a write RPC
+tried by every actor on every client and on every coach (a client marks their coach's words read); forged messages (to a client's coach in their name, from that
+coach, in the actor's own name, replying to their own client's voice note or another client's) land
+only where the oracle allows; and the roster's figures add the unread count, with a control that it
+was compared where there are some.
+`065_messages.sql` covers their own rules: privileges, the shapes (empty, too long, a client's reply,
+two targets, a reply to a note consent hides, a video note past its 30 days), the guard (not security
+definer; stamped with the clock after the link's lock; nothing written on a link that ended, which
+never reopens), the ending trigger (a message written just before the end stays inside the coach's
+window), each reader by link state and AAL, the read RPC for each side, the pulse, the export (a
+withdrawn invite's thread: the client's own words, no write ids), cascades, the roster's count and flag
+(unread only while the link is open: an ended thread's unread count is 0), `claim_message_pushes`
+(service role only, once, the client's Gentle reminders, devices, a day at most, never for an ended or
+withdrawn thread) and the coach's alerts (the
+switch, one waiting event per thread, the hourly and daily caps, news given back, the summary's count
+capped at what is still unread). `supabase/functions/_shared/message_pushes_test.ts` checks the pushes
+(no words, the address each opens, the time to live) and `coach_notify_test.ts` the alert's copy;
+`e2e/messages.spec.ts` the client's screen (the dot, read on sight, sent once, offline replay, "Sending…"
+only while online, refusals given back after what is being written, an ended thread's unread never a dot,
+the box and Send above the tab bar at 390×844 and 320×568) and `e2e/client-detail.spec.ts` the coach's section (read on screen, a lost answer sent
+once, Reply from a voice note and a reflection, an ended link read-only).
+
 Supplements (DECISIONS 2026-12-23) are rows of the tables above, so the fuzz covers them as it
 does practices; its fixtures add a supplement in an ended link's programme with a tick, the read RPCs
 include `supplement_days` (nothing about a client to anyone not coaching them, and `taken` null when
@@ -225,6 +271,25 @@ caught only if the guard regresses too. Planted mistakes (2026-12-16, sessions 2
 which 35 fail the test. The other four are the two guarded inserts above, a practices policy change
 that the programme policies still contain, and a sessions update policy whose `USING` drops the
 open-link test, which its `WITH CHECK` still holds.
+
+## Recording in the browser (DECISIONS 2026-12-30)
+
+`e2e/record-practice.spec.ts` gives the page a fake microphone (an oscillator through a
+`MediaStreamAudioDestinationNode`, in place of `getUserMedia`, its loudness set by the test) and
+records with it. Making AAC is the browser's own: Playwright's WebKit can, its Chromium on Linux
+can't (as Chrome on Linux can't; checked 2026-12-30). So the two tests that record first pin that
+fact (`aacHere`: WebKit yes, Chromium no) and, on Chromium, check the panel's "this browser can't"
+line in place of the recording; on WebKit they record, pause, listen, trim, keep and upload. This is
+not a tag or a skip: both browsers run every test, each checking what that browser really does. The
+tests about the microphone itself (blocked, missing, Spanish) make the browser claim an AAC encoder,
+as they never encode; the one without WebCodecs removes it, on both. Playwright's WebKit leaves a
+Blob's bytes out of the request a route sees, so the uploaded file's type and first box (`ftyp`) are
+read in the page, as it is handed to Storage's client. The fake microphone also carries the switches
+the failure tests throw: a recorder handed something that isn't a microphone's track (it fails to
+start), the browser's encoder throwing part-way, reading a take failing (the trim), the track ending
+as an unplugged microphone's does, and a count of the recorders' encoders (set up with a bit rate,
+unlike Mediabunny's one-off check of the encoder's delay) for the double press; the hour's stop runs
+on Playwright's clock. These record, so on Chromium they stop at `aacHere`.
 
 ## Live e2e (ticks against the real back end)
 
@@ -364,6 +429,17 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
   second waited about 2.3 s and then went in. The lock is one key for every video upload, so the
   check across every bucket (850 MiB) is serialised the same way, recordings included
   (`practice_audio_capped` takes the same key; same code path, not raced separately).
+- Two coach sessions adding a client's third check-in question at once (2026-12-30, rls-auditor):
+  the cap's trigger takes a transaction lock per coach and client, so the second waited about 2.0 s
+  for the first, then went in after the first rolled back. Re-run the same day with the open-link
+  lock added (the first holding its transaction 3 s): the second waited about 2.5 s, then was refused
+  as the fourth (23514) after a commit, or went in after a rollback.
+- A coach's check-in question write vs a change to the link (2026-12-30): the question's insert
+  share-locks the open link, so an update of the link (pausing it, here) waited about 2.5 s for it.
+- A client's message vs ending the link (2026-12-30): the message's guard share-locks the open link
+  (after the client's profile), so a message first, holding its transaction 3 s, makes the ending wait
+  until it commits, and the message stays, written before the end; an ending first, held 3 s, makes the
+  message wait, then refuses it ("this conversation isn't open"), and nothing is written.
 - `invite_client` (resend) vs the client's first sign-in (2026-12-15): the sign-in waits for the
   resend, then activates; a resend after that returns `active`.
 

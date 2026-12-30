@@ -118,7 +118,7 @@ export async function smoke(o: SmokeOptions): Promise<Check[]> {
     );
   });
   await attempt('api: the anon key reads nothing', async () => {
-    for (const table of ['profiles', 'completions', 'screenings', 'coach_notes']) {
+    for (const table of ['profiles', 'completions', 'screenings', 'coach_notes', 'messages']) {
       const res = await get(`${sb}/rest/v1/${table}?select=*&limit=1`, {
         headers: { apikey: o.anonKey, authorization: `Bearer ${o.anonKey}` },
       });

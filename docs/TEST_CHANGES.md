@@ -795,6 +795,16 @@ A practice can carry a demo video (`practices.video_path`, the private `practice
   test taps a tab (DECISIONS 2026-12-30). It asserts only that the tap happened. No test's timeout,
   retry or assertion changes.
 
+### 2026-12-30 · The recording's failure line on one line (PR claude/record-practice)
+
+- `src/client/today/Guide.test.tsx`, "says why when it can’t, and tries again from the same button" and
+  "a file that won’t play says so, lets go of the screen and of the kept copy":
+  the expected status changes from "The recording didn’t load. Try again in a moment." to "The
+  recording didn’t load." The copy changed (design check of PR #151): at 390 px the longer line
+  wrapped to two and the practice's sheet grew 26 px as it failed, and the button beside it already
+  says Try again. Both checks now match the whole line (`/^…$/`), where before they matched a part
+  of it, so they are stricter, not looser. Same element, same moment.
+
 ### 2026-12-30 · The client guide film at /guide (PR claude/guide-video-invite)
 
 - `scripts/headers.test.ts`, "writes a file Pages reads…": the exact list of `_headers` rules now
@@ -804,3 +814,69 @@ A practice can carry a demo video (`practices.video_path`, the private `practice
 - `supabase/functions/_shared/invite_email_test.ts`, "copy never guilts, and both languages have the
   same parts": the plain-text email has 14 lines, not 12, as it gains the guide line and a blank
   line before it, in both languages. Same assertion; new tests check the guide link and its copy.
+
+### 2026-12-30 · Weekly check-in questions (PR claude/checkin-questions)
+
+- `supabase/tests/020_today.sql`: the pinned list of the export's sections gains `checkin_answers`
+  and `checkin_questions` (1 line changed).
+- `supabase/tests/030_rls_fuzz.sql`: the oracle learns the two new tables. 11 existing lines change
+  (each replaced, nothing removed from what they check):
+  - the header comment's line listing the relations ("…and people's profile photos. What may be
+    seen…"), now naming the check-in questions and answers (1 line);
+  - the comment on `pg_temp.recorded` ("reflections can be edited later"), now naming check-in
+    answers (1 line);
+  - the two-line comment on the coach's own rows ("Private notes and sessions: …" / "Sessions are
+    the coach's diary…"), rewrapped to name check-in questions (2 lines);
+  - that rule's `if f.rel in ('public.coach_notes', 'public.sessions', 'public.session_notes')`, now
+    naming `checkin_questions` too (1 line);
+  - the comment `return true; -- feedback, reflections, rest days, screenings`, now naming check-in
+    answers (1 line);
+  - the two-line comment on `pg_temp.may_write` ("writes only their own practices, and programmes,
+    items, notes and sessions…" / "clients still coached. Everything"), now naming check-in
+    questions (2 lines);
+  - the client's health-data write list's last line (`'public.screenings') then …`), now naming
+    `checkin_answers` (1 line);
+  - the coach's open-link write list's last line (`'public.session_notes')`), now naming
+    `checkin_questions` (1 line);
+  - the forged-insert fixture's closing line of its `free_day` subquery (ending `as free_day)`),
+    which moves as it gains a sibling column, `question` (1 line).
+
+  Nothing an existing rule allowed or refused changes.
+
+### 2026-12-30 · Level, points and streak move from Me to Progress (DECISIONS 2026-12-30, Progress)
+
+- `e2e/points.spec.ts`: the three tests that read the facts on Me now read them on Progress, where
+  they moved (Me no longer shows them, so nothing is shown twice). "a tick made offline counts at
+  once, on Today and on Progress" waits for Progress's code instead of Me's and opens the Progress
+  tab; "no streak on Week when the coach turned it off" opens `/progress` first instead of `/me`;
+  "Progress lists the level, points and streak" reads the same three values, and the third term is
+  "Streak" (the best streak is the streak standing now, so it is said once). The region is "Level
+  and points". Same values, same assertions otherwise. A new test in `e2e/progress.spec.ts` checks
+  that Me no longer shows them.
+- `scripts/checks/orbit-tokens.test.ts`: the new `weekring` size (Progress's twelve small rings) joins
+  the sizes whose stroke token is checked. One line changed to add it; nothing removed or loosened.
+- `src/ui/Glyph.test.tsx`: the import line adds `UiGlyph` for a new test that the five tabs each have
+  their own line glyph. Nothing removed.
+
+### 2026-12-30 · Progress review round (PR #194)
+
+- `e2e/points.spec.ts`, "on a first open, several marks already passed show as the latest card":
+  the milestone card's heading is now "7 days reached" (was "7 days in a row"). The card shows the
+  last mark passed, which can be shorter than the streak standing now (13 days here), so its words
+  say it is a mark reached. Same card, same check.
+- `src/shared/points.test.ts`: new tests for `streakByDay` (matches `streakOf` on every day, a daily
+  run holds exactly its days shown up) and `bestToShow`; the import list gains them. Nothing removed.
+- `src/shared/progress.test.ts`: a new test that `todayRow` keeps the server's rest day when nothing
+  is listed on Today. Nothing removed.
+
+- 2026-12-30 · Messages (DECISIONS 2026-12-30, branch `claude/messages`). Lines changed in existing
+  tests so they cover the new table and write kind; nothing they checked was removed:
+  - `supabase/tests/020_today.sql`: the export's list of keys gains `messages`.
+  - `supabase/tests/030_rls_fuzz.sql`: plan 39 → 40 (one more check: a control that the roster's
+    unread counts were compared where there are some), and the write-RPC list line gains `read`
+    (`mark_messages_read`); everything else is added.
+  - `src/shared/queue.test.ts`: the property test's write generator can now make a `message` write,
+    and its key function names a message's thread; the property itself is unchanged.
+  - `supabase/tests/062_coach_email_updates.sql`: one added line. The summary's facts are compared
+    with the coach's own `coach_client_summary` rows column by column, and the view gains
+    `unread_messages`, so the comparison names it too; nothing removed.

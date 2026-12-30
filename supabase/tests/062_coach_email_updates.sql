@@ -371,6 +371,7 @@ select is(
             'health_consent', s.health_consent, 'sees_logs', s.sees_logs, 'last_active_at', s.last_active_at,
             'days', s.days, 'unheard_voice_notes', s.unheard_voice_notes, 'health_updated', s.health_updated,
             'member_since', s.member_since,
+            'unread_messages', s.unread_messages,
             'setup_done', (select (c ->> 'setup_done')::boolean from facts, jsonb_array_elements(f -> 'clients') c
                             where c ->> 'full_name' = s.full_name),
             'sessions_today', '[]'::jsonb) order by s.full_name, s.client_id)
