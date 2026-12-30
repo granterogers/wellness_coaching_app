@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { localUserId, signOut } from '@/adapters/auth';
 import type { PushState } from '@/adapters/push';
 import { PUSH_CHANGED } from '@/adapters/push-device';
@@ -94,6 +94,7 @@ export function Me() {
           <MeProgress />
         </Suspense>
       </QuietBoundary>
+      <Help />
       <SignOut />
       <DeleteAccount />
     </main>
@@ -423,6 +424,23 @@ function ConsentRow({ kind, consent }: { kind: ConsentKind; consent: Consent | n
         {outcome && outcome !== 'saved' ? t(MESSAGE[outcome]) : ''}
       </p>
     </li>
+  );
+}
+
+/** How the app works: the guide film (/guide, the page the invite email links to). */
+function Help() {
+  const { t } = useTranslation();
+  const id = useId();
+  return (
+    <section className="me-section" aria-labelledby={id}>
+      <h2 id={id} className="me-section-title">
+        {t('me.help')}
+      </h2>
+      <p className="sheet-body">{t('me.appGuideBody')}</p>
+      <Link to="/guide" className="btn btn-secondary me-help-link">
+        {t('me.appGuide')}
+      </Link>
+    </section>
   );
 }
 

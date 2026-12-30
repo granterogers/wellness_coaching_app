@@ -118,9 +118,10 @@ export default defineConfig({
       manifest: false,
       injectManifest: {
         globPatterns: ['**/*.{js,css,html,woff2,svg,png,webmanifest}'],
-        // Pages the service worker controls keep the app shell for /join (scripts/prerender.ts); and
-        // about 200 KB compressed that only the coach's editor loads, when a clip is chosen online.
-        globIgnores: [DRAWN_FILE, '**/assets/mediabunny-*.js'],
+        // Pages the service worker controls keep the app shell for /join (scripts/prerender.ts);
+        // about 200 KB compressed that only the coach's editor loads, when a clip is chosen online;
+        // and the guide film and its poster (public/films, about 9 MB), streamed from the network.
+        globIgnores: [DRAWN_FILE, '**/assets/mediabunny-*.js', 'films/**'],
       },
       devOptions: { enabled: false },
     }),

@@ -1,7 +1,8 @@
 // The invite email (brief §5): branded, in the client's language, linking to /join with the
-// address in the URL fragment so it never reaches a server log. British English; neutral Spanish
-// with tú. Colours are the light theme's (src/styles/tokens.css): email clients cannot read CSS
-// variables, so they are copied here.
+// address in the URL fragment so it never reaches a server log, and to /guide, the short film of
+// how the app works (DECISIONS 2026-12-30). British English; neutral Spanish with tú. Colours are
+// the light theme's (src/styles/tokens.css): email clients cannot read CSS variables, so they are
+// copied here.
 
 export type Locale = 'en' | 'es';
 
@@ -30,6 +31,8 @@ const COPY = {
     button: 'Open your invitation',
     iphone: 'On an iPhone, first open the link in Safari and add the app to your Home Screen.',
     signIn: "Sign in with this email address and we'll send you a 6-digit code.",
+    guide: 'Want a quick look first? A short video shows how the app works, in under three minutes.',
+    guideLink: 'Watch the video',
     ignore: 'Not expecting this? You can ignore this email; nothing happens unless you sign in.',
     linkLabel: 'Or copy this link:',
   },
@@ -41,6 +44,9 @@ const COPY = {
     button: 'Abrir tu invitación',
     iphone: 'En un iPhone, abre primero el enlace en Safari y añade la app a tu pantalla de inicio.',
     signIn: 'Inicia sesión con este correo y te enviaremos un código de 6 dígitos.',
+    guide:
+      '¿Quieres echar un vistazo antes? Un vídeo corto te enseña cómo funciona la app en menos de tres minutos. El vídeo y sus subtítulos están en inglés.',
+    guideLink: 'Ver el vídeo',
     ignore: '¿No esperabas este mensaje? Puedes ignorarlo; no pasa nada a menos que inicies sesión.',
     linkLabel: 'O copia este enlace:',
   },
@@ -65,6 +71,14 @@ export function joinUrl(appUrl: string, email: string): string {
   return `${appUrl.replace(/\/+$/, '')}/join#email=${encodeURIComponent(email)}`;
 }
 
+/**
+ * `${appUrl}/guide`: how the app works, as a film; public, no sign-in. In Spanish, `?lang=es`, so the
+ * page opens in Spanish on a device that hasn't chosen a language yet.
+ */
+export function guideUrl(appUrl: string, locale: Locale = 'en'): string {
+  return `${appUrl.replace(/\/+$/, '')}/guide${locale === 'es' ? '?lang=es' : ''}`;
+}
+
 export function buildInviteEmail(opts: {
   locale: Locale;
   fullName: string;
@@ -74,6 +88,7 @@ export function buildInviteEmail(opts: {
   const c = COPY[opts.locale];
   const name = firstName(opts.fullName);
   const link = joinUrl(opts.appUrl, opts.email);
+  const guide = guideUrl(opts.appUrl, opts.locale);
   const text = [
     c.greeting(name),
     '',
@@ -83,6 +98,8 @@ export function buildInviteEmail(opts: {
     '',
     c.iphone,
     c.signIn,
+    '',
+    `${c.guide} ${c.guideLink}: ${guide}`,
     '',
     c.ignore,
     '',
@@ -109,6 +126,7 @@ ${p(escapeHtml(c.intro))}
 </tr></table>
 ${p(escapeHtml(c.iphone))}
 ${p(escapeHtml(c.signIn))}
+${p(`${escapeHtml(c.guide)} <a href="${escapeHtml(guide)}" style="color:${COLOURS.accent}">${escapeHtml(c.guideLink)}</a>`)}
 ${p(escapeHtml(c.ignore), COLOURS.muted)}
 <p style="margin:0;font-size:13px;line-height:20px;color:${COLOURS.muted}">${escapeHtml(c.linkLabel)}<br><a href="${href}" style="color:${COLOURS.accent};word-break:break-all">${href}</a></p>
 </td></tr></table>

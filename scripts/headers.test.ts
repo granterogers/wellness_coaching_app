@@ -52,7 +52,15 @@ describe('the Pages headers', () => {
 
   it('writes a file Pages reads: the page headers on every path, caching per path', () => {
     const rules = parseHeadersFile(headersFile({ supabaseUrl: PROD }));
-    expect([...rules.keys()]).toEqual(['/*', '/assets/*', '/', '/join', '/sw.js', '/manifest.webmanifest']);
+    expect([...rules.keys()]).toEqual([
+      '/*',
+      '/assets/*',
+      '/',
+      '/join',
+      '/sw.js',
+      '/manifest.webmanifest',
+      '/films/*',
+    ]);
     const all = rules.get('/*');
     expect(all?.get('content-security-policy')).toBe(contentSecurityPolicy({ supabaseUrl: PROD }));
     expect(all?.get('permissions-policy')).toMatch(/^microphone=\(self\), camera=\(\)/);
@@ -64,6 +72,15 @@ describe('the Pages headers', () => {
     for (const path of ['/', '/join', '/sw.js', '/manifest.webmanifest']) {
       expect(rules.get(path)?.get('cache-control')).toBe('no-cache');
     }
+  });
+
+  it('caches the guide film for a day at most: it is replaced in place when re-rendered', () => {
+    const rules = parseHeadersFile(headersFile({ supabaseUrl: PROD }));
+    expect(rules.get('/films/*')?.get('cache-control')).toBe('public, max-age=86400');
+    // The film plays from the app's own origin, which the policy's media-src allows.
+    expect(contentSecurityPolicy({ supabaseUrl: PROD })).toMatch(/media-src 'self' /);
+    // It carries no Cache-Control of its own on /*, so the film's rule is the only one that applies.
+    expect(rules.get('/*')?.has('cache-control')).toBe(false);
   });
 
   it("changes the shell's hash whenever the headers change", () => {

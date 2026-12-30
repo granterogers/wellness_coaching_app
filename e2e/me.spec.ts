@@ -896,3 +896,21 @@ test.describe('Delete my account @core', () => {
     await expect(page.getByText('have been deleted')).toHaveCount(0);
   });
 });
+
+test.describe('Me: help', () => {
+  test('@core Watch how the app works opens the guide film', async ({ page }) => {
+    await signIn(page);
+    await routeMe(page);
+    await page.goto('/me');
+    const help = page.getByRole('region', { name: 'Help' });
+    await help.getByRole('link', { name: 'Watch how the app works' }).click();
+    await expect(page).toHaveURL(/\/guide$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'How the app works' })).toBeVisible();
+    await expect(page.locator('video.film-video')).toHaveAttribute('src', '/films/client-guide-en.mp4');
+    // Arrived from Me, Back returns to Me.
+    await expect(page.getByRole('link', { name: 'Open the app' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Back' }).click();
+    await expect(page).toHaveURL(/\/me$/);
+    await expect(page.getByRole('region', { name: 'Help' })).toBeVisible();
+  });
+});

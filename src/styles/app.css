@@ -639,6 +639,84 @@
     gap: var(--space-2);
   }
 
+  /* /guide: how the app works, as a film (DECISIONS 2026-12-30). Set like sign-in, centred, on one
+     screen: the words, then the portrait film in whatever height is left (its stage is a size
+     container, so it adds nothing to the page's height and the film is sized from it), then the way
+     on. Nothing scrolls, the player's controls included, down to a 320 x 568 phone. */
+  .film {
+    display: grid;
+    grid-template-rows: auto auto minmax(var(--film-least), 1fr) auto;
+    justify-items: center;
+    gap: var(--space-6);
+  }
+  .film-words {
+    display: grid;
+    gap: var(--space-2);
+    inline-size: 100%;
+    max-inline-size: var(--measure);
+    text-align: center;
+    text-wrap: balance;
+  }
+  .film-note {
+    color: var(--color-muted);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  .film-stage {
+    container-type: size;
+    display: grid;
+    place-items: center;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  /* As wide as the column (its edges on the gutters) or as tall as the stage, whichever comes first.
+     Dimmed in dark like every image; static, never animated. */
+  .film-video {
+    display: block;
+    inline-size: min(100cqi, 100cqb * 9 / 16);
+    aspect-ratio: 9 / 16;
+    border-radius: var(--radius-card);
+    background: var(--color-night);
+    box-shadow: var(--shadow-2);
+    object-fit: contain;
+    filter: brightness(calc(100% - var(--image-dim)));
+  }
+  /* In the film's place while it can't load: a short panel on night, its words and Try again. */
+  .film-failed {
+    display: grid;
+    gap: var(--space-4);
+    justify-items: center;
+    inline-size: 100%;
+    max-inline-size: var(--measure);
+    padding: var(--space-6);
+    border-radius: var(--radius-card);
+    background: var(--color-night);
+    color: var(--color-night-ink);
+    text-align: center;
+  }
+  .film-failed .btn-secondary {
+    background: transparent;
+    color: var(--color-night-ink);
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-night-ink);
+  }
+  .film-failed .btn-secondary:focus-visible {
+    outline-color: var(--color-night-ink);
+  }
+  @media (hover: hover) {
+    .film-failed .btn-secondary:hover:not(:disabled) {
+      background: transparent;
+    }
+  }
+  /* A short phone: less air between the parts, so the film keeps more of the screen. */
+  @media (max-height: 45rem) {
+    .film {
+      gap: var(--space-4);
+    }
+  }
+  .me-help-link {
+    justify-self: start;
+  }
+
   /* Coach second step: the QR code sits on light paper in both themes, so any reader can scan it. */
   .coach-qr {
     display: block;
@@ -4724,7 +4802,7 @@
   /* --- Entrances: each screen's words and graphics rise into place, one after another. -------
      Anything that can be tapped (or holds something that can) never moves: it is where it will be
      from its first frame, so a tap lands at once. */
-  :is(.client-page, .coach-main, .join, .welcome-step)
+  :is(.client-page, .coach-main, .join, .welcome-step, .film)
     > :not(
       .snackbar-slot,
       .me-section,
@@ -4732,29 +4810,30 @@
       a,
       button,
       input,
+      video,
       select,
       textarea,
       label,
       details,
       form,
       [tabindex],
-      :has(a, button, input, select, textarea, summary, [tabindex])
+      :has(a, button, input, select, textarea, summary, video, [tabindex])
     ) {
     animation: enter var(--dur-enter) var(--ease-out) backwards;
   }
-  :is(.client-page, .coach-main, .join) > :nth-child(2) {
+  :is(.client-page, .coach-main, .join, .film) > :nth-child(2) {
     animation-delay: var(--enter-stagger);
   }
-  :is(.client-page, .coach-main, .join) > :nth-child(3) {
+  :is(.client-page, .coach-main, .join, .film) > :nth-child(3) {
     animation-delay: calc(2 * var(--enter-stagger));
   }
-  :is(.client-page, .coach-main, .join) > :nth-child(4) {
+  :is(.client-page, .coach-main, .join, .film) > :nth-child(4) {
     animation-delay: calc(3 * var(--enter-stagger));
   }
-  :is(.client-page, .coach-main, .join) > :nth-child(5) {
+  :is(.client-page, .coach-main, .join, .film) > :nth-child(5) {
     animation-delay: calc(4 * var(--enter-stagger));
   }
-  :is(.client-page, .coach-main, .join) > :nth-child(n + 6) {
+  :is(.client-page, .coach-main, .join, .film) > :nth-child(n + 6) {
     animation-delay: calc(5 * var(--enter-stagger));
   }
   /* No blur on the way in: an animated filter on large blocks crashed WebKit's web process (with
