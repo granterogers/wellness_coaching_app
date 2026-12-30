@@ -556,7 +556,7 @@
     "listen": "Listen",
     "loading": "Getting the recording…",
     "offline": "The recording needs a connection to load.",
-    "failed": "The recording didn’t load. Try again in a moment.",
+    "failed": "The recording didn’t load.",
     "tryAgain": "Try again",
     "pacer": "Breathing guide",
     "timer": "Timer",

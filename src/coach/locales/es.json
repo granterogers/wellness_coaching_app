@@ -430,6 +430,60 @@
         "tooBig": "Incluso reducido, ese clip pasaría de 30 MB. Prueba con uno más corto.",
         "noRoom": "No hay espacio para ese clip. Quita un vídeo de demostración que ya no uses o elige uno más corto.",
         "failed": "No se pudo reducir el vídeo. Inténtalo de nuevo o prueba con un clip más corto."
+      },
+      "record": {
+        "open": "Grabar aquí",
+        "title": "Grabar aquí",
+        "ask": "Tu navegador te pedirá permiso para usar el micrófono. El sonido se queda en este ordenador hasta que te quedes con la toma y guardes la práctica.",
+        "allow": "Usar el micrófono",
+        "checking": "Comprobando que este navegador puede grabar…",
+        "opening": "Esperando al micrófono…",
+        "ready": "Listo. Habla para comprobar el nivel y luego pulsa Grabar.",
+        "quiet": "No llega sonido al micrófono. Comprueba que está conectado, que no está silenciado y que está elegido en los ajustes de sonido del ordenador.",
+        "recording": "Grabando, {{time}}",
+        "paused": "En pausa en {{time}}",
+        "finishing": "Terminando el archivo…",
+        "take": "Tu toma, {{details}}. Escúchala y luego quédate con ella o vuelve a grabar.",
+        "start": "Grabar",
+        "pause": "Pausa",
+        "resume": "Seguir",
+        "stop": "Parar",
+        "keep": "Quedarme con esta toma",
+        "again": "Grabar de nuevo",
+        "close": "Cerrar",
+        "tryAgain": "Volver a intentarlo",
+        "trim": "Recortar el silencio del principio y del final",
+        "trimming": "Recortando…",
+        "trimmed": "Recortados {{start}} del principio y {{end}} del final.",
+        "nothingToTrim": "No hay silencio que valga la pena recortar.",
+        "trimFailed": "No se ha podido recortar. Puedes quedarte con la toma entera.",
+        "keepFirst": "Quédate con la toma o cierra esto antes de guardar.",
+        "fileName": "Grabación",
+        "failed": "La grabación se ha detenido de forma inesperada. Vuelve a intentarlo.",
+        "empty": "No se ha grabado nada. Vuelve a intentarlo.",
+        "silent": "Esta toma está en silencio. Revisa el micrófono y vuelve a grabar.",
+        "tooBig": "Esta toma pasa de 50 MB. Graba una más corta.",
+        "noRoom": "No hay espacio para esta toma en el almacenamiento de la app. Quita un vídeo de demostración o una grabación que ya no uses y vuelve a intentarlo.",
+        "maxReached": "La grabación se ha detenido a la hora, lo máximo que puede durar una toma.",
+        "unsupported": {
+          "no-aac": "Este navegador no puede crear el tipo de archivo que reproducen todos los móviles. Graba en Chrome o Edge en un ordenador Mac o Windows, o en Safari en un Mac. Aún puedes elegir un archivo que hayas grabado en otro sitio.",
+          "no-mic": "Este navegador no puede usar un micrófono aquí. Graba en Chrome o Edge en un ordenador Mac o Windows, o en Safari en un Mac. Aún puedes elegir un archivo que hayas grabado en otro sitio.",
+          "load": "El grabador no se ha cargado. Revisa la conexión, cierra esto y vuelve a abrirlo."
+        },
+        "blocked": {
+          "denied": "El micrófono está bloqueado para este sitio. Permítelo desde el icono de la barra de direcciones y vuelve a intentarlo.",
+          "missing": "No se ha encontrado ningún micrófono. Conecta uno o enciéndelo y vuelve a intentarlo.",
+          "busy": "Otra app está usando el micrófono. Ciérrala y vuelve a intentarlo.",
+          "failed": "El micrófono no se ha puesto en marcha. Vuelve a intentarlo."
+        },
+        "tipsTitle": "Consejos para una grabación clara",
+        "tips": {
+          "room": "Una habitación tranquila y con cosas blandas suena mejor: cortinas, un sofá o una alfombra quitan eco. Apaga ventiladores y notificaciones.",
+          "distance": "Mantén el micrófono a entre un palmo y un antebrazo de distancia (15–30 cm), un poco hacia un lado para que las respiraciones no golpeen.",
+          "level": "Habla con tu voz de guía y mira el medidor: debe llegar bien dentro de la barra, pero nunca quedarse al final.",
+          "pace": "Ve más despacio de lo que te parece natural y deja espacio para que tu cliente respire. Las pausas son parte de la práctica.",
+          "test": "Graba primero unos segundos y escúchalos con auriculares antes de la práctica completa."
+        }
       }
     },
     "drawing": {

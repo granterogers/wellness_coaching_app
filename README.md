@@ -189,8 +189,11 @@ code), and is kept out of the client app's code: a client's phone never loads or
   day, drag to reorder, supplements with amounts. An edit to a practice that has started applies from
   tomorrow, so history never changes.
 - **Practice library:** written in both languages, with a drawing, day or night, a timer or
-  breathing pattern, "why it helps" and research links, the coach's **audio recording**, and a
-  **demo video** (made small on the coach's computer before upload: 720p, about 8 MB a minute).
+  breathing pattern, "why it helps" and research links, the coach's **audio recording** (a file, or
+  **recorded right there** in the browser: a level meter, pause, listen back, record again, an
+  optional trim of the quiet at either end, and tips for a clear recording; made an M4A on the
+  coach's computer), and a **demo video** (made small on the coach's computer before upload: 720p,
+  about 8 MB a minute).
 - **Starter techniques** to review and add, and a **supplement library**.
 
 ### Bookings, email updates and usage

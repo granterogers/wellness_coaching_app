@@ -213,7 +213,7 @@ describe('RecordingPlayer', () => {
     expect(again).toHaveAccessibleDescription('The recording needs a connection to load.');
     fireEvent.click(again);
     await settle();
-    expect(screen.getByRole('status')).toHaveTextContent('The recording didn’t load. Try again in a moment.');
+    expect(screen.getByRole('status')).toHaveTextContent(/^The recording didn’t load\.$/);
     expect(screen.getByRole('button', { name: 'Try again' })).toBe(again);
   });
 
@@ -226,7 +226,7 @@ describe('RecordingPlayer', () => {
       audio.setAttribute('src', 'blob:z');
       audio.dispatchEvent(new Event('error'));
     });
-    expect(screen.getByRole('status')).toHaveTextContent('The recording didn’t load. Try again in a moment.');
+    expect(screen.getByRole('status')).toHaveTextContent(/^The recording didn’t load\.$/);
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(released).toHaveBeenCalledOnce();
     expect(forgetRecording).toHaveBeenCalledWith('c/a.mp3');

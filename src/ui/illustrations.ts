@@ -100,3 +100,18 @@ export type IllustrationName = keyof typeof ILLUSTRATIONS;
 export function isIllustration(name: string | null | undefined): name is IllustrationName {
   return typeof name === 'string' && Object.hasOwn(ILLUSTRATIONS, name);
 }
+
+/**
+ * The drawings lying along the ground, wider than tall: framed in a 96 × 48 band (from this many
+ * units down) where a whole one is shown on its own, so the sheet has no empty square round them.
+ * Every shape stays inside its band (tested).
+ */
+export const WIDE_FRAMES: Partial<Record<IllustrationName, number>> = {
+  'lying-rest': 24,
+  'belly-breath': 19,
+  'breath-wave': 25,
+  'cat-cow': 35,
+  'childs-pose': 41,
+  plank: 32,
+  'glute-bridge': 36,
+};

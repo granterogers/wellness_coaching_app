@@ -911,6 +911,23 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       `pnpm build:e2e && pnpm screenshots` (`scripts/screenshots/capture.ts`: the films' demo data,
       plus stand-in photos and a demo video made with ffmpeg). Re-make them after a release.
 
+- [x] Record a practice in the browser, and the player's last minors (coach's request 2026-12-30;
+      DECISIONS 2026-12-30), branch `claude/record-practice`: **Record here** beside Choose a
+      recording in the practice editor: why the microphone is asked for, a level meter, Record,
+      Pause / Carry on, Stop, Listen, Record again, Keep this take, an optional trim of the quiet at
+      either end (AAC packets copied, no second encoding), "no sound reaching the microphone", plain
+      lines for a blocked, missing or busy microphone, and tips for a clear recording. AAC in an M4A
+      made as it records (Mediabunny over WebCodecs, coach chunk only); where a browser can't make AAC
+      (Chrome on Linux, Firefox) it says which can before asking for anything. Size and room checked
+      before the upload; an hour at most. Player: one-line failure copy, the track's fill under the
+      point's centre and the time by the same second, Listen's glyph muted while loading, a closer
+      status line, the retry glyph, the breathing count line reserved, a sheet's colour under an
+      upward over-drag, and wide drawings framed 2:1 in the sheet. Unit `silence.test.ts` (with a
+      property test), `recordAudio.test.ts`, `illustrations.test.tsx`; e2e `record-practice.spec.ts`
+      (a fake microphone: the whole flow on WebKit, which encodes AAC; Chromium on Linux shows the
+      "can't" line in its place; blocked and missing microphones, Spanish, no WebCodecs). Initial JS
+      unchanged (165.8 KB). The guide film's "Tap the three" cue is left to the films.
+
 ## CI notes
 
 - Mark a PR ready **before** pushing to it, not straight after: two runs started in the same second,

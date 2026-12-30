@@ -430,6 +430,60 @@
         "tooBig": "Even made smaller, that clip would be over 30 MB. Try a shorter one.",
         "noRoom": "There isn’t room for that clip. Remove a demo video you no longer use, or choose a shorter one.",
         "failed": "Making the video smaller didn’t work. Try again, or try a shorter clip."
+      },
+      "record": {
+        "open": "Record here",
+        "title": "Record here",
+        "ask": "Your browser will ask to use the microphone. The sound stays on this computer until you keep the take and save the practice.",
+        "allow": "Use the microphone",
+        "checking": "Checking this browser can record…",
+        "opening": "Waiting for the microphone…",
+        "ready": "Ready. Speak to check the level, then press Record.",
+        "quiet": "No sound is reaching the microphone. Check it’s plugged in, not muted, and chosen in your computer’s sound settings.",
+        "recording": "Recording, {{time}}",
+        "paused": "Paused at {{time}}",
+        "finishing": "Finishing the file…",
+        "take": "Your take, {{details}}. Listen back, then keep it or record again.",
+        "start": "Record",
+        "pause": "Pause",
+        "resume": "Carry on",
+        "stop": "Stop",
+        "keep": "Keep this take",
+        "again": "Record again",
+        "close": "Close",
+        "tryAgain": "Try again",
+        "trim": "Trim the quiet at the start and end",
+        "trimming": "Trimming…",
+        "trimmed": "Trimmed {{start}} from the start and {{end}} from the end.",
+        "nothingToTrim": "There’s no quiet worth trimming.",
+        "trimFailed": "That couldn’t be trimmed. You can keep the whole take.",
+        "keepFirst": "Keep the take or close this before saving.",
+        "fileName": "Recording",
+        "failed": "The recording stopped unexpectedly. Try again.",
+        "empty": "Nothing was recorded. Try again.",
+        "silent": "This take is silent. Check the microphone, then record again.",
+        "tooBig": "This take is over 50 MB. Record a shorter one.",
+        "noRoom": "There isn’t room for this take in the app’s storage. Remove a demo video or recording you no longer use, then try again.",
+        "maxReached": "Recording stopped at one hour, the longest a take can be.",
+        "unsupported": {
+          "no-aac": "This browser can’t make the kind of file every phone plays. Record in Chrome or Edge on a Mac or Windows computer, or Safari on a Mac. You can still choose a file you recorded elsewhere.",
+          "no-mic": "This browser can’t use a microphone here. Record in Chrome or Edge on a Mac or Windows computer, or Safari on a Mac. You can still choose a file you recorded elsewhere.",
+          "load": "The recorder didn’t load. Check your connection, then close this and open it again."
+        },
+        "blocked": {
+          "denied": "The microphone is blocked for this site. Allow it from the icon in the address bar, then try again.",
+          "missing": "No microphone was found. Plug one in or turn it on, then try again.",
+          "busy": "Another app is using the microphone. Close it, then try again.",
+          "failed": "The microphone didn’t start. Try again."
+        },
+        "tipsTitle": "Tips for a clear recording",
+        "tips": {
+          "room": "A quiet, soft room sounds best: curtains, a sofa or a rug take away echo. Turn off fans and notifications.",
+          "distance": "Keep the microphone about a hand’s width to a forearm’s length away (15–30 cm), a little to one side so breaths don’t pop.",
+          "level": "Speak at your guiding voice and watch the meter: it should move well into the bar but never sit at the end.",
+          "pace": "Go slower than feels natural and leave room for the client to breathe. Pauses are part of the practice.",
+          "test": "Record a few seconds first and listen back with headphones before the full practice."
+        }
       }
     },
     "drawing": {
