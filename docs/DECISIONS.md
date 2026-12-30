@@ -2820,11 +2820,19 @@ the practice, clearly seen and heard, without high resolution and without fillin
   review). A trigger on Storage (`practice_video_capped`, under one advisory lock for every video
   upload, so two at once can't both pass, signed uploads included) refuses a file that would take
   the coach's folder over 500 MiB (about an hour of video), or all the app's files, in every bucket,
-  over 850 MiB: Supabase Free stores 1 GB in all, so notes, recordings, photos and the backups' own
-  margin keep about 150 MiB whatever the videos take. A re-upload under a name already there fails on
+  over 850 MiB. The coach's recordings (up to 50 MiB each, with no total of their own) count against
+  the same 850 MiB under the same lock (`practice_audio_capped`), so neither of the coach's large
+  kinds of file can take the project past the Free plan's 1 GB; a refused recording says "the app's
+  storage is nearly full". Clients' own files (voice and video notes, photos) are never refused by
+  it: each is small and capped per client (2 or 3 MiB a note, ten in 30 days, one photo), so they fit
+  in the 150 MiB left, and a client must never be turned away because of how the coach uses the room.
+  A re-upload under a name already there fails on
   the name (23505), not on the room. It counts on INSERT only, as no file is ever rewritten (below).
   An unfinished resumable (TUS) upload holds no row, so it counts once it lands, against the room as
-  it is then. `practice_video_space()` (the coach at AAL2) gives both; the editor shows "Demo videos:
+  it is then. `practice_video_space()` (the coach at AAL2) gives both; every bucket's figure comes
+  rounded up to whole MiB (`app.whole_mib`, as `usage_summary`), so with a second coach neither sees
+  the other's client's single upload to the byte (the editor may then turn away a clip up to 1 MiB
+  early near the edge, which is the safe side). The editor shows "Demo videos:
   x of 500 MB used.", it turns away a clip bigger than the smaller room left, and Usage shows both
   as lines under File storage. Each figure is one SQL function to change.
 - **Named only while fresh.** A practice may name a new video (`practices_video_arrived`, before

@@ -204,6 +204,18 @@ describe('a save', () => {
     expect(log.filter((l) => l.startsWith('remove'))).toEqual([`remove practice-audio ${REC.path}`]);
   });
 
+  it('a recording refused because every bucket together is nearly full says so', async () => {
+    uploads = ['refused'];
+    // The figure comes rounded up to whole MiB, so a recording near the edge is named as no room.
+    space = { ...space, all_used_bytes: 891289600 };
+    expect(await reason(savePractice({ ...base, recording: REC }))).toBe('recordingRoom');
+    expect(log).toEqual([`upload practice-audio ${REC.path}`, 'room']);
+    // With room left, a refusal is the plain one.
+    uploads = ['refused'];
+    space = { ...space, all_used_bytes: 0 };
+    expect(await reason(savePractice({ ...base, recording: REC }))).toBe('upload');
+  });
+
   it('stops waiting for an upload that stalls, as an answer that never came', async () => {
     vi.useFakeTimers();
     uploads = ['never'];

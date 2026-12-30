@@ -879,7 +879,7 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       bucket (a trigger under a lock), `practice_video_to_play` and `practice-audio-url`
       with `kind: 'video'`, the hourly purge for files no practice names; not backed up. The client
       taps "Watch how" on the practice's sheet: downloaded once, kept on the device (120 MB), plays
-      offline after that. Migration `20270127000000_practice_videos.sql`, pgTAP `064` (91), fuzzed
+      offline after that. Migration `20270127000000_practice_videos.sql`, pgTAP `064` (100), fuzzed
       (030, plan 39), Deno (signing, purge, copies' types: `tests/practice_video_url_test.ts`,
       `tests/storage_copy_test.ts`), Vitest (`src/shared/demoVideo.test.ts`,
       `src/client/today/demoVideo.test.ts`, `WatchHow.test.tsx`, `src/coach/library/save.test.ts`,
@@ -887,7 +887,9 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       encoder on Chromium and WebKit, and a clip WebKit made played on both). Review round: failed
       saves remove only files they made, the 10-minute naming rule against the purge, restores clear
       `video_path`, the room lowered to 500 MiB with 850 MiB across buckets, true LRU on the device,
-      `canPlayType` first, HEVC named, and the design review's quieter "Watch how" row.
+      `canPlayType` first, HEVC named, and the design review's quieter "Watch how" row. Re-audit:
+      the coach's recordings count against the 850 MiB too (clients' files never), and every
+      bucket's figure is rounded to whole MiB.
   - [ ] Follow-ups: captions (WebVTT) if the coach wants them; keep an eye on egress (5 GB a month)
         once videos are in use.
 

@@ -52,7 +52,12 @@ Deno.test('a client watches a demo video through a URL the function signs', asyn
   const space = async () => {
     const r = await rest(coach, 'POST', 'rpc/practice_video_space', {});
     assertEquals(r.status, 200, JSON.stringify(r.json));
-    return r.json as { used_bytes: number; cap_bytes: number };
+    return r.json as {
+      used_bytes: number;
+      cap_bytes: number;
+      all_used_bytes: number;
+      all_cap_bytes: number;
+    };
   };
   let used = 0;
 
@@ -79,6 +84,9 @@ Deno.test('a client watches a demo video through a URL the function signs', asyn
       const now = await space();
       assertEquals(now.used_bytes - used, 4096);
       assertEquals(now.cap_bytes, 524_288_000);
+      // Every bucket's figure is in whole MiB, so no one upload shows to the byte.
+      assertEquals(now.all_used_bytes % 1_048_576, 0);
+      assertEquals(now.all_cap_bytes, 891_289_600);
     });
 
     await t.step('nothing but an MP4 goes in, and a client uploads nothing', async () => {

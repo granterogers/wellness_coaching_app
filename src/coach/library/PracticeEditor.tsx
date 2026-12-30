@@ -48,6 +48,7 @@ const SAVE_FAILED = {
   upload: 'coach.library.saveUpload',
   videoUpload: 'coach.library.saveVideoUpload',
   room: 'coach.library.saveRoom',
+  recordingRoom: 'coach.library.saveRecordingRoom',
   videoLate: 'coach.library.saveVideoLate',
 } as const;
 

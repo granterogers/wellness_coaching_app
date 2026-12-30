@@ -44,7 +44,15 @@ export class LibraryFailed extends Error {
     what: string,
     /** The database refused it for a reason the page can name. */
     readonly reason:
-      'inUse' | 'used' | 'network' | 'upload' | 'videoUpload' | 'room' | 'videoLate' | null = null,
+      | 'inUse'
+      | 'used'
+      | 'network'
+      | 'upload'
+      | 'videoUpload'
+      | 'room'
+      | 'recordingRoom'
+      | 'videoLate'
+      | null = null,
   ) {
     super(`Practice library: couldn't ${what}`);
     this.name = 'LibraryFailed';
@@ -211,7 +219,12 @@ export async function savePractice({
   if (recording) {
     const up = await put(sb, AUDIO_BUCKET, recording.path, recording.file, recording.contentType);
     if (up === 'lost') throw new LibraryFailed('upload', 'network');
-    if (up === 'refused') throw new LibraryFailed('upload', 'upload');
+    if (up === 'refused') {
+      // Recordings count against the room every bucket shares (850 MiB): say so when that's why.
+      const space = await videoSpace().catch(() => null);
+      const full = space !== null && demoRoom(space.allUsed, space.allCap) < recording.file.size;
+      throw new LibraryFailed('upload', full ? 'recordingRoom' : 'upload');
+    }
     if (up === 'created') ours.audio = recording.path;
     row = { ...row, audio_path: recording.path };
   }

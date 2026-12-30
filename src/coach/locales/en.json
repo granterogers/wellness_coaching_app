@@ -352,6 +352,7 @@
     "saveUpload": "Not saved: the recording didn’t upload. Check the connection and try again.",
     "saveVideoUpload": "Not saved: the demo video didn’t upload. Check the connection and try again.",
     "saveRoom": "Not saved: there isn’t room for this demo video. Remove one you no longer use and try again.",
+    "saveRecordingRoom": "Not saved: the app’s storage is nearly full. Remove a recording or demo video you no longer use and try again.",
     "saveVideoLate": "Not saved: the new demo video waited too long. Save again to send it afresh.",
     "guide": {
       "title": "Guide",

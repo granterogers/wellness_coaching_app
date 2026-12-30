@@ -100,8 +100,9 @@ src/
   `{coach_id}/{uuid}.mp4`, 30 MiB a file, `video/mp4` only (made on the coach's computer: H.264 + AAC,
   ≤720 px on the short side, about 1 Mbps), named by `practices.video_path` only while its file is
   fresh (landed in the last 10 minutes: `practices_video_arrived`), 500 MiB per coach and 850 MiB
-  across every bucket (`practice_video_capped`, a trigger under one lock; `practice_video_space` for
-  the editor and Usage): the coach (AAL2) uploads, reads and removes their own; nobody rewrites a file. A
+  across every bucket (`practice_video_capped`, a trigger under one lock, which
+  `practice_audio_capped` also takes for the coach's recordings; clients' files are never refused by
+  it; `practice_video_space` for the editor and Usage, every bucket's figure in whole MiB): the coach (AAL2) uploads, reads and removes their own; nobody rewrites a file. A
   client watches through `practice-audio-url` (`kind: 'video'`, `practice_video_to_play`), and keeps
   the file on the device (Cache Storage, `practice-video-v1`) once downloaded. Files no practice
   names go after 15 minutes (`practice_video_files_orphaned`, purge-voice-notes); not backed up.

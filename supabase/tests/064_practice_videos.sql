@@ -6,7 +6,7 @@
 -- 600 s), and practice_video_files_orphaned (the purge's list). Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(91);
+select plan(100);
 set local storage.allow_delete_query = 'true';
 
 -- Coach C, coach D. A active with C (a published programme), B active with C (a draft only), X
@@ -132,6 +132,15 @@ exception when others then
   return 'refused ' || sqlstate;
 end $$;
 grant execute on function pg_temp.up(text, jsonb) to public;
+-- The same in practice-audio (a recording).
+create function pg_temp.up_audio(name text, metadata jsonb default null) returns text language plpgsql as $$
+begin
+  insert into storage.objects (bucket_id, name, metadata) values ('practice-audio', name, metadata);
+  return 'ok';
+exception when others then
+  return 'refused ' || sqlstate;
+end $$;
+grant execute on function pg_temp.up_audio(text, jsonb) to public;
 
 -- ------------------------------------------------------------------------------------- shapes
 create function pg_temp.p(path text, type text default 'strength') returns text language sql as $$
@@ -368,10 +377,19 @@ select is(pg_temp.space(), 'refused 42501', 'a client has no room for videos');
 reset role;
 select ok(not has_function_privilege('anon', 'public.practice_video_space()', 'execute'),
   'anon has no grant on practice_video_space');
-do $$ begin perform set_config('t.all_used', (select sum(app.object_bytes(o.metadata))::text from storage.objects o), true); end $$;
+do $$ begin perform set_config('t.all_used',
+  (select (ceil(sum(app.object_bytes(o.metadata)) / 1048576.0) * 1048576)::bigint::text from storage.objects o), true); end $$;
 select pg_temp.as_('00000000-0000-4000-8000-0000000064c0', 'aal2');
 select is(pg_temp.all_space(), current_setting('t.all_used') || ' of 891289600',
-  'the coach reads what every bucket holds, of the 850 MiB past which no new video is taken');
+  'the coach reads what every bucket holds, rounded up to whole MiB, of the 850 MiB past which no new video is taken');
+reset role;
+-- Rounded, so one client's upload elsewhere doesn't show to the byte: a 1-byte file moves the figure
+-- only when it crosses a MiB, and then by a whole one.
+do $$ begin perform set_config('t.raw', (select sum(app.object_bytes(o.metadata))::text from storage.objects o), true); end $$;
+select ok(current_setting('t.all_used')::bigint % 1048576 = 0
+          and current_setting('t.all_used')::bigint >= current_setting('t.raw')::bigint
+          and current_setting('t.all_used')::bigint - current_setting('t.raw')::bigint < 1048576,
+  'every bucket''s figure is the bytes held, rounded up to the next whole MiB');
 reset role;
 -- Fill C's folder to 1 byte under the room (as Storage would, with files landing past RLS).
 insert into storage.objects (bucket_id, name, metadata)
@@ -421,6 +439,8 @@ select 'practice-audio', '00000000-0000-4000-8000-0000000064d0/00000000-0000-400
        jsonb_build_object('size', 891289600 - sum(app.object_bytes(o.metadata)) - 100, 'mimetype', 'audio/mp4')
   from storage.objects o;
 select pg_temp.as_('00000000-0000-4000-8000-0000000064d0', 'aal2');
+select is(pg_temp.all_space(), '891289600 of 891289600',
+  '100 bytes short of the 850 MiB reads as the whole 850 (rounded up: no file shows to the byte)');
 select is(pg_temp.up('00000000-0000-4000-8000-0000000064d0/00000000-0000-4000-8000-0000000064c4.mp4',
                      '{"mimetype": "video/mp4", "contentLength": 101}'), 'refused 42501',
   'a video that would take every bucket past 850 MiB is refused, though its coach has room');
@@ -433,8 +453,43 @@ select throws_ok($$ insert into storage.objects (bucket_id, name, metadata)
                             '{"size": 1, "mimetype": "video/mp4"}') $$,
   '42501', 'the app''s storage is nearly full: remove a video you no longer use',
   'even past RLS (a signed upload landing)');
-delete from storage.objects where bucket_id = 'practice-audio' and name like '%64a9.m4a';
+-- A recording counts against the same 850 MiB, under the same lock: with every bucket full, none
+-- goes in, even past RLS.
+select throws_ok($$ insert into storage.objects (bucket_id, name, metadata)
+                    values ('practice-audio', '00000000-0000-4000-8000-0000000064d0/00000000-0000-4000-8000-0000000064c6.m4a',
+                            '{"size": 1, "mimetype": "audio/mp4"}') $$,
+  '42501', 'the app''s storage is nearly full: remove a recording or video you no longer use',
+  'a recording that would take every bucket past 850 MiB is refused, even past RLS');
+select is((select count(*) from pg_trigger t where t.tgrelid = 'storage.objects'::regclass
+            and t.tgname = 'practice_audio_capped' and t.tgenabled = 'O'), 1::bigint,
+  'recordings are held to it by a trigger, whoever writes');
+-- A client's own files are never refused by the coach's use of the room (each is small and capped
+-- per client): a voice note's file and a photo still land with every bucket full.
+select lives_ok($$ insert into storage.objects (bucket_id, name, metadata)
+                   values ('voice-notes', '00000000-0000-4000-8000-0000000064a1/' || gen_random_uuid() || '.webm',
+                           '{"size": 1000, "mimetype": "audio/webm"}') $$,
+  'a client''s voice note still lands with every bucket full');
+select lives_ok($$ insert into storage.objects (bucket_id, name, metadata)
+                   values ('profile-photos', '00000000-0000-4000-8000-0000000064a1/' || gen_random_uuid() || '.webp',
+                           '{"size": 1000, "mimetype": "image/webp"}') $$,
+  'and so does a client''s photo');
+delete from storage.objects where bucket_id in ('voice-notes', 'profile-photos')
+   and name like '00000000-0000-4000-8000-0000000064a1/%';
+-- Room made by removing the video: the coach's recording uploads are checked to the byte too.
 delete from storage.objects where bucket_id = 'practice-video' and name like '%64c4.mp4';
+select pg_temp.as_('00000000-0000-4000-8000-0000000064d0', 'aal2');
+select is(pg_temp.up_audio('00000000-0000-4000-8000-0000000064d0/00000000-0000-4000-8000-0000000064c7.m4a',
+                           '{"mimetype": "audio/mp4", "size": 101}'), 'refused 42501',
+  'the coach''s recording upload past the 850 MiB is refused');
+select is(pg_temp.up_audio('00000000-0000-4000-8000-0000000064d0/00000000-0000-4000-8000-0000000064c7.m4a',
+                           '{"mimetype": "audio/mp4", "size": 100}'), 'ok', 'one that fits lands');
+reset role;
+select throws_ok($$ insert into storage.objects (bucket_id, name, metadata)
+                    values ('practice-audio', '00000000-0000-4000-8000-0000000064d0/00000000-0000-4000-8000-0000000064c7.m4a',
+                            '{"size": 100, "mimetype": "audio/mp4"}') $$,
+  '23505', null, 'the same recording again, with every bucket full, is a duplicate, not a lack of room');
+delete from storage.objects where bucket_id = 'practice-audio' and name like '%64a9.m4a';
+delete from storage.objects where bucket_id = 'practice-audio' and name like '%64c7.m4a';
 
 -- ------------------------------------------------------------------------------------- the purge's list
 update storage.objects set created_at = now() - interval '20 minutes' where bucket_id = 'practice-video';

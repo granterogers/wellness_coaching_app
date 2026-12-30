@@ -352,6 +352,7 @@
     "saveUpload": "No se guardó: la grabación no se subió. Revisa la conexión e inténtalo de nuevo.",
     "saveVideoUpload": "No se guardó: el vídeo de demostración no se subió. Revisa la conexión e inténtalo de nuevo.",
     "saveRoom": "No se guardó: no hay espacio para este vídeo de demostración. Quita uno que ya no uses e inténtalo de nuevo.",
+    "saveRecordingRoom": "No se guardó: el almacenamiento de la app está casi lleno. Quita una grabación o un vídeo de demostración que ya no uses e inténtalo de nuevo.",
     "saveVideoLate": "No se guardó: el vídeo nuevo esperó demasiado. Guarda otra vez para enviarlo de nuevo.",
     "guide": {
       "title": "Guía",

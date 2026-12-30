@@ -159,7 +159,8 @@ watching for every kind of reader (the coach, a client with a published programm
 another coach's client, an ended link, a withdrawn invite, anon), the 500 MiB room (to the byte,
 signed uploads past RLS refused too, each coach's own, made again by a removal, a re-upload of a name
 already there failing on the name, 23505, not the room), the 850 MiB across every bucket (a byte
-over refused, even past RLS) and the purge list (a file
+over refused, even past RLS, for a video and for a recording; a client's voice note and photo still
+landing; every bucket's figure rounded up to whole MiB) and the purge list (a file
 no practice names after 15 minutes, a deleted practice's, a deleted coach account's; batches; only
 the service role). `supabase/functions/_shared/practice_audio_url_test.ts` and
 `tests/practice_video_url_test.ts` check the signing (the video's bucket only, refusals),
@@ -357,7 +358,8 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
   holding its transaction open for 3 s. The second waited for the first's lock, then, once it
   committed, was refused ("no room for this video", 42501); with the first rolled back instead, the
   second waited about 2.3 s and then went in. The lock is one key for every video upload, so the
-  check across every bucket (850 MiB) is serialised the same way.
+  check across every bucket (850 MiB) is serialised the same way, recordings included
+  (`practice_audio_capped` takes the same key; same code path, not raced separately).
 - `invite_client` (resend) vs the client's first sign-in (2026-12-15): the sign-in waits for the
   resend, then activates; a resend after that returns `active`.
 

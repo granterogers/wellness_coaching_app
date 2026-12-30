@@ -14,10 +14,13 @@
 --   client    reads no file directly: practice-audio-url asks practice_video_to_play, with the
 --             client's own JWT, for the file of a practice they may read, and signs it for at most
 --             600 s, as for a recording. The app downloads it once and keeps it on the device.
---   room      at most 500 MiB of video in a coach's folder, and no new video once every bucket
---             together would pass 850 MiB, whoever writes it (a signed upload lands past RLS, never
---             past a trigger): the Free plan has 1 GB of storage across all buckets and restricts
---             the project past it; practice_video_space says how much of each is used
+--   room      at most 500 MiB of video in a coach's folder, and no new video or recording once
+--             every bucket together would pass 850 MiB, whoever writes it (a signed upload lands
+--             past RLS, never past a trigger): the Free plan has 1 GB of storage across all buckets
+--             and restricts the project past it; practice_video_space says how much of each is used
+--             (every bucket's figure in whole MiB). Clients' own files (voice and video notes,
+--             photos) are never refused by it: each is small and capped per client, and a client
+--             must never be turned away by the coach's use of the room
 --   cleanup   the app removes the file a save replaced or a deleted practice named; the hourly
 --             purge removes any file no practice names once it is 15 minutes old
 --             (public.practice_video_files_orphaned), so a deleted practice, or a coach account
@@ -56,14 +59,15 @@ comment on function app.practice_video_cap() is 'The most demo video a coach may
 revoke all on function app.practice_video_cap() from public, anon;
 grant execute on function app.practice_video_cap() to authenticated, service_role;
 
--- The most every bucket together may hold before a new demo video is refused: 850 MiB of the Free
--- plan's 1 GB (past which Supabase restricts the project), leaving the rest for voice and video
--- notes, recordings and photos, which have their own small caps.
+-- The most every bucket together may hold before a new demo video or recording is refused: 850 MiB
+-- of the Free plan's 1 GB (past which Supabase restricts the project), leaving the rest for clients'
+-- voice and video notes and photos, which this never refuses (each is small and capped per client:
+-- at most 2 or 3 MiB a note, ten notes in 30 days, one photo).
 create function app.storage_cap() returns bigint
 language sql immutable
 set search_path = ''
 as $$ select 891289600::bigint $$;
-comment on function app.storage_cap() is 'The most all buckets may hold before a new demo video is refused: 850 MiB.';
+comment on function app.storage_cap() is 'The most all buckets may hold before a new demo video or recording is refused: 850 MiB.';
 revoke all on function app.storage_cap() from public, anon;
 grant execute on function app.storage_cap() to authenticated, service_role;
 
@@ -101,9 +105,11 @@ create policy practice_video_objects_delete_coach on storage.objects for delete 
          and (storage.foldername(objects.name))[1] = (select auth.uid())::text);
 
 -- At most 500 MiB in a folder, and 850 MiB across every bucket, however a video arrives (an upload,
--- a copy, a signed upload URL that lands later past RLS). Videos are counted one at a time (one
--- advisory lock for the bucket), so two uploads can't both take the last of the room; other buckets'
--- files aren't held by it, but each is at most a few MiB, well inside what's left of the 1 GB. A file
+-- a copy, a signed upload URL that lands later past RLS). Videos and recordings (up to 30 and 50 MiB,
+-- the coach's own large files) are counted one at a time, under one advisory lock, so two uploads
+-- can't both take the last of the room (practice_audio_capped, below, takes the same lock). Clients'
+-- files aren't held by it and are never refused by it: a note is at most 2 or 3 MiB and ten in 30
+-- days, a photo one per client, so together they stay inside the 150 MiB left of the 1 GB. A file
 -- of unknown size counts as its declared length, or 0: the bucket's own limit still holds it to
 -- 30 MiB. A file already there under the same name isn't counted twice: the upload then fails on
 -- Storage's own unique name (23505, "already exists"), which the app reads as a retry that landed.
@@ -139,6 +145,31 @@ revoke all on function app.practice_video_capped() from public, anon, authentica
 create trigger practice_video_capped before insert on storage.objects
   for each row when (new.bucket_id = 'practice-video')
   execute function app.practice_video_capped();
+
+-- A coach's recordings (up to 50 MiB each, with no total of their own) count against the same
+-- 850 MiB across every bucket, under the same lock as videos, so neither can take the project past
+-- the Free plan's 1 GB. A file already there under the same name isn't counted twice (the upload
+-- then fails on Storage's unique name, as for videos). Only an insert: no recording is rewritten.
+create function app.practice_audio_capped() returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('practice-video', 0));
+  if coalesce((select sum(app.object_bytes(o.metadata)) from storage.objects o
+                where o.id is distinct from new.id
+                  and not (o.bucket_id = 'practice-audio' and o.name = new.name)), 0)
+     + app.object_bytes(new.metadata) > app.storage_cap() then
+    raise exception 'the app''s storage is nearly full: remove a recording or video you no longer use'
+      using errcode = '42501';
+  end if;
+  return new;
+end
+$$;
+revoke all on function app.practice_audio_capped() from public, anon, authenticated;
+create trigger practice_audio_capped before insert on storage.objects
+  for each row when (new.bucket_id = 'practice-audio')
+  execute function app.practice_audio_capped();
 
 -- Nobody rewrites a demo video either (a signed upload URL made with upsert would let its holder
 -- write the same file again for two hours, as Storage's own superuser, after clients kept a copy).
@@ -208,7 +239,9 @@ grant execute on function public.practice_video_to_play(uuid) to authenticated;
 
 -- How much of the calling coach's room for demo videos is used, and the room (the editor and the
 -- usage panel show "x MB of 500 MB"); and how much every bucket together holds, against the 850 MiB
--- past which no new video is taken (the usage panel shows it). Bytes only: no file is named.
+-- past which no new video or recording is taken (the usage panel shows it). Bytes only: no file is
+-- named, and every bucket's figure is rounded up to whole MiB (app.whole_mib, as usage_summary), so a
+-- coach never sees another coach's client's single upload to the byte.
 create function public.practice_video_space(out used_bytes bigint, out cap_bytes bigint,
                                             out all_used_bytes bigint, out all_cap_bytes bigint)
 language plpgsql stable security definer
@@ -222,14 +255,14 @@ begin
                     where o.bucket_id = 'practice-video'
                       and pg_catalog.split_part(o.name, '/', 1) = (select auth.uid())::text), 0)::bigint,
          app.practice_video_cap(),
-         coalesce(sum(app.object_bytes(o.metadata)), 0)::bigint,
-         app.storage_cap()
+         app.whole_mib(coalesce(sum(app.object_bytes(o.metadata)), 0)::bigint),
+         app.whole_mib(app.storage_cap())
     into used_bytes, cap_bytes, all_used_bytes, all_cap_bytes
     from storage.objects o;
 end
 $$;
 comment on function public.practice_video_space() is
-  'rpc: the calling coach (AAL2): bytes of demo video in their folder and the most they may keep; bytes in every bucket and the most before no new video is taken';
+  'rpc: the calling coach (AAL2): bytes of demo video in their folder and the most they may keep; bytes in every bucket (whole MiB, rounded up) and the most before no new video or recording is taken';
 revoke all on function public.practice_video_space() from public, anon;
 grant execute on function public.practice_video_space() to authenticated;
 
