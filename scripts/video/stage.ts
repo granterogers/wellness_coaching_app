@@ -17,18 +17,25 @@ export const STAGE_SIZE: Record<Device, { width: number; height: number }> = {
   desktop: { width: 1920, height: 1080 },
   portrait: { width: 1080, height: 1920 },
 };
-/** Subtitles (portrait): their usual height, the room kept below them (the tab bar) and above them, and the gap they keep from what they avoid. */
-const SUBS_TALL = 190;
-const SUBS_FOOT = 230;
-const SUBS_HEAD = 70;
-const SUBS_GAP = 36;
+/**
+ * Subtitles: their usual height, the room kept below them (portrait: the tab bar; desktop: the
+ * chapter line under the window) and above them, and the gap they keep from what they avoid.
+ */
+const SUBS: Record<Device, { tall: number; foot: number; head: number; gap: number; finger: number }> = {
+  portrait: { tall: 190, foot: 230, head: 70, gap: 36, finger: 90 },
+  phone: { tall: 190, foot: 230, head: 70, gap: 36, finger: 90 },
+  // Desktop: on their own line between the window and the chapter, so they never cover the app.
+  desktop: { tall: 54, foot: 132, head: 880, gap: 18, finger: 36 },
+};
+/** The most characters a subtitle shows at once: a few words on the phone, a line on the desktop. */
+export const CUE_LENGTH: Record<Device, number> = { portrait: 30, phone: 30, desktop: 64 };
 /** Portrait shows a 390-wide phone screen scaled to fill the 1080 × 1920 frame. */
 const PORTRAIT_SCALE = 1080 / 390;
 
-/** The app's size inside the frame, in CSS pixels. The frame itself is scaled up a little (1.12–1.13×); the finger is placed from each element's box on the stage, so it still lands on the element. */
+/** The app's size inside the frame, in CSS pixels. The frame itself is scaled up a little (1.1–1.13×); the finger is placed from each element's box on the stage, so it still lands on the element. */
 export const APP_SIZE: Record<Device, { width: number; height: number }> = {
   phone: { width: 390, height: 844 },
-  desktop: { width: 1280, height: 800 },
+  desktop: { width: 1180, height: 740 },
   portrait: { width: 390, height: Math.round(1920 / PORTRAIT_SCALE) },
 };
 
@@ -37,6 +44,13 @@ export function stageHtml(root: string, device: Device): string {
   const fonts = readFileSync(join(root, 'src/styles/fonts.css'), 'utf8');
   const { width, height } = APP_SIZE[device];
   const stage = STAGE_SIZE[device];
+  const {
+    tall: SUBS_TALL,
+    foot: SUBS_FOOT,
+    head: SUBS_HEAD,
+    gap: SUBS_GAP,
+    finger: FINGER_CLEAR,
+  } = SUBS[device];
   return `<!doctype html>
 <html lang="en" data-theme="light">
 <head>
@@ -64,7 +78,7 @@ body {
 /* The words for a scene. Text slides up from behind a line, never fades (the brand's rule). */
 .copy { position: absolute; display: grid; align-content: center; gap: 28px; }
 body[data-device='phone'] .copy { left: 150px; top: 0; bottom: 0; width: 780px; }
-body[data-device='desktop'] .copy { left: 0; right: 0; bottom: 0; height: 104px; padding: 0 110px 6px; gap: 6px; }
+body[data-device='desktop'] .copy { left: 0; right: 0; bottom: 0; height: 104px; padding: 0 0 8px ${Math.round((1920 - width * 1.1) / 2)}px; gap: 4px; }
 .line { overflow: hidden; padding-block: 0.08em; }
 .line > span { display: block; transform: translateY(110%); transition: transform 700ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 .copy.shown .line > span { transform: translateY(0); }
@@ -74,7 +88,7 @@ body[data-device='desktop'] .copy { left: 0; right: 0; bottom: 0; height: 104px;
 .headline { font-family: var(--font-display); font-weight: 400; font-size: 76px; line-height: 1.04; letter-spacing: -0.015em; font-weight: 400; margin: 0; }
 .sub { font-size: 30px; line-height: 1.4; color: var(--color-muted); max-width: 30ch; }
 body[data-device='desktop'] .chapter { font-size: 16px; }
-body[data-device='desktop'] .headline { font-size: 40px; }
+body[data-device='desktop'] .headline { font-size: 34px; }
 body[data-device='desktop'] .sub { display: none; }
 
 /* The device. */
@@ -87,8 +101,8 @@ body[data-device='phone'] .device {
 }
 body[data-device='phone'] .screen { border-radius: 50px; }
 body[data-device='desktop'] .device {
-  left: calc((1920px - ${width}px) / 2); top: 34px;
-  transform: scale(1.12); transform-origin: center top;
+  left: calc((1920px - ${width}px) / 2); top: 14px;
+  transform: scale(1.1); transform-origin: center top;
   border-radius: 18px; overflow: hidden; background: var(--color-surface);
   box-shadow: 0 0 0 1px var(--color-rule), 0 50px 100px -30px color-mix(in oklab, var(--color-ink) 45%, transparent);
 }
@@ -186,6 +200,8 @@ body[data-device='portrait'] .card .brand { font-size: 26px; }
   font: 700 60px/1.18 var(--font-sans); letter-spacing: -0.01em; color: var(--color-night-ink);
   animation: cue-in 220ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
 }
+body[data-device='desktop'] .subs { left: 260px; right: 260px; }
+body[data-device='desktop'] .subs .cue { padding: 10px 26px 12px; border-radius: 20px; font: 600 32px/1.3 var(--font-sans); letter-spacing: 0; }
 .subs .cue span { transition: color 120ms ease; }
 .subs .cue span.said { color: var(--color-night-ink); }
 .subs .cue span.now { color: var(--color-warm); }
@@ -241,10 +257,30 @@ const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /**
  * What the subtitles must keep clear of, as [top, bottom] bands of the frame: the lit part, the
- * finger and what it's about to tap, a notification. They sit low (above the tab bar) by default,
+ * finger and what it's about to tap, a notification, the app's snackbar. They sit low (above the tab bar) by default,
  * high when that's in the way, else just above or below whatever is.
  */
-const clear = { glow: null, finger: null, notice: null, keep: null };
+const clear = { glow: null, finger: null, notice: null, keep: null, snackbar: null };
+/**
+ * The app's own snackbar ("Rest day removed · Undo", "Saved"): watched, as it comes and goes by
+ * itself, and kept clear like a notification. The app is on the stage's origin, so its page can be
+ * read.
+ */
+setInterval(() => {
+  let band = null;
+  try {
+    const frame = $('app');
+    const bar = frame.contentDocument && frame.contentDocument.querySelector('.snackbar');
+    if (bar) {
+      const r = bar.getBoundingClientRect();
+      const f = frame.getBoundingClientRect();
+      const k = f.width / frame.offsetWidth;
+      if (r.height > 0) band = [Math.round(f.top + r.top * k), Math.round(f.top + r.bottom * k)];
+    }
+  } catch { band = null; }
+  const was = clear.snackbar;
+  if ((was && was.join()) !== (band && band.join())) { clear.snackbar = band; placeSubs(); }
+}, 120);
 function placeSubs() {
   const subs = $('subs');
   const cue = subs.firstElementChild;
@@ -280,7 +316,7 @@ window.stage = {
   },
   unveil() { $('screen').classList.remove('veiled'); },
   veil() { $('screen').classList.add('veiled'); },
-  fingerTo(x, y, ms = 640) { const f = $('finger'); f.style.setProperty('--glide', ms + 'ms'); f.style.setProperty('--x', x + 'px'); f.style.setProperty('--y', y + 'px'); f.classList.add('on'); clear.finger = [y - 90, y + 90]; placeSubs(); },
+  fingerTo(x, y, ms = 640) { const f = $('finger'); f.style.setProperty('--glide', ms + 'ms'); f.style.setProperty('--x', x + 'px'); f.style.setProperty('--y', y + 'px'); f.classList.add('on'); clear.finger = [y - ${FINGER_CLEAR}, y + ${FINGER_CLEAR}]; placeSubs(); },
   fingerDown(x, y) { $('finger').classList.add('down'); const r = document.createElement('div'); r.className = 'ripple'; r.style.left = x + 'px'; r.style.top = y + 'px'; document.body.append(r); setTimeout(() => r.remove(), 800); },
   fingerUp() { $('finger').classList.remove('down'); },
   fingerHide() { $('finger').classList.remove('on'); clear.finger = null; placeSubs(); },

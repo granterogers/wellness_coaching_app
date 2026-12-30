@@ -75,11 +75,15 @@ export class Director {
         scale +
         pad * scale;
     const p = pad * scale;
+    // A part taller than the window is lit only where it shows, never over what lies below it.
+    const frame = await this.page.locator('#app').boundingBox();
+    const top = Math.max(box.y - p, frame ? frame.y + 2 : -Infinity);
+    const bottom = Math.min(box.y + box.height + p, frame ? frame.y + frame.height - 2 : Infinity);
     await this.page.evaluate(
       ([x, y, w, h, rr]) => {
         window.stage.glow(x, y, w, h, rr);
       },
-      [box.x - p, box.y - p, box.width + 2 * p, box.height + 2 * p, r] as const,
+      [box.x - p, top, box.width + 2 * p, Math.max(0, bottom - top), r] as const,
     );
   }
 
@@ -235,6 +239,20 @@ export class Director {
     await this.wait(after);
   }
 
+  /**
+   * Taps a button that opens the computer's file picker, and picks `file` there, as a person
+   * choosing a recording or a clip would (the picker itself isn't filmed).
+   */
+  async choose(
+    target: Locator,
+    file: string | { name: string; mimeType: string; buffer: Buffer },
+    opts: { dwell?: number; after?: number } = {},
+  ): Promise<void> {
+    const chooser = this.page.waitForEvent('filechooser', { timeout: 15_000 });
+    await this.tap(target, opts);
+    await (await chooser).setFiles(file);
+  }
+
   /** Types into a field at a calm pace, after tapping it. */
   async type(target: Locator, text: string, delay = 70): Promise<void> {
     await this.tap(target, { after: 250 });
@@ -246,6 +264,8 @@ export class Director {
     await this.page.evaluate(() => {
       window.stage.fingerHide();
     });
+    // The real pointer goes too, so nothing it last touched stays lit as if hovered.
+    await this.page.mouse.move(1, 1);
     await this.wait(300);
   }
 

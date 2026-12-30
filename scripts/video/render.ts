@@ -4,6 +4,7 @@
  *
  *   pnpm video client          # artifacts/video/client-en.mp4 (+ .vtt captions)
  *   pnpm video coach
+ *   pnpm video coach --only 07-,08-   # just those scenes (ids starting so), to check them quickly
  *
  * Narration: a recording of your own for a scene wins (artifacts/video/voice/<film>-<lang>/<scene>.wav,
  * any format ffmpeg reads with that name and a .wav, .m4a or .mp3 ending); otherwise a free offline
@@ -15,14 +16,17 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join, resolve } from 'node:path';
 import { films, type Film, type Scene } from './films';
 import { Director } from './director';
-import { STAGE_SIZE, stageHtml } from './stage';
+import { CUE_LENGTH, STAGE_SIZE, stageHtml } from './stage';
 import { cues, type Word } from './narration.ts';
 
 /** The Python with numpy and piper-tts: the venv's the README sets up, or the system's. */
 const PYTHON = process.env.PYTHON ?? 'python3';
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const OUT = join(ROOT, 'artifacts', 'video');
-const PORT = 4177;
+/** The preview server's port: set VIDEO_PORT to film two at once. */
+const PORT = Number(process.env.VIDEO_PORT ?? 4177);
+if (!Number.isInteger(PORT) || PORT < 1024 || PORT > 65535)
+  throw new Error('VIDEO_PORT must be a port number.');
 const ORIGIN = `http://localhost:${String(PORT)}`;
 /** Breath before and after each line, in seconds. */
 const LEAD = 0.5;
@@ -192,12 +196,16 @@ async function record(
   const marks: { id: string; t: number }[] = [];
   let n = 0;
   let last = 0;
+  let stopped = false;
   cdp.on('Page.screencastFrame', (e) => {
+    // A frame can still arrive once filming has stopped and its folder is gone: it isn't wanted.
+    if (stopped) return;
     const file = join(dir, `${String(n++).padStart(6, '0')}.jpg`);
     writeFileSync(file, Buffer.from(e.data, 'base64'));
     last = e.metadata.timestamp ?? Date.now() / 1000;
     frames.push({ t: last, file });
-    void cdp.send('Page.screencastFrameAck', { sessionId: e.sessionId });
+    // A frame can arrive as the browser closes after a failed scene: its ack has nobody to reach.
+    cdp.send('Page.screencastFrameAck', { sessionId: e.sessionId }).catch(() => undefined);
   });
   await cdp.send('Page.startScreencast', {
     format: 'jpeg',
@@ -209,6 +217,7 @@ async function record(
   const start = Date.now() / 1000;
   await run((id) => marks.push({ id, t: Date.now() / 1000 }));
   const end = Date.now() / 1000;
+  stopped = true;
   await cdp.send('Page.stopScreencast');
   return { frames, marks, start, end };
 }
@@ -318,7 +327,17 @@ async function main() {
   if (lang !== 'en') throw new Error('Only English films exist so far (--lang en).');
   const film = films[name];
   if (!film) throw new Error(`Unknown film "${name}". Films: ${Object.keys(films).join(', ')}`);
-  const work = join(OUT, 'work', `${film.name}-${lang}`);
+  // `--only a,b`: just the scenes whose ids start with one of these, for a quick look at a few; the
+  // film then lands beside the whole one, as <film>-<lang>-only.mp4.
+  const only = arg('only', '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const scenes =
+    only.length > 0 ? film.scenes.filter((s) => only.some((o) => s.id.startsWith(o))) : film.scenes;
+  if (scenes.length === 0) throw new Error(`No scene of "${film.name}" starts with ${only.join(' or ')}.`);
+  const stem = `${film.name}-${lang}${only.length > 0 ? '-only' : ''}`;
+  const work = join(OUT, 'work', stem);
   rmSync(work, { recursive: true, force: true });
   mkdirSync(join(work, 'frames'), { recursive: true });
   mkdirSync(join(work, 'voice'), { recursive: true });
@@ -328,7 +347,7 @@ async function main() {
   const timings = existsSync(timingsFile)
     ? (JSON.parse(readFileSync(timingsFile, 'utf8')) as Record<string, Word[]>)
     : {};
-  const lines = film.scenes.map((s) => {
+  const lines = scenes.map((s) => {
     const voice = narration(film, lang, s, join(work, 'voice'), timings);
     const file = voice?.file ?? null;
     const seconds = file ? duration(file) : 0;
@@ -387,13 +406,14 @@ async function main() {
             ([c, lead]) => {
               window.stage.subtitles(c, lead);
             },
-            [cues(words), LEAD] as const,
+            [cues(words, CUE_LENGTH[film.device]), LEAD] as const,
           );
         }
         const speaking = (LEAD + seconds + TAIL) * 1000;
         try {
           await scene.act(director, { seconds });
         } catch (error) {
+          console.error(`Scene ${scene.id} failed:`, error);
           await page.screenshot({ path: join(work, `failed-${scene.id}.png`) });
           throw error;
         }
@@ -416,7 +436,7 @@ async function main() {
     const audio = join(work, 'audio.m4a');
     encodeVideo(frames, start, end, video, work);
     encodeAudio(placed, seconds, work, audio);
-    const file = join(OUT, `${film.name}-${lang}.mp4`);
+    const file = join(OUT, `${stem}.mp4`);
     execFileSync('ffmpeg', [
       '-v',
       'error',
@@ -433,7 +453,7 @@ async function main() {
       file,
     ]);
     writeFileSync(
-      join(OUT, `${film.name}-${lang}.vtt`),
+      join(OUT, `${stem}.vtt`),
       vtt(
         placed.flatMap((p) =>
           cues(p.words, 42).map((c) => ({
