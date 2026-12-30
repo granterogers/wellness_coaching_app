@@ -639,6 +639,43 @@
     gap: var(--space-2);
   }
 
+  /* /guide: how the app works, as a film (DECISIONS 2026-12-30). Set like sign-in, centred; the
+     portrait film as tall as the screen allows with the words above it. */
+  .film {
+    display: grid;
+    align-content: start;
+    justify-items: center;
+    gap: var(--space-6);
+  }
+  .film-words {
+    display: grid;
+    gap: var(--space-2);
+    inline-size: 100%;
+    max-inline-size: var(--measure);
+    text-align: center;
+    text-wrap: balance;
+  }
+  .film-video {
+    display: block;
+    inline-size: min(100%, calc(var(--film-tall) * 9 / 16));
+    aspect-ratio: 9 / 16;
+    border-radius: var(--radius-card);
+    background: var(--color-night);
+    box-shadow: var(--shadow-2);
+    object-fit: contain;
+  }
+  .film-note {
+    max-inline-size: var(--measure);
+    color: var(--color-muted);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    text-align: center;
+  }
+  .me-help-link {
+    justify-self: start;
+    margin-inline-start: calc(var(--space-3) * -1);
+  }
+
   /* Coach second step: the QR code sits on light paper in both themes, so any reader can scan it. */
   .coach-qr {
     display: block;

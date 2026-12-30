@@ -3008,3 +3008,39 @@ Known cost: `e2e/webkit-warm-up.setup.ts` is a non-spec file under `e2e/`, so on
 to it needs the coach's `integrity-change` label, and test-integrity doesn't count it as a test. It
 leans on the copy "Main", "Week" and "Your week": if that copy changes, the setup fails and every
 WebKit test shows as not run (the job goes red, nothing is hidden), and fixing it needs the label.
+
+## 2026-12-30 · The client guide film at /guide, served from the app's own Pages site
+
+The coach approved that every new client can watch the client guide film (how the app works) from
+the invite email and from inside the app.
+
+- **Where it lives.** `public/films/client-guide-en.mp4` (with its poster `.jpg` and captions
+  `.vtt`), deployed with the app to Cloudflare Pages. Static files there cost nothing and carry no
+  bandwidth charge; the free plan's limits are 25 MiB a file and 20,000 files (checked on
+  2026-12-30 at developers.cloudflare.com/pages/platform/limits). No Supabase Storage (its free plan
+  meters egress), no third-party video host (no tracking, no new origin in the CSP: `media-src 'self'`
+  already allows it).
+- **Size.** The render is 1080 × 1920, 25 MB: right at the per-file limit. Re-encoded to 720 × 1280,
+  H.264 High (CRF 24, `-preset slow`), AAC 112 kbps, `+faststart` so it starts playing before it has
+  all arrived: 9.0 MB for 2 min 50 s. The subtitles are burned in and stay sharp at that size. The
+  poster is the film's title card (6 s in), 36 KB.
+- **The page.** `/guide` is a lazy route of the SPA (`src/client/AppGuide.tsx`), so it has the app's
+  tokens, fonts and both languages, and costs the first load only its route entry (initial JS 165.9
+  KB, unchanged within rounding). It needs no sign-in. A Spanish reader is told the film is in
+  English, with English subtitles; everyone is told the narration is an AI voice (the film's closing
+  card says "Voice: AI"). The `.vtt` is a captions track, off by default, as the film already shows
+  its words.
+- **Never precached.** The service worker's precache lists none of `films/**` (vite.config.ts
+  `globIgnores`, besides its patterns naming no .mp4, .jpg or .vtt), and its navigation fallback
+  leaves `/films/` to the network, so the file opened in a tab of its own is the file, not the app.
+  The poster, an image, goes into the worker's image cache like any other.
+- **Caching.** `/films/*` is `public, max-age=86400` (`scripts/headers.ts`): the names are fixed, so a
+  re-rendered film reaches every browser within a day, and Pages clears its own edge cache on each
+  deploy.
+- **The invite email** (`supabase/functions/_shared/invite_email.ts`) adds one line after the sign-in
+  step, in both languages, linking to `<APP_URL>/guide`, built from the same `APP_URL` as the join
+  link (`guideUrl`). The Spanish line says the video is in English, with English subtitles.
+- **In the app:** Me has a Help section with "Watch how the app works". Not on onboarding's last
+  step: that step is the install guide or the reminders question, each with its own buttons, and a
+  link away from it would leave onboarding unfinished.
+- **Updating the film** after a re-render: `scripts/video/README.md` ("The film on /guide").

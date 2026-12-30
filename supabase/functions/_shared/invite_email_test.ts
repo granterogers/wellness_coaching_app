@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@1';
-import { buildInviteEmail, escapeHtml, firstName, joinUrl } from './invite_email.ts';
+import { buildInviteEmail, COLOURS, escapeHtml, firstName, guideUrl, joinUrl } from './invite_email.ts';
 
 const APP = 'https://app.grantrogerswellness.com';
 
@@ -53,7 +53,7 @@ Deno.test('a name with markup is escaped in the HTML', () => {
 Deno.test('copy never guilts, and both languages have the same parts', () => {
   for (const locale of ['en', 'es'] as const) {
     const m = buildInviteEmail({ locale, fullName: 'Sam', email: 's@example.com', appUrl: APP });
-    assertEquals(m.text.split('\n').length, 12, locale);
+    assertEquals(m.text.split('\n').length, 14, locale);
     assert(!/!/.test(m.text), `${locale}: no exclamation marks`);
   }
 });
@@ -64,4 +64,39 @@ Deno.test('neither language names the coach outside the brand (DECISIONS 2026-12
     for (const part of [m.subject, m.text, m.html])
       assert(!/\bGrant\b(?! Rogers)/.test(part), `${locale}: ${part}`);
   }
+});
+
+Deno.test('the guide link is the app origin plus /guide, however the origin is written', () => {
+  assertEquals(guideUrl(APP), `${APP}/guide`);
+  assertEquals(guideUrl(`${APP}/`), `${APP}/guide`);
+  assertEquals(guideUrl('https://staging.example.test'), 'https://staging.example.test/guide');
+});
+
+Deno.test('both languages link to the guide film, built from the app origin given', () => {
+  const staging = 'https://staging.example.test';
+  for (const locale of ['en', 'es'] as const) {
+    const m = buildInviteEmail({ locale, fullName: 'Sam', email: 's@example.com', appUrl: staging });
+    assertStringIncludes(m.text, `${staging}/guide`, locale);
+    assertStringIncludes(m.html, `href="${staging}/guide"`, locale);
+    assert(!m.text.includes(APP), `${locale}: no hard-coded origin`);
+    // The guide sits after the sign-in step, before the "not expecting this?" line.
+    const lines = m.text.split('\n');
+    const at = lines.findIndex((l) => l.includes('/guide'));
+    const signIn = lines.findIndex((l) => /6-digit|6 dígitos/.test(l));
+    const ignore = lines.findIndex((l) => /^(Not expecting|¿No esperabas)/.test(l));
+    assert(signIn >= 0 && ignore >= 0 && signIn < at && at < ignore, `${locale}: ${m.text}`);
+  }
+});
+
+Deno.test('the guide line: warm in English, and plain in Spanish that the video is in English', () => {
+  const en = buildInviteEmail({ locale: 'en', fullName: 'Ana', email: 'a@example.com', appUrl: APP });
+  assertStringIncludes(
+    en.text,
+    `shows how the app works, in under three minutes. Watch the video: ${APP}/guide`,
+  );
+  assertStringIncludes(en.html, `<a href="${APP}/guide" style="color:${COLOURS.accent}">Watch the video</a>`);
+  const es = buildInviteEmail({ locale: 'es', fullName: 'Lucía', email: 'l@example.com', appUrl: APP });
+  assertStringIncludes(es.text, 'Está en inglés, con subtítulos en inglés.');
+  assertStringIncludes(es.text, `Ver el vídeo: ${APP}/guide`);
+  assertStringIncludes(es.html, '>Ver el vídeo</a>');
 });

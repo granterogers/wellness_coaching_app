@@ -131,6 +131,15 @@
     "title": "Esta página se ha perdido.",
     "home": "Volver a hoy"
   },
+  "appGuide": {
+    "title": "Cómo funciona la app",
+    "intro": "Un vídeo corto, de menos de tres minutos: cómo entrar, tus prácticas diarias y dónde está cada cosa.",
+    "inEnglish": "El vídeo está en inglés, con subtítulos en inglés.",
+    "voice": "La narración es una voz de IA.",
+    "failed": "El vídeo no se ha cargado. Revisa tu conexión e inténtalo de nuevo.",
+    "open": "Abrir la app",
+    "captions": "Inglés"
+  },
   "update": {
     "ready": "Hay una versión nueva",
     "reload": "Actualizar",
@@ -314,6 +323,8 @@
     "notSaved": "No se ha guardado. Revisa tu conexión e inténtalo de nuevo.",
     "privacy": "Privacidad",
     "privacyBody": "Lo que has aceptado y cuándo. Puedes cambiar de opinión cuando quieras.",
+    "help": "Ayuda",
+    "appGuide": "Ver cómo funciona la app",
     "consentNone": "Sin dar",
     "consentGiven": "Dado el {{date}}",
     "consentWithdrawn": "Retirado el {{date}}",

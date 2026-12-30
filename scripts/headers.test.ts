@@ -52,7 +52,15 @@ describe('the Pages headers', () => {
 
   it('writes a file Pages reads: the page headers on every path, caching per path', () => {
     const rules = parseHeadersFile(headersFile({ supabaseUrl: PROD }));
-    expect([...rules.keys()]).toEqual(['/*', '/assets/*', '/', '/join', '/sw.js', '/manifest.webmanifest']);
+    expect([...rules.keys()]).toEqual([
+      '/*',
+      '/assets/*',
+      '/',
+      '/join',
+      '/sw.js',
+      '/manifest.webmanifest',
+      '/films/*',
+    ]);
     const all = rules.get('/*');
     expect(all?.get('content-security-policy')).toBe(contentSecurityPolicy({ supabaseUrl: PROD }));
     expect(all?.get('permissions-policy')).toMatch(/^microphone=\(self\), camera=\(\)/);
@@ -64,6 +72,13 @@ describe('the Pages headers', () => {
     for (const path of ['/', '/join', '/sw.js', '/manifest.webmanifest']) {
       expect(rules.get(path)?.get('cache-control')).toBe('no-cache');
     }
+  });
+
+  it('caches the guide film for a day at most: it is replaced in place when re-rendered', () => {
+    const rules = parseHeadersFile(headersFile({ supabaseUrl: PROD }));
+    expect(rules.get('/films/*')?.get('cache-control')).toBe('public, max-age=86400');
+    // The page's own headers still reach the film's files (Pages joins every matching rule).
+    expect(contentSecurityPolicy({ supabaseUrl: PROD })).toMatch(/media-src 'self' /);
   });
 
   it("changes the shell's hash whenever the headers change", () => {

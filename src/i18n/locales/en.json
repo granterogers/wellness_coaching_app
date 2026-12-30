@@ -131,6 +131,15 @@
     "title": "This page has wandered off.",
     "home": "Back to today"
   },
+  "appGuide": {
+    "title": "How the app works",
+    "intro": "A short video, under three minutes: signing in, your daily practices, and where everything is.",
+    "inEnglish": "The video is in English, with English subtitles.",
+    "voice": "The narration is an AI voice.",
+    "failed": "The video didn’t load. Check your connection and try again.",
+    "open": "Open the app",
+    "captions": "English"
+  },
   "update": {
     "ready": "A fresh version is ready",
     "reload": "Refresh",
@@ -314,6 +323,8 @@
     "notSaved": "That didn’t save. Check your connection and try again.",
     "privacy": "Privacy",
     "privacyBody": "What you’ve agreed to, and when. You can change your mind at any time.",
+    "help": "Help",
+    "appGuide": "Watch how the app works",
     "consentNone": "Not given",
     "consentGiven": "Given on {{date}}",
     "consentWithdrawn": "Withdrawn on {{date}}",
