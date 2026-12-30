@@ -2522,9 +2522,101 @@
     align-items: center;
     gap: var(--space-3);
   }
-  .client-notes .btn {
+  .client-notes .btn,
+  .client-checkin .btn {
     font-size: var(--text-secondary);
     line-height: var(--leading-secondary);
+  }
+  /* Check-in questions (DECISIONS 2026-12-30): each question a row like a note, its answers under
+     it; a scale as a quiet line, short answers as a list. */
+  .checkin-list {
+    display: grid;
+    gap: var(--space-4);
+    margin-block: var(--space-2) var(--space-4);
+  }
+  .checkin-item {
+    display: grid;
+    gap: var(--space-2);
+    padding-block-start: var(--space-4);
+    border-block-start: var(--hairline) solid var(--color-rule);
+  }
+  .checkin-q {
+    flex: 1 1 14rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .checkin-kind {
+    font-weight: 400;
+  }
+  .checkin-actions {
+    display: flex;
+    gap: var(--space-1);
+  }
+  .checkin-trend {
+    display: grid;
+    gap: var(--space-2);
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+  }
+  /* The line and its first and last weeks beneath, as wide as the line. */
+  .checkin-chart {
+    display: grid;
+    gap: var(--space-1);
+    inline-size: var(--checkin-trend-w);
+    max-inline-size: 100%;
+  }
+  .checkin-chart > .mood-ticks {
+    grid-column: auto;
+  }
+  .checkin-svg {
+    display: block;
+    inline-size: 100%;
+    block-size: var(--checkin-trend-h);
+    overflow: visible;
+  }
+  .checkin-answers {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .checkin-form {
+    display: grid;
+    gap: var(--space-2);
+    max-inline-size: var(--measure);
+    margin-block-start: var(--space-2);
+  }
+  .checkin-form > h3 {
+    margin: 0;
+  }
+  /* The suggestions and a removal's confirmation: the words a full first line, the quiet buttons
+     beneath, reaching into the margin by their own padding so their words line up with the text
+     (as .join-actions). */
+  .checkin-suggest {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--space-1);
+  }
+  .checkin-suggest,
+  .checkin-confirm {
+    margin-inline-start: calc(-1 * var(--space-3));
+  }
+  .checkin-suggest > .client-sub,
+  .checkin-confirm-ask {
+    flex-basis: 100%;
+    margin: 0;
+    padding-inline-start: var(--space-3);
+  }
+  .checkin-ends-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    gap: var(--space-3);
+  }
+  .checkin-ends-fields > *,
+  .checkin-ends-fields .field-input {
+    min-inline-size: 0;
+  }
+  .checkin-ends-fields .field-input {
+    inline-size: 100%;
   }
   .client-health-answers {
     display: grid;
@@ -4198,10 +4290,93 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+  /* A check-in answer kept while the form isn't offered: its question, then the answer beneath. */
+  .week-kept-answer {
+    display: grid;
+    gap: var(--space-1);
+  }
   .week-reflection fieldset {
     border: 0;
     padding: 0;
     margin: 0;
+  }
+  /* The coach's check-in questions, under the reflection's words (DECISIONS 2026-12-30): each a
+     row of five like the week's feeling, its end words beneath, or a short answer. */
+  .checkin {
+    display: grid;
+    gap: var(--space-4);
+    padding-block-start: var(--space-3);
+    border-block-start: var(--hairline) solid var(--color-rule);
+  }
+  .checkin-title {
+    margin: 0;
+    color: var(--color-muted);
+  }
+  .checkin-question {
+    display: grid;
+    gap: var(--space-2);
+  }
+  /* A legend isn't a grid item: its space below is its own. */
+  .checkin-question > legend {
+    margin-block-end: var(--space-2);
+  }
+  .checkin-prompt {
+    padding: 0;
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  /* Numbers alone don't look tappable: each point keeps a control outline until chosen. Each is a
+     native radio's label (the radio over it, unseen, as a segment's). */
+  .checkin-point {
+    position: relative;
+    align-content: center;
+    cursor: pointer;
+    box-shadow: inset 0 0 0 var(--hairline) var(--color-rule-strong);
+  }
+  .checkin-point:has(> .segment-input:focus-visible) {
+    outline: var(--focus-ring) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+  /* The chosen point is filled, so it reads at a glance among five alike. */
+  .checkin-scale .checkin-point:has(> .segment-input:checked) {
+    background: var(--color-accent-fill);
+    color: var(--color-on-accent);
+  }
+  @media (forced-colors: active) {
+    .checkin-scale .checkin-point:has(> .segment-input:checked) {
+      outline: var(--focus-ring) solid Highlight;
+      outline-offset: calc(-1 * var(--focus-ring));
+    }
+  }
+  .checkin-num {
+    font-size: var(--text-secondary);
+    line-height: var(--leading-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+  /* The end words at either side, and between them the way to take the answer back: kept in its
+     place while hidden, so nothing moves when it shows; a full tap target over the caption line. */
+  .checkin-ends {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-3);
+    color: var(--color-muted);
+    font-size: var(--text-caption);
+    line-height: var(--leading-caption);
+  }
+  .checkin-ends span:last-child {
+    text-align: end;
+  }
+  .checkin-clear {
+    margin-block: calc((var(--leading-caption) - var(--tap-min)) / 2);
+    font-size: var(--text-caption);
+    line-height: var(--leading-caption);
+    font-weight: 400;
+  }
+  .checkin-clear[data-shown='false'] {
+    visibility: hidden;
   }
 
   /* Snackbar */
@@ -5121,6 +5296,11 @@
     .week-reflection .moods {
       gap: 0;
       margin-inline: calc(-1 * var(--space-3));
+    }
+    /* A check-in scale's numbers are short: its outlined points stay inside the card, apart. */
+    .week-reflection .moods.checkin-scale {
+      gap: var(--space-1);
+      margin-inline: 0;
     }
   }
   .skeleton {

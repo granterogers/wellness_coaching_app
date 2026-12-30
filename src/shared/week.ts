@@ -188,21 +188,29 @@ export interface Reflection {
   text: string | null;
 }
 
-/** This week's reflection: a waiting one on this device, else the server's. */
+/**
+ * This week's reflection: a waiting one on this device, else the server's. A waiting write of
+ * check-in answers only leaves the reflection as it is, but still counts as waiting.
+ */
 export function reflectionView(
   server: Reflection | null,
   queue: readonly QueuedWrite[],
   weekStart: LocalDate,
 ): Reflection & { saved: boolean; queued: boolean } {
-  let latest: Reflection | null = null;
+  // undefined: no waiting write changes the reflection; null: one removes it.
+  let latest: Reflection | null | undefined;
+  let queued = false;
   for (const w of queue)
-    if (w.kind === 'reflection' && w.day === weekStart) latest = { mood: w.mood, text: w.text };
-  const shown = latest ?? server;
+    if (w.kind === 'reflection' && w.day === weekStart) {
+      queued = true;
+      if (!w.answersOnly) latest = w.mood === null && w.text === null ? null : { mood: w.mood, text: w.text };
+    }
+  const shown = latest === undefined ? server : latest;
   return {
     mood: shown?.mood ?? null,
     text: shown?.text ?? null,
     saved: shown !== null,
-    queued: latest !== null,
+    queued,
   };
 }
 
@@ -217,8 +225,14 @@ export function applyWeekSent<
 >(data: T, write: QueuedWrite): T {
   switch (write.kind) {
     case 'reflection':
-      return write.day === data.weekStart
-        ? { ...data, reflection: { mood: write.mood, text: write.text } }
+      // Answers only (DECISIONS 2026-12-30) leave the reflection as it was; a mood and words both
+      // emptied leave none.
+      return write.day === data.weekStart && !write.answersOnly
+        ? {
+            ...data,
+            reflection:
+              write.mood === null && write.text === null ? null : { mood: write.mood, text: write.text },
+          }
         : data;
     case 'feedback':
       return data;

@@ -211,6 +211,24 @@ alert, and a summary its start back to the next summary, two dropped in a row st
 `supabase/functions/_shared/roster/` differ from `src/shared` (`pnpm exec tsx scripts/sync-function-copies.ts`
 writes them).
 
+Weekly check-in questions (DECISIONS 2026-12-30): the fuzz adds questions from each coach (an open
+link, a paused one, an ended one, a withdrawn invite, C2's time with Ana) and answers to them (one
+from the day before Nuno's coaching ended, one from C2's time with Ana); the oracle treats questions
+as the coach's own rows (read while they have the person, written while the link is open) that the
+client reads only while that coaching is open, and answers as health data the client writes with
+consent; forged inserts answer a crossed client's question and add a question in another client's
+or coach's name. `065_checkin_questions.sql` covers the rest: privileges (the service role only
+reads and deletes answers), the three-question cap (four in one statement too), words and shapes,
+AAL, every link state for both sides, the answer's copied words (a forged prompt or kind refused),
+the week rule (this week or last, on insert and on update: a four-week-old answer isn't changed), a
+question that isn't the client's, upsert, rewording and removal keeping history (the same answer
+sent again after a rewording, or after a scale became a short answer, keeps the words it answered;
+a new scale answer to a short-answer question refused), no answer moved between weeks or questions,
+the coach writing, changing or removing no answer, consent withdrawn and given again, an ended
+link's window, a client's new coach reading their earlier answers with the earlier coach's words,
+the pulse, export, the reflection reminder counting answers, and a deleted invite or account taking
+what it should.
+
 Supplements (DECISIONS 2026-12-23) are rows of the tables above, so the fuzz covers them as it
 does practices; its fixtures add a supplement in an ended link's programme with a tick, the read RPCs
 include `supplement_days` (nothing about a client to anyone not coaching them, and `taken` null when
@@ -364,6 +382,13 @@ Supabase whenever the functions below change (last run 2026-12-14, all as expect
   second waited about 2.3 s and then went in. The lock is one key for every video upload, so the
   check across every bucket (850 MiB) is serialised the same way, recordings included
   (`practice_audio_capped` takes the same key; same code path, not raced separately).
+- Two coach sessions adding a client's third check-in question at once (2026-12-30, rls-auditor):
+  the cap's trigger takes a transaction lock per coach and client, so the second waited about 2.0 s
+  for the first, then went in after the first rolled back. Re-run the same day with the open-link
+  lock added (the first holding its transaction 3 s): the second waited about 2.5 s, then was refused
+  as the fourth (23514) after a commit, or went in after a rollback.
+- A coach's check-in question write vs a change to the link (2026-12-30): the question's insert
+  share-locks the open link, so an update of the link (pausing it, here) waited about 2.5 s for it.
 - `invite_client` (resend) vs the client's first sign-in (2026-12-15): the sign-in waits for the
   resend, then activates; a resend after that returns `active`.
 
