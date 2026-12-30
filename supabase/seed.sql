@@ -263,6 +263,41 @@ from (values
 cross join lateral (select (now() at time zone pr.timezone)::date as day from public.profiles pr where pr.id = r.client::uuid) lt
 cross join lateral (select lt.day - (extract(isodow from lt.day)::int - 1) - 7 * r.w as monday) wk;
 
+-- Weekly check-in questions (DECISIONS 2026-12-30), in each client's language: Ana's in English,
+-- Lucía's in Spanish; and their answers over the last four weeks (the answer keeps the question's
+-- words, copied in by the database).
+insert into public.checkin_questions (coach_id, client_id, kind, prompt, low_label, high_label) values
+  ('11111111-1111-4111-8111-000000000001', '11111111-1111-4111-8111-000000000101', 'scale',
+   'How well did you sleep this week?', 'Poorly', 'Very well'),
+  ('11111111-1111-4111-8111-000000000001', '11111111-1111-4111-8111-000000000101', 'scale',
+   'How stressed did you feel?', 'Calm', 'Very stressed'),
+  ('11111111-1111-4111-8111-000000000001', '11111111-1111-4111-8111-000000000101', 'text',
+   'What got in the way of practising, if anything?', null, null),
+  ('11111111-1111-4111-8111-000000000001', '11111111-1111-4111-8111-000000000102', 'scale',
+   '¿Cómo has dormido esta semana?', 'Mal', 'Muy bien'),
+  ('11111111-1111-4111-8111-000000000001', '11111111-1111-4111-8111-000000000102', 'scale',
+   '¿Cuánta energía has tenido?', 'Muy poca', 'Mucha');
+insert into public.checkin_answers (client_id, week_start, question_id, scale, answer, created_at, updated_at)
+select q.client_id, wk.monday, q.id, a.scale, a.answer, (wk.monday + 6)::timestamptz, (wk.monday + 6)::timestamptz
+from (values
+  ('How well did you sleep this week?', 1, 4, null),
+  ('How well did you sleep this week?', 2, 2, null),
+  ('How well did you sleep this week?', 3, 3, null),
+  ('How well did you sleep this week?', 4, 3, null),
+  ('How stressed did you feel?', 1, 2, null),
+  ('How stressed did you feel?', 2, 4, null),
+  ('How stressed did you feel?', 3, 3, null),
+  ('What got in the way of practising, if anything?', 1, null, 'Nothing much, mornings worked.'),
+  ('What got in the way of practising, if anything?', 2, null, 'Late meetings three nights running.'),
+  ('¿Cómo has dormido esta semana?', 1, 5, null),
+  ('¿Cómo has dormido esta semana?', 2, 4, null),
+  ('¿Cuánta energía has tenido?', 1, 4, null),
+  ('¿Cuánta energía has tenido?', 2, 4, null)
+) as a(prompt, w, scale, answer)
+join public.checkin_questions q on q.prompt = a.prompt
+cross join lateral (select (now() at time zone pr.timezone)::date as day from public.profiles pr where pr.id = q.client_id) lt
+cross join lateral (select lt.day - (extract(isodow from lt.day)::int - 1) - 7 * a.w as monday) wk;
+
 -- The coach's private notes (never read by the client), written over the past fortnight (the stamp
 -- trigger would make them all now).
 alter table public.coach_notes disable trigger coach_notes_stamp;

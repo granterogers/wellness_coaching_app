@@ -185,6 +185,7 @@ export const REFUSED_COPY = {
   'rest-allowance': 'ui.refused.restAllowance',
   'logging-closed': 'ui.refused.loggingClosed',
   'programme-changed': 'ui.refused.programmeChanged',
+  'question-changed': 'ui.refused.questionChanged',
   other: 'ui.refused.other',
 } as const satisfies Record<Refusal, string>;
 

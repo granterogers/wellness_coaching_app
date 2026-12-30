@@ -195,6 +195,7 @@
       "restAllowance": "Ya usaste los días de descanso de esta semana. Este no se guardó.",
       "loggingClosed": "Ahora mismo no puedes anotar nada nuevo, así que esto no se guardó.",
       "programmeChanged": "Esta práctica ya no está en tu programa, así que no se guardó.",
+      "questionChanged": "Lo demás está guardado. Tu coach cambió una pregunta mientras tanto, así que esa respuesta no se guardó.",
       "other": "Algo cambió, así que esto no se guardó."
     }
   },
@@ -259,7 +260,17 @@
     "reflectLabel": "Tu reflexión",
     "reflectSave": "Guardar reflexión",
     "reflectUpdate": "Actualizar reflexión",
-    "reflectSaved": "Guardada"
+    "reflectSaved": "Guardada",
+    "checkin": {
+      "title": "Las preguntas de tu coach",
+      "point": "{{n}} de 5",
+      "pointEnd": "{{n}} de 5: {{word}}",
+      "low": "1\u00a0·\u00a0{{word}}",
+      "high": "5\u00a0·\u00a0{{word}}",
+      "clear": "Borrar",
+      "scaleAnswer": "{{n}} de 5",
+      "scaleAnswerWord": "{{n}} de 5 ({{word}})"
+    }
   },
   "sessions": {
     "title": "Sesiones",

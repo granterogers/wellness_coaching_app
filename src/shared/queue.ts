@@ -3,6 +3,7 @@
 // visible. This module is pure: what a new write does to the queue, what an answer from the server
 // means, and what the screen should show while writes are waiting. src/adapters/queue.ts stores
 // the queue and sends it.
+import type { AnswerWrite } from './checkin';
 import type { LocalDate } from './time';
 
 export type TickStatus = 'done' | 'partial';
@@ -53,8 +54,20 @@ export type QueuedWrite = Retry &
         /** A voice or video note was sent from the feeling's sheet (DECISIONS 2026-12-28). */
         spoken?: boolean;
       }
-    /** The weekly reflection; `day` is the Monday of the week it is about. */
-    | { kind: 'reflection'; id: string; day: LocalDate; mood: number | null; text: string | null }
+    /**
+     * The weekly reflection; `day` is the Monday of the week it is about. With the coach's check-in
+     * questions, the answers that changed too (DECISIONS 2026-12-30): a mood and words both emptied
+     * then remove the reflection, and `answersOnly` (only answers changed) leaves it as it is.
+     */
+    | {
+        kind: 'reflection';
+        id: string;
+        day: LocalDate;
+        mood: number | null;
+        text: string | null;
+        answers?: AnswerWrite[];
+        answersOnly?: true;
+      }
     /** A message to the client's coach (DECISIONS 2026-12-30): written once, sent in the order written. */
     | { kind: 'message'; id: string; coachId: string; body: string; sentAt: string }
   );
@@ -75,7 +88,8 @@ const sameTick = (a: QueuedWrite, itemId: string, day: LocalDate) =>
  *   that hasn't been sent removes it;
  * - feedback replaces earlier waiting feedback for the same tick, where it stands (keeping that a
  *   voice or video note went with it);
- * - a reflection replaces an earlier waiting one for the same week, where it stands;
+ * - a reflection replaces an earlier waiting one for the same week, where it stands (keeping the
+ *   earlier one's answers to check-in questions the new one doesn't name);
  * - a message is always added: each is its own, never folded into another.
  * `sending` is the write on its way to the server right now: it counts as sent, so nothing folds
  * into it or removes it. Writes are never reordered here; when sending, a write may only pass a
@@ -138,7 +152,17 @@ export function enqueue(
     }
     case 'reflection': {
       const at = latest((w) => w.kind === 'reflection' && w.day === write.day);
-      return at === -1 ? [...queue, write] : put(at, write);
+      const was = queue[at];
+      if (was?.kind !== 'reflection') return [...queue, write];
+      // Answers to questions the new one doesn't name are still to be sent, and so is a waiting
+      // mood or words when the new one changes only answers.
+      const kept = (was.answers ?? []).filter((a) => !write.answers?.some((b) => b.question === a.question));
+      let merged = write;
+      if (write.answersOnly && !was.answersOnly) {
+        merged = { ...write, mood: was.mood, text: was.text };
+        delete merged.answersOnly;
+      }
+      return put(at, kept.length ? { ...merged, answers: [...kept, ...(write.answers ?? [])] } : merged);
     }
     case 'message':
       // A message written twice (a retry of the same tap) is still one.
@@ -208,6 +232,11 @@ export interface Answer {
   code?: string | null;
   /** The server's error message, when there is one (only to tell refusals apart, never logged). */
   message?: string | null;
+  /**
+   * The write landed, but not all of it: a reflection whose check-in answer was refused because the
+   * coach removed or changed that question meanwhile.
+   */
+  partial?: boolean;
 }
 
 /** How long a write the server keeps failing on may hold up the queue before it is dropped. */
@@ -260,14 +289,18 @@ export function outcome(answer: Answer, retry: Retry = {}, now: Date = new Date(
  * - `programme-changed`: the practice isn't in the client's programme on that day any more (the
  *   programme ended, with coaching or replaced by another, or the practice was revised; the
  *   completion and feedback guards, 23514);
+ * - `question-changed`: a reflection landed, but an answer to a check-in question didn't (the
+ *   coach removed or changed the question meanwhile; an `Answer` that is `partial`);
  * - `other`: anything else (a day out of range, a server that kept failing for days, feedback
  *   whose tick never landed).
  * Guard errors share 23514, so they are told apart by the guards' messages (the migrations'
  * `raise exception` texts, pinned in the tests).
  */
-export type Refusal = 'rest-allowance' | 'logging-closed' | 'programme-changed' | 'other';
+export type Refusal =
+  'rest-allowance' | 'logging-closed' | 'programme-changed' | 'question-changed' | 'other';
 
-export function refusalOf(write: QueuedWrite, { code, message }: Answer): Refusal {
+export function refusalOf(write: QueuedWrite, { code, message, partial }: Answer): Refusal {
+  if (partial) return 'question-changed';
   if (code === '42501') return 'logging-closed';
   if (code !== '23514' || !message) return 'other';
   if (write.kind === 'rest' && message.includes('rest days for that week are used')) return 'rest-allowance';

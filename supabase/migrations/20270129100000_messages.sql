@@ -361,7 +361,8 @@ comment on function app.my_withdrawn_messages() is
 revoke all on function app.my_withdrawn_messages() from public, anon, service_role;
 grant execute on function app.my_withdrawn_messages() to authenticated;
 
--- As 20270103000000_sessions.sql, with `messages`: every message of the client's threads they may
+-- As 20270128300000_checkin_questions.sql (the check-in questions and answers included), with
+-- `messages`: every message of the client's threads they may
 -- read (both sides; not a withdrawn invite's), and their own in a withdrawn invite's thread, oldest
 -- first, without the write ids.
 create or replace function public.export_my_data() returns jsonb
@@ -391,6 +392,10 @@ as $$
     'feedback', (select coalesce(jsonb_agg(to_jsonb(f) order by f.id), '[]') from public.feedback f, me where f.client_id = me.id),
     'voice_notes', (select coalesce(jsonb_agg(to_jsonb(v) order by v.id), '[]') from public.voice_notes v, me where v.client_id = me.id),
     'reflections', (select coalesce(jsonb_agg(to_jsonb(r) order by r.week_start), '[]') from public.reflections r, me where r.client_id = me.id),
+    'checkin_questions', (select coalesce(jsonb_agg(to_jsonb(q) - 'coach_id' order by q.id), '[]')
+                            from public.checkin_questions q, me where q.client_id = me.id),
+    'checkin_answers', (select coalesce(jsonb_agg(to_jsonb(a) order by a.week_start, a.id), '[]')
+                          from public.checkin_answers a, me where a.client_id = me.id),
     'sessions', (select coalesce(jsonb_agg(to_jsonb(s) - 'client_generated_id' order by s.starts_at, s.id), '[]')
                    from public.sessions s, me where s.client_id = me.id),
     'messages', (select coalesce(jsonb_agg(x.v order by (x.v ->> 'created_at')::timestamptz, x.v ->> 'id'), '[]')

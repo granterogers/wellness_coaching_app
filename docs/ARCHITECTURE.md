@@ -171,6 +171,19 @@ src/
   first sign-in and finished setup, written by triggers, unique per link and kind, gone with the link) and
   `app.coach_outbox`. No API role reaches any of them (restrictive policies and no grants); the coach at AAL2 reads and
   changes their own settings through RPCs, never the code's hash.
+- Weekly check-in questions (DECISIONS 2026-12-30): `checkin_questions` (the coach's, up to three a
+  client, a 1–5 scale with two end words or a short answer) and `checkin_answers` (one per question
+  and week, health data as reflections are). The coach at AAL2 writes questions while the link is
+  open and reads them while they have the person; the client reads them only while that coaching is
+  open. Answers are written by the client while coaching is open and with consent (`app.i_can_log()`),
+  read by the coach with consent and inside an ended link's window; the database copies the
+  question's words into each answer (a guard trigger, the caller's own RLS deciding the question
+  is theirs; only when the answer is given or changed, and only this week's or last), so rewording
+  or removing a question (`question_id` set null) never rewrites one. As with reflections, a
+  client's new coach reads their earlier answers, with the earlier coach's question words. A coach's
+  question write share-locks the open link (`app.lock_open_link`). Server code only reads and
+  deletes answers. A deleted link takes that coach's questions; a change to an answer pulses the
+  roster.
 - Messages (DECISIONS 2026-12-30): `public.messages`, one thread per coaching link (coach, client),
   plain text of at most 2,000 characters, written by the client or by their coach at AAL2 while the
   link is open (a guard, running as the writer, share-locks the open link after the client's

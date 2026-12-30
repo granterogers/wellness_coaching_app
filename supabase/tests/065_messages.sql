@@ -1,4 +1,4 @@
--- Messages (20270128000000_messages.sql, DECISIONS 2026-12-30): one thread per coaching link; the
+-- Messages (20270129100000_messages.sql, DECISIONS 2026-12-30): one thread per coaching link; the
 -- client and their coach (AAL2) write while the link is open, as themselves, plain text up to 2,000
 -- characters, stamped now; nobody edits or deletes one; the ended link's thread is read-only (the
 -- client reads all of it, the coach what was written before the end); a withdrawn invite's is

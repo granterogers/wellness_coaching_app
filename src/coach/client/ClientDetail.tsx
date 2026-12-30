@@ -38,6 +38,7 @@ import { manageState } from './manage';
 import { MessagesSection } from './MessagesSection';
 import { startReply } from './messages';
 import { NotesSection } from './NotesSection';
+import { CheckinSection } from './CheckinSection';
 import { PointsSection } from './PointsSection';
 import { SessionsSection } from './SessionsSection';
 import { VideoPlayer } from './VideoPlayer';
@@ -58,6 +59,7 @@ export const CLIENT_PARTS = {
   sessions: '.client-sessions',
   messages: '.client-messages',
   notes: '.client-notes',
+  checkin: '.client-checkin',
   manage: '.client-manage',
 } as const;
 export type ClientPart = keyof typeof CLIENT_PARTS;
@@ -181,6 +183,17 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
       clientTimeZone={summary.timeZone}
     />
   );
+  // The coach's weekly check-in questions and the answers (DECISIONS 2026-12-30).
+  const checkin = (
+    <CheckinSection
+      key={`checkin-${clientId}`}
+      clientId={clientId}
+      status={status}
+      seesLogs={summary.seesLogs}
+      since={window.from}
+      today={window.to}
+    />
+  );
   // Under the points and streak: the client's rest days, while coaching is open.
   const rest = (
     <RestSection
@@ -248,6 +261,7 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
             <div className="client-side">
               {messages}
               {sessions}
+              {checkin}
               {notes}
               {manage}
             </div>
@@ -300,8 +314,8 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
               />
             </div>
             <div className="client-side">
-              {/* Their health answers first, then sessions and the coach's own notes; what they sent sits
-                  under their charts, so the two columns end near each other. */}
+              {/* Their health answers first, then sessions, check-in and the coach's own notes; what
+                  they sent sits under their charts, so the two columns end near each other. */}
               <HealthSection
                 key={clientId}
                 clientId={clientId}
@@ -311,6 +325,7 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
               />
               {messages}
               {sessions}
+              {checkin}
               {notes}
               {manage}
             </div>

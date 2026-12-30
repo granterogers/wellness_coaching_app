@@ -195,6 +195,7 @@
       "restAllowance": "You’ve used this week’s rest days. This one wasn’t saved.",
       "loggingClosed": "You can’t add anything new right now, so this wasn’t saved.",
       "programmeChanged": "This practice isn’t in your programme any more, so it wasn’t saved.",
+      "questionChanged": "The rest is saved. Your coach changed a question meanwhile, so that answer wasn’t kept.",
       "other": "Something changed, so this wasn’t saved."
     }
   },
@@ -259,7 +260,17 @@
     "reflectLabel": "Your reflection",
     "reflectSave": "Save reflection",
     "reflectUpdate": "Update reflection",
-    "reflectSaved": "Saved"
+    "reflectSaved": "Saved",
+    "checkin": {
+      "title": "Your coach’s questions",
+      "point": "{{n}} of 5",
+      "pointEnd": "{{n}} of 5: {{word}}",
+      "low": "1\u00a0·\u00a0{{word}}",
+      "high": "5\u00a0·\u00a0{{word}}",
+      "clear": "Clear",
+      "scaleAnswer": "{{n}} of 5",
+      "scaleAnswerWord": "{{n}} of 5 ({{word}})"
+    }
   },
   "sessions": {
     "title": "Sessions",

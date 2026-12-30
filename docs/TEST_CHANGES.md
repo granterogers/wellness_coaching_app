@@ -805,6 +805,34 @@ A practice can carry a demo video (`practices.video_path`, the private `practice
   same parts": the plain-text email has 14 lines, not 12, as it gains the guide line and a blank
   line before it, in both languages. Same assertion; new tests check the guide link and its copy.
 
+### 2026-12-30 · Weekly check-in questions (PR claude/checkin-questions)
+
+- `supabase/tests/020_today.sql`: the pinned list of the export's sections gains `checkin_answers`
+  and `checkin_questions` (1 line changed).
+- `supabase/tests/030_rls_fuzz.sql`: the oracle learns the two new tables. 11 existing lines change
+  (each replaced, nothing removed from what they check):
+  - the header comment's line listing the relations ("…and people's profile photos. What may be
+    seen…"), now naming the check-in questions and answers (1 line);
+  - the comment on `pg_temp.recorded` ("reflections can be edited later"), now naming check-in
+    answers (1 line);
+  - the two-line comment on the coach's own rows ("Private notes and sessions: …" / "Sessions are
+    the coach's diary…"), rewrapped to name check-in questions (2 lines);
+  - that rule's `if f.rel in ('public.coach_notes', 'public.sessions', 'public.session_notes')`, now
+    naming `checkin_questions` too (1 line);
+  - the comment `return true; -- feedback, reflections, rest days, screenings`, now naming check-in
+    answers (1 line);
+  - the two-line comment on `pg_temp.may_write` ("writes only their own practices, and programmes,
+    items, notes and sessions…" / "clients still coached. Everything"), now naming check-in
+    questions (2 lines);
+  - the client's health-data write list's last line (`'public.screenings') then …`), now naming
+    `checkin_answers` (1 line);
+  - the coach's open-link write list's last line (`'public.session_notes')`), now naming
+    `checkin_questions` (1 line);
+  - the forged-insert fixture's closing line of its `free_day` subquery (ending `as free_day)`),
+    which moves as it gains a sibling column, `question` (1 line).
+
+  Nothing an existing rule allowed or refused changes.
+
 ### 2026-12-30 · Level, points and streak move from Me to Progress (DECISIONS 2026-12-30, Progress)
 
 - `e2e/points.spec.ts`: the three tests that read the facts on Me now read them on Progress, where

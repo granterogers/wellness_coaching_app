@@ -2965,6 +2965,61 @@ The pull-request Chromium job (@core on two projects) took 13-14 of its 15 minut
 and one run was cut off. It now runs in two halves, as releases already run in thirds. The time limit
 is unchanged. Free: public repositories' Actions minutes cost nothing.
 
+## 2026-12-30: Weekly check-in questions
+
+The coach asked to choose, per client, a few questions asked every week (sleep, stress, energy, or
+anything), answered in the weekly reflection, so they have better information before sessions.
+
+- **Up to three a client, each a 1–5 scale or a short answer.** A scale has a word for each end
+  (at most 30 characters each, "Poorly" / "Very well"); a short answer at most 500 characters; a
+  question at most 140. Three keeps the reflection short enough to stay a habit (the reflection's
+  own words and feeling come first, the questions under them), and two kinds cover what the coach
+  listed: a number to follow over weeks, or a few words. The database holds the limit (a trigger,
+  under a lock per coach and client, so two saves at once can't make four). A coach's write to a
+  question share-locks the open link (`app.lock_open_link`, as sessions and notes do), so it can't
+  race the link ending.
+- **Written in the client's language.** The coach writes each question as the client will read
+  it; the editor says which language the client uses the app in (their profile's `locale`) and its
+  five suggestions (sleep, stress, energy, a win, what got in the way) fill in, in that language.
+  Nothing is translated: a question has one wording.
+- **Questions are the coach's, answers are health data.** `checkin_questions` (coach, client, kind,
+  words) is like `coach_notes`: the coach at AAL2 writes them while coaching is open (invited,
+  active or paused) and reads them while they have the person, an ended link's read-only; they go
+  with the link when an invite is deleted (`app.checkin_questions_follow_link`) and with the client's
+  account. The client reads their questions only while that coaching is open. `checkin_answers`
+  is a reflection's: one per question and week (a Monday, this week or last), written by the client
+  only while coaching is open and with health-data consent (`app.i_can_log()`), read by the coach
+  as reflections are (consent, an ended link's window by `updated_at`), in export and deletion, and
+  gone with the account and retention. A change pulses the coach's roster channel. As with
+  reflections, a client's new coach reads their earlier answers too, the earlier coach's question
+  words included (never that coach's questions themselves). Server code only reads and deletes
+  answers (the guard reads a question through the caller's RLS).
+- **An answer keeps the words it answered.** The database copies the question's kind and words
+  into the answer when it is given or changed (the client can't send their own); the same answer
+  sent again keeps its words and time, and an answer from before last week isn't changed. Rewording
+  a question later, or removing it, never changes an answer already given; the client's form shows a
+  stored answer only while its question still reads as it did, so a save never sends it back. A removed question's answers stay with the
+  client (`question_id` set null by the foreign key, which only the key's own action may do) and
+  show on the coach's page under the words they answered, "no longer asked".
+- **On the client's side, the reflection is as it was without questions.** With questions, they sit
+  under the reflection's words as rows of five like the week's feeling (end words beneath) or a text
+  box (one choice of five: native radios, a separate Clear), and one Save keeps it all: the queued
+  reflection write carries the answers that changed (`answers`), the same write queued offline and
+  replayed. With only answers changed it says so (`answersOnly`) and leaves the reflection alone, a
+  reflection written on another device included; it removes the reflection only when the client
+  emptied the feeling and words they had. Each answer is sent on its own: one refused because the
+  coach removed or changed its question meanwhile is skipped, the rest land, and Week says so
+  calmly. Answers alone can be saved, and cleared. The Sunday reflection reminder counts the week
+  done when it has answers.
+- **On the coach's side:** a "Weekly questions" part on the client's page
+  (`/coach/clients/<id>/checkin`), under Sessions: the questions with Change and Remove, Add (up to
+  three), and each question's answers over the page's twelve weeks, a scale as a quiet line with each
+  answer at its week (a week not answered is a gap) and the latest and the average in words, short
+  answers as a list, latest first; without health-data consent, a line saying answers show once it is
+  given. The pre-session brief (and its print) carries the latest week answered in the last four,
+  right after the fortnight, one line an answer, each scale beside the week before's.
+- No new service, no cost.
+
 ## 2026-12-30 · Why points.spec's "leaving Today" failed on CI WebKit, and the other WebKit flakes
 
 `e2e/points.spec.ts` "leaving Today before a card shows keeps it for next time" failed on CI's WebKit
@@ -3125,7 +3180,7 @@ The coach approved a Progress tab and a monthly summary for clients.
 The coach agreed to written messages, so the loop closes in the app: a reply to a voice note or a
 reflection, a word of encouragement, a question back.
 
-- **One thread per coaching link,** `public.messages` (`supabase/migrations/20270128000000_messages.sql`).
+- **One thread per coaching link,** `public.messages` (`supabase/migrations/20270129100000_messages.sql`).
   The client and their coach (AAL2) write while the link is open (invited, active or paused); once it
   ends the thread is read-only, the client reading all of it, the coach what was written before it
   ended. A withdrawn invite's thread is nobody's to read, but the client's own messages in it are in

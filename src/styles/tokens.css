@@ -166,6 +166,8 @@
   --heat-key-inset-most: 2px;
   --mood-chart-h: 96px;
   --mood-point: 5px; /* the client detail feeling line */
+  --checkin-trend-w: 220px; /* a check-in scale's quiet line on the client page */
+  --checkin-trend-h: 44px;
   --practice-min: 80px;
   --point: 14px;
   /* The practice card's tick (DECISIONS 2026-12-26): a round target, checked when done. */
