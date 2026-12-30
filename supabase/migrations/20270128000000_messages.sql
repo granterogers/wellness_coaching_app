@@ -136,11 +136,13 @@ begin
   if current_user not in ('authenticated', 'service_role') then
     return new;
   end if;
-  new.created_at := now();
   new.read_at := null;
   if not app.lock_thread(new.coach_id, new.client_id, new.sender) then
     raise exception 'this conversation isn''t open' using errcode = '42501';
   end if;
+  -- Stamped once the open link is held (the clock, not the transaction's start), so it is earlier
+  -- than any end that waits for this message (with app.coach_clients_ended_messages below).
+  new.created_at := clock_timestamp();
   if new.reply_to_voice_note is not null and not exists (
        select 1 from public.voice_notes v where v.id = new.reply_to_voice_note and v.client_id = new.client_id) then
     raise exception 'that note isn''t one you can answer here' using errcode = '23514';
@@ -156,13 +158,37 @@ comment on function app.messages_guard() is 'Trigger: a message is stamped, its 
 create trigger messages_guard before insert on public.messages
   for each row execute function app.messages_guard();
 
+-- An ending stamps `ended_at` with its transaction's start, which can be earlier than a message that
+-- held the open link while the ending waited for it. So the end moves to just after the thread's
+-- latest message (a microsecond: no visible change), and the coach still reads every message written
+-- while coaching was open. Fires after app.coach_clients_ended_at (triggers run in name order).
+create function app.coach_clients_ended_messages() returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  if new.status = 'ended' and old.status <> 'ended' then
+    new.ended_at := greatest(new.ended_at,
+                             (select max(m.created_at) + interval '1 microsecond' from public.messages m
+                               where m.coach_id = new.coach_id and m.client_id = new.client_id));
+  end if;
+  return new;
+end
+$$;
+comment on function app.coach_clients_ended_messages() is
+  'Trigger: an ending comes after every message written while the link was open.';
+revoke all on function app.coach_clients_ended_messages() from public, anon, authenticated, service_role;
+create trigger coach_clients_ended_messages before update of status on public.coach_clients
+  for each row execute function app.coach_clients_ended_messages();
+
 -- ---------------------------------------------------------------------------------------------
 -- Read: the other side's messages, up to a moment
 -- ---------------------------------------------------------------------------------------------
 -- The calling coach (AAL2) marks their client's messages read, or the calling client their coach's,
--- in an open thread, written up to `up_to` (default now: what the screen showed). Returns how many.
+-- in an open thread, written up to `up_to` (what the screen showed; by default, now on the clock, as
+-- messages are stamped). Read now on the clock, so never before a message was written. Returns how many.
 -- Refused (42501) without an open thread with `other`.
-create function public.mark_messages_read(other uuid, up_to timestamptz default now()) returns integer
+create function public.mark_messages_read(other uuid, up_to timestamptz default null) returns integer
 language plpgsql volatile security definer
 set search_path = ''
 as $$
@@ -176,16 +202,16 @@ begin
   if app.is_coach() and exists (select 1 from public.coach_clients cc
                                  where cc.coach_id = me and cc.client_id = mark_messages_read.other
                                    and cc.status in ('invited', 'active', 'paused')) then
-    update public.messages m set read_at = now()
+    update public.messages m set read_at = clock_timestamp()
      where m.coach_id = me and m.client_id = mark_messages_read.other and m.sender = 'client'
-       and m.read_at is null and m.created_at <= coalesce(mark_messages_read.up_to, now());
+       and m.read_at is null and m.created_at <= coalesce(mark_messages_read.up_to, clock_timestamp());
   elsif exists (select 1 from public.profiles p where p.id = me and p.role = 'client')
         and exists (select 1 from public.coach_clients cc
                      where cc.coach_id = mark_messages_read.other and cc.client_id = me
                        and cc.status in ('invited', 'active', 'paused')) then
-    update public.messages m set read_at = now()
+    update public.messages m set read_at = clock_timestamp()
      where m.coach_id = mark_messages_read.other and m.client_id = me and m.sender = 'coach'
-       and m.read_at is null and m.created_at <= coalesce(mark_messages_read.up_to, now());
+       and m.read_at is null and m.created_at <= coalesce(mark_messages_read.up_to, clock_timestamp());
   else
     raise exception 'no open conversation with them' using errcode = '42501';
   end if;
@@ -234,7 +260,8 @@ create trigger messages_roster_pulse_update after update on public.messages
 -- The roster: unread messages from the client
 -- ---------------------------------------------------------------------------------------------
 -- As 20270126000000_profile_photos.sql, with `unread_messages` at the end: the client's messages in
--- this link not yet read, as the reader's own RLS lets them see (a withdrawn invite's: none).
+-- this link not yet read, as the reader's own RLS lets them see, while coaching is open (an ended
+-- thread is read-only, so its unread messages could never be read; a withdrawn invite's: none).
 create or replace view public.coach_client_summary with (security_invoker = true) as
 select cc.coach_id,
        cc.client_id,
@@ -262,7 +289,8 @@ select cc.coach_id,
        cc.member_since,
        case when cc.status in ('active', 'paused', 'ended') then p.avatar_path end as avatar_path,
        coalesce((select count(*)::int from public.messages m
-                  where m.coach_id = cc.coach_id and m.client_id = cc.client_id and m.sender = 'client'
+                  where cc.status in ('invited', 'active', 'paused')
+                    and m.coach_id = cc.coach_id and m.client_id = cc.client_id and m.sender = 'client'
                     and m.read_at is null), 0) as unread_messages
   from public.coach_clients cc
   join public.profiles p on p.id = cc.client_id
@@ -317,8 +345,25 @@ select cc.coach_id,
 -- ---------------------------------------------------------------------------------------------
 -- Download my data: the client's threads
 -- ---------------------------------------------------------------------------------------------
+-- The calling client's own messages in a withdrawn invite's thread, which RLS lets nobody read, for
+-- their export (the right of access: they wrote them). Without the write ids.
+create function app.my_withdrawn_messages() returns jsonb
+language sql stable security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(to_jsonb(m) - 'client_generated_id' order by m.created_at, m.id), '[]')
+    from public.messages m
+    join public.coach_clients cc on cc.coach_id = m.coach_id and cc.client_id = m.client_id
+   where m.client_id = (select auth.uid()) and m.sender = 'client' and cc.status = 'withdrawn'
+$$;
+comment on function app.my_withdrawn_messages() is
+  'rpc: export helper (the caller''s own messages in a withdrawn invite''s thread)';
+revoke all on function app.my_withdrawn_messages() from public, anon, service_role;
+grant execute on function app.my_withdrawn_messages() to authenticated;
+
 -- As 20270103000000_sessions.sql, with `messages`: every message of the client's threads they may
--- read (both sides; not a withdrawn invite's), without the write ids.
+-- read (both sides; not a withdrawn invite's), and their own in a withdrawn invite's thread, oldest
+-- first, without the write ids.
 create or replace function public.export_my_data() returns jsonb
 language sql stable
 set search_path = ''
@@ -348,8 +393,11 @@ as $$
     'reflections', (select coalesce(jsonb_agg(to_jsonb(r) order by r.week_start), '[]') from public.reflections r, me where r.client_id = me.id),
     'sessions', (select coalesce(jsonb_agg(to_jsonb(s) - 'client_generated_id' order by s.starts_at, s.id), '[]')
                    from public.sessions s, me where s.client_id = me.id),
-    'messages', (select coalesce(jsonb_agg(to_jsonb(m) - 'client_generated_id' order by m.created_at, m.id), '[]')
-                   from public.messages m, me where m.client_id = me.id))
+    'messages', (select coalesce(jsonb_agg(x.v order by (x.v ->> 'created_at')::timestamptz, x.v ->> 'id'), '[]')
+                   from (select to_jsonb(m) - 'client_generated_id' as v from public.messages m, me
+                          where m.client_id = me.id
+                         union all
+                         select w.v from jsonb_array_elements(app.my_withdrawn_messages()) w(v)) x))
 $$;
 
 -- ---------------------------------------------------------------------------------------------

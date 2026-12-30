@@ -812,8 +812,10 @@ create function pg_temp.rpc_may(a fuzz_actor, aal text, what text, other uuid) r
     when 'games' then a.kind = 'coach' and aal = 'aal2' and pg_temp.link(a.id, other) in ('active', 'paused')
     when 'member' then a.kind = 'coach' and aal = 'aal2' and pg_temp.link(a.id, other) in ('active', 'paused')
     when 'unmember' then a.kind = 'coach' and aal = 'aal2' and pg_temp.link(a.id, other) in ('active', 'paused')
-    -- Marking messages read: the coach (AAL2) in an open thread (a client names their coach, not a client).
-    when 'read' then a.kind = 'coach' and aal = 'aal2' and pg_temp.link(a.id, other) in ('invited', 'active', 'paused')
+    -- Marking messages read: the coach (AAL2) naming a client, or a client naming their coach, in an
+    -- open thread.
+    when 'read' then (a.kind = 'coach' and aal = 'aal2' and pg_temp.link(a.id, other) in ('invited', 'active', 'paused'))
+      or (a.kind = 'client' and pg_temp.link(other, a.id) in ('invited', 'active', 'paused'))
     when 'seen' then a.kind = 'coach' and coalesce(pg_temp.may_see(row(a.id, a.role, a.kind, aal)::fuzz_actor,
                                                                    pg_temp.latest('public.screenings', other)), false)
     when 'heard' then a.kind = 'coach' and coalesce(pg_temp.may_see(row(a.id, a.role, a.kind, aal)::fuzz_actor,
@@ -1135,6 +1137,12 @@ insert into fuzz_rpc
                        ('revise'), ('end item'), ('start'), ('member'), ('unmember'),
                        ('read')) w(what)
     join public.profiles p on p.role = 'client';
+-- Marking messages read names the other side: every actor against every coach too.
+insert into fuzz_rpc
+  select 'write read', a.kind, a.id, l.aal, p.id, pg_temp.rpc_write(a, l.aal, 'read', p.id),
+         pg_temp.rpc_may(a, l.aal, 'read', p.id)
+    from fuzz_actor a cross join lateral (select coalesce(a.aal, 'aal2') as aal) l(aal)
+    join public.profiles p on p.role = 'coach';
 
 -- 5. The roster's figures, as each actor reads them, against the rows the oracle lets that actor
 -- see: unheard voice notes, last activity (the last 28 days) and feelings in the days. A view

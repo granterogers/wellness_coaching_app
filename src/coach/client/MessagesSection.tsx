@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { formatLocale } from '@/i18n';
 import type { LinkStatus } from '@/shared/flags';
 import {
@@ -9,6 +10,7 @@ import {
   messageBody,
   messageLength,
   type Message,
+  type ReplyTarget,
 } from '@/shared/messages';
 import { Button } from '@/ui/Button';
 import { Skeleton } from '@/ui/States';
@@ -24,12 +26,16 @@ export function MessagesSection({
   clientId,
   status,
   name,
+  timeZone,
 }: {
   clientId: string;
   status: LinkStatus;
   name: string;
+  /** The client's own zone: times are shown in it, as in What they shared. */
+  timeZone: string;
 }) {
   const { t, i18n } = useTranslation();
+  const first = name.split(/\s+/)[0] || name;
   const titleId = useId();
   const open = status === 'invited' || status === 'active' || status === 'paused';
   const thread = useCoachThread(clientId);
@@ -75,8 +81,7 @@ export function MessagesSection({
     if (el) el.scrollTop = el.scrollHeight;
   }, [count]);
 
-  const lastMine = messages.findLast((m) => m.sender === 'coach');
-  const seenId = lastMine?.readAt ? lastMine.id : null;
+  // Whether the client has read the coach's messages isn't shown: no pressure on the client.
 
   return (
     <section className="client-section client-messages" aria-labelledby={titleId}>
@@ -84,8 +89,9 @@ export function MessagesSection({
         {t('coach.messages.title')}
       </h2>
       <p className="client-sub">
-        {open ? t('coach.messages.sub', { name }) : t('coach.messages.readOnly', { name })}
+        {open ? t('coach.messages.sub', { name: first }) : t('coach.messages.readOnly', { name: first })}
       </p>
+      <p className="client-sub">{t('coach.client.feedZone', { zone: timeZone })}</p>
       {thread.isPending ? (
         <Skeleton lines={2} label={t('coach.messages.loading')} />
       ) : thread.isError ? (
@@ -102,46 +108,75 @@ export function MessagesSection({
             {t('coach.retry')}
           </Button>
         </div>
-      ) : messages.length === 0 ? (
-        <p className="client-sub">{t('coach.messages.empty')}</p>
       ) : (
-        <ol
-          ref={list}
-          className="client-messages-list"
-          // Scrolls on its own: focusable so a keyboard can scroll it too.
-          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrolling region needs to take focus
-          tabIndex={0}
-          aria-label={t('coach.messages.listLabel', { name })}
-        >
-          {messages.map((m) => (
-            <CoachBubble key={m.id} message={m} name={name} locale={locale} seen={m.id === seenId} />
-          ))}
-        </ol>
+        // A log: a screen reader reads out each new message as it arrives (keys stay put).
+        <div role="log" aria-labelledby={titleId}>
+          {messages.length === 0 ? (
+            <p className="client-sub">{t('coach.messages.empty')}</p>
+          ) : (
+            <ol
+              ref={list}
+              className="client-messages-list"
+              // Scrolls on its own: focusable so a keyboard can scroll it too.
+              // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrolling region needs to take focus
+              tabIndex={0}
+              aria-label={t('coach.messages.listLabel', { name })}
+            >
+              {messages.map((m) => (
+                <CoachBubble key={m.id} message={m} name={name} locale={locale} timeZone={timeZone} />
+              ))}
+            </ol>
+          )}
+        </div>
       )}
-      {open && <Reply clientId={clientId} name={name} />}
+      {open && <Reply clientId={clientId} name={name} locale={locale} timeZone={timeZone} />}
     </section>
   );
+}
+
+/** When a note was recorded, in the client's zone: "Tue 15 Dec 20:10". */
+export function noteWhen(at: string, locale: string, timeZone: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone,
+  }).format(new Date(at));
+}
+
+/** What a coach's message answers, named: the kind of note and when, where the coach can see it. */
+function aboutLabel(t: TFunction, target: ReplyTarget, locale: string, timeZone: string): string {
+  if (target.kind === 'reflection') return t('coach.messages.aboutReflection');
+  if (target.at === undefined) return t('coach.messages.aboutNote');
+  const when = noteWhen(target.at, locale, timeZone);
+  return target.video
+    ? t('coach.messages.aboutVideoAt', { when })
+    : t('coach.messages.aboutVoiceAt', { when });
 }
 
 function CoachBubble({
   message: m,
   name,
   locale,
-  seen,
+  timeZone,
 }: {
   message: Message;
   name: string;
   locale: string;
-  seen: boolean;
+  timeZone: string;
 }) {
   const { t } = useTranslation();
   const at = new Date(m.createdAt);
+  const year = (d: Date) => new Intl.DateTimeFormat('en', { year: 'numeric', timeZone }).format(d);
   const day = new Intl.DateTimeFormat(locale, {
     day: 'numeric',
     month: 'short',
-    year: at.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+    year: year(at) === year(new Date()) ? undefined : 'numeric',
+    timeZone,
   }).format(at);
-  const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(at);
+  const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', timeZone }).format(at);
   return (
     <li className="client-message" data-from={m.sender}>
       <p className="client-message-head">
@@ -152,19 +187,24 @@ function CoachBubble({
         {m.sender === 'client' && m.readAt === null && (
           <span className="client-message-new"> · {t('coach.messages.new')}</span>
         )}
-        {seen && <span className="client-message-time"> · {t('coach.messages.seen')}</span>}
       </p>
-      {m.replyTo && (
-        <p className="client-message-about">
-          {m.replyTo.kind === 'voice' ? t('coach.messages.aboutNote') : t('coach.messages.aboutReflection')}
-        </p>
-      )}
+      {m.replyTo && <p className="client-message-about">{aboutLabel(t, m.replyTo, locale, timeZone)}</p>}
       <p className="client-message-body">{m.body}</p>
     </li>
   );
 }
 
-function Reply({ clientId, name }: { clientId: string; name: string }) {
+function Reply({
+  clientId,
+  name,
+  locale,
+  timeZone,
+}: {
+  clientId: string;
+  name: string;
+  locale: string;
+  timeZone: string;
+}) {
   const { t } = useTranslation();
   const textId = useId();
   const countId = useId();
@@ -172,6 +212,8 @@ function Reply({ clientId, name }: { clientId: string; name: string }) {
   const send = useSendMessage(clientId);
   const replying = useReplying(clientId);
   const [text, setText] = useState('');
+  // The last message sent, said politely once it has gone.
+  const [sent, setSent] = useState(false);
   // One write id per draft: kept while the coach retries the same text, new once it changes.
   const [writeId, setWriteId] = useState(() => crypto.randomUUID());
   const input = useRef<HTMLTextAreaElement>(null);
@@ -205,6 +247,7 @@ function Reply({ clientId, name }: { clientId: string; name: string }) {
           {
             onSuccess: () => {
               setText('');
+              setSent(true);
               setWriteId(crypto.randomUUID());
               clearReply();
             },
@@ -215,16 +258,9 @@ function Reply({ clientId, name }: { clientId: string; name: string }) {
         );
       }}
     >
-      <label htmlFor={textId} className="field-label client-notes-label">
-        {t('coach.messages.newLabel', { name })}
-      </label>
       {replying && (
         <div className="client-messages-replying">
-          <span id={aboutId}>
-            {replying.target.kind === 'voice'
-              ? t('coach.messages.replyingNote')
-              : t('coach.messages.replyingReflection')}
-          </span>
+          <span id={aboutId}>{replyingLabel(t, replying.target, locale, timeZone)}</span>
           <Button
             variant="quiet"
             onClick={() => {
@@ -236,6 +272,10 @@ function Reply({ clientId, name }: { clientId: string; name: string }) {
           </Button>
         </div>
       )}
+      {/* The label right over the box. */}
+      <label htmlFor={textId} className="field-label client-notes-label">
+        {t('coach.messages.newLabel', { name })}
+      </label>
       <textarea
         id={textId}
         ref={input}
@@ -247,6 +287,7 @@ function Reply({ clientId, name }: { clientId: string; name: string }) {
         readOnly={send.isPending}
         onChange={(e) => {
           setText(e.target.value);
+          setSent(false);
           setWriteId(crypto.randomUUID());
           send.reset();
         }}
@@ -266,6 +307,9 @@ function Reply({ clientId, name }: { clientId: string; name: string }) {
             {t('coach.messages.left', { count: MESSAGE_MAX - length })}
           </p>
         ))}
+      <p className="sr-only" role="status">
+        {sent ? t('coach.messages.sent') : ''}
+      </p>
       <div className="client-notes-actions">
         <Button type="submit" variant="secondary" loading={send.isPending} disabled={!body}>
           {t('coach.messages.send')}
@@ -278,4 +322,14 @@ function Reply({ clientId, name }: { clientId: string; name: string }) {
       </div>
     </form>
   );
+}
+
+/** What the reply being written answers, named: the kind of note and when. */
+function replyingLabel(t: TFunction, target: ReplyTarget, locale: string, timeZone: string): string {
+  if (target.kind === 'reflection') return t('coach.messages.replyingReflection');
+  if (target.at === undefined) return t('coach.messages.replyingNote');
+  const when = noteWhen(target.at, locale, timeZone);
+  return target.video
+    ? t('coach.messages.replyingVideo', { when })
+    : t('coach.messages.replyingVoice', { when });
 }

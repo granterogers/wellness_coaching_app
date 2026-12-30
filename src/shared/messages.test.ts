@@ -3,11 +3,13 @@ import fc from 'fast-check';
 import {
   MESSAGE_MAX,
   byDay,
+  entryKey,
   latestUnread,
   markedRead,
   messageBody,
   messageFromRow,
   messageLength,
+  openUnread,
   threadView,
   unreadFrom,
   type Message,
@@ -219,5 +221,109 @@ describe('rows', () => {
         read_at: null,
       }),
     ).toBeNull();
+  });
+});
+
+describe('openUnread: the Sessions tab’s dot', () => {
+  const row = (status: string, count: unknown) => ({ status, unread: [{ count }] });
+
+  it('adds the coach’s unread messages of open coaching', () => {
+    expect(openUnread([row('active', 2)])).toBe(2);
+    expect(openUnread([row('paused', 1), row('invited', 3)])).toBe(4);
+  });
+
+  it('leaves out an ended thread (read-only: its messages could never be read) and a withdrawn invite', () => {
+    expect(openUnread([row('ended', 4)])).toBe(0);
+    expect(openUnread([row('active', 1), row('ended', 4), row('withdrawn', 2)])).toBe(1);
+  });
+
+  it('counts anything malformed as none', () => {
+    expect(openUnread([])).toBe(0);
+    expect(openUnread([{ status: 'active' }])).toBe(0);
+    expect(openUnread([{ status: 'active', unread: [] }])).toBe(0);
+    expect(openUnread([row('active', -1), row('active', 1.5), row('active', '2'), row('active', null)])).toBe(
+      0,
+    );
+    expect(openUnread([{ status: 7, unread: [{ count: 2 }] }, { unread: [{ count: 2 }] }])).toBe(0);
+  });
+
+  it('is never more than the open rows’ counts (property)', () => {
+    const status = fc.constantFrom('invited', 'active', 'paused', 'ended', 'withdrawn');
+    fc.assert(
+      fc.property(fc.array(fc.record({ status, n: fc.nat({ max: 50 }) })), (rows) => {
+        const want = rows
+          .filter((r) => ['invited', 'active', 'paused'].includes(r.status))
+          .reduce((sum, r) => sum + r.n, 0);
+        expect(openUnread(rows.map((r) => row(r.status, r.n)))).toBe(want);
+      }),
+    );
+  });
+});
+
+describe('entryKey: a message keeps its place on screen', () => {
+  it('is the write id once the server has a message still shown as waiting', () => {
+    const waiting = threadView([], [{ id: 'w1', body: 'Hi', sentAt: '2026-12-30T10:00:00Z' }], 'client');
+    const landed = threadView(
+      [
+        {
+          id: 'server-1',
+          sender: 'client',
+          body: 'Hi',
+          createdAt: '2026-12-30T10:00:01Z',
+          readAt: null,
+          writeId: 'w1',
+          replyTo: null,
+        },
+      ],
+      [{ id: 'w1', body: 'Hi', sentAt: '2026-12-30T10:00:00Z' }],
+      'client',
+    );
+    expect(waiting.map(entryKey)).toEqual(['w1']);
+    expect(landed.map(entryKey)).toEqual(['w1']);
+  });
+
+  it('is the id of a message with no write id', () => {
+    const [m] = threadView(
+      [
+        {
+          id: 's',
+          sender: 'coach',
+          body: 'x',
+          createdAt: '2026-12-30T10:00:00Z',
+          readAt: null,
+          writeId: null,
+          replyTo: null,
+        },
+      ],
+      [],
+      'client',
+    );
+    expect(entryKey(m as Message)).toBe('s');
+  });
+});
+
+describe('the note a reply names (embedded with the row)', () => {
+  const base = {
+    id: 'n1',
+    sender: 'coach' as const,
+    body: 'Lovely',
+    created_at: '2026-12-15T21:00:00Z',
+    read_at: null,
+    reply_to_voice_note: 7,
+  };
+  it('carries its kind and when, where the reader sees the note', () => {
+    expect(
+      messageFromRow({ ...base, note: { mime_type: 'video/mp4', created_at: '2026-12-15T20:10:00Z' } })
+        ?.replyTo,
+    ).toEqual({ kind: 'voice', id: 7, video: true, at: '2026-12-15T20:10:00Z' });
+    expect(
+      messageFromRow({ ...base, note: { mime_type: 'audio/webm', created_at: '2026-12-15T20:10:00Z' } })
+        ?.replyTo,
+    ).toEqual({ kind: 'voice', id: 7, video: false, at: '2026-12-15T20:10:00Z' });
+  });
+  it('names only the note, unnamed, when the reader can’t see it or it isn’t well formed', () => {
+    for (const note of [null, {}, { mime_type: 3, created_at: 'x' }, { mime_type: 'audio/mp4' }]) {
+      expect(messageFromRow({ ...base, note })?.replyTo).toEqual({ kind: 'voice', id: 7 });
+    }
   });
 });

@@ -489,6 +489,12 @@ describe('messages waiting (DECISIONS 2026-12-30)', () => {
     expect(flags({ status: 'invited', unreadMessages: 1 })).toContain('message');
   });
 
+  it('never on an ended link: its thread is read-only, so the message can no longer be read', () => {
+    expect(flags({ status: 'ended', unreadMessages: 2 })).not.toContain('message');
+    expect(flags({ status: 'ended', member: true, unreadMessages: 1 })).not.toContain('message');
+    expect(flags({ status: 'withdrawn', unreadMessages: 1 })).not.toContain('message');
+  });
+
   it('asks for an app member too, with a voice note or alone', () => {
     expect(flags({ member: true, unreadMessages: 1 })).toEqual(['message']);
     expect(flags({ member: true, unreadMessages: 1, unheardVoiceNotes: 1 })).toEqual(['voice', 'message']);
@@ -533,7 +539,7 @@ describe('messages waiting (DECISIONS 2026-12-30)', () => {
             ),
           );
         }
-        expect(got.includes('message')).toBe(unread > 0);
+        expect(got.includes('message')).toBe(unread > 0 && (open || s.status === 'invited'));
       }),
     );
   });

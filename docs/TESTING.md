@@ -218,19 +218,25 @@ coaching ended; C2 and Ana in 2025, one after that link ended; C2 and their own 
 C0 to W0 before withdrawing). The oracle lets the client read their threads but a withdrawn invite's,
 the coach theirs at AAL2 while the link is open and an ended link's written before it ended, whatever
 the consent; nobody updates or deletes one (pinned as RPC-only). `mark_messages_read` is a write RPC
-tried by every actor on every client; forged messages (to a client's coach in their name, from that
+tried by every actor on every client and on every coach (a client marks their coach's words read); forged messages (to a client's coach in their name, from that
 coach, in the actor's own name, replying to their own client's voice note or another client's) land
 only where the oracle allows; and the roster's figures add the unread count, with a control that it
 was compared where there are some.
 `065_messages.sql` covers their own rules: privileges, the shapes (empty, too long, a client's reply,
-two targets), the guard's stamping, each reader by link state and AAL, the read RPC for each
-side, the pulse, the export, cascades, the roster's count and flag, `claim_message_pushes` (service
-role only, once, the client's Gentle reminders, devices, a day at most) and the coach's alerts (the
+two targets, a reply to a note consent hides, a video note past its 30 days), the guard (not security
+definer; stamped with the clock after the link's lock; nothing written on a link that ended, which
+never reopens), the ending trigger (a message written just before the end stays inside the coach's
+window), each reader by link state and AAL, the read RPC for each side, the pulse, the export (a
+withdrawn invite's thread: the client's own words, no write ids), cascades, the roster's count and flag
+(unread only while the link is open: an ended thread's unread count is 0), `claim_message_pushes`
+(service role only, once, the client's Gentle reminders, devices, a day at most, never for an ended or
+withdrawn thread) and the coach's alerts (the
 switch, one waiting event per thread, the hourly and daily caps, news given back, the summary's count
 capped at what is still unread). `supabase/functions/_shared/message_pushes_test.ts` checks the pushes
 (no words, the address each opens, the time to live) and `coach_notify_test.ts` the alert's copy;
-`e2e/messages.spec.ts` the client's screen (the dot, read on sight, sent once, offline replay, a refusal
-given back) and `e2e/client-detail.spec.ts` the coach's section (read on screen, a lost answer sent
+`e2e/messages.spec.ts` the client's screen (the dot, read on sight, sent once, offline replay, "Sending…"
+only while online, refusals given back after what is being written, an ended thread's unread never a dot,
+the box and Send above the tab bar at 390×844 and 320×568) and `e2e/client-detail.spec.ts` the coach's section (read on screen, a lost answer sent
 once, Reply from a voice note and a reflection, an ended link read-only).
 
 Supplements (DECISIONS 2026-12-23) are rows of the tables above, so the fuzz covers them as it

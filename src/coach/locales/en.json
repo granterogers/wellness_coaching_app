@@ -47,7 +47,7 @@
     "colNext": "Next session",
     "nextFailed": "Couldn’t load",
     "nextUnderWay": "(under way)",
-    "colVoice": "Waiting",
+    "colVoice": "Notes waiting",
     "unnamed": "No name yet",
     "status": {
       "invited": "Invited",
@@ -72,7 +72,8 @@
       "week": "Low week",
       "health": "Health info updated",
       "invite": "Invite not accepted",
-      "message": "Message waiting"
+      "message_one": "Message waiting",
+      "message_other": "{{count}} messages waiting"
     },
     "sparkNothingDue": "Nothing due in the last {{days}} days",
     "sparkMood": "Average feeling {{mood}} out of 5 in the last {{days}} days",
@@ -867,7 +868,7 @@
   },
   "messages": {
     "title": "Messages",
-    "sub": "Only you and {{name}} read these. They aren’t health data, so they show even when {{name}} doesn’t share their logs.",
+    "sub": "Only you and {{name}} read these. They aren’t health data, so they show even when health data isn’t shared.",
     "readOnly": "Coaching with {{name}} has ended, so these are read-only.",
     "loading": "Loading messages",
     "loadFailed": "The messages didn’t load.",
@@ -875,11 +876,13 @@
     "listLabel": "Messages with {{name}}",
     "you": "You",
     "new": "New",
-    "seen": "Seen",
     "aboutNote": "About their recorded note",
+    "aboutVoiceAt": "About their voice note, {{when}}",
+    "aboutVideoAt": "About their video note, {{when}}",
     "aboutReflection": "About their weekly reflection",
     "newLabel": "Message to {{name}}",
     "send": "Send",
+    "sent": "Sent",
     "sendFailed": "That didn’t send. Check your connection and try again.",
     "left_one": "{{count}} character left",
     "left_other": "{{count}} characters left",
@@ -891,6 +894,8 @@
     "replyVideo": "Reply to this video note",
     "replyReflection": "Reply to this reflection",
     "replyingNote": "Replying to their recorded note",
+    "replyingVoice": "Replying to their voice note, {{when}}",
+    "replyingVideo": "Replying to their video note, {{when}}",
     "replyingReflection": "Replying to their weekly reflection",
     "cancelReply": "Not a reply"
   }

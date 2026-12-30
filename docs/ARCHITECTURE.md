@@ -132,8 +132,8 @@ src/
 - Clients: full access to their own rows except coach-only tables. Programmes, their items and
   practices are the coach's: a client reads their published ones only from a coach they have or had
   (invited, active, paused or ended; not a withdrawn invite's, nor a deleted link's).
-- Coach: linked clients by status — invited or withdrawn (profile + status only; withdrawn only
-  while no other coach has the person), active, paused, ended (read-only until retention, and no health data recorded after the link ended (`ended_at`, fixed when it ends); of the client's consents and settings, only the health-data, voice-note and video-note consents (whenever made) and the game settings kept on the link as it ended; a client who deletes their account takes it all with them). Writes programmes, items, practices, sessions and private notes (`coach_notes`: read only by the coach who wrote them, written while the link is open).
+- Coach: linked clients by status — invited or withdrawn (profile + status only, and an invite's
+  message thread; withdrawn only while no other coach has the person), active, paused, ended (read-only until retention, and no health data recorded after the link ended (`ended_at`, fixed when it ends); of the client's consents and settings, only the health-data, voice-note and video-note consents (whenever made) and the game settings kept on the link as it ended; a client who deletes their account takes it all with them). Writes programmes, items, practices, sessions and private notes (`coach_notes`: read only by the coach who wrote them, written while the link is open).
 - Sessions (`sessions`): the coach's diary, not health data (consent doesn't hide them). The client
   reads their own; the coach reads theirs while they have the person (not a withdrawn invite), adds
   and changes manual ones while the link is open, and marks a Calendly booking completed (anything
@@ -168,18 +168,27 @@ src/
   changes their own settings through RPCs, never the code's hash.
 - Messages (DECISIONS 2026-12-30): `public.messages`, one thread per coaching link (coach, client),
   plain text of at most 2,000 characters, written by the client or by their coach at AAL2 while the
-  link is open (a guard stamps the time, share-locks the open link after the client's profile, as
-  `lock_open_link` does, and checks that what a coach's message answers, a voice note or a
-  reflection, is the client's and readable by that coach through RLS). Never updated or deleted by
-  the API roles (only `read_at`, through `mark_messages_read`, by the reader: a client on the coach's,
-  a coach at AAL2 on the client's, while the link is open); gone with the link or the account. The
-  client reads their threads with any coach but a withdrawn invite's; the coach reads theirs while
-  the link is invited, active or paused, and an ended link's written before it ended. Correspondence,
-  not health data: consent doesn't hide it. Inserts and reads pulse the roster; the roster and the
-  coach's summary count the client's unread (`unread_messages`, the "Message waiting" flag); the
-  client's links read counts the coach's unread in the same request (an embedded count), for the
-  Sessions tab's dot. In the export; the client's unsent messages wait in the offline queue (kind
-  `message`).
+  link is open (a guard, running as the writer, share-locks the open link after the client's
+  profile, as `lock_open_link` does, then stamps the time on the clock, and checks that what a coach's
+  message answers, a voice note or a reflection, is the client's and readable by that coach through
+  their own RLS; an ending moves `ended_at` just past the thread's latest message,
+  `coach_clients_ended_messages`, so a message that held the link while the ending waited is still
+  before it). Never updated or deleted by the API roles (only `read_at`, through
+  `mark_messages_read`, by the reader: a client on the coach's, a coach at AAL2 on the client's,
+  while the link is open); gone with the link or the account. The client reads their threads with
+  any coach but a withdrawn invite's; the coach reads theirs while the link is invited, active or
+  paused, and an ended link's written before it ended. A withdrawn invite sent again
+  (`invite_client`) is the same link, so its thread opens again for both. Correspondence, not health
+  data: consent doesn't hide it. Inserts and reads pulse the roster; the roster and the coach's
+  summary count the client's unread while coaching is open (`unread_messages`, the "Message waiting"
+  flag; an ended thread is read-only, so it counts none); the client's links read counts the coach's
+  unread in the same request (an embedded count), for the Sessions tab's dot, open coaching only. In
+  the app the client reads only the open coaching's thread: once coaching has ended the farewell
+  takes the tabs' place, and an ended thread is read in Download my data. The export has every thread
+  the client may read, and their own messages in a withdrawn invite's thread
+  (`app.my_withdrawn_messages`, the right of access). The client's unsent messages wait in the
+  offline queue (kind `message`); one the server refuses waits, for that page load, until the
+  Messages screen puts its words back in the box.
 - Column-level writes (e.g. voice note heard, a message read) go through RPCs.
 - Programme edits that take more than one row go through RPCs that run as the coach (policies and
   guards decide): `revise_programme_item` (in place until it starts, then a new version from the

@@ -15,11 +15,16 @@
   "left_other": "Quedan {{count}} caracteres",
   "over_one": "{{count}} carácter de más",
   "over_other": "{{count}} caracteres de más",
-  "tooLong": "Es un poco largo para enviarlo. Prueba a dividirlo en dos.",
+  "tooLong": "Es un poco largo para enviarlo. Intenta dividirlo en dos.",
   "waiting": "Guardado en este dispositivo. Se enviará cuando tengas conexión.",
+  "sending": "Enviando…",
+  "sent": "Enviado",
+  "savedHere": "Guardado en este dispositivo",
   "seen": "Visto",
-  "refused": "Ese mensaje no se pudo enviar, así que ha vuelto al cuadro.",
+  "refused_one": "La sesión de coaching no está abierta, así que no se ha enviado. Ha vuelto al cuadro de texto.",
+  "refused_other": "La sesión de coaching no está abierta, así que {{count}} mensajes no se han enviado. Han vuelto al cuadro de texto.",
   "replyNote": "Sobre tu nota grabada",
-  "replyReflection": "Sobre tu reflexión semanal",
-  "closed": "Ahora mismo el coaching no está abierto, así que no se pueden enviar mensajes nuevos."
+  "replyVoiceFrom": "Sobre tu nota de voz del {{day}}",
+  "replyVideoFrom": "Sobre tu nota de vídeo del {{day}}",
+  "replyReflection": "Sobre tu reflexión semanal"
 }

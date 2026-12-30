@@ -8,21 +8,21 @@
 -- alert, its switch, caps and folding. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(113);
+select plan(127);
 
 -- Coach Cora: Ana (active, consent, a voice note and a reflection), Pip (paused), Ivo (invited), Eli
 -- (ended ten days ago), Wes (withdrawn invite), Hal (active, health-data consent withdrawn). Coach Dan:
--- Xan (active, a voice note) and a link with Ana that ended 400 days ago.
+-- Xan (active, a voice note), a link with Ana that ended 400 days ago, and Wil (withdrawn invite).
 insert into auth.users (id, email)
 select ('00000000-0000-4000-8000-0000000065' || x)::uuid, x || '@messages.example.test'
-  from unnest(array['c0', 'd0', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7']) x;
+  from unnest(array['c0', 'd0', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8']) x;
 insert into public.profiles (id, role, full_name, timezone, locale)
 select ('00000000-0000-4000-8000-0000000065' || x)::uuid, r, n, 'Europe/London', loc
   from (values ('c0', 'coach', 'Cora Coach', 'en'), ('d0', 'coach', 'Dan Coach', 'es'),
                ('a1', 'client', 'Ana Mesa', 'en'), ('a2', 'client', 'Pip Paused', 'en'),
                ('a3', 'client', 'Ivo Invited', 'es'), ('a4', 'client', 'Eli Ended', 'en'),
                ('a5', 'client', 'Wes Withdrawn', 'en'), ('a6', 'client', 'Xan Other', 'en'),
-               ('a7', 'client', 'Hal Withdrew', 'en')) v(x, r, n, loc);
+               ('a7', 'client', 'Hal Withdrew', 'en'), ('a8', 'client', 'Wil Withdrawn', 'en')) v(x, r, n, loc);
 -- Ids by first name, from a table every role may read (a coach can't read a stranger's profile).
 create temp table ids on commit drop as
   select split_part(full_name, ' ', 1) as name, id from public.profiles where id::text like '00000000-0000-4000-8000-0000000065%';
@@ -61,32 +61,39 @@ select pg_temp.id(c), pg_temp.id(n), s, now() - interval '600 days',
        case when s = 'ended' and n = 'Ana' then now() - interval '400 days' when s = 'ended' then now() - interval '10 days' end
   from (values ('Cora', 'Ana', 'active'), ('Cora', 'Pip', 'paused'), ('Cora', 'Ivo', 'invited'),
                ('Cora', 'Eli', 'ended'), ('Cora', 'Wes', 'withdrawn'), ('Cora', 'Hal', 'active'),
-               ('Dan', 'Xan', 'active'), ('Dan', 'Ana', 'ended')) v(c, n, s);
+               ('Dan', 'Xan', 'active'), ('Dan', 'Ana', 'ended'), ('Dan', 'Wil', 'withdrawn')) v(c, n, s);
 insert into public.client_settings (client_id)
-select pg_temp.id(n) from unnest(array['Ana', 'Pip', 'Ivo', 'Eli', 'Wes', 'Xan', 'Hal']) n;
+select pg_temp.id(n) from unnest(array['Ana', 'Pip', 'Ivo', 'Eli', 'Wes', 'Xan', 'Hal', 'Wil']) n;
 insert into public.consents (user_id, kind, granted, policy_version)
 select pg_temp.id(n), 'health_data', g, '2026-12'
   from (values ('Ana', true), ('Xan', true), ('Hal', true), ('Hal', false)) v(n, g);
 insert into public.consents (user_id, kind, granted, policy_version)
 select pg_temp.id(n), 'voice_notes', true, '2026-12' from unnest(array['Ana', 'Xan']) n;
+insert into public.consents (user_id, kind, granted, policy_version) values (pg_temp.id('Ana'), 'video_notes', true, '2026-12');
 insert into public.voice_notes (id, client_id, storage_path, duration_sec, mime_type, client_generated_id, created_at)
 overriding system value values
   (6501, pg_temp.id('Ana'), pg_temp.id('Ana') || '/' || gen_random_uuid() || '.m4a', 8, 'audio/mp4', gen_random_uuid(), now() - interval '1 day'),
   (6502, pg_temp.id('Xan'), pg_temp.id('Xan') || '/' || gen_random_uuid() || '.m4a', 8, 'audio/mp4', gen_random_uuid(), now() - interval '1 day'),
-  (6503, pg_temp.id('Pip'), pg_temp.id('Pip') || '/' || gen_random_uuid() || '.m4a', 8, 'audio/mp4', gen_random_uuid(), now() - interval '1 day');
+  (6503, pg_temp.id('Pip'), pg_temp.id('Pip') || '/' || gen_random_uuid() || '.m4a', 8, 'audio/mp4', gen_random_uuid(), now() - interval '1 day'),
+  -- A video note of Ana's from 31 days ago: past its 30 days, the coach no longer sees it.
+  (6505, pg_temp.id('Ana'), pg_temp.id('Ana') || '/' || gen_random_uuid() || '.mp4', 8, 'video/mp4', gen_random_uuid(), now() - interval '31 days');
 insert into public.reflections (id, client_id, week_start, mood, text) overriding system value values
   (6511, pg_temp.id('Ana'), date_trunc('week', current_date - 7)::date, 4, 'A calmer week.');
 
 -- Earlier threads, kept as written (the owner sets any state the constraints allow): Eli's from before
 -- the end and one dated after it (none could be written then; a coach still never reads one), Wes's
--- from before the withdrawal, Dan and Ana's from their time.
+-- from before the withdrawal (his own too), Dan and Ana's from their time. All read but one of Eli's,
+-- left unread when coaching ended.
 insert into public.messages (coach_id, client_id, sender, client_generated_id, body, created_at, read_at)
 select pg_temp.id(c), pg_temp.id(n), s, gen_random_uuid(), b, now() - w::interval, now() - w::interval
   from (values ('Cora', 'Eli', 'client', 'Thank you for everything.', '20 days'),
                ('Cora', 'Eli', 'coach', 'Keep going gently.', '19 days'),
                ('Cora', 'Eli', 'coach', 'Dated after the end.', '5 days'),
                ('Cora', 'Wes', 'coach', 'Before you withdrew.', '6 days'),
+               ('Cora', 'Wes', 'client', 'Mine, before I withdrew.', '7 days'),
                ('Dan', 'Ana', 'coach', 'From our time.', '450 days')) v(c, n, s, b, w);
+insert into public.messages (coach_id, client_id, sender, client_generated_id, body, created_at)
+values (pg_temp.id('Cora'), pg_temp.id('Eli'), 'client', gen_random_uuid(), 'Unread at the end.', now() - interval '12 days');
 
 -- ---------------------------------------------------------------------------------------------
 -- Privileges
@@ -118,6 +125,11 @@ select ok(not exists (select 1 from unnest(array['app.messages_pulse()', 'app.co
                                     unnest(array['anon', 'authenticated', 'service_role']) r
                        where has_function_privilege(r, f, 'execute')),
   'the triggers and the unread count are nobody''s to call');
+select is((select prosecdef from pg_proc where oid = 'app.messages_guard'::regproc), false,
+  'the guard runs as the writer (not SECURITY DEFINER), so what a reply names is read through their own RLS');
+select ok(not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r
+                       where has_function_privilege(r, 'app.coach_clients_ended_messages()', 'execute')),
+  'the ending''s trigger is nobody''s to call');
 
 -- ---------------------------------------------------------------------------------------------
 -- The coach writes
@@ -159,12 +171,20 @@ select throws_ok(pg_temp.say('Cora', 'Ana', 'coach', 'Pip''s.', 'reply_to_voice_
   '23514', null, 'nor another of their own clients'' (a reply stays in its thread)');
 select throws_ok(pg_temp.say('Cora', 'Ana', 'coach', 'Missing.', 'reply_to_voice_note=6599'),
   '23514', null, 'nor one that doesn''t exist');
+select throws_ok(pg_temp.say('Cora', 'Pip', 'coach', 'About your note.', 'reply_to_voice_note=6503'),
+  '23514', null, 'nor a note consent hides from the coach (Pip agreed to neither health data nor voice notes)');
+select throws_ok(pg_temp.say('Cora', 'Ana', 'coach', 'About your video.', 'reply_to_voice_note=6505'),
+  '23514', null, 'nor a video note past its 30 days');
+select pg_temp.as_('Dan', 'aal2');
+select throws_ok(pg_temp.say('Dan', 'Ana', 'coach', 'About your note.', 'reply_to_voice_note=6501'),
+  '42501', null, 'a note dated after the coach''s link ended: refused, the thread being read-only (an ended link never reopens)');
+select pg_temp.as_('Cora', 'aal2');
 select throws_ok(format('insert into public.messages (coach_id, client_id, sender, client_generated_id, body, reply_to_voice_note, reply_to_reflection) values (%L, %L, ''coach'', %L, ''Both'', 6501, 6511)',
                         pg_temp.id('Cora'), pg_temp.id('Ana'), gen_random_uuid()),
   '23514', null, 'nor two things at once');
-select ok((select bool_and(created_at = now() and read_at is null) from public.messages
+select ok((select bool_and(created_at > now() and created_at <= clock_timestamp() and read_at is null) from public.messages
             where coach_id = pg_temp.id('Cora') and client_id = pg_temp.id('Ana')),
-  'each is stamped now and unread');
+  'each is stamped as it lands (the clock, once the link is held) and unread');
 select throws_ok($$ update public.messages set body = 'Edited' $$, '42501', null, 'the coach can''t edit a message');
 select throws_ok($$ delete from public.messages $$, '42501', null, 'nor delete one');
 
@@ -172,7 +192,7 @@ select throws_ok($$ delete from public.messages $$, '42501', null, 'nor delete o
 select is((select count(*)::int from public.messages where client_id = pg_temp.id('Ana')), 5,
   'Ana''s thread: what the coach wrote (not Dan''s from before)');
 select is((select array_agg(body order by created_at) from public.messages where client_id = pg_temp.id('Eli')),
-  array['Thank you for everything.', 'Keep going gently.'], 'an ended thread: only what was written before the end');
+  array['Thank you for everything.', 'Keep going gently.', 'Unread at the end.'], 'an ended thread: only what was written before the end');
 select is((select count(*)::int from public.messages where client_id = pg_temp.id('Wes')), 0, 'a withdrawn invite''s: nothing');
 select is((select count(*)::int from public.messages where client_id = pg_temp.id('Xan')), 0, 'another coach''s client''s: nothing');
 select is((select count(*)::int from public.messages where client_id = pg_temp.id('Hal')), 1,
@@ -206,7 +226,7 @@ select lives_ok(pg_temp.say('Cora', 'Ivo', 'client', 'Hello!'), 'someone invited
 select pg_temp.as_('Pip');
 select lives_ok(pg_temp.say('Cora', 'Pip', 'client', 'Back soon.'), 'and a paused client');
 select pg_temp.as_('Eli');
-select is((select count(*)::int from public.messages), 3, 'an ended client reads all of their thread');
+select is((select count(*)::int from public.messages), 4, 'an ended client reads all of their thread');
 select throws_ok(pg_temp.say('Cora', 'Eli', 'client', 'One more.'), '42501', null, 'but writes nothing');
 select pg_temp.as_('Wes');
 select is((select count(*)::int from public.messages), 0, 'a withdrawn invite reads nothing');
@@ -226,7 +246,11 @@ select pg_temp.as_('Cora', 'aal2');
 select is((select unread_messages from public.coach_client_summary where client_id = pg_temp.id('Ana')), 2,
   'the roster counts the client''s unread messages');
 select is((select array_agg(unread_messages order by full_name) from public.coach_client_summary where coach_id = pg_temp.id('Cora')),
-  array[2, 0, 0, 1, 1, 0], 'one figure per client, Ivo''s and Pip''s included (Eli''s read, Wes''s none)');
+  array[2, 0, 0, 1, 1, 0], 'one figure per client, Ivo''s and Pip''s included (Wes''s none)');
+select is((select unread_messages from public.coach_client_summary where client_id = pg_temp.id('Eli')), 0,
+  'an ended thread counts none: read-only, its unread message could never be read');
+select is((select count(*)::int from public.messages where client_id = pg_temp.id('Eli') and read_at is null), 1,
+  'though it is still unread');
 
 -- ---------------------------------------------------------------------------------------------
 -- Read
@@ -242,8 +266,9 @@ select throws_ok(format('select public.mark_messages_read(%L)', pg_temp.id('Eli'
 select throws_ok(format('select public.mark_messages_read(%L)', pg_temp.id('Wes')), '42501', null, 'nor a withdrawn invite''s');
 select pg_temp.as_('Ana');
 select is(public.mark_messages_read(pg_temp.id('Cora')), 5, 'the client marks their coach''s five read');
-select ok((select bool_and(read_at = now()) from public.messages where coach_id = pg_temp.id('Cora') and client_id = pg_temp.id('Ana')),
-  'every message in the thread is read now');
+select ok((select bool_and(read_at >= created_at and read_at <= clock_timestamp()) from public.messages
+            where coach_id = pg_temp.id('Cora') and client_id = pg_temp.id('Ana')),
+  'every message in the thread is read now, never before it was written');
 select throws_ok(format('select public.mark_messages_read(%L)', pg_temp.id('Dan')), '42501', null, 'not in an ended thread');
 select throws_ok(format('select public.mark_messages_read(%L)', pg_temp.id('Xan')), '42501', null, 'nor naming a client');
 select pg_temp.as_('Xan');
@@ -278,6 +303,16 @@ select pg_temp.as_('Ana');
 select is((select jsonb_array_length(public.export_my_data() -> 'messages')), 8, 'the export has both of the client''s threads');
 select is((select count(*)::int from jsonb_array_elements(public.export_my_data() -> 'messages') m where m ? 'client_generated_id'), 0,
   'without the write ids');
+select pg_temp.as_('Wes');
+select is((select array_agg(m ->> 'body') from jsonb_array_elements(public.export_my_data() -> 'messages') m),
+  array['Mine, before I withdrew.'],
+  'a withdrawn invite''s thread: the client''s own messages are in their export (right of access), not the coach''s');
+select is((select count(*)::int from jsonb_array_elements(public.export_my_data() -> 'messages') m where m ? 'client_generated_id'), 0,
+  'those without the write ids too');
+select is((select count(*)::int from public.messages), 0, 'though the thread itself stays unread to them');
+select pg_temp.as_('Eli');
+select is((select count(*)::int from jsonb_array_elements(public.export_my_data() -> 'messages')), 4,
+  'an ended client''s export has all of their thread');
 reset role;
 
 -- ---------------------------------------------------------------------------------------------
@@ -297,17 +332,19 @@ select is((select count(*)::int from public.messages where body like 'Thank you 
 -- ---------------------------------------------------------------------------------------------
 insert into public.push_subscriptions (user_id, endpoint, p256dh, auth)
 select pg_temp.id(n), 'https://fcm.googleapis.com/fcm/send/message-' || n, 'B' || repeat('A', 86), repeat('A', 22)
-  from unnest(array['Cora', 'Ana', 'Pip', 'Ivo', 'Dan']) n;
+  from unnest(array['Cora', 'Ana', 'Pip', 'Ivo', 'Dan', 'Wil']) n;
 update public.client_settings set reminders_enabled = false where client_id = pg_temp.id('Pip');
 -- Fresh unread messages: Cora to Ana (two), Cora to Pip, Ivo to Cora, Xan to Dan (no device for Xan
--- matters not: Dan has one), one of Ana's from two days ago.
+-- matters not: Dan has one), one of Ana's from two days ago; and, never pushed, Dan to Ana (their
+-- link ended) and Dan and Wil both ways (a withdrawn invite).
 insert into public.messages (coach_id, client_id, sender, client_generated_id, body, created_at)
 select pg_temp.id(c), pg_temp.id(n), s, gen_random_uuid(), 'New', now() - w::interval
   from (values ('Cora', 'Ana', 'coach', '1 minute'), ('Cora', 'Ana', 'coach', '2 minutes'), ('Cora', 'Pip', 'coach', '1 minute'),
                ('Cora', 'Ivo', 'client', '1 minute'), ('Dan', 'Xan', 'client', '1 minute'),
-               ('Cora', 'Ana', 'client', '2 days')) v(c, n, s, w);
+               ('Cora', 'Ana', 'client', '2 days'), ('Dan', 'Ana', 'coach', '1 minute'),
+               ('Dan', 'Wil', 'coach', '1 minute'), ('Dan', 'Wil', 'client', '1 minute')) v(c, n, s, w);
 -- Ivo's own earlier message, and the ones above already read, stay out: only these are unread.
-update public.messages set read_at = now() where body <> 'New';
+update public.messages set read_at = clock_timestamp() where body <> 'New';
 set local role service_role;
 create temp table pushes on commit drop as select * from public.claim_message_pushes();
 reset role;
@@ -317,16 +354,31 @@ select is((select array_agg(format('%s:%s:%s:%s', role, (select full_name from p
   'one push per person and thread: the client hears of the coach''s, the coach of the client''s');
 select is((select jsonb_array_length(devices) from pushes where role = 'client'), 1, 'with their devices');
 select is((select count(*)::int from public.notification_log where kind = 'message'), 4, 'each message logged once, before sending');
+select is((select count(*)::int from public.notification_log l join public.messages m on m.id = l.ref_id
+            where l.kind = 'message' and m.coach_id = pg_temp.id('Dan') and m.client_id in (pg_temp.id('Ana'), pg_temp.id('Wil'))), 0,
+  'a fresh unread message in an ended thread, or in a withdrawn invite''s, is never pushed');
 set local role service_role;
 create temp table pushes_again on commit drop as select * from public.claim_message_pushes();
 reset role;
 select is((select count(*)::int from pushes_again), 0, 'claimed again: nothing (never twice)');
 update public.client_settings set reminders_enabled = true where client_id = pg_temp.id('Pip');
+-- A message stamped after the ending's transaction began (it held the open link while the ending
+-- waited for it): the end moves past it, so the coach still reads it.
+insert into public.messages (coach_id, client_id, sender, client_generated_id, body, created_at)
+values (pg_temp.id('Dan'), pg_temp.id('Xan'), 'client', gen_random_uuid(), 'Just before the end', now() + interval '1 second');
 update public.coach_clients set status = 'ended', ends_on = current_date, ended_at = now()
  where coach_id = pg_temp.id('Dan') and client_id = pg_temp.id('Xan');
+select ok((select cc.ended_at > m.created_at and cc.ended_at < m.created_at + interval '1 millisecond'
+             from public.coach_clients cc join public.messages m on m.coach_id = cc.coach_id and m.client_id = cc.client_id
+            where cc.coach_id = pg_temp.id('Dan') and cc.client_id = pg_temp.id('Xan') and m.body = 'Just before the end'),
+  'an ending comes just after the thread''s latest message');
+select pg_temp.as_('Dan', 'aal2');
+select is((select count(*)::int from public.messages where body = 'Just before the end'), 1,
+  'so the coach reads every message written while coaching was open');
+reset role;
 insert into public.messages (coach_id, client_id, sender, client_generated_id, body)
 values (pg_temp.id('Cora'), pg_temp.id('Ana'), 'coach', gen_random_uuid(), 'Read already');
-update public.messages set read_at = now() where body = 'Read already';
+update public.messages set read_at = clock_timestamp() where body = 'Read already';
 set local role service_role;
 create temp table pushes_later on commit drop as select * from public.claim_message_pushes();
 reset role;
@@ -360,7 +412,8 @@ update app.coach_email_settings set address = 'cora@messages.example.test' where
 insert into auth.mfa_factors (id, user_id, factor_type, status, created_at, updated_at)
 values (gen_random_uuid(), pg_temp.id('Cora'), 'totp', 'verified', now(), now());
 -- Ana's and Hal's read; Pip's still unread.
-update public.messages set read_at = now() where sender = 'client' and client_id <> pg_temp.id('Pip');
+update public.messages set read_at = clock_timestamp()
+ where sender = 'client' and coach_id = pg_temp.id('Cora') and client_id <> pg_temp.id('Pip');
 update public.messages set read_at = null where client_id = pg_temp.id('Pip') and sender = 'client';
 select is(app.queue_coach_emails(now() + interval '1 minute'), 1, 'one alert queued');
 select is((select array_agg(e ->> 'full_name') from app.coach_outbox o, jsonb_array_elements(o.payload -> 'events') e where o.kind = 'alert'),
@@ -380,7 +433,7 @@ select is((select count(*)::int from app.coach_events where kind = 'message' and
 select is(app.queue_coach_emails(now() + interval '20 minutes'), 0, 'within the hour: no second alert');
 -- The coach reads it between the queue and the claim.
 select is(app.queue_coach_emails(now() + interval '70 minutes'), 1, 'an hour on: the next alert');
-update public.messages set read_at = now() where client_id = pg_temp.id('Pip');
+update public.messages set read_at = clock_timestamp() where client_id = pg_temp.id('Pip');
 set local role service_role;
 create temp table claimed_read on commit drop as select * from public.claim_coach_emails();
 reset role;

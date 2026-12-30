@@ -12,8 +12,12 @@ export const MESSAGE_COUNT_FROM = 1800;
 
 export type MessageSender = 'coach' | 'client';
 
-/** What a coach's message answers, if anything: a voice or video note, or a weekly reflection. */
-export type ReplyTarget = { kind: 'voice'; id: number } | { kind: 'reflection'; id: number };
+/**
+ * What a coach's message answers, if anything: a voice or video note (with its type and when it was
+ * recorded, when the reader can see the note), or a weekly reflection.
+ */
+export type ReplyTarget =
+  { kind: 'voice'; id: number; video?: boolean; at?: string } | { kind: 'reflection'; id: number };
 
 export interface Message {
   id: string;
@@ -30,6 +34,8 @@ export interface Message {
 export interface ThreadEntry extends Message {
   /** Still on this device, sent when it can be. */
   waiting: boolean;
+  /** Still waiting after a try that didn't go through (so not merely on its way). */
+  tried?: boolean;
 }
 
 /** A message waiting on this device (the client's offline queue). */
@@ -37,6 +43,8 @@ export interface WaitingMessage {
   id: string;
   body: string;
   sentAt: string;
+  /** A try didn't go through. */
+  tried?: boolean;
 }
 
 /** A message's length as the database counts it (characters, not UTF-16 units), once trimmed. */
@@ -79,10 +87,38 @@ export function threadView(
       writeId: w.id,
       replyTo: null,
       waiting: true,
+      tried: w.tried === true,
     }));
   // Waiting ones stay after the server's, in the order they were written: the server stamps its
   // own time when they land, which is later than anything it already has.
   return [...kept, ...local];
+}
+
+/**
+ * A message's key on screen: its write id where it has one, so a message still waiting on the device
+ * keeps its place (and isn't announced again) once the server has it.
+ */
+export const entryKey = (m: Message): string => m.writeId ?? m.id;
+
+/** Coaching that is open: the thread can be written in and read. */
+const OPEN_LINKS = new Set(['invited', 'active', 'paused']);
+
+/**
+ * How many of the coach's messages wait unread for the client (the Sessions tab's dot), from their
+ * links read with PostgREST's embedded count (`unread: [{ count: n }]`). Only open coaching counts:
+ * an ended thread is read-only, so its unread messages could never be cleared. Anything else counts
+ * as none.
+ */
+export function openUnread(rows: readonly { status?: unknown; unread?: unknown }[]): number {
+  let sum = 0;
+  for (const r of rows) {
+    if (typeof r.status !== 'string' || !OPEN_LINKS.has(r.status)) continue;
+    const count: unknown = Array.isArray(r.unread)
+      ? (r.unread[0] as { count?: unknown } | undefined)?.count
+      : 0;
+    if (typeof count === 'number' && Number.isInteger(count) && count > 0) sum += count;
+  }
+  return sum;
 }
 
 /** The messages from `from` that their reader hasn't read yet. */
@@ -134,7 +170,12 @@ export interface MessageRow {
   client_generated_id?: string | null;
   reply_to_voice_note?: number | null;
   reply_to_reflection?: number | null;
+  /** The note it answers, embedded, when the reader can see it. */
+  note?: { mime_type?: unknown; created_at?: unknown } | null;
 }
+
+/** The note a reply names, embedded with the thread's rows (`note:reply_to_voice_note(...)`). */
+export const NOTE_EMBED = 'note:reply_to_voice_note(mime_type, created_at)';
 
 /** A row as a message; null for a row that isn't one (a sender the app doesn't know). */
 export function messageFromRow(r: MessageRow): Message | null {
@@ -142,7 +183,13 @@ export function messageFromRow(r: MessageRow): Message | null {
   if (sender !== 'coach' && sender !== 'client') return null;
   const replyTo: ReplyTarget | null =
     typeof r.reply_to_voice_note === 'number'
-      ? { kind: 'voice', id: r.reply_to_voice_note }
+      ? {
+          kind: 'voice',
+          id: r.reply_to_voice_note,
+          ...(r.note && typeof r.note.mime_type === 'string' && typeof r.note.created_at === 'string'
+            ? { video: r.note.mime_type.startsWith('video/'), at: r.note.created_at }
+            : {}),
+        }
       : typeof r.reply_to_reflection === 'number'
         ? { kind: 'reflection', id: r.reply_to_reflection }
         : null;

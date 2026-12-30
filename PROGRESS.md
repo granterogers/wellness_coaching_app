@@ -932,10 +932,17 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       offline queue kind `message`, a dot on Sessions only while unread, from an embedded count in the
       existing coaching read); coach section on the client's page (`…/messages`) with Reply from a voice
       note or reflection. Pushes on the session-reminders run (`claim_message_pushes`), the coach's
-      email alert on its own switch (`set_coach_message_alerts`). Initial JS 166.2 KB. pgTAP
-      `065_messages.sql` (113) and the fuzz (plan 40), Deno `message_pushes_test.ts` and
+      email alert on its own switch (`set_coach_message_alerts`). Initial JS 167.0 KB. pgTAP
+      `065_messages.sql` (127) and the fuzz (plan 40), Deno `message_pushes_test.ts` and
       `coach_notify_test.ts`, unit `messages.test.ts`, `queue.test.ts`, `flags.test.ts`, e2e
       `messages.spec.ts` and `client-detail.spec.ts`. Races with ending the link checked by hand.
+  - [x] Review rounds (reviewer, rls-auditor, design-critic): unread only while the link is open; a
+        message written just before an ending stays in the coach's window (ending trigger); a withdrawn
+        invite's own messages in the export; live logs and polite "Sent"; client push "Message from
+        your coach"; refused words appended and kept for the page load; the box and Send above the tab
+        bar; "Sending…" online; named replies (kind and day, the client's zone for the coach); the coach
+        no longer sees "Seen"; pluralised flag, "Notes waiting" column; dark and light bubble edges;
+        three type sizes on the empty screens.
   - [ ] Follow-ups: the coach's Messages section has no screenshot in the README yet; a coach-wide
         inbox (all threads) if the coach wants one.
 

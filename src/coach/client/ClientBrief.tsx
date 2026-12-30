@@ -124,7 +124,7 @@ function Brief({ data, clientId }: { data: ClientDetailData; clientId: string })
         {entry.flags.length > 0 && (
           <div className="client-attention">
             <h2 className="client-label">{t('coach.roster.flagsLabel')}</h2>
-            <FlagList flags={entry.flags} />
+            <FlagList flags={entry.flags} unread={entry.summary.unreadMessages} />
           </div>
         )}
       </section>

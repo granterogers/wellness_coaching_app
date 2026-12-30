@@ -47,7 +47,7 @@
     "colNext": "Próxima sesión",
     "nextFailed": "No se ha podido cargar",
     "nextUnderWay": "(en curso)",
-    "colVoice": "Pendientes",
+    "colVoice": "Notas pendientes",
     "unnamed": "Sin nombre aún",
     "status": {
       "invited": "Invitación enviada",
@@ -72,7 +72,8 @@
       "week": "Semana baja",
       "health": "Datos de salud actualizados",
       "invite": "Invitación sin aceptar",
-      "message": "Mensaje sin leer"
+      "message_one": "Mensaje sin leer",
+      "message_other": "{{count}} mensajes sin leer"
     },
     "sparkNothingDue": "Nada previsto en los últimos {{days}} días",
     "sparkMood": "Ánimo medio {{mood}} de 5 en los últimos {{days}} días",
@@ -867,7 +868,7 @@
   },
   "messages": {
     "title": "Mensajes",
-    "sub": "Solo tú y {{name}} los leen. No son datos de salud: se ven aunque {{name}} no comparta sus registros.",
+    "sub": "Solo tú y {{name}} los leen. No son datos de salud: se ven aunque no se compartan los datos de salud.",
     "readOnly": "El coaching con {{name}} ha terminado, así que son de solo lectura.",
     "loading": "Cargando los mensajes",
     "loadFailed": "Los mensajes no se cargaron.",
@@ -875,11 +876,13 @@
     "listLabel": "Mensajes con {{name}}",
     "you": "Tú",
     "new": "Nuevo",
-    "seen": "Visto",
     "aboutNote": "Sobre su nota grabada",
+    "aboutVoiceAt": "Sobre su nota de voz, {{when}}",
+    "aboutVideoAt": "Sobre su nota de vídeo, {{when}}",
     "aboutReflection": "Sobre su reflexión semanal",
     "newLabel": "Mensaje para {{name}}",
     "send": "Enviar",
+    "sent": "Enviado",
     "sendFailed": "No se envió. Revisa tu conexión e inténtalo de nuevo.",
     "left_one": "Queda {{count}} carácter",
     "left_other": "Quedan {{count}} caracteres",
@@ -891,7 +894,9 @@
     "replyVideo": "Responder a esta nota de vídeo",
     "replyReflection": "Responder a esta reflexión",
     "replyingNote": "Respondiendo a su nota grabada",
+    "replyingVoice": "Respondiendo a su nota de voz, {{when}}",
+    "replyingVideo": "Respondiendo a su nota de vídeo, {{when}}",
     "replyingReflection": "Respondiendo a su reflexión semanal",
-    "cancelReply": "Sin responder a nada"
+    "cancelReply": "No es una respuesta"
   }
 }

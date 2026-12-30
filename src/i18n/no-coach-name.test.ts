@@ -20,3 +20,18 @@ describe('client copy', () => {
     });
   }
 });
+
+// The same for the screens' own strings, loaded with them (src/client/**/locales: messages,
+// calendar and any later one).
+const lazy = import.meta.glob<{ default: unknown }>('../client/**/locales/*.json', { eager: true });
+
+describe('client copy loaded with its screen', () => {
+  it('has lazy locale files to check', () => {
+    expect(Object.keys(lazy).length).toBeGreaterThanOrEqual(4);
+  });
+  for (const [path, file] of Object.entries(lazy)) {
+    it(`never names the coach outside the brand: ${path}`, () => {
+      expect(strings(file.default).filter(([, s]) => /\bGrant\b(?! Rogers)/.test(s))).toEqual([]);
+    });
+  }
+});

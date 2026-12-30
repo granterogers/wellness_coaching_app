@@ -161,7 +161,6 @@ function MessagesLink() {
           {unread > 0 ? t('sessions.messagesUnread', { count: unread }) : t('sessions.messagesHint')}
         </span>
       </span>
-      {unread > 0 && <span className="sessions-messages-dot" aria-hidden="true" />}
       <UiGlyph name="chevron" />
     </Link>
   );

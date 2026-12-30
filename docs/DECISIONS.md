@@ -3065,11 +3065,20 @@ reflection, a word of encouragement, a question back.
 - **One thread per coaching link,** `public.messages` (`supabase/migrations/20270128000000_messages.sql`).
   The client and their coach (AAL2) write while the link is open (invited, active or paused); once it
   ends the thread is read-only, the client reading all of it, the coach what was written before it
-  ended. A withdrawn invite's thread is nobody's. Gone with the link (a deleted invite, retention) or
-  either account. Plain text, 1 to 2,000 characters (counted in code points after trimming; the box
-  counts down from 1,800 left), never edited or deleted by anyone. "Read" changes only through
-  `mark_messages_read(other, up_to)`: the reader marks the other side's messages up to what their
-  screen showed, so a message that arrives meanwhile stays unread.
+  ended. A withdrawn invite's thread is nobody's to read, but the client's own messages in it are in
+  their Download my data (the right of access: they wrote them; `app.my_withdrawn_messages`). An
+  invite sent again after a withdrawal is the same link, so its thread opens again for both. Gone with
+  the link (a deleted invite, retention) or either account. Plain text, 1 to 2,000 characters
+  (counted in code points after trimming; the box counts down from 1,800 left), never edited or
+  deleted by anyone. "Read" changes only through `mark_messages_read(other, up_to)`: the reader marks
+  the other side's messages up to what their screen showed, so a message that arrives meanwhile stays
+  unread.
+- **No message lands after the end.** The guard holds the open link before it stamps the time, on
+  the clock (`clock_timestamp()`, not the transaction's start), and an ending moves `ended_at` just
+  past the thread's latest message (a microsecond; `coach_clients_ended_messages`), because the end is
+  stamped with the ending transaction's start, which can come before a message that held the link
+  while the ending waited. So the coach reads every message written while coaching was open. Read
+  times are on the clock too, so a message is never read before it was written.
 - **Correspondence, not health data.** Withdrawn health-data consent doesn't hide messages, as it
   doesn't hide sessions or programmes; `docs/PRIVACY.md` lists them (contract; health details a
   client volunteers are a bracket for the coach to confirm with advice, as for notes). A coach's
@@ -3079,23 +3088,46 @@ reflection, a word of encouragement, a question back.
   every screen already makes) embeds the count of the coach's unread messages
   (`unread:messages(count)` filtered by sender and `read_at`, checked against the local stack), so
   the Sessions tab's dot costs nothing on Today; the dot shows only while something is unread, so
-  `/today`'s baseline is unchanged. The coach's roster and summary gain `unread_messages` and a
-  "Message waiting" flag, after voice notes.
+  `/today`'s baseline is unchanged; the dot carries a ring in the bar's glass and hides while Sessions
+  is the current tab (its screen says it). The coach's roster and summary gain `unread_messages` and a
+  "Message waiting" / "2 messages waiting" flag, after voice notes; the roster's Waiting column keeps
+  its meaning (voice and video notes to hear) and is now called "Notes waiting". Unread counts only while coaching is open (the view, the
+  flag, the dot): an ended thread is read-only, so a message left unread there could never be cleared.
 - **Client screen** at `/sessions/messages`, reached from the top of Sessions, lazy-loaded with its
   own strings (`src/client/messages/`, `addStrings`, as the calendar's): the client's first download
   stays 166.2 KB of 170. A message is written into the offline queue (kind `message`, its id the
   `client_generated_id`, unique per thread, so a replay or a lost answer lands once) and shows at once
-  as waiting; a refusal (coaching closed meanwhile) puts the words back in the box. The screen asks
-  again every 20 s while open and shows the latest 300 messages. The copy never names the coach.
+  as "Sending…" while online, and "Saved on this device. It'll send when you're online." only offline
+  or once a try didn't go through, with a polite status for a screen reader ("Sent", or "Saved on this
+  device" offline). Opening the screen, and each new message, scrolls the box itself into view, so
+  the page's scroll padding keeps Send clear of the floating tab bar; for the first second it holds
+  there while the screen settles (fonts, layout, WebKit pulling the scroll back), until the client's
+  own touch, wheel, key or pointer. A refusal (coaching closed meanwhile) says why ("Coaching isn't
+  open, so this wasn't sent.") and puts the words back in the box, every refused message after
+  whatever is there, a blank line apart. Refused messages wait past the two minutes other refusals
+  wait, for the page load, until the screen can put them back; their words are taken only where there
+  is a box, so the screen never says "back in the box" when they aren't (the simpler of the two
+  options; showing them on the farewell was the other). The thread is a live log (`role="log"`, each
+  message keyed by its write id, so one that lands isn't read out again). A coach's reply names what it
+  answers: "About your video note from Tue 15 Dec" (the note's kind and day, embedded with the row,
+  only where the client can read the note). The screen asks again every
+  20 s while open and shows the latest 300 messages. The copy never names the coach.
+- **Only the open coaching's thread in the app.** Once coaching has ended, the farewell takes the
+  tabs' place (DECISIONS 2026-12-24), so an ended thread is read in Download my data, not on screen.
 - **Coach section** on `/coach/clients/<client>`, with its own address `…/messages`: the thread (the
   client's messages marked read once they are on screen), a reply box, and **Reply** on a voice note
   or a reflection in What they shared. Marking read changes the cached thread in place and lets the
-  roster's pulse refetch the rest, so nothing else on the page reloads under the coach.
+  roster's pulse refetch the rest, so nothing else on the page reloads under the coach. The thread is
+  a live log too, and a sent reply says "Sent" politely. Times are in the client's zone, said as What
+  they shared says it; a reply being written names its note ("Replying to their video note, Tue 15
+  Dec 20:10") above the box's label. The client sees when the coach has read theirs ("Seen"); the
+  coach isn't shown whether the client read the coach's, so nothing presses the client to answer.
 - **Notifications, at no cost.** No new cron job or service: message pushes ride on the
   session-reminders run every 15 minutes (`claim_message_pushes`, service role only, logged in
   `notification_log` before sending, so one push per message at most): the client only with Gentle
-  reminders on, the coach on any device they saved; unread messages of the last day; never the words,
-  only the writer's first name and how many. The coach's email alert "a client sent a message" goes
+  reminders on, the coach on any device they saved; unread messages of the last day, in open threads;
+  never the words. The client's says "Message from your coach" (never the coach by name, DECISIONS
+  2026-12-25); the coach's names the client by first name; both say how many. The coach's email alert "a client sent a message" goes
   through coach-notify inside the existing caps (one an hour, eight a day), on its own switch on
   `/coach/notifications` (off until turned on), set through its own RPC
   (`set_coach_message_alerts`) so the existing settings RPC keeps its signature. An alert waiting when

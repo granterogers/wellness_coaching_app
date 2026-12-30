@@ -3,6 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { supabase } from '@/adapters/supabase';
 import { queryClient } from '@/app/queryClient';
 import {
+  NOTE_EMBED,
   markedRead,
   messageFromRow,
   type Message,
@@ -32,7 +33,7 @@ export function useCoachThread(clientId: string) {
       const res = await sb
         .from('messages')
         .select(
-          'id, sender, body, created_at, read_at, client_generated_id, reply_to_voice_note, reply_to_reflection',
+          `id, sender, body, created_at, read_at, client_generated_id, reply_to_voice_note, reply_to_reflection, ${NOTE_EMBED}`,
         )
         .eq('client_id', clientId)
         .order('created_at', { ascending: false })

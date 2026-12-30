@@ -17,9 +17,14 @@
   "over_other": "{{count}} characters too long",
   "tooLong": "That’s a little long to send. Try splitting it in two.",
   "waiting": "Saved on this device. It’ll send when you’re online.",
+  "sending": "Sending…",
+  "sent": "Sent",
+  "savedHere": "Saved on this device",
   "seen": "Seen",
-  "refused": "That message couldn’t be sent, so it’s back in the box.",
+  "refused_one": "Coaching isn’t open, so this wasn’t sent. It’s back in the box.",
+  "refused_other": "Coaching isn’t open, so {{count}} messages weren’t sent. They’re back in the box.",
   "replyNote": "About your recorded note",
-  "replyReflection": "About your weekly reflection",
-  "closed": "Coaching isn’t open just now, so new messages can’t be sent."
+  "replyVoiceFrom": "About your voice note from {{day}}",
+  "replyVideoFrom": "About your video note from {{day}}",
+  "replyReflection": "About your weekly reflection"
 }

@@ -18,7 +18,7 @@ export interface MessagePushDue {
   locale: Locale;
   coach_id: string;
   client_id: string;
-  /** Who wrote them. */
+  /** Who wrote them (named only in the coach's push). */
   from_name: string;
   /** How many unread messages this push is about. */
   messages: number;
@@ -45,19 +45,26 @@ export const SEND_TIMEOUT_MS = 8_000;
 export const MAX_TTL_S = 86_400;
 
 /**
- * The push: from whom and how many, never the words. The client's opens their messages, the coach's
- * that client's thread. Tagged per thread, so a newer push replaces the older one.
+ * The push: from whom and how many, never the words. The client's comes from "your coach", never
+ * the coach by name (DECISIONS 2026-12-25); the coach's names the client (first name). The client's
+ * opens their messages, the coach's that client's thread. Tagged per thread, so a newer push
+ * replaces the older one.
  */
 export function messagePayload(due: MessagePushDue, appUrl: string): string {
   const es = due.locale === 'es';
-  const name = firstName(due.from_name);
-  const title = name
-    ? es
-      ? `Mensaje de ${name}`
-      : `Message from ${name}`
-    : es
-      ? 'Mensaje nuevo'
-      : 'New message';
+  const name = due.role === 'coach' ? firstName(due.from_name) : '';
+  const title =
+    due.role === 'client'
+      ? es
+        ? 'Mensaje de tu coach'
+        : 'Message from your coach'
+      : name
+        ? es
+          ? `Mensaje de ${name}`
+          : `Message from ${name}`
+        : es
+          ? 'Mensaje nuevo'
+          : 'New message';
   const n = Math.max(1, due.messages);
   const body =
     n === 1

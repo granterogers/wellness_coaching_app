@@ -6,8 +6,8 @@ import {
   HARD_LIMIT_MS,
   MAX_TTL_S,
   type MessageDeps,
-  type MessagePushDue,
   messagePayload,
+  type MessagePushDue,
   parseMessagePushes,
   sendMessagePushes,
 } from './message_pushes.ts';
@@ -65,28 +65,38 @@ function fakeDeps(batches: MessagePushDue[][], opts: { push?: number; clock?: ()
   return { deps, calls };
 }
 
-Deno.test('the client’s push: who wrote and how many, never the words; opens their messages', () => {
-  const one = JSON.parse(messagePayload(due(), APP));
-  assertEquals(one.title, 'Message from Sam');
-  assertEquals(one.body, 'Tap to read it.');
-  assertEquals(one.url, 'https://app.example.test/sessions/messages');
-  assertEquals(one.notification.tag, `message-${COACH}`);
-  const es = JSON.parse(messagePayload(due({ locale: 'es', messages: 3 }), APP));
-  assertEquals(es.title, 'Mensaje de Sam');
-  assertEquals(es.body, '3 mensajes nuevos. Toca para leerlos.');
-  assertEquals(es.notification.lang, 'es');
-  const many = JSON.parse(messagePayload(due({ messages: 2 }), APP));
-  assertEquals(many.body, '2 new messages. Tap to read them.');
-  const nameless = JSON.parse(messagePayload(due({ from_name: '' }), APP));
-  assertEquals(nameless.title, 'New message');
-  assertEquals(JSON.parse(messagePayload(due({ from_name: '', locale: 'es' }), APP)).title, 'Mensaje nuevo');
-});
+Deno.test(
+  'the client’s push: from their coach, never by name, how many, never the words; opens their messages',
+  () => {
+    const one = JSON.parse(messagePayload(due(), APP));
+    assertEquals(one.title, 'Message from your coach');
+    assertFalse(JSON.stringify(one).includes('Sam'), 'the coach is never named to the client');
+    assertEquals(one.body, 'Tap to read it.');
+    assertEquals(one.url, 'https://app.example.test/sessions/messages');
+    assertEquals(one.notification.tag, `message-${COACH}`);
+    const es = JSON.parse(messagePayload(due({ locale: 'es', messages: 3 }), APP));
+    assertEquals(es.title, 'Mensaje de tu coach');
+    assertEquals(es.body, '3 mensajes nuevos. Toca para leerlos.');
+    assertEquals(es.notification.lang, 'es');
+    const many = JSON.parse(messagePayload(due({ messages: 2 }), APP));
+    assertEquals(many.body, '2 new messages. Tap to read them.');
+    assertEquals(JSON.parse(messagePayload(due({ from_name: '' }), APP)).title, 'Message from your coach');
+  },
+);
 
 Deno.test('the coach’s push opens that client’s thread, tagged per client', () => {
   const p = JSON.parse(messagePayload(due({ role: 'coach', user_id: COACH, from_name: 'Ana Hughes' }), APP));
   assertEquals(p.title, 'Message from Ana');
   assertEquals(p.url, `https://app.example.test/coach/clients/${ANA}/messages`);
   assertEquals(p.notification.tag, `message-${ANA}`);
+  const es = JSON.parse(messagePayload(due({ role: 'coach', locale: 'es', from_name: 'Ana Hughes' }), APP));
+  assertEquals(es.title, 'Mensaje de Ana');
+  const nameless = JSON.parse(messagePayload(due({ role: 'coach', from_name: '' }), APP));
+  assertEquals(nameless.title, 'New message');
+  assertEquals(
+    JSON.parse(messagePayload(due({ role: 'coach', from_name: '', locale: 'es' }), APP)).title,
+    'Mensaje nuevo',
+  );
 });
 
 Deno.test('a run pushes each device once, forgets gone ones, notes successes', async () => {
@@ -176,7 +186,7 @@ Deno.test(
     const body = await res.json();
     assertEquals(body.messages.sent, 1);
     assertEquals(body.claimed, 0);
-    assertStringIncludes(calls.pushes[0]?.payload ?? '', 'Message from Sam');
+    assertStringIncludes(calls.pushes[0]?.payload ?? '', 'Message from your coach');
     const without = await handleSessionReminders(req(), { secret: SECRET, appUrl: APP, deps: session });
     assertFalse('messages' in (await without.json()), 'without message deps, the answer is as before');
     const failing: MessageDeps = { ...deps, claim: () => Promise.reject(new Error('claim messages 500')) };

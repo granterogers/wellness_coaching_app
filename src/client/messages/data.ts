@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { localUserId } from '@/adapters/auth';
-import { addWrite, onSent } from '@/adapters/queue';
+import { addWrite } from '@/adapters/queue';
 import { supabase } from '@/adapters/supabase';
 import { sendWrite } from '@/adapters/sync';
 import { queryClient } from '@/app/queryClient';
-import { markedRead, messageFromRow, type Message, type MessageRow } from '@/shared/messages';
+import { NOTE_EMBED, markedRead, messageFromRow, type Message, type MessageRow } from '@/shared/messages';
 import type { QueuedWrite } from '@/shared/queue';
-import { unreadKey } from '../coaching/data';
+import { threadKey, unreadKey } from '../coaching/data';
 
 /** The latest messages the screen shows (older ones are in Download my data). */
 export const THREAD_LIMIT = 300;
@@ -16,10 +16,8 @@ export const THREAD_REFRESH_MS = 20_000;
 const OPEN = new Set(['invited', 'active', 'paused']);
 
 export interface ThreadData {
-  /** The coach of the client's open coaching (else their latest link's), null with none. */
+  /** The coach of the client's open coaching, null with none. */
   coachId: string | null;
-  /** Coaching is open: the client may write. */
-  open: boolean;
   /** That thread, oldest first. */
   messages: Message[];
 }
@@ -30,8 +28,6 @@ class LoadFailed extends Error {
     this.name = 'LoadFailed';
   }
 }
-
-const threadKey = (userId: string | null) => ['client', userId, 'messages'];
 
 /** The client's own links and messages (RLS: theirs alone, while the link isn't a withdrawn invite). */
 async function loadThread(userId: string): Promise<ThreadData> {
@@ -45,7 +41,7 @@ async function loadThread(userId: string): Promise<ThreadData> {
     sb
       .from('messages')
       .select(
-        'id, coach_id, sender, body, created_at, read_at, client_generated_id, reply_to_voice_note, reply_to_reflection',
+        `id, coach_id, sender, body, created_at, read_at, client_generated_id, reply_to_voice_note, reply_to_reflection, ${NOTE_EMBED}`,
       )
       .eq('client_id', userId)
       .order('created_at', { ascending: false })
@@ -56,8 +52,9 @@ async function loadThread(userId: string): Promise<ThreadData> {
   if (links.error) throw new LoadFailed('load links');
   if (rows.error) throw new LoadFailed('load messages');
   const list = Array.isArray(links.data) ? links.data : [];
-  const open = list.find((l) => OPEN.has(l.status));
-  const coachId = open?.coach_id ?? list.find((l) => l.status === 'ended')?.coach_id ?? null;
+  // The open coaching's thread. An ended one is read in Download my data: once coaching has ended
+  // the farewell takes the tabs' place (DECISIONS 2026-12-30).
+  const coachId = list.find((l) => OPEN.has(l.status))?.coach_id ?? null;
   const messages = (Array.isArray(rows.data) ? rows.data : [])
     .filter((r) => r.coach_id === coachId)
     .reverse()
@@ -65,7 +62,7 @@ async function loadThread(userId: string): Promise<ThreadData> {
       const m = messageFromRow(r);
       return m ? [m] : [];
     });
-  return { coachId, open: open !== undefined, messages };
+  return { coachId, messages };
 }
 
 /** The thread, kept on the device (a client key), and asked for again while the screen shows. */
@@ -93,12 +90,6 @@ export function sendMessage(coachId: string, body: string): void {
   };
   void addWrite(write, sendWrite);
 }
-
-// A message the server took leaves the queue: read the thread again, so it shows as the server's.
-onSent(async (write, userId) => {
-  if (write.kind !== 'message') return;
-  await queryClient.invalidateQueries({ queryKey: threadKey(userId) });
-});
 
 /**
  * Marks the coach's messages up to `upTo` read (an RPC: the client can't write the column), then

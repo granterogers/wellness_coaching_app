@@ -168,6 +168,7 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
       clientId={clientId}
       status={status}
       name={entry.name ?? t('coach.programme.theClient')}
+      timeZone={summary.timeZone}
     />
   );
   const canReply = status === 'invited' || status === 'active' || status === 'paused';
@@ -223,7 +224,7 @@ function Detail({ data, clientId }: { data: ClientDetailData; clientId: string }
         {entry.flags.length > 0 && (
           <div className="client-attention">
             <h2 className="client-label">{t('coach.roster.flagsLabel')}</h2>
-            <FlagList flags={entry.flags} />
+            <FlagList flags={entry.flags} unread={entry.summary.unreadMessages} />
           </div>
         )}
       </section>
@@ -836,7 +837,7 @@ function Voice({
         <ReplyButton
           label={t(video ? 'coach.messages.replyVideo' : 'coach.messages.replyVoice')}
           onReply={() => {
-            startReply(clientId, { kind: 'voice', id: note.id });
+            startReply(clientId, { kind: 'voice', id: note.id, video, at: note.createdAt });
           }}
         />
       )}

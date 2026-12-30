@@ -17,7 +17,7 @@ import {
  * - `consent`: health-data consent withdrawn while coaching is open (the client's data is hidden,
  *   logging paused). Not on an ended link: there is nothing left to act on.
  * - `voice`: a voice note not yet heard.
- * - `message`: a message from the client not yet read (DECISIONS 2026-12-30).
+ * - `message`: a message from the client not yet read, while coaching is open (DECISIONS 2026-12-30).
  * - `inactive`: no activity (a tick, a feeling, a voice note, a rest day or a reflection) for 2 or
  *   more of the client's local days, while coaching is active with a live programme.
  * - `mood`: the 7-day mood average is more than 1.0 below the 28-day average, with at least 3
@@ -135,7 +135,9 @@ export function programmeLive(s: ClientSummary): boolean {
 }
 
 export function attentionFlags(s: ClientSummary, now: Date): FlagKind[] {
-  const unread = (s.unreadMessages ?? 0) > 0;
+  // Only while coaching is open: an ended thread is read-only, so its unread messages can't be read.
+  const unread =
+    (s.unreadMessages ?? 0) > 0 && (s.status === 'invited' || s.status === 'active' || s.status === 'paused');
   // An app member isn't being coached: only a voice note waiting to be heard, or a message waiting
   // to be read, asks for the coach.
   if (s.member === true && (s.status === 'active' || s.status === 'paused'))

@@ -20,8 +20,10 @@ const {
   noteRefused,
   resetRefused,
   takeRefused,
+  takeEveryRefused,
   useLoggingClosed,
   useRefused,
+  useEveryRefused,
   REFUSED_COPY,
   REFUSAL_TTL_MS,
 } = await import('./refused');
@@ -223,5 +225,52 @@ describe('refused writes', () => {
       expect(typeof lookup(en, key)).toBe('string');
       expect(typeof lookup(es, key)).toBe('string');
     }
+  });
+});
+
+describe('refused messages (DECISIONS 2026-12-30)', () => {
+  const message = (id: string, body: string): QueuedWrite => ({
+    kind: 'message',
+    id,
+    coachId: 'coach-1',
+    body,
+    sentAt: '2026-12-30T10:00:00Z',
+  });
+
+  it('takes every one, oldest first, and leaves other kinds waiting', () => {
+    signIn('u1');
+    noteRefused({ write: message('m1', 'First'), reason: 'logging-closed', at: 1_000 }, 'u1');
+    noteRefused({ write: rest, reason: 'other', at: 1_500 }, 'u1');
+    noteRefused({ write: message('m2', 'Second'), reason: 'logging-closed', at: 2_000 }, 'u1');
+    expect(takeEveryRefused(['message'], 3_000).map((r) => r.write.id)).toEqual(['m1', 'm2']);
+    expect(takeEveryRefused(['message'], 3_000)).toEqual([]);
+    expect(takeRefused(['rest'], 3_000)?.write.id).toBe('r');
+  });
+
+  it('keeps a message’s words past the time other refusals wait, for this page load', () => {
+    signIn('u1');
+    noteRefused({ write: message('m1', 'Kept'), reason: 'logging-closed', at: 0 }, 'u1');
+    noteRefused({ write: rest, reason: 'other', at: 0 }, 'u1');
+    const later = REFUSAL_TTL_MS * 10;
+    expect(takeRefused(['rest'], later)).toBeNull();
+    expect(takeEveryRefused(['message'], later).map((r) => r.write.id)).toEqual(['m1']);
+  });
+
+  it('hands a screen every refusal at once: those waiting, then each as it comes', () => {
+    signIn('u1');
+    noteRefused({ write: message('m1', 'One'), reason: 'logging-closed', at: Date.now() }, 'u1');
+    noteRefused({ write: message('m2', 'Two'), reason: 'logging-closed', at: Date.now() }, 'u1');
+    const seen: string[][] = [];
+    const kinds = ['message'] as const;
+    renderHook(() => {
+      useEveryRefused(kinds, (list) => {
+        seen.push(list.map((r) => r.write.id));
+      });
+    });
+    expect(seen).toEqual([['m1', 'm2']]);
+    act(() => {
+      noteRefused({ write: message('m3', 'Three'), reason: 'logging-closed', at: Date.now() }, 'u1');
+    });
+    expect(seen).toEqual([['m1', 'm2'], ['m3']]);
   });
 });

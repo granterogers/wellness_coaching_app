@@ -813,3 +813,6 @@ A practice can carry a demo video (`practices.video_path`, the private `practice
     (`mark_messages_read`); everything else is added.
   - `src/shared/queue.test.ts`: the property test's write generator can now make a `message` write,
     and its key function names a message's thread; the property itself is unchanged.
+  - `supabase/tests/062_coach_email_updates.sql`: one added line. The summary's facts are compared
+    with the coach's own `coach_client_summary` rows column by column, and the view gains
+    `unread_messages`, so the comparison names it too; nothing removed.

@@ -1,8 +1,10 @@
 import { useIsRestoring, useQuery } from '@tanstack/react-query';
 import { localUserId } from '@/adapters/auth';
+import { onSent } from '@/adapters/queue';
 import { supabase } from '@/adapters/supabase';
 import { clientKey, queryClient } from '@/app/queryClient';
 import { coachingRead, coachingState, type CoachingState } from '@/shared/coaching';
+import { openUnread } from '@/shared/messages';
 
 /** How long the links read may take before it counts as failed. */
 const READ_TIMEOUT_MS = 2000;
@@ -16,6 +18,16 @@ class LoadFailed extends Error {
 
 /** How many of the coach's messages the client hasn't read (the Sessions tab's dot). */
 export const unreadKey = () => clientKey('messages-unread');
+
+/** The client's thread with their coach (the Messages screen's data). */
+export const threadKey = (userId: string | null) => ['client', userId, 'messages'];
+
+// A message the server took leaves the queue: the thread is read again, so it shows as the server's.
+// Here, always loaded, rather than with the Messages screen: a replay may send from any screen.
+onSent(async (write, userId) => {
+  if (write.kind !== 'message') return;
+  await queryClient.invalidateQueries({ queryKey: threadKey(userId) });
+});
 
 /**
  * The client's own links to a coach (RLS: their own rows), read as one state. The same request
@@ -35,17 +47,8 @@ async function loadCoaching(userId: string): Promise<CoachingState> {
     .abortSignal(AbortSignal.timeout(READ_TIMEOUT_MS));
   if (error) throw new LoadFailed('links');
   const rows = (Array.isArray(data) ? data : []) as { status?: unknown; unread?: unknown }[];
-  queryClient.setQueryData(
-    unreadKey(),
-    rows.reduce((sum, r) => sum + unreadIn(r.unread), 0),
-  );
+  queryClient.setQueryData(unreadKey(), openUnread(rows));
   return coachingState(rows.flatMap((r) => (typeof r.status === 'string' ? [r.status] : [])));
-}
-
-/** PostgREST's embedded count (`[{ count: n }]`); anything else counts as none. */
-function unreadIn(value: unknown): number {
-  const count: unknown = Array.isArray(value) ? (value[0] as { count?: unknown } | undefined)?.count : 0;
-  return typeof count === 'number' && Number.isInteger(count) && count > 0 ? count : 0;
 }
 
 /** How many of the coach's messages wait unread, as last read with the links (0 until then). */

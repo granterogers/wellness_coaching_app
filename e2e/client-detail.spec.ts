@@ -2908,6 +2908,10 @@ test.describe('client detail: messages (DECISIONS 2026-12-30)', () => {
     expect(messages.posts[0]).not.toHaveProperty('reply_to_reflection');
     expect(String(messages.posts[0]?.client_generated_id)).toMatch(/^[0-9a-f-]{36}$/);
     expect(attempted).toEqual([]);
+    // The times are the client's, as in What they shared; whether Ana read the coach's isn't shown.
+    await expect(section.getByText('Times in their time zone (Europe/London)')).toBeVisible();
+    await expect(section.getByText('Seen', { exact: true })).toHaveCount(0);
+    await expect(section.getByText(/Only you and Ana read these/)).toBeVisible();
     await noSeriousAxeViolations(page);
   });
 
@@ -2936,14 +2940,27 @@ test.describe('client detail: messages (DECISIONS 2026-12-30)', () => {
     const section = page.locator('.client-messages');
     const box = section.getByRole('textbox', { name: 'Message to Ana Ruiz' });
     await expect(box).toBeFocused();
-    await expect(section.getByText('Replying to their recorded note')).toBeVisible();
-    await expect(box).toHaveAccessibleDescription(/Replying to their recorded note/);
+    // The note is named: its kind and when, in Ana's zone (Europe/London).
+    const when = new Intl.DateTimeFormat('en-GB', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'Europe/London',
+    }).format(new Date(`${TODAY}T08:06:00Z`));
+    await expect(section.getByText(`Replying to their voice note, ${when}`)).toBeVisible();
+    await expect(box).toHaveAccessibleDescription(`Replying to their voice note, ${when}`);
+    // The label sits right over the box, below what it answers.
+    const chip = await section.getByText(`Replying to their voice note, ${when}`).boundingBox();
+    const label = await section.getByText('Message to Ana Ruiz', { exact: true }).boundingBox();
+    expect(chip && label && chip.y < label.y).toBe(true);
     await box.fill('Your voice sounded calmer today.');
     await section.getByRole('button', { name: 'Send' }).click();
     await expect.poll(() => messages.posts.length).toBe(1);
     expect(messages.posts[0]).toMatchObject({ reply_to_voice_note: 71, client_id: ANA });
-    await expect(section.getByText('Replying to their recorded note')).toHaveCount(0);
-    await expect(section.getByText('About their recorded note')).toBeVisible();
+    await expect(section.getByText(/^Replying to their voice note/)).toHaveCount(0);
+    await expect(section.getByText(/^About their (voice|recorded) note/)).toBeVisible();
 
     // A reflection, then put aside: the message goes as a plain one.
     await feed.getByRole('button', { name: 'Reply to this reflection' }).click();
@@ -2963,9 +2980,7 @@ test.describe('client detail: messages (DECISIONS 2026-12-30)', () => {
     const { messages } = await openDetail(page, `/coach/clients/${LEO}/messages`);
     const section = page.locator('.client-messages');
     await expect(section.getByRole('heading', { level: 2, name: 'Messages' })).toBeFocused();
-    await expect(
-      section.getByText('Coaching with Leo Park has ended, so these are read-only.'),
-    ).toBeVisible();
+    await expect(section.getByText('Coaching with Leo has ended, so these are read-only.')).toBeVisible();
     await expect(section.getByText('No messages yet.')).toBeVisible();
     await expect(section.getByRole('textbox')).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Reply to this/ })).toHaveCount(0);

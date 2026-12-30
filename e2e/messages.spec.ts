@@ -66,6 +66,8 @@ interface Options {
   /** The answers to sending, one per send (then 201). */
   sends?: (201 | 403)[];
   locale?: 'en' | 'es';
+  /** Other links of the client's, with how many of that coach's messages wait unread. */
+  others?: { status: string; unread: number }[];
 }
 
 async function open(page: Page, path: string, options: Options = {}) {
@@ -97,7 +99,14 @@ async function open(page: Page, path: string, options: Options = {}) {
   await page.route(`${BACKEND}/rest/v1/coach_clients*`, async (route) => {
     if (state.offline) return route.abort('internetdisconnected');
     state.linkReads.push(decodeURIComponent(new URL(route.request().url()).search));
-    return answer([{ status: state.status, coach_id: COACH, unread: [{ count: unread() }] }])(route);
+    return answer([
+      { status: state.status, coach_id: COACH, unread: [{ count: unread() }] },
+      ...(options.others ?? []).map((o, i) => ({
+        status: o.status,
+        coach_id: `00000000-0000-4000-8000-0000000000d${String(i)}`,
+        unread: [{ count: o.unread }],
+      })),
+    ])(route);
   });
   await page.route(`${BACKEND}/rest/v1/messages*`, async (route) => {
     if (state.offline) return route.abort('internetdisconnected');
@@ -162,14 +171,15 @@ test.describe('client messages @core', () => {
 
     const sessionsTab = tabs(page).getByRole('link', { name: 'Sessions New messages' });
     await expect(sessionsTab).toBeVisible();
-    await expect(sessionsTab.locator('.tab-dot')).toBeVisible();
+    // On the current tab the dot keeps quiet (the screen says it); the name still does.
+    await expect(sessionsTab.locator('.tab-dot')).toBeHidden();
     const link = page.getByRole('link', { name: /^Messages/ });
     await expect(link).toContainText('2 new messages');
     await link.click();
 
     await expect(page).toHaveURL(/\/sessions\/messages$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Messages' })).toBeVisible();
-    const items = page.getByRole('region', { name: 'Your messages with your coach' }).getByRole('listitem');
+    const items = page.getByRole('log', { name: 'Your messages with your coach' }).getByRole('listitem');
     await expect(items).toHaveCount(3);
     await expect(items.nth(0)).toContainText('You: Is it fine to do the breathing at night?');
     await expect(items.nth(1)).toContainText('Your coach: About your weekly reflection');
@@ -206,7 +216,9 @@ test.describe('client messages @core', () => {
     await page.getByRole('button', { name: 'Send' }).click();
     await expect(box).toHaveValue('');
     await expect(box).toBeFocused();
-    const items = page.getByRole('region', { name: 'Your messages with your coach' }).getByRole('listitem');
+    // Said politely, for a screen reader.
+    await expect(page.locator('.messages-compose [role="status"]')).toHaveText('Sent');
+    const items = page.getByRole('log', { name: 'Your messages with your coach' }).getByRole('listitem');
     await expect(items).toHaveCount(4);
     await expect(items.nth(3)).toContainText('Thank you, I’ll try it tonight.');
     await expect(items.nth(3)).not.toContainText('Saved on this device');
@@ -226,7 +238,7 @@ test.describe('client messages @core', () => {
     context,
   }) => {
     const { state } = await open(page, '/sessions/messages');
-    const items = page.getByRole('region', { name: 'Your messages with your coach' }).getByRole('listitem');
+    const items = page.getByRole('log', { name: 'Your messages with your coach' }).getByRole('listitem');
     await expect(items).toHaveCount(3);
     state.offline = true;
     await context.setOffline(true);
@@ -235,6 +247,7 @@ test.describe('client messages @core', () => {
     await expect(items).toHaveCount(4);
     await expect(items.nth(3)).toContainText('Sent from the train.');
     await expect(items.nth(3)).toContainText('Saved on this device. It’ll send when you’re online.');
+    await expect(page.locator('.messages-compose [role="status"]')).toHaveText('Saved on this device');
     expect(state.rows.filter((r) => r.body === 'Sent from the train.')).toHaveLength(0);
 
     state.offline = false;
@@ -251,11 +264,117 @@ test.describe('client messages @core', () => {
     await box.fill('Are we still on for Thursday?');
     await page.getByRole('button', { name: 'Send' }).click();
     await expect(page.getByRole('alert')).toHaveText(
-      'That message couldn’t be sent, so it’s back in the box.',
+      'Coaching isn’t open, so this wasn’t sent. It’s back in the box.',
     );
     await expect(box).toHaveValue('Are we still on for Thursday?');
     await expect(page.getByText('Saved on this device')).toHaveCount(0);
     expect(state.posts).toHaveLength(1);
+  });
+
+  test('several refused, with something new in the box: each goes back after it, a blank line apart', async ({
+    page,
+    context,
+  }) => {
+    const { state } = await open(page, '/sessions/messages', { sends: [403, 403] });
+    const box = page.getByRole('textbox', { name: 'Message to your coach' });
+    const items = page.getByRole('log', { name: 'Your messages with your coach' }).getByRole('listitem');
+    await expect(items).toHaveCount(3);
+    state.offline = true;
+    await context.setOffline(true);
+    await box.fill('First of two.');
+    await page.getByRole('button', { name: 'Send' }).click();
+    await box.fill('Second of two.');
+    await page.getByRole('button', { name: 'Send' }).click();
+    await expect(items).toHaveCount(5);
+    await box.fill('Still writing');
+    state.offline = false;
+    await context.setOffline(false);
+    await expect(box).toHaveValue('Still writing\n\nFirst of two.\n\nSecond of two.');
+    await expect(page.getByRole('alert')).toContainText('back in the box');
+    await expect(items).toHaveCount(3);
+    expect(state.posts).toHaveLength(2);
+  });
+
+  test('an ended thread’s unread messages never show a dot (it is read-only)', async ({ page }) => {
+    const rows = thread().map((r) => ({ ...r, read_at: r.read_at ?? new Date().toISOString() }));
+    const { attempted } = await open(page, '/sessions', { rows, others: [{ status: 'ended', unread: 3 }] });
+    await expect(page.getByRole('link', { name: /^Messages/ })).toContainText('Write to your coach');
+    await expect(tabs(page).getByRole('link', { name: 'Sessions', exact: true })).toBeVisible();
+    await expect(tabs(page).locator('.tab-dot')).toHaveCount(0);
+    expect(attempted).toEqual([]);
+  });
+
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 320, height: 568 },
+  ]) {
+    test(`at ${String(size.width)}×${String(size.height)}, the box and Send open above the tab bar, and stay there after a send`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      const long = Array.from({ length: 12 }, (_, i) =>
+        row(
+          10 + i,
+          i % 2 ? 'coach' : 'client',
+          `Message ${String(i + 1)}, long enough to wrap onto a second line on a phone.`,
+          new Date(Date.now() - (13 - i) * 3600_000).toISOString(),
+          { read_at: new Date().toISOString() },
+        ),
+      );
+      await open(page, '/sessions/messages', { rows: long });
+      const send = page.getByRole('button', { name: 'Send' });
+      const box = page.getByRole('textbox', { name: 'Message to your coach' });
+      const clear = async () => {
+        await expect(box).toBeInViewport();
+        await expect(send).toBeInViewport({ ratio: 1 });
+        await expect
+          .poll(async () => {
+            const bar = await tabs(page).boundingBox();
+            const button = await send.boundingBox();
+            return bar !== null && button !== null && button.y + button.height <= bar.y;
+          })
+          .toBe(true);
+        // A tap on Send lands on Send, not on the tab bar.
+        const hit = await send.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        });
+        expect(hit).toBe(true);
+      };
+      await expect(
+        page.getByRole('log', { name: 'Your messages with your coach' }).getByRole('listitem'),
+      ).toHaveCount(12);
+      await clear();
+      await box.fill('One more.');
+      await send.click();
+      await expect(
+        page.getByRole('log', { name: 'Your messages with your coach' }).getByRole('listitem'),
+      ).toHaveCount(13);
+      await clear();
+    });
+  }
+
+  test('a message on its way says so, never “saved on this device” while online', async ({ page }) => {
+    const { state } = await open(page, '/sessions/messages');
+    // The send is held, so the message stays on its way.
+    const gate = Promise.withResolvers<undefined>();
+    const held = gate.promise;
+    const release = () => {
+      gate.resolve(undefined);
+    };
+    await page.route(`${BACKEND}/rest/v1/messages*`, async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      await held;
+      return route.fallback();
+    });
+    await page.getByRole('textbox', { name: 'Message to your coach' }).fill('On its way.');
+    await page.getByRole('button', { name: 'Send' }).click();
+    const items = page.getByRole('log', { name: 'Your messages with your coach' }).getByRole('listitem');
+    await expect(items.nth(3)).toContainText('Sending…');
+    await expect(items.nth(3)).not.toContainText('Saved on this device');
+    release();
+    await expect(items.nth(3)).not.toContainText('Sending…');
+    expect(state.posts.filter((p) => p.body === 'On its way.')).toHaveLength(1);
   });
 
   test('too long to send: it says how far over, and Send waits', async ({ page }) => {
