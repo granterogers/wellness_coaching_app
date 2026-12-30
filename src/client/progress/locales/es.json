@@ -1,0 +1,70 @@
+{
+  "title": "Tu progreso",
+  "loading": "Cargando tu progreso",
+  "offlineBody": "Tu progreso aparecerá aquí cuando vuelvas a tener conexión.",
+  "errorBody": "Tu progreso no se ha cargado ahora. Revisa tu conexión e inténtalo de nuevo.",
+  "notStarted": "Tu progreso empieza con tu primer día de coaching.",
+  "facts": {
+    "title": "Nivel y puntos",
+    "level": "Nivel",
+    "points": "Puntos",
+    "streak": "Racha",
+    "best": "Mejor racha"
+  },
+  "weeks": {
+    "title": "Doce semanas",
+    "list": "Tus últimas doce semanas, un anillo cada una, con el lunes arriba",
+    "practised_one": "Practicaste {{count}} día en estas doce semanas.",
+    "practised_other": "Practicaste {{count}} días en estas doce semanas.",
+    "rested_one": "Y te tomaste {{count}} día de descanso. Descansar también es practicar.",
+    "rested_other": "Y te tomaste {{count}} días de descanso. Descansar también es practicar.",
+    "none": "Cada día que practicas enciende un punto aquí.",
+    "week": "Semana del {{date}}",
+    "thisWeek": "Esta semana",
+    "days_one": "practicaste {{count}} día",
+    "days_other": "practicaste {{count}} días",
+    "quiet": "una semana tranquila",
+    "rest_one": "{{count}} día de descanso",
+    "rest_other": "{{count}} días de descanso",
+    "before": "antes de empezar el coaching",
+    "sinceTitle": "Tus semanas hasta ahora",
+    "sinceList": "Tus semanas desde que empezaste, un anillo cada una, con el lunes arriba",
+    "practisedSince_one": "Practicaste {{count}} día desde que empezaste.",
+    "practisedSince_other": "Practicaste {{count}} días desde que empezaste."
+  },
+  "feelings": {
+    "title": "Cómo te has sentido",
+    "chart": "Tus sensaciones, semana a semana, en doce semanas",
+    "mostly": "Lo más frecuente: {{mood}}.",
+    "lighter": "Últimamente, con algo más de ligereza que antes.",
+    "same": "Últimamente, como antes.",
+    "heavier": "Últimamente, con algo más de peso que antes. Ve con calma.",
+    "none": "Las sensaciones que compartes después de practicar se irán reuniendo aquí."
+  },
+  "reflections": {
+    "title": "Tus reflexiones",
+    "week": "Semana del {{date}}",
+    "none": "Tus reflexiones semanales se irán reuniendo aquí.",
+    "more": "Mostrar reflexiones anteriores"
+  },
+  "month": {
+    "title": "Tu {{month}}",
+    "days": "Días de práctica",
+    "practices": "Prácticas hechas",
+    "rest": "Días de descanso",
+    "level": "Nivel alcanzado",
+    "streak": "Racha más larga",
+    "quiet": "Un mes tranquilo. Descansar también es practicar.",
+    "mood": "Lo que más sentiste: {{mood}}.",
+    "lighter": "Con algo más de ligereza que en {{month}}.",
+    "same": "Como en {{month}}.",
+    "heavier": "Con algo más de peso que en {{month}}. Ve con calma.",
+    "done": "{{month}}, completado. Bien practicado."
+  },
+  "months": {
+    "title": "Meses anteriores",
+    "more": "Mostrar meses anteriores"
+  },
+  "historyError": "Tus sensaciones y reflexiones no se han cargado ahora.",
+  "historyOffline": "Tus sensaciones y reflexiones aparecerán aquí cuando vuelvas a tener conexión."
+}

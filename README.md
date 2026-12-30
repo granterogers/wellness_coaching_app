@@ -94,7 +94,8 @@ The client app is built for a phone first, and installs to the Home Screen like 
   ticked as taken, and never counted against the day.
 - **Rest days:** "Take a rest day" turns the ring into a calm dashed circle. Rest is practice too.
 - **Points, levels and streaks** that only ever reward: points for practices, feelings and notes,
-  a level that warms the ring, and a daily or weekly streak with pause days.
+  a level that warms the ring, and a daily or weekly streak with pause days. The whole picture is on
+  **Progress**.
 
 <p align="center"><img src="docs/screenshots/client-level-light.webp" width="240" alt="A level reached"><br><sub>A new level, celebrated quietly.</sub></p>
 
@@ -104,6 +105,23 @@ The client app is built for a phone first, and installs to the Home Screen like 
 | :------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------: | :--------------------------------------------------------------------------------------: |
 | <img src="docs/screenshots/client-week-light.webp" width="240" alt="Week"> | <img src="docs/screenshots/client-reflection-light.webp" width="240" alt="Weekly reflection"> | <img src="docs/screenshots/client-week-es-light.webp" width="240" alt="Week in Spanish"> |
 |    **Seven rings**, Monday innermost, a day-by-day grid and the streak     |                 **A weekly reflection** for the coach, and supplements taken                  |                             **Every screen in Spanish** too                              |
+
+### Progress: the months behind you
+
+|                                                                                                          |                                                                                                           |                                                                                                  |
+| :------------------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------: |
+| <img src="docs/screenshots/client-progress-light.webp" width="240" alt="Progress, the month just ended"> | <img src="docs/screenshots/client-progress-weeks-light.webp" width="240" alt="Twelve weeks and feelings"> | <img src="docs/screenshots/client-progress-es-light.webp" width="240" alt="Progress in Spanish"> |
+|                    **"Your November"**: the month just ended, from the 1st to the 7th                    |                    **Twelve weeks** in the orbit's language, and **how they've felt**                     |                               **Past reflections** and past months                               |
+
+- **A tab of its own,** between Week and Sessions: level, points and streak (moved here from Me), so
+  nothing is shown twice.
+- **Twelve weeks as twelve small orbits:** each week a ring, each day a point that lights when
+  practised (half lit when partly done), a dashed point for a rest day. Nothing missed is counted.
+- **How they've felt:** their own feelings week by week, the one given most often, and whether
+  lately has been lighter or heavier, said gently.
+- **Their weekly reflections,** newest first, and a **monthly summary**: days practised, practices
+  done, rest days, the level reached, the longest streak and the month's feelings in words. It leads
+  the tab for the first week of a month, then joins the list of past months.
 
 ### Sessions and Me
 
@@ -134,13 +152,14 @@ The client app is built for a phone first, and installs to the Home Screen like 
 <summary><b>Every client screen in dark mode</b></summary>
 <br>
 
-|                                                                                           |                                                                                         |                                                                                                       |
-| :---------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------: |
-|   <img src="docs/screenshots/client-sign-in-dark.webp" width="240" alt="Sign-in, dark">   |  <img src="docs/screenshots/client-welcome-dark.webp" width="240" alt="Welcome, dark">  |         <img src="docs/screenshots/client-consent-dark.webp" width="240" alt="Consent, dark">         |
-|     <img src="docs/screenshots/client-today-dark.webp" width="240" alt="Today, dark">     | <img src="docs/screenshots/client-practice-dark.webp" width="240" alt="Practice, dark"> | <img src="docs/screenshots/client-breathing-guide-dark.webp" width="240" alt="Breathing guide, dark"> |
-| <img src="docs/screenshots/client-watch-how-dark.webp" width="240" alt="Watch how, dark"> |  <img src="docs/screenshots/client-feeling-dark.webp" width="240" alt="Feeling, dark">  |     <img src="docs/screenshots/client-supplements-dark.webp" width="240" alt="Supplements, dark">     |
-|     <img src="docs/screenshots/client-level-dark.webp" width="240" alt="Level, dark">     |     <img src="docs/screenshots/client-week-dark.webp" width="240" alt="Week, dark">     |      <img src="docs/screenshots/client-reflection-dark.webp" width="240" alt="Reflection, dark">      |
-|  <img src="docs/screenshots/client-sessions-dark.webp" width="240" alt="Sessions, dark">  |       <img src="docs/screenshots/client-me-dark.webp" width="240" alt="Me, dark">       |      <img src="docs/screenshots/client-today-es-light.webp" width="240" alt="Today in Spanish">       |
+|                                                                                           |                                                                                                   |                                                                                                       |
+| :---------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------: |
+|   <img src="docs/screenshots/client-sign-in-dark.webp" width="240" alt="Sign-in, dark">   |       <img src="docs/screenshots/client-welcome-dark.webp" width="240" alt="Welcome, dark">       |         <img src="docs/screenshots/client-consent-dark.webp" width="240" alt="Consent, dark">         |
+|     <img src="docs/screenshots/client-today-dark.webp" width="240" alt="Today, dark">     |      <img src="docs/screenshots/client-practice-dark.webp" width="240" alt="Practice, dark">      | <img src="docs/screenshots/client-breathing-guide-dark.webp" width="240" alt="Breathing guide, dark"> |
+| <img src="docs/screenshots/client-watch-how-dark.webp" width="240" alt="Watch how, dark"> |       <img src="docs/screenshots/client-feeling-dark.webp" width="240" alt="Feeling, dark">       |     <img src="docs/screenshots/client-supplements-dark.webp" width="240" alt="Supplements, dark">     |
+|     <img src="docs/screenshots/client-level-dark.webp" width="240" alt="Level, dark">     |          <img src="docs/screenshots/client-week-dark.webp" width="240" alt="Week, dark">          |      <img src="docs/screenshots/client-reflection-dark.webp" width="240" alt="Reflection, dark">      |
+|  <img src="docs/screenshots/client-sessions-dark.webp" width="240" alt="Sessions, dark">  |            <img src="docs/screenshots/client-me-dark.webp" width="240" alt="Me, dark">            |      <img src="docs/screenshots/client-today-es-light.webp" width="240" alt="Today in Spanish">       |
+|  <img src="docs/screenshots/client-progress-dark.webp" width="240" alt="Progress, dark">  | <img src="docs/screenshots/client-progress-weeks-dark.webp" width="240" alt="Twelve weeks, dark"> |                                                                                                       |
 
 </details>
 
@@ -312,7 +331,7 @@ flowchart LR
 ```
 src/
   app/        routes, shell, service worker registration, styleguide
-  client/     client screens (Today, Week, Sessions, Me, sign-in, onboarding)
+  client/     client screens (Today, Week, Progress, Sessions, Me, sign-in, onboarding)
   coach/      coach screens, lazy-loaded behind role + AAL2
   shared/     pure domain logic: dates and time zones, cadence, consistency, rest days, flags
   ui/         the design system: orbit, glyphs, controls

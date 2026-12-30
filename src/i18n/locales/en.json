@@ -226,6 +226,7 @@
     "label": "Main",
     "today": "Today",
     "week": "Week",
+    "progress": "Progress",
     "sessions": "Sessions",
     "me": "Me",
     "unread": "New messages"
@@ -495,11 +496,11 @@
       "levelBody1": "Your practice is taking shape.",
       "levelBody2": "This is becoming yours.",
       "levelBody3": "Quietly, steadily, it adds up.",
-      "weeks_one": "{{count}} week in a row",
-      "weeks_other": "{{count}} weeks in a row",
+      "weeks_one": "{{count}} week reached",
+      "weeks_other": "{{count}} weeks reached",
       "weeksBody": "Steady weeks add up.",
-      "days_one": "{{count}} day in a row",
-      "days_other": "{{count}} days in a row",
+      "days_one": "{{count}} day reached",
+      "days_other": "{{count}} days reached",
       "daysBody": "One day at a time.",
       "close": "Thanks"
     },
@@ -510,12 +511,6 @@
       "days_other": "{{count}} days in a row",
       "freshWeek": "Every week is a fresh start",
       "freshDay": "Every day is a fresh start"
-    },
-    "me": {
-      "title": "Your progress",
-      "level": "Level",
-      "points": "Points",
-      "streak": "Best streak"
     }
   },
   "supplements": {

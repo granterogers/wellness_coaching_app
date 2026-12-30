@@ -924,6 +924,23 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       Unit `AppGuide.test.tsx`, `scripts/headers.test.ts`; Deno `invite_email_test.ts`; e2e
       `guide-film.spec.ts`, `me.spec.ts` (Help), `headers.spec.ts` (`/guide` under the policy).
 
+- [x] Progress tab and monthly summary (2026-12-30), branch `claude/progress-tab` (coach approved;
+      DECISIONS 2026-12-30): a fifth tab, Today · Week · Progress · Sessions · Me, a lazy chunk with
+      its own strings. Level, points and streak moved from Me; twelve weeks as twelve small orbits
+      (`src/ui/OrbitWeeks.tsx`); feelings week by week as a line with the most common feeling and a
+      gentle trend; past weekly reflections; "Your November" from the 1st to the 7th, then a list of
+      past months. Reads only `progress_days`, the client's `feedback` and `reflections` under RLS; no
+      new table. Rules in `src/shared/progressView.ts` (100% lines, property tests). Five tabs fit at
+      320 px in Spanish. Initial JS 166.0 KB. Unit `progressView.test.ts`, `OrbitWeeks.test.tsx`,
+      `Glyph.test.tsx`; e2e `progress.spec.ts` (both projects, axe light and Spanish dark at 320 px);
+      `points.spec.ts` reads the facts on Progress (TEST_CHANGES). README screenshots by
+      `pnpm screenshots`. Not done: a Today card for the new month (left out on purpose).
+      Review round: every day's streak in one pass (`streakByDay`; twelve months of a two-year
+      history in about 20 ms, was about a second), a quiet month has no streak, the weeks start at
+      the week coaching began, the history error sits in its own section, rest points mask the
+      track, tab labels 8 px apart at 320 px, a new Progress glyph, the milestone card says "reached",
+      and today scores the same on every screen (`todayRow` keeps the server's rest day).
+
 - [x] Messages between the coach and each client (2026-12-30; DECISIONS 2026-12-30), branch
       `claude/messages`: `public.messages` (one thread per link, plain text ≤ 2,000 characters, written
       while the link is open, read-only after, never edited; read through `mark_messages_read`;

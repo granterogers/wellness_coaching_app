@@ -226,6 +226,7 @@
     "label": "Principal",
     "today": "Hoy",
     "week": "Semana",
+    "progress": "Progreso",
     "sessions": "Sesiones",
     "me": "Yo",
     "unread": "Mensajes nuevos"
@@ -495,11 +496,11 @@
       "levelBody1": "Tu práctica va tomando forma.",
       "levelBody2": "Esto se va haciendo tuyo.",
       "levelBody3": "Poco a poco, todo suma.",
-      "weeks_one": "{{count}} semana seguida",
-      "weeks_other": "{{count}} semanas seguidas",
+      "weeks_one": "{{count}} semana alcanzada",
+      "weeks_other": "{{count}} semanas alcanzadas",
       "weeksBody": "Las semanas constantes suman.",
-      "days_one": "{{count}} día seguido",
-      "days_other": "{{count}} días seguidos",
+      "days_one": "{{count}} día alcanzado",
+      "days_other": "{{count}} días alcanzados",
       "daysBody": "Día a día.",
       "close": "Gracias"
     },
@@ -510,12 +511,6 @@
       "days_other": "{{count}} días seguidos",
       "freshWeek": "Cada semana es un nuevo comienzo",
       "freshDay": "Cada día es un nuevo comienzo"
-    },
-    "me": {
-      "title": "Tu progreso",
-      "level": "Nivel",
-      "points": "Puntos",
-      "streak": "Mejor racha"
     }
   },
   "supplements": {

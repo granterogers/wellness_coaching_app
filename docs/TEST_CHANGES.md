@@ -805,6 +805,32 @@ A practice can carry a demo video (`practices.video_path`, the private `practice
   same parts": the plain-text email has 14 lines, not 12, as it gains the guide line and a blank
   line before it, in both languages. Same assertion; new tests check the guide link and its copy.
 
+### 2026-12-30 · Level, points and streak move from Me to Progress (DECISIONS 2026-12-30, Progress)
+
+- `e2e/points.spec.ts`: the three tests that read the facts on Me now read them on Progress, where
+  they moved (Me no longer shows them, so nothing is shown twice). "a tick made offline counts at
+  once, on Today and on Progress" waits for Progress's code instead of Me's and opens the Progress
+  tab; "no streak on Week when the coach turned it off" opens `/progress` first instead of `/me`;
+  "Progress lists the level, points and streak" reads the same three values, and the third term is
+  "Streak" (the best streak is the streak standing now, so it is said once). The region is "Level
+  and points". Same values, same assertions otherwise. A new test in `e2e/progress.spec.ts` checks
+  that Me no longer shows them.
+- `scripts/checks/orbit-tokens.test.ts`: the new `weekring` size (Progress's twelve small rings) joins
+  the sizes whose stroke token is checked. One line changed to add it; nothing removed or loosened.
+- `src/ui/Glyph.test.tsx`: the import line adds `UiGlyph` for a new test that the five tabs each have
+  their own line glyph. Nothing removed.
+
+### 2026-12-30 · Progress review round (PR #194)
+
+- `e2e/points.spec.ts`, "on a first open, several marks already passed show as the latest card":
+  the milestone card's heading is now "7 days reached" (was "7 days in a row"). The card shows the
+  last mark passed, which can be shorter than the streak standing now (13 days here), so its words
+  say it is a mark reached. Same card, same check.
+- `src/shared/points.test.ts`: new tests for `streakByDay` (matches `streakOf` on every day, a daily
+  run holds exactly its days shown up) and `bestToShow`; the import list gains them. Nothing removed.
+- `src/shared/progress.test.ts`: a new test that `todayRow` keeps the server's rest day when nothing
+  is listed on Today. Nothing removed.
+
 - 2026-12-30 · Messages (DECISIONS 2026-12-30, branch `claude/messages`). Lines changed in existing
   tests so they cover the new table and write kind; nothing they checked was removed:
   - `supabase/tests/020_today.sql`: the export's list of keys gains `messages`.
