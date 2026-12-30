@@ -85,7 +85,7 @@ function demoPhoto(): string {
   ];
   writeFileSync(
     svgFile,
-    `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900" viewBox="0 0 90 90">
+    `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 90 90">
 <defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${dusk}"/><stop offset="0.7" stop-color="${sky}"/></linearGradient>
 <radialGradient id="l" cx="50%" cy="55%" r="45%"><stop offset="0" stop-color="${sun}" stop-opacity="0.55"/><stop offset="1" stop-color="${sun}" stop-opacity="0"/></radialGradient></defs>
 <rect width="90" height="90" fill="url(#s)"/><circle cx="52" cy="50" r="32" fill="url(#l)"/><circle cx="52" cy="52" r="11" fill="${sun}"/>

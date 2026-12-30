@@ -16,8 +16,13 @@
         },
         {
           "id": "03-welcome",
-          "text": "The first time, answer a few quick questions: your name, a reminder time and a short safety check. Then add the app to your Home Screen.",
+          "text": "The first time, answer a few quick questions: your name, a reminder time and a short safety check.",
           "note": "Reassuring and quick."
+        },
+        {
+          "id": "03-install",
+          "text": "Then add the app to your Home Screen.",
+          "note": "Light and clear."
         },
         {
           "id": "04-launch",

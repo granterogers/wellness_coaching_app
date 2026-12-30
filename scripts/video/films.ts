@@ -107,9 +107,16 @@ const client: Film = {
         await d.tap(ask(/health condition/).getByText('No', { exact: true }), quick);
         await d.tap(ask(/pregnant/).getByText('No', { exact: true }), quick);
         await d.tap(d.app.getByRole('button', { name: 'I understand' }), { ...quick, after: 350 });
+        await d.app.getByRole('button', { name: 'Install the app' }).waitFor({ timeout: 5000 });
+        await d.fingerAway();
+      },
+    },
+    {
+      id: '03-install',
+      say: say('03-install'),
+      act: async (d) => {
         // Last, the app on the Home Screen: the browser's own offer, one tap.
         const install = d.app.getByRole('button', { name: 'Install the app' });
-        await install.waitFor({ timeout: 5000 });
         await d.when('add the app', -0.3);
         await d.glow(d.app.getByRole('heading', { name: 'Add the app to your Home Screen' }), { pad: 4 });
         await d.tap(install, { dwell: 150, after: 300 });
@@ -222,7 +229,7 @@ const client: Film = {
         await video.waitFor({ timeout: 10_000 });
         await d.reveal(video);
         await d.glow(video, { pad: 6 });
-        await d.wait(2200);
+        await d.wait(1800);
         await d.unglow();
         const close = sheet.getByRole('button', { name: 'Close' }).last();
         await d.reveal(close);
@@ -401,8 +408,10 @@ const client: Film = {
         await d.when('add calls to your calendar', -0.2);
         await d.glow(d.app.getByText('Add to calendar', { exact: true }).first());
         await d.when('book another', -0.2);
+        // Further down: a fresh glow once it's in view, not one sliding over the page as it scrolls.
+        await d.unglow();
         await d.glow(d.app.getByRole('link', { name: /^Book another session/ }));
-        await d.when('book another', 1.3);
+        await d.wait(1600);
         await d.unglow();
         await d.scrollTop();
         await d.tap(d.app.getByRole('link', { name: 'Me' }), { dwell: 120, after: 300 });
@@ -414,26 +423,28 @@ const client: Film = {
       say: say('18-me'),
       act: async (d) => {
         // Her photo, from the phone's library (the picker is the phone's, so it isn't filmed).
-        await d.when('add a photo', -0.3);
+        await d.when('add a photo', -0.6);
         const chooser = d.page.waitForEvent('filechooser');
-        await d.tap(d.app.getByRole('button', { name: 'Add a photo' }), { dwell: 150, after: 100 });
+        await d.tap(d.app.getByRole('button', { name: 'Add a photo' }), { dwell: 120, after: 50 });
         await (await chooser).setFiles(photoFile());
         await d.app.getByRole('button', { name: 'Change photo' }).waitFor({ timeout: 10_000 });
-        await d.fingerAway();
         await d.glow(d.app.locator('.me-profile'), { pad: 6 });
-        await d.wait(1200);
+        await d.fingerAway();
+        await d.wait(900);
         await d.when('reminder time', -0.2);
         await d.glow(d.app.getByLabel('Daily reminder'));
+        await d.wait(400);
         await d.when('language', -0.1);
         await d.glow(d.app.locator('.me-row', { has: d.app.getByRole('group', { name: 'Language' }) }));
+        await d.wait(400);
         await d.when('theme', 0.1);
         await d.unglow();
-        await d.tap(d.app.locator('label', { hasText: /^Dark$/ }), { dwell: 100, after: 900 });
-        await d.tap(d.app.locator('label', { hasText: /^Light$/ }), { dwell: 100, after: 300 });
+        await d.tap(d.app.locator('label', { hasText: /^Dark$/ }), { dwell: 100, after: 600 });
+        await d.tap(d.app.locator('label', { hasText: /^Light$/ }), { dwell: 100, after: 200 });
         await d.fingerAway();
         await d.when('download your data', -0.5);
         await d.glow(d.app.getByRole('button', { name: 'Download my data' }));
-        await d.when('any time', 0.6);
+        await d.wait(1400);
         await d.unglow();
       },
     },
