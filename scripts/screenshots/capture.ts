@@ -114,10 +114,15 @@ function standInVideo(file: string): Buffer {
 }
 
 async function serve(): Promise<ChildProcess> {
-  const child = spawn('pnpm', ['exec', 'vite', 'preview', '--port', String(PORT), '--strictPort'], {
-    cwd: ROOT,
-    stdio: 'ignore',
-  });
+  // vite itself, not through pnpm, so stopping it stops the server.
+  const child = spawn(
+    join(ROOT, 'node_modules', '.bin', 'vite'),
+    ['preview', '--port', String(PORT), '--strictPort'],
+    {
+      cwd: ROOT,
+      stdio: 'ignore',
+    },
+  );
   for (let i = 0; i < 60; i++) {
     if (child.exitCode !== null)
       throw new Error(`The preview server stopped: is port ${String(PORT)} in use?`);
@@ -281,19 +286,30 @@ async function clearMilestone(page: Page): Promise<void> {
   }
 }
 
+/** Only the preview and the stand-in back end are reachable: a build pointed at a real project is refused, not called. */
+async function guarded(context: BrowserContext): Promise<BrowserContext> {
+  await context.route(
+    (url) => url.origin !== ORIGIN && url.origin !== 'http://127.0.0.1:54321',
+    (route) => route.abort(),
+  );
+  return context;
+}
+
 async function phone(browser: Browser, theme: Theme, lang: 'en' | 'es'): Promise<BrowserContext> {
-  return browser.newContext({
-    viewport: { width: 390, height: 844 },
-    deviceScaleFactor: 2,
-    isMobile: true,
-    hasTouch: true,
-    colorScheme: theme,
-    reducedMotion: 'reduce',
-    serviceWorkers: 'block',
-    locale: lang === 'es' ? 'es-ES' : 'en-GB',
-    timezoneId: 'Europe/London',
-    baseURL: ORIGIN,
-  });
+  return guarded(
+    await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 2,
+      isMobile: true,
+      hasTouch: true,
+      colorScheme: theme,
+      reducedMotion: 'reduce',
+      serviceWorkers: 'block',
+      locale: lang === 'es' ? 'es-ES' : 'en-GB',
+      timezoneId: 'Europe/London',
+      baseURL: ORIGIN,
+    }),
+  );
 }
 
 /** Opens a client page with the demo's storage (signed in or out, onboarded or not) and language. */
@@ -413,16 +429,11 @@ async function clientShots(browser: Browser, theme: Theme, files: Files): Promis
     await page.locator('.supplement', { hasText: 'Vitamin D3' }).locator('.supplement-tick').click();
     // Points and levels: a level reached shows a quiet card on Today.
     await page.waitForTimeout(1200);
-    if (
-      await page
-        .locator('.milestone')
-        .isVisible()
-        .catch(() => false)
-    ) {
-      await centre(page, '.milestone');
-      await snackbarGone(page);
-      await shoot(page, t('level'));
-    }
+    // The README shows this card, so a run where it doesn't appear stops here.
+    await page.locator('.milestone').waitFor({ timeout: 5_000 });
+    await centre(page, '.milestone');
+    await snackbarGone(page);
+    await shoot(page, t('level'));
     await clearMilestone(page);
     await snackbarGone(page);
     await scrollTop(page);
@@ -466,16 +477,18 @@ async function spanishShots(browser: Browser, files: Files): Promise<void> {
 }
 
 async function coachShots(browser: Browser, theme: Theme, files: Files): Promise<void> {
-  const context = await browser.newContext({
-    viewport: { width: 1440, height: 900 },
-    deviceScaleFactor: 1,
-    colorScheme: theme,
-    reducedMotion: 'reduce',
-    serviceWorkers: 'block',
-    locale: 'en-GB',
-    timezoneId: 'Europe/London',
-    baseURL: ORIGIN,
-  });
+  const context = await guarded(
+    await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      deviceScaleFactor: 1,
+      colorScheme: theme,
+      reducedMotion: 'reduce',
+      serviceWorkers: 'block',
+      locale: 'en-GB',
+      timezoneId: 'Europe/London',
+      baseURL: ORIGIN,
+    }),
+  );
   const page = await context.newPage();
   await setupCoach(page, 'en');
   await routeFiles(page, files);
@@ -558,6 +571,12 @@ async function coachShots(browser: Browser, theme: Theme, files: Files): Promise
 
 /** Each PNG as a WebP for the README (the phone at its full 2× size; quality kept high for text). */
 function toWebp(): void {
+  // Every image the README names must have been taken, before the old ones are cleared.
+  const named = [
+    ...readFileSync(join(ROOT, 'README.md'), 'utf8').matchAll(/docs\/screenshots\/([\w-]+)\.webp/g),
+  ].map((m) => m[1]);
+  const missing = named.filter((n) => n !== undefined && !shots.includes(n));
+  if (missing.length > 0) throw new Error(`Not taken, though the README shows them: ${missing.join(', ')}`);
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
   for (const name of shots) {

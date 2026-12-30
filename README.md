@@ -6,7 +6,7 @@
 
 **A calm daily companion for coaching clients, and a clear desk for their coach.**
 
-Invite-only · Installs like an app · English and Spanish · Light and dark · Data kept in the UK · Runs on free plans
+Invite-only · Installs like an app · English and Spanish · Light and dark · Database in London · Runs on free plans
 
 [app.grantrogerswellness.com](https://app.grantrogerswellness.com)
 
@@ -142,7 +142,7 @@ The client app is built for a phone first, and installs to the Home Screen like 
 ## Features for the coach
 
 The coach's area is desktop-first, opens only after a second sign-in step (an authenticator app
-code), and is never downloaded by a client's phone.
+code), and is kept out of the client app's code: a client's phone never loads or runs it.
 
 ### Clients: who needs you, first
 
@@ -213,7 +213,9 @@ code), and is never downloaded by a client's phone.
 
 ## Privacy and security, in plain words
 
-- **Clients' data stays in the UK,** in a Supabase database in London.
+- **The database is in London (UK),** on Supabase. Email (Resend), bookings (Calendly) and the
+  encrypted backups (GitHub) are handled in the USA, each under that company's data processing
+  terms; [`docs/PRIVACY.md`](docs/PRIVACY.md) lists every place data goes.
 - **The database itself decides who sees what.** Every table has row-level security: a client
   sees only their own rows, and the coach sees only their own clients, by the state of each
   coaching link. Thousands of automated checks try to break these rules from every side.
@@ -348,7 +350,7 @@ runs the base branch's copy of itself, so a change can't weaken the check that j
 
 ## Getting started (developers)
 
-Needs Node 22+, pnpm 10, and Docker for local Supabase (Deno for the Edge Function tests).
+Needs Node 22+, pnpm 10, ffmpeg (for the screenshots and films), and Docker for local Supabase (Deno for the Edge Function tests).
 
 ```bash
 pnpm install
