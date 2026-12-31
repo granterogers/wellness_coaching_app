@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.1](https://github.com/granterogers/wellness_coaching_app/compare/v1.5.0...v1.5.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **shared:** let Stryker instrument the month summary's streak ([#200](https://github.com/granterogers/wellness_coaching_app/issues/200)) ([b210a1a](https://github.com/granterogers/wellness_coaching_app/commit/b210a1acb7820109c8a7d043be8c88560f794a84))
+
 ## [1.5.0](https://github.com/granterogers/wellness_coaching_app/compare/v1.4.0...v1.5.0) (2026-12-31)
 
 
