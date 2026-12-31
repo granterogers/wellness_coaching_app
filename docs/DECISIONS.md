@@ -3444,3 +3444,37 @@ follow the voice).
   where the voice says them (client: worst 0.30 s, median 0.01 s; coach: median 0.00 s, worst
   0.55 s, at the few pauses where the two recognisers disagree). `public/films/client-guide-en.*`
   replaced (8.96 MB; the poster is now 123.1 s, Week's rings just before its line).
+
+## 2026-12-31 · The guide films show this release's features
+
+The guide films were last filmed before Progress, Messages, weekly questions, Record here and the
+download estimate. They now show each of them, briefly, in the same plain voice.
+
+- **Client film** (2 min 56 s; the page and email still say "under three minutes"). Five tabs.
+  Week's reflection now includes the coach's weekly questions (a point of five). A new Progress
+  scene leads with the month just ended. A new Messages scene shows the dot on Sessions and the
+  coach's reply to a voice note. To fit them, waits elsewhere were trimmed and each tab opens at its
+  top. The demo clock moved to Friday 4 December 2026, so the reflection is open and Progress shows
+  November; sessions and feelings are now dated from that day.
+- **Coach film** (6 min 03 s). New scenes: Reply on a voice note, which opens the Messages thread,
+  and Weekly questions, with Energy added from a suggestion and the answers lit week by week.
+  23-recording now makes a take with Record here; Notifications switches on the message alert; and
+  Usage lights "Downloads this month" (#193).
+- **Record here on Linux.** Chromium on Linux has no AAC encoder, so the app's own check refuses
+  to record. The film's page gets a stand-in `AudioEncoder` for AAC only. It hands back real AAC
+  frames that ffmpeg made from the demo recording (`scripts/video/demo/aac-stand-in.ts`), and every
+  other codec goes to the real encoder. The app's code is unchanged. Chromium's default fake
+  microphone only beeps, and the app judged that silent, so the render feeds it a soft, phrased tone
+  (`microphoneClip` in `render.ts`).
+- **Only the changed lines were voiced.** The voice workflow takes a `lines` input and reads only
+  those lines, in the script's order and style. `video:narrate` takes the same ids, writes only
+  those clips and merges their timings. That made three requests on the free tier: client (3
+  lines), coach (5 lines) and coach (1 line, the Usage line after #193 landed). No line names a real
+  client.
+- **Checked.** Both films were rendered on a quiet machine. The renderer's worst frame offset was
+  0.062 s for the client film and 0.040 s for the coach film. Against a local transcription, each
+  scene's first subtitle appears within 0.09 s of its cue wherever the detector finds it (in the
+  client film's sheets and dim, two scenes were checked by eye). The captions sit where the voice
+  says them: client worst 0.27 s, coach worst 0.49 s, both medians 0.00 s.
+  `public/films/client-guide-en.*` was replaced (9.5 MB at CRF 25, one step up to stay under
+  10 MB). The poster is 119.9 s, Week's rings.

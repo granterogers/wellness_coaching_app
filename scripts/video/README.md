@@ -168,7 +168,7 @@ ffmpeg -y -i artifacts/video/client-en.mp4 -vf scale=720:1280:flags=lanczos -c:v
 ```
 
 ```bash
-ffmpeg -y -ss 120.0 -i artifacts/video/client-en.mp4 -frames:v 1 -vf scale=720:1280:flags=lanczos -q:v 4 -map_metadata -1 public/films/client-guide-en.jpg
+ffmpeg -y -ss 119.9 -i artifacts/video/client-en.mp4 -frames:v 1 -vf scale=720:1280:flags=lanczos -q:v 4 -map_metadata -1 public/films/client-guide-en.jpg
 ```
 
 ```bash
@@ -177,7 +177,7 @@ cp artifacts/video/client-en.vtt public/films/client-guide-en.vtt
 
 Aim for 8 to 12 MB (raise the CRF by one or two if it grows past that), check a frame with
 subtitles is still sharp, and check the poster: a frame from inside the film with no logo,
-wordmark, headline or subtitle (120.0 s is Week's rings, just before its line; pick another second if the film changes). Keep the names: the page, the service worker's exclusions and
+wordmark, headline or subtitle (119.9 s is Week's rings, just before its line; pick another second if the film changes). Keep the names: the page, the service worker's exclusions and
 `e2e/guide-film.spec.ts` use them, and browsers pick up the new film within a day
 (`/films/*` caches for 86400 s). If the film's length moves outside 2½ to 3 minutes, update the
 page's and the email's "under three minutes" and the e2e check of its duration.
