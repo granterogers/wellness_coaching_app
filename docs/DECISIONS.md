@@ -312,7 +312,8 @@ else may cost money without asking first.
   - **The usage panel is project-wide** (2026-12-21, rls-auditor on the usage PR). Any coach at
     AAL2 reads the whole project's figures, so a second coach would see totals move with the first
     coach's clients' uploads, purges, invites and plays. Sizes are rounded up to whole MiB so a
-    single upload rarely shows, but counts are exact. Limit `usage_summary` to an owner coach first.
+    single upload rarely shows, but counts are exact. Limit `usage_summary` to an owner coach first,
+    and `download_summary` with it (2026-12-30: the month's downloads, whole MiB, and files signed).
   - **Withdrawn rows never expire.** They keep reading the live profile, and the "nobody else has
     the person" rule reopens once another coach's row is deleted at retention. Time-limit them, or
     delete them at retention.
@@ -3064,6 +3065,66 @@ to it needs the coach's `integrity-change` label, and test-integrity doesn't cou
 leans on the copy "Main", "Week" and "Your week": if that copy changes, the setup fails and every
 WebKit test shows as not run (the job goes red, nothing is hidden), and fixing it needs the label.
 
+## 2026-12-30: Downloads this month, estimated
+
+The coach asked for storage and download monitoring (2026-12-30). The Free plan includes 1 GB of
+file storage, which Usage already shows, and 5 GB of egress a month (plus 5 GB of cached egress;
+Supabase's egress guide, checked 2026-12-30), which it didn't. Demo videos and long recordings are
+what would use it.
+
+**Supabase's own figure isn't readable for free without a stored token.** The Management API has an
+organisation usage meter that includes `egress` (`GET /v2/organizations/{slug}/usage/meters/egress`,
+marked experimental and alpha on 2026-12-30). It needs a personal or scoped access token with
+billing or usage read rights over the whole organisation. Storing one would be a new secret with far
+more reach than this needs, so the app doesn't. If the coach wants the real figure later, that's the
+way, and it needs their go-ahead.
+
+**So the app estimates, and says so.** Each time `practice-audio-url` (recordings and demo videos)
+or `voice-note-url` (voice and video notes) signs a file, it calls `note_download(bucket, path)` after
+the answer (service role only). Postgres looks up the file's size in `storage.objects` and adds it to
+today's row for that bucket in `app.usage_counts`, as kind `download`, with a new `bytes` column (only
+download rows carry bytes, and each carries some). It keeps no path, practice or person. Usage shows
+"About 1.2 GB of 5 GB" under "Downloads this month" (`download_summary`: a coach at AAL2, whole MiB,
+as the other figures), with what it counts and where Supabase's real meter is. From 80% it says it is
+getting close. The coach's daily summary carries the same figure (`app.coach_payload_now`, at claim)
+and adds one line and a link to Usage from about 80%.
+
+What the estimate leaves out, said in its note or here:
+
+- the app's other traffic (database answers, sign-in, the coach's own previews in the library,
+  profile photos downloaded with the reader's session);
+- that a link signed may go unused, or a player may fetch a file twice;
+- the plan's billing cycle: the estimate counts the calendar month in UTC.
+
+Clients keep recordings and videos on the device after the first download, so a signed file is close
+to a download.
+
+More caveats, accepted:
+
+- **It can be inflated.** Anyone signed in who may play a file can ask for its link again and again,
+  and each ask counts the whole file. That would only make the figure look worse (a nuisance, not
+  a leak); Supabase's own meter is the one that matters for the plan.
+- **No clients, no email line.** The daily summary goes only when the coach has clients to report
+  on, so with none open the email says nothing about downloads; Usage still shows the figure.
+- **"The first download was counted on…"** is the first day a download was counted, not the day
+  counting began: a deploy in the middle of a month that nobody played anything from for days shows
+  the later day.
+- **GB.** The limit is taken as 5 GiB (5 × 1024³ bytes) and figures are shown in the app's usual
+  units (1 GB = 1024 MB). If Supabase means 5 × 10⁹ bytes, its limit is about 7% lower than shown, so
+  the 80% line comes at about 86% of the real one; the note sends the coach to Supabase's own meter.
+
+With one coach the monthly figure shows nothing about a client (whole MiB, no per-client split, as
+`usage_summary`, accepted with one coach; a second coach at AAL2 reads the same project-wide figure,
+pinned by 067 so that limiting it to an owner is a deliberate change, and listed under "Before a
+second coach account"). Nothing personal is stored, so PRIVACY.md is unchanged. The migration
+(`20270129200000_download_estimate.sql`) runs after the messages one and redefines
+`app.coach_payload_now` on top of it: the messages version (message alerts, unread figures) with only
+`downloads_month` added to a summary, which 067 pins. pgTAP
+`067_download_estimate.sql` (42) covers it; the fuzz lists
+`download_summary`. Deno tests cover the counter, the hook in both signers and the email line, and
+`tests/usage_test.ts` covers a real signed recording being counted by its size. `e2e/usage.spec.ts`
+covers the page.
+
 ## 2026-12-30: Record a practice in the browser, and the player's last minors
 
 The coach asked to record a practice's audio in the practice editor rather than in another app
@@ -3293,9 +3354,18 @@ reflection, a word of encouragement, a question back.
   as "Sending…" while online, and "Saved on this device. It'll send when you're online." only offline
   or once a try didn't go through, with a polite status for a screen reader ("Sent", or "Saved on this
   device" offline). Opening the screen, and each new message, scrolls the box itself into view, so
-  the page's scroll padding keeps Send clear of the floating tab bar; for the first second it holds
-  there while the screen settles (fonts, layout, WebKit pulling the scroll back), until the client's
-  own touch, wheel, key or pointer. A refusal (coaching closed meanwhile) says why ("Coaching isn't
+  the page's scroll padding keeps Send clear of the floating tab bar, and it holds there whatever
+  moves the page under it (fonts, a row landing or changing, an entrance ending, WebKit pulling the
+  scroll back) until the client moves the page themselves: a wheel, a finger moving, a scrolling key
+  outside the box, the page's scrollbar, focus leaving the box, selecting text on the page, or any
+  scroll the page didn't cause. A scroll counts as the page's when the page's height or the box's
+  drawn place changed since the box was last put there, while an animation runs or within 300 ms of
+  one ending or a resize, or when it moves less than 24 px (WebKit pulls the scroll back by an
+  entrance's 14 px rise, sometimes 400 ms after it ends); anything else, such as a screen reader's
+  swipe, browse mode or find in page, is the client's and lets go. Tapping Send or the box never lets
+  go (amended 2026-12-30: a one-second hold that any press ended lost the race after a send on a
+  loaded WebKit runner, Send left under the bar; and a hold that put the box back on every scroll
+  would have kept a screen-reader user at the end). A refusal (coaching closed meanwhile) says why ("Coaching isn't
   open, so this wasn't sent.") and puts the words back in the box, every refused message after
   whatever is there, a blank line apart. Refused messages wait past the two minutes other refusals
   wait, for the page load, until the screen can put them back; their words are taken only where there

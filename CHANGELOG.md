@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.5.0](https://github.com/granterogers/wellness_coaching_app/compare/v1.4.0...v1.5.0) (2026-12-31)
+
+
+### Features
+
+* **checkin:** weekly check-in questions the coach chooses ([#196](https://github.com/granterogers/wellness_coaching_app/issues/196)) ([c32b168](https://github.com/granterogers/wellness_coaching_app/commit/c32b16885f0adbb06674c7b415b4817daeccdf0f))
+* **client:** Progress tab with twelve weeks, feelings, reflections and a monthly summary ([#194](https://github.com/granterogers/wellness_coaching_app/issues/194)) ([48beed7](https://github.com/granterogers/wellness_coaching_app/commit/48beed7a2416858064c976e83740ae78f35afe8a))
+* **guide:** the client guide film at /guide, linked from the invite email and Me ([#192](https://github.com/granterogers/wellness_coaching_app/issues/192)) ([eb1b429](https://github.com/granterogers/wellness_coaching_app/commit/eb1b429eb18605a7be1bcb65f7b600ff2923530d))
+* **library:** record a practice in the browser, and the player's last minors ([#195](https://github.com/granterogers/wellness_coaching_app/issues/195)) ([4c86e5b](https://github.com/granterogers/wellness_coaching_app/commit/4c86e5b04431f79f2e299c1186220cffd128d34a))
+* messages between the coach and each client ([#197](https://github.com/granterogers/wellness_coaching_app/issues/197)) ([592fd40](https://github.com/granterogers/wellness_coaching_app/commit/592fd403083af2ad3d38cd16a2ba7c0ffa488d8d))
+* **usage:** estimate this month's downloads against the free 5 GB ([#193](https://github.com/granterogers/wellness_coaching_app/issues/193)) ([0a0f46d](https://github.com/granterogers/wellness_coaching_app/commit/0a0f46d3fd532eb0c4f1fe5076945460bc9918df))
+* **video:** a detailed coach guide film, read by the AI voice ([#190](https://github.com/granterogers/wellness_coaching_app/issues/190)) ([5ba5b82](https://github.com/granterogers/wellness_coaching_app/commit/5ba5b82683180c25606e5706e50a5997994f1c5a))
+* **video:** client film v4: profile photo, Watch how, install step ([#187](https://github.com/granterogers/wellness_coaching_app/issues/187)) ([e7da11d](https://github.com/granterogers/wellness_coaching_app/commit/e7da11df610d89e58798acbba9b250184e2ccca1))
+
+
+### Bug Fixes
+
+* **messages:** keep Send above the tab bar after a send, deterministically ([#199](https://github.com/granterogers/wellness_coaching_app/issues/199)) ([da81d36](https://github.com/granterogers/wellness_coaching_app/commit/da81d36aefc1f002029b1f4501026739d1e1caa3))
+* **practice:** attach the demo video's listeners in the commit that adds it ([#191](https://github.com/granterogers/wellness_coaching_app/issues/191)) ([073b994](https://github.com/granterogers/wellness_coaching_app/commit/073b994b5ba4444454b0b8ae1144be8e0e580f07))
+* **practice:** move focus to the no-video line in the same commit that removes the row ([#188](https://github.com/granterogers/wellness_coaching_app/issues/188)) ([fe0a370](https://github.com/granterogers/wellness_coaching_app/commit/fe0a370afd990beecd7e842a3243971e03fab374))
+* **video:** keep the guide films' picture on their sound ([#198](https://github.com/granterogers/wellness_coaching_app/issues/198)) ([02267ca](https://github.com/granterogers/wellness_coaching_app/commit/02267cab3ddfec01ea1b312d6da7ccf6161b048f))
+
 ## [1.4.0](https://github.com/granterogers/wellness_coaching_app/compare/v1.3.1...v1.4.0) (2026-12-30)
 
 

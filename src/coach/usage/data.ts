@@ -53,3 +53,37 @@ export function useUsage() {
     },
   });
 }
+
+export const DOWNLOADS_KEY = ['coach-downloads'] as const;
+
+/** This month's downloads, estimated from the files the app signed (DECISIONS 2026-12-30). */
+export type Downloads = {
+  /** Bytes, rounded up to whole MiB. */
+  bytes: number;
+  files: number;
+  /** The first day a download was counted, or null if none has been. */
+  countedSince: string | null;
+};
+
+/** The estimate (download_summary: a coach at AAL2 only), fresh each time the page opens. */
+export function useDownloads() {
+  return useQuery({
+    queryKey: DOWNLOADS_KEY,
+    staleTime: 0,
+    retry: 1,
+    queryFn: async (): Promise<Downloads> => {
+      const sb = await supabase();
+      const { data, error } = await sb.rpc('download_summary').single<{
+        downloads_month: number | string;
+        files_month: number | string;
+        counted_since: string | null;
+      }>();
+      if (error) throw new UsageFailed();
+      return {
+        bytes: Number(data.downloads_month),
+        files: Number(data.files_month),
+        countedSince: data.counted_since,
+      };
+    },
+  });
+}

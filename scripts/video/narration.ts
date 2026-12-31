@@ -304,7 +304,7 @@ function round(s: number): number {
  */
 export function whenSaid(words: Word[]): Word[] {
   return words.map((w, i) => {
-    const after = i === 0 || /[,.;:?!—]$/.test(words[i - 1]?.text ?? '');
+    const after = i === 0 || /[,.;:?!—]$/.test((words[i - 1]?.text ?? '').replace(/[”’"')\]]+$/u, ''));
     const said = 0.15 + 0.07 * w.text.replace(/[^\p{L}\p{N}]/gu, '').length;
     return after && w.end - w.start > said + 0.2 ? { ...w, start: round(w.end - said) } : w;
   });
@@ -323,7 +323,9 @@ export function cues(words: Word[], max = 30): Cue[] {
   for (const w of words) {
     if (cur.length > 0 && len([...cur, w]) > max) {
       // Prefer to break after the last punctuation in the cue, if it leaves at least two words.
-      const at = cur.findLastIndex((x, i) => i >= 1 && i < cur.length - 1 && /[,.;:?!—]$/.test(x.text));
+      const at = cur.findLastIndex(
+        (x, i) => i >= 1 && i < cur.length - 1 && /[,.;:?!—]$/.test(x.text.replace(/[”’"')\]]+$/u, '')),
+      );
       if (at >= 1) {
         out.push({ start: 0, end: 0, words: cur.slice(0, at + 1) });
         cur = cur.slice(at + 1);

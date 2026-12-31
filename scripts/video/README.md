@@ -85,8 +85,9 @@ Each render serves the app on port 4177; to film two at once, give one another p
 
 Each frame of the picture is placed at the moment Chromium drew it, and each scene's narration and
 subtitles start when the page gets to the scene, so the picture stays on the voice
-(`scripts/video/timeline.ts`; DECISIONS 2026-12-30). The render stops if any frame is more than
-0.3 s off, and prints the worst offset as `Picture against narration: worst … s`. Film on a quiet
+(`scripts/video/timeline.ts`; DECISIONS 2026-12-30). The render stops if any frame of the list it
+encodes is more than 0.3 s from its stamp, or the encoded picture's length is more than 0.3 s from
+the recording's, and prints the worst offset as `Picture against narration: worst … s`. Film on a quiet
 machine: a busy one is still in sync, but its scenes take longer than their lines, which leaves
 silences between them (a render at a load of 20 on four cores ran 4 min 35 s instead of 2 min 50 s).
 

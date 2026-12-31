@@ -3,10 +3,11 @@
 // only: signing that file, for at most 600 s. Plain fetch: nothing to download at cold start.
 import { corsOrigin, json } from '../_shared/invite.ts';
 import { handleVoiceNoteUrl, type NoteBucket, type NoteFile } from '../_shared/voice_note_url.ts';
-import { counted, makeUsageCounter } from '../_shared/usage.ts';
+import { counted, downloadCounted, makeDownloadCounter, makeUsageCounter } from '../_shared/usage.ts';
 
 const env = Deno.env;
 const countUsage = makeUsageCounter(env);
+const onSigned = downloadCounted(makeDownloadCounter(env));
 const SUPABASE_URL = (env.get('SUPABASE_URL') ?? '').replace(/\/+$/, '');
 const ANON_KEY = env.get('SUPABASE_ANON_KEY') ?? '';
 const SERVICE_ROLE_KEY = env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
@@ -66,6 +67,7 @@ Deno.serve(
       return await handleVoiceNoteUrl(req, {
         pathFor: pathFor(req.headers.get('authorization') ?? ''),
         sign,
+        onSigned,
         allowedOrigins: ALLOWED_ORIGINS,
       });
     } catch (e) {

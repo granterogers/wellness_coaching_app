@@ -284,6 +284,9 @@ const COPY = {
     codeIgnore: 'Didn’t ask for it? You can ignore this email: nothing else will be sent here.',
     testSubject: 'A test from your coach area',
     testIntro: 'This is a test. Your email updates will arrive at this address.',
+    downloads: (used: string, limit: string) =>
+      `Downloads this month are about ${used} of the ${limit} the free plan includes. Usage in your coach area has the details.`,
+    usage: 'See usage',
   },
   es: {
     greeting: (name: string) => (name ? `Hola, ${name}:` : 'Hola:'),
@@ -346,8 +349,35 @@ const COPY = {
     codeIgnore: '¿No lo has pedido? Puedes ignorar este correo: no se enviará nada más aquí.',
     testSubject: 'Una prueba desde tu área de coach',
     testIntro: 'Esto es una prueba. Tus correos de avisos llegarán a esta dirección.',
+    downloads: (used: string, limit: string) =>
+      `Las descargas de este mes van por unos ${used} de los ${limit} que incluye el plan gratuito. En Uso, en tu área de coach, tienes los detalles.`,
+    usage: 'Ver el uso',
   },
 } as const;
+
+// The month's download estimate (DECISIONS 2026-12-30), as the coach's Usage page measures it
+// (src/coach/usage/limits.ts: `downloadsBytes`, `NEAR`): the summary says so from about 80% of the
+// free plan's 5 GB.
+export const DOWNLOADS_LIMIT_BYTES = 5 * 1024 ** 3;
+export const DOWNLOADS_NEAR = 0.8;
+
+/** The summary's line on downloads, or null below about 80% (or with no figure). */
+export function downloadsLine(bytes: unknown, locale: Locale): string | null {
+  if (
+    typeof bytes !== 'number' ||
+    !Number.isFinite(bytes) ||
+    bytes < DOWNLOADS_LIMIT_BYTES * DOWNLOADS_NEAR
+  ) {
+    return null;
+  }
+  const gb = (n: number, digits: number) =>
+    new Intl.NumberFormat(LOCALES[locale], {
+      style: 'unit',
+      unit: 'gigabyte',
+      maximumFractionDigits: digits,
+    }).format(n / 1024 ** 3);
+  return COPY[locale].downloads(gb(bytes, 1), gb(DOWNLOADS_LIMIT_BYTES, 0));
+}
 
 /** "a, b and c". */
 function list(items: string[], and: string): string {
@@ -590,15 +620,17 @@ export function digestEmail(row: Claimed, nowMs: number, appUrl: string): Outgoi
 
   const date = longDate(row.local_date, locale);
   const root = base(appUrl);
+  const downloads = downloadsLine(payload.downloads_month, locale);
   return compose({
     locale,
     to: row.address,
     subject: copy.digestSubject(date),
     greeting: copy.greeting(firstName(row.full_name)),
-    intro: [copy.digestIntro(date), copy.attention(needLook)],
+    intro: [copy.digestIntro(date), copy.attention(needLook), ...(downloads ? [downloads] : [])],
     sections,
     links: [
       { href: `${root}/coach`, label: copy.open },
+      ...(downloads ? [{ href: `${root}/coach/usage`, label: copy.usage }] : []),
       { href: `${root}/coach/notifications`, label: copy.change },
     ],
     foot: [copy.more, copy.privacy],
