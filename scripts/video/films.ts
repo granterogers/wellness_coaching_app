@@ -427,21 +427,17 @@ const client: Film = {
         await d.when('sums up', -0.3);
         await d.glow(month, { pad: 6 });
         await d.when('your weeks', -0.2);
+        await d.glow(d.app.locator('section.progress-section').first(), { pad: 6 });
+        await d.when('how you’ve felt', -0.3);
         await d.unglow();
-        const weeks = d.app.locator('section.progress-section').first();
-        await d.inView(weeks);
-        await d.glow(weeks, { pad: 6 });
-        await d.when('how you’ve felt', -0.2);
-        await d.unglow();
+        // One scroll brings the feelings and the reflections into view together.
         const feelings = d.app.locator('section.progress-feelings');
-        await d.inView(feelings);
-        await d.glow(feelings, { pad: 6 });
-        await d.when('your reflections', -0.2);
-        await d.unglow();
         const reflections = d.app.locator('section.progress-section').filter({ hasText: 'Your reflections' });
         await d.inView(reflections);
+        await d.glow(feelings, { pad: 6 });
+        await d.when('your reflections', -0.2);
         await d.glow(reflections, { pad: 6 });
-        await d.wait(300);
+        await d.wait(900);
         await d.unglow();
       },
     },
@@ -463,7 +459,7 @@ const client: Film = {
         await reply.waitFor();
         await d.when('read and reply', -0.3);
         await d.glow(reply, { pad: 6 });
-        await d.when('and reply', 0.1);
+        await d.wait(900);
         await d.glow(d.app.getByRole('textbox', { name: 'Message to your coach' }), { pad: 6 });
         await d.wait(700);
         await d.unglow();
