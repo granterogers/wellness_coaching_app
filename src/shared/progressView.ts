@@ -328,6 +328,9 @@ function longestIn(
   if (streaks === null || settings.streak === 'none' || to < from) return null;
   const mode = settings.streak;
   const shown: LocalDate[] = [];
+  // Read through a function, not `(shown[k] as LocalDate) > x`: Stryker drops the brackets when it
+  // instruments the comparison, and `x as LocalDate < y` no longer parses (a type argument).
+  const shownAt = (i: number): LocalDate => shown[i] as LocalDate;
   let best = 0;
   for (let day = from, n = daysBetween(startedOn, from); day <= to; day = addDays(day, 1), n++) {
     if (showedUp(rows.get(day))) shown.push(day);
@@ -336,8 +339,8 @@ function longestIn(
     // The latest day shown up that the run can reach: only days of the week in progress (or today)
     // can be past its end, so this looks back a few steps at most.
     let k = shown.length - 1;
-    while (k >= 0 && (shown[k] as LocalDate) > s.until) k--;
-    if (k >= 0 && (shown[k] as LocalDate) >= s.since) best = s.current;
+    while (k >= 0 && shownAt(k) > s.until) k--;
+    if (k >= 0 && shownAt(k) >= s.since) best = s.current;
   }
   return best > 0 ? { mode, length: best } : null;
 }
