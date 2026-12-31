@@ -2304,6 +2304,10 @@ export async function setupCoach(page: Page, lang: string): Promise<void> {
       counted_since: '2026-12-01',
     }),
   );
+  // This month's downloads: the recordings, demo videos and notes the app's links handed out.
+  await page.route(`${BACKEND}/rest/v1/rpc/download_summary*`, (route) =>
+    send(route, 200, { downloads_month: 412 * MB, files_month: 57, counted_since: '2026-12-01' }),
+  );
 
   // CORS preflights for anything above (registered last, so it is asked first).
   await page.route(`${BACKEND}/**`, (route) =>

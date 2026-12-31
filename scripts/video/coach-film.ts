@@ -265,7 +265,7 @@ export const coachFilm: Film = {
         const messages = part(d, 'Messages');
         const box = messages.getByRole('textbox', { name: /^Message to/ });
         await d.inView(box);
-        await d.type(box, 'Lovely to hear. Keep the breaths slow and easy.', 30);
+        await d.type(box, 'Lovely to hear. Keep it slow.', 30);
         await d.tap(messages.getByRole('button', { name: 'Send', exact: true }), quick);
         await d.fingerAway();
         await d.when('your written thread', -0.3);
@@ -581,14 +581,11 @@ export const coachFilm: Film = {
         await d.when('click Record here', -0.3);
         await d.tap(recording.getByRole('button', { name: 'Record here' }), quick);
         const panel = recording.locator('section.library-record');
-        // The browser asks for the microphone the first time only.
+        // The browser asks for the microphone the first time only: whichever comes first.
         const allow = panel.getByRole('button', { name: 'Use the microphone' });
-        const asked = await allow.waitFor({ timeout: 3000 }).then(
-          () => true,
-          () => false,
-        );
-        if (asked) await d.tap(allow, quick);
         const start = panel.getByRole('button', { name: 'Record', exact: true });
+        await allow.or(start).first().waitFor({ timeout: 10_000 });
+        if (await allow.isVisible()) await d.tap(allow, quick);
         await d.tap(start, { dwell: 150, after: 200 });
         await d.fingerAway();
         await d.glow(panel, { pad: 6 });
@@ -632,7 +629,7 @@ export const coachFilm: Film = {
         const saved = d.app.getByText(/Practice “Body scan” saved/).first();
         await saved.waitFor({ timeout: 20_000 });
         await d.glow(saved, { pad: 8 });
-        await d.wait(1200);
+        await d.wait(700);
         await d.unglow();
       },
     },
@@ -736,6 +733,16 @@ export const coachFilm: Film = {
         await d.glow(figure('File storage'), { pad: 8 });
         await d.when('demo videos', -0.2);
         await d.glow(figure('Demo videos'), { pad: 8 });
+        // Downloads, emails and server tasks follow each other quickly: one scroll brings all three
+        // into view, so no glow is left behind by a scroll under it.
+        const downloads = figure('Downloads this month');
+        await d.when('this month’s downloads', -0.6);
+        await d.unglow();
+        await downloads.evaluate((el) => {
+          window.scrollBy({ top: el.getBoundingClientRect().top - 90, behavior: 'smooth' });
+        });
+        await d.wait(700);
+        await d.glow(downloads, { pad: 8 });
         await d.when('emails', -0.2);
         await d.glow(figure('Invite emails today'), { pad: 8 });
         await d.when('server tasks', -0.2);
