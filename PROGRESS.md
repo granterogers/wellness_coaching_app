@@ -911,6 +911,15 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       `pnpm build:e2e && pnpm screenshots` (`scripts/screenshots/capture.ts`: the films' demo data,
       plus stand-in photos and a demo video made with ffmpeg). Re-make them after a release.
 
+- [x] Downloads this month, estimated (coach's request 2026-12-30; DECISIONS 2026-12-30), branch
+      `claude/usage-downloads`: practice-audio-url and voice-note-url count each file they sign by its
+      size (`note_download`, service role; `app.usage_counts` kind `download` with `bytes`); Usage shows
+      "About x of 5 GB" with plain words on what it counts, "getting close" from 80%, and the daily
+      summary adds a line from 80%. Supabase's real egress meter needs an org-wide access token: not
+      stored (the coach's call). Migration `20270129200000_download_estimate.sql`, pgTAP `067` (42),
+      fuzz list, Deno (`usage_test`, both signers, `coach_notify_test`, `tests/usage_test.ts`), Vitest
+      `limits.test.ts`, e2e `usage.spec.ts`.
+
 - [x] Record a practice in the browser, and the player's last minors (coach's request 2026-12-30;
       DECISIONS 2026-12-30), branch `claude/record-practice`: **Record here** beside Choose a
       recording in the practice editor: why the microphone is asked for, a level meter, Record,

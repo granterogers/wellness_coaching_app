@@ -1,20 +1,23 @@
 import { useEffect, useRef } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { formatLocale } from '@/i18n';
 import { Button } from '@/ui/Button';
 import { EmptyState, ErrorState, OfflineBadge, Skeleton } from '@/ui/States';
 import { useVideoSpace } from '../library/data';
-import { useUsage, type Usage as UsageFigures } from './data';
+import { useDownloads, useUsage, type Downloads, type Usage as UsageFigures } from './data';
 import { formatBytes, formatCount, isNear, LIMITS } from './limits';
 
 /**
  * How close the app is to its free plans' limits (brief §10, §16): database and file storage,
- * emails sent and Edge Function calls, and the coach's room for demo videos (DECISIONS 2026-12-29).
+ * emails sent and Edge Function calls, the coach's room for demo videos (DECISIONS 2026-12-29),
+ * and an estimate of this month's downloads (DECISIONS 2026-12-30).
  * Nothing about a client.
  */
 export function Usage() {
   const { t } = useTranslation();
   const usage = useUsage();
+  const downloads = useDownloads();
   const heading = useRef<HTMLHeadingElement>(null);
   // On arrival, and when a retry from the error state takes its button away. Not when figures
   // first arrive: a coach already moving through the page keeps their place.
@@ -54,10 +57,21 @@ export function Usage() {
     body = (
       <>
         {usage.fetchStatus === 'paused' && <OfflineBadge label={t('coach.usage.offlineTitle')} />}
-        <Figures figures={usage.data} />
+        <Figures
+          figures={usage.data}
+          // A failed read says so, never an older figure (its place held while it is read again).
+          downloads={downloads.isError ? (downloads.isFetching ? null : 'unknown') : (downloads.data ?? null)}
+        />
         {/* The answer to "Check again" sits beside it, so nothing above moves. */}
         <div className="usage-foot">
-          <Button variant="quiet" loading={usage.isFetching} onClick={() => void usage.refetch()}>
+          <Button
+            variant="quiet"
+            loading={usage.isFetching || downloads.isFetching}
+            onClick={() => {
+              void usage.refetch();
+              void downloads.refetch();
+            }}
+          >
             {t('coach.usage.refresh')}
           </Button>
           <p className="client-sub" role="alert">
@@ -81,7 +95,37 @@ export function Usage() {
   );
 }
 
-function Figures({ figures }: { figures: UsageFigures }) {
+/** A UTC date as "30 December 2026". */
+function longDay(day: string, lang: string): string {
+  return new Intl.DateTimeFormat(lang, {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T12:00:00Z`));
+}
+
+/**
+ * The note under the download estimate: what it counts and what it can't, and, in the month
+ * counting began (after its 1st), the day it began.
+ */
+function downloadsNote(d: Downloads | 'unknown' | null, lang: string, t: TFunction): string {
+  const base = t('coach.usage.downloadsNote');
+  if (d === null || d === 'unknown' || d.countedSince === null) return base;
+  const now = new Date();
+  const month = `${String(now.getUTCFullYear())}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+  if (!d.countedSince.startsWith(month) || d.countedSince.endsWith('-01')) return base;
+  return `${base} ${t('coach.usage.downloadsSince', { day: longDay(d.countedSince, lang) })}`;
+}
+
+function Figures({
+  figures,
+  downloads,
+}: {
+  figures: UsageFigures;
+  /** The month's estimate; 'unknown' when it couldn't be read, null while it loads. */
+  downloads: Downloads | 'unknown' | null;
+}) {
   const { t, i18n } = useTranslation();
   const lang = formatLocale(i18n.language);
   const bytes = (n: number) => formatBytes(n, lang);
@@ -121,6 +165,28 @@ function Figures({ figures }: { figures: UsageFigures }) {
       near: videos && isNear(videos.allUsed, videos.allCap) ? 'near' : null,
       note: t('coach.usage.videosAllNote'),
     },
+    // Downloads are an estimate (DECISIONS 2026-12-30): the files the app signed this month.
+    {
+      key: 'downloads',
+      used: downloads === null ? null : downloads === 'unknown' ? '' : bytes(downloads.bytes),
+      limit: bytes(LIMITS.downloadsBytes),
+      figure:
+        downloads === 'unknown'
+          ? t('coach.usage.downloadsUnknown')
+          : downloads === null
+            ? null
+            : downloads.bytes === 0
+              ? t('coach.usage.downloadsNone')
+              : t('coach.usage.aboutOf', {
+                  used: bytes(downloads.bytes),
+                  limit: bytes(LIMITS.downloadsBytes),
+                }),
+      near:
+        downloads !== null && downloads !== 'unknown' && isNear(downloads.bytes, LIMITS.downloadsBytes)
+          ? 'nearDownloads'
+          : null,
+      note: downloadsNote(downloads, lang, t),
+    },
     {
       key: 'emails',
       used: count(figures.emailsToday),
@@ -151,6 +217,8 @@ function Figures({ figures }: { figures: UsageFigures }) {
           <dd className="usage-figure" aria-busy={r.used === null || undefined}>
             {r.used === null ? (
               <span className="skeleton-block usage-figure-wait" />
+            ) : 'figure' in r && r.figure ? (
+              r.figure
             ) : (
               t('coach.usage.of', { used: r.used, limit: r.limit })
             )}
@@ -171,14 +239,7 @@ function Footnotes({ countedSince }: { countedSince: string | null }) {
       <p className="client-sub">
         {countedSince === null
           ? t('coach.usage.notCounted')
-          : t('coach.usage.countedSince', {
-              day: new Intl.DateTimeFormat(lang, {
-                day: 'numeric',
-                month: 'long',
-                year: 'numeric',
-                timeZone: 'UTC',
-              }).format(new Date(`${countedSince}T12:00:00Z`)),
-            })}
+          : t('coach.usage.countedSince', { day: longDay(countedSince, lang) })}
       </p>
       <p className="client-sub">{t('coach.usage.signInCodes')}</p>
     </div>
