@@ -24,6 +24,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { COACH_ID, type Factor } from '../../../e2e/coach';
 import { AUTH_STORAGE_KEY, BACKEND, blockBackend, fakeSession } from '../../../e2e/session';
+import { aacStandIn } from './aac-stand-in';
 
 // ---------------------------------------------------------------------------------------------
 // Time
@@ -874,6 +875,149 @@ function initialVoice(): VoiceRow[] {
   ];
 }
 
+/** Ana's messages with the coach (DECISIONS 2026-12-30): her question, its answer, and her latest, unread. */
+interface MessageRow {
+  id: string;
+  client_id: string;
+  sender: 'coach' | 'client';
+  body: string;
+  created_at: string;
+  read_at: string | null;
+  client_generated_id: string;
+  reply_to_voice_note: number | null;
+  reply_to_reflection: number | null;
+  note: { mime_type: string; created_at: string } | null;
+}
+function initialMessages(lang: string): MessageRow[] {
+  const message = (
+    n: number,
+    sender: MessageRow['sender'],
+    body: Text,
+    createdAt: string,
+    readAt: string | null,
+  ) => ({
+    id: `5e0c7a91-0000-4000-8000-00000000000${String(n)}`,
+    client_id: ID.ana,
+    sender,
+    body: pick(body, lang),
+    created_at: createdAt,
+    read_at: readAt,
+    client_generated_id: `5e0c7a91-0000-4000-9000-00000000000${String(n)}`,
+    reply_to_voice_note: null,
+    reply_to_reflection: null,
+    note: null,
+  });
+  return [
+    message(
+      1,
+      'client',
+      [
+        'Is it all right to do the body scan in the morning on run days?',
+        '¿Puedo hacer el escaneo corporal por la mañana los días que corro?',
+      ],
+      at(-2, '19:20'),
+      at(-2, '19:58'),
+    ),
+    message(
+      2,
+      'coach',
+      [
+        'Yes, mornings are fine. Take it slowly after a run.',
+        'Sí, por la mañana está bien. Tómatelo con calma después de correr.',
+      ],
+      at(-2, '20:02'),
+      at(-2, '20:30'),
+    ),
+    message(
+      3,
+      'client',
+      [
+        'Thank you! Hip circles feel much easier this week.',
+        '¡Gracias! Los círculos de cadera me cuestan mucho menos esta semana.',
+      ],
+      at(-1, '21:10'),
+      null,
+    ),
+  ];
+}
+
+/** Ana's weekly questions (DECISIONS 2026-12-30) and her answers over the last weeks. */
+interface QuestionRow {
+  id: number;
+  client_id: string;
+  kind: 'scale' | 'text';
+  prompt: string;
+  low_label: string | null;
+  high_label: string | null;
+}
+function initialQuestions(lang: string): QuestionRow[] {
+  return [
+    {
+      id: 21,
+      client_id: ID.ana,
+      kind: 'scale',
+      prompt: pick(['How well did you sleep this week?', '¿Qué tal dormiste esta semana?'], lang),
+      low_label: pick(['Poorly', 'Mal'], lang),
+      high_label: pick(['Very well', 'Muy bien'], lang),
+    },
+    {
+      id: 22,
+      client_id: ID.ana,
+      kind: 'text',
+      prompt: pick(['What went well this week?', '¿Qué fue bien esta semana?'], lang),
+      low_label: null,
+      high_label: null,
+    },
+  ];
+}
+/** Her answers, a week apart, last week's (Monday nine days ago) last. */
+function checkinAnswers(questions: QuestionRow[], lang: string) {
+  const sleep = [2, 3, 3, 2, 4, 3, 4];
+  const wins: Text[] = [
+    ['Kept the mornings, even on busy days.', 'Mantuve las mañanas, incluso los días con mucho trabajo.'],
+    ['Two runs, and no knee pain.', 'Dos carreras y sin dolor de rodilla.'],
+    [
+      'The evening body scan is becoming a habit.',
+      'El escaneo corporal de la noche se está volviendo un hábito.',
+    ],
+  ];
+  const rows: Record<string, unknown>[] = [];
+  const q = (id: number) => questions.find((x) => x.id === id);
+  sleep.forEach((n, i) => {
+    const week = date(-9 - 7 * (sleep.length - 1 - i));
+    const s = q(21);
+    if (s)
+      rows.push({
+        id: 100 + i,
+        question_id: 21,
+        week_start: week,
+        kind: s.kind,
+        prompt: s.prompt,
+        low_label: s.low_label,
+        high_label: s.high_label,
+        scale: n,
+        answer: null,
+      });
+  });
+  wins.forEach((w, i) => {
+    const week = date(-9 - 7 * (wins.length - 1 - i));
+    const t = q(22);
+    if (t)
+      rows.push({
+        id: 200 + i,
+        question_id: 22,
+        week_start: week,
+        kind: t.kind,
+        prompt: t.prompt,
+        low_label: null,
+        high_label: null,
+        scale: null,
+        answer: pick(w, lang),
+      });
+  });
+  return rows.sort((a, b) => String(a.week_start).localeCompare(String(b.week_start)));
+}
+
 const REFLECTIONS = [
   {
     id: 7,
@@ -1254,6 +1398,8 @@ export async function setupCoach(page: Page, lang: string): Promise<void> {
     sessions: initialSessions(lang),
     notes: initialNotes(lang),
     voice: initialVoice(),
+    messages: initialMessages(lang),
+    questions: initialQuestions(lang),
     healthSeen: false,
     game: { streak_mode: 'weekly', weekly_target: 5, pause_days: 2 },
     restDays: 1,
@@ -1266,6 +1412,7 @@ export async function setupCoach(page: Page, lang: string): Promise<void> {
       digest_time: '07:30:00',
       on_first_signin: false,
       on_setup_done: false,
+      on_message: false,
       timezone: 'Europe/London',
     },
     bookingUrl: 'https://calendly.com/wellness-demo/coaching-session' as string | null,
@@ -1284,6 +1431,8 @@ export async function setupCoach(page: Page, lang: string): Promise<void> {
 
   // Anything not answered below is aborted (and the film's check lists it).
   await blockBackend(page);
+  // Record here's AAC, where this browser has none (aac-stand-in.ts).
+  await aacStandIn(page, demoRecording());
 
   // --- Auth -----------------------------------------------------------------------------------
   await page.route(`${BACKEND}/auth/v1/user*`, (route) => send(route, 200, session.user));
@@ -1585,6 +1734,70 @@ export async function setupCoach(page: Page, lang: string): Promise<void> {
           created_at: v.created_at,
         })),
     );
+  });
+  // Messages (DECISIONS 2026-12-30): the thread, a message sent (a reply names its note), read marks.
+  await page.route(`${BACKEND}/rest/v1/messages*`, async (route) => {
+    const req = route.request();
+    if (req.method() === 'POST') {
+      const b = postData<{
+        client_id: string;
+        body: string;
+        client_generated_id: string;
+        reply_to_voice_note?: number;
+        reply_to_reflection?: number;
+      }>(route);
+      const note = db.voice.find((v) => v.id === b.reply_to_voice_note);
+      db.messages.push({
+        id: crypto.randomUUID(),
+        client_id: b.client_id,
+        sender: 'coach',
+        body: b.body,
+        created_at: pageNow().toISOString(),
+        read_at: null,
+        client_generated_id: b.client_generated_id,
+        reply_to_voice_note: b.reply_to_voice_note ?? null,
+        reply_to_reflection: b.reply_to_reflection ?? null,
+        note: note ? { mime_type: note.mime_type, created_at: note.created_at } : null,
+      });
+      return send(route, 201);
+    }
+    const client = eq(new URL(req.url()), 'client_id');
+    return send(
+      route,
+      200,
+      db.messages
+        .filter((m) => m.client_id === client)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at)),
+    );
+  });
+  await page.route(`${BACKEND}/rest/v1/rpc/mark_messages_read`, async (route) => {
+    const b = postData<{ other: string; up_to: string }>(route);
+    let n = 0;
+    for (const m of db.messages)
+      if (m.client_id === b.other && m.sender === 'client' && m.read_at === null && m.created_at <= b.up_to) {
+        m.read_at = pageNow().toISOString();
+        n += 1;
+      }
+    await send(route, 200, n);
+  });
+  // Weekly questions (DECISIONS 2026-12-30): the client's questions, a new one, and the answers.
+  await page.route(`${BACKEND}/rest/v1/checkin_questions*`, async (route) => {
+    const req = route.request();
+    if (req.method() === 'POST') {
+      const b = postData<Omit<QuestionRow, 'id'>>(route);
+      db.questions.push({ ...b, id: Math.max(0, ...db.questions.map((q) => q.id)) + 1 });
+      return send(route, 201);
+    }
+    const client = eq(new URL(req.url()), 'client_id');
+    return send(
+      route,
+      200,
+      db.questions.filter((q) => q.client_id === client),
+    );
+  });
+  await page.route(`${BACKEND}/rest/v1/checkin_answers*`, (route) => {
+    const client = eq(new URL(route.request().url()), 'client_id');
+    return send(route, 200, client === ID.ana ? checkinAnswers(db.questions, lang) : []);
   });
   await page.route(`${BACKEND}/rest/v1/reflections*`, (route) => {
     const url = new URL(route.request().url());
@@ -2011,6 +2224,10 @@ export async function setupCoach(page: Page, lang: string): Promise<void> {
       on_setup_done: boolean;
     }>(route);
     db.email = { ...db.email, ...b, digest_time: `${b.digest_time}:00` };
+    await send(route, 204);
+  });
+  await page.route(`${BACKEND}/rest/v1/rpc/set_coach_message_alerts*`, async (route) => {
+    db.email = { ...db.email, on_message: postData<{ on_message: boolean }>(route).on_message };
     await send(route, 204);
   });
   await page.route(`${BACKEND}/rest/v1/rpc/confirm_coach_email*`, async (route) => {

@@ -11,7 +11,7 @@ import type { FrameLocator, Locator } from '@playwright/test';
 import { parseScripts } from '../voice/gemini.ts';
 import type { Director } from './director';
 import type { Film } from './films';
-import { DEMO_CLIENT_ID, demoClip, demoRecording, setupCoach, signedIn } from './demo/coach';
+import { DEMO_CLIENT_ID, demoClip, setupCoach, signedIn } from './demo/coach';
 
 const BRAND = 'Grant Rogers Wellness';
 const CLIENT = `/coach/clients/${DEMO_CLIENT_ID}`;
@@ -71,7 +71,7 @@ export const coachFilm: Film = {
       say: say('01-welcome'),
       act: async (d) => {
         await d.card(BRAND, 'Your guide to the app', 'For the coach');
-        await d.when('email updates', 0.8);
+        await d.when('step by step', 0.8);
         await d.open('/join?next=coach', (app) => app.getByRole('textbox', { name: 'Email' }), 600);
         await d.uncard();
       },
@@ -251,6 +251,30 @@ export const coachFilm: Film = {
       },
     },
     {
+      id: '10-reply',
+      say: say('10-reply'),
+      act: async (d) => {
+        const feed = part(d, 'What they shared');
+        await from(d, CLIENT, feed);
+        const reply = feed.getByRole('button', { name: 'Reply to this voice note' }).first();
+        await d.inView(reply);
+        await d.when('Click Reply', -0.3);
+        await d.tap(reply, { dwell: 150, after: 500 });
+        await d.fingerAway();
+        // The reply is written in Messages, beside the feed: the note it answers named above the box.
+        const messages = part(d, 'Messages');
+        const box = messages.getByRole('textbox', { name: /^Message to/ });
+        await d.inView(box);
+        await d.type(box, 'Lovely to hear. Keep the breaths slow and easy.', 30);
+        await d.tap(messages.getByRole('button', { name: 'Send', exact: true }), quick);
+        await d.fingerAway();
+        await d.when('your written thread', -0.3);
+        await d.glow(messages, { pad: 4 });
+        await d.when('read it', 0.6);
+        await d.unglow();
+      },
+    },
+    {
       id: '11-consent',
       say: say('11-consent'),
       act: async (d) => {
@@ -322,6 +346,34 @@ export const coachFilm: Film = {
         await d.fingerAway();
         await d.glow(sessions.getByText(/^Knee much better/).first());
         await d.when('each one', 0.6);
+        await d.unglow();
+      },
+    },
+    {
+      id: '14-checkin',
+      say: say('14-checkin'),
+      act: async (d) => {
+        const checkin = part(d, 'Weekly questions');
+        await from(d, CLIENT, checkin);
+        await d.inView(checkin);
+        await d.when('Weekly questions', -0.3);
+        await d.glow(checkin, { pad: 2 });
+        await d.when('Click Add a question', -0.3);
+        await d.unglow();
+        await d.tap(checkin.getByRole('button', { name: 'Add a question' }), quick);
+        await d.when('start from a suggestion', -0.2);
+        await d.tap(
+          checkin.getByRole('group', { name: 'Start from' }).getByRole('button', { name: 'Energy' }),
+          quick,
+        );
+        await d.when('and save', -0.3);
+        await d.tap(checkin.getByRole('button', { name: 'Save question' }), quick);
+        await d.fingerAway();
+        await d.when('Their answers', -0.2);
+        await d.glow(checkin.locator('.checkin-trend').first(), { pad: 8 });
+        await d.when('week by week', -0.2);
+        await d.glow(checkin.locator('.checkin-answers').first(), { pad: 8 });
+        await d.wait(900);
         await d.unglow();
       },
     },
@@ -522,13 +574,35 @@ export const coachFilm: Film = {
         await from(d, BODY_SCAN, recording);
         await d.when('To add a recording', -0.3);
         await d.glow(recording, { pad: 6 });
-        await d.when('click Choose a recording', -0.3);
+        await d.when('choose an MP3', -0.3);
         await d.unglow();
-        await d.choose(recording.getByRole('button', { name: 'Choose a recording' }), demoRecording(), quick);
+        await d.point(recording.getByRole('button', { name: 'Choose a recording' }), 300);
+        // Recorded here instead: the microphone (asked once), Record, Stop, then keep the take.
+        await d.when('click Record here', -0.3);
+        await d.tap(recording.getByRole('button', { name: 'Record here' }), quick);
+        const panel = recording.locator('section.library-record');
+        // The browser asks for the microphone the first time only.
+        const allow = panel.getByRole('button', { name: 'Use the microphone' });
+        const asked = await allow.waitFor({ timeout: 3000 }).then(
+          () => true,
+          () => false,
+        );
+        if (asked) await d.tap(allow, quick);
+        const start = panel.getByRole('button', { name: 'Record', exact: true });
+        await d.tap(start, { dwell: 150, after: 200 });
         await d.fingerAway();
-        await d.when('MP3 or M4A file', 0.2);
+        await d.glow(panel, { pad: 6 });
+        await d.wait(1600);
+        await d.tap(panel.getByRole('button', { name: 'Stop', exact: true }), quick);
+        const keep = panel.getByRole('button', { name: 'Keep this take' });
+        await keep.waitFor({ timeout: 20_000 });
+        await d.wait(200);
+        await d.unglow();
+        await d.tap(keep, quick);
+        await d.fingerAway();
+        await d.when('listens along', -0.6);
         await d.glow(recording.getByText(/^New: /).first());
-        await d.when('listens along', 0.6);
+        await d.wait(600);
         await d.unglow();
       },
     },
@@ -618,6 +692,8 @@ export const coachFilm: Film = {
         await d.unglow();
         await d.tap(what.getByRole('checkbox', { name: 'When a client signs in for the first time' }), quick);
         await d.tap(what.getByRole('checkbox', { name: 'When a client finishes setting up' }), quick);
+        await d.when('sends you a message', -0.3);
+        await d.tap(what.getByRole('checkbox', { name: 'When a client sends you a message' }), quick);
         await d.when('Click Save', -0.3);
         await d.tap(what.getByRole('button', { name: 'Save', exact: true }), quick);
         await d.fingerAway();

@@ -102,10 +102,15 @@ export function demoFiles(): { photo: string; video: string } {
   return { photo: demoPhoto(), video: demoVideo() };
 }
 
-/** A Friday morning in London: Week's reflection opens on Fridays. */
-export const NOW = new Date('2026-12-18T08:40:00Z');
-const TODAY = '2026-12-18';
-const MONDAY = '2026-12-14';
+/**
+ * A Friday morning in London, early in the month: Week's reflection opens on Fridays, and Progress
+ * leads with the month just ended from the 1st to the 7th.
+ */
+export const NOW = new Date('2026-12-04T08:40:00Z');
+const TODAY = '2026-12-04';
+const MONDAY = '2026-11-30';
+/** Ana's coach (a fictional id). */
+const COACH_ID = '9c0a1d2e-3f40-4a51-8b62-7c83d94ea5f6';
 
 const plus = (day: string, n: number) => {
   const d = new Date(`${day}T12:00:00Z`);
@@ -260,12 +265,92 @@ const session = (id: string, startsAt: string, over: Record<string, unknown> = {
   ...over,
 });
 const SESSIONS = [
-  session('11111111-1111-4111-8111-111111111111', '2026-12-18T10:00:00Z', {
+  session('11111111-1111-4111-8111-111111111111', `${TODAY}T10:00:00Z`, {
     meeting_url: 'https://meet.example.com/ana',
   }),
-  session('33333333-3333-4333-8333-333333333333', '2027-01-05T15:30:00Z', { source: 'manual' }),
-  session('44444444-4444-4444-8444-444444444444', '2026-12-10T10:00:00Z', { status: 'completed' }),
-  session('55555555-5555-4555-8555-555555555555', '2026-12-03T10:00:00Z', { status: 'completed' }),
+  session('33333333-3333-4333-8333-333333333333', `${plus(TODAY, 18)}T15:30:00Z`, { source: 'manual' }),
+  session('44444444-4444-4444-8444-444444444444', `${plus(TODAY, -8)}T10:00:00Z`, { status: 'completed' }),
+  session('55555555-5555-4555-8555-555555555555', `${plus(TODAY, -15)}T10:00:00Z`, { status: 'completed' }),
+];
+
+/** The coach's weekly questions (DECISIONS 2026-12-30), asked in Week's reflection. */
+const QUESTIONS = [
+  {
+    id: 11,
+    kind: 'scale',
+    prompt: 'How well did you sleep this week?',
+    low_label: 'Poorly',
+    high_label: 'Very well',
+  },
+  { id: 12, kind: 'text', prompt: 'What went well this week?', low_label: null, high_label: null },
+];
+
+/** Her reflection from last week, in Progress. */
+const PAST_REFLECTIONS = [
+  { week_start: plus(MONDAY, -7), mood: 4, text: 'A good first week. The breathing helps before work.' },
+];
+
+type MessageRow = {
+  id: string;
+  coach_id: string;
+  sender: 'coach' | 'client';
+  body: string;
+  created_at: string;
+  read_at: string | null;
+  client_generated_id: string;
+  reply_to_voice_note: number | null;
+  reply_to_reflection: number | null;
+  note: { mime_type: string; created_at: string } | null;
+};
+const message = (
+  n: number,
+  sender: MessageRow['sender'],
+  body: string,
+  createdAt: string,
+  over: Partial<MessageRow> = {},
+): MessageRow => ({
+  id: `6a1b2c3d-0000-4000-8000-00000000000${String(n)}`,
+  coach_id: COACH_ID,
+  sender,
+  body,
+  created_at: createdAt,
+  read_at: null,
+  client_generated_id: `6a1b2c3d-0000-4000-9000-00000000000${String(n)}`,
+  reply_to_voice_note: null,
+  reply_to_reflection: null,
+  note: null,
+  ...over,
+});
+/** Her messages with her coach: a question, its answer, and the coach's reply to a voice note, unread. */
+const THREAD = (): MessageRow[] => [
+  message(
+    1,
+    'client',
+    'Is it fine to do the body scan a little earlier, around nine?',
+    `${plus(TODAY, -3)}T19:05:00Z`,
+    {
+      read_at: `${plus(TODAY, -3)}T19:40:00Z`,
+    },
+  ),
+  message(
+    2,
+    'coach',
+    'Yes, any time before bed works. Keep the lights low.',
+    `${plus(TODAY, -3)}T19:42:00Z`,
+    {
+      read_at: `${plus(TODAY, -3)}T20:10:00Z`,
+    },
+  ),
+  message(
+    3,
+    'coach',
+    'Lovely to hear how calm your breathing sounded. Keep the counts slow.',
+    `${plus(TODAY, -1)}T18:30:00Z`,
+    {
+      reply_to_voice_note: 7,
+      note: { mime_type: 'audio/webm', created_at: `${plus(TODAY, -1)}T07:50:00Z` },
+    },
+  ),
 ];
 
 export type ClientDemo = { signedIn: boolean; onboarded: boolean };
@@ -324,9 +409,15 @@ export async function setupClient(page: Page, lang: string): Promise<void> {
   let screened = false;
   let resting = false;
   const voiceNotes: string[] = [];
+  const thread = THREAD();
+  let reflection: { mood: number | null; text: string | null } | null = null;
+  let answers: { question_id: number; scale: number | null; answer: string | null }[] = [];
 
   await blockBackend(page);
   await page.clock.install({ time: NOW });
+  const startedReal = Date.now();
+  /** The page's clock, which started at NOW and flows normally. */
+  const pageNow = () => new Date(NOW.getTime() + (Date.now() - startedReal));
   // The installed app (display-mode: standalone) once the film says so (`installed`): its first open
   // of the day shows the fact of the day.
   // A string, not a function: tsx would wrap a function's inner functions in a helper the page
@@ -407,7 +498,31 @@ export async function setupClient(page: Page, lang: string): Promise<void> {
   await page.route(`${BACKEND}/rest/v1/coach_clients*`, (route) => {
     const select = new URL(route.request().url()).searchParams.get('select') ?? '';
     if (select.includes('started_on')) return json({ started_on: plus(TODAY, -13) })(route);
-    return json([{ status: 'active' }])(route);
+    // The shell's read counts the coach's unread messages with the links (the Sessions tab's dot).
+    const unread = thread.filter((m) => m.sender === 'coach' && m.read_at === null).length;
+    return json([{ status: 'active', coach_id: COACH_ID, unread: [{ count: unread }] }])(route);
+  });
+  // Messages with her coach (DECISIONS 2026-12-30), from the top of Sessions.
+  await page.route(`${BACKEND}/rest/v1/messages*`, (route) => {
+    const req = route.request();
+    if (req.method() === 'POST') {
+      const body = req.postDataJSON() as { body: string; client_generated_id: string };
+      if (!thread.some((m) => m.client_generated_id === body.client_generated_id))
+        thread.push(
+          message(thread.length + 1, 'client', body.body, pageNow().toISOString(), {
+            client_generated_id: body.client_generated_id,
+          }),
+        );
+      return route.fulfill({ status: 201, body: '' });
+    }
+    return json([...thread].sort((a, b) => b.created_at.localeCompare(a.created_at)))(route);
+  });
+  await page.route(`${BACKEND}/rest/v1/rpc/mark_messages_read`, (route) => {
+    const { up_to } = route.request().postDataJSON() as { up_to: string };
+    for (const m of thread)
+      if (m.sender === 'coach' && m.read_at === null && m.created_at <= up_to)
+        m.read_at = pageNow().toISOString();
+    return json(1)(route);
   });
 
   const today = () =>
@@ -446,7 +561,19 @@ export async function setupClient(page: Page, lang: string): Promise<void> {
     if (select === 'id') return json({ id: 1 })(route);
     return json([{ scheduled_for: plus(TODAY, -1) }])(route);
   });
-  await page.route(`${BACKEND}/rest/v1/feedback*`, (route) => route.fulfill({ status: 201 }));
+  await page.route(`${BACKEND}/rest/v1/feedback*`, (route) => {
+    if (route.request().method() !== 'GET') return route.fulfill({ status: 201 });
+    // Progress's feelings: two a day since she began, mostly steady, lighter lately.
+    const rows: Record<string, unknown>[] = [];
+    for (let d = plus(TODAY, -13), n = 0; d < TODAY; d = plus(d, 1))
+      for (const k of [0, 1])
+        rows.push({
+          id: ++n,
+          mood: (n % 5 === 0 ? 4 : 3) + (d >= plus(TODAY, -4) && k === 1 ? 1 : 0),
+          completions: { scheduled_for: d },
+        });
+    return json(rows)(route);
+  });
   await page.route(`${BACKEND}/rest/v1/rest_days*`, (route) => {
     const method = route.request().method();
     if (method === 'GET') return json(resting ? [{ local_date: TODAY }] : [])(route);
@@ -499,9 +626,49 @@ export async function setupClient(page: Page, lang: string): Promise<void> {
     await new Promise((done) => setTimeout(done, 700));
     await route.fulfill({ status: 200, contentType: 'video/mp4', body: readFileSync(files.video) });
   });
-  await page.route(`${BACKEND}/rest/v1/reflections*`, (route) =>
-    route.request().method() === 'GET' ? json([])(route) : json([{ id: 1 }])(route),
-  );
+  await page.route(`${BACKEND}/rest/v1/reflections*`, (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.method() !== 'GET') {
+      const body = req.postDataJSON() as { mood: number | null; text: string | null } | null;
+      if (body) reflection = { mood: body.mood, text: body.text };
+      return req.method() === 'POST' ? route.fulfill({ status: 201 }) : json([{ id: 1 }])(route);
+    }
+    // Week asks for this week's; the points' history for the weeks; Progress for every one.
+    if (url.searchParams.get('week_start') === `eq.${MONDAY}`)
+      return json(reflection ? [reflection] : [])(route);
+    const all = [...(reflection ? [{ week_start: MONDAY, ...reflection }] : []), ...PAST_REFLECTIONS];
+    const select = url.searchParams.get('select') ?? '';
+    return json(select.trim() === 'week_start' ? all.map((r) => ({ week_start: r.week_start })) : all)(route);
+  });
+  // The coach's weekly questions, answered with the reflection, one answer at a time.
+  await page.route(`${BACKEND}/rest/v1/checkin_questions*`, json(QUESTIONS));
+  await page.route(`${BACKEND}/rest/v1/checkin_answers*`, (route) => {
+    const req = route.request();
+    if (req.method() === 'GET')
+      return json(
+        answers.map((a, i) => {
+          const q = QUESTIONS.find((x) => x.id === a.question_id);
+          return {
+            id: i + 1,
+            week_start: MONDAY,
+            kind: q?.kind,
+            prompt: q?.prompt,
+            low_label: q?.low_label,
+            high_label: q?.high_label,
+            ...a,
+          };
+        }),
+      )(route);
+    if (req.method() === 'POST') {
+      const row = req.postDataJSON() as { question_id: number; scale: number | null; answer: string | null };
+      answers = [...answers.filter((a) => a.question_id !== row.question_id), row];
+      return route.fulfill({ status: 201 });
+    }
+    const gone = Number(/question_id=eq\.(\d+)/.exec(decodeURIComponent(new URL(req.url()).search))?.[1]);
+    answers = answers.filter((a) => a.question_id !== gone);
+    return route.fulfill({ status: 204 });
+  });
 
   await page.route(`${BACKEND}/rest/v1/rpc/supplement_days`, (route) => {
     const { from_date, to_date } = route.request().postDataJSON() as { from_date: string; to_date: string };
@@ -556,10 +723,12 @@ export async function setupClient(page: Page, lang: string): Promise<void> {
   await page.route(`${BACKEND}/rest/v1/rpc/consistency`, (route) => {
     const b = route.request().postDataJSON() as { from_date: string; to_date: string };
     if (b.to_date !== TODAY) return json([{ practised_days: 0, scheduled_days: 0 }])(route);
+    // The last seven days, or the month so far (today not yet practised).
+    const days = Math.round((Date.parse(TODAY) - Date.parse(b.from_date)) / 86_400_000) + 1;
     return json([
       b.from_date === plus(TODAY, -6)
         ? { practised_days: 6, scheduled_days: 7 }
-        : { practised_days: 15, scheduled_days: 17 },
+        : { practised_days: days - 1, scheduled_days: days },
     ])(route);
   });
   await page.route(`${BACKEND}/rest/v1/rpc/progress_days`, (route) => {

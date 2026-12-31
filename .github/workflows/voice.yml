@@ -1,6 +1,6 @@
 # AI voice-overs from Google's Gemini text-to-speech, free tier (DECISIONS 2026-12-25).
 # Started by hand: Actions → voice → Run workflow. Speaks one script from scripts/voice/scripts.json
-# (public text only) and keeps the WAV as an artifact labelled "Voice: AI". The key is the
+# (public text only), or only the lines named, and keeps the WAV as an artifact labelled "Voice: AI". The key is the
 # GEMINI_VOICE_KEY secret, from an AI Studio project with no billing account, so nothing can be
 # charged. About 10 requests a day on the main model; the Lite model takes over when that's used up.
 name: voice
@@ -57,6 +57,10 @@ on:
         options:
           - gemini-3.8-flash-tts
           - gemini-3.8-flash-lite-tts
+      lines:
+        description: Only these lines (ids, comma-separated), for new or changed ones; empty speaks the whole script
+        type: string
+        default: ''
       layout:
         description: How the lines are sent (single = one text item, the notes in its style; turns = a text item per line; auto = turns, then single if refused)
         type: choice
@@ -91,12 +95,13 @@ jobs:
           VOICE: ${{ inputs.voice }}
           MODEL: ${{ inputs.model }}
           LAYOUT: ${{ inputs.layout }}
+          LINES: ${{ inputs.lines }}
         run: |
           if [ -z "$GEMINI_VOICE_KEY" ]; then
             echo "::error::Add the GEMINI_VOICE_KEY secret first (scripts/voice/README.md)."
             exit 1
           fi
-          node scripts/voice/generate.ts --script "$SCRIPT" --voice "$VOICE" --model "$MODEL" --layout "$LAYOUT" --out voice-out
+          node scripts/voice/generate.ts --script "$SCRIPT" --voice "$VOICE" --model "$MODEL" --layout "$LAYOUT" --lines "$LINES" --out voice-out
       - name: Keep the audio, labelled Voice AI
         uses: actions/upload-artifact@v7
         with:

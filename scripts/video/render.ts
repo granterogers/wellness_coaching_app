@@ -148,6 +148,22 @@ function cameraClip(dir: string): string {
   return file;
 }
 
+/**
+ * What the fake microphone hears: two soft tones in phrases with short pauses, like a voice guiding a
+ * practice, so Record here's level meter moves and its take isn't silent (Chromium's own fake
+ * microphone only beeps). Nothing is heard in the film: the narration is the soundtrack.
+ */
+function microphoneClip(dir: string): string {
+  const file = join(dir, 'microphone.wav');
+  execFileSync('ffmpeg', [
+    ...['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=f=196:d=8', '-f', 'lavfi', '-i', 'sine=f=294:d=8'],
+    '-filter_complex',
+    "[0][1]amix=inputs=2,tremolo=f=4:d=0.3,volume='if(lt(mod(t\\,1.9)\\,1.5)\\,1.6\\,0.01)':eval=frame",
+    ...['-ac', '1', '-ar', '48000', file],
+  ]);
+  return file;
+}
+
 async function serve(): Promise<ChildProcess> {
   const child = spawn('pnpm', ['exec', 'vite', 'preview', '--port', String(PORT), '--strictPort'], {
     cwd: ROOT,
@@ -395,13 +411,15 @@ async function main() {
   const server = await serve();
   let browser: Browser | undefined;
   try {
-    // Chromium's own fake microphone and camera, so a voice or video note records as on a phone
+    // Chromium's own fake microphone and camera (each fed a stand-in), so a voice or video note, or a
+    // recording made in the practice editor, records as on a phone or a computer
     // (nothing is uploaded: the demo data answers).
     browser = await chromium.launch({
       args: [
         '--use-fake-device-for-media-stream',
         '--use-fake-ui-for-media-stream',
         `--use-file-for-fake-video-capture=${cameraClip(work)}`,
+        `--use-file-for-fake-audio-capture=${microphoneClip(work)}`,
       ],
     });
     const context = await browser.newContext({
