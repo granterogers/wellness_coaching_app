@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.0](https://github.com/granterogers/wellness_coaching_app/compare/v1.5.1...v1.6.0) (2026-12-31)
+
+
+### Features
+
+* **video:** the guide films show Progress, messages, weekly questions and Record here ([#202](https://github.com/granterogers/wellness_coaching_app/issues/202)) ([15cfd82](https://github.com/granterogers/wellness_coaching_app/commit/15cfd82c4ac575f527a7af4d653a5b5cb17987c2))
+
 ## [1.5.1](https://github.com/granterogers/wellness_coaching_app/compare/v1.5.0...v1.5.1) (2026-12-31)
 
 
