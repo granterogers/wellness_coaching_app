@@ -93,8 +93,18 @@
         },
         {
           "id": "16-week",
-          "text": "Week shows your last seven days, a ring for each. At the end of the week, write a few words on how it went.",
+          "text": "Week shows your last seven days. At the end of the week, write a few words on how it went, and answer your coach’s questions.",
           "note": "Clear and warm."
+        },
+        {
+          "id": "16-progress",
+          "text": "At the start of each month, Progress sums up the month just gone. Below are your weeks, how you’ve felt and your reflections.",
+          "note": "Clear and warm."
+        },
+        {
+          "id": "17-messages",
+          "text": "When your coach writes, a dot shows on Sessions. Tap it, then Messages, to read and reply.",
+          "note": "Brisk and clear."
         },
         {
           "id": "17-sessions",
@@ -120,7 +130,7 @@
       "lines": [
         {
           "id": "01-welcome",
-          "text": "Welcome to the coach’s side of Grant Rogers Wellness. This guide shows you each part of it, step by step: your clients, their programmes, your library, bookings and email updates.",
+          "text": "Welcome to the coach’s side of Grant Rogers Wellness. This guide shows you each part of it, step by step.",
           "note": "Bright, welcoming opener.",
           "pause": "long"
         },
@@ -171,6 +181,11 @@
           "note": "Plain and helpful."
         },
         {
+          "id": "10-reply",
+          "text": "Click Reply on a voice note to answer it in Messages, your written thread with each client. Only the two of you can read it.",
+          "note": "Natural and clear, a friendly walk-through."
+        },
+        {
           "id": "11-consent",
           "text": "Clients choose what they share. If someone hasn’t given consent for health data, their practice and feelings stay private, and their page says why.",
           "note": "Gentle and clear."
@@ -189,6 +204,11 @@
           "id": "14-sessions",
           "text": "Sessions lists every call. Calendly bookings appear on their own. Click Add a session for anything else, and keep a private note from each one.",
           "note": "Brisk and clear."
+        },
+        {
+          "id": "14-checkin",
+          "text": "Weekly questions are asked in their reflection each Friday. Click Add a question, start from a suggestion, and save. Their answers show below, week by week.",
+          "note": "Natural and clear, a friendly walk-through."
         },
         {
           "id": "15-brief",
@@ -234,7 +254,7 @@
         },
         {
           "id": "23-recording",
-          "text": "To add a recording, click Choose a recording and pick an MP3 or M4A file. Your client presses Start and listens along.",
+          "text": "To add a recording, choose an MP3 or M4A file, or click Record here and record it in your browser. Your client presses Start and listens along.",
           "note": "Plain and helpful."
         },
         {
@@ -256,7 +276,7 @@
         },
         {
           "id": "27-email-what",
-          "text": "Then choose what to send: a daily summary at a time that suits you, and an alert when a client signs in for the first time or finishes setting up. Click Save.",
+          "text": "Then choose what to send: a daily summary at a time that suits you, and an alert when a client signs in for the first time, finishes setting up or sends you a message. Click Save.",
           "note": "Clear steps."
         },
         {
@@ -267,7 +287,7 @@
         },
         {
           "id": "29-usage",
-          "text": "Finally, Usage shows how close the app is to its free plans’ limits: the database, file storage, the room for demo videos, emails and server tasks.",
+          "text": "Finally, Usage shows how close the app is to its free plans’ limits: the database, file storage, demo videos, this month’s downloads, emails and server tasks.",
           "note": "Light and clear."
         },
         {

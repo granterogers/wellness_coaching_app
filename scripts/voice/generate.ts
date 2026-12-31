@@ -4,6 +4,8 @@
  * key; locally it needs GEMINI_VOICE_KEY in the environment.
  *
  *   node scripts/voice/generate.ts --script client-guide --voice Sulafat --model gemini-3.8-flash-tts --out voice-out
+ *
+ * `--lines 16-week,16-progress` speaks only those lines (new or changed ones), still in one request.
  */
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -12,6 +14,7 @@ import {
   expectedSeconds,
   LABEL,
   MODELS,
+  onlyLines,
   parseScripts,
   PRIMARY_MODEL,
   redact,
@@ -34,8 +37,10 @@ async function main(): Promise<void> {
   const here = import.meta.dirname;
   const scripts = parseScripts(JSON.parse(readFileSync(join(here, 'scripts.json'), 'utf8')));
   const id = arg('script');
-  const script = scripts[id];
-  if (!script) throw new Error(`No script "${id}". Scripts: ${Object.keys(scripts).join(', ')}.`);
+  const whole = scripts[id];
+  if (!whole) throw new Error(`No script "${id}". Scripts: ${Object.keys(scripts).join(', ')}.`);
+  const only = arg('lines', ' ').trim();
+  const script = only === '' ? whole : onlyLines(whole, only.split(/[\s,]+/).filter(Boolean));
   const model = arg('model', PRIMARY_MODEL);
   if (!(MODELS as readonly string[]).includes(model))
     throw new Error(`Model is one of ${MODELS.join(', ')}.`);
@@ -67,7 +72,7 @@ async function main(): Promise<void> {
   const label = [
     LABEL,
     '',
-    `Script: ${script.title} (${id})`,
+    `Script: ${script.title} (${id})${only === '' ? '' : `, only the lines ${script.lines.map((l) => l.id).join(', ')}`}`,
     `Made with Google Gemini text-to-speech: model ${result.model}, voice ${voice}, ${result.layout} layout.`,
     `Length: ${length.toFixed(1)} s (about ${expected.toFixed(0)} s expected).`,
     `Made on ${new Date().toISOString().slice(0, 10)}.`,

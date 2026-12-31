@@ -121,6 +121,19 @@ export function parseScripts(data: unknown): Record<string, Script> {
   return out;
 }
 
+/**
+ * The script with only the lines named, in the script's order: for speaking just the lines that are
+ * new or changed, in one request, the same style kept. An unknown id, or none, is refused.
+ */
+export function onlyLines(script: Script, ids: readonly string[]): Script {
+  if (ids.length === 0) fail('Name at least one line.');
+  const known = new Set(script.lines.map((l) => l.id));
+  const unknown = ids.filter((id) => !known.has(id));
+  if (unknown.length > 0) fail(`No line ${unknown.map((id) => `"${id}"`).join(', ')} in "${script.title}".`);
+  const wanted = new Set(ids);
+  return { ...script, lines: script.lines.filter((l) => wanted.has(l.id)) };
+}
+
 /** The pause tag after a line: its own, or a short one; none after the last. */
 function pauseAfter(script: Script, i: number): string {
   if (i === script.lines.length - 1) return '';

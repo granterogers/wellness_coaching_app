@@ -1037,6 +1037,13 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
       they're said (`whenSaid`). Every render stops if a frame is more than 0.3 s off. Both films
       re-rendered; `public/films/client-guide-en.*` replaced. Unit `timeline.test.ts`,
       `when-said.test.ts`.
+- [x] Guide films show this release's features (2026-12-31; DECISIONS 2026-12-31), branch
+      `claude/films-new-features`. Client film (2:56): five tabs, weekly questions in Week's
+      reflection, Progress with the monthly summary, Messages from Sessions. Coach film (6:03): Reply
+      and the Messages thread, Weekly questions, Record here (a stand-in AAC encoder and a fake
+      microphone tone at render time), the message alert, and Downloads on Usage. The voice workflow
+      and `video:narrate` take line ids, so only the 9 new or changed lines were voiced (3
+      requests). Unit `only-lines.test.ts`.
 
 ## CI notes
 

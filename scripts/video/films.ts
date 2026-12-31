@@ -30,6 +30,19 @@ export type Film = {
 
 const BRAND = 'Grant Rogers Wellness';
 
+/**
+ * Back to the top at once, as the next tab comes in: the page keeps its scroll from tab to tab, and
+ * the tab's own fade hides the jump.
+ */
+const toTop = (d: Director) =>
+  d.app.locator('body').evaluate(() => {
+    window.scrollTo(0, 0);
+  });
+
+/** A tab in the tab bar, by the start of its name (Sessions is "Sessions New messages" while one waits). */
+const tab = (d: Director, name: string) =>
+  d.app.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: new RegExp(`^${name}`) });
+
 /** The client guide's words: scripts/voice/scripts.json, the script the AI voice reads. */
 const SCRIPT = parseScripts(
   JSON.parse(readFileSync(join(import.meta.dirname, '../voice/scripts.json'), 'utf8')),
@@ -183,7 +196,7 @@ const client: Film = {
         const studies = sheet.locator('.guide-studies');
         await d.reveal(studies);
         await d.glow(studies, { pad: 8 });
-        await d.wait(1100);
+        await d.wait(800);
         await d.unglow();
         const close = sheet.getByRole('button', { name: 'Close' }).last();
         await d.reveal(close);
@@ -229,7 +242,7 @@ const client: Film = {
         await video.waitFor({ timeout: 10_000 });
         await d.reveal(video);
         await d.glow(video, { pad: 6 });
-        await d.wait(1800);
+        await d.wait(1300);
         await d.unglow();
         const close = sheet.getByRole('button', { name: 'Close' }).last();
         await d.reveal(close);
@@ -299,7 +312,7 @@ const client: Film = {
         // Asked once: video notes have their own consent.
         const agree = sheet.getByRole('button', { name: 'I agree, open the camera' });
         await d.glow(sheet.locator('.voice-why'), { pad: 8 });
-        await d.wait(1000);
+        await d.wait(600);
         await d.when('record a short video', 0.4);
         await d.unglow();
         await d.tap(agree, { dwell: 100, after: 500 });
@@ -307,7 +320,7 @@ const client: Film = {
         await d.tap(start, { dwell: 100, after: 200 });
         await d.fingerAway();
         await d.glow(sheet.locator('.video-live'), { pad: 4 });
-        await d.wait(1300);
+        await d.wait(900);
         await d.unglow();
         await d.tap(sheet.getByRole('button', { name: 'Send', exact: true }), { dwell: 100, after: 500 });
         await d.keepOpen(false);
@@ -373,10 +386,10 @@ const client: Film = {
         await d.when('A reminder', -0.3);
         await d.notify('A gentle reminder', 'Your 3 practices for today are waiting, whenever suits you.');
         await d.when('only on days');
-        await d.wait(1600);
+        await d.wait(1100);
         await d.unnotify();
         // Week next: open it before its line starts.
-        await d.tap(d.app.getByRole('link', { name: 'Week' }), { dwell: 120, after: 300 });
+        await d.tap(tab(d, 'Week'), { dwell: 120, after: 300 });
         await d.fingerAway();
       },
     },
@@ -384,17 +397,75 @@ const client: Film = {
       id: '16-week',
       say: say('16-week'),
       act: async (d) => {
-        await d.when('a ring for each', -0.3);
+        await d.when('last seven days', -0.3);
         await d.glow(d.app.locator('svg.orbit-week'), { pad: 6 });
         await d.when('At the end of the week', -0.3);
         await d.unglow();
         const field = d.app.getByRole('textbox', { name: 'Your reflection' });
         await d.inView(field);
-        await d.when('write a few words');
-        await d.type(field, 'Calmer than last week.', 30);
-        await d.tap(d.app.getByRole('button', { name: 'Save reflection' }), { dwell: 120, after: 500 });
-        await d.scrollTop();
-        await d.tap(d.app.getByRole('link', { name: 'Sessions' }), { dwell: 120, after: 300 });
+        await d.when('a few words', -0.2);
+        await d.type(field, 'Calmer than last week.', 25);
+        // The coach's weekly questions, under it in the same form: a point of five, a few words.
+        const questions = d.app.getByRole('group', { name: 'Your coach’s questions' });
+        const sleep = questions.getByRole('group', { name: 'How well did you sleep this week?' });
+        await d.when('answer your coach’s questions', -0.3);
+        await d.tap(sleep.locator('label.checkin-point').nth(3), { dwell: 100, after: 200 });
+        await d.tap(d.app.getByRole('button', { name: 'Save reflection' }), { dwell: 100, after: 400 });
+        await d.tap(tab(d, 'Progress'), { dwell: 100, after: 0 });
+        await toTop(d);
+        await d.wait(300);
+        await d.fingerAway();
+      },
+    },
+    {
+      id: '16-progress',
+      say: say('16-progress'),
+      act: async (d) => {
+        // Early in the month: the month just ended leads, then the weeks, the feelings, the reflections.
+        const month = d.app.locator('.progress-month');
+        await month.waitFor();
+        await d.when('sums up', -0.3);
+        await d.glow(month, { pad: 6 });
+        await d.when('your weeks', -0.2);
+        await d.glow(d.app.locator('section.progress-section').first(), { pad: 6 });
+        await d.when('how you’ve felt', -0.3);
+        await d.unglow();
+        // One scroll brings the feelings and the reflections into view together.
+        const feelings = d.app.locator('section.progress-feelings');
+        const reflections = d.app.locator('section.progress-section').filter({ hasText: 'Your reflections' });
+        await d.inView(reflections);
+        await d.glow(feelings, { pad: 6 });
+        await d.when('your reflections', -0.2);
+        await d.glow(reflections, { pad: 6 });
+        await d.wait(900);
+        await d.unglow();
+      },
+    },
+    {
+      id: '17-messages',
+      say: say('17-messages'),
+      act: async (d) => {
+        await d.when('a dot shows on Sessions', -0.3);
+        await d.glow(tab(d, 'Sessions'), { pad: 4 });
+        await d.when('Tap it', -0.3);
+        await d.unglow();
+        await d.tap(tab(d, 'Sessions'), { dwell: 120, after: 0 });
+        await toTop(d);
+        await d.wait(400);
+        await d.when('then Messages', -0.3);
+        await d.tap(d.app.locator('a.sessions-messages'), { dwell: 120, after: 500 });
+        await d.fingerAway();
+        const reply = d.app.locator('li.message').last();
+        await reply.waitFor();
+        await d.when('read and reply', -0.3);
+        await d.glow(reply, { pad: 6 });
+        await d.wait(900);
+        await d.glow(d.app.getByRole('textbox', { name: 'Message to your coach' }), { pad: 6 });
+        await d.wait(700);
+        await d.unglow();
+        await d.tap(tab(d, 'Sessions'), { dwell: 100, after: 0 });
+        await toTop(d);
+        await d.wait(300);
         await d.fingerAway();
       },
     },
@@ -411,10 +482,11 @@ const client: Film = {
         // Further down: a fresh glow once it's in view, not one sliding over the page as it scrolls.
         await d.unglow();
         await d.glow(d.app.getByRole('link', { name: /^Book another session/ }));
-        await d.wait(1600);
+        await d.wait(900);
         await d.unglow();
-        await d.scrollTop();
-        await d.tap(d.app.getByRole('link', { name: 'Me' }), { dwell: 120, after: 300 });
+        await d.tap(tab(d, 'Me'), { dwell: 100, after: 0 });
+        await toTop(d);
+        await d.wait(300);
         await d.fingerAway();
       },
     },
@@ -430,7 +502,7 @@ const client: Film = {
         await d.app.getByRole('button', { name: 'Change photo' }).waitFor({ timeout: 10_000 });
         await d.glow(d.app.locator('.me-profile'), { pad: 6 });
         await d.fingerAway();
-        await d.wait(900);
+        await d.wait(500);
         await d.when('reminder time', -0.2);
         await d.glow(d.app.getByLabel('Daily reminder'));
         await d.wait(400);
@@ -444,7 +516,7 @@ const client: Film = {
         await d.fingerAway();
         await d.when('download your data', -0.5);
         await d.glow(d.app.getByRole('button', { name: 'Download my data' }));
-        await d.wait(1400);
+        await d.wait(900);
         await d.unglow();
       },
     },

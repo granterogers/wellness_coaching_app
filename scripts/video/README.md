@@ -6,8 +6,11 @@ Two short films that show the app in use, with narration and soft music:
   taken with one tap), the fact of the day as the installed app opens, Today (a practice opened,
   Start with its breathing guide, Watch how on a practice with the coach's demo video, the round
   tick, how it felt, a voice note and a video note, supplements, points and streak, a rest day), the
-  reminder, Week and its reflection, Sessions (Join, Add to calendar, Book another session) and Me
-  (a profile photo added, settings, the theme, Download my data). Portrait and full screen
+  reminder, Week and its reflection with the coach's weekly questions, Progress (the month just
+  ended, the weeks, feelings and reflections), Messages from Sessions (the tab's dot, a reply from
+  the coach), Sessions (Join, Add to calendar, Book another session) and Me (a profile photo added,
+  settings, the theme, Download my data). The demo clock is a Friday at the start of December, so
+  the reflection is open and Progress leads with November. Portrait and full screen
   (1080 × 1920), as the client sees it on their own phone, with subtitles and a warm glow on each
   part of the screen as the voice names it. A plain, instructional script: what to tap and what
   happens.
@@ -24,13 +27,21 @@ notification would be under them (`placeSubs` in `stage.ts`; a scene can also ke
 without lighting it, `Director.keep`). The stand-in camera films a soft blur in the app's own tints,
 so a video note records as on a phone.
 
-- **coach** (desktop, about seven minutes): signing in with the authenticator code, the client list
-  and its flags, inviting, a client's page (charts, voice and video notes, consent, health answers,
-  private notes, points and rest days, sessions, the pre-session brief, pausing, ending or app
+- **coach** (desktop, about six minutes): signing in with the authenticator code, the client list
+  and its flags, inviting, a client's page (charts, voice and video notes, Reply on a voice note and
+  the Messages thread, consent, health answers, private notes, points and rest days, sessions, weekly
+  questions added from a suggestion and their answers, the pre-session brief, pausing, ending or app
   membership), their programme (editing a practice, adding one, supplements, the next programme), the
-  library (a practice's words, guide and studies, a recording, a demo video made smaller on the
-  computer), bookings, email updates (address and code, what to send, a test email) and usage. Its
+  library (a practice's words, guide and studies, a recording chosen or made with Record here, a demo
+  video made smaller on the computer), bookings, email updates (address and code, what to send with
+  the message alert, a test email) and usage. Its
   subtitles sit on their own line between the window and the chapter, so they never cover the app.
+
+Record here records from Chromium's fake microphone, which is given a soft, phrased tone
+(`microphoneClip` in `render.ts`; its default beep is judged silent). Chromium on Linux has no AAC
+encoder, so the coach film's page gets a stand-in `AudioEncoder` for AAC that hands back real AAC
+frames made by ffmpeg from the demo recording (`demo/aac-stand-in.ts`); every other codec goes to
+the real encoder.
 
 They record the real app, built for tests and answered by demo data (fictional people, nothing from
 the real back end), so they stay true to the app as it changes: re-render after a release.
@@ -118,6 +129,16 @@ PYTHON=artifacts/video/venv/bin/python pnpm video:narrate coach-guide path/to/co
 
 writes its clips to `artifacts/video/voice/coach-en-ai/`.
 
+After changing or adding a few lines, have the voice read only those (the workflow's `lines` input,
+`scripts/voice/README.md`), then name the same ids after the recording:
+
+```bash
+PYTHON=artifacts/video/venv/bin/python pnpm video:narrate coach-guide path/to/coach-guide.wav 10-reply,14-checkin
+```
+
+Only those clips are written, and their timings are merged into `timings.json`; the other clips stay
+as they were.
+
 ## Your own voice
 
 Every scene has an id and a line, in `scripts/voice/scripts.json` (`client-guide` for the client
@@ -143,11 +164,11 @@ The client film is shown to clients at `/guide`, linked from the invite email an
 takes at most 25 MiB a file). After a re-render, from the repository:
 
 ```bash
-ffmpeg -y -i artifacts/video/client-en.mp4 -vf scale=720:1280:flags=lanczos -c:v libx264 -preset slow -crf 24 -profile:v high -level 4.0 -pix_fmt yuv420p -c:a aac -b:a 112k -ac 2 -movflags +faststart -map_metadata -1 public/films/client-guide-en.mp4
+ffmpeg -y -i artifacts/video/client-en.mp4 -vf scale=720:1280:flags=lanczos -c:v libx264 -preset slow -crf 25 -profile:v high -level 4.0 -pix_fmt yuv420p -c:a aac -b:a 112k -ac 2 -movflags +faststart -map_metadata -1 public/films/client-guide-en.mp4
 ```
 
 ```bash
-ffmpeg -y -ss 123.1 -i artifacts/video/client-en.mp4 -frames:v 1 -vf scale=720:1280:flags=lanczos -q:v 4 -map_metadata -1 public/films/client-guide-en.jpg
+ffmpeg -y -ss 119.9 -i artifacts/video/client-en.mp4 -frames:v 1 -vf scale=720:1280:flags=lanczos -q:v 4 -map_metadata -1 public/films/client-guide-en.jpg
 ```
 
 ```bash
@@ -156,7 +177,7 @@ cp artifacts/video/client-en.vtt public/films/client-guide-en.vtt
 
 Aim for 8 to 12 MB (raise the CRF by one or two if it grows past that), check a frame with
 subtitles is still sharp, and check the poster: a frame from inside the film with no logo,
-wordmark, headline or subtitle (123.1 s is Week's rings, just before its line; pick another second if the film changes). Keep the names: the page, the service worker's exclusions and
+wordmark, headline or subtitle (119.9 s is Week's rings, just before its line; pick another second if the film changes). Keep the names: the page, the service worker's exclusions and
 `e2e/guide-film.spec.ts` use them, and browsers pick up the new film within a day
 (`/films/*` caches for 86400 s). If the film's length moves outside 2½ to 3 minutes, update the
 page's and the email's "under three minutes" and the e2e check of its duration.

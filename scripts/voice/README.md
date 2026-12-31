@@ -23,6 +23,10 @@ GitHub → **Actions** → **voice** → **Run workflow**, then choose:
 - **Voice**: one of Gemini's 30 voices (Sulafat, "warm", by default).
 - **Model**: `gemini-3.8-flash-tts`, or `gemini-3.8-flash-lite-tts`, which has its own daily limit.
 - **Layout**: `single` (as below) unless you want to try `turns`.
+- **Lines** (optional): line ids, comma-separated (`10-reply,14-checkin`), to read only those lines,
+  in the script's order and with its style, when only a few have changed. Empty reads the whole
+  script. Split the recording into clips with `pnpm video:narrate <script> <wav> <the same ids>`
+  (`scripts/video/README.md`).
 
 When it finishes, the run's page has an artifact, `voice-ai-<script>-<voice>-<run>`, for 30 days:
 the WAV (24 kHz, 16-bit, mono), its transcript, and `VOICE-AI.txt` with the model, voice and length.
@@ -60,5 +64,7 @@ than the words need, the run shows a warning: listen to the end.
 ```bash
 GEMINI_VOICE_KEY=… node scripts/voice/generate.ts --script client-guide --out artifacts/voice
 ```
+
+Add `--lines 16-week,17-messages` to read only those lines.
 
 `pnpm exec vitest run scripts/voice` runs the tests, which use a fake Google and never the network.
