@@ -294,6 +294,22 @@ function round(s: number): number {
   return Math.round(s * 1000) / 1000;
 }
 
+/**
+ * A clip's word timings with each word starting when it is said. The recogniser that times the AI
+ * voice's clips can hang the pause after a comma or a full stop on the next word ("Past" over 1.06 s
+ * after a full stop, "and" over 0.66 s after a comma), and the subtitles then lit it early. A line's
+ * first word, or one after punctuation, lasting more than 0.2 s beyond what its letters take to say
+ * (0.15 s and 0.07 s a letter, generous for this voice) starts that long before its end instead.
+ * Any other word keeps its time: a long one in mid-phrase ("M4A") is said slowly.
+ */
+export function whenSaid(words: Word[]): Word[] {
+  return words.map((w, i) => {
+    const after = i === 0 || /[,.;:?!—]$/.test((words[i - 1]?.text ?? '').replace(/[”’"')\]]+$/u, ''));
+    const said = 0.15 + 0.07 * w.text.replace(/[^\p{L}\p{N}]/gu, '').length;
+    return after && w.end - w.start > said + 0.2 ? { ...w, start: round(w.end - said) } : w;
+  });
+}
+
 export type Cue = { start: number; end: number; words: Word[] };
 
 /**
@@ -307,7 +323,9 @@ export function cues(words: Word[], max = 30): Cue[] {
   for (const w of words) {
     if (cur.length > 0 && len([...cur, w]) > max) {
       // Prefer to break after the last punctuation in the cue, if it leaves at least two words.
-      const at = cur.findLastIndex((x, i) => i >= 1 && i < cur.length - 1 && /[,.;:?!—]$/.test(x.text));
+      const at = cur.findLastIndex(
+        (x, i) => i >= 1 && i < cur.length - 1 && /[,.;:?!—]$/.test(x.text.replace(/[”’"')\]]+$/u, '')),
+      );
       if (at >= 1) {
         out.push({ start: 0, end: 0, words: cur.slice(0, at + 1) });
         cur = cur.slice(at + 1);

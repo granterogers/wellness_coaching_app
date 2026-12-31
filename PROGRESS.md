@@ -1029,6 +1029,15 @@ Exit: fast + full lanes green on an empty app; spike results in DECISIONS.md.
   - [ ] Follow-ups: the coach's Messages section has no screenshot in the README yet; a coach-wide
         inbox (all threads) if the coach wants one.
 
+- [x] Guide films' picture on their sound (2026-12-30; DECISIONS 2026-12-30), branch
+      `claude/film-av-sync`: the picture trailed the voice by up to 4 s because screencast frames
+      that arrived out of order were laid end to end (`scripts/video/timeline.ts` now places each at
+      its own stamp); each scene starts when the page gets to it; subtitles are drawn by
+      compositor animations, so a busy page can't hold them back; words after a pause start when
+      they're said (`whenSaid`). Every render stops if a frame is more than 0.3 s off. Both films
+      re-rendered; `public/films/client-guide-en.*` replaced. Unit `timeline.test.ts`,
+      `when-said.test.ts`.
+
 ## CI notes
 
 - Mark a PR ready **before** pushing to it, not straight after: two runs started in the same second,

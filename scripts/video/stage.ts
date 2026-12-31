@@ -191,22 +191,24 @@ body[data-device='portrait'] .card .brand { font-size: 26px; }
 
 /* Subtitles: a few words at a time on a dark pill, the word being said lit in the warm colour. */
 /* Placed by placeSubs() so they never cover what is lit, tapped or arriving: above or below it. */
-.subs { position: absolute; left: 64px; right: 64px; z-index: 21; display: flex; justify-content: center; pointer-events: none; transition: top 420ms cubic-bezier(0.3, 0.7, 0.2, 1); top: ${stage.height - SUBS_FOOT - SUBS_TALL}px; }
+.subs { position: absolute; left: 64px; right: 64px; z-index: 21; display: grid; justify-items: center; pointer-events: none; transition: top 420ms cubic-bezier(0.3, 0.7, 0.2, 1); top: ${stage.height - SUBS_FOOT - SUBS_TALL}px; }
 .subs .cue {
   max-width: 100%; padding: 22px 34px 26px; border-radius: 30px; text-align: center;
   background: color-mix(in oklab, var(--color-night) 86%, transparent);
   -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
   box-shadow: 0 18px 50px -18px color-mix(in oklab, var(--color-ink) 70%, transparent), inset 0 1px 0 color-mix(in oklab, var(--color-sheen) 25%, transparent);
   font: 700 60px/1.18 var(--font-sans); letter-spacing: -0.01em; color: var(--color-night-ink);
-  animation: cue-in 220ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  /* Every cue of a line waits in one place, hidden until its moment (subtitles()). */
+  grid-area: 1 / 1; align-self: end; opacity: 0;
 }
+.subs.below .cue { align-self: start; }
 body[data-device='desktop'] .subs { left: 260px; right: 260px; }
 body[data-device='desktop'] .subs .cue { padding: 10px 26px 12px; border-radius: 20px; font: 600 32px/1.3 var(--font-sans); letter-spacing: 0; }
-.subs .cue span { transition: color 120ms ease; }
-.subs .cue span.said { color: var(--color-night-ink); }
-.subs .cue span.now { color: var(--color-warm); }
-.subs .cue span.later { color: color-mix(in oklab, var(--color-night-ink) 62%, transparent); }
-@keyframes cue-in { from { transform: translateY(16px) scale(0.96); } to { transform: none; } }
+/* A word not said yet; its lit and said colours lie over it, shown in turn. */
+.subs .w { position: relative; display: inline-block; color: color-mix(in oklab, var(--color-night-ink) 62%, transparent); }
+.subs .w > span { position: absolute; left: 0; top: 0; opacity: 0; }
+.subs .w > .now { color: var(--color-warm); }
+.subs .w > .said { color: var(--color-night-ink); }
 
 /* A reminder arriving, as the phone shows a notification. */
 .notice {
@@ -284,7 +286,8 @@ setInterval(() => {
 function placeSubs() {
   const subs = $('subs');
   const cue = subs.firstElementChild;
-  const tall = cue ? cue.offsetHeight : ${SUBS_TALL};
+  // The tallest of the line's cues, all in one place.
+  const tall = cue ? subs.offsetHeight : ${SUBS_TALL};
   const lowest = ${stage.height - SUBS_FOOT} - tall;
   const highest = ${SUBS_HEAD};
   const bands = Object.values(clear).filter(Boolean);
@@ -300,6 +303,8 @@ function placeSubs() {
     if (c === 0) break;
   }
   subs.style.top = best + 'px';
+  // Below what it keeps clear of (or at the top): a shorter cue sits at the top of the place.
+  subs.classList.toggle('below', best === highest || bands.some(([, b]) => best === b + ${SUBS_GAP}));
 }
 window.stage = {
   async caption(chapter, headline, sub) {
@@ -340,32 +345,44 @@ window.stage = {
   unglow() { $('glow').classList.remove('on'); clear.glow = null; placeSubs(); },
   /** Keeps the subtitles clear of a band without lighting it (null: none). */
   keep(band) { clear.keep = band; placeSubs(); },
-  /** Shows a line's cues in time: each cue is { start, end, words: [{ text, start, end }] }, in seconds from now + lead. */
+  /**
+   * Shows a line's cues in time: each cue is { start, end, words: [{ text, start, end }] }, in
+   * seconds from now + lead. Every cue and word is made at once and shown by animations of opacity
+   * and transform from one start time, which the compositor draws on time even while the page is
+   * busy: a tab's entrance kept the timer-driven subtitles half a second behind the voice.
+   */
   subtitles(cues, lead) {
     const subs = $('subs');
-    const t0 = performance.now() + lead * 1000;
-    const token = Symbol(); subs.token = token;
-    let shown = -1; let el = null;
-    const tick = () => {
-      if (subs.token !== token) return;
-      const t = (performance.now() - t0) / 1000;
-      const i = cues.findIndex((c) => t >= c.start && t < c.end);
-      if (i !== shown) {
-        subs.replaceChildren(); el = null; shown = i;
-        if (i >= 0) {
-          el = document.createElement('div'); el.className = 'cue';
-          cues[i].words.forEach((w, k) => { const s = document.createElement('span'); s.textContent = w.text; el.append(s); if (k < cues[i].words.length - 1) el.append(' '); });
-          subs.append(el);
-          placeSubs();
-        }
-      }
-      if (el && i >= 0) {
-        const spans = el.querySelectorAll('span');
-        cues[i].words.forEach((w, k) => { spans[k].className = t >= w.end ? 'said' : t >= w.start ? 'now' : 'later'; });
-      }
-      if (t < (cues.at(-1)?.end ?? 0) + 0.1) requestAnimationFrame(tick); else subs.replaceChildren();
+    subs.replaceChildren();
+    const t0 = document.timeline.currentTime + lead * 1000;
+    const length = ((cues.at(-1)?.end ?? 0) + 0.2) * 1000;
+    const play = (el, keyframes, options) => { const a = el.animate(keyframes, { fill: 'both', ...options }); a.startTime = t0; };
+    // Shown from a to b (ms from t0), arriving over ramp.
+    const shown = (el, a, to, ramp) => {
+      const at = (ms) => Math.min(1, ms / length);
+      const b = Math.max(a, to);
+      play(el, [
+        { opacity: 0, offset: 0 }, { opacity: 0, offset: at(a) }, { opacity: 1, offset: at(Math.min(a + ramp, b)) },
+        { opacity: 1, offset: at(b) }, { opacity: 0, offset: at(b + ramp) }, { opacity: 0, offset: 1 },
+      ], { duration: length });
     };
-    requestAnimationFrame(tick);
+    for (const c of cues) {
+      const el = document.createElement('div'); el.className = 'cue';
+      c.words.forEach((w, k) => {
+        const word = document.createElement('span'); word.className = 'w'; word.textContent = w.text;
+        const now = document.createElement('span'); now.className = 'now'; now.textContent = w.text;
+        const said = document.createElement('span'); said.className = 'said'; said.textContent = w.text;
+        word.append(now, said); el.append(word);
+        if (k < c.words.length - 1) el.append(' ');
+        shown(now, w.start * 1000, w.end * 1000, 120);
+        shown(said, w.end * 1000, c.end * 1000, 120);
+      });
+      subs.append(el);
+      shown(el, c.start * 1000, c.end * 1000, 0);
+      play(el, [{ transform: 'translateY(16px) scale(0.96)' }, { transform: 'none' }],
+        { duration: 220, delay: c.start * 1000, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.2)' });
+    }
+    placeSubs();
   },
   notify(title, body) {
     $('notice-title').textContent = title; $('notice-body').textContent = body; $('notice').classList.add('on');
